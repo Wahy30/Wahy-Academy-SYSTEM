@@ -26,6 +26,8 @@ export interface TxOptions {
   now?: () => Date;
   /** GET: أي كتابة = خطأ برمجي. */
   readOnly?: boolean;
+  /** handlers/jobs/daily: الـ runtime بس اللي يعمل commit (commitByRuntime). */
+  runtimeCommitOnly?: boolean;
   /** بيتنادى بعد commit ناجح بالأحداث اللي اتكتبت (عشان الـ dispatcher). */
   onCommitted?: (eventIds: Ulid[]) => void;
 }
@@ -119,6 +121,14 @@ export class TxImpl implements Tx {
   }
 
   async commit(): Promise<{ eventIds: Ulid[] }> {
+    if (this.o.runtimeCommitOnly) {
+      throw new TxError('commit() is owned by the dispatcher/runner — handlers, jobs and daily hooks must not commit');
+    }
+    return this.commitByRuntime();
+  }
+
+  /** للـ dispatcher والـ jobs runner والـ Cron بس. */
+  async commitByRuntime(): Promise<{ eventIds: Ulid[] }> {
     if (this.done) throw new TxError('tx already committed');
     this.done = true;
     if (this.stmts.length === 0) return { eventIds: [] };

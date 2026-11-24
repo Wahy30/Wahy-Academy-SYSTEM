@@ -66,13 +66,13 @@ export async function dispatchEvent(env: Env, rt: Runtime, eventId: Ulid, now: D
   const chained: Ulid[] = [];
   for (const b of bindings) {
     if (done.has(b.key)) continue;
-    const tx = new TxImpl({ db, module: b.module.def, actor: `handler:${b.key}`, now: () => now });
+    const tx = new TxImpl({ db, module: b.module.def, actor: `handler:${b.key}`, now: () => now, runtimeCommitOnly: true });
     try {
       await b.fn(envelope, { env, tx, now });
       tx.addInfra(
         db.prepare('INSERT INTO event_handlers_done (event_id, handler, at) VALUES (?1, ?2, ?3)').bind(ev.id, b.key, nowIso),
       );
-      const { eventIds } = await tx.commit();
+      const { eventIds } = await tx.commitByRuntime();
       chained.push(...eventIds);
     } catch (e) {
       if (isUniqueViolation(e)) continue; // تشغيلة تانية نفذته — الأثر اتكتب مرة واحدة بس

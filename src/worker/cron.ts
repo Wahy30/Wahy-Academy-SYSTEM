@@ -31,10 +31,10 @@ export async function runDaily(env: Env, rt: Runtime, now: Date) {
   const today = localDate(now);
   const failed: string[] = [];
   for (const h of rt.daily) {
-    const tx = new TxImpl({ db: env.DB, module: h.module.def, actor: `cron:daily`, now: () => now });
+    const tx = new TxImpl({ db: env.DB, module: h.module.def, actor: `cron:daily`, now: () => now, runtimeCommitOnly: true });
     try {
       await h.fn({ env, tx, now, today });
-      await tx.commit();
+      await tx.commitByRuntime();
     } catch (e) {
       failed.push(h.key);
       await env.DB.batch(

@@ -49,7 +49,7 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
 
   try {
     if (!reg) throw new Error(`unknown job type "${row.type}"`);
-    const tx = new TxImpl({ db, module: reg.module.def, actor: `job:${row.type}`, now: () => now });
+    const tx = new TxImpl({ db, module: reg.module.def, actor: `job:${row.type}`, now: () => now, runtimeCommitOnly: true });
     const res = await reg.fn(job, { env, tx, now });
     tx.addInfra(
       db
@@ -59,7 +59,7 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
         )
         .bind(row.id, res.cursor, res.done ? 'done' : 'running', res.processed ?? 0, nowIso),
     );
-    await tx.commit();
+    await tx.commitByRuntime();
     return res.done ? 'done' : 'advanced';
   } catch (e) {
     const attempts = row.attempts + 1;

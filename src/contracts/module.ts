@@ -69,10 +69,16 @@ export interface RequestVars {
 export type AppEnv = { Bindings: Env; Variables: RequestVars };
 export type RouteHandler = (c: Context<AppEnv>) => Response | Promise<Response>;
 
+/**
+ * Tx الـ handlers والـ jobs والـ daily hooks: من غير commit.
+ * الـ dispatcher/runner هو الوحيد اللي بيعمل commit، عشان الأثر + علامة «اتنفذ» (أو تقدم الـ cursor) يتكتبوا مع بعض.
+ * أي commit من جوه بيرمي خطأ وقت التشغيل كمان.
+ */
+export type HandlerTx = Omit<Tx, 'commit'>;
+
 export interface HandlerCtx {
   env: Env;
-  /** Tx الـ handler: الأثر + علامة «اتنفذ» بيتكتبوا مع بعض. */
-  tx: Tx;
+  tx: HandlerTx;
   now: Date;
 }
 export type EventHandler<N extends EventName = EventName> = (event: EventEnvelope<N>, ctx: HandlerCtx) => Promise<void>;

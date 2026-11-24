@@ -1,0 +1,4 @@
+/* TODO: خط Cairo/Tajawal (CLAUDE.md §٥) — يتحمّل self-hosted بعدين. */
+html { direction: rtl; }
+body { margin: 0; font-family: Cairo, Tajawal, system-ui, sans-serif; }
+main { padding: 1.5rem; }

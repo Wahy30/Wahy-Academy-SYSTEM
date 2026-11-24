@@ -1,0 +1,56 @@
+# Worker (API) — Hono على Cloudflare Workers.
+# الإعدادات اللي فوق = local dev (wrangler dev / Vitest). staging و production تحت.
+# مفيش أي IDs حقيقية هنا: كل *_ID placeholder والمالك يحطها (شوف DEPLOY.md).
+name = "wahy-api"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-20"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_ENV = "local"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wahy-local"
+database_id = "00000000-0000-0000-0000-000000000000" # local بس
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "wahy-files-local"
+
+# TODO(task 1): Cron triggers (*/5 * * * * و 0 3 * * *) — مش جزء من مهمة 0.
+
+# ---------- staging ----------
+[env.staging]
+name = "wahy-api-staging"
+
+[env.staging.vars]
+APP_ENV = "staging"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "wahy-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+[[env.staging.r2_buckets]]
+binding = "FILES"
+bucket_name = "wahy-files-staging"
+
+# ---------- production ----------
+[env.production]
+name = "wahy-api-production"
+
+[env.production.vars]
+APP_ENV = "production"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "wahy-production"
+database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
+migrations_dir = "migrations"
+
+[[env.production.r2_buckets]]
+binding = "FILES"
+bucket_name = "wahy-files-production"

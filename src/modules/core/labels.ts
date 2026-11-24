@@ -1,0 +1,80 @@
+// الأسماء المعروضة (CLAUDE.md §٣ و§٧): المفتاح ثابت في الكود، والاسم المعروض من settings.
+// ممنوع أي منطق يعتمد على الاسم — الاسم للعرض بس. تغييره مبيلمسش المفتاح.
+import { ApiError } from '../../contracts/api';
+import type { Tx } from '../../contracts/module';
+import { STAGE_KEYS, type StageKey } from '../../contracts/types';
+import { ulid } from '../../shared/ulid';
+
+/** الأسماء الافتراضية من CLAUDE.md §٧ — بتتعرض لحد ما الإدارة تغيرها. */
+export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
+  new_conversation: 'محادثة جديدة',
+  qualified: 'عميل مؤهل',
+  trial_booked: 'تجربة محجوزة',
+  trial_attended: 'تجربة حضرت',
+  offer_sent: 'عرض اتقدم',
+  subscribed_unpaid: 'مشترك (مستني الدفع)',
+  paid: 'مدفوع',
+  active: 'مستمر',
+  lost: 'خسارة',
+  disqualified: 'غير مؤهل',
+};
+
+/**
+ * كتالوجات الأسماء. قائمة جديدة (أسباب الخسارة، الاعتراضات، المصادر…) = سطر هنا بمفاتيحها الثابتة
+ * — بتتضاف مع الوحدة صاحبتها (مهمة ٣ و٤) عشان المفاتيح تتحدد هناك.
+ */
+export const LABEL_CATALOGS = {
+  stages: { keys: STAGE_KEYS as readonly string[], defaults: STAGE_DEFAULT_LABELS as Record<string, string> },
+} as const;
+export type LabelCatalog = keyof typeof LABEL_CATALOGS;
+
+export const labelSettingKey = (catalog: LabelCatalog, key: string) => `labels.${catalog}.${key}`;
+export const LABEL_MAX = 60;
+
+export interface LabelView {
+  key: string;
+  label: string;
+  default_label: string;
+  customized: boolean;
+}
+
+function catalogOf(name: string): (typeof LABEL_CATALOGS)[LabelCatalog] {
+  const c = (LABEL_CATALOGS as Record<string, (typeof LABEL_CATALOGS)[LabelCatalog]>)[name];
+  if (!c) throw new ApiError('not_found', 'unknown catalog');
+  return c;
+}
+
+/** بيرجع القائمة بترتيب المفاتيح في الكود (مش بالاسم). */
+export async function getLabels(db: D1Database, catalog: string): Promise<LabelView[]> {
+  const c = catalogOf(catalog);
+  const { results } = await db
+    .prepare(`SELECT key, value_json FROM settings WHERE key LIKE ?1 AND deleted_at IS NULL`)
+    .bind(`labels.${catalog}.%`)
+    .all<{ key: string; value_json: string }>();
+  const saved = new Map(results.map((r) => [r.key, JSON.parse(r.value_json) as unknown]));
+  return c.keys.map((key) => {
+    const v = saved.get(labelSettingKey(catalog as LabelCatalog, key));
+    const custom = typeof v === 'string' && v.trim() !== '';
+    return { key, label: custom ? (v as string) : c.defaults[key]!, default_label: c.defaults[key]!, customized: custom };
+  });
+}
+
+/** تغيير الاسم المعروض لمفتاح موجود. المفتاح لازم يكون من الكود — الاسم مبيتقبلش كمفتاح. */
+export async function setLabel(db: D1Database, tx: Tx, catalog: string, key: string, input: Record<string, unknown>, now: Date): Promise<LabelView> {
+  const c = catalogOf(catalog);
+  if (!c.keys.includes(key)) throw new ApiError('not_found', 'unknown key');
+  const label = typeof input.label === 'string' ? input.label.trim() : '';
+  if (!label || label.length > LABEL_MAX) throw new ApiError('validation', `label required (max ${LABEL_MAX})`);
+  const sk = labelSettingKey(catalog as LabelCatalog, key);
+  const before = (await getLabels(db, catalog)).find((l) => l.key === key)!;
+  const at = now.toISOString();
+  tx.run(
+    `INSERT INTO settings (id, key, value_json, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?4)
+     ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, deleted_at = NULL`,
+    [ulid(), sk, JSON.stringify(label), at, tx.actor],
+    { entity: 'settings', entityId: sk, action: 'update', before: { label: before.label }, after: { label } },
+  );
+  await tx.commit();
+  return (await getLabels(db, catalog)).find((l) => l.key === key)!;
+}

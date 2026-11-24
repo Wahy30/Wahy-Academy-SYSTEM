@@ -1,4 +1,43 @@
-/* TODO: خط Cairo/Tajawal (CLAUDE.md §٥) — يتحمّل self-hosted بعدين. */
+/* هوية وحي: ذهبي + كريمي (من اللوجو). TODO: خط Cairo/Tajawal self-hosted (CLAUDE.md §٥) — من غير تحميل من برّا. */
+:root {
+  --gold: #b8892f;
+  --gold-dark: #8a6420;
+  --gold-soft: #e9d7a8;
+  --cream: #fbf6ea;
+  --ink: #2d2416;
+  --muted: #7a6d57;
+  --danger: #a3361f;
+}
 html { direction: rtl; }
-body { margin: 0; font-family: Cairo, Tajawal, system-ui, sans-serif; }
+body { margin: 0; font-family: Cairo, Tajawal, system-ui, sans-serif; background: var(--cream); color: var(--ink); }
 main { padding: 1.5rem; }
+h1, h2, h3 { color: var(--gold-dark); margin-top: 0; }
+button { font: inherit; background: var(--gold); color: #fff; border: 0; border-radius: 8px; padding: 0.5rem 1rem; cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+button.link { background: none; color: var(--gold-dark); padding: 0.25rem 0.5rem; text-decoration: underline; }
+input, select { font: inherit; padding: 0.5rem; border: 1px solid var(--gold-soft); border-radius: 8px; background: #fff; }
+label { display: grid; gap: 0.25rem; text-align: start; }
+code.secret { display: block; padding: 0.75rem; background: #fff; border: 1px dashed var(--gold); border-radius: 8px; font-size: 1.1rem; letter-spacing: 0.05em; }
+.card { background: #fff; border: 1px solid var(--gold-soft); border-radius: 14px; padding: 1.25rem; box-shadow: 0 4px 18px rgba(138, 100, 32, 0.08); margin-top: 1rem; }
+.hint { color: var(--muted); font-size: 0.9rem; }
+.note { background: #fff; border-inline-start: 4px solid var(--gold); padding: 0.5rem 0.75rem; }
+.error { color: var(--danger); }
+.muted { opacity: 0.55; }
+
+.login { min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at top, #fff 0, var(--cream) 60%); }
+.login-card { width: min(380px, 92vw); display: grid; gap: 0.9rem; text-align: center; }
+.logo { width: 150px; margin: 0 auto; }
+.enroll { display: grid; gap: 0.5rem; text-align: start; }
+
+.topbar { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1.5rem; background: #fff; border-bottom: 1px solid var(--gold-soft); }
+.topbar nav { display: flex; gap: 0.25rem; flex: 1; }
+.topbar nav button { background: none; color: var(--ink); }
+.topbar nav button.active { background: var(--gold-soft); color: var(--gold-dark); }
+.logo-sm { height: 40px; }
+.who { color: var(--muted); }
+
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
+th, td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--cream); text-align: start; }
+th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.inline-form h3 { width: 100%; }

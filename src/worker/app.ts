@@ -11,8 +11,8 @@ import { dispatchEvent } from './outbox';
 import { ulid } from '../shared/ulid';
 
 /**
- * مين بيكلم الـ API. TODO(task 2): الجلسة من كوكي SESSION_COOKIE (user_sessions) و api_tokens (Bearer).
- * لحد مهمة ٢ الافتراضي: محدش داخل ← كل route محمي بيرجع 401.
+ * مين بيكلم الـ API. التنفيذ الحقيقي (كوكي الجلسة + Bearer api_tokens) في `modules/core/auth.ts`
+ * وبيتمرر من `index.ts`. الافتراضي هنا (اختبارات الوحدة): محدش داخل ← كل route محمي بيرجع 401.
  */
 export type PrincipalResolver = (req: Request, env: Env) => Promise<Principal | null>;
 const noAuth: PrincipalResolver = async () => null;

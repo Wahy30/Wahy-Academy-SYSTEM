@@ -1,0 +1,88 @@
+import { useState, type FormEvent } from 'react';
+import { api, errorText } from '../../../web/api';
+
+type Step = 'password' | 'totp' | 'enroll';
+type Next = { next: 'done' | 'totp' | 'enroll' };
+
+/** شاشة الدخول: كلمة السر ← كود 2FA (أو تفعيله أول مرة للمالك والإدارة). */
+export function Login({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState<Step>('password');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [enroll, setEnroll] = useState<{ secret: string; uri: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const go = (r: Next) => {
+    setCode('');
+    if (r.next === 'done') return onDone();
+    setStep(r.next);
+    if (r.next === 'enroll') void api<{ secret: string; uri: string }>('POST', '/auth/2fa/enroll').then(setEnroll, (e) => setError(errorText(e)));
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      if (step === 'password') {
+        const r = await api<Next>('POST', '/auth/login', { username, password });
+        setPassword('');
+        go(r);
+      } else if (step === 'totp') go(await api<Next>('POST', '/auth/2fa/verify', { code }));
+      else go(await api<Next>('POST', '/auth/2fa/enroll/confirm', { code }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="login">
+      <form className="card login-card" onSubmit={submit}>
+        <img src="/logo.jpg" alt="أكاديمية وحي" className="logo" />
+        <h1>سيستم وحي</h1>
+        {step === 'password' && (
+          <>
+            <label>
+              اسم المستخدم
+              <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />
+            </label>
+            <label>
+              كلمة السر
+              <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required dir="ltr" />
+            </label>
+          </>
+        )}
+        {step === 'enroll' && (
+          <div className="enroll">
+            <p>
+              <strong>التحقق بخطوتين إجباري لحسابك.</strong> افتح تطبيق Google Authenticator (أو أي تطبيق TOTP)، واختار «إدخال مفتاح يدوي»، وحط المفتاح ده:
+            </p>
+            {enroll ? (
+              <>
+                <code className="secret" dir="ltr">{enroll.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+                <a href={enroll.uri} dir="ltr">فتح في تطبيق التحقق (من الموبايل)</a>
+                <p className="hint">المفتاح بيظهر مرة واحدة بس. متبعتهوش لحد.</p>
+              </>
+            ) : (
+              <p>جاري التجهيز…</p>
+            )}
+          </div>
+        )}
+        {step !== 'password' && (
+          <label>
+            الكود من تطبيق التحقق (٦ أرقام)
+            <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required dir="ltr" />
+          </label>
+        )}
+        {error && <p className="error">{error}</p>}
+        <button type="submit" disabled={busy}>
+          {step === 'password' ? 'دخول' : 'تأكيد'}
+        </button>
+      </form>
+    </div>
+  );
+}

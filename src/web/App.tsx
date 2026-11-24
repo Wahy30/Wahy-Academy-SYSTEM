@@ -1,30 +1,65 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ROLE_LABELS, type Me } from './api';
+import { Login } from '../modules/core/ui/Login';
+import { Users } from '../modules/core/ui/Users';
+import { Settings } from '../modules/core/ui/Settings';
+import { Account } from '../modules/core/ui/Account';
 
 // قرار المالك: الـ API على نفس الدومين (same-origin /api) — مفيش base URL ولا CORS.
-
-type Health = { ok: boolean; env: string };
+type Page = 'home' | 'users' | 'settings' | 'account';
 
 export function App() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [page, setPage] = useState<Page>('home');
 
-  useEffect(() => {
-    fetch('/api/health', { credentials: 'same-origin' })
-      .then((r) => r.json() as Promise<Health>)
-      .then(setHealth)
-      .catch((e: unknown) => setError(String(e)));
+  const refresh = useCallback(() => {
+    // أي خطأ (401 أو شبكة) = شاشة الدخول.
+    api<Me>('GET', '/auth/me').then(setMe, () => setMe(null));
   }, []);
+  useEffect(refresh, [refresh]);
+
+  if (me === undefined) return <main>جاري التحميل…</main>;
+  if (me === null) return <Login onDone={refresh} />;
+
+  const can = (p: string) => me.permissions.includes(p);
+  const logout = async () => {
+    await api('POST', '/auth/logout').catch(() => null);
+    setMe(null);
+    setPage('home');
+  };
+  const nav: [Page, string, boolean][] = [
+    ['home', 'الرئيسية', true],
+    ['users', 'المستخدمين', can('users.manage')],
+    ['settings', 'الإعدادات', true],
+    ['account', 'حسابي', true],
+  ];
 
   return (
-    <main>
-      <h1>سيستم وحي</h1>
-      {error && <p>تعذر الاتصال بالـ API: {error}</p>}
-      {health && (
-        <p>
-          حالة الـ API: {health.ok ? 'شغال' : 'فيه مشكلة'} · البيئة: {health.env}
-        </p>
-      )}
-      {!health && !error && <p>جاري التحميل…</p>}
-    </main>
+    <div className="shell">
+      <header className="topbar">
+        <img src="/logo.jpg" alt="" className="logo-sm" />
+        <nav>
+          {nav
+            .filter(([, , ok]) => ok)
+            .map(([key, label]) => (
+              <button type="button" key={key} className={page === key ? 'active' : ''} onClick={() => setPage(key)}>
+                {label}
+              </button>
+            ))}
+        </nav>
+        <span className="who">
+          {me.user.name} · {ROLE_LABELS[me.user.role]}
+        </span>
+        <button type="button" className="link" onClick={() => void logout()}>
+          خروج
+        </button>
+      </header>
+      <main>
+        {page === 'home' && <p>أهلًا {me.user.name}. باقي الشاشات بتيجي مع الوحدات الجاية.</p>}
+        {page === 'users' && <Users meId={me.user.id} />}
+        {page === 'settings' && <Settings canEdit={can('settings.manage')} />}
+        {page === 'account' && <Account me={me} onChanged={refresh} />}
+      </main>
+    </div>
   );
 }

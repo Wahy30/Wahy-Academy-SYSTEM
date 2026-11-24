@@ -30,6 +30,13 @@ const CORE = 'core';
 export function buildRuntime(modules: ModuleImpl[]): Runtime {
   const rt: Runtime = { modules, routes: [], handlersByEvent: new Map(), jobs: new Map(), daily: [], guards: new Map() };
 
+  // وحدة متسجلة مرتين ← خطأ واضح قبل أي حاجة تانية.
+  const seen = new Set<string>();
+  for (const m of modules) {
+    if (m.def?.name && seen.has(m.def.name)) throw new RegistrationError(`module "${m.def.name}": duplicate module`);
+    if (m.def?.name) seen.add(m.def.name);
+  }
+
   // الـ guards الأول، عشان أي route يلاقي تنفيذ guard من أي وحدة.
   for (const m of modules) {
     for (const [name, fn] of Object.entries(m.guards ?? {})) {

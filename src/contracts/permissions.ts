@@ -48,6 +48,8 @@ export const PERMISSIONS = [
   'users.manage',
   // تشغيل السيستم (صحة السيستم، الأحداث الفاشلة، الـ jobs)
   'system.health',
+  // حسابي (مهمة ٢): بياناتي، الخروج، تغيير كلمة السر، قراءة الأسماء المعروضة — لكل مستخدم داخل
+  'account.self',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -91,6 +93,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     return g;
   })(),
   marketing: {
+    'account.self': 'all',
     'families.read': 'all',
     'trials.read': 'all',
     'subscriptions.aggregate': 'all',
@@ -103,6 +106,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'export.aggregate': 'all',
   },
   sales: {
+    'account.self': 'all',
     'families.read': 'own',
     'families.write': 'own',
     'families.phones.read': 'own',
@@ -121,6 +125,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'reports.read': 'team',
   },
   coordinator: {
+    'account.self': 'all',
     'families.read': 'all',
     'families.phones.read': 'all',
     'trials.read': 'all',
@@ -133,6 +138,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'progressReports.review': 'all',
   },
   teacher: {
+    'account.self': 'all',
     // TODO(§١٤ س١٣): المدرس يشوف رقم ولي الأمر؟ لحد الإجابة: لأ (مفيش families.phones.read).
     'trials.read': 'own',
     'trials.report': 'own',

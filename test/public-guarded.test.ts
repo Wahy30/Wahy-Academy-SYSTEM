@@ -1,13 +1,16 @@
 // مراجعة PR #2 نقطة ٥: routes عامة بكتابة (login، 2FA، webhooks) = public_guarded + guard إجباري ليه تنفيذ فعلي متسجل.
-// التنفيذ الحقيقي للـ guards (rate limit، التوقيع) — مهمة ٢. هنا guards تجريبية بس.
+// هنا guards تجريبية بس: core الحقيقية (مهمة ٢) بتتسجل من غير guards بتاعتها عشان authLike تحط بدالها.
+// الـ rate limit الحقيقي متغطي في test/auth.test.ts.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModuleImpl } from '../src/contracts/module';
 import { ApiError } from '../src/contracts/api';
 import { buildRuntime, RegistrationError } from '../src/worker/registry';
 import { MODULES } from '../src/worker/modules';
-import { call, count, resetTables, testRuntime } from './support/harness';
+import { call, count, demo, listener, resetTables } from './support/harness';
 
 const ok = async () => new Response('ok');
+/** الوحدات الحقيقية من غير تنفيذ الـ guards بتاعها. */
+const BASE: ModuleImpl[] = MODULES.map((m) => ({ ...m, guards: {} }));
 
 const authLike: ModuleImpl = {
   def: {
@@ -49,7 +52,8 @@ describe('مراجعة ٥ — التسجيل: public_guarded', () => {
     expect(() => buildRuntime([mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public_guarded', guard: 'trust_me' as never }] })])).toThrow(/unknown guard/);
   });
   it('guard معروف بس مفيش تنفيذ متسجل ليه ← مرفوض', () => {
-    expect(() => buildRuntime([...MODULES, mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public_guarded', guard: 'login_rate_limit' }] })])).toThrow(/no implementation/);
+    // webhook_signature لسه مالوش تنفيذ في السيستم الحقيقي (بييجي مع respond.io).
+    expect(() => buildRuntime([...MODULES, mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public_guarded', guard: 'webhook_signature' }] })])).toThrow(/no implementation/);
   });
   it('guard على route عادي ← مرفوض (الـ guard للـ public_guarded بس)', () => {
     expect(() => buildRuntime([mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'families.write', guard: 'login_rate_limit' }] })])).toThrow(/only on public_guarded/);
@@ -62,12 +66,12 @@ describe('مراجعة ٥ — التسجيل: public_guarded', () => {
     expect(() => buildRuntime([mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public' }] })])).toThrow(/public routes must be GET/);
   });
   it('تسجيل صحيح بيعدي', () => {
-    expect(() => buildRuntime([...MODULES, authLike])).not.toThrow();
+    expect(() => buildRuntime([...BASE, authLike])).not.toThrow();
   });
 });
 
 describe('مراجعة ٥ — التشغيل: الـ guard قبل الـ handler، والـ CSRF على login', () => {
-  const rt = testRuntime([authLike]);
+  const rt = buildRuntime([...BASE, demo, listener, authLike]);
   beforeEach(resetTables);
 
   it('login: من غير دخول بيعدي (auth = null)', async () => {

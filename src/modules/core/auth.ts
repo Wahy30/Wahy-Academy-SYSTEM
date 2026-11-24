@@ -1,0 +1,343 @@
+// الدخول + 2FA + الجلسات + rate limit (CLAUDE.md §١١ «الدخول»). جزء من service وحدة core.
+// ممنوع log لأي كلمة سر أو كود أو توكن أو سر TOTP — ولا في audit_log.
+import type { Context } from 'hono';
+import { ApiError, SESSION_COOKIE, SERVICE_TOKEN_SCHEME, type Principal } from '../../contracts/api';
+import type { AppEnv, RouteGuard, Tx } from '../../contracts/module';
+import { isPermission, type Permission } from '../../contracts/permissions';
+import type { Role } from '../../contracts/types';
+import type { Env } from '../../worker/env';
+import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
+import { base32Encode, otpauthUri, verifyTotp } from '../../shared/totp';
+import { ulid } from '../../shared/ulid';
+
+/** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
+export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
+export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
+export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
+/** rate limit: ٥ محاولات غلط خلال ١٥ دقيقة ← قفل ١٥ دقيقة (لليوزر وللـ IP كل واحد لوحده). */
+export const RATE_LIMIT = { maxFails: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 } as const;
+
+export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';
+
+export interface UserRow {
+  id: string;
+  name: string;
+  username: string;
+  password_hash: string;
+  role: Role;
+  totp_secret_enc: string | null;
+  totp_pending_enc: string | null;
+  totp_last_step: number | null;
+  active: number;
+}
+
+interface SessionRow {
+  id: string;
+  user_id: string;
+  stage: SessionStage;
+  expires_at: string;
+}
+
+// ---------- الكوكي ----------
+export function readCookie(req: Request, name: string): string | null {
+  const raw = req.headers.get('Cookie');
+  if (!raw) return null;
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim() || null;
+  }
+  return null;
+}
+
+/** `__Host-` + HttpOnly + Secure + SameSite=Lax + Path=/ (src/contracts/api.ts). */
+export function sessionCookie(token: string, maxAgeMs: number): string {
+  return `${SESSION_COOKIE.name}=${token}; Path=${SESSION_COOKIE.path}; Max-Age=${Math.floor(maxAgeMs / 1000)}; HttpOnly; Secure; SameSite=${SESSION_COOKIE.sameSite}`;
+}
+export const clearSessionCookie = () => `${SESSION_COOKIE.name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=${SESSION_COOKIE.sameSite}`;
+
+const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? 'unknown';
+
+// ---------- مين بيكلم الـ API ----------
+/** الجلسة (كوكي) أو service token (Bearer). جلسة مش full أو مالك/إدارة من غير 2FA = محدش داخل. */
+export async function resolvePrincipal(req: Request, env: Env): Promise<Principal | null> {
+  const now = new Date().toISOString();
+  const authz = req.headers.get('Authorization');
+  if (authz !== null) {
+    if (!authz.startsWith(`${SERVICE_TOKEN_SCHEME} `)) return null;
+    const row = await env.DB.prepare(
+      `SELECT id, scopes FROM api_tokens WHERE token_hash = ?1 AND active = 1 AND deleted_at IS NULL`,
+    )
+      .bind(await sha256Hex(authz.slice(SERVICE_TOKEN_SCHEME.length + 1).trim()))
+      .first<{ id: string; scopes: string }>();
+    if (!row) return null;
+    let scopes: unknown = [];
+    try {
+      scopes = JSON.parse(row.scopes);
+    } catch {
+      /* scopes بايظة = مفيش صلاحيات */
+    }
+    return { kind: 'service', tokenId: row.id, scopes: (Array.isArray(scopes) ? scopes : []).filter(isPermission) as Permission[] };
+  }
+  const token = readCookie(req, SESSION_COOKIE.name);
+  if (!token) return null;
+  const row = await env.DB.prepare(
+    `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
+       FROM user_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
+        AND u.active = 1 AND u.deleted_at IS NULL`,
+  )
+    .bind(await sha256Hex(token), now)
+    .first<{ user_id: string; role: Role; mfa_at: string | null }>();
+  if (!row) return null;
+  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at) return null; // دفاع إضافي
+  return { kind: 'user', userId: row.user_id, role: row.role };
+}
+
+// ---------- rate limit ----------
+const keyHash = (k: string) => sha256Hex(`login:${k}`);
+const usernameKey = (username: string) => keyHash(`u:${username.trim().toLowerCase()}`);
+const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
+
+async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
+  const marks = keys.map((_, i) => `?${i + 2}`).join(',');
+  const hit = await db
+    .prepare(`SELECT 1 AS x FROM login_attempts WHERE locked_until > ?1 AND key_hash IN (${marks}) LIMIT 1`)
+    .bind(now.toISOString(), ...keys)
+    .first();
+  if (hit) throw new ApiError('rate_limited', 'too many failed attempts, try again later');
+}
+
+/** محاولة غلط: العداد +١ لكل مفتاح، ولو وصل ٥ جوه الفترة يتقفل. ذري في SQL. */
+function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
+  const at = now.toISOString();
+  const windowStart = new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString();
+  const lockUntil = new Date(now.getTime() + RATE_LIMIT.lockMs).toISOString();
+  for (const k of keys) {
+    tx.run(
+      `INSERT INTO login_attempts (id, key_hash, fail_count, first_fail_at, locked_until, created_at, created_by, updated_at)
+       VALUES (?1, ?2, 1, ?3, CASE WHEN ?5 <= 1 THEN ?6 END, ?3, ?7, ?3)
+       ON CONFLICT (key_hash) DO UPDATE SET
+         fail_count    = CASE WHEN first_fail_at <= ?4 THEN 1 ELSE fail_count + 1 END,
+         locked_until  = CASE WHEN first_fail_at > ?4 AND fail_count + 1 >= ?5 THEN ?6 ELSE locked_until END,
+         first_fail_at = CASE WHEN first_fail_at <= ?4 THEN ?3 ELSE first_fail_at END,
+         updated_at    = ?3`,
+      [ulid(), k, at, windowStart, RATE_LIMIT.maxFails, lockUntil, tx.actor],
+      { entity: 'login_attempts', entityId: k.slice(0, 16), action: 'login_failed', after: { reason } },
+    );
+  }
+}
+
+function clearFailures(tx: Tx, key: string, now: Date) {
+  tx.run(
+    `UPDATE login_attempts SET fail_count = 0, locked_until = NULL, updated_at = ?2 WHERE key_hash = ?1 AND fail_count > 0`,
+    [key, now.toISOString()],
+    { entity: 'login_attempts', entityId: key.slice(0, 16), action: 'reset' },
+  );
+}
+
+async function findSession(db: D1Database, req: Request, stages: SessionStage[], now: Date): Promise<SessionRow | null> {
+  const token = readCookie(req, SESSION_COOKIE.name);
+  if (!token) return null;
+  const s = await db
+    .prepare(`SELECT id, user_id, stage, expires_at FROM user_sessions WHERE token_hash = ?1 AND deleted_at IS NULL AND expires_at > ?2`)
+    .bind(await sha256Hex(token), now.toISOString())
+    .first<SessionRow>();
+  return s && stages.includes(s.stage) ? s : null;
+}
+
+const getUser = (db: D1Database, id: string) =>
+  db.prepare(`SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL AND active = 1`).bind(id).first<UserRow>();
+
+/**
+ * guard الـ public_guarded `login_rate_limit`: بيرفض (429) لو الـ IP أو اليوزر مقفول — قبل أي تحقق من كلمة سر أو كود.
+ * اليوزر: من الـ body في /auth/login، ومن جلسة نص الطريق في routes الـ 2FA.
+ */
+export const loginRateLimitGuard: RouteGuard = async (c) => {
+  const now = new Date();
+  const keys = [await ipKey(c.req.raw)];
+  if (c.req.path.endsWith('/auth/login')) {
+    const body = await c.req.json<{ username?: unknown }>().catch(() => ({}) as { username?: unknown });
+    if (typeof body.username === 'string') keys.push(await usernameKey(body.username));
+  } else {
+    const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
+    if (s) {
+      const u = await c.env.DB.prepare('SELECT username FROM users WHERE id = ?1').bind(s.user_id).first<{ username: string }>();
+      if (u) keys.push(await usernameKey(u.username));
+    }
+  }
+  await assertNotLocked(c.env.DB, keys, now);
+};
+
+// ---------- الجلسات ----------
+async function createSession(tx: Tx, req: Request, userId: string, stage: SessionStage, mfaAt: string | null, now: Date) {
+  const token = randomToken();
+  const id = ulid();
+  const at = now.toISOString();
+  const ttl = stage === 'full' ? SESSION_TTL_MS : PARTIAL_SESSION_TTL_MS;
+  const expiresAt = new Date(now.getTime() + ttl).toISOString();
+  tx.run(
+    `INSERT INTO user_sessions (id, user_id, token_hash, stage, mfa_at, expires_at, ip, user_agent, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?9)`,
+    [id, userId, await sha256Hex(token), stage, mfaAt, expiresAt, await sha256Hex(clientIp(req)), (req.headers.get('User-Agent') ?? '').slice(0, 200), at, tx.actor],
+    { entity: 'user_sessions', entityId: id, action: 'create', after: { user_id: userId, stage, expires_at: expiresAt } },
+  );
+  return { token, ttl, stage };
+}
+
+function endSession(tx: Tx, sessionId: string, now: Date, action = 'revoke') {
+  const at = now.toISOString();
+  tx.run(`UPDATE user_sessions SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`, [sessionId, at], {
+    entity: 'user_sessions',
+    entityId: sessionId,
+    action,
+  });
+}
+
+/** إلغاء كل جلسات مستخدم (تعطيل، تغيير دور، كلمة سر جديدة، إعادة ضبط 2FA). */
+export function revokeAllSessions(tx: Tx, userId: string, now: Date, exceptSessionId: string | null = null) {
+  const at = now.toISOString();
+  tx.run(
+    `UPDATE user_sessions SET deleted_at = ?2, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL AND id IS NOT ?3`,
+    [userId, at, exceptSessionId],
+    { entity: 'user_sessions', entityId: userId, action: 'revoke_all' },
+  );
+}
+
+const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc'>) => MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null;
+
+export type LoginResult = { token: string; ttl: number; stage: SessionStage };
+
+// ---------- الخطوة ١: يوزر + كلمة سر ----------
+export async function login(c: Context<AppEnv>, input: Record<string, unknown>, now: Date): Promise<LoginResult> {
+  const db = c.env.DB;
+  const tx = c.var.tx;
+  const username = typeof input.username === 'string' ? input.username.trim() : '';
+  const password = typeof input.password === 'string' ? input.password : '';
+  if (!username || !password || username.length > 100 || password.length > 200) throw new ApiError('validation', 'username and password required');
+
+  const user = await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL`).bind(username).first<UserRow>();
+  // نفس الوقت ونفس الرسالة سواء اليوزر موجود ولا لأ.
+  const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
+  const uKey = await usernameKey(username);
+  if (!user || !ok || user.active !== 1) {
+    recordFailure(tx, [uKey, await ipKey(c.req.raw)], now, 'bad_credentials');
+    await tx.commit();
+    throw new ApiError('unauthorized', 'invalid username or password');
+  }
+  // المالك والإدارة: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
+  if (needsMfa(user) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
+
+  clearFailures(tx, uKey, now);
+  const stage: SessionStage = !needsMfa(user) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
+  const session = await createSession(tx, c.req.raw, user.id, stage, null, now);
+  if (stage === 'full') markLogin(tx, user.id, now);
+  await tx.commit();
+  return session;
+}
+
+function markLogin(tx: Tx, userId: string, now: Date) {
+  const at = now.toISOString();
+  tx.run(`UPDATE users SET last_login_at = ?2 WHERE id = ?1`, [userId, at], { entity: 'users', entityId: userId, action: 'login', after: { last_login_at: at } });
+}
+
+async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: string): Promise<never> {
+  recordFailure(c.var.tx, [await usernameKey(user.username), await ipKey(c.req.raw)], now, reason);
+  await c.var.tx.commit();
+  throw new ApiError('unauthorized', 'invalid code');
+}
+
+/** بعد 2FA ناجح: الجلسة القديمة بتتقفل ويطلع توكن جديد (منع session fixation). */
+async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, now: Date): Promise<LoginResult> {
+  endSession(c.var.tx, s.id, now, 'upgrade');
+  const out = await createSession(c.var.tx, c.req.raw, user.id, 'full', now.toISOString(), now);
+  markLogin(c.var.tx, user.id, now);
+  return out;
+}
+
+// ---------- الخطوة ٢: كود الـ TOTP ----------
+export async function verifySecondFactor(c: Context<AppEnv>, code: unknown, now: Date): Promise<LoginResult> {
+  const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending'], now);
+  if (!s) throw new ApiError('unauthorized', 'login first');
+  const user = await getUser(c.env.DB, s.user_id);
+  if (!user || !user.totp_secret_enc) throw new ApiError('unauthorized', 'login first');
+  const secret = await decryptSecret(user.totp_secret_enc, c.env.TOTP_ENC_KEY, user.id);
+  const step = await verifyTotp(secret, String(code ?? ''), now, user.totp_last_step);
+  if (step === null) return failCode(c, user, now, 'bad_totp');
+
+  setLastStep(c.var.tx, user.id, step, now);
+  clearFailures(c.var.tx, await usernameKey(user.username), now);
+  const out = await upgradeSession(c, s, user, now);
+  await c.var.tx.commit();
+  return out;
+}
+
+function setLastStep(tx: Tx, userId: string, step: number, now: Date) {
+  tx.run(`UPDATE users SET totp_last_step = ?2, updated_at = ?3 WHERE id = ?1`, [userId, step, now.toISOString()], {
+    entity: 'users',
+    entityId: userId,
+    action: 'totp_used',
+  });
+}
+
+// ---------- تفعيل 2FA ----------
+/** إجباري للمالك والإدارة أول دخول (جلسة mfa_enroll)، واختياري للباقي من جلسة full. */
+export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secret: string; uri: string }> {
+  const s = await findSession(c.env.DB, c.req.raw, ['mfa_enroll', 'full'], now);
+  if (!s) throw new ApiError('unauthorized', 'login first');
+  const user = await getUser(c.env.DB, s.user_id);
+  if (!user) throw new ApiError('unauthorized', 'login first');
+  if (user.totp_secret_enc) throw new ApiError('conflict', '2FA already enabled; ask the owner to reset it');
+  const raw = randomBytes(20);
+  const sealed = await encryptSecret(raw, c.env.TOTP_ENC_KEY, user.id);
+  c.var.tx.run(`UPDATE users SET totp_pending_enc = ?2, updated_at = ?3 WHERE id = ?1`, [user.id, sealed, now.toISOString()], {
+    entity: 'users',
+    entityId: user.id,
+    action: 'totp_enroll_start',
+  });
+  await c.var.tx.commit();
+  const secret = base32Encode(raw);
+  // السر بيرجع مرة واحدة للمستخدم نفسه عشان يضيفه في تطبيق الـ authenticator — مبيتسجلش في أي حتة.
+  return { secret, uri: otpauthUri(secret, user.username) };
+}
+
+export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date): Promise<LoginResult | { ok: true }> {
+  const s = await findSession(c.env.DB, c.req.raw, ['mfa_enroll', 'full'], now);
+  if (!s) throw new ApiError('unauthorized', 'login first');
+  const user = await getUser(c.env.DB, s.user_id);
+  if (!user || !user.totp_pending_enc) throw new ApiError('conflict', 'start 2FA setup first');
+  const secret = await decryptSecret(user.totp_pending_enc, c.env.TOTP_ENC_KEY, user.id);
+  const step = await verifyTotp(secret, String(code ?? ''), now, null);
+  if (step === null) return failCode(c, user, now, 'bad_totp_enroll');
+
+  const tx = c.var.tx;
+  const at = now.toISOString();
+  tx.run(
+    `UPDATE users SET totp_secret_enc = totp_pending_enc, totp_pending_enc = NULL, totp_last_step = ?2, updated_at = ?3
+      WHERE id = ?1 AND totp_pending_enc IS NOT NULL`,
+    [user.id, step, at],
+    { entity: 'users', entityId: user.id, action: 'totp_enabled', after: { totp_enabled: true } },
+  );
+  clearFailures(tx, await usernameKey(user.username), now);
+  if (s.stage === 'mfa_enroll') {
+    const out = await upgradeSession(c, s, user, now);
+    await tx.commit();
+    return out;
+  }
+  // جلسة full (تفعيل اختياري): باقي الجلسات بتتقفل، والجلسة دي تتعلم إنها عدّت 2FA.
+  revokeAllSessions(tx, user.id, now, s.id);
+  tx.run(`UPDATE user_sessions SET mfa_at = ?2, updated_at = ?2 WHERE id = ?1`, [s.id, at], { entity: 'user_sessions', entityId: s.id, action: 'mfa' });
+  await tx.commit();
+  return { ok: true };
+}
+
+// ---------- الخروج ----------
+export async function logout(c: Context<AppEnv>, now: Date) {
+  const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
+  if (s) {
+    endSession(c.var.tx, s.id, now, 'logout');
+    await c.var.tx.commit();
+  }
+}
+
+export const currentSessionId = async (c: Context<AppEnv>, now: Date) => (await findSession(c.env.DB, c.req.raw, ['full'], now))?.id ?? null;

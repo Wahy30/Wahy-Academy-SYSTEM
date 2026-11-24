@@ -1,7 +1,8 @@
-// وحدة core (CLAUDE.md §٨): العقود، outbox، RBAC، audit، settings، jobs.
-// auth + 2FA + المستخدمين + settings UI + backup — مهمة ٢.
+// وحدة core (CLAUDE.md §٨): العقود، outbox، RBAC، audit، settings، jobs،
+// + مهمة ٢: الدخول و2FA، المستخدمين، الأسماء المعروضة. النسخ الاحتياطي = D1 Time Travel (docs/BACKUP.md).
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
-import { PUBLIC } from '../../contracts/permissions';
+import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
+import { loginRateLimitGuard } from './auth';
 import * as api from './api';
 
 export const def: ModuleDef = {
@@ -9,12 +10,32 @@ export const def: ModuleDef = {
   routes: [
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
+    // الدخول (عام بكتابة ← public_guarded + rate limit؛ الـ CSRF same-origin شغال عليها)
+    { method: 'POST', path: '/auth/login', handler: 'authLogin', permission: PUBLIC_GUARDED, guard: 'login_rate_limit' },
+    { method: 'POST', path: '/auth/2fa/verify', handler: 'authVerify2fa', permission: PUBLIC_GUARDED, guard: 'login_rate_limit' },
+    { method: 'POST', path: '/auth/2fa/enroll', handler: 'authEnrollStart', permission: PUBLIC_GUARDED, guard: 'login_rate_limit' },
+    { method: 'POST', path: '/auth/2fa/enroll/confirm', handler: 'authEnrollConfirm', permission: PUBLIC_GUARDED, guard: 'login_rate_limit' },
+    // حسابي
+    { method: 'GET', path: '/auth/me', handler: 'authMe', permission: 'account.self' },
+    { method: 'POST', path: '/auth/logout', handler: 'authLogout', permission: 'account.self' },
+    { method: 'POST', path: '/auth/password', handler: 'authChangePassword', permission: 'account.self' },
+    // المستخدمين (المالك بس)
+    { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
+    { method: 'POST', path: '/users', handler: 'usersCreate', permission: 'users.manage' },
+    { method: 'PATCH', path: '/users/:id', handler: 'usersUpdate', permission: 'users.manage' },
+    { method: 'POST', path: '/users/:id/password', handler: 'usersResetPassword', permission: 'users.manage' },
+    { method: 'POST', path: '/users/:id/2fa/reset', handler: 'usersReset2fa', permission: 'users.manage' },
+    // الأسماء المعروضة (المفاتيح ثابتة في الكود)
+    { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
+    { method: 'PATCH', path: '/settings/labels/:catalog/:key', handler: 'labelsSet', permission: 'settings.manage' },
   ],
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
-  // TODO(task 2): users, user_sessions, api_tokens, imports.
-  tables: ['settings', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions'],
+  tables: [
+    'settings', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
+    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports',
+  ],
   emits: [],
   handles: {},
 };
 
-export const module: ModuleImpl = { def, api };
+export const module: ModuleImpl = { def, api, guards: { login_rate_limit: loginRateLimitGuard } };

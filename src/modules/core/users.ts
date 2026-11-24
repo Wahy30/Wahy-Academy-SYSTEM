@@ -4,7 +4,7 @@ import type { Tx } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
 import { hashPassword, verifyPassword } from '../../shared/crypto';
 import { ulid } from '../../shared/ulid';
-import { MFA_REQUIRED_ROLES, revokeAllSessions, type UserRow } from './auth';
+import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, revokeAllSessions, usernameKey, type UserRow } from './auth';
 
 export const PASSWORD_MIN = 10;
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,40}$/;
@@ -133,11 +133,18 @@ export async function resetTwoFactor(db: D1Database, tx: Tx, id: string, now: Da
   await tx.commit();
 }
 
-/** «حسابي»: تغيير كلمة السر بالقديمة. باقي الجلسات بتتقفل. */
-export async function changeOwnPassword(db: D1Database, tx: Tx, userId: string, sessionId: string | null, input: Record<string, unknown>, now: Date) {
+/**
+ * «حسابي»: تغيير كلمة السر بالقديمة. باقي الجلسات بتتقفل.
+ * عليها نفس rate limit الدخول (مراجعة PR #3 نقطة ١): جلسة مسروقة متقدرش تخمّن كلمة السر بلا حد.
+ */
+export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, userId: string, sessionId: string | null, input: Record<string, unknown>, now: Date) {
   const row = await db.prepare('SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(userId).first<UserRow>();
   if (!row) throw new ApiError('unauthorized', 'login required');
+  const keys = [await usernameKey(row.username), await ipKey(req)];
+  await assertNotLocked(db, keys, now);
   if (typeof input.current !== 'string' || !(await verifyPassword(input.current, row.password_hash))) {
+    recordFailure(tx, keys, now, 'bad_current_password');
+    await tx.commit();
     throw new ApiError('validation', 'current password is wrong');
   }
   const next = checkPassword(input.next);

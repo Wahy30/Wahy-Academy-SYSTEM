@@ -75,7 +75,7 @@ export const authMe: RouteHandler = async (c) => {
 /** POST /api/auth/password — account.self. */
 export const authChangePassword: RouteHandler = async (c) => {
   const now = new Date();
-  await changeOwnPassword(c.env.DB, c.var.tx, meId(c), await currentSessionId(c, now), await body(c), now);
+  await changeOwnPassword(c.env.DB, c.var.tx, c.req.raw, meId(c), await currentSessionId(c, now), await body(c), now);
   return c.json({ ok: true });
 };
 

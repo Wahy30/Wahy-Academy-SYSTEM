@@ -56,6 +56,10 @@ export function sessionCookie(token: string, maxAgeMs: number): string {
 }
 export const clearSessionCookie = () => `${SESSION_COOKIE.name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=${SESSION_COOKIE.sameSite}`;
 
+/**
+ * افتراض: على Cloudflare الهيدر ده موجود دايمًا. لو اختفى (مثلًا تشغيل محلي من غير proxy)
+ * كل الطلبات بتتشارك مفتاح «unknown» وبتتقفل مع بعض — مقبول (مراجعة PR #3 نقطة ٦).
+ */
 const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? 'unknown';
 
 // ---------- مين بيكلم الـ API ----------
@@ -96,10 +100,10 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
 
 // ---------- rate limit ----------
 const keyHash = (k: string) => sha256Hex(`login:${k}`);
-const usernameKey = (username: string) => keyHash(`u:${username.trim().toLowerCase()}`);
-const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
+export const usernameKey = (username: string) => keyHash(`u:${username.trim().toLowerCase()}`);
+export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
 
-async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
+export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');
   const hit = await db
     .prepare(`SELECT 1 AS x FROM login_attempts WHERE locked_until > ?1 AND key_hash IN (${marks}) LIMIT 1`)
@@ -108,8 +112,13 @@ async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   if (hit) throw new ApiError('rate_limited', 'too many failed attempts, try again later');
 }
 
-/** محاولة غلط: العداد +١ لكل مفتاح، ولو وصل ٥ جوه الفترة يتقفل. ذري في SQL. */
-function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
+/**
+ * محاولة غلط: العداد +١ لكل مفتاح، ولو وصل ٥ جوه الفترة يتقفل. ذري في SQL.
+ * حد معروف (مراجعة PR #3 نقطة ٤): فحص القفل (الـ guard) بيحصل قبل التحقق من كلمة السر،
+ * فدفعة طلبات متوازية جدًا ممكن تعدّي أكتر من ٥ تخمينات قبل ما العداد يلحق. القفل بيتطبق بعدها على طول.
+ * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ١٥ دقيقة بـ ٥ محاولات غلط — tradeoff موثق في DEPLOY.md.
+ */
+export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
   const at = now.toISOString();
   const windowStart = new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString();
   const lockUntil = new Date(now.getTime() + RATE_LIMIT.lockMs).toISOString();
@@ -247,6 +256,19 @@ async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: st
   throw new ApiError('unauthorized', 'invalid code');
 }
 
+/**
+ * commit لخطوة TOTP. لو طلب تاني بنفس الكود سبقنا، trigger الـ migration 0006 بيرفض الـ batch كله
+ * ← نفس رد الكود الغلط بالظبط (من غير ما نقول إن السبب replay).
+ */
+async function commitTotpStep(c: Context<AppEnv>) {
+  try {
+    await c.var.tx.commit();
+  } catch (e) {
+    if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code');
+    throw e;
+  }
+}
+
 /** بعد 2FA ناجح: الجلسة القديمة بتتقفل ويطلع توكن جديد (منع session fixation). */
 async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, now: Date): Promise<LoginResult> {
   endSession(c.var.tx, s.id, now, 'upgrade');
@@ -268,7 +290,7 @@ export async function verifySecondFactor(c: Context<AppEnv>, code: unknown, now:
   setLastStep(c.var.tx, user.id, step, now);
   clearFailures(c.var.tx, await usernameKey(user.username), now);
   const out = await upgradeSession(c, s, user, now);
-  await c.var.tx.commit();
+  await commitTotpStep(c);
   return out;
 }
 
@@ -321,13 +343,13 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
   clearFailures(tx, await usernameKey(user.username), now);
   if (s.stage === 'mfa_enroll') {
     const out = await upgradeSession(c, s, user, now);
-    await tx.commit();
+    await commitTotpStep(c);
     return out;
   }
   // جلسة full (تفعيل اختياري): باقي الجلسات بتتقفل، والجلسة دي تتعلم إنها عدّت 2FA.
   revokeAllSessions(tx, user.id, now, s.id);
   tx.run(`UPDATE user_sessions SET mfa_at = ?2, updated_at = ?2 WHERE id = ?1`, [s.id, at], { entity: 'user_sessions', entityId: s.id, action: 'mfa' });
-  await tx.commit();
+  await commitTotpStep(c);
   return { ok: true };
 }
 

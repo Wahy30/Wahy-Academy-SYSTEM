@@ -85,6 +85,35 @@ describe('2FA — إجباري للمالك والإدارة', () => {
     expect((await send('POST', '/auth/2fa/verify', { body: { code }, cookie: b.cookie })).status).toBe(401);
   });
 
+  it('طلبين متوازيين بنفس الكود ← واحد بس يعدي، والتاني 401 عادي (مراجعة #3 نقطة ٢)', async () => {
+    const u = await seedUser('admin', { totp: true });
+    const a = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.210' });
+    const b = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.211' });
+    const code = await codeFor(u.secret!);
+    const sessionsBefore = await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND stage = 'full'", u.id);
+    const auditBefore = await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'user_sessions' AND action = 'create'");
+    const [ra, rb] = await Promise.all([
+      send('POST', '/auth/2fa/verify', { body: { code }, cookie: a.cookie, ip: '192.0.2.210' }),
+      send('POST', '/auth/2fa/verify', { body: { code }, cookie: b.cookie, ip: '192.0.2.211' }),
+    ]);
+    expect([ra.status, rb.status].sort()).toEqual([200, 401]);
+    const loser = ra.status === 401 ? ra : rb;
+    expect(loser.json).toEqual({ error: { code: 'unauthorized', message: 'invalid code' } }); // نفس رد الكود الغلط
+    expect(loser.cookie).toBeNull();
+    // جلسة full واحدة بس، وسطر audit واحد للجلسة (الـ batch الخسران اترفض كله)
+    expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND stage = 'full'", u.id)).toBe(sessionsBefore + 1);
+    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'user_sessions' AND action = 'create'")).toBe(auditBefore + 1);
+  });
+
+  it('الـ trigger بيرفض أي رجوع لخطوة أقدم أو نفسها، وبيسمح بـ NULL (إعادة الضبط)', async () => {
+    const u = await seedUser('admin', { totp: true });
+    await env.DB.prepare('UPDATE users SET totp_last_step = 100 WHERE id = ?1').bind(u.id).run();
+    await expect(env.DB.prepare('UPDATE users SET totp_last_step = 100 WHERE id = ?1').bind(u.id).run()).rejects.toThrow(/totp_replay/);
+    await expect(env.DB.prepare('UPDATE users SET totp_last_step = 99 WHERE id = ?1').bind(u.id).run()).rejects.toThrow(/totp_replay/);
+    await env.DB.prepare('UPDATE users SET totp_last_step = 101 WHERE id = ?1').bind(u.id).run();
+    await env.DB.prepare('UPDATE users SET totp_last_step = NULL WHERE id = ?1').bind(u.id).run();
+  });
+
   it('مالك من غير TOTP: لازم يفعّله الأول — ومن غيره مفيش دخول', async () => {
     const u = await seedUser('owner');
     const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW } });
@@ -186,6 +215,19 @@ describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
     const past = new Date(Date.now() - 20 * 60e3).toISOString();
     await env.DB.prepare('UPDATE login_attempts SET locked_until = ?1, first_fail_at = ?1').bind(past).run();
     expect((await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.150' })).status).toBe(200);
+  });
+
+  it('تغيير كلمة السر من «حسابي»: ٥ محاولات غلط للحالية ← مقفول، والقفل بيمنع الدخول كمان (مراجعة #3 نقطة ١)', async () => {
+    const u = await seedUser('sales');
+    const cookie = await loginFull(u, '192.0.2.220');
+    for (let i = 0; i < 5; i++) {
+      expect((await send('POST', '/auth/password', { cookie, body: { current: `wrong-${i}-xxxxx`, next: 'New-Fake-Pass-22' }, ip: `192.0.2.${221 + i}` })).status).toBe(400);
+    }
+    const locked = await send('POST', '/auth/password', { cookie, body: { current: PW, next: 'New-Fake-Pass-22' }, ip: '192.0.2.230' });
+    expect(locked.status).toBe(429);
+    expect((await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.231' })).status).toBe(429);
+    // كلمة السر متغيرتش
+    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'users' AND entity_id = ?1 AND action = 'password_change'", u.id)).toBe(0);
   });
 
   it('مفيش username ولا IP بنص صريح في login_attempts', async () => {

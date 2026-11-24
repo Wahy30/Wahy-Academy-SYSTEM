@@ -32,6 +32,8 @@ export const demo: ModuleImpl = {
       { method: 'POST', path: '/demo/items-bad', handler: 'createBad', permission: 'families.write' },
       { method: 'POST', path: '/demo/foreign', handler: 'writeForeign', permission: 'families.write' },
       { method: 'POST', path: '/demo/noop', handler: 'noop', permission: 'families.write' },
+      { method: 'POST', path: '/demo/commit-then-throw', handler: 'commitThenThrow', permission: 'families.write' },
+      { method: 'POST', path: '/demo/commit-then-400', handler: 'commitThen400', permission: 'families.write' },
       { method: 'GET', path: '/demo/items', handler: 'list', permission: 'families.read' },
       { method: 'GET', path: '/demo/write-on-get', handler: 'writeOnGet', permission: 'families.read' },
     ],
@@ -61,6 +63,18 @@ export const demo: ModuleImpl = {
       c.var.tx.run("INSERT INTO demo_effects (id, event_id) VALUES ('x', 'y')", [], { entity: 'demo_effects', entityId: 'x', action: 'create' });
       await c.var.tx.commit();
       return c.json({});
+    },
+    async commitThenThrow(c) {
+      const id = c.req.header('x-test-id')!;
+      c.var.tx.run('INSERT INTO demo_items (id, name) VALUES (?1, ?2)', [id, 'x'], { entity: 'demo_items', entityId: id, action: 'create' });
+      await c.var.tx.commit();
+      throw new Error('after commit');
+    },
+    async commitThen400(c) {
+      const id = c.req.header('x-test-id')!;
+      c.var.tx.run('INSERT INTO demo_items (id, name) VALUES (?1, ?2)', [id, 'x'], { entity: 'demo_items', entityId: id, action: 'create' });
+      await c.var.tx.commit();
+      return c.json({ error: { code: 'validation', message: 'late' } }, 400);
     },
     async noop(c) {
       return c.json({ ok: true });
@@ -119,9 +133,10 @@ export async function resetTables() {
   );
 }
 
-export async function call(rt: Runtime, method: string, path: string, opts: { role?: Role; token?: string; body?: unknown; origin?: string | null } = {}) {
+export async function call(rt: Runtime, method: string, path: string, opts: { role?: Role; token?: string; body?: unknown; origin?: string | null; headers?: Record<string, string> } = {}) {
   const app = createApp(rt, { resolvePrincipal: fakeResolver });
   const headers = new Headers({ 'content-type': 'application/json' });
+  for (const [k, v] of Object.entries(opts.headers ?? {})) headers.set(k, v);
   if (opts.role) headers.set('x-test-role', opts.role);
   if (opts.token !== undefined) headers.set('x-test-token', opts.token);
   const origin = opts.origin === undefined ? ORIGIN : opts.origin;

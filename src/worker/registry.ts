@@ -1,8 +1,8 @@
 // تسجيل الوحدات والتحقق منها وقت التشغيل (قبل ما أي طلب يتخدم).
 // أي مخالفة للعقد = RegistrationError والـ Worker مبيقومش.
-import type { DailyHook, EventHandler, HttpMethod, JobRunner, ModuleImpl, RouteDef } from '../contracts/module';
+import { GUARD_NAMES, type DailyHook, type EventHandler, type GuardName, type HttpMethod, type JobRunner, type ModuleImpl, type RouteDef, type RouteGuard } from '../contracts/module';
 import { isEventName, type EventName } from '../contracts/events';
-import { isPermission, PUBLIC } from '../contracts/permissions';
+import { isPermission, PUBLIC, PUBLIC_GUARDED } from '../contracts/permissions';
 import { INFRA_TABLES } from './tx';
 
 export class RegistrationError extends Error {}
@@ -20,6 +20,7 @@ export interface Runtime {
   handlersByEvent: Map<EventName, HandlerBinding[]>;
   jobs: Map<string, { module: ModuleImpl; fn: JobRunner }>;
   daily: { module: ModuleImpl; key: string; fn: DailyHook }[];
+  guards: Map<GuardName, RouteGuard>;
 }
 
 const METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PATCH', 'DELETE'];
@@ -27,7 +28,18 @@ const METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PATCH', 'DELETE'];
 const CORE = 'core';
 
 export function buildRuntime(modules: ModuleImpl[]): Runtime {
-  const rt: Runtime = { modules, routes: [], handlersByEvent: new Map(), jobs: new Map(), daily: [] };
+  const rt: Runtime = { modules, routes: [], handlersByEvent: new Map(), jobs: new Map(), daily: [], guards: new Map() };
+
+  // الـ guards الأول، عشان أي route يلاقي تنفيذ guard من أي وحدة.
+  for (const m of modules) {
+    for (const [name, fn] of Object.entries(m.guards ?? {})) {
+      const where = `module "${m.def?.name}"`;
+      if (!(GUARD_NAMES as readonly string[]).includes(name)) throw new RegistrationError(`${where}: unknown guard "${name}"`);
+      if (typeof fn !== 'function') throw new RegistrationError(`${where}: guard "${name}" is not a function`);
+      if (rt.guards.has(name as GuardName)) throw new RegistrationError(`${where}: guard "${name}" already implemented`);
+      rt.guards.set(name as GuardName, fn);
+    }
+  }
   const names = new Set<string>();
   const tableOwner = new Map<string, string>();
   const routeKeys = new Set<string>();
@@ -61,8 +73,15 @@ export function buildRuntime(modules: ModuleImpl[]): Runtime {
       }
       if (perm === PUBLIC) {
         if (r.method !== 'GET') throw new RegistrationError(`${rw}: public routes must be GET`);
+      } else if (perm === PUBLIC_GUARDED) {
+        if (!r.guard) throw new RegistrationError(`${rw}: public_guarded requires a guard`);
+        if (!(GUARD_NAMES as readonly string[]).includes(r.guard)) throw new RegistrationError(`${rw}: unknown guard "${String(r.guard)}"`);
+        if (!rt.guards.has(r.guard)) throw new RegistrationError(`${rw}: guard "${r.guard}" has no implementation registered`);
       } else if (!isPermission(perm)) {
         throw new RegistrationError(`${rw}: unknown permission "${String(perm)}"`);
+      }
+      if (r.guard !== undefined && perm !== PUBLIC_GUARDED) {
+        throw new RegistrationError(`${rw}: guard allowed only on public_guarded routes`);
       }
       if (/audit/i.test(r.path) && r.method !== 'GET') {
         throw new RegistrationError(`${rw}: audit_log is append-only; no write routes on it`);

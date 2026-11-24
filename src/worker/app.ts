@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type Principal } from '../contracts/api';
-import type { AppEnv } from '../contracts/module';
+import { CSRF_EXEMPT_GUARDS, type AppEnv } from '../contracts/module';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
 import { authorize } from './rbac';
@@ -48,7 +48,11 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
     const fullPath = API_PREFIX + route.path;
     app.on(route.method, fullPath, async (c: Context<AppEnv>) => {
       const principal = await resolvePrincipal(c.req.raw, c.env);
-      assertSameOrigin(c.req.raw, principal);
+      const guard = route.guard ? rt.guards.get(route.guard)! : null;
+      const csrfExempt = route.guard !== undefined && CSRF_EXEMPT_GUARDS.includes(route.guard);
+      // webhook بتوقيع: الـ guard (التحقق من التوقيع) هو الحماية بدل الـ CSRF، فبيشتغل الأول.
+      if (guard && csrfExempt) await guard(c);
+      if (!csrfExempt) assertSameOrigin(c.req.raw, principal);
       const auth = authorize(principal, route.permission);
 
       const requestId = ulid();
@@ -76,6 +80,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       c.set('principal', principal);
       c.set('auth', auth);
       c.set('tx', tx);
+      if (guard && !csrfExempt) await guard(c);
 
       let res: Response;
       try {

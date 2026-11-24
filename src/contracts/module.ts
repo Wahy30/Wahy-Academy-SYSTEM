@@ -4,6 +4,16 @@ import type { Env } from '../worker/env';
 import type { Authorization, Principal } from './api';
 import type { EventEnvelope, EventName, EventPayloads } from './events';
 import type { RoutePermission } from './permissions';
+
+/**
+ * الـ guards المعروفة لـ routes الـ public_guarded. التنفيذ الفعلي بيتسجل في `ModuleImpl.guards` (مهمة ٢).
+ * - login_rate_limit: تسجيل الدخول و2FA — الـ CSRF (same-origin) بيفضل شغال.
+ * - webhook_signature: webhooks بتوقيع — مستثناة من الـ CSRF (مفيش كوكي) بعد ما التوقيع يتحقق.
+ */
+export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature'] as const;
+export type GuardName = (typeof GUARD_NAMES)[number];
+/** guards بتعدي الـ CSRF لأنها بتتحقق من الطلب بطريقة تانية (توقيع). */
+export const CSRF_EXEMPT_GUARDS: readonly GuardName[] = ['webhook_signature'];
 import type { ActorRef, Ulid } from './types';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -16,6 +26,8 @@ export interface RouteDef {
   handler: string;
   /** إجباري. route من غيرها بيترفض وقت التسجيل. */
   permission: RoutePermission;
+  /** إجباري مع `public_guarded` بس، وممنوع مع غيرها. */
+  guard?: GuardName;
 }
 
 /** نفس الشكل المكتوب في CLAUDE.md §٤. */
@@ -60,7 +72,7 @@ export interface Tx {
 export interface RequestVars {
   requestId: Ulid;
   principal: Principal | null;
-  /** null على routes الـ PUBLIC بس. */
+  /** null على routes الـ public والـ public_guarded بس. */
   auth: Authorization | null;
   /** Tx مربوط بالوحدة صاحبة الـ route وبالـ principal. */
   tx: Tx;
@@ -68,6 +80,8 @@ export interface RequestVars {
 
 export type AppEnv = { Bindings: Env; Variables: RequestVars };
 export type RouteHandler = (c: Context<AppEnv>) => Response | Promise<Response>;
+/** بيرمي ApiError عشان يرفض الطلب (rate_limited / unauthorized). بيشتغل قبل الـ handler. */
+export type RouteGuard = (c: Context<AppEnv>) => Promise<void>;
 
 /**
  * Tx الـ handlers والـ jobs والـ daily hooks: من غير commit.
@@ -111,4 +125,6 @@ export interface ModuleImpl {
   handlers?: Record<string, EventHandler<any>>;
   jobs?: Record<string, JobRunner>;
   daily?: Record<string, DailyHook>;
+  /** تنفيذ guards الـ public_guarded (مهمة ٢: rate limit الدخول، توقيع الـ webhooks). */
+  guards?: Partial<Record<GuardName, RouteGuard>>;
 }

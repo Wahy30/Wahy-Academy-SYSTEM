@@ -41,6 +41,7 @@ export const API_ERROR_CODES = [
   'not_found', // 404
   'validation', // 400
   'conflict', // 409
+  'rate_limited', // 429
   'internal', // 500
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -49,13 +50,14 @@ export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };
 }
 
-export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 | 500> = {
+export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500> = {
   unauthorized: 401,
   forbidden: 403,
   csrf: 403,
   not_found: 404,
   validation: 400,
   conflict: 409,
+  rate_limited: 429,
   internal: 500,
 };
 

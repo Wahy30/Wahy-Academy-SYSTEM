@@ -56,7 +56,13 @@ export type Permission = (typeof PERMISSIONS)[number];
  * لازم يتكتب صراحة — route من غير permission خالص بيترفض.
  */
 export const PUBLIC = 'public' as const;
-export type RoutePermission = Permission | typeof PUBLIC;
+
+/**
+ * route عام بيكتب (تسجيل الدخول، 2FA، webhooks): أي method، بس لازم `guard` في الـ RouteDef
+ * والـ guard ده ليه تنفيذ فعلي متسجل في وحدة (وإلا التسجيل بيرفض). الـ guard بيشتغل قبل الـ handler.
+ */
+export const PUBLIC_GUARDED = 'public_guarded' as const;
+export type RoutePermission = Permission | typeof PUBLIC | typeof PUBLIC_GUARDED;
 
 export function isPermission(x: unknown): x is Permission {
   return typeof x === 'string' && (PERMISSIONS as readonly string[]).includes(x);

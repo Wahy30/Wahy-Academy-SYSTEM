@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import type { Env } from './env';
-import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type Principal } from '../contracts/api';
+import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, type AppEnv } from '../contracts/module';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -31,13 +31,29 @@ function actorOf(p: Principal | null): ActorRef {
   return p.kind === 'user' ? `user:${p.userId}` : `service:${p.tokenId}`;
 }
 
+/** رفض دخول/صلاحية/أصل/rate limit — بيتسجل log. */
+const REJECTION_CODES = new Set<ApiErrorCode>(['unauthorized', 'forbidden', 'csrf', 'rate_limited']);
+
+/**
+ * structured log في الـ Worker (Workers Logs) — مش D1، عشان مهاجم ميخلّصش حد الكتابة اليومي.
+ * من غير بيانات شخصية: method + path من غير query + السبب + request_id بس (مفيش actor ولا رسالة الخطأ).
+ */
+function logRejected(req: Request, reason: ApiErrorCode, requestId: string) {
+  console.warn(
+    JSON.stringify({ type: 'request_rejected', method: req.method, path: new URL(req.url).pathname, reason, request_id: requestId }),
+  );
+}
+
 export function createApp(rt: Runtime, opts: AppOptions = {}) {
   const resolvePrincipal = opts.resolvePrincipal ?? noAuth;
   const now = opts.now ?? (() => new Date());
   const app = new Hono<AppEnv>();
 
   app.onError((err, c) => {
-    if (err instanceof ApiError) return c.json(errorBody(err.code, err.message), API_ERROR_STATUS[err.code]);
+    if (err instanceof ApiError) {
+      if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
+      return c.json(errorBody(err.code, err.message), API_ERROR_STATUS[err.code]);
+    }
     console.error('unhandled', err);
     return c.json(errorBody('internal', 'internal error'), 500);
   });
@@ -47,6 +63,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
     const impl = module.api[route.handler]!;
     const fullPath = API_PREFIX + route.path;
     app.on(route.method, fullPath, async (c: Context<AppEnv>) => {
+      const requestId = ulid();
+      c.set('requestId', requestId);
       const principal = await resolvePrincipal(c.req.raw, c.env);
       const guard = route.guard ? rt.guards.get(route.guard)! : null;
       const csrfExempt = route.guard !== undefined && CSRF_EXEMPT_GUARDS.includes(route.guard);
@@ -55,7 +73,6 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       if (!csrfExempt) assertSameOrigin(c.req.raw, principal);
       const auth = authorize(principal, route.permission);
 
-      const requestId = ulid();
       const tx = new TxImpl({
         db: c.env.DB,
         module: module.def,
@@ -76,7 +93,6 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
           }
         },
       });
-      c.set('requestId', requestId);
       c.set('principal', principal);
       c.set('auth', auth);
       c.set('tx', tx);

@@ -60,7 +60,8 @@ export interface Tx {
 export interface RequestVars {
   requestId: Ulid;
   principal: Principal | null;
-  auth: Authorization;
+  /** null على routes الـ PUBLIC بس. */
+  auth: Authorization | null;
   /** Tx مربوط بالوحدة صاحبة الـ route وبالـ principal. */
   tx: Tx;
 }

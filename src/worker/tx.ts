@@ -1,0 +1,170 @@
+// تنفيذ Tx (src/contracts/module.ts): كل الكتابات + audit + outbox في db.batch() واحد.
+import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
+import type { EventName, EventPayloads } from '../contracts/events';
+import type { ActorRef, Ulid } from '../contracts/types';
+import { ulid } from '../shared/ulid';
+
+/** جداول البنية التحتية — محدش يكتب فيها بـ tx.run، حتى لو ادعاها. */
+export const INFRA_TABLES = ['events', 'event_handlers_done', 'audit_log'] as const;
+
+const WRITE_TARGET = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?(\w+)/i;
+
+/** اسم الجدول اللي الـ SQL بيكتب فيه، أو null لو مش جملة كتابة بسيطة. */
+export function writeTarget(sql: string): string | null {
+  const m = WRITE_TARGET.exec(sql);
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+export class TxError extends Error {}
+
+export interface TxOptions {
+  db: D1Database;
+  module: Pick<ModuleDef, 'name' | 'tables' | 'emits'>;
+  actor: ActorRef;
+  userId?: string | null;
+  requestId?: string | null;
+  now?: () => Date;
+  /** GET: أي كتابة = خطأ برمجي. */
+  readOnly?: boolean;
+  /** بيتنادى بعد commit ناجح بالأحداث اللي اتكتبت (عشان الـ dispatcher). */
+  onCommitted?: (eventIds: Ulid[]) => void;
+}
+
+export class TxImpl implements Tx {
+  readonly actor: ActorRef;
+  private stmts: D1PreparedStatement[] = [];
+  private eventIds: Ulid[] = [];
+  private writes = 0;
+  private audits = 0;
+  private done = false;
+
+  constructor(private readonly o: TxOptions) {
+    this.actor = o.actor;
+  }
+
+  get pending(): number {
+    return this.done ? 0 : this.writes;
+  }
+  get committed(): boolean {
+    return this.done;
+  }
+  /** عدد سطور audit اللي اتكتبت أو مستنية. */
+  get auditCount(): number {
+    return this.audits;
+  }
+
+  private nowIso(): string {
+    return (this.o.now?.() ?? new Date()).toISOString();
+  }
+
+  private guard(): void {
+    if (this.done) throw new TxError('tx already committed');
+    if (this.o.readOnly) throw new TxError('write attempted in a read-only (GET) request');
+  }
+
+  run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx {
+    this.guard();
+    const table = writeTarget(sql);
+    if (!table) throw new TxError(`tx.run accepts a single INSERT/UPDATE/DELETE statement only: ${sql.slice(0, 60)}`);
+    if ((INFRA_TABLES as readonly string[]).includes(table)) throw new TxError(`table "${table}" is infrastructure-only`);
+    if (!this.o.module.tables.map((t) => t.toLowerCase()).includes(table)) {
+      throw new TxError(`module "${this.o.module.name}" cannot write table "${table}"`);
+    }
+    if (!audit || !audit.entity || !audit.entityId || !audit.action) throw new TxError('every write needs an audit entry');
+    this.stmts.push(this.o.db.prepare(sql).bind(...params));
+    this.pushAudit(audit);
+    this.writes++;
+    return this;
+  }
+
+  emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid {
+    this.guard();
+    if (!this.o.module.emits.includes(name)) throw new TxError(`module "${this.o.module.name}" does not declare emit "${name}"`);
+    const id = ulid();
+    const now = this.nowIso();
+    this.stmts.push(
+      this.o.db
+        .prepare(
+          `INSERT INTO events (id, name, payload_json, emitted_by, at, status, attempts, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, 'pending', 0, ?5)`,
+        )
+        .bind(id, name, JSON.stringify(payload), this.actor, now),
+    );
+    this.eventIds.push(id);
+    this.writes++;
+    return id;
+  }
+
+  enqueueJob(type: string, payload?: unknown): Ulid {
+    this.guard();
+    const id = ulid();
+    const now = this.nowIso();
+    this.stmts.push(
+      this.o.db
+        .prepare(
+          `INSERT INTO jobs (id, type, payload_json, cursor, status, progress, attempts, created_at, created_by, updated_at)
+           VALUES (?1, ?2, ?3, NULL, 'queued', 0, 0, ?4, ?5, ?4)`,
+        )
+        .bind(id, type, payload === undefined ? null : JSON.stringify(payload), now, this.actor),
+    );
+    this.pushAudit({ entity: 'jobs', entityId: id, action: 'create', after: { type, payload } });
+    this.writes++;
+    return id;
+  }
+
+  /** للبنية التحتية بس (علامة «اتنفذ»، تقدم الـ job، مهمة تنبيه). */
+  addInfra(...stmts: D1PreparedStatement[]): void {
+    if (this.done) throw new TxError('tx already committed');
+    this.stmts.push(...stmts);
+  }
+
+  async commit(): Promise<{ eventIds: Ulid[] }> {
+    if (this.done) throw new TxError('tx already committed');
+    this.done = true;
+    if (this.stmts.length === 0) return { eventIds: [] };
+    await this.o.db.batch(this.stmts);
+    const eventIds = [...this.eventIds];
+    if (eventIds.length) this.o.onCommitted?.(eventIds);
+    return { eventIds };
+  }
+
+  private pushAudit(a: AuditEntry): void {
+    this.stmts.push(
+      auditStatement(this.o.db, {
+        actor: this.actor,
+        userId: this.o.userId ?? null,
+        requestId: this.o.requestId ?? null,
+        at: this.nowIso(),
+        ...a,
+      }),
+    );
+    this.audits++;
+  }
+}
+
+export interface AuditRow extends AuditEntry {
+  actor: ActorRef;
+  userId: string | null;
+  requestId: string | null;
+  at: string;
+}
+
+export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO audit_log (id, user_id, actor, entity, entity_id, action, before_json, after_json, request_id, at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+    )
+    .bind(
+      ulid(),
+      r.userId,
+      r.actor,
+      r.entity,
+      r.entityId,
+      r.action,
+      r.before === undefined ? null : JSON.stringify(r.before),
+      r.after === undefined ? null : JSON.stringify(r.after),
+      r.requestId,
+      r.at,
+    );
+}

@@ -1,0 +1,143 @@
+// الصلاحيات (CLAUDE.md §١١). مصدر واحد: مصفوفة الأدوار دي.
+// القاعدة: كل route عليه permission، والـ middleware بيرفض أي route من غيرها وقت التسجيل.
+// الـ scope بيوصل للـ service وهو اللي بيفلتر في الـ query نفسه (مش إخفاء في الواجهة).
+import type { Role } from './types';
+
+export const PERMISSIONS = [
+  // العملاء والمحادثات
+  'families.read',
+  'families.write',
+  'families.phones.read',
+  // التجارب
+  'trials.read',
+  'trials.write',
+  'trials.report',
+  // الاشتراكات والجداول والحضور
+  'subscriptions.read',
+  'subscriptions.write',
+  'subscriptions.attendance',
+  'subscriptions.aggregate',
+  // تقرير التقدم الشهري
+  'progressReports.read',
+  'progressReports.write',
+  'progressReports.review',
+  // موافقات آراء الأهالي
+  'consents.read',
+  'consents.record',
+  // الإرسال لشريحة
+  'broadcasts.draft',
+  'broadcasts.approve',
+  // الفواتير والمدفوعات
+  'billing.read',
+  'billing.recordPayment',
+  'billing.revenueAggregate',
+  // أجور المدرسين والمصاريف
+  'payroll.read',
+  'payroll.manage',
+  // الصرف الإعلاني
+  'adSpend.read',
+  'adSpend.manage',
+  // لوحة الأرقام وتقرير المالك
+  'reports.read',
+  // الأسعار والخصومات والإعدادات
+  'settings.manage',
+  // تصدير البيانات
+  'export.full',
+  'export.aggregate',
+  // المستخدمين والصلاحيات
+  'users.manage',
+  // تشغيل السيستم (صحة السيستم، الأحداث الفاشلة، الـ jobs)
+  'system.health',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+/**
+ * route عام من غير دخول. مسموح على GET بس، ومبيكتبش في D1 (التسجيل بيرفض غير كده).
+ * لازم يتكتب صراحة — route من غير permission خالص بيترفض.
+ */
+export const PUBLIC = 'public' as const;
+export type RoutePermission = Permission | typeof PUBLIC;
+
+export function isPermission(x: unknown): x is Permission {
+  return typeof x === 'string' && (PERMISSIONS as readonly string[]).includes(x);
+}
+
+/**
+ * نطاق الصلاحية — الـ service بيترجمه لشرط في الـ query:
+ * - all: كل الصفوف
+ * - own: صفوفه بس (المبيعات ← assignee_id = :me · المدرس ← teacher_id = :me)
+ * - team: أرقام الفريق (المبيعات في لوحة الأرقام)
+ * - active_only: الساري بس (التسويق في موافقات الآراء ← withdrawn_at IS NULL)
+ */
+export type Scope = 'all' | 'own' | 'team' | 'active_only';
+
+type Grants = Partial<Record<Permission, Scope>>;
+
+const FULL: Grants = Object.fromEntries(PERMISSIONS.map((p) => [p, 'all'])) as Grants;
+
+/** مصفوفة CLAUDE.md §١١ حرفيًا. أي خانة «—» = مفيش grant. */
+export const ROLE_GRANTS: Record<Role, Grants> = {
+  owner: FULL,
+  admin: (() => {
+    const g: Grants = { ...FULL };
+    delete g['users.manage']; // المستخدمين والصلاحيات: المالك بس
+    delete g['adSpend.manage']; // الصرف الإعلاني: الإدارة قراءة
+    return g;
+  })(),
+  marketing: {
+    'families.read': 'all',
+    'trials.read': 'all',
+    'subscriptions.aggregate': 'all',
+    'consents.read': 'active_only',
+    'broadcasts.draft': 'all',
+    'billing.revenueAggregate': 'all',
+    'adSpend.read': 'all',
+    'adSpend.manage': 'all',
+    'reports.read': 'all',
+    'export.aggregate': 'all',
+  },
+  sales: {
+    'families.read': 'own',
+    'families.write': 'own',
+    'families.phones.read': 'own',
+    // TODO(§١١): «حجز وتعديل» للتجارب من غير قيد «عملاؤه» في الجدول — متساب all لحد التأكيد.
+    'trials.read': 'all',
+    'trials.write': 'all',
+    'subscriptions.read': 'all',
+    'progressReports.read': 'all',
+    'progressReports.review': 'all',
+    'consents.read': 'all',
+    'consents.record': 'all',
+    'broadcasts.draft': 'all',
+    'billing.recordPayment': 'all',
+    'adSpend.read': 'all',
+    'reports.read': 'team',
+  },
+  coordinator: {
+    'families.read': 'all',
+    'families.phones.read': 'all',
+    'trials.read': 'all',
+    'trials.write': 'all',
+    'subscriptions.read': 'all',
+    'subscriptions.write': 'all',
+    'subscriptions.attendance': 'all',
+    'subscriptions.aggregate': 'all',
+    'progressReports.read': 'all',
+    'progressReports.review': 'all',
+  },
+  teacher: {
+    // TODO(§١٤ س١٣): المدرس يشوف رقم ولي الأمر؟ لحد الإجابة: لأ (مفيش families.phones.read).
+    'trials.read': 'own',
+    'trials.report': 'own',
+    'subscriptions.read': 'own',
+    'subscriptions.attendance': 'own',
+    'progressReports.read': 'own',
+    'progressReports.write': 'own', // ميقدرش يبعت للأهل مباشرة (مفيش progressReports.review)
+    'payroll.read': 'own',
+  },
+};
+
+/** النطاق الممنوح للدور، أو null لو ممنوع. */
+export function scopeFor(role: Role, permission: Permission): Scope | null {
+  return ROLE_GRANTS[role][permission] ?? null;
+}

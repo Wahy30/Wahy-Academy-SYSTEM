@@ -1,0 +1,107 @@
+// عقد الوحدة (CLAUDE.md §٤ «شكل كل وحدة»). أي وحدة جاهزة لازم تطابق ده حرفيًا.
+import type { Context } from 'hono';
+import type { Env } from '../worker/env';
+import type { Authorization, Principal } from './api';
+import type { EventEnvelope, EventName, EventPayloads } from './events';
+import type { RoutePermission } from './permissions';
+import type { ActorRef, Ulid } from './types';
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+export interface RouteDef {
+  method: HttpMethod;
+  /** تحت `/api` — مثلًا `/families/:id`. */
+  path: string;
+  /** اسم الدالة في `api` بتاع الوحدة. */
+  handler: string;
+  /** إجباري. route من غيرها بيترفض وقت التسجيل. */
+  permission: RoutePermission;
+}
+
+/** نفس الشكل المكتوب في CLAUDE.md §٤. */
+export interface ModuleDef {
+  name: string;
+  routes: RouteDef[];
+  /** الجداول اللي الوحدة دي بس تكتب فيها. */
+  tables: string[];
+  emits: EventName[];
+  /** اسم الـ handler في handlers.ts */
+  handles: Partial<Record<EventName, string>>;
+}
+
+/** سطر audit_log المطلوب مع كل كتابة. */
+export interface AuditEntry {
+  entity: string;
+  entityId: string;
+  /** create / update / delete (حذف بعلامة) / أي فعل بيزنس واضح زي merge أو anonymize */
+  action: string;
+  before?: unknown;
+  after?: unknown;
+}
+
+/**
+ * وحدة الكتابة (unit of work). كل اللي بيتجمع فيها بيتكتب في `db.batch()` واحد atomic:
+ * التغيير + سطر audit لكل كتابة + سطور الأحداث (outbox). يا الكل يتكتب يا ولا حاجة.
+ * - `run` بيرفض أي جدول مش في `ModuleDef.tables` بتاعة الوحدة.
+ * - `emit` بيرفض أي حدث مش في `ModuleDef.emits`.
+ */
+export interface Tx {
+  readonly actor: ActorRef;
+  run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx;
+  emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;
+  /** شغل تقيل يتقسم دفعات بالـ Cron (CLAUDE.md §٥). */
+  enqueueJob(type: string, payload?: unknown): Ulid;
+  /** عدد الكتابات المستنية commit. */
+  readonly pending: number;
+  /** بيكتب كل حاجة في batch واحد، وبعد الرد بيشغل الـ handlers (ctx.waitUntil). */
+  commit(): Promise<{ eventIds: Ulid[] }>;
+}
+
+export interface RequestVars {
+  requestId: Ulid;
+  principal: Principal | null;
+  auth: Authorization;
+  /** Tx مربوط بالوحدة صاحبة الـ route وبالـ principal. */
+  tx: Tx;
+}
+
+export type AppEnv = { Bindings: Env; Variables: RequestVars };
+export type RouteHandler = (c: Context<AppEnv>) => Response | Promise<Response>;
+
+export interface HandlerCtx {
+  env: Env;
+  /** Tx الـ handler: الأثر + علامة «اتنفذ» بيتكتبوا مع بعض. */
+  tx: Tx;
+  now: Date;
+}
+export type EventHandler<N extends EventName = EventName> = (event: EventEnvelope<N>, ctx: HandlerCtx) => Promise<void>;
+
+export interface JobRecord {
+  id: Ulid;
+  type: string;
+  cursor: string | null;
+  payload: unknown;
+  progress: number;
+  attempts: number;
+}
+export interface JobBatchResult {
+  /** فين وقفنا — الدفعة الجاية تبدأ منه. */
+  cursor: string | null;
+  done: boolean;
+  /** عدد الصفوف اللي اتعملت في الدفعة دي. */
+  processed?: number;
+}
+/** دفعة واحدة صغيرة (٥٠–١٠٠ صف). الأثر + تقدم الـ cursor بيتكتبوا في نفس الـ batch. */
+export type JobRunner = (job: JobRecord, ctx: HandlerCtx) => Promise<JobBatchResult>;
+
+/** شغل الـ Cron اليومي (٠٣:٠٠ UTC). `today` بتوقيت Africa/Cairo. */
+export type DailyHook = (ctx: HandlerCtx & { today: string }) => Promise<void>;
+
+/** الوحدة كاملة زي ما بتتسجل في السيستم. */
+export interface ModuleImpl {
+  def: ModuleDef;
+  api: Record<string, RouteHandler>;
+  handlers?: Record<string, EventHandler<any>>;
+  jobs?: Record<string, JobRunner>;
+  daily?: Record<string, DailyHook>;
+}

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 
-// الاختبارات بتشتغل جوه workerd (Miniflare) على D1 و R2 محليين، والـ migrations بتتطبق قبلها.
+// الاختبارات بتشتغل جوه workerd (Miniflare) على D1 محلي، والـ migrations بتتطبق قبلها.
 export default defineConfig({
   plugins: [
     cloudflareTest(async () => ({

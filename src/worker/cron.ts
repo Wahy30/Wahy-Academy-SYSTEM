@@ -16,6 +16,7 @@ export const CRON_DAILY = '0 3 * * *';
 /** آخر تشغيل لكل Cron — عشان «Cron مشتغلش» (مهمة ١١) و«صحة السيستم» (مهمة ١٠). */
 export const cronHeartbeatKey = (name: 'every5m' | 'daily') => `system.cron.last_run.${name}`;
 
+// استثناء audit موثّق (شوف tx.ts): bookkeeping للبنية التحتية، ٢٨٨ مرة في اليوم.
 async function heartbeat(env: Env, name: 'every5m' | 'daily', now: Date, result: unknown) {
   const at = now.toISOString();
   await env.DB.prepare(

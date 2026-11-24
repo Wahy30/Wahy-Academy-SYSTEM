@@ -4,6 +4,14 @@ import type { EventName, EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
 import { ulid } from '../shared/ulid';
 
+/**
+ * استثناءات الـ audit (كتابات بنية تحتية مش «مين عدّل إيه»، فمبتسجلش audit_log):
+ * - outbox: حالة الأحداث (events.status/attempts/locked_until) وعلامات event_handlers_done — الـ events نفسه هو السجل.
+ * - jobs: تقدم الـ cursor والـ lease والمحاولات (إنشاء الـ job نفسه بيتسجل audit).
+ * - heartbeat الـ Cron: settings `system.cron.last_run.*` كل ٥ دقايق.
+ * أي كتابة بيزنس (من route أو handler أو job أو daily hook) بتعدي على tx.run وعليها audit إجباري.
+ */
+
 /** جداول البنية التحتية — محدش يكتب فيها بـ tx.run، حتى لو ادعاها. */
 export const INFRA_TABLES = ['events', 'event_handlers_done', 'audit_log', 'audit_redactions'] as const;
 

@@ -35,6 +35,11 @@ auth منقول من الداشبورد + 2FA (TOTP) + الأدوار الستة
   - مفيش كارت بيتحفظ من غير مصدر وخطوة جاية بتاريخها ومسؤول.
   - رقم +1 بياخد منطقة زمنية افتراضية `auto` والموظف يقدر يغيرها `manual`. رقم برّا السوق بياخد `out_of_market`.
   - الدمج بينقل الأطفال والسجلات ويتسجل في audit.
+- **ملاحظات تغطية «إخفاء الهوية»** (من مراجعة مهمة ١ — تتحسم وتتنفذ هنا):
+  - route الإخفاء نفسه **admin-only** (`redactAudit` في `src/worker/audit-redaction.ts` دالة بنية تحتية مفيهاش فحص صلاحية، فالفحص على الـ route).
+  - `redactAudit` بيمسح مفاتيح top-level بس من `PERSONAL_FIELDS`. محتاج: المفاتيح المتداخلة والمصفوفات، وأسماء زي `child_name` و`full_name` و`parent_phone` و`whatsapp` ونصوص الرسايل.
+  - أعمدة برّا `audit_log` ممكن تشيل بيانات شخصية ومحتاجة قرار مسح: `events.payload_json` و`events.last_error`، `jobs.payload_json` و`jobs.error`، `tasks.title`.
+- **قاعدة للوحدات (race):** أي UPDATE بيعتمد على قيمة اتقرت قبله يحط `WHERE updated_at = ?` في الـ UPDATE نفسه (optimistic check)، ولو `changes = 0` يرجع `conflict` — لأن D1 مفيهاش transactions تفاعلية.
 
 ### ٤. pipeline — المراحل وKanban `[جاهزة]` (سهلة)
 - **تمام:**

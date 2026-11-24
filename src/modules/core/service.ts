@@ -4,7 +4,12 @@ import { ulid } from '../../shared/ulid';
 
 export const HEALTH_KEY = 'system.last_health_check';
 
-/** بيكتب لحظة الفحص في settings (مع audit) ويقراها تاني. */
+/**
+ * بيكتب لحظة الفحص في settings (مع audit) ويقراها تاني.
+ * ملحوظة: قيمة `before` بتتقرا برّا الـ batch (D1 مفيهاش transactions تفاعلية). هنا مفيش مشكلة (مفتاح فحص بس).
+ * القاعدة للوحدات: أي UPDATE بيعتمد على قيمة اتقرت قبله يحط `WHERE updated_at = ?` في الـ UPDATE نفسه،
+ * ولو `changes = 0` يرجع `conflict`.
+ */
 export async function recordHealthCheck(db: D1Database, tx: Tx, now: Date) {
   const at = now.toISOString();
   const before = await db.prepare('SELECT value_json FROM settings WHERE key = ?1').bind(HEALTH_KEY).first<{ value_json: string }>();

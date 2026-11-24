@@ -1,7 +1,8 @@
 // مهام التنبيه للإدارة (scope=system, type_key=system_alert).
 // TODO(task 11): وحدة tasks هي صاحبة جدول tasks — لما تتبني، الكتابة دي تتنقل لها (أو تتعمل عبر عقدها).
-// TODO(قرار): مين المسؤول عن مهام النظام؟ لحد ما users تتعمل (مهمة ٢) الـ assignee من setting
-// `tasks.system_alert_assignee_id`، ولو مش موجود: 'role:admin' (طابور الإدارة).
+// قرار المالك (مهمة ١): مهام النظام بتروح لـ 'role:admin' (طابور الإدارة) دلوقتي.
+// TODO(بعد مهمة ٢ — users): تتنقل لشخص محدد من settings عن طريق `tasks.system_alert_assignee_id`
+// (الـ override ده شغال من دلوقتي لو اتحط، بس مفيش شاشة ليه لسه).
 import type { ActorRef } from '../contracts/types';
 import { ulid } from '../shared/ulid';
 

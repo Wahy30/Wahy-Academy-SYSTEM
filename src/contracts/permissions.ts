@@ -100,7 +100,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'families.read': 'own',
     'families.write': 'own',
     'families.phones.read': 'own',
-    // TODO(§١١): «حجز وتعديل» للتجارب من غير قيد «عملاؤه» في الجدول — متساب all لحد التأكيد.
+    // قرار المالك (مهمة ١): تجارب كل العملاء دلوقتي.
+    // TODO(لما ييجي موظفين مبيعات جداد): تتقفل على عملاءها بس ← 'own' (مكتوبة في TASKS.md مهمة ٦).
     'trials.read': 'all',
     'trials.write': 'all',
     'subscriptions.read': 'all',

@@ -12,7 +12,7 @@ export const def: ModuleDef = {
   ],
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
   // TODO(task 2): users, user_sessions, api_tokens, imports.
-  tables: ['settings', 'jobs', 'events', 'event_handlers_done', 'audit_log'],
+  tables: ['settings', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions'],
   emits: [],
   handles: {},
 };

@@ -5,7 +5,7 @@ import type { ActorRef, Ulid } from '../contracts/types';
 import { ulid } from '../shared/ulid';
 
 /** جداول البنية التحتية — محدش يكتب فيها بـ tx.run، حتى لو ادعاها. */
-export const INFRA_TABLES = ['events', 'event_handlers_done', 'audit_log'] as const;
+export const INFRA_TABLES = ['events', 'event_handlers_done', 'audit_log', 'audit_redactions'] as const;
 
 const WRITE_TARGET = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?(\w+)/i;
 
@@ -162,8 +162,8 @@ export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement
       r.entity,
       r.entityId,
       r.action,
-      r.before === undefined ? null : JSON.stringify(r.before),
-      r.after === undefined ? null : JSON.stringify(r.after),
+      r.before == null ? null : JSON.stringify(r.before),
+      r.after == null ? null : JSON.stringify(r.after),
       r.requestId,
       r.at,
     );

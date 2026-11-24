@@ -21,7 +21,8 @@ npx wrangler d1 create wahy-production   # دلوقتي أو بعدين — مم
   npx wrangler d1 time-travel info wahy-staging --env staging
   npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=<ISO-8601>
   ```
-- **export لـ Google Drive بتاع المالك:** بعدين (TODO — مهمة النسخ في مهمة ٢ هتتعدل للطريقة دي بدل R2).
+- **خطوة التحقق من الاسترجاع على staging والتفاصيل كلها:** [`docs/BACKUP.md`](docs/BACKUP.md) (`scripts/verify-restore-staging.sh`).
+- **export لـ Google Drive بتاع المالك:** بعدين (placeholder موثق في docs/BACKUP.md).
 
 ## ٤. الـ Worker (API)
 ```bash
@@ -36,11 +37,20 @@ curl https://wahy-api-staging.<your-subdomain>.workers.dev/api/health
 - **قرار المالك: الـ API على نفس الدومين** (`/api` same-origin): Worker route على `<domain>/api/*` لنفس دومين الـ Pages. مفيش CORS، والكوكي `__Host-` + `HttpOnly; Secure; SameSite=Lax`.
 
 ## ٦. Secrets
-**مفيش secrets مطلوبة لمهمة ٠.** لما تيجي (مهمة ١/٢ وبعدها) بتتحط بـ:
+بتتحط بـ `npx wrangler secret put <NAME> --env staging` (وبعدين `--env production` بقيمة **مختلفة**).
+ممنوع في الكود أو `wrangler.toml` أو D1 أو git. للتطوير المحلي: انسخ `.dev.vars.example` لـ `.dev.vars` (متجاهل في git).
+
+| الاسم | لزمته | التوليد |
+|---|---|---|
+| `TOTP_ENC_KEY` | تشفير أسرار الـ 2FA (AES-GCM). **لو ضاع، كل الـ 2FA لازم يتعمل تاني** — احفظه في مكان آمن برّا السيستم. من غيره المالك والإدارة ميقدروش يدخلوا (fail closed). | `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+
+## ٧. أول مالك (مرة واحدة)
 ```bash
-npx wrangler secret put <NAME> --env staging
+npm run db:migrate:staging
+node scripts/create-owner.mjs --name "<الاسم>" --username <username> > owner.sql   # بيسأل عن كلمة السر من غير ما تظهر
+npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 ```
-ممنوع في الكود أو `wrangler.toml` أو D1 أو git. للتطوير المحلي استخدم `.dev.vars` (متجاهل في git).
+بعدها امسح `owner.sql` من جهازك. أول دخول من الواجهة بيطلب تفعيل الـ 2FA (إجباري للمالك). باقي المستخدمين من شاشة «المستخدمين».
 
 ## الـ Cron
 `wrangler.toml` فيه الاتنين بس لكل بيئة: `*/5 * * * *` (outbox + jobs) و `0 3 * * *` (اليومي). بيشتغلوا تلقائي بعد `deploy` — مجانًا.
@@ -48,3 +58,4 @@ npx wrangler secret put <NAME> --env staging
 ## بنود مفتوحة (TODO)
 - ربط Worker route `/api/*` على دومين الـ Pages (بيتعمل وقت النشر على staging — D1 وsecrets بس).
 - export النسخة الاحتياطية لـ Google Drive (بعدين).
+- أول تشغيل لـ `scripts/verify-restore-staging.sh` وتسجيل النتيجة في docs/BACKUP.md (محتاج staging متنشر).

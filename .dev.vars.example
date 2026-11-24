@@ -1,0 +1,4 @@
+# انسخه لـ .dev.vars (متجاهل في git) للتطوير المحلي بس. القيم هنا placeholders.
+# مفتاح تشفير أسرار الـ 2FA: ٣٢ بايت base64url. ولّده بـ:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+TOTP_ENC_KEY=REPLACE_WITH_GENERATED_KEY

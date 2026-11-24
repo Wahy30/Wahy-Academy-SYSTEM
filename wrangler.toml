@@ -15,15 +15,19 @@ database_name = "wahy-local"
 database_id = "00000000-0000-0000-0000-000000000000" # local بس
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "wahy-files-local"
 
-# TODO(task 1): Cron triggers (*/5 * * * * و 0 3 * * *) — مش جزء من مهمة 0.
+# قاعدة ثابتة (CLAUDE.md v2.2): ممنوع R2 وأي خدمة مدفوعة/محتاجة كارت لحد قرار المالك. D1 + secrets بس.
+
+# الـ Cron الاتنين بس (CLAUDE.md §٥) — بتوقيت UTC.
+[triggers]
+crons = ["*/5 * * * *", "0 3 * * *"]
 
 # ---------- staging ----------
 [env.staging]
 name = "wahy-api-staging"
+
+[env.staging.triggers]
+crons = ["*/5 * * * *", "0 3 * * *"]
 
 [env.staging.vars]
 APP_ENV = "staging"
@@ -34,13 +38,13 @@ database_name = "wahy-staging"
 database_id = "REPLACE_WITH_STAGING_D1_ID"
 migrations_dir = "migrations"
 
-[[env.staging.r2_buckets]]
-binding = "FILES"
-bucket_name = "wahy-files-staging"
 
 # ---------- production ----------
 [env.production]
 name = "wahy-api-production"
+
+[env.production.triggers]
+crons = ["*/5 * * * *", "0 3 * * *"]
 
 [env.production.vars]
 APP_ENV = "production"
@@ -51,6 +55,3 @@ database_name = "wahy-production"
 database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
 migrations_dir = "migrations"
 
-[[env.production.r2_buckets]]
-binding = "FILES"
-bucket_name = "wahy-files-production"

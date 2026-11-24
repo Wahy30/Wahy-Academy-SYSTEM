@@ -1,29 +1,127 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Env } from './env';
+import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
+import { CSRF_EXEMPT_GUARDS, type AppEnv } from '../contracts/module';
+import type { ActorRef } from '../contracts/types';
+import type { Runtime } from './registry';
+import { authorize } from './rbac';
+import { assertSameOrigin } from './csrf';
+import { TxImpl, TxError, auditStatement } from './tx';
+import { dispatchEvent } from './outbox';
 import { ulid } from '../shared/ulid';
 
-// TODO(task 1): الـ routes هتتسجل عبر ModuleDef + RBAC + audit middleware.
-// /api/health هو route الـ scaffold الوحيد: بيثبت إن الـ Worker بيقرا ويكتب في D1.
-const HEALTH_KEY = 'system.last_health_check';
+/**
+ * مين بيكلم الـ API. TODO(task 2): الجلسة من كوكي SESSION_COOKIE (user_sessions) و api_tokens (Bearer).
+ * لحد مهمة ٢ الافتراضي: محدش داخل ← كل route محمي بيرجع 401.
+ */
+export type PrincipalResolver = (req: Request, env: Env) => Promise<Principal | null>;
+const noAuth: PrincipalResolver = async () => null;
 
-export const app = new Hono<{ Bindings: Env }>();
+export interface AppOptions {
+  resolvePrincipal?: PrincipalResolver;
+  now?: () => Date;
+}
 
-app.get('/api/health', async (c) => {
-  const now = new Date().toISOString();
-  const value = JSON.stringify({ at: now });
-  await c.env.DB.prepare(
-    `INSERT INTO settings (id, key, value_json, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, NULL, ?4)
-     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
-  )
-    .bind(ulid(), HEALTH_KEY, value, now)
-    .run();
+function errorBody(code: ApiErrorBody['error']['code'], message: string): ApiErrorBody {
+  return { error: { code, message } };
+}
 
-  const row = await c.env.DB.prepare('SELECT value_json, updated_at FROM settings WHERE key = ?1')
-    .bind(HEALTH_KEY)
-    .first<{ value_json: string; updated_at: string }>();
+function actorOf(p: Principal | null): ActorRef {
+  if (!p) return 'user:anonymous';
+  return p.kind === 'user' ? `user:${p.userId}` : `service:${p.tokenId}`;
+}
 
-  return c.json({ ok: row !== null, env: c.env.APP_ENV, db: { wrote: now, read: row?.updated_at ?? null } });
-});
+/** رفض دخول/صلاحية/أصل/rate limit — بيتسجل log. */
+const REJECTION_CODES = new Set<ApiErrorCode>(['unauthorized', 'forbidden', 'csrf', 'rate_limited']);
 
-app.notFound((c) => c.json({ error: 'not_found' }, 404));
+/**
+ * structured log في الـ Worker (Workers Logs) — مش D1، عشان مهاجم ميخلّصش حد الكتابة اليومي.
+ * من غير بيانات شخصية: method + path من غير query + السبب + request_id بس (مفيش actor ولا رسالة الخطأ).
+ */
+function logRejected(req: Request, reason: ApiErrorCode, requestId: string) {
+  console.warn(
+    JSON.stringify({ type: 'request_rejected', method: req.method, path: new URL(req.url).pathname, reason, request_id: requestId }),
+  );
+}
+
+export function createApp(rt: Runtime, opts: AppOptions = {}) {
+  const resolvePrincipal = opts.resolvePrincipal ?? noAuth;
+  const now = opts.now ?? (() => new Date());
+  const app = new Hono<AppEnv>();
+
+  app.onError((err, c) => {
+    if (err instanceof ApiError) {
+      if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
+      return c.json(errorBody(err.code, err.message), API_ERROR_STATUS[err.code]);
+    }
+    console.error('unhandled', err);
+    return c.json(errorBody('internal', 'internal error'), 500);
+  });
+  app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
+
+  for (const { module, route } of rt.routes) {
+    const impl = module.api[route.handler]!;
+    const fullPath = API_PREFIX + route.path;
+    app.on(route.method, fullPath, async (c: Context<AppEnv>) => {
+      const requestId = ulid();
+      c.set('requestId', requestId);
+      const principal = await resolvePrincipal(c.req.raw, c.env);
+      const guard = route.guard ? rt.guards.get(route.guard)! : null;
+      const csrfExempt = route.guard !== undefined && CSRF_EXEMPT_GUARDS.includes(route.guard);
+      // webhook بتوقيع: الـ guard (التحقق من التوقيع) هو الحماية بدل الـ CSRF، فبيشتغل الأول.
+      if (guard && csrfExempt) await guard(c);
+      if (!csrfExempt) assertSameOrigin(c.req.raw, principal);
+      const auth = authorize(principal, route.permission);
+
+      const tx = new TxImpl({
+        db: c.env.DB,
+        module: module.def,
+        actor: actorOf(principal),
+        userId: principal?.kind === 'user' ? principal.userId : null,
+        requestId,
+        now,
+        readOnly: route.method === 'GET',
+        onCommitted: (ids) => {
+          // بعد الرد: ممنوع أي اتصال خارجي جوه طلب المستخدم — الـ handlers بتشتغل هنا أو من الـ Cron.
+          const work = (async () => {
+            for (const id of ids) await dispatchEvent(c.env, rt, id, now());
+          })().catch((e) => console.error('dispatch', e));
+          try {
+            c.executionCtx.waitUntil(work);
+          } catch {
+            /* مفيش executionCtx (اختبار وحدة) — الـ Cron هيلمها */
+          }
+        },
+      });
+      c.set('principal', principal);
+      c.set('auth', auth);
+      c.set('tx', tx);
+      if (guard && !csrfExempt) await guard(c);
+
+      let res: Response;
+      try {
+        res = await impl(c);
+      } catch (e) {
+        if (e instanceof TxError) throw new Error(`[${module.def.name}] ${e.message}`);
+        throw e;
+      }
+      if (tx.pending > 0) throw new Error(`[${module.def.name}] ${route.method} ${route.path}: uncommitted writes`);
+
+      // audit middleware: أي طلب كتابة نجح من غير ما يسجل audit عن طريق tx بيتسجل على مستوى الطلب.
+      if (route.method !== 'GET' && res.status < 400 && tx.auditCount === 0) {
+        await auditStatement(c.env.DB, {
+          actor: actorOf(principal),
+          userId: principal?.kind === 'user' ? principal.userId : null,
+          requestId,
+          at: now().toISOString(),
+          entity: 'request',
+          entityId: requestId,
+          action: `${route.method} ${fullPath}`,
+          after: { status: res.status, path: new URL(c.req.url).pathname },
+        }).run();
+      }
+      return res;
+    });
+  }
+  return app;
+}

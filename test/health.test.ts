@@ -1,36 +1,41 @@
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { call, testRuntime } from './support/harness';
 
-describe('scaffold: API ↔ D1', () => {
-  it('الـ migration الأولى اتطبقت وجدول settings موجود', async () => {
-    const t = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'").first();
-    expect(t).toEqual({ name: 'settings' });
+describe('scaffold: API ↔ D1 (بعد قفل /api/health في مهمة ١)', () => {
+  it('الـ migrations اتطبقت والجداول موجودة', async () => {
+    const t = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('settings','events','event_handlers_done','audit_log','jobs','tasks') ORDER BY name",
+    ).all<{ name: string }>();
+    expect(t.results.map((r) => r.name)).toEqual(['audit_log', 'event_handlers_done', 'events', 'jobs', 'settings', 'tasks']);
   });
 
-  it('GET /api/health بيكتب في D1 ويقرا اللي اتكتب', async () => {
+  it('GET /api/health عام وقراءة بس — مبيكتبش في D1', async () => {
     const res = await SELF.fetch('https://example.com/api/health');
     expect(res.status).toBe(200);
-    const body = await res.json<{ ok: boolean; env: string; db: { wrote: string; read: string } }>();
-    expect(body.ok).toBe(true);
-    expect(body.env).toBe('local');
-    expect(body.db.read).toBe(body.db.wrote);
-
-    const row = await env.DB.prepare('SELECT key, value_json FROM settings WHERE key = ?1')
-      .bind('system.last_health_check')
-      .first<{ key: string; value_json: string }>();
-    expect(JSON.parse(row!.value_json).at).toBe(body.db.wrote);
+    expect(await res.json()).toEqual({ ok: true, env: 'local' });
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'system.last_health_check'").first<{ n: number }>();
+    expect(n!.n).toBe(0);
   });
 
-  it('النداء التاني بيحدث نفس الصف مش بيكرره', async () => {
-    await SELF.fetch('https://example.com/api/health');
-    await SELF.fetch('https://example.com/api/health');
+  it('POST /api/system/health-check من غير دخول ← 401 (الـ Worker الحقيقي)', async () => {
+    const res = await SELF.fetch('https://example.com/api/system/health-check', { method: 'POST', headers: { Origin: 'https://example.com' } });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: { code: 'unauthorized' } });
+  });
+
+  it('POST /api/system/health-check (إدارة) بيكتب ويقرا من D1 ومتسجل في audit، ومبيكررش الصف', async () => {
+    const rt = testRuntime();
+    const res = await call(rt, 'POST', '/api/system/health-check', { role: 'owner' });
+    expect(res.status).toBe(200);
+    const body = await res.json<{ ok: boolean; db: { wrote: string; read: string } }>();
+    expect(body.ok).toBe(true);
+    expect(body.db.read).toBe(body.db.wrote);
+    await call(rt, 'POST', '/api/system/health-check', { role: 'admin' });
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'system.last_health_check'").first<{ n: number }>();
     expect(n!.n).toBe(1);
-  });
-
-  it('R2 binding متاح', async () => {
-    await env.FILES.put('scaffold/ping.txt', 'ok');
-    expect(await (await env.FILES.get('scaffold/ping.txt'))!.text()).toBe('ok');
+    const a = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'settings' AND entity_id = 'system.last_health_check'").first<{ n: number }>();
+    expect(a!.n).toBeGreaterThanOrEqual(2);
   });
 
   it('route مش موجود بيرجع 404', async () => {

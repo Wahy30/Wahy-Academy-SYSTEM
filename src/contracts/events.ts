@@ -1,0 +1,112 @@
+// كتالوج الأحداث (CLAUDE.md §٤). الاسم ثابت؛ أي حدث جديد = تعديل هنا ويتراجع.
+import type { IsoDateTime, StageKey, Ulid } from './types';
+
+export const EVENT_NAMES = [
+  'family.created',
+  'family.updated',
+  'family.stageChanged',
+  'family.qualified',
+  'family.lost',
+  'family.disqualified',
+  'family.prioritySuggested', // مرحلة ٢
+  'trial.booked',
+  'trial.rescheduled',
+  'trial.attended',
+  'trial.noShow',
+  'trial.reportReady',
+  'subscription.created',
+  'subscription.changed',
+  'subscription.paused',
+  'subscription.resumed',
+  'subscription.stopped',
+  'lesson.held',
+  'lesson.absent',
+  'lesson.cancelled',
+  'lesson.rescheduled',
+  'progressReport.submitted', // مرحلة ٢
+  'progressReport.sent', // مرحلة ٢
+  'consent.testimonialGiven', // مرحلة ٢
+  'consent.testimonialWithdrawn', // مرحلة ٢
+  'teacher.nearCapacity',
+  'invoice.issued',
+  'invoice.overdue',
+  'payment.recorded',
+  'payment.refunded',
+  'task.created',
+  'task.escalated',
+  'whatsapp.messageReceived', // مرحلة ٢
+  'whatsapp.windowExpiring', // مرحلة ٢
+] as const;
+export type EventName = (typeof EVENT_NAMES)[number];
+
+export function isEventName(x: string): x is EventName {
+  return (EVENT_NAMES as readonly string[]).includes(x);
+}
+
+/**
+ * حمولة كل حدث. الحمولة = المعرفات وأقل حقول لازمة عشان الـ handler يقرر — مش نسخة من الصف
+ * (الـ handler يقرا الباقي من queries.ts بتاعة الوحدة صاحبة البيانات).
+ * الحقول المكتوبة هنا هي الحد الأدنى الملزم. TODO(task N): كل وحدة تضيف حقولها لما تتبني، بنفس الاسم هنا.
+ */
+export interface EventPayloads {
+  'family.created': { familyId: Ulid };
+  'family.updated': { familyId: Ulid; fields: string[] };
+  'family.stageChanged': { familyId: Ulid; from: StageKey | null; to: StageKey; at: IsoDateTime };
+  'family.qualified': { familyId: Ulid };
+  'family.lost': { familyId: Ulid; reasonKey: string };
+  'family.disqualified': { familyId: Ulid; reasonKey: string };
+  'family.prioritySuggested': { familyId: Ulid; priority: 'hot' | 'warm' | 'cold'; reason: string };
+  'trial.booked': { trialId: Ulid; familyId: Ulid; childId: Ulid; teacherId: Ulid; startsAt: IsoDateTime };
+  'trial.rescheduled': { trialId: Ulid; familyId: Ulid; newTrialId: Ulid };
+  'trial.attended': { trialId: Ulid; familyId: Ulid };
+  'trial.noShow': { trialId: Ulid; familyId: Ulid };
+  'trial.reportReady': { trialId: Ulid; familyId: Ulid };
+  'subscription.created': { subscriptionId: Ulid; familyId: Ulid; childId: Ulid };
+  'subscription.changed': { subscriptionId: Ulid; familyId: Ulid; replacesSubscriptionId: Ulid };
+  'subscription.paused': { subscriptionId: Ulid; familyId: Ulid; returnDate: string | null };
+  'subscription.resumed': { subscriptionId: Ulid; familyId: Ulid };
+  'subscription.stopped': { subscriptionId: Ulid; familyId: Ulid; stopReasonKey: string };
+  'lesson.held': { lessonId: Ulid; subscriptionId: Ulid; teacherId: Ulid };
+  'lesson.absent': { lessonId: Ulid; subscriptionId: Ulid; party: 'student' | 'teacher' };
+  'lesson.cancelled': { lessonId: Ulid; subscriptionId: Ulid; changedByParty: 'family' | 'teacher' | 'academy' };
+  'lesson.rescheduled': {
+    lessonId: Ulid;
+    subscriptionId: Ulid;
+    rescheduledToId: Ulid;
+    changedByParty: 'family' | 'teacher' | 'academy';
+  };
+  'progressReport.submitted': { reportId: Ulid; subscriptionId: Ulid };
+  'progressReport.sent': { reportId: Ulid; familyId: Ulid };
+  'consent.testimonialGiven': { consentId: Ulid; familyId: Ulid; scope: string };
+  'consent.testimonialWithdrawn': { consentId: Ulid; familyId: Ulid; scope: string };
+  'teacher.nearCapacity': { teacherId: Ulid; usedMinutes: number; maxMinutes: number };
+  'invoice.issued': { invoiceId: Ulid; familyId: Ulid };
+  'invoice.overdue': { invoiceId: Ulid; familyId: Ulid };
+  'payment.recorded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
+  'payment.refunded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
+  'task.created': { taskId: Ulid; typeKey: string };
+  'task.escalated': { taskId: Ulid };
+  'whatsapp.messageReceived': { messageId: Ulid; familyId: Ulid | null };
+  'whatsapp.windowExpiring': { familyId: Ulid; windowUntil: IsoDateTime };
+}
+
+// ضمان إن الكتالوج والحمولات متطابقين.
+type _AllHavePayloads = EventName extends keyof EventPayloads ? true : never;
+type _NoExtraPayloads = keyof EventPayloads extends EventName ? true : never;
+export const _eventsContractCheck: [_AllHavePayloads, _NoExtraPayloads] = [true, true];
+
+/** حالة سطر الـ outbox. */
+export type EventStatus = 'pending' | 'done' | 'failed';
+
+/** أقصى عدد محاولات قبل `failed` نهائي + مهمة تنبيه (CLAUDE.md §٤ بند ٦). */
+export const MAX_EVENT_ATTEMPTS = 5;
+
+/** الحدث زي ما الـ handler بيستلمه. */
+export interface EventEnvelope<N extends EventName = EventName> {
+  id: Ulid;
+  name: N;
+  payload: EventPayloads[N];
+  emittedBy: string;
+  at: IsoDateTime;
+  attempts: number;
+}

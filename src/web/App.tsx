@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 
-// TODO: عنوان الـ API على staging/production (نفس الدومين ولا subdomain) — شوف DEPLOY.md.
-const API_BASE = import.meta.env.VITE_API_BASE ?? '';
+// قرار المالك: الـ API على نفس الدومين (same-origin /api) — مفيش base URL ولا CORS.
 
-type Health = { ok: boolean; env: string; db: { wrote: string; read: string | null } };
+type Health = { ok: boolean; env: string };
 
 export function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/health`)
+    fetch('/api/health', { credentials: 'same-origin' })
       .then((r) => r.json() as Promise<Health>)
       .then(setHealth)
       .catch((e: unknown) => setError(String(e)));

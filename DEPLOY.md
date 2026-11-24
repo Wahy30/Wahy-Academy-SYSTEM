@@ -14,24 +14,26 @@ npx wrangler d1 create wahy-production   # دلوقتي أو بعدين — مم
 - انسخ `database_id` اللي هيطلع وحطه مكان `REPLACE_WITH_STAGING_D1_ID` (و`REPLACE_WITH_PRODUCTION_D1_ID`) في `wrangler.toml`. الـ id مش سر، عادي يتكتب في git.
 - طبّق الـ migration: `npm run db:migrate:staging`
 
-## ٣. R2 (bucket خاص — مش public)
-```bash
-npx wrangler r2 bucket create wahy-files-staging
-npx wrangler r2 bucket create wahy-files-production
-```
-ممكن R2 يطلب تفعيله من الداشبورد أول مرة (فيه خطوة كارت، والاستخدام جوه 10GB مجاني). **ماتفعّلش public access.**
+## ٣. النسخ الاحتياطي (من غير R2)
+**قاعدة ثابتة (CLAUDE.md v2.2): ممنوع R2 أو أي خدمة مدفوعة أو محتاجة كارت لحد قرار المالك.** السيستم مبيعتمدش على R2 في أي حاجة.
+- **النسخ الأساسي = D1 Time Travel** (مجاني ومفعّل تلقائي على كل قاعدة D1): استرجاع لأي لحظة في آخر ٣٠ يوم.
+  ```bash
+  npx wrangler d1 time-travel info wahy-staging --env staging
+  npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=<ISO-8601>
+  ```
+- **export لـ Google Drive بتاع المالك:** بعدين (TODO — مهمة النسخ في مهمة ٢ هتتعدل للطريقة دي بدل R2).
 
 ## ٤. الـ Worker (API)
 ```bash
 npm run deploy:api:staging
 curl https://wahy-api-staging.<your-subdomain>.workers.dev/api/health
 ```
-المفروض يرجع `{"ok":true,"env":"staging",...}` — ده معيار «بيقرا ويكتب في D1».
+المفروض يرجع `{"ok":true,"env":"staging"}` (قراءة بس). فحص الكتابة في D1 بقى `POST /api/system/health-check` للمالك والإدارة (بعد الدخول — مهمة ٢).
 
 ## ٥. Pages (الواجهة)
 - Cloudflare → Workers & Pages → Create → Pages → اربط الـ repo (أو `npx wrangler pages deploy dist` بعد `npm run build:web`).
 - Build command: `npm run build:web` · Output: `dist` · Node 22.
-- Environment variable للـ staging: `VITE_API_BASE` = رابط الـ Worker بتاع staging (لحد ما نحسم البند المفتوح تحت).
+- **قرار المالك: الـ API على نفس الدومين** (`/api` same-origin): Worker route على `<domain>/api/*` لنفس دومين الـ Pages. مفيش CORS، والكوكي `__Host-` + `HttpOnly; Secure; SameSite=Lax`.
 
 ## ٦. Secrets
 **مفيش secrets مطلوبة لمهمة ٠.** لما تيجي (مهمة ١/٢ وبعدها) بتتحط بـ:
@@ -40,7 +42,9 @@ npx wrangler secret put <NAME> --env staging
 ```
 ممنوع في الكود أو `wrangler.toml` أو D1 أو git. للتطوير المحلي استخدم `.dev.vars` (متجاهل في git).
 
+## الـ Cron
+`wrangler.toml` فيه الاتنين بس لكل بيئة: `*/5 * * * *` (outbox + jobs) و `0 3 * * *` (اليومي). بيشتغلوا تلقائي بعد `deploy` — مجانًا.
+
 ## بنود مفتوحة (TODO)
-- **دومين الـ API:** الواجهة والـ API على نفس الدومين (Worker route على `/api/*`) ولا subdomain؟ ده بيأثر على كوكي `SameSite=Lax` (مهمة ٢) وCORS. لحد القرار: `VITE_API_BASE`.
-- **Cron triggers** (`*/5 * * * *` و `0 3 * * *`) بتتضاف في مهمة ١.
-- **`/api/health`** مفتوح من غير auth ومبيكتبش غير صف واحد ثابت في `settings`. يتراجع مع RBAC في مهمة ١.
+- ربط Worker route `/api/*` على دومين الـ Pages (بيتعمل وقت النشر على staging — D1 وsecrets بس).
+- export النسخة الاحتياطية لـ Google Drive (بعدين).

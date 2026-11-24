@@ -22,6 +22,8 @@ npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=2026-
 الـ restore بيطلع bookmark «قبل الاسترجاع» — احفظه: بيه تقدر ترجع في الاسترجاع نفسه لو كان غلط.
 
 ## ٢. خطوة التحقق المكتوبة (معيار التمام) — staging بس
+
+> ⚠️ **لسه متشغلتش على staging.** staging مش متنشر لسه؛ أول تشغيل وتسجيل نتيجته مطلوبين قبل أي نشر (TASKS.md مهمة ٢).
 الهدف: نثبت إن استرجاع لحظة معينة بيشتغل فعلًا، مش بس إن الأمر موجود.
 
 **الأوتوماتيك:** `scripts/verify-restore-staging.sh` (مكتوب فيه `wahy-staging` و`--env staging` ثابتين — ميشتغلش على production).
@@ -39,7 +41,7 @@ npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=2026-
 ### سجل التشغيل (اختبار شهري — CLAUDE.md §١١)
 | التاريخ (القاهرة) | مين | bookmark | النتيجة | ملاحظات |
 |---|---|---|---|---|
-| _لسه متعملش — محتاج staging يتنشر_ | | | | |
+| _لسه متشغلتش على staging_ | | | | |
 
 ## ٣. export لـ Google Drive بتاع المالك — بعدين (placeholder)
 - **مش متنفذ دلوقتي.** بيتضاف لما المالك يجهز الحساب ويقرر (TASKS.md مهمة ٢).

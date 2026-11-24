@@ -37,6 +37,8 @@ export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 /**
  * أقصى عدد iterations بيقبله workerd هو 100,000. عدد الـ iterations متخزن جوه الـ hash،
  * فأي تغيير بعدين مبيكسرش الـ hashes القديمة.
+ * TODO(قبل أي نشر — مراجعة PR #3): لازم يتقاس على staging إن الدخول جوه حد الـ CPU المجاني (~10ms).
+ * لو عدّى، القرار (iterations أقل أو حل تاني) للمالك — مش تغيير صامت هنا.
  */
 export const PBKDF2_ITERATIONS = 100_000;
 

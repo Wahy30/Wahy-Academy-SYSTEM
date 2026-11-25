@@ -2,7 +2,7 @@
 // التيستات هنا بتتولد من السجل: عمود شخصي جديد في السجل بيتغطى لوحده (مسح بالإخفاء المتسلسل + trigger).
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PRIVACY_REGISTRY } from '../src/worker/privacy';
+import { isFamilySubject, PRIVACY_REGISTRY as ALL_REGISTRY } from '../src/worker/privacy';
 import { PERSONAL_FIELDS } from '../src/worker/personal-fields';
 import { MODULES } from '../src/worker/modules';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
@@ -10,10 +10,14 @@ import { createCard, n, req, resetFamilies } from './support/families-harness';
 beforeEach(resetFamilies);
 
 const REDACTED = '[REDACTED]';
+/** التيستات المولّدة للإخفاء بتمشي على جداول الأسرة بس (subject: family) — جداول المدرسين مالهاش إخفاء أسرة. */
+const PRIVACY_REGISTRY = Object.fromEntries(Object.entries(ALL_REGISTRY).filter(([, t]) => isFamilySubject(t)));
 const db = () => env.DB;
 const nowIso = () => new Date().toISOString();
 /** الجداول (والأعمدة) اللي فيها مرجع لأسرة. */
 const FAMILY_REF = /^(family_id|.+_family_id)$/;
+/** مهمة ٥: أي جدول فيه بيانات مدرس (teachers نفسه أو عمود teacher_id) لازم يتسجل ويتصنف كمان. */
+const refersToTeacher = (t: string, cols: string[]) => t === 'teachers' || cols.includes('teacher_id');
 
 async function tables(): Promise<string[]> {
   const r = await db()
@@ -83,10 +87,11 @@ describe('السجل مطابق للـ DB (CI بيفشل لو عمود أو جد
     const problems: string[] = [];
     for (const t of await tables()) {
       const cols = await columns(t);
-      const reg = PRIVACY_REGISTRY[t];
+      const reg = ALL_REGISTRY[t];
       const refersToFamily = t === 'families' || cols.some((c) => FAMILY_REF.test(c));
       if (!reg) {
         if (refersToFamily) problems.push(`${t}: فيه مرجع لأسرة ومش في PRIVACY_REGISTRY`);
+        if (refersToTeacher(t, cols)) problems.push(`${t}: فيه مرجع لمدرس ومش في PRIVACY_REGISTRY`);
         continue;
       }
       const known = new Set([...Object.keys(reg.personal), ...reg.other]);
@@ -94,13 +99,27 @@ describe('السجل مطابق للـ DB (CI بيفشل لو عمود أو جد
       for (const c of known) if (!cols.includes(c)) problems.push(`${t}.${c}: في السجل ومش في الـ DB`);
       for (const c of Object.keys(reg.personal)) if (reg.other.includes(c)) problems.push(`${t}.${c}: personal و other مع بعض`);
     }
-    for (const t of Object.keys(PRIVACY_REGISTRY)) if (!(await tables()).includes(t)) problems.push(`${t}: في السجل ومش في الـ DB`);
+    for (const t of Object.keys(ALL_REGISTRY)) if (!(await tables()).includes(t)) problems.push(`${t}: في السجل ومش في الـ DB`);
     expect(problems).toEqual([]);
   });
 
   it('كل عمود شخصي في السجل داخل PERSONAL_FIELDS (ممنوع في الأحداث، وبيتمسح من الـ audit)', () => {
-    const missing = Object.values(PRIVACY_REGISTRY).flatMap((t) => Object.keys(t.personal)).filter((c) => !PERSONAL_FIELDS.includes(c));
+    const missing = Object.values(ALL_REGISTRY).flatMap((t) => Object.keys(t.personal)).filter((c) => !PERSONAL_FIELDS.includes(c));
     expect(missing).toEqual([]);
+  });
+
+  it('صاحب كل جدول في السجل هو الوحدة اللي بتكتب فيه فعلًا (ModuleDef.tables) — مهمة ٥', () => {
+    const problems: string[] = [];
+    for (const [t, reg] of Object.entries(ALL_REGISTRY)) {
+      const m = MODULES.find((x) => x.def.name === reg.owner);
+      // tasks: الوحدة لسه متبنتش (TODO في السجل).
+      if (!m) {
+        if (t !== 'tasks') problems.push(`${t}: الوحدة "${reg.owner}" مش متسجلة`);
+        continue;
+      }
+      if (!m.def.tables.includes(t)) problems.push(`${t}: مش في tables بتاعة "${reg.owner}"`);
+    }
+    expect(problems).toEqual([]);
   });
 
   it('كل جدول تابع بأعمدة شخصية ليه fixture هنا (عشان التيستات المولدة تغطيه)', () => {

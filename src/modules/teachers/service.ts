@@ -1,0 +1,367 @@
+// منطق وحدة teachers — الكاتب الوحيد لـ teachers و teacher_availability و teacher_rates.
+// قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` + tx.expect (conflict ويترفض الـ batch كله).
+// شروط على جداول وحدات تانية (المستخدم لسه مدرس نشط) ← tx.assert جوه نفس الـ batch.
+// مفيش log لأي بيانات شخصية. مفيش أحداث في المهمة دي (teacher.nearCapacity بييجي مع الجداول — مهمة ٧).
+import { ApiError, type Authorization } from '../../contracts/api';
+import type { Tx } from '../../contracts/module';
+import { CURRENCIES } from '../../contracts/types';
+import { ulid } from '../../shared/ulid';
+import { isIanaZone, isIsoDate, isLocalTime } from '../../shared/time';
+import { authorize } from '../../worker/rbac';
+import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
+import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
+import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS } from './keys';
+import {
+  availabilityOf, expandAvailability, getTeacherScoped, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
+  type AvailabilityRow, type TeacherRow,
+} from './queries';
+
+type Input = Record<string, unknown>;
+
+export interface Ctx {
+  db: D1Database;
+  tx: Tx;
+  auth: Authorization;
+  now: Date;
+}
+
+// ---------- تحقق المدخلات ----------
+
+const fail = (m: string): never => {
+  throw new ApiError('validation', m);
+};
+const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+function text(v: unknown, field: string, max: number): string {
+  if (typeof v !== 'string' || !v.trim()) fail(`${field} required`);
+  const s = (v as string).trim();
+  if (s.length > max) fail(`${field} too long (max ${max})`);
+  return s;
+}
+
+function oneOf<T extends string>(v: unknown, list: readonly T[], field: string): T {
+  if (!(list as readonly unknown[]).includes(v)) fail(`${field}: one of ${list.join(', ')}`);
+  return v as T;
+}
+
+/** مصفوفة مفاتيح من قائمة ثابتة (من غير تكرار) — بتتخزن JSON بترتيب الكود. */
+function keyList(v: unknown, list: readonly string[], field: string): string {
+  if (!Array.isArray(v)) fail(`${field} must be a list`);
+  const arr = v as unknown[];
+  for (const k of arr) if (!list.includes(k as string)) fail(`${field}: unknown key`);
+  return JSON.stringify(list.filter((k) => arr.includes(k)));
+}
+
+function minutes(v: unknown): number {
+  if (!Number.isInteger(v) || (v as number) <= 0 || (v as number) > 7 * 24 * 60) fail('max_weekly_minutes must be a whole number 1..10080');
+  return v as number;
+}
+
+function bool(v: unknown, field: string): boolean {
+  if (typeof v !== 'boolean') fail(`${field} must be true/false`);
+  return v as boolean;
+}
+
+function expected(v: unknown): string {
+  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
+  return v as string;
+}
+
+function zone(v: unknown, field: string): string {
+  if (!isIanaZone(v)) fail(`${field} must be an IANA zone (e.g. Africa/Cairo)`);
+  return v as string;
+}
+
+/** الحساب لازم يكون مدرس نشط. null = فك الربط. */
+async function teacherUser(db: D1Database, v: unknown): Promise<string | null> {
+  if (v === null) return null;
+  if (typeof v !== 'string' || !v) fail('user_id must be a user id or null');
+  const u = await getUserRef(db, v as string);
+  if (!u || !u.active || u.role !== 'teacher') fail('user_id must be an active user with role "teacher"');
+  return v as string;
+}
+
+async function commit(tx: Tx): Promise<void> {
+  try {
+    await tx.commit();
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e);
+    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', 'this user is already linked to a teacher');
+    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', 'a rate already starts on this date for this currency');
+    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
+    throw e;
+  }
+}
+
+// ---------- القراءة ----------
+
+function teacherView(t: TeacherRow) {
+  return {
+    id: t.id,
+    user_id: t.user_id,
+    name: t.name,
+    gender: t.gender,
+    subjects: JSON.parse(t.subjects) as string[],
+    languages: JSON.parse(t.languages) as string[],
+    max_weekly_minutes: t.max_weekly_minutes,
+    active: t.active === 1,
+    updated_at: t.updated_at,
+  };
+}
+
+const slotView = (a: AvailabilityRow) => ({
+  id: a.id, weekday: a.weekday, start_local: a.start_local, end_local: a.end_local, tz: a.tz, updated_at: a.updated_at,
+});
+
+/** المدرسين جوه النطاق (المدرس ← ملفه بس). */
+export async function listTeachers(ctx: Ctx, q: { active?: string }) {
+  const s = teacherScopeWhere(ctx.auth);
+  const active = q.active === undefined ? null : q.active === 'true' ? 1 : q.active === 'false' ? 0 : fail('active must be true/false');
+  const { results } = await ctx.db
+    .prepare(`SELECT * FROM teachers WHERE deleted_at IS NULL AND ${s.sql} ${active === null ? '' : 'AND active = ?'} ORDER BY name, id LIMIT 500`)
+    .bind(...s.params, ...(active === null ? [] : [active]))
+    .all<TeacherRow>();
+  return { teachers: results.map(teacherView) };
+}
+
+export async function getProfile(ctx: Ctx, id: string) {
+  const t = await getTeacherScoped(ctx.db, ctx.auth, id);
+  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView) };
+}
+
+/** «بياناتي» — ملف المدرس المربوط بالحساب ده. */
+export async function getMine(ctx: Ctx) {
+  const p = ctx.auth.principal;
+  if (p.kind !== 'user') throw new ApiError('not_found', 'teacher not found');
+  const row = await ctx.db.prepare('SELECT id FROM teachers WHERE user_id = ?1 AND deleted_at IS NULL').bind(p.userId).first<{ id: string }>();
+  if (!row) throw new ApiError('not_found', 'teacher not found');
+  return getProfile(ctx, row.id);
+}
+
+/**
+ * منطقة العميل للعرض: `client_tz` صريحة، أو `family_id` ← منطقة الكارت النهائي بصلاحية families.read
+ * لنفس الشخص (المبيعات ← كروتها بس). بيقرا بالـ helpers في families/queries.ts.
+ */
+async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string }): Promise<string | null> {
+  if (q.client_tz && q.family_id) fail('send client_tz or family_id, not both');
+  if (q.client_tz) return zone(q.client_tz, 'client_tz');
+  if (!q.family_id) return null;
+  const famAuth = authorize(ctx.auth.principal, 'families.read')!;
+  const f = await getFamilyScoped(ctx.db, famAuth, await canonicalFamilyId(ctx.db, q.family_id));
+  if (!f.timezone) fail('family has no timezone yet; set it on the card or send client_tz');
+  return f.timezone;
+}
+
+/** الإتاحة كمواعيد فعلية لكل تاريخ، بتوقيت مصر + توقيت العميل جنب بعض. */
+export async function getOccurrences(ctx: Ctx, id: string, q: { from?: string; days?: string; client_tz?: string; family_id?: string }) {
+  const t = await getTeacherScoped(ctx.db, ctx.auth, id);
+  if (!isIsoDate(q.from)) fail('from must be YYYY-MM-DD');
+  const days = q.days === undefined ? OCCURRENCES_DEFAULT_DAYS : Number(q.days);
+  if (!Number.isInteger(days) || days < 1 || days > OCCURRENCES_MAX_DAYS) fail(`days must be 1..${OCCURRENCES_MAX_DAYS}`);
+  const clientTz = await clientZone(ctx, q);
+  const occurrences = t.active === 1 ? expandAvailability(await availabilityOf(ctx.db, id), q.from!, days, clientTz) : [];
+  return { teacher_id: id, active: t.active === 1, from: q.from, days, client_tz: clientTz, occurrences };
+}
+
+// ---------- الكتابة: الملف ----------
+
+export async function createTeacher(ctx: Ctx, input: Input) {
+  const { db, tx, now } = ctx;
+  const row = {
+    user_id: has(input, 'user_id') ? await teacherUser(db, input.user_id) : null,
+    name: text(input.name, 'name', 120),
+    gender: oneOf(input.gender, GENDER_KEYS, 'gender'),
+    subjects: keyList(input.subjects ?? [], SUBJECT_KEYS, 'subjects'),
+    languages: keyList(input.languages ?? [], LANGUAGE_KEYS, 'languages'),
+    max_weekly_minutes: minutes(input.max_weekly_minutes),
+    active: input.active === undefined ? 1 : bool(input.active, 'active') ? 1 : 0,
+  };
+  const id = ulid();
+  const at = now.toISOString();
+  if (row.user_id) tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [row.user_id, 'teacher']);
+  tx.run(
+    `INSERT INTO teachers (id, user_id, name, gender, subjects, languages, max_weekly_minutes, active, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?9)`,
+    [id, row.user_id, row.name, row.gender, row.subjects, row.languages, row.max_weekly_minutes, row.active, at, tx.actor],
+    { entity: 'teachers', entityId: id, action: 'create', after: row },
+  );
+  await commit(tx);
+  return getProfile(ctx, id);
+}
+
+export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
+  const { db, tx, auth, now } = ctx;
+  const before = await getTeacherScoped(db, auth, id);
+  const exp = expected(input.expected_updated_at);
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload');
+
+  const set: Record<string, unknown> = {};
+  if (has(input, 'user_id')) set.user_id = await teacherUser(db, input.user_id);
+  if (has(input, 'name')) set.name = text(input.name, 'name', 120);
+  if (has(input, 'gender')) set.gender = oneOf(input.gender, GENDER_KEYS, 'gender');
+  if (has(input, 'subjects')) set.subjects = keyList(input.subjects, SUBJECT_KEYS, 'subjects');
+  if (has(input, 'languages')) set.languages = keyList(input.languages, LANGUAGE_KEYS, 'languages');
+  if (has(input, 'max_weekly_minutes')) set.max_weekly_minutes = minutes(input.max_weekly_minutes);
+  if (has(input, 'active')) set.active = bool(input.active, 'active') ? 1 : 0;
+
+  const b = before as unknown as Input;
+  const fields = Object.keys(set).filter((k) => set[k] !== b[k]);
+  if (fields.length === 0) return getProfile(ctx, id);
+  const at = now.toISOString();
+  tx.expect('teachers', id, exp);
+  if (fields.includes('user_id') && set.user_id) tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [set.user_id, 'teacher']);
+  tx.run(
+    `UPDATE teachers SET ${fields.map((k, i) => `${k} = ?${i + 3}`).join(', ')}, updated_at = ?2 WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
+    [id, at, ...fields.map((k) => set[k]), exp],
+    {
+      entity: 'teachers', entityId: id, action: 'update',
+      before: Object.fromEntries(fields.map((k) => [k, b[k]])),
+      after: Object.fromEntries(fields.map((k) => [k, set[k]])),
+    },
+  );
+  await commit(tx);
+  return getProfile(ctx, id);
+}
+
+// ---------- الكتابة: الإتاحة ----------
+
+interface Slot {
+  weekday: number;
+  start_local: string;
+  end_local: string;
+  tz: string;
+}
+
+function slotInput(input: Input, base?: Slot): Slot {
+  const s: Slot = base ? { ...base } : { weekday: -1, start_local: '', end_local: '', tz: DEFAULT_AVAILABILITY_TZ };
+  if (!base || has(input, 'weekday')) {
+    if (!Number.isInteger(input.weekday) || (input.weekday as number) < 0 || (input.weekday as number) > 6) fail('weekday must be 0..6 (0 = Sunday)');
+    s.weekday = input.weekday as number;
+  }
+  if (!base || has(input, 'start_local')) {
+    if (!isLocalTime(input.start_local)) fail('start_local must be HH:MM (00:00..23:59)');
+    s.start_local = input.start_local as string;
+  }
+  if (!base || has(input, 'end_local')) {
+    if (!isLocalTime(input.end_local, true)) fail('end_local must be HH:MM (up to 24:00)');
+    s.end_local = input.end_local as string;
+  }
+  if (has(input, 'tz')) s.tz = zone(input.tz, 'tz');
+  if (s.end_local <= s.start_local) fail('end_local must be after start_local (split overnight ranges at 24:00)');
+  return s;
+}
+
+/** فترة متداخلة لنفس المدرس في نفس اليوم ونفس المنطقة (غير الفترة دي نفسها). */
+const OVERLAP_SQL = `SELECT 1 FROM teacher_availability WHERE teacher_id = ?1 AND weekday = ?2 AND tz = ?3 AND deleted_at IS NULL
+  AND start_local < ?5 AND end_local > ?4 AND id <> ?6`;
+
+async function rejectOverlap(db: D1Database, tx: Tx, teacherId: string, s: Slot, selfId: string) {
+  const p = [teacherId, s.weekday, s.tz, s.start_local, s.end_local, selfId];
+  if (await db.prepare(OVERLAP_SQL).bind(...p).first()) throw new ApiError('conflict', 'overlaps another availability range of this teacher');
+  // نفس الشرط وقت الـ commit (طلبين في نفس اللحظة).
+  tx.assert(`SELECT 1 WHERE NOT EXISTS (${OVERLAP_SQL})`, p);
+}
+
+export async function addAvailability(ctx: Ctx, teacherId: string, input: Input) {
+  const { db, tx, auth, now } = ctx;
+  await getTeacherScoped(db, auth, teacherId);
+  const s = slotInput(input);
+  const id = ulid();
+  const at = now.toISOString();
+  tx.assert(TEACHER_EXISTS_SQL, [teacherId]);
+  await rejectOverlap(db, tx, teacherId, s, id);
+  tx.run(
+    `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)`,
+    [id, teacherId, s.weekday, s.start_local, s.end_local, s.tz, at, tx.actor],
+    { entity: 'teacher_availability', entityId: id, action: 'create', after: { teacher_id: teacherId, ...s } },
+  );
+  await commit(tx);
+  return getProfile(ctx, teacherId);
+}
+
+async function slotOf(db: D1Database, teacherId: string, slotId: string): Promise<AvailabilityRow> {
+  const r = await db
+    .prepare('SELECT id, teacher_id, weekday, start_local, end_local, tz, updated_at FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND deleted_at IS NULL')
+    .bind(slotId, teacherId)
+    .first<AvailabilityRow>();
+  if (!r) throw new ApiError('not_found', 'availability not found');
+  return r;
+}
+
+export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: string, input: Input) {
+  const { db, tx, auth, now } = ctx;
+  await getTeacherScoped(db, auth, teacherId);
+  const before = await slotOf(db, teacherId, slotId);
+  const exp = expected(input.expected_updated_at);
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
+  const old: Slot = { weekday: before.weekday, start_local: before.start_local, end_local: before.end_local, tz: before.tz };
+  const s = slotInput(input, old);
+  const fields = (Object.keys(s) as (keyof Slot)[]).filter((k) => s[k] !== old[k]);
+  if (fields.length === 0) return getProfile(ctx, teacherId);
+  const at = now.toISOString();
+  tx.expect('teacher_availability', slotId, exp);
+  await rejectOverlap(db, tx, teacherId, s, slotId);
+  tx.run(
+    `UPDATE teacher_availability SET weekday = ?3, start_local = ?4, end_local = ?5, tz = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?7`,
+    [slotId, at, s.weekday, s.start_local, s.end_local, s.tz, exp],
+    {
+      entity: 'teacher_availability', entityId: slotId, action: 'update',
+      before: Object.fromEntries(fields.map((k) => [k, old[k]])),
+      after: Object.fromEntries(fields.map((k) => [k, s[k]])),
+    },
+  );
+  await commit(tx);
+  return getProfile(ctx, teacherId);
+}
+
+export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: string, input: Input) {
+  const { db, tx, auth, now } = ctx;
+  await getTeacherScoped(db, auth, teacherId);
+  const before = await slotOf(db, teacherId, slotId);
+  const exp = expected(input.expected_updated_at);
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
+  const at = now.toISOString();
+  tx.expect('teacher_availability', slotId, exp);
+  tx.run(`UPDATE teacher_availability SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [slotId, at, exp], {
+    entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before),
+  });
+  await commit(tx);
+  return getProfile(ctx, teacherId);
+}
+
+// ---------- الأجور (payroll.* — الإدارة تكتب، والمدرس يشوف أجره بس) ----------
+
+const rateView = (r: { id: string; rate_per_hour: number; currency: string; effective_from: string; updated_at: string }) => ({
+  id: r.id, rate_per_hour: r.rate_per_hour, currency: r.currency, effective_from: r.effective_from, updated_at: r.updated_at,
+});
+
+export async function listRates(ctx: Ctx, teacherId: string) {
+  await getTeacherScoped(ctx.db, ctx.auth, teacherId); // نطاق payroll: المدرس ← ملفه بس
+  return { teacher_id: teacherId, rates: (await ratesOf(ctx.db, teacherId)).map(rateView) };
+}
+
+/**
+ * سعر جديد = سطر جديد بتاريخ بداية (القديم بيفضل للحسابات اللي فاتت).
+ * TODO(§١٤ س١٠): القيمة نفسها من المالك، وهل بتتغير حسب المادة أو مدة الحصة — مفيش أي رقم في الكود أو الـ seed.
+ */
+export async function addRate(ctx: Ctx, teacherId: string, input: Input) {
+  const { tx, now } = ctx;
+  await getTeacherScoped(ctx.db, ctx.auth, teacherId); // نطاق payroll: المدرس ← ملفه بس
+  const amount = input.rate_per_hour;
+  if (!Number.isInteger(amount) || (amount as number) < 0) fail('rate_per_hour must be a whole number in minor units (cents/piasters)');
+  const currency = oneOf(input.currency, CURRENCIES, 'currency');
+  if (!isIsoDate(input.effective_from)) fail('effective_from must be YYYY-MM-DD');
+  const row = { teacher_id: teacherId, rate_per_hour: amount as number, currency, effective_from: input.effective_from as string };
+  const id = ulid();
+  const at = now.toISOString();
+  tx.assert(TEACHER_EXISTS_SQL, [teacherId]);
+  tx.run(
+    `INSERT INTO teacher_rates (id, teacher_id, rate_per_hour, currency, effective_from, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)`,
+    [id, teacherId, row.rate_per_hour, currency, row.effective_from, at, tx.actor],
+    { entity: 'teacher_rates', entityId: id, action: 'create', after: row },
+  );
+  await commit(tx);
+  return listRates(ctx, teacherId);
+}

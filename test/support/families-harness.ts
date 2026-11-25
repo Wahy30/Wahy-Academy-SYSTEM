@@ -10,7 +10,7 @@ export const frt = buildRuntime(MODULES);
 
 const STAFF: [string, Role][] = [
   ['u_owner', 'owner'], ['u_admin', 'admin'], ['u_sales', 'sales'], ['u_marketing', 'marketing'],
-  ['u_coordinator', 'coordinator'], ['u_teacher', 'teacher'], ['u_sales2', 'sales'],
+  ['u_coordinator', 'coordinator'], ['u_teacher', 'teacher'], ['u_sales2', 'sales'], ['u_teacher2', 'teacher'],
 ];
 
 export async function resetFamilies() {
@@ -21,6 +21,8 @@ export async function resetFamilies() {
     env.DB.prepare('DELETE FROM stage_history'),
     ...(trg ? [env.DB.prepare(trg.sql)] : []),
   ]);
+  // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.
+  await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
     ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']
       .map((t) => env.DB.prepare(`DELETE FROM ${t}`))

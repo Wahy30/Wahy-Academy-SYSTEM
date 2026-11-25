@@ -14,9 +14,16 @@ export interface PersonalColumn {
   /** trigger في الـ DB بيرفض قيمة حقيقية على كارت متخفي. false = لسه مش محمي (مع سبب في التعليق). */
   guarded: boolean;
 }
+/**
+ * صاحب البيانات الشخصية في الجدول:
+ * - family (الافتراضي): بيتمسح بإخفاء هوية الأسرة على الكارت وكل الكروت اللي اتدمجت فيه (التيستات المولّدة).
+ * - teacher: بيانات المدرس نفسه (مهمة ٥). مفيش إخفاء هوية لمدرس لسه — TODO(قرار المالك): لو اتطلب مسح بيانات مدرس.
+ */
+export type PrivacySubject = 'family' | 'teacher';
 export interface TablePrivacy {
   /** الوحدة اللي بتكتب في الجدول (الكاتب الوحيد). */
   owner: string;
+  subject?: PrivacySubject;
   personal: Record<string, PersonalColumn>;
   /** باقي الأعمدة — مش شخصية (مفاتيح، تواريخ، أرقام مجمعة، cache). */
   other: readonly string[];
@@ -84,7 +91,31 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     personal: { title: { cleared: 'redacted', guarded: false } },
     other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key'],
   },
+  // ===== مهمة ٥ — المدرسين (subject: teacher). مفيش مرجع لأسرة، فمفيش دمج ولا إخفاء أسرة هنا.
+  // `guarded: false` لأن مفيش إخفاء هوية لمدرس لسه (مفيش trigger يتحط).
+  teachers: {
+    owner: 'teachers',
+    subject: 'teacher',
+    personal: { name: { cleared: 'redacted', guarded: false } },
+    other: [...BASE, 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active'],
+  },
+  teacher_availability: {
+    owner: 'teachers',
+    subject: 'teacher',
+    personal: {},
+    other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz'],
+  },
+  teacher_rates: {
+    // مالي مش شخصي — محمي بالصلاحيات (payroll.read: الإدارة + المدرس لنفسه بس).
+    owner: 'teachers',
+    subject: 'teacher',
+    personal: {},
+    other: [...BASE, 'teacher_id', 'rate_per_hour', 'currency', 'effective_from'],
+  },
 };
+
+/** الجداول اللي بياناتها بتتمسح بإخفاء هوية الأسرة. */
+export const isFamilySubject = (t: TablePrivacy) => (t.subject ?? 'family') === 'family';
 
 /** أسماء الأعمدة الشخصية من السجل (بتدخل في PERSONAL_FIELDS). */
 export const REGISTRY_PERSONAL_COLUMNS: readonly string[] = [

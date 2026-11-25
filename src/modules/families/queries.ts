@@ -81,6 +81,36 @@ export async function getFamily(db: D1Database, id: string): Promise<FamilyRow |
   return db.prepare('SELECT * FROM families WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<FamilyRow>();
 }
 
+export interface ChildRef {
+  id: string;
+  family_id: string;
+  level_key: string | null;
+  goal_key: string | null;
+}
+
+/** الطفل (من غير الاسم أو الملاحظات) — للوحدات التانية (trials، subscriptions). */
+export async function getChildRef(db: D1Database, id: string): Promise<ChildRef | null> {
+  return db.prepare('SELECT id, family_id, level_key, goal_key FROM children WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<ChildRef>();
+}
+
+/** منطقة كل كارت (للعرض بتوقيت العميل) — من غير أي بيانات شخصية. */
+export async function familyTimezones(db: D1Database, ids: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (!ids.length) return out;
+  const { results } = await db
+    .prepare('SELECT id, timezone FROM families WHERE id IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify([...new Set(ids)]))
+    .all<{ id: string; timezone: string | null }>();
+  for (const r of results) out.set(r.id, r.timezone);
+  return out;
+}
+
+/** شرط لـ tx.assert: الطفل ?1 لسه موجود وتابع للكارت ?2 وقت الـ commit. */
+export const CHILD_IN_FAMILY_SQL = 'SELECT 1 FROM children WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL';
+
+/** subquery: الكروت المسندة للمستخدم `?` (نطاق own للمبيعات في وحدات تانية). */
+export const FAMILY_IDS_ASSIGNED_SQL = 'SELECT id FROM families WHERE assignee_id = ? AND deleted_at IS NULL';
+
 // ---------- الدمج: مكان واحد لحل الكارت النهائي والسلف (مراجعة ChatGPT نقطة ١) ----------
 // أي وحدة محتاجة «الكارت الحالي» أو «كل الكروت اللي اتدمجت فيه» تستخدم دول — ممنوع تمشي ورا merged_into_id بنفسها.
 

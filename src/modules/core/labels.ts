@@ -2,11 +2,13 @@
 // ممنوع أي منطق يعتمد على الاسم — الاسم للعرض بس. تغييره مبيلمسش المفتاح.
 import { ApiError } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
-import { STAGE_KEYS, type StageKey } from '../../contracts/types';
+import { STAGE_KEYS, TASK_TYPE_KEYS, type StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import * as F from '../families/keys';
 import * as P from '../pipeline/keys';
 import * as T from '../teachers/keys';
+import * as TR from '../trials/keys';
+import { TASK_TYPE_LABELS } from '../tasks/keys';
 
 /** الأسماء الافتراضية من CLAUDE.md §٧ — بتتعرض لحد ما الإدارة تغيرها. */
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
@@ -41,6 +43,9 @@ export const LABEL_CATALOGS = {
   teacher_subjects: { keys: T.SUBJECT_KEYS as readonly string[], defaults: T.SUBJECT_LABELS as Record<string, string> },
   teacher_languages: { keys: T.LANGUAGE_KEYS as readonly string[], defaults: T.LANGUAGE_LABELS as Record<string, string> },
   teacher_genders: { keys: T.GENDER_KEYS as readonly string[], defaults: T.GENDER_LABELS as Record<string, string> },
+  // مهمة ٦ (trials + نواة tasks)
+  trial_statuses: { keys: TR.TRIAL_STATUS_KEYS as readonly string[], defaults: TR.TRIAL_STATUS_LABELS as Record<string, string> },
+  task_types: { keys: TASK_TYPE_KEYS as readonly string[], defaults: TASK_TYPE_LABELS as Record<string, string> },
 } as const;
 export type LabelCatalog = keyof typeof LABEL_CATALOGS;
 

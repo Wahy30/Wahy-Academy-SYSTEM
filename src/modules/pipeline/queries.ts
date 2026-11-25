@@ -69,6 +69,12 @@ export async function computeStages(db: D1Database, familyIds: string[]): Promis
   return out;
 }
 
+/**
+ * شرط لـ tx.assert: الكارت ?1 مش «غير مؤهل» دلوقتي (آخر سطر في سلسلته). مهمة ٦: حجز تجربة لكارت disqualified ممنوع
+ * (قرار المالك)، وده بيتفحص تاني جوه الـ batch لو حد نقل الكارت في نفس اللحظة.
+ */
+export const NOT_DISQUALIFIED_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM stage_history WHERE family_id = ?1 AND ${TIP} AND to_stage_key = 'disqualified')`;
+
 /** كل انتقالات الكارت بالترتيب (بما فيها المنقولة من كروت اتدمجت فيه). */
 export async function historyOf(db: D1Database, familyId: string): Promise<StageHistoryRow[]> {
   const { results } = await db

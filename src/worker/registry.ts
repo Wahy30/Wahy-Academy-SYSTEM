@@ -1,6 +1,6 @@
 // تسجيل الوحدات والتحقق منها وقت التشغيل (قبل ما أي طلب يتخدم).
 // أي مخالفة للعقد = RegistrationError والـ Worker مبيقومش.
-import { GUARD_NAMES, type DailyHook, type EventHandler, type GuardName, type HttpMethod, type JobRunner, type ModuleImpl, type RouteDef, type RouteGuard } from '../contracts/module';
+import { GUARD_NAMES, type DailyHook, type PeriodicHook, type EventHandler, type GuardName, type HttpMethod, type JobRunner, type ModuleImpl, type RouteDef, type RouteGuard } from '../contracts/module';
 import { isEventName, type EventName } from '../contracts/events';
 import { isPermission, PUBLIC, PUBLIC_GUARDED } from '../contracts/permissions';
 import { INFRA_TABLES } from './tx';
@@ -20,6 +20,7 @@ export interface Runtime {
   handlersByEvent: Map<EventName, HandlerBinding[]>;
   jobs: Map<string, { module: ModuleImpl; fn: JobRunner }>;
   daily: { module: ModuleImpl; key: string; fn: DailyHook }[];
+  every5m: { module: ModuleImpl; key: string; fn: PeriodicHook }[];
   guards: Map<GuardName, RouteGuard>;
 }
 
@@ -28,7 +29,7 @@ const METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PATCH', 'DELETE'];
 const CORE = 'core';
 
 export function buildRuntime(modules: ModuleImpl[]): Runtime {
-  const rt: Runtime = { modules, routes: [], handlersByEvent: new Map(), jobs: new Map(), daily: [], guards: new Map() };
+  const rt: Runtime = { modules, routes: [], handlersByEvent: new Map(), jobs: new Map(), daily: [], every5m: [], guards: new Map() };
 
   // وحدة متسجلة مرتين ← خطأ واضح قبل أي حاجة تانية.
   const seen = new Set<string>();
@@ -115,6 +116,10 @@ export function buildRuntime(modules: ModuleImpl[]): Runtime {
     }
     for (const [name, fn] of Object.entries(m.daily ?? {})) {
       rt.daily.push({ module: m, key: `${d.name}.${name}`, fn });
+    }
+    for (const [name, fn] of Object.entries(m.every5m ?? {})) {
+      if (typeof fn !== 'function') throw new RegistrationError(`${where}: every5m hook "${name}" is not a function`);
+      rt.every5m.push({ module: m, key: `${d.name}.${name}`, fn });
     }
   }
   return rt;

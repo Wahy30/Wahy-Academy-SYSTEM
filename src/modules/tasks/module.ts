@@ -1,0 +1,38 @@
+// وحدة tasks (CLAUDE.md §٨) — نواة مهمة ٦ (قرار نقطة ١): الكاتب الوحيد لـ tasks، والمهام بتتعمل من الأحداث بس.
+// دلوقتي: مهام التجارب (تذكير ٢٤س/ساعة، مهلة لينك الجروب، عرض نفس اليوم، إعادة حجز) + hook كل ٥ دقايق للمهلة.
+// مهمة ١١ بتكمل عليها (الثابت: الجدول، dedupe_key، المفاتيح): متابعة ١/٣/٧/١٤/٣٠، الإنذار المبكر، مهام النظام،
+// القوالب، الـ routes والشاشات (لحد وقتها مفيش routes — القراءة من وحدات تانية بـ queries.ts).
+// ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
+import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import {
+  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
+  onTrialOfferSent, onTrialRescheduled,
+} from './handlers';
+
+export const def: ModuleDef = {
+  name: 'tasks',
+  routes: [],
+  tables: ['tasks'],
+  emits: [],
+  handles: {
+    'trial.booked': 'onTrialBooked',
+    'trial.rescheduled': 'onTrialRescheduled',
+    'trial.cancelled': 'onTrialCancelled',
+    'trial.attended': 'onTrialAttended',
+    'trial.noShow': 'onTrialNoShow',
+    'trial.groupJoined': 'onTrialGroupJoined',
+    'trial.offerSent': 'onTrialOfferSent',
+    'family.merged': 'onFamilyMerged',
+    'family.anonymized': 'onFamilyAnonymized',
+  },
+};
+
+export const module: ModuleImpl = {
+  def,
+  api: {},
+  handlers: {
+    onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
+    onFamilyMerged, onFamilyAnonymized,
+  },
+  every5m: { groupLinkCheck },
+};

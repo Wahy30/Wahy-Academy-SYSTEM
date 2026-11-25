@@ -93,3 +93,36 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     { entity: 'stage_history', entityId: familyId, action: 'anonymize', after: { cleared: ['note'], rows: results.length } },
   );
 };
+
+/**
+ * تجربة اتحجزت / حضرت ← المرحلة بتتقدم (مهمة ٦). الكارت بيتنقل بس لو مرحلته الحالية **قبل** المرحلة دي في الفانل
+ * (أسرة مدفوعة أخوها حجز تجربة ← مرحلتها متتغيرش). `lost` ← بيرجع للمرحلة دي بسطر في stage_history (قرار المالك نقطة ٧).
+ * `disqualified` ← مبيتحركش (الحجز نفسه بيترفض في trials؛ ده أمان لو اتنقل بعد الحجز).
+ * الكارت النهائي الحالي (mergePath) + tx.assert إنه لسه نهائي؛ متخفي ← مفيش انتقال (trigger 0011).
+ * لو حد نقل الكارت في نفس اللحظة: UNIQUE(family_id, prev_id) بيرفض الـ batch والحدث بيتعاد ويحسب تاني.
+ */
+async function advanceTo(target: StageKey, familyId: string, eventAt: string, { env, tx, now }: Parameters<EventHandler>[1]) {
+  const path = await mergePath(env.DB, familyId);
+  const fam = path[path.length - 1]!;
+  if (await isAnonymized(env.DB, fam)) return;
+  // القرار من stage_history (computeStage)، مش من families.stage_key المخزّن.
+  const cur = await computeStage(env.DB, fam);
+  if (cur.stage_key === 'disqualified') return;
+  // حدث متأخر أو متعاد (مراجعة ChatGPT هـ): الكارت اتقفل `lost` **بعد** ما الحدث حصل ← القفل أحدث من التجربة، فمبيتفتحش.
+  if (cur.stage_key === 'lost' && cur.since !== null && cur.since > eventAt) return;
+  // أبعد في الفانل (أو نفس المرحلة) ← مفيش رجوع لورا (أسرة مدفوعة مبترجعش «تجربة»).
+  if (cur.stage_key !== 'lost' && FUNNEL_ORDER.indexOf(cur.stage_key) >= FUNNEL_ORDER.indexOf(target)) return;
+  tx.assert(CANONICAL_FAMILY_SQL, [fam]);
+  const id = ulid();
+  const at = now.toISOString();
+  tx.run(
+    `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, reason_key, at, by_user_id, actor, note, prev_id, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, NULL, ?5, NULL, ?6, NULL, ?7, ?5, ?6, ?5)`,
+    [id, fam, cur.stage_key, target, at, tx.actor, cur.last_history_id],
+    { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: fam, from_stage_key: cur.stage_key, to_stage_key: target, prev_id: cur.last_history_id } },
+  );
+  tx.emit('family.stageChanged', { familyId: fam, from: cur.stage_key, to: target, at });
+}
+
+export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) => advanceTo('trial_booked', event.payload.familyId, event.at, ctx);
+export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx) => advanceTo('trial_attended', event.payload.familyId, event.at, ctx);

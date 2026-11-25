@@ -16,6 +16,9 @@ export const EVENT_NAMES = [
   'trial.attended',
   'trial.noShow',
   'trial.reportReady',
+  'trial.cancelled', // مهمة ٦: التجربة اتلغت ← وحدة tasks بتلغي التذكيرات المتبقية
+  'trial.groupJoined', // مهمة ٦ (مراجعة PR #7): الأسرة دخلت الجروب ← مهمة مهلة الجروب بتتقفل done
+  'trial.offerSent', // مهمة ٦ (مراجعة PR #7): العرض اتبعت ← مهمة العرض بتتقفل done
   'subscription.created',
   'subscription.changed',
   'subscription.paused',
@@ -65,6 +68,9 @@ export interface EventPayloads {
   'trial.attended': { trialId: Ulid; familyId: Ulid };
   'trial.noShow': { trialId: Ulid; familyId: Ulid };
   'trial.reportReady': { trialId: Ulid; familyId: Ulid };
+  'trial.cancelled': { trialId: Ulid; familyId: Ulid };
+  'trial.groupJoined': { trialId: Ulid; familyId: Ulid };
+  'trial.offerSent': { trialId: Ulid; familyId: Ulid };
   'subscription.created': { subscriptionId: Ulid; familyId: Ulid; childId: Ulid };
   'subscription.changed': { subscriptionId: Ulid; familyId: Ulid; replacesSubscriptionId: Ulid };
   'subscription.paused': { subscriptionId: Ulid; familyId: Ulid; returnDate: string | null };

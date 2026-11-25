@@ -8,6 +8,11 @@ import { MODULES } from '../src/worker/modules';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
 
 beforeEach(resetFamilies);
+// مهمة ٦: fixture التجارب محتاج مدرس (FK) — بيتعمل بعد resetFamilies.
+beforeEach(async () => {
+  await env.DB.prepare(`INSERT INTO teachers (id, name, gender, max_weekly_minutes, created_at, updated_at) VALUES ('tch_fx', 'Fake Teacher', 'male', 600, ?1, ?1)`)
+    .bind(new Date().toISOString()).run();
+});
 
 const REDACTED = '[REDACTED]';
 /** التيستات المولّدة للإخفاء بتمشي على جداول الأسرة بس (subject: family) — جداول المدرسين مالهاش إخفاء أسرة. */
@@ -57,6 +62,12 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
   stage_history: (f, k) => [
     `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, note, prev_id, created_at, updated_at) VALUES (?1, ?2, 'new_conversation', 'qualified', ?3, 'test', 'Fake stage note', NULL, ?3, ?3)`,
     [`sh_fx_${k}`, f, nowIso()],
+  ],
+  // الطفل من fixture الأطفال لنفس الكارت (اترتب قبله في السجل).
+  trials: (f, k) => [
+    `INSERT INTO trials (id, child_id, family_id, teacher_id, starts_at, duration_min, report_plan, created_at, updated_at)
+     VALUES (?1, ?2, ?3, 'tch_fx', '2030-01-01T18:00:00.000Z', 30, 'Fake plan for child', ?4, ?4)`,
+    [`tr_fx_${k}`, `ch_fx_${k}`, f, nowIso()],
   ],
   tasks: (f, k) => [
     `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,

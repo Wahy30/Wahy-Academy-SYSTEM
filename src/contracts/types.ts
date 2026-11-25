@@ -62,6 +62,9 @@ export const TASK_TYPE_KEYS = [
   'progress_report_send',
   'teacher_near_capacity',
   'system_alert',
+  // مهمة ٦ (قرار نقطة ٢): تذكير التجربة (الـ dedupe بيفرّق ٢٤ ساعة من ساعة) + عرض نفس اليوم بعد الحضور.
+  'trial_reminder',
+  'trial_offer',
 ] as const;
 export type TaskTypeKey = (typeof TASK_TYPE_KEYS)[number];
 

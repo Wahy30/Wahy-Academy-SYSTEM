@@ -112,7 +112,7 @@ D1 مفيهاش transactions تفاعلية (BEGIN/COMMIT) — اللي فيها
 ```
 family.created · family.updated · family.stageChanged · family.qualified · family.lost · family.disqualified
 family.prioritySuggested                                     (مرحلة ٢)
-trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.reportReady
+trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.reportReady · trial.cancelled · trial.groupJoined · trial.offerSent
 subscription.created · subscription.changed · subscription.paused · subscription.resumed · subscription.stopped
 lesson.held · lesson.absent · lesson.cancelled · lesson.rescheduled
 progressReport.submitted · progressReport.sent                (مرحلة ٢)
@@ -203,7 +203,8 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 
 ### التجارب
 
-- **trials** — child_id, family_id, teacher_id, **starts_at (UTC)**, duration_min, status (booked/attended/no_show/rescheduled/cancelled), rescheduled_from_id, group_link_sent_at, group_joined_at, report_level, report_plan, report_lessons_per_week, offer_sent_at
+- **trials** — child_id, family_id, teacher_id, **starts_at (UTC)**, duration_min, status (booked/attended/no_show/rescheduled/cancelled), rescheduled_from_id, group_link_sent_at, group_joined_at, report_level, report_plan, report_lessons_per_week, offer_sent_at, report_submitted_at
+  - المدرس مشغول؟ واجهة واحدة `src/worker/teacher-busy.ts` (التجارب + الحصص من مهمة ٧) — أي حجز بيسأل هناك بلحظات UTC `[start, end)` + `tx.assert`.
 
 ### الاشتراكات والحصص
 
@@ -242,7 +243,7 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 - **tasks** — **scope (family/teacher/system)**, family_id?, subscription_id?, teacher_id?, type_key, title, due_at, assignee_id (إجباري), status (open/done/cancelled), template_id, dedupe_key UNIQUE
   - `family_id` nullable، بس الـ service بيفرض: `scope=family` ← family_id إجباري؛ `scope=teacher` ← teacher_id إجباري؛ `scope=system` ← مهام زي «افتح واتساب بيزنس (كل ١٤ يوم)»، «حدث فاشل»، «Cron مشتغلش». (CHECK في الـ migration + اختبار.)
   - `dedupe_key` (مثلًا `followup_d3:<family_id>` أو `wa_business_open:<date>`) عشان الـ Cron ميطلعش نفس المهمة مرتين.
-  - أنواع المهام: next_step, followup, escalation, rebook_trial, renewal, early_warning_absence, early_warning_overdue, **early_warning_reschedules**, satisfaction_call, referral_reward, **referral_ask**, group_link_timeout, **progress_report_fill (للمدرس)**, **progress_report_send (للمتابعة)**, **teacher_near_capacity**, system_alert.
+  - أنواع المهام: next_step, followup, escalation, rebook_trial, renewal, early_warning_absence, early_warning_overdue, **early_warning_reschedules**, satisfaction_call, referral_reward, **referral_ask**, group_link_timeout, **progress_report_fill (للمدرس)**, **progress_report_send (للمتابعة)**, **teacher_near_capacity**, system_alert, **trial_reminder**, **trial_offer** (مهمة ٦).
 - **message_templates** — step_key, **category (marketing/utility/service)**, body (placeholders), language
 - **message_log** — family_id, channel, direction (in/out), body, sent_via, **business_number (الرقم بتاعنا اللي المحادثة جت عليه أو اتبعتت منه — E.164)**, broadcast_id?, at, by_user_id, external_id
 - **segments** (مرحلة ٢) — name, filter_key, params_json, created_by

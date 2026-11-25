@@ -27,10 +27,10 @@ function windowAt(hour:string):Window{const first=future+'T'+hour+':00:00.000Z',
 const window=windowAt('12');
 function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 describe('trial screens',()=>{
-  let host:HTMLDivElement,root:Root,current:Trial,familyData:BookingFamily,conflict:boolean,actor:Me,formSave:ReturnType<typeof vi.fn>,slotOverride:((url:URL,init?:RequestInit)=>Promise<Response>)|null,fetchMock:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>,writeVersion:number;
+  let host:HTMLDivElement,root:Root,current:Trial,familyData:BookingFamily,conflict:boolean,actor:Me,formSave:ReturnType<typeof vi.fn<Parameters<typeof BookingForm>[0]['onSave']>>,slotOverride:((url:URL,init?:RequestInit)=>Promise<Response>)|null,fetchMock:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>,writeVersion:number;
   beforeEach(()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);
-    current=base;familyData=family;conflict=false;actor=me('owner');formSave=vi.fn();slotOverride=null;writeVersion=0;
+    current=base;familyData=family;conflict=false;actor=me('owner');formSave=vi.fn<Parameters<typeof BookingForm>[0]['onSave']>();slotOverride=null;writeVersion=0;
     fetchMock=vi.fn(async(url:string,init?:RequestInit):Promise<Response>=>{
       const u=new URL(url,'https://fictional.test'),p=u.pathname;
       if(p.startsWith('/api/settings/labels/'))return response({labels:labels[p.split('/').at(-1)??'']??[]});

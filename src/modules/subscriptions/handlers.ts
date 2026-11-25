@@ -1,10 +1,12 @@
 // الأحداث اللي وحدة subscriptions بتسمعها + الـ Cron اليومي + job توليد الحصص. كل handler idempotent.
-import type { DailyHook, EventHandler, JobRunner } from '../../contracts/module';
+import type { DailyHook, EventHandler, JobRunner, PeriodicHook } from '../../contracts/module';
 import { redactAudit } from '../../worker/audit-redaction';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
 import { CAIRO_TZ, localDate } from '../../shared/time';
 import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
-import { autoResume, generateBatch } from './service';
+import { autoResume, generateBatch, processPauseHolds } from './service';
+
+export const pauseHoldCheck: PeriodicHook = async ({ env, tx, now }) => { await processPauseHolds(env.DB, tx, now); };
 
 const REDACTED = '[REDACTED]';
 

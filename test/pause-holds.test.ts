@@ -21,7 +21,7 @@ async function setting(key: string, value: number) {
 }
 beforeEach(async () => {
   await resetFamilies();
-  await env.DB.prepare("DELETE FROM settings WHERE key IN (?1, ?2, 'tasks.fallback_coordinator_id')").bind(...settings).run();
+  await env.DB.prepare("DELETE FROM settings WHERE key IN (?1, ?2, 'tasks.fallback_coordinator_id', 'labels.task_types.pause_hold_warning')").bind(...settings).run();
   await env.DB.prepare(env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsWith('--')).join('\n')).run();
 });
 async function teacher(user = 'u_teacher', max = 60) {
@@ -55,15 +55,16 @@ async function agePause(id: string) {
   expect((await row(id)).pause_released_on).toBe(addDays(TODAY, -1));
 }
 describe('Task 7b — pause holds', () => {
-  it('holds capacity, warns on day 23 exactly once, releases on day 30, never auto-returns after expiry', async () => {
+  it('holds capacity, creates one internal staff task on day 23, releases on day 30, never auto-returns after expiry', async () => {
     const { t, s } = await setup();
     const p = await pause(s.id, 40);
     expect(p).toMatchObject({ status: 'paused', pause_reservation_state: 'held', pause_hold_until: addDays(TODAY, 30), pause_warning_on: addDays(TODAY, 23) });
     expect(await usedWeeklyMinutes(env.DB, t)).toBe(60);
     await run(dateAt(22)); expect(await taskCount(s.id)).toBe(0);
     await run(dateAt(23)); await run(dateAt(23)); expect(await taskCount(s.id)).toBe(1);
-    const task = await env.DB.prepare("SELECT scope, assignee_id, due_at FROM tasks WHERE subscription_id = ?1 AND type_key = 'pause_hold_warning'").bind(s.id).first();
-    expect(task).toEqual({ scope: 'family', assignee_id: 'role:coordinator', due_at: zonedToUtc(addDays(TODAY, 23), '00:00', CAIRO_TZ).toISOString() });
+    const task = await env.DB.prepare("SELECT scope, assignee_id, due_at, title, template_id FROM tasks WHERE subscription_id = ?1 AND type_key = 'pause_hold_warning'").bind(s.id).first();
+    expect(task).toEqual({ scope: 'family', assignee_id: 'role:coordinator', due_at: zonedToUtc(addDays(TODAY, 23), '00:00', CAIRO_TZ).toISOString(), title: 'مراجعة عودة الأسرة قبل انتهاء حجز المواعيد', template_id: null });
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'subscription.pauseHold' AND json_extract(payload_json, '$.phase') = 'warning'")).toBe(1);
     await run(dateAt(30)); await run(dateAt(30));
     expect(await row(s.id)).toMatchObject({ status: 'paused', pause_released_on: addDays(TODAY, 30) });
     expect(await usedWeeklyMinutes(env.DB, t)).toBe(0);
@@ -82,7 +83,34 @@ describe('Task 7b — pause holds', () => {
     await runDaily(env, frt, dateAt(5));
     expect(await row(s.id)).toMatchObject({ status: 'paused', pause_released_on: addDays(TODAY, 5) });
   });
-  it('released reservation requires fresh capacity/conflict checks and versions the schedule without repricing', async () => {
+  it('released reservation allows staff-assisted return with the original available schedule and no enrollment or pricing input', async () => {
+    const { t, f, s } = await setup('+12125550182');
+    await pause(s.id, 40); await agePause(s.id);
+    expect(await usedWeeklyMinutes(env.DB, t)).toBe(0);
+    const cur = await row(s.id);
+    const originalSchedules = (await env.DB.prepare('SELECT weekday, start_local, tz FROM schedules WHERE subscription_id = ?1 AND deleted_at IS NULL ORDER BY weekday, start_local').bind(s.id).all()).results;
+    const r = await req('POST', `/subscriptions/${s.id}/resume`, 'coordinator', { expected_updated_at: cur.updated_at });
+    expect(r.status).toBe(200);
+    const returned = r.json.subscription;
+    expect(returned).toMatchObject({ status: 'active', child_id: f.childId, family_id: f.familyId, teacher_id: t, replaces_subscription_id: s.id, schedule_tz: cur.schedule_tz, pause_reservation_state: null });
+    expect(returned.id).not.toBe(s.id);
+    expect(returned.package.id).toBe(cur.package_id);
+    expect(await row(returned.id)).toMatchObject({ agreed_amount: cur.agreed_amount, currency: cur.currency, price_list_id: cur.price_list_id, package_id: cur.package_id });
+    const returnedSchedules = (await env.DB.prepare('SELECT weekday, start_local, tz FROM schedules WHERE subscription_id = ?1 AND deleted_at IS NULL ORDER BY weekday, start_local').bind(returned.id).all()).results;
+    expect(returnedSchedules).toEqual(originalSchedules);
+    expect(await row(s.id)).toMatchObject({ status: 'stopped', stop_reason_key: 'changed', pause_released_on: addDays(TODAY, -1) });
+    expect(await usedWeeklyMinutes(env.DB, t)).toBe(60);
+    expect(await n("SELECT COUNT(*) AS n FROM subscriptions WHERE child_id = ?1 AND status = 'active' AND deleted_at IS NULL", f.childId)).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM lessons WHERE subscription_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL", returned.id)).toBeGreaterThan(0);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'subscription.resumed' AND json_extract(payload_json, '$.subscriptionId') = ?1 AND json_extract(payload_json, '$.replacesSubscriptionId') = ?2", returned.id, s.id)).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'subscription.created' AND json_extract(payload_json, '$.subscriptionId') = ?1", returned.id)).toBe(0);
+    expect((await req('POST', `/subscriptions/${s.id}/resume`, 'coordinator', { expected_updated_at: cur.updated_at })).status).toBe(409);
+    expect(await n('SELECT COUNT(*) AS n FROM subscriptions WHERE replaces_subscription_id = ?1', s.id)).toBe(1);
+    const report = await hoursReport(env.DB, TODAY.slice(0, 7));
+    expect(report.lost_hours).toBe(0); expect(report.students_stopped).toBe(0);
+    expect(report.upgrade_hours).toBe(0); expect(report.reduction_hours).toBe(0);
+  });
+  it('normal re-booking checks still protect availability, capacity and conflicts without repricing', async () => {
     const { t, s } = await setup('+12125550173'); await pause(s.id, 40); await agePause(s.id);
     const g = await family('+12125550174');
     expect((await subscribe(g.childId, t)).status).toBe(201);

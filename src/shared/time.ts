@@ -10,6 +10,9 @@ export function localDate(at: Date, timeZone: string = CAIRO_TZ): string {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
+/** Cairo calendar date of the supplied instant (no implicit clock read). */
+export const cairoToday = (now: Date) => localDate(now, CAIRO_TZ);
+
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** 'HH:MM' من 00:00 لـ 23:59، و'24:00' = نهاية اليوم (لنهاية فترة بس). */
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$|^24:00$/;

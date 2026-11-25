@@ -76,7 +76,9 @@ export const TEACHER_EXISTS_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND dele
  * الحجز بيتأكد منه جوه نفس الـ batch — لو الإدارة عطّلت الملف أو فكت الحساب في نص الطلب ← الحجز كله يترفض.
  */
 export const BOOKABLE_TEACHER_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND active = 1 AND deleted_at IS NULL
-  AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL} AND role = 'teacher')`;
+  AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL} AND role = 'teacher')
+  AND NOT EXISTS (SELECT 1 FROM teacher_suspensions x WHERE x.user_id = teachers.user_id AND x.lifted_at IS NULL AND x.deleted_at IS NULL)`;
+// M-12: حساب عليه تعليق طوارئ متشالش (حتى لو اتربط بملف تاني نشط) ← الملف مش قابل للحجز — نفس شرط الدخول.
 
 /**
  * H-03: شرط SQL على `u` (users) للدخول:

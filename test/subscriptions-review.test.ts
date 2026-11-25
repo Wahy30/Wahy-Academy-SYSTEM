@@ -692,3 +692,25 @@ describe('M-11 (المراجعة الرابعة): الكارت النهائي ا
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
   });
 });
+
+describe('M-12: حساب معلق اتربط بملف تاني', () => {
+  it('ملف نشط مربوط بحساب عليه تعليق متشالش ← مش قابل للحجز (اشتراك وتجربة) · رفع التعليق ← قابل', async () => {
+    const t1 = await teacher();
+    const f = await family('+12125551281');
+    let p = (await req('GET', `/teachers/${t1}`, 'admin')).json.teacher;
+    expect((await req('POST', `/teachers/${t1}/suspend`, 'admin', { reason_key: 'conduct', note: 'Fake written reason', expected_updated_at: p.updated_at })).status).toBe(200);
+    p = (await req('GET', `/teachers/${t1}`, 'admin')).json.teacher;
+    expect((await req('PATCH', `/teachers/${t1}`, 'admin', { user_id: null, expected_updated_at: p.updated_at })).status).toBe(200);
+    // نفس الحساب (u_teacher) على ملف جديد نشط.
+    const t2 = await teacher({ name: 'Fake Teacher Two' });
+    expect((await subscribe(f.childId, t2, 30, '19:00')).status).toBe(409);
+    expect((await req('POST', '/trials', 'sales', { child_id: f.childId, teacher_id: t2, starts_at: at('21:00'), duration_min: 30 })).status).toBe(409);
+    // رفع التعليق: الملف الأول يرجع مربوط بنفس الحساب ويتفعّل (الحساب اتنقل للملف التاني ← نفكه منه الأول).
+    let p2 = (await req('GET', `/teachers/${t2}`, 'admin')).json.teacher;
+    expect((await req('PATCH', `/teachers/${t2}`, 'admin', { user_id: null, expected_updated_at: p2.updated_at })).status).toBe(200);
+    p = (await req('GET', `/teachers/${t1}`, 'admin')).json.teacher;
+    expect((await req('PATCH', `/teachers/${t1}`, 'admin', { user_id: 'u_teacher', active: true, expected_updated_at: p.updated_at })).status).toBe(200);
+    expect(await n("SELECT COUNT(*) AS n FROM teacher_suspensions WHERE user_id = 'u_teacher' AND lifted_at IS NULL")).toBe(0);
+    expect((await subscribe(f.childId, t1, 30, '19:00')).status).toBe(201);
+  });
+});

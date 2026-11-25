@@ -67,6 +67,10 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
   const ids = (r: typeof subsR, entity: string) => (r!.results as { id: string }[]).map((x) => ({ entity, entityId: x.id }));
   const targets = [...ids(subsR, 'subscriptions'), ...ids(lessonsR, 'lessons'), ...ids(conflictsR, 'lesson_conflicts')];
   if (!targets.length) return;
+  // M-10: التضاربات المفتوحة بتتقفل (cancelled/family_anonymized) + حدث لكل واحد ← مهمته بتتلغي. مفيش مهام جديدة على كارت متخفي.
+  const open = (await env.DB.prepare(
+    `SELECT id, subscription_id, family_id, teacher_id, opened_at FROM lesson_conflicts WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status = 'open' AND deleted_at IS NULL`,
+  ).bind(familyId).all<{ id: string; subscription_id: string; family_id: string; teacher_id: string; opened_at: string }>()).results;
   await redactAudit(env.DB, { targets, reason: 'family anonymized', actor: tx.actor, userId: null, now });
   const at = now.toISOString();
   const live = (col: string) => `(${col} IS NOT NULL AND ${col} <> '${REDACTED}')`;
@@ -86,6 +90,17 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     [familyId, at],
     { entity: 'lesson_conflicts', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
   );
+  if (open.length) {
+    tx.run(
+      `UPDATE lesson_conflicts SET status = 'cancelled', resolution_key = 'family_anonymized', resolved_at = ?2, updated_at = ?2
+       WHERE status = 'open' AND id IN (SELECT value FROM json_each(?1))`,
+      [JSON.stringify(open.map((c) => c.id)), at],
+      { entity: 'lesson_conflicts', entityId: familyId, action: 'cancel', after: { reason: 'family_anonymized', conflicts: open.length } },
+    );
+    for (const c of open) {
+      tx.emit('lesson.generationConflict', { conflictId: c.id, subscriptionId: c.subscription_id, familyId: c.family_id, teacherId: c.teacher_id, status: 'cancelled', openedAt: c.opened_at });
+    }
+  }
 };
 
 /** الـ Cron اليومي (٥ الفجر القاهرة): الرجوع من الإيقاف المؤقت + job توليد الحصص لأسبوعين (مرة واحدة لو مفيش job شغال). */

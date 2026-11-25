@@ -38,6 +38,7 @@ export const CHANGED_BY_PARTY_LABELS: Record<ChangedByParty, string> = { family:
  * أسباب التوقف (قرار المالك نوفمبر ٢٠٢٦ — ١١ سبب). المفتاح ثابت، والاسم بيتعدل من settings. ممنوع تغيير اسم مفتاح
  * أو مسحه بعد ما اتستخدم (سطر قديم في التقارير) — سبب جديد = مفتاح جديد. السفر/الإجازات = إيقاف مؤقت مش وقف
  * (أسرة من غير تاريخ رجوع = وقف بالسبب المناسب).
+ * L-04: الـ ٨ مفاتيح القديمة (0016) عمرها ما اتطبقت على production ← اتشالت من غير mapping (مفيش تخمين).
  * `changed` مفتاح نظام: الاشتراك اتقفل لأنه اتغير بسطر جديد — مبيتقبلش من الإيقاف اليدوي، وتقارير التوقف بتستبعده.
  */
 export const STOP_REASON_KEYS = [
@@ -64,7 +65,8 @@ export const CAPACITY_OVERRIDE_LABELS: Record<CapacityOverrideKey, string> = {
 };
 
 /** تضارب التوليد (M-03). */
-export const CONFLICT_REASON_KEYS = ['teacher_busy', 'child_busy', 'both_busy'] as const;
+// M-07: teacher_unavailable = الميعاد بقى برّا إتاحة المدرس (مثلًا بعد تغيير توقيت صيفي في سنة جاية).
+export const CONFLICT_REASON_KEYS = ['teacher_busy', 'child_busy', 'both_busy', 'teacher_unavailable'] as const;
 export type ConflictReason = (typeof CONFLICT_REASON_KEYS)[number];
 export const CONFLICT_RESOLVE_ACTIONS = ['makeup', 'regenerate', 'dismiss'] as const;
 export type ConflictResolveAction = (typeof CONFLICT_RESOLVE_ACTIONS)[number];

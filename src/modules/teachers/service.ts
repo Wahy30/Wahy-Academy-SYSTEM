@@ -379,7 +379,8 @@ async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now
 /**
  * تعليق طوارئ (M-06 — الإدارة والمالك، teachers.write): الملف بيتعطل **فورًا** حتى لو عليه حجوزات — الحجز الجديد عليه
  * بيتمنع (BOOKABLE_TEACHER_SQL) ووصول المدرس لطلابه بيقف (TEACHER_IDS_OF_USER_SQL)، والحجوزات والسجل بيفضلوا زي ما هم.
- * السبب مفتاح ثابت + ملاحظة مكتوبة إجبارية في audit. الحدث teacher.suspended ← core بيقفل جلسات الحساب، وtasks بتعمل
+ * السبب مفتاح ثابت + ملاحظة مكتوبة إجبارية في audit. H-03: الدخول والجلسة الشغالة بيترفضوا من لحظة الـ commit (TEACHER_LOGIN_ALLOWED_SQL
+ * في core)؛ الحدث teacher.suspended ← core بيلغي الجلسات نفسها (auth_version)، وtasks بتعمل
  * مهمة إعادة توزيع واحدة للتنسيق.
  */
 export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {

@@ -27,7 +27,7 @@ import {
   LESSON_HORIZON_DAYS_SETTING, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, type ChangedByParty, type ConflictReason,
 } from './keys';
 import {
-  CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere,
+  CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, CONFLICT_OPEN_SQL, currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere,
   lessonsSnapshot, LESSON_UNCHANGED_SQL, listPackages, openConflictsOf, OPEN_CONFLICTS_SNAPSHOT_SQL, PRICE_CURRENT_SQL, reservingRecurring, schedulesOf,
   subscriptionScopeWhere, type ConflictRow,
   SUBSCRIPTION_UNCHANGED_SQL, subscriptionsNeedingLessons, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingChildLessons, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL,
@@ -107,8 +107,25 @@ function localSide(startIso: string, endIso: string, tz: string) {
   return { tz, date: s.date, weekday: s.weekday, start: s.time, end: e.time, end_date: e.date };
 }
 
-async function subscriptionView(db: D1Database, auth: Authorization, s: SubscriptionRow, now: Date) {
-  const [pkg, schedules] = await Promise.all([getPackage(db, s.package_id), schedulesOf(db, s.id)]);
+/** L-05: ملاحظات الإيقاف (نص حر شخصي) للإدارة والتنسيق بس (subscriptions.write على الكل) — المدرس والمبيعات والتسويق لأ. */
+const canSeeNotes = (auth: Authorization) =>
+  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.write') === 'all' : auth.principal.scopes.includes('subscriptions.write');
+
+/** L-03: الباقات والجداول لكل القائمة بقراية واحدة (batch) بدل اتنين لكل اشتراك. */
+async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date) {
+  if (!rows.length) return [];
+  const [pk, sc] = await db.batch([
+    db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active FROM packages WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...new Set(rows.map((r) => r.package_id))])),
+    db.prepare(`SELECT id, subscription_id, weekday, start_local, tz FROM schedules WHERE subscription_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
+      ORDER BY weekday, start_local, id`).bind(JSON.stringify(rows.map((r) => r.id))),
+  ]);
+  const pkgs = new Map((pk!.results as PackageRow[]).map((p) => [p.id, p]));
+  const scheds = new Map<string, ScheduleRow[]>();
+  for (const r of sc!.results as ScheduleRow[]) scheds.set(r.subscription_id, [...(scheds.get(r.subscription_id) ?? []), r]);
+  return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now));
+}
+
+function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date) {
   const today = localDate(now, s.schedule_tz);
   return {
     id: s.id,
@@ -124,6 +141,7 @@ async function subscriptionView(db: D1Database, auth: Authorization, s: Subscrip
     paused_at: s.paused_at,
     pause_return_date: s.pause_return_date,
     stop_reason_key: s.stop_reason_key,
+    ...(canSeeNotes(auth) ? { stop_note: s.stop_note, pause_note: s.pause_note } : {}),
     replaces_subscription_id: s.replaces_subscription_id,
     schedule_tz: s.schedule_tz,
     lessons_generated_until: s.lessons_generated_until,
@@ -184,7 +202,7 @@ export async function packages(ctx: Ctx) {
 
 export async function getOne(ctx: Ctx, subId: string) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
-  return { subscription: await subscriptionView(ctx.db, ctx.auth, s, ctx.now) };
+  return { subscription: (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now))[0]! };
 }
 
 /** القائمة جوه النطاق. فلاتر: child_id، family_id، teacher_id، status. */
@@ -199,9 +217,7 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
   const limit = q.limit === undefined ? 100 : Number(q.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT_MAX) fail(`limit must be 1..${LIST_LIMIT_MAX}`);
   const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
-  const out = [];
-  for (const r of results) out.push(await subscriptionView(ctx.db, ctx.auth, r, ctx.now));
-  return { subscriptions: out };
+  return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now) };
 }
 
 /** الحصص جوه النطاق. فلاتر: subscription_id، teacher_id، status، from/to (تاريخ بتوقيت القاهرة). */
@@ -367,8 +383,9 @@ async function checkPlan(ctx: Ctx, p: Plan) {
   tx.assert(CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, [p.childId, nowIso, lessonsSnapshot(cLessons)]);
   const oneOffs = [
     ...tTrials, ...cTrials,
-    ...tLessons.filter((l) => l.subscription_id !== excl && (!l.schedule_id || l.teacher_id !== l.sub_teacher_id)),
-    ...cLessons.filter((l) => l.subscription_id !== excl && !l.schedule_id),
+    // M-09: من الاشتراك القديم (التغيير) بيتشال المتولد بس — المتأجلة والتعويض (من غير schedule_id) بتفضل، فبتتفحص.
+    ...tLessons.filter((l) => !l.schedule_id || (l.subscription_id !== excl && l.teacher_id !== l.sub_teacher_id)),
+    ...cLessons.filter((l) => !l.schedule_id),
   ];
   for (const o of oneOffs) {
     const os = Date.parse(o.starts_at);
@@ -436,15 +453,20 @@ const seenAdd = (seen: BatchSeen, key: string, s: number, e: number) => seen.set
  * الحصص لأسبوعين قدام (بتوقيت الجدول) — مرة واحدة بس لكل (جدول، تاريخ): الموجودة بتتخطى، وUNIQUE في الـ DB آخر خط.
  * H-02: كل ميعاد بيتفحص لوحده (وقت الاشتراك كمان) ضد الصفوف الموجودة للمدرس والطفل + اللي اتحط في نفس الدفعة (`seen`).
  * L-03: الصفوف المشغولة للشباك كله بتتقرا مرة واحدة (batch) والمقارنة في الذاكرة.
- * M-03: الميعاد المتضارب مبيضيعش — بيتسجل في lesson_conflicts (مرة واحدة لكل جدول/تاريخ) + حدث lesson.generationConflict
- * (مهمة للتنسيق). تضارب اتلغى قبل كده (إيقاف مؤقت) ← بيتفتح تاني. الـ watermark بيتقدم عادي لأن مفيش حاجة ضاعت.
- * بيرجع اللي اتعمل + التاريخ الجديد لـ lessons_generated_until (أو null لو مفيش تغيير).
+ * M-07: المدرس مبقاش قابل للحجز (متعلق/حسابه اتقفل) ← مفيش توليد والـ watermark مبيتقدمش (مهمة teacher_reassign شايلة الموضوع)؛
+ * ميعاد برّا الإتاحة ← تضارب `teacher_unavailable`. + شرط commit على الملف والإتاحة.
+ * M-03: الميعاد المتضارب مبيضيعش — بيتسجل في lesson_conflicts (مرة واحدة لكل جدول/تاريخ) + حدث lesson.generationConflict.
+ * تضارب اتلغى قبل كده ← بيتفتح تاني. M-08: تضارب اتحل (تعويض/تجاهل/إعادة) ← التاريخ ده مبيتولدش تاني أبدًا؛ تضارب مفتوح
+ * والميعاد بقى فاضي ← الحصة بتتولد والتضارب بيتقفل `regenerated` في نفس الـ batch (والمهمة بتتقفل بالحدث).
+ * `strict` (إنشاء/تغيير — قرار أحمد): أي تضارب معروف ← 409 بدل التسجيل؛ التسجيل للتوليد بالـ Cron والرجوع من الإيقاف بس.
+ * `ignore` (H-04): حصص بتتشال في نفس الـ batch — بتتستثنى من الفحص في الذاكرة ومن شروط الـ commit.
  */
 async function generate(
   db: D1Database, tx: HandlerTx, s: GenSub, scheds: readonly ScheduleRow[], minutes: number, now: Date, horizon: number,
-  o: { seen?: BatchSeen; ignore?: ReadonlySet<string> } = {},
+  o: { seen?: BatchSeen; ignore?: readonly string[]; strict?: boolean } = {},
 ) {
   const seen = o.seen ?? new Map();
+  const ignore = new Set(o.ignore ?? []);
   const tz = s.schedule_tz;
   const today = localDate(now, tz);
   const end = addDays(today, horizon - 1);
@@ -455,36 +477,50 @@ async function generate(
   if (s.end_date && addDays(s.end_date, -1) < last) last = addDays(s.end_date, -1);
   let created = 0;
   let conflicts = 0;
+  let regenerated = 0;
   if (from <= last) {
+    if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(s.teacher_id).first())) {
+      if (o.strict) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+      return { created, conflicts, regenerated, until: null, blocked: true };
+    }
     const [have, prior] = await db.batch([
       db.prepare('SELECT schedule_id, local_date FROM lessons WHERE subscription_id = ?1 AND schedule_id IS NOT NULL AND deleted_at IS NULL AND local_date >= ?2').bind(s.id, from),
-      db.prepare('SELECT id, schedule_id, local_date, status FROM lesson_conflicts WHERE subscription_id = ?1 AND local_date >= ?2 AND deleted_at IS NULL').bind(s.id, from),
+      db.prepare('SELECT id, schedule_id, local_date, status, opened_at FROM lesson_conflicts WHERE subscription_id = ?1 AND local_date >= ?2 AND deleted_at IS NULL').bind(s.id, from),
     ]);
     const exists = new Set((have!.results as { schedule_id: string; local_date: string }[]).map((r) => `${r.schedule_id}|${r.local_date}`));
-    const known = new Map((prior!.results as { id: string; schedule_id: string; local_date: string; status: string }[]).map((r) => [`${r.schedule_id}|${r.local_date}`, r]));
+    type Prior = { id: string; schedule_id: string; local_date: string; status: string; opened_at: string };
+    const known = new Map((prior!.results as Prior[]).map((r) => [`${r.schedule_id}|${r.local_date}`, r]));
     const winStart = zonedToUtc(from, '00:00', tz);
     const winEnd = new Date(zonedToUtc(addDays(last, 1), '00:00', tz).getTime() + 60 * 60_000);
-    const [tBusy, cBusy] = await Promise.all([
+    const [tBusy, cBusy, slotRows] = await Promise.all([
       busyFor(db, { teacherId: s.teacher_id }, winStart, winEnd, { projected: false }), busyFor(db, { childId: s.child_id }, winStart, winEnd, { projected: false }),
+      availabilityOf(db, s.teacher_id),
     ]);
-    // `ignore`: حصص بتتشال في نفس الـ batch (حصص الاشتراك القديم في التغيير).
+    const slotTz = slotRows[0]?.tz ?? CAIRO_TZ;
+    const availFrom = addDays(localDate(winStart, slotTz), -1);
+    const availDays = Math.ceil((winEnd.getTime() - winStart.getTime()) / 86_400_000) + 3;
+    const avail = expandAvailability(slotRows, availFrom, availDays, null).map((x) => [Date.parse(x.starts_at), Date.parse(x.ends_at)] as const);
     const hit = (rows: readonly { id: string; starts_at: string; ends_at: string }[], a: number, b: number) =>
-      rows.some((r) => !o.ignore?.has(r.id) && Date.parse(r.starts_at) < b && a < Date.parse(r.ends_at));
+      rows.some((r) => !ignore.has(r.id) && Date.parse(r.starts_at) < b && a < Date.parse(r.ends_at));
     const at = now.toISOString();
+    let wrote = false;
     for (let d = from; d <= last; d = addDays(d, 1)) {
       for (const sc of scheds) {
         const key = `${sc.id}|${d}`;
         if (weekdayOf(d) !== sc.weekday || exists.has(key)) continue;
+        const prev = known.get(key);
+        if (prev?.status === 'resolved') continue; // M-08: اتحل (تعويض/تجاهل/إعادة) — مبيتولدش تاني
         const st = zonedToUtc(d, sc.start_local, sc.tz);
         if (st.getTime() <= now.getTime()) continue;
         const a = st.getTime();
         const b = a + minutes * 60_000;
         const tb = hit(tBusy, a, b) || seenHit(seen, `t:${s.teacher_id}`, a, b);
         const cb = hit(cBusy, a, b) || seenHit(seen, `c:${s.child_id}`, a, b);
-        if (tb || cb) {
-          const prev = known.get(key);
-          if (prev && prev.status !== 'cancelled') continue; // اتسجل قبل كده (مفتوح أو اتحل)
-          const reason: ConflictReason = tb && cb ? 'both_busy' : tb ? 'teacher_busy' : 'child_busy';
+        const off = !avail.some(([x, y]) => x <= a && b <= y);
+        if (tb || cb || off) {
+          const reason: ConflictReason = tb && cb ? 'both_busy' : tb ? 'teacher_busy' : cb ? 'child_busy' : 'teacher_unavailable';
+          if (o.strict) throw new ApiError('conflict', `the lesson on ${d} ${reason === 'teacher_unavailable' ? "is outside the teacher's availability" : `collides with an existing booking (${reason})`}`);
+          if (prev?.status === 'open') continue; // متسجل ومهمته مفتوحة
           const cid = prev?.id ?? ulid();
           tx.run(
             `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, status, opened_at,
@@ -502,8 +538,8 @@ async function generate(
           continue;
         }
         const en = new Date(b);
-        assertFreeAtCommit(tx, { teacherId: s.teacher_id }, st, en);
-        assertFreeAtCommit(tx, { childId: s.child_id }, st, en);
+        assertFreeAtCommit(tx, { teacherId: s.teacher_id }, st, en, undefined, o.ignore);
+        assertFreeAtCommit(tx, { childId: s.child_id }, st, en, undefined, o.ignore);
         seenAdd(seen, `t:${s.teacher_id}`, a, b);
         seenAdd(seen, `c:${s.child_id}`, a, b);
         const lid = ulid();
@@ -513,12 +549,29 @@ async function generate(
           [lid, s.id, s.family_id, sc.id, d, s.teacher_id, st.toISOString(), minutes, at, tx.actor],
           { entity: 'lessons', entityId: lid, action: 'generate', after: { subscription_id: s.id, schedule_id: sc.id, local_date: d, starts_at: st.toISOString() } },
         );
+        wrote = true;
         created++;
+        if (prev?.status === 'open') {
+          // M-08: الميعاد بقى فاضي ← التضارب بيتقفل مع الحصة (atomic) — لو اتحل في نفس اللحظة من التنسيق ← الـ batch كله بيترفض.
+          tx.assert(CONFLICT_OPEN_SQL, [prev.id, prev.opened_at]);
+          tx.run(
+            `UPDATE lesson_conflicts SET status = 'resolved', resolution_key = 'regenerated', resolved_lesson_id = ?2, resolved_at = ?3, updated_at = ?3
+             WHERE id = ?1 AND status = 'open'`,
+            [prev.id, lid, at],
+            { entity: 'lesson_conflicts', entityId: prev.id, action: 'auto_regenerate', after: { status: 'resolved', resolution_key: 'regenerated', resolved_lesson_id: lid } },
+          );
+          tx.emit('lesson.generationConflict', { conflictId: prev.id, subscriptionId: s.id, familyId: s.family_id, teacherId: s.teacher_id, status: 'resolved', openedAt: prev.opened_at });
+          regenerated++;
+        }
       }
+    }
+    if (wrote) {
+      tx.assert(BOOKABLE_TEACHER_SQL, [s.teacher_id]);
+      tx.assert(AVAILABILITY_SNAPSHOT_SQL, [s.teacher_id, availabilitySnapshot(slotRows)]);
     }
   }
   const until = s.lessons_generated_until && s.lessons_generated_until > end ? s.lessons_generated_until : end;
-  return { created, conflicts, until: until !== s.lessons_generated_until ? until : null };
+  return { created, conflicts, regenerated, until: until !== s.lessons_generated_until ? until : null, blocked: false };
 }
 
 /** الحصص المجدولة الجاية بتتشال (بعلامة) — الإيقاف، والإيقاف المؤقت، والتغيير. `generatedOnly`: المتأجلة (حصص محددة) بتفضل. */
@@ -553,9 +606,14 @@ async function cancelConflicts(db: D1Database, tx: Tx, sub: SubscriptionRow, now
   }
 }
 
+const DROP_WHERE = `subscription_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL AND schedule_id IS NOT NULL AND starts_at > ?2`;
+/** شرط: الحصص المتولدة الجاية للاشتراك ?1 (بعد ?2) هي بالظبط ids ?3 (عددهم ?4). */
+const DROP_SET_SQL = `SELECT 1 WHERE (SELECT COUNT(*) FROM lessons WHERE ${DROP_WHERE}) = ?4
+  AND (SELECT COUNT(*) FROM lessons WHERE ${DROP_WHERE} AND id IN (SELECT value FROM json_each(?3))) = ?4`;
+
 // ---------- الكتابة: الاشتراك ----------
 
-async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: string | null; amount: number; currency: string }, input: Input, ignore?: ReadonlySet<string>) {
+async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: string | null; amount: number; currency: string }, input: Input, ignore?: readonly string[]) {
   const { db, tx, now } = ctx;
   const cap = await checkCapacity(ctx, p.teacherId, p.pkg.lesson_minutes * p.schedules.length, p.replaces?.teacher_id === p.teacherId ? p.replaces.id : '', input);
   const subId = ulid();
@@ -578,8 +636,9 @@ async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: string | 
     { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override } },
   );
   const inserted = insertSchedules(tx, subId, p, at);
-  // التوليد الأول في نفس الطلب — كل حصة بتتفحص لوحدها كمان (H-02)؛ المتضاربة بتتسجل تضارب (M-03) مش بتضيع.
-  await generate(db, tx, sub, inserted, p.pkg.lesson_minutes, now, horizon, { ignore });
+  // التوليد الأول في نفس الطلب — كل حصة بتتفحص لوحدها كمان (H-02). قرار أحمد: تضارب معروف وقت الإنشاء/التغيير ← 409 (strict)،
+  // مش تضارب متسجل — lesson_conflicts للتوليد بالـ Cron والرجوع من الإيقاف بس.
+  await generate(db, tx, sub, inserted, p.pkg.lesson_minutes, now, horizon, { ignore, strict: true });
   if (cap.crossed) tx.emit('teacher.nearCapacity', { teacherId: p.teacherId, usedMinutes: cap.total, maxMinutes: cap.max });
   return { subId, capacity: cap.view };
 }
@@ -670,12 +729,14 @@ export async function change(ctx: Ctx, subId: string, input: Input) {
   // (أ-٤) حد التغيير: الحصص `scheduled` المتولدة اللي بتبدأ بعد دلوقتي (= من بداية يوم التغيير بتوقيت الجدول أو بعده) بس.
   // اللي اتعملت/غاب فيها حد/فاتت مبتتلمسش خالص.
   const dropped = (await db
-    .prepare(`SELECT id FROM lessons WHERE subscription_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL AND schedule_id IS NOT NULL AND starts_at > ?2`)
+    .prepare(`SELECT id FROM lessons WHERE ${DROP_WHERE}`)
     .bind(old.id, now.toISOString())
     .all<{ id: string }>()).results.map((r) => r.id);
   dropFutureLessons(tx, old.id, now, 'subscription_changed', { generatedOnly: true });
+  // H-04: الحصص المستثناة من فحص الجديد = بالظبط اللي الـ UPDATE فوق هيشيلها (لو حصة اتأجلت/اتضافت في النص ← الطلب بيتعاد).
+  tx.assert(DROP_SET_SQL, [old.id, now.toISOString(), JSON.stringify(dropped), dropped.length]);
   await cancelConflicts(db, tx, old, now, false);
-  const { subId: newId, capacity: cap } = await insertSubscription(ctx, p, money, input, new Set(dropped));
+  const { subId: newId, capacity: cap } = await insertSubscription(ctx, p, money, input, dropped);
   tx.emit('subscription.changed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
   await commit(tx);
   return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, newId)), capacity: cap };
@@ -726,7 +787,7 @@ export async function resume(ctx: Ctx, subId: string, input: Input) {
   );
   tx.emit('subscription.resumed', { subscriptionId: s.id, familyId: s.family_id });
   await commit(tx);
-  return { ...(await getOne(ctx, s.id)), conflicts: g.conflicts };
+  return { ...(await getOne(ctx, s.id)), conflicts: g.conflicts, regenerated: g.regenerated, teacher_unavailable: g.blocked };
 }
 
 /** إيقاف بسبب إجباري (مفتاح من STOP_REASON_KEYS — `changed` للنظام بس). من النهارده، والحصص الجاية بتتشال. */

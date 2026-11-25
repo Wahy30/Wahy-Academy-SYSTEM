@@ -78,6 +78,15 @@ export const TEACHER_EXISTS_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND dele
 export const BOOKABLE_TEACHER_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND active = 1 AND deleted_at IS NULL
   AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL} AND role = 'teacher')`;
 
+/**
+ * H-03: شرط SQL على `u` (users): حساب مدرس ملفه (أو ملفاته) كلها متعلقة/متقفلة ← مفيش دخول ولا جلسة شغالة — من لحظة الـ commit
+ * بتاع التعليق، من غير ما نستنى إلغاء الجلسات (الحدث). حساب مدرس لسه ملوش ملف خالص بيدخل عادي (مبيشوفش حاجة).
+ * core بتقراه بس (قراءة من queries.ts) — الكتابة في users/user_sessions لسه core لوحدها.
+ */
+export const TEACHER_LOGIN_ALLOWED_SQL = `(u.role <> 'teacher'
+  OR NOT EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.deleted_at IS NULL)
+  OR EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.active = 1 AND t.deleted_at IS NULL))`;
+
 /** شرط لـ tx.assert: فترة الإتاحة ?1 للمدرس ?2 لسه زي ما اتقرت (?3 = updated_at) — الحجز اتعمل جوه فترات متغيرتش. */
 export const SLOT_UNCHANGED_SQL = 'SELECT 1 FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND updated_at = ?3 AND deleted_at IS NULL';
 

@@ -435,3 +435,179 @@ describe('(أ) و(ج): السباقات', () => {
     void l2;
   });
 });
+
+// ===== المراجعة التانية (على 8666b20) =====
+
+describe('H-04: تغيير الباقة بنفس المواعيد ونفس المدرس', () => {
+  it('٣٠ ← ٤٥ دقيقة بنفس الأيام والساعات ← بيعدي (مش 409 كاذب) · الحصص القديمة اتشالت والجديدة في نفس المواعيد', async () => {
+    const t = await teacher();
+    const f = await family('+12125551201');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    const before = (await lessonsOf(s.id)).map((l: any) => l.starts_at);
+    const r = await req('POST', `/subscriptions/${s.id}/change`, 'coordinator', { package_id: PKG(45, 2), expected_updated_at: s.updated_at });
+    expect(r.status).toBe(201);
+    expect(await lessonsOf(s.id)).toEqual([]);
+    const now = await lessonsOf(r.json.subscription.id);
+    expect(now.map((l: any) => l.starts_at)).toEqual(before);
+    expect(now.every((l: any) => l.duration_min === 45)).toBe(true);
+  });
+
+  it('حصة من اللي هتتشال اتغيرت بين الفحص والـ commit ← الطلب كله بيترفض (الاستثناء متطابق مع اللي بيتشال بالظبط)', async () => {
+    const t = await teacher();
+    const f = await family('+12125551202');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    const first = (await lessonsOf(s.id))[0];
+    const r = await req('POST', `/subscriptions/${s.id}/change`, 'coordinator', { package_id: PKG(45, 2), expected_updated_at: s.updated_at }, {
+      DB: raceOn("UPDATE subscriptions SET status = 'stopped', stop_reason_key", () => env.DB.prepare("UPDATE lessons SET status = 'cancelled', changed_by_party = 'academy' WHERE id = ?1").bind(first.id).run()),
+    });
+    expect(r.status).toBe(409);
+    expect((await subRow(s.id)).status).toBe('active');
+  });
+});
+
+describe('قرار أحمد: تضارب معروف وقت الإنشاء ← 409 مش تضارب متسجل', () => {
+  it('حصة موجودة فوق ميعاد من المواعيد (اللي فحص الجدول مبيشوفهاش) ← 409 ومفيش lesson_conflicts ولا اشتراك', async () => {
+    const t = await teacher();
+    const a = await family('+12125551211');
+    const b = await family('+12125551212');
+    const other = await subscribed(a.childId, t, 30, '17:00');
+    // حصة متولدة (schedule_id) للاشتراك التاني بس في ميعاد مختلف عن جدوله (صف وهمي) — بتحجز المدرس فعلًا.
+    const sched = (await env.DB.prepare('SELECT id FROM schedules WHERE subscription_id = ?1 LIMIT 1').bind(other.id).first<{ id: string }>())!.id;
+    await env.DB.prepare(`INSERT INTO lessons (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, status, created_at, updated_at)
+      VALUES ('ls_raw_strict', ?1, ?2, ?3, ?4, ?5, ?6, 30, 'scheduled', ?7, ?7)`).bind(other.id, a.familyId, sched, addDays(D1, 3), t, at('20:00', addDays(D1, 3)), nowIso()).run();
+    const r = await subscribe(b.childId, t, 30, '20:00');
+    expect(r.status).toBe(409);
+    expect(await n('SELECT COUNT(*) AS n FROM lesson_conflicts')).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM subscriptions WHERE child_id = ?1', b.childId)).toBe(0);
+  });
+});
+
+describe('M-07: التوليد بيتأكد إن المدرس قابل للحجز والميعاد جوه إتاحته', () => {
+  it('ملف متعلق ← مفيش حصص ولا تضاربات والـ watermark مبيتقدمش · بعد الرجوع ← التوليد يكمل', async () => {
+    const t = await teacher();
+    const f = await family('+12125551221');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    await env.DB.prepare('UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1').bind(s.id, addDays(D1, 6)).run();
+    await env.DB.prepare('DELETE FROM lessons WHERE subscription_id = ?1 AND local_date >= ?2').bind(s.id, addDays(D1, 7)).run();
+    await env.DB.prepare('UPDATE teachers SET active = 0 WHERE id = ?1').bind(t).run();
+    await cron();
+    expect((await lessonsOf(s.id)).length).toBe(2);
+    expect(await n('SELECT COUNT(*) AS n FROM lesson_conflicts')).toBe(0);
+    expect((await subRow(s.id)).lessons_generated_until).toBe(addDays(D1, 6));
+    await env.DB.prepare('UPDATE teachers SET active = 1 WHERE id = ?1').bind(t).run();
+    await env.DB.prepare('DELETE FROM jobs').run();
+    await cron();
+    expect((await lessonsOf(s.id)).length).toBe(4);
+  });
+
+  it('ميعاد بقى برّا الإتاحة ← تضارب teacher_unavailable + مهمة (مش حصة برّا مواعيد المدرس)', async () => {
+    const t = await teacher();
+    const f = await family('+12125551222');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    await env.DB.prepare('UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1').bind(s.id, addDays(D1, 6)).run();
+    await env.DB.prepare('DELETE FROM lessons WHERE subscription_id = ?1 AND local_date >= ?2').bind(s.id, addDays(D1, 7)).run();
+    // صف وهمي: إتاحة يوم D1+7 اتقصّت (زي ما يحصل بعد تغيير توقيت في سنة جاية) — من غير المرور على حماية الإتاحة.
+    await env.DB.prepare("UPDATE teacher_availability SET end_local = '18:00' WHERE teacher_id = ?1 AND weekday = ?2").bind(t, weekdayOf(addDays(D1, 7))).run();
+    await cron();
+    await flush();
+    expect(await env.DB.prepare('SELECT reason_key, status, local_date FROM lesson_conflicts').first()).toMatchObject({ reason_key: 'teacher_unavailable', status: 'open', local_date: addDays(D1, 7) });
+    expect((await lessonsOf(s.id)).map((l: any) => l.local_date)).not.toContain(addDays(D1, 7));
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open'")).toBe(1);
+  });
+});
+
+describe('M-08: التضارب والتوليد من تاني', () => {
+  const rewind = (subId: string) => env.DB.prepare('UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1').bind(subId, addDays(D1, 6)).run();
+
+  it('تضارب اتحل بتعويض + الميعاد فضي + التوليد رجع للتاريخ ده ← مفيش حصة تانية (مفيش تكرار مع التعويض)', async () => {
+    const { s, c } = await withConflict();
+    expect((await req('POST', `/lesson-conflicts/${c.id}/resolve`, 'coordinator', { action: 'makeup', starts_at: at('21:00', addDays(D1, 7)), expected_updated_at: c.updated_at })).status).toBe(200);
+    await env.DB.prepare("UPDATE trials SET status = 'cancelled' WHERE id LIKE 'tr_raw_%'").run();
+    await rewind(s.id);
+    await env.DB.prepare('DELETE FROM jobs').run();
+    await cron();
+    const d7 = (await lessonsOf(s.id)).filter((l: any) => l.starts_at.startsWith(addDays(D1, 7).slice(0, 10)) || l.local_date === addDays(D1, 7));
+    expect(d7.length).toBe(1);
+    expect(d7[0].schedule_id).toBe(null);
+  });
+
+  it('تضارب مفتوح + الميعاد فضي ← الحصة بتتولد والتضارب بيتقفل regenerated والمهمة done (atomic)', async () => {
+    const { s, c } = await withConflict();
+    await env.DB.prepare("UPDATE trials SET status = 'cancelled' WHERE id LIKE 'tr_raw_%'").run();
+    await rewind(s.id);
+    await env.DB.prepare('DELETE FROM jobs').run();
+    await cron();
+    await flush();
+    const row = await env.DB.prepare('SELECT * FROM lesson_conflicts WHERE id = ?1').bind(c.id).first<any>();
+    expect(row).toMatchObject({ status: 'resolved', resolution_key: 'regenerated' });
+    const l = (await lessonsOf(s.id)).find((x: any) => x.local_date === addDays(D1, 7));
+    expect(l.id).toBe(row.resolved_lesson_id);
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'done'")).toBe(1);
+  });
+});
+
+describe('M-09: تغيير الاشتراك بيفحص المتأجلة والتعويض بتاعته', () => {
+  it('حصة تعويض للاشتراك القديم (بتفضل بعد التغيير) في الميعاد الجديد ← 409', async () => {
+    const t = await teacher();
+    const f = await family('+12125551231');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    await env.DB.prepare(`INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, status, created_at, updated_at)
+      VALUES ('ls_raw_makeup', ?1, ?2, ?3, ?4, 30, 'scheduled', ?5, ?5)`).bind(s.id, f.familyId, t, at('21:00', addDays(D1, 3)), nowIso()).run();
+    const schedules = [{ weekday: weekdayOf(D1), start_local: '21:00' }, { weekday: weekdayOf(addDays(D1, 3)), start_local: '21:00' }];
+    expect((await req('POST', `/subscriptions/${s.id}/change`, 'coordinator', { schedules, expected_updated_at: s.updated_at })).status).toBe(409);
+    // ميعاد تاني فاضي ← عادي، والتعويض فاضل.
+    const ok = await req('POST', `/subscriptions/${s.id}/change`, 'coordinator', { schedules: schedules.map((x) => ({ ...x, start_local: '22:00' })), expected_updated_at: s.updated_at });
+    expect(ok.status).toBe(201);
+    expect(await n("SELECT COUNT(*) AS n FROM lessons WHERE id = 'ls_raw_makeup' AND deleted_at IS NULL")).toBe(1);
+  });
+});
+
+describe('M-10: إخفاء الهوية والتضاربات', () => {
+  it('إخفاء الكارت ← التضارب المفتوح بيتلغي (family_anonymized) ومهمته بتتلغي', async () => {
+    const { f, c } = await withConflict();
+    const fam = (await req('GET', `/families/${f.familyId}`, 'admin')).json.family;
+    expect((await req('POST', `/families/${f.familyId}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: fam.updated_at })).status).toBe(200);
+    await flush();
+    await flush();
+    expect(await env.DB.prepare('SELECT status, resolution_key FROM lesson_conflicts WHERE id = ?1').bind(c.id).first()).toEqual({ status: 'cancelled', resolution_key: 'family_anonymized' });
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open'")).toBe(0);
+  });
+
+  it('حدث تضارب متأخر على كارت اتخفى ← مفيش مهمة', async () => {
+    const t = await teacher();
+    const f = await family('+12125551241');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    const sched = (await env.DB.prepare('SELECT id FROM schedules WHERE subscription_id = ?1 LIMIT 1').bind(s.id).first<{ id: string }>())!.id;
+    const at0 = nowIso();
+    await env.DB.prepare(`INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, status, opened_at, created_at, updated_at)
+      VALUES ('lc_late', ?1, ?2, ?3, ?4, ?5, ?6, 30, 'teacher_busy', 'open', ?7, ?7, ?7)`).bind(s.id, f.familyId, sched, addDays(D1, 14), t, at('19:00', addDays(D1, 14)), at0).run();
+    const fam = (await req('GET', `/families/${f.familyId}`, 'admin')).json.family;
+    expect((await req('POST', `/families/${f.familyId}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: fam.updated_at })).status).toBe(200);
+    await flush();
+    // حدث «open» اتأخر عن الإخفاء (التضارب لسه مفتوح من وجهة نظره) — صف وهمي بيرجّع الحالة عشان نختبر شرط الكارت لوحده.
+    await env.DB.prepare("UPDATE lesson_conflicts SET status = 'open', resolution_key = NULL, resolved_at = NULL WHERE id = 'lc_late'").run();
+    await env.DB.prepare(`INSERT INTO events (id, name, payload_json, emitted_by, at, status, updated_at) VALUES ('ev_late_lc', 'lesson.generationConflict', ?1, 'test', ?2, 'pending', ?2)`)
+      .bind(JSON.stringify({ conflictId: 'lc_late', subscriptionId: s.id, familyId: f.familyId, teacherId: t, status: 'open', openedAt: at0 }), at0).run();
+    await flush();
+    expect(await n("SELECT status AS n FROM events WHERE id = 'ev_late_lc'")).toBe('done');
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict'")).toBe(0);
+  });
+});
+
+describe('L-05: ملاحظات الإيقاف في الرد', () => {
+  it('الإدارة والتنسيق بيشوفوها · المبيعات والمدرس لأ', async () => {
+    const t = await teacher();
+    const f = await family('+12125551251');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    expect((await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'school_busy', note: 'Fake stop note', expected_updated_at: s.updated_at })).status).toBe(200);
+    for (const role of ['admin', 'coordinator'] as const) expect((await req('GET', `/subscriptions/${s.id}`, role)).json.subscription.stop_note).toBe('Fake stop note');
+    for (const role of ['sales', 'teacher'] as const) {
+      const v = (await req('GET', `/subscriptions/${s.id}`, role)).json.subscription;
+      expect(v).toBeDefined();
+      expect('stop_note' in v).toBe(false);
+    }
+    const list = (await req('GET', `/subscriptions?child_id=${f.childId}`, 'sales')).json.subscriptions;
+    expect(list.length).toBe(1);
+    expect('stop_note' in list[0]).toBe(false);
+  });
+});

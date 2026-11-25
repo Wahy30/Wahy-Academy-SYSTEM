@@ -106,10 +106,18 @@ export async function busyFor(db: D1Database, who: BusyWho, start: Date, end: Da
 export async function isFree(db: D1Database, who: BusyWho, start: Date, end: Date, o: Opts = {}): Promise<boolean> {
   return !(await busyFor(db, who, start, end, o)).length;
 }
-/** شروط الـ commit لنفس الفحص (من غير قراءة تانية للـ projections). */
-export function assertFreeAtCommit(tx: Pick<HandlerTx, 'assert'>, who: BusyWho, start: Date, end: Date, exclude?: Exclude) {
+/**
+ * شروط الـ commit لنفس الفحص (من غير قراءة تانية للـ projections).
+ * H-04: `ignoreIds` = صفوف بتتشال في نفس الـ batch (حصص الاشتراك القديم في التغيير). الشروط بتشتغل قبل كتابات الـ batch،
+ * فلازم تستثنيهم هي كمان — والمنادي مسؤول يثبت بـ tx.assert إن دول بالظبط اللي هيتشالوا.
+ */
+export function assertFreeAtCommit(tx: Pick<HandlerTx, 'assert'>, who: BusyWho, start: Date, end: Date, exclude?: Exclude, ignoreIds?: readonly string[]) {
   for (const s of BUSY_SOURCES) {
     const sql = sqlOf(s, who);
-    if (sql) tx.assert(`SELECT 1 WHERE NOT EXISTS (${sql})`, params(idOf(who), start, end, exclude?.source === s.name ? exclude.id : ''));
+    if (!sql) continue;
+    const p = params(idOf(who), start, end, exclude?.source === s.name ? exclude.id : '');
+    if (ignoreIds?.length) {
+      tx.assert(`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM (${sql}) WHERE id NOT IN (SELECT value FROM json_each(?6)))`, [...p, JSON.stringify(ignoreIds)]);
+    } else tx.assert(`SELECT 1 WHERE NOT EXISTS (${sql})`, p);
   }
 }

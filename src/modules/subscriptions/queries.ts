@@ -38,6 +38,8 @@ export interface SubscriptionRow {
   paused_at: string | null;
   pause_return_date: string | null;
   stop_reason_key: string | null;
+  stop_note: string | null;
+  pause_note: string | null;
   replaces_subscription_id: string | null;
   schedule_tz: string;
   lessons_generated_until: string | null;
@@ -431,6 +433,9 @@ export async function openConflictsOf(db: D1Database, subscriptionId: string): P
 export const OPEN_CONFLICTS_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id, ',') FROM (SELECT id FROM lesson_conflicts
   WHERE subscription_id = ?1 AND status = 'open' AND deleted_at IS NULL ORDER BY id)), '') = ?2`;
 /** التضارب ?1 لسه مفتوح بنفس opened_at ?2 (مهمة التنسيق متتفتحش لحدث قديم). */
+/** شرط: كارت التضارب ?1 مش متخفي ولا ممسوح (M-10 — مفيش مهام على كارت متخفي). */
+export const CONFLICT_FAMILY_LIVE_SQL = `SELECT 1 FROM lesson_conflicts c JOIN families f ON f.id = c.family_id
+  WHERE c.id = ?1 AND f.anonymized_at IS NULL AND f.deleted_at IS NULL`;
 export const CONFLICT_OPEN_SQL = `SELECT 1 FROM lesson_conflicts WHERE id = ?1 AND status = 'open' AND opened_at = ?2 AND deleted_at IS NULL`;
 
 // ---------- توليد الحصص ----------

@@ -1,9 +1,9 @@
 import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CAPACITY_OVERRIDE_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
-import type { BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
+import type { LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
 export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export const nonempty=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 export const instant=(v:unknown):v is string=>nonempty(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
@@ -111,4 +111,32 @@ export function parseCapacity(v:unknown):BookingCapacity{
 }
 export function matchesBooking(s:Subscription,p:BookingPlan){
   return s.family_id===p.family_id&&s.child_id===p.child_id&&s.teacher_id===p.teacher_id&&s.package?.id===p.package.id&&s.package.key===p.package.key&&s.start_date===p.start_date&&s.schedule_tz===p.tz&&s.schedules.length===p.schedules.length&&s.schedules.every((x,i)=>x.tz===p.tz&&x.weekday===p.schedules[i]?.weekday&&x.start_local===p.schedules[i]?.start_local)&&s.status==='active'&&s.replaces_subscription_id===p.replaces_subscription_id&&s.id!==p.replaces_subscription_id;
+}
+
+export const MANUAL_STOP_REASONS=STOP_REASON_KEYS.filter(k=>!SYSTEM_STOP_REASONS.includes(k));
+export function lifecycleState(s:Subscription,kind:LifecycleKind){
+  if(kind==='pause')return s.status==='active';
+  if(kind==='stop')return s.status==='active'||s.status==='paused';
+  if(kind==='resume')return s.status==='paused'&&s.pause_reservation_state==='held';
+  return kind==='rereserve'&&s.status==='paused'&&s.pause_reservation_state==='released';
+}
+export const heldCanResume=(s:Subscription,now=new Date())=>isIsoDate(s.pause_hold_until)&&s.pause_hold_until>localDate(now,CAIRO_TZ);
+export const validReturnDate=(date:unknown,now=new Date())=>isIsoDate(date)&&date>localDate(now,CAIRO_TZ)&&date<=addDays(localDate(now,CAIRO_TZ),366);
+export function lifecycleRequest(s:Subscription,a:LifecycleAction,allowOverride:boolean,teacher?:Teacher,now=new Date()):{body:Record<string,unknown>;intent:LifecycleIntent}|null{
+  if(!lifecycleState(s,a.kind)||!nonempty(s.id)||!instant(s.updated_at))return null;
+  const version={expected_updated_at:s.updated_at},today=localDate(now,CAIRO_TZ);
+  if(a.kind==='pause'){
+    if(!validReturnDate(a.return_date,now)||!validNote(a.note))return null;
+    return {body:{...version,return_date:a.return_date,note:a.note.trim()||null},intent:{kind:a.kind,return_date:a.return_date}};
+  }
+  if(a.kind==='stop'){
+    if(!oneOf(a.stop_reason_key,MANUAL_STOP_REASONS)||!validNote(a.note))return null;
+    return {body:{...version,stop_reason_key:a.stop_reason_key,note:a.note.trim()||null},intent:{kind:a.kind,stop_reason_key:a.stop_reason_key,end_date:s.start_date>today?s.start_date:today}};
+  }
+  if(a.kind==='resume')return heldCanResume(s,now)?{body:version,intent:{kind:'resume'}}:null;
+  if(a.kind!=='rereserve'||!s.package||!teacher||!validBookingTeacher(teacher)||teacher.id!==a.teacher_id||!isIanaZone(a.tz)||!Array.isArray(a.schedules)||a.schedules.length!==s.package.lessons_per_week||!a.schedules.every(x=>record(x)&&validWeekday(x.weekday)&&isLocalTime(x.start_local))||new Set(a.schedules.map(slotKey)).size!==a.schedules.length)return null;
+  if(a.override_reason&&(!allowOverride||!oneOf(a.override_reason,CAPACITY_OVERRIDE_KEYS)))return null;
+  const plan:BookingPlan={family_id:s.family_id,child_id:s.child_id,teacher_id:a.teacher_id,package:s.package,start_date:s.start_date>today?s.start_date:today,tz:canonicalZone(a.tz),schedules:sortedSlots(a.schedules),replaces_subscription_id:s.id,expected_updated_at:s.updated_at};
+  // Resume released keeps the historical package and price even if the package is inactive.
+  return {body:{...version,teacher_id:plan.teacher_id,tz:plan.tz,schedules:plan.schedules,...(a.override_reason?{capacity_override_reason_key:a.override_reason}:{})},intent:{kind:'rereserve',plan}};
 }

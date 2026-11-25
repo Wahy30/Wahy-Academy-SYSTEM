@@ -8,8 +8,8 @@ import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
-import { bookingPlan, bookingBody, matchesBooking, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
+import { lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import type { LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
@@ -231,4 +231,63 @@ export async function reviewBooking(me:Me,plan:BookingPlan,before:readonly strin
     if(!old||old.status!=='stopped'||old.stop_reason_key!=='changed'||old.end_date!==plan.start_date||old.updated_at<=(plan.expected_updated_at??''))return {match:null,rows:result.rows,complete:true};
   }
   return {match:matches[0]!,rows:result.rows,complete:true};
+}
+
+export const canLifecycle=(me:Me,s:Subscription,kind:LifecycleKind)=>writeSubscriptions(me)&&lifecycleState(s,kind);
+export const canLoadRereserve=(me:Me,s:Subscription)=>canLifecycle(me,s,'rereserve')&&permissionScope(me,'teachers.read')==='all';
+export async function rereserveTeachers(me:Me,s:Subscription,signal:AbortSignal):Promise<Teacher[]>{
+  if(!canLoadRereserve(me,s))throw denied();
+  return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
+}
+export async function rereserveCapacity(me:Me,s:Subscription,teacherId:string,signal:AbortSignal):Promise<BookingCapacity>{
+  if(!canLoadRereserve(me,s))throw denied();
+  if(!nonempty(teacherId))throw invalid();
+  const v=await api<unknown>('GET','/subscriptions/capacity?'+new URLSearchParams({teacher_id:teacherId}),undefined,signal);
+  if(!record(v)||v.teacher_id!==teacherId)throw malformed();
+  return parseCapacity(v);
+}
+function assertLifecycle(me:Me,old:Subscription,s:Subscription,intent:LifecycleIntent){
+  if(intent.kind==='rereserve'){
+    if(!matchesBooking(s,intent.plan)||s.paused_at!==null||s.pause_return_date!==null||s.pause_reservation_state!==null||s.pause_hold_until!==null||s.pause_warning_on!==null||s.pause_released_on!==null)throw malformed();
+  }else{
+    if(s.id!==old.id||s.family_id!==old.family_id||s.child_id!==old.child_id||s.teacher_id!==old.teacher_id||s.package?.id!==old.package?.id||s.start_date!==old.start_date||s.schedule_tz!==old.schedule_tz||s.replaces_subscription_id!==old.replaces_subscription_id||!sameSlots(s.schedules,old.schedules))throw malformed();
+    if(intent.kind==='pause'){
+      if(s.status!=='paused'||s.pause_return_date!==intent.return_date||s.pause_reservation_state!=='held'||s.paused_at===null||s.pause_hold_until===null||s.pause_warning_on===null||s.pause_released_on!==null)throw malformed();
+    }else if(intent.kind==='stop'){
+      if(s.status!=='stopped'||s.stop_reason_key!==intent.stop_reason_key||s.end_date!==intent.end_date||s.pause_return_date!==null)throw malformed();
+    }else if(s.status!=='active'||s.paused_at!==null||s.pause_return_date!==null||s.pause_reservation_state!==null||s.pause_hold_until!==null||s.pause_warning_on!==null||s.pause_released_on!==null)throw malformed();
+  }
+  if(s.updated_at<=old.updated_at)throw malformed();
+  if(seeMoney(me)&&((old.currency!==undefined&&s.currency!==old.currency)||(old.agreed_amount!==undefined&&s.agreed_amount!==old.agreed_amount)||(old.price_list_id!==undefined&&s.price_list_id!==old.price_list_id)))throw malformed();
+}
+export async function writeLifecycle(me:Me,s:Subscription,a:LifecycleAction,signal:AbortSignal,teacher?:Teacher,now=new Date()):Promise<LifecycleResult>{
+  if(!canLifecycle(me,s,a.kind)||(a.kind==='rereserve'&&!canLoadRereserve(me,s)))throw denied();
+  const request=lifecycleRequest(s,a,canOverrideCapacity(me),teacher,now);
+  if(!request)throw invalid();
+  const v=await api<unknown>('POST','/subscriptions/'+encodeURIComponent(s.id)+'/'+(a.kind==='rereserve'?'resume':a.kind),request.body,signal);
+  if(!record(v))throw malformed();
+  const subscription=parseSubscription(v.subscription,me);
+  assertLifecycle(me,s,subscription,request.intent);
+  if(a.kind==='rereserve')return {subscription,capacity:parseCapacity(v.capacity)};
+  if(a.kind==='resume'){
+    const count=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
+    if(!count(v.conflicts)||!count(v.regenerated)||typeof v.teacher_unavailable!=='boolean')throw malformed();
+    return {subscription,resumeSummary:{conflicts:v.conflicts,regenerated:v.regenerated,teacher_unavailable:v.teacher_unavailable}};
+  }
+  return {subscription};
+}
+export async function reviewLifecycle(me:Me,old:Subscription,intent:LifecycleIntent,signal:AbortSignal):Promise<{match:Subscription|null;unchanged:boolean}>{
+  if(!canLifecycle(me,old,intent.kind))throw denied();
+  const current=await getSubscription(me,old.id,signal);
+  const unchanged=current.updated_at===old.updated_at&&current.status===old.status&&current.pause_reservation_state===old.pause_reservation_state;
+  if(intent.kind!=='rereserve'){
+    try{assertLifecycle(me,old,current,intent);return {match:current,unchanged:false};}catch{return {match:null,unchanged};}
+  }
+  if(unchanged)return {match:null,unchanged:true};
+  if(current.family_id!==old.family_id||current.child_id!==old.child_id||current.status!=='stopped'||current.stop_reason_key!=='changed'||current.end_date!==intent.plan.start_date||current.updated_at<=old.updated_at)return {match:null,unchanged:false};
+  const result=await listSubscriptions(me,{...defaultSubscriptions(),child_id:old.child_id,limit:200},signal);
+  if(result.limitReached)return {match:null,unchanged:false};
+  const candidates=result.rows.filter(r=>r.replaces_subscription_id===old.id);
+  if(candidates.length!==1)return {match:null,unchanged:false};
+  try{assertLifecycle(me,old,candidates[0]!,intent);return {match:candidates[0]!,unchanged:false};}catch{return {match:null,unchanged:false};}
 }

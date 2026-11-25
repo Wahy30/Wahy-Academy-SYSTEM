@@ -41,3 +41,8 @@ export interface BookingDraft {family_id:string;child_id:string;teacher_id:strin
 export interface BookingCapacity {used_minutes:number;max_minutes:number;percent:number;warn_percent:number;near_limit:boolean;at_limit:boolean}
 export interface BookingPlan {family_id:string;child_id:string;teacher_id:string;package:PackageRef;start_date:string;tz:string;schedules:BookingSlot[];currency?:Currency;replaces_subscription_id:string|null;expected_updated_at?:string;override_reason?:string}
 export interface BookingResult {subscription:Subscription;capacity:BookingCapacity}
+
+export type LifecycleKind='pause'|'resume'|'rereserve'|'stop';
+export type LifecycleAction={kind:'pause';return_date:string;note:string}|{kind:'stop';stop_reason_key:string;note:string}|{kind:'resume'}|{kind:'rereserve';teacher_id:string;tz:string;schedules:BookingSlot[];override_reason:string};
+export type LifecycleIntent={kind:'pause';return_date:string}|{kind:'stop';stop_reason_key:StopReason;end_date:string}|{kind:'resume'}|{kind:'rereserve';plan:BookingPlan};
+export interface LifecycleResult {subscription:Subscription;capacity?:BookingCapacity;resumeSummary?:{conflicts:number;regenerated:number;teacher_unavailable:boolean}}

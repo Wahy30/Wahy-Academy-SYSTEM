@@ -5,6 +5,7 @@ import type { Tx } from '../../contracts/module';
 import { STAGE_KEYS, type StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import * as F from '../families/keys';
+import * as P from '../pipeline/keys';
 
 /** الأسماء الافتراضية من CLAUDE.md §٧ — بتتعرض لحد ما الإدارة تغيرها. */
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
@@ -32,6 +33,9 @@ export const LABEL_CATALOGS = {
   objections: { keys: F.OBJECTION_KEYS as readonly string[], defaults: F.OBJECTION_LABELS as Record<string, string> },
   child_levels: { keys: F.CHILD_LEVEL_KEYS as readonly string[], defaults: F.CHILD_LEVEL_LABELS as Record<string, string> },
   child_goals: { keys: F.CHILD_GOAL_KEYS as readonly string[], defaults: F.CHILD_GOAL_LABELS as Record<string, string> },
+  // مهمة ٤ (pipeline)
+  lost_reasons: { keys: P.LOST_REASON_KEYS as readonly string[], defaults: P.LOST_REASON_LABELS as Record<string, string> },
+  disqualify_reasons: { keys: P.DISQUALIFY_REASON_KEYS as readonly string[], defaults: P.DISQUALIFY_REASON_LABELS as Record<string, string> },
 } as const;
 export type LabelCatalog = keyof typeof LABEL_CATALOGS;
 

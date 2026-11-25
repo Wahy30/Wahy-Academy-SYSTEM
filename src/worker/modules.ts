@@ -2,5 +2,6 @@
 import type { ModuleImpl } from '../contracts/module';
 import { module as core } from '../modules/core/module';
 import { module as families } from '../modules/families/module';
+import { module as pipeline } from '../modules/pipeline/module';
 
-export const MODULES: ModuleImpl[] = [core, families];
+export const MODULES: ModuleImpl[] = [core, families, pipeline];

@@ -1,0 +1,26 @@
+// وحدة pipeline (CLAUDE.md §٨): المراحل، الـ Kanban، الأسباب. الكاتب الوحيد لـ stage_history.
+// families.stage_key cache بيتحدث في وحدة families من الحدث family.stageChanged.
+// (مزامنة respond.io Lifecycle مرحلة ٢ — Claude.)
+import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import * as api from './api';
+import { onFamilyAnonymized, onFamilyMerged } from './handlers';
+
+export const def: ModuleDef = {
+  name: 'pipeline',
+  routes: [
+    // الـ Kanban: قراءة = نفس صلاحية الكروت (المبيعات ← كروتها بس)، والنقل = تعديل الكارت.
+    { method: 'GET', path: '/pipeline/board', handler: 'board', permission: 'families.read' },
+    { method: 'GET', path: '/pipeline/families/:id/history', handler: 'history', permission: 'families.read' },
+    { method: 'POST', path: '/pipeline/families/:id/move', handler: 'move', permission: 'families.write' },
+    // تشخيص: الـ cache = المحسوب من stage_history؟
+    { method: 'GET', path: '/pipeline/cache-check', handler: 'cacheCheck', permission: 'system.health' },
+  ],
+  tables: ['stage_history'],
+  emits: ['family.stageChanged', 'family.lost', 'family.disqualified', 'family.qualified'],
+  handles: {
+    'family.merged': 'onFamilyMerged',
+    'family.anonymized': 'onFamilyAnonymized',
+  },
+};
+
+export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized } };

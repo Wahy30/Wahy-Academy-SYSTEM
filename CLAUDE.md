@@ -179,7 +179,8 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
   - البحث والمنع من التكرار بالرقم هنا. الأسرة ممكن يكون ليها أكتر من رقم. تغيير الرقم = سطر جديد مش تعديل الأسرة.
   - شاشة «دمج كارتين» للإدارة (بتنقل الأطفال والسجلات وتسجل في audit).
 - **children** — family_id, name, birth_year (أو age_at + age_recorded_at عشان السن ميتجمدش), level_key, goal_key, teacher_gender_pref, notes
-- **stage_history** — family_id, from_stage_key, to_stage_key, at, by_user_id, note
+- **stage_history** — family_id, from_stage_key, to_stage_key, **reason_key (إجباري مع lost/disqualified بس)**, at, by_user_id, **actor (ActorRef — مين عمل الحركة لو مش موظف)**, note, **prev_id (السطر اللي قبله في سلسلة الكارت — UNIQUE مع family_id = optimistic check في الـ DB)**, **merged_from_family_id (سطور اتنقلت من كارت اتدمج — للتقارير، ومبتدخلش في المرحلة الحالية)**
+  - append-only (trigger): مفيش مسح ولا تعديل غير نقل الدمج ومسح `note` في إخفاء الهوية.
 - **qualification_answers** — family_id, question_key, answer, answered_at (أسئلة التأهيل من settings)
 - **family_objections** — family_id, objection_key, note, at
 - **ads_attribution** — family_id, ctwa_clid, campaign_id/name, adset_id/name, ad_id/name, platform, placement, ad_account (usd/egp), clicked_at, **touch (first/subsequent)**

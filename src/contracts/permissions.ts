@@ -12,6 +12,10 @@ export const PERMISSIONS = [
   'families.merge',
   'families.anonymize',
   'referrals.approveReward',
+  // المدرسين (مهمة ٥): الملف والإتاحة. الأجور تحت payroll.*
+  'teachers.read',
+  'teachers.write', // الملف وربط الحساب والتفعيل — الإدارة بس
+  'teachers.availability.write', // الإتاحة: المدرس لنفسه (own)، التنسيق (all)
   // التجارب
   'trials.read',
   'trials.write',
@@ -114,6 +118,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'families.read': 'own',
     'families.write': 'own',
     'families.phones.read': 'own',
+    // مهمة ٥: المبيعات بتحجز التجارب من إتاحة المدرسين (مهمة ٦) — قراءة بس.
+    'teachers.read': 'all',
     // قرار المالك (مهمة ١): تجارب كل العملاء دلوقتي.
     // TODO(لما ييجي موظفين مبيعات جداد): تتقفل على عملاءها بس ← 'own' (مكتوبة في TASKS.md مهمة ٦).
     'trials.read': 'all',
@@ -132,6 +138,9 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'account.self': 'all',
     'families.read': 'all',
     'families.phones.read': 'all',
+    // مهمة ٥ (قرار المالك): التنسيق بيجدول ← يعدّل الإتاحة. الملف والحساب والأجور للإدارة بس.
+    'teachers.read': 'all',
+    'teachers.availability.write': 'all',
     'trials.read': 'all',
     'trials.write': 'all',
     'subscriptions.read': 'all',
@@ -144,6 +153,9 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
   teacher: {
     'account.self': 'all',
     // TODO(§١٤ س١٣): المدرس يشوف رقم ولي الأمر؟ لحد الإجابة: لأ (مفيش families.phones.read).
+    // مهمة ٥ (قرار المالك): المدرس بيشوف ملفه بس (teachers.user_id = :me) ويعدّل إتاحته هو بس.
+    'teachers.read': 'own',
+    'teachers.availability.write': 'own',
     'trials.read': 'own',
     'trials.report': 'own',
     'subscriptions.read': 'own',

@@ -18,3 +18,6 @@ export async function getUserRef(db: D1Database, id: string): Promise<UserRef | 
 
 /** subquery للمستخدمين النشطين — للـ JOIN/IN في استعلامات قراءة وحدات تانية. */
 export const ACTIVE_USER_IDS_SQL = `SELECT id FROM users WHERE active = 1 AND deleted_at IS NULL`;
+
+/** شرط لـ tx.assert: المستخدم ?1 لسه نشط وبالدور ?2 وقت الـ commit (مثلًا ربط ملف مدرس بحساب — مهمة ٥). */
+export const ACTIVE_USER_WITH_ROLE_SQL = `SELECT 1 FROM users WHERE id = ?1 AND role = ?2 AND active = 1 AND deleted_at IS NULL`;

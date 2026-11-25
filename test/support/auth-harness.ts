@@ -18,7 +18,7 @@ const app = createApp(rt, { resolvePrincipal });
 export const PW = 'fake-Password-123';
 
 export async function resetAuth() {
-  await env.DB.batch(['user_sessions', 'login_attempts', 'api_tokens', 'users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers', 'user_sessions', 'login_attempts', 'api_tokens', 'users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare(`DELETE FROM settings WHERE key LIKE 'labels.%'`).run();
 }
 

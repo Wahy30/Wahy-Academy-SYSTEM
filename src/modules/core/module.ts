@@ -4,6 +4,7 @@ import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
 import { loginRateLimitGuard } from './auth';
 import * as api from './api';
+import { onTeacherSuspended } from './handlers';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -35,7 +36,9 @@ export const def: ModuleDef = {
     'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports',
   ],
   emits: [],
-  handles: {},
+  handles: {
+    'teacher.suspended': 'onTeacherSuspended',
+  },
 };
 
-export const module: ModuleImpl = { def, api, guards: { login_rate_limit: loginRateLimitGuard } };
+export const module: ModuleImpl = { def, api, handlers: { onTeacherSuspended }, guards: { login_rate_limit: loginRateLimitGuard } };

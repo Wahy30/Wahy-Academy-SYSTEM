@@ -21,6 +21,8 @@ export const TASK_TYPE_LABELS: Record<TaskTypeKey, string> = {
   system_alert: 'تنبيه النظام',
   trial_reminder: 'تذكير التجربة',
   trial_offer: 'ابعت العرض (نفس اليوم)',
+  lesson_conflict: 'حصة اتخطت بسبب تضارب',
+  teacher_reassign: 'وزّع طلاب المدرس (اتعلق طوارئ)',
 };
 
 /**
@@ -44,3 +46,19 @@ export const REMINDER_OFFSETS_MIN = { reminder24h: 24 * 60, reminder1h: 60 } as 
 
 /** أقصى عدد تجارب في فحص مهلة الجروب كل ٥ دقايق (حد الـ CPU). */
 export const GROUP_LINK_SCAN_LIMIT = 100;
+
+/**
+ * أنواع مهام التواصل مع الأسرة (CLAUDE.md §٧ قاعدة ٨): ممنوعة على كارت opt-out، ولو الأسرة طلبت opt-out بعد ما اتعملت
+ * ← المفتوح منها بيتلغي (من حدث family.updated — backlog مهمة ٦). مهام المدرس والنظام والإنذار الداخلي مش منها.
+ */
+export const CONTACT_TASK_TYPES: readonly TaskTypeKey[] = [
+  'trial_reminder', 'group_link_timeout', 'trial_offer', 'rebook_trial', 'followup', 'renewal', 'satisfaction_call', 'referral_ask', 'progress_report_send',
+];
+
+/** مهمة «المدرس قرب من حد ساعاته» — مرة واحدة لكل مرة الحد اتعدّى (الحدث بيطلع بس وقت العبور). */
+export const nearCapacityKey = (teacherId: string, eventId: string) => `teacher_near_capacity:${teacherId}:${eventId}`;
+
+/** مهمة تضارب التوليد — مربوطة بالتضارب ومرة فتحه (opened_at): لو اتلغى واتفتح تاني ← مهمة جديدة. */
+export const lessonConflictKey = (conflictId: string, openedAt: string) => `lesson_conflict:${conflictId}:${openedAt}`;
+/** مهمة إعادة توزيع طلاب مدرس اتعلق — مرة واحدة لكل تعليق (وقت التعليق). */
+export const teacherReassignKey = (teacherId: string, suspendedAt: string) => `teacher_reassign:${teacherId}:${suspendedAt}`;

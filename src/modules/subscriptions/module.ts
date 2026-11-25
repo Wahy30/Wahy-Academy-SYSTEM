@@ -1,0 +1,54 @@
+// وحدة subscriptions (CLAUDE.md §٨): الباقات، الاشتراك (بسعر متنسخ)، الجدول، الحصص والحضور، المدرس البديل، تغيير/إلغاء الحصة،
+// الإيقاف المؤقت والإيقاف، تغيير الباقة كسطر جديد، وتنبيه حد ساعات المدرس، وتضارب التوليد (lesson_conflicts — M-03).
+// ملكية البيانات: الكاتب الوحيد لـ packages و subscriptions و schedules و lessons (privacy.ts: subscriptions و lessons subject family —
+// ملاحظة الحصة شخصية). price_list: الجدول اتعمل هنا (migration 0016 + seed) والكاتب بتاعه billing (مهمة ٩) — هنا قراءة بس.
+// progress_reports (مرحلة ٢) هيتضاف هنا لما يتبني.
+// الدمج والإخفاء: handlers.ts. المهام (حد الساعات) في وحدة tasks من الحدث. مفيش مهام تواصل من هنا.
+// الصلاحيات (CLAUDE.md §١١): الإدارة والتنسيق كامل · المبيعات قراءة · التسويق أرقام مجمعة · المدرس طلابه بس + تسجيل الحضور.
+import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import * as api from './api';
+import { GENERATE_JOB } from './keys';
+import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged } from './handlers';
+
+export const def: ModuleDef = {
+  name: 'subscriptions',
+  routes: [
+    { method: 'GET', path: '/subscriptions/packages', handler: 'packages', permission: 'subscriptions.read' },
+    // الساعات الشهرية/المضافة/الواقفة (?month=YYYY-MM) — أرقام مجمعة.
+    { method: 'GET', path: '/subscriptions/hours', handler: 'hours', permission: 'subscriptions.aggregate' },
+    // ضغط المدرس (?teacher_id=) — تحذير الحجز.
+    { method: 'GET', path: '/subscriptions/capacity', handler: 'capacity', permission: 'subscriptions.read' },
+    { method: 'GET', path: '/subscriptions', handler: 'list', permission: 'subscriptions.read' },
+    { method: 'GET', path: '/subscriptions/:id', handler: 'get', permission: 'subscriptions.read' },
+    { method: 'POST', path: '/subscriptions', handler: 'create', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/:id/change', handler: 'change', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/:id/pause', handler: 'pause', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/:id/resume', handler: 'resume', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/:id/stop', handler: 'stop', permission: 'subscriptions.write' },
+    { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
+    { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },
+    { method: 'POST', path: '/lessons/:id/substitute', handler: 'substitute', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/lessons/:id/cancel', handler: 'cancelLesson', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/lessons/:id/reschedule', handler: 'reschedule', permission: 'subscriptions.write' },
+    // M-03: الحصص اللي اتخطت بسبب تضارب وقت التوليد + حلها (تعويض / إعادة توليد / تجاهل).
+    { method: 'GET', path: '/lesson-conflicts', handler: 'conflicts', permission: 'subscriptions.read' },
+    { method: 'POST', path: '/lesson-conflicts/:id/resolve', handler: 'resolveConflict', permission: 'subscriptions.write' },
+  ],
+  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts'],
+  emits: [
+    'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped',
+    'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
+  ],
+  handles: {
+    'family.merged': 'onFamilyMerged',
+    'family.anonymized': 'onFamilyAnonymized',
+  },
+};
+
+export const module: ModuleImpl = {
+  def,
+  api,
+  handlers: { onFamilyMerged, onFamilyAnonymized },
+  daily: { lessons: daily },
+  jobs: { [GENERATE_JOB]: generateLessons },
+};

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 
 // الاختبارات بتشتغل جوه workerd (Miniflare) على D1 محلي، والـ migrations بتتطبق قبلها.
@@ -10,6 +11,8 @@ export default defineConfig({
       miniflare: {
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
+          // مهمة ٧: seed أسعار staging المؤقتة (الملف نفسه) — التيست بيشغله مرتين ويتأكد إنه مبيكررش.
+          TEST_STAGING_SEED: readFileSync('./seeds/staging-prices.sql', 'utf8'),
           // مفتاح عشوائي جديد كل تشغيل — مفيش أي مفتاح متخزن في git.
           TOTP_ENC_KEY: randomBytes(32).toString('base64url'),
         },

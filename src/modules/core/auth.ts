@@ -9,6 +9,7 @@ import type { Env } from '../../worker/env';
 import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
 import { base32Encode, otpauthUri, verifyTotp } from '../../shared/totp';
 import { ulid } from '../../shared/ulid';
+import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
 export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
@@ -92,7 +93,8 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
     `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
        FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
-        AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version`,
+        AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version AND ${TEACHER_LOGIN_ALLOWED_SQL}
+        AND ${TEACHER_SESSION_VALID_SQL}`,
   )
     .bind(await sha256Hex(token), now)
     .first<{ user_id: string; role: Role; mfa_at: string | null }>();
@@ -154,7 +156,8 @@ async function findSession(db: D1Database, req: Request, stages: SessionStage[],
   const s = await db
     .prepare(
       `SELECT s.id, s.user_id, s.stage, s.expires_at, s.auth_version FROM user_sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = ?1 AND s.deleted_at IS NULL AND s.expires_at > ?2 AND s.auth_version = u.auth_version`,
+        WHERE s.token_hash = ?1 AND s.deleted_at IS NULL AND s.expires_at > ?2 AND s.auth_version = u.auth_version
+          AND ${TEACHER_LOGIN_ALLOWED_SQL} AND ${TEACHER_SESSION_VALID_SQL}`,
     )
     .bind(await sha256Hex(token), now.toISOString())
     .first<SessionRow>();
@@ -220,7 +223,7 @@ function endSession(tx: Tx, sessionId: string, now: Date, action = 'revoke') {
  * إلغاء كل جلسات مستخدم (تعطيل، تغيير دور، كلمة سر جديدة، إعادة ضبط 2FA).
  * + auth_version بيزيد (0009): أي دخول شغال في نفس اللحظة ميقدرش يكمّل بجلسة. الجلسة المستثناة بتاخد الـ version الجديد.
  */
-export function revokeAllSessions(tx: Tx, userId: string, now: Date, exceptSessionId: string | null = null) {
+export function revokeAllSessions(tx: Pick<Tx, 'run'>, userId: string, now: Date, exceptSessionId: string | null = null) {
   const at = now.toISOString();
   tx.run(`UPDATE users SET auth_version = auth_version + 1 WHERE id = ?1`, [userId], {
     entity: 'users',
@@ -257,7 +260,11 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   // نفس الوقت ونفس الرسالة سواء اليوزر موجود ولا لأ.
   const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
   const uKey = await usernameKey(username);
-  if (!user || !ok || user.active !== 1) {
+  // H-03: مدرس ملفه متعلق ← نفس رد «بيانات غلط» (مبنقولش السبب).
+  const allowed = user && ok && user.active === 1
+    ? !!(await db.prepare(`SELECT 1 FROM users u WHERE u.id = ?1 AND ${TEACHER_LOGIN_ALLOWED_SQL}`).bind(user.id).first())
+    : false;
+  if (!user || !ok || user.active !== 1 || !allowed) {
     recordFailure(tx, [uKey, await ipKey(c.req.raw)], now, 'bad_credentials');
     await tx.commit();
     throw new ApiError('unauthorized', 'invalid username or password');

@@ -9,6 +9,7 @@ import * as P from '../pipeline/keys';
 import * as T from '../teachers/keys';
 import * as TR from '../trials/keys';
 import { TASK_TYPE_LABELS } from '../tasks/keys';
+import * as S from '../subscriptions/keys';
 
 /** الأسماء الافتراضية من CLAUDE.md §٧ — بتتعرض لحد ما الإدارة تغيرها. */
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
@@ -46,6 +47,14 @@ export const LABEL_CATALOGS = {
   // مهمة ٦ (trials + نواة tasks)
   trial_statuses: { keys: TR.TRIAL_STATUS_KEYS as readonly string[], defaults: TR.TRIAL_STATUS_LABELS as Record<string, string> },
   task_types: { keys: TASK_TYPE_KEYS as readonly string[], defaults: TASK_TYPE_LABELS as Record<string, string> },
+  // مهمة ٧ (subscriptions)
+  packages: { keys: S.PACKAGE_KEYS as readonly string[], defaults: S.PACKAGE_LABELS },
+  subscription_statuses: { keys: S.SUBSCRIPTION_STATUS_KEYS as readonly string[], defaults: S.SUBSCRIPTION_STATUS_LABELS as Record<string, string> },
+  lesson_statuses: { keys: S.LESSON_STATUS_KEYS as readonly string[], defaults: S.LESSON_STATUS_LABELS as Record<string, string> },
+  changed_by_parties: { keys: S.CHANGED_BY_PARTY_KEYS as readonly string[], defaults: S.CHANGED_BY_PARTY_LABELS as Record<string, string> },
+  stop_reasons: { keys: S.STOP_REASON_KEYS as readonly string[], defaults: S.STOP_REASON_LABELS as Record<string, string> },
+  capacity_override_reasons: { keys: S.CAPACITY_OVERRIDE_KEYS as readonly string[], defaults: S.CAPACITY_OVERRIDE_LABELS as Record<string, string> },
+  teacher_suspend_reasons: { keys: T.SUSPEND_REASON_KEYS as readonly string[], defaults: T.SUSPEND_REASON_LABELS as Record<string, string> },
 } as const;
 export type LabelCatalog = keyof typeof LABEL_CATALOGS;
 

@@ -101,6 +101,35 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'group_link_sent_at', 'group_joined_at', 'report_level', 'report_lessons_per_week', 'report_submitted_at', 'offer_sent_at',
     ],
   },
+  // ===== مهمة ٧ — الاشتراكات والحصص (subject: family — الدفع والدمج على مستوى الأسرة).
+  // TODO(backlog: registry بأكتر من subject): فيهم teacher_id كمان — يبانوا في إخفاء المدرس لما يتبني (المواعيد والحالات بتفضل للأجور).
+  subscriptions: {
+    // ملاحظة الإيقاف/الإيقاف المؤقت الاختيارية نص حر ← شخصي (trigger 0017).
+    owner: 'subscriptions',
+    personal: { stop_note: R, pause_note: R },
+    other: [
+      ...BASE, 'child_id', 'family_id', 'teacher_id', 'package_id', 'price_list_id', 'agreed_amount', 'currency', 'source', 'status', 'start_date',
+      'end_date', 'paused_at', 'pause_return_date', 'stop_reason_key', 'replaces_subscription_id', 'schedule_tz', 'lessons_generated_until',
+    ],
+  },
+  lesson_conflicts: {
+    // تضارب التوليد (M-03): ملاحظة الحل نص حر ← شخصي (trigger 0017).
+    owner: 'subscriptions',
+    personal: { note: R },
+    other: [
+      ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'reason_key', 'status',
+      'opened_at', 'resolution_key', 'resolved_lesson_id', 'resolved_at', 'resolved_by',
+    ],
+  },
+  lessons: {
+    // ملاحظة الحصة نص حر ← شخصي (بتتمسح بإخفاء الأسرة — trigger 0016).
+    owner: 'subscriptions',
+    personal: { note: R },
+    other: [
+      ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'status', 'changed_by_party',
+      'rescheduled_to_id', 'makeup_of_id',
+    ],
+  },
   // ===== مهمة ٥ — المدرسين (subject: teacher). مفيش مرجع لأسرة، فمفيش دمج ولا إخفاء أسرة هنا.
   // `guarded: false` لأن مفيش إخفاء هوية لمدرس لسه (مفيش trigger يتحط).
   teachers: {
@@ -114,6 +143,13 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     subject: 'teacher',
     personal: {},
     other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz'],
+  },
+  teacher_suspensions: {
+    // H-03: سجل تعليق الطوارئ على الحساب (append-only) — مفيش نص حر.
+    owner: 'teachers',
+    subject: 'teacher',
+    personal: {},
+    other: [...BASE, 'teacher_id', 'user_id', 'suspended_at', 'lifted_at'],
   },
   teacher_rates: {
     // مالي مش شخصي — محمي بالصلاحيات (payroll.read: الإدارة + المدرس لنفسه بس).

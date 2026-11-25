@@ -76,7 +76,27 @@ export const TEACHER_EXISTS_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND dele
  * الحجز بيتأكد منه جوه نفس الـ batch — لو الإدارة عطّلت الملف أو فكت الحساب في نص الطلب ← الحجز كله يترفض.
  */
 export const BOOKABLE_TEACHER_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND active = 1 AND deleted_at IS NULL
-  AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL} AND role = 'teacher')`;
+  AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL} AND role = 'teacher')
+  AND NOT EXISTS (SELECT 1 FROM teacher_suspensions x WHERE x.user_id = teachers.user_id AND x.lifted_at IS NULL AND x.deleted_at IS NULL)`;
+// M-12: حساب عليه تعليق طوارئ متشالش (حتى لو اتربط بملف تاني نشط) ← الملف مش قابل للحجز — نفس شرط الدخول.
+
+/**
+ * H-03: شرط SQL على `u` (users) للدخول:
+ * - الحساب عليه تعليق طوارئ لسه متشالش (سطر في teacher_suspensions بـ lifted_at فاضي) ← مفيش دخول بأي دور — حتى لو الملف
+ *   اتفك من الحساب أو اتنقل لحساب تاني أو الدور اتغير (السطر على الحساب نفسه ومبيتكتبش فوقه).
+ * - مدرس ملفه (أو ملفاته) كلها متقفلة ← مفيش دخول. حساب مدرس لسه ملوش ملف خالص (ومفيش عليه تعليق) بيدخل عادي (مبيشوفش حاجة).
+ * core بتقراه بس (قراءة من queries.ts) — الكتابة في users/user_sessions لسه core لوحدها.
+ */
+export const TEACHER_LOGIN_ALLOWED_SQL = `(NOT EXISTS (SELECT 1 FROM teacher_suspensions x WHERE x.user_id = u.id AND x.lifted_at IS NULL AND x.deleted_at IS NULL)
+  AND (u.role <> 'teacher'
+    OR NOT EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.deleted_at IS NULL)
+    OR EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.active = 1 AND t.deleted_at IS NULL)))`;
+
+/**
+ * H-03: شرط على `u` و`s` (user_sessions): أي جلسة اتعملت قبل (أو في نفس لحظة) أي تعليق للحساب ← ميتة للأبد، من لحظة commit
+ * التعليق (نفس الـ batch). رفع التعليق أو نقل الملف مبيرجعهاش: لازم دخول جديد. إلغاء الجلسات بالحدث (auth_version) تنضيف بس.
+ */
+export const TEACHER_SESSION_VALID_SQL = `NOT EXISTS (SELECT 1 FROM teacher_suspensions x WHERE x.user_id = u.id AND x.suspended_at >= s.created_at)`;
 
 /** شرط لـ tx.assert: فترة الإتاحة ?1 للمدرس ?2 لسه زي ما اتقرت (?3 = updated_at) — الحجز اتعمل جوه فترات متغيرتش. */
 export const SLOT_UNCHANGED_SQL = 'SELECT 1 FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND updated_at = ?3 AND deleted_at IS NULL';
@@ -85,7 +105,7 @@ export const SLOT_UNCHANGED_SQL = 'SELECT 1 FROM teacher_availability WHERE id =
 export const OWN_ACTIVE_TEACHER_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND user_id = ?2 AND active = 1 AND deleted_at IS NULL';
 
 /** subquery: ملفات المدرس المربوطة بالحساب `?` (نطاق own للمدرس في وحدات تانية). */
-export const TEACHER_IDS_OF_USER_SQL = 'SELECT id FROM teachers WHERE user_id = ? AND deleted_at IS NULL';
+export const TEACHER_IDS_OF_USER_SQL = 'SELECT id FROM teachers WHERE user_id = ? AND active = 1 AND deleted_at IS NULL'; // M-06: ملف متعلق ← مفيش وصول فورًا
 
 /**
  * لقطة كل فترات إتاحة المدرس ?1 (id@updated_at مرتبة بالـ id) — مراجعة ChatGPT M-02: تعديلين إتاحة متزامنين
@@ -186,3 +206,6 @@ export function expandAvailability(slots: readonly AvailabilityRow[], from: stri
     };
   });
 }
+
+/** شرط tx.assert: حد الدقايق الأسبوعية للمدرس ?1 لسه ?2 وقت الـ commit (تنبيه/منع حد الساعات — مهمة ٧). */
+export const TEACHER_MAX_UNCHANGED_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND max_weekly_minutes = ?2 AND deleted_at IS NULL';

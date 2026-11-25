@@ -11,9 +11,10 @@ import {
   getTrial, groupLinkDeadline, groupLinkOverdue, TRIAL_GROUP_PENDING_SQL, TRIAL_OFFER_PENDING_SQL, TRIAL_REBOOK_PENDING_SQL,
   TRIAL_UNCHANGED_SQL, type TrialRow,
 } from '../trials/queries';
-import { GROUP_LINK_SCAN_LIMIT, REMINDER_OFFSETS_MIN, trialTaskKeys } from './keys';
+import { CONFLICT_OPEN_SQL, capacityWarnPercent, getConflict, TEACHER_NEAR_CAPACITY_SQL } from '../subscriptions/queries';
+import { GROUP_LINK_SCAN_LIMIT, lessonConflictKey, nearCapacityKey, REMINDER_OFFSETS_MIN, teacherReassignKey, trialTaskKeys } from './keys';
 import { taskExistsSql } from './queries';
-import { cancelOpenTasks, completeOpenTasks, createTask } from './service';
+import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask, NO_OPEN_TEACHER_TASK_SQL } from './service';
 
 const REDACTED = '[REDACTED]';
 
@@ -184,4 +185,73 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     [event.payload.familyId, now.toISOString()],
     { entity: 'tasks', entityId: event.payload.familyId, action: 'anonymize', after: { cleared: ['title'], cancelled_open: true } },
   );
+};
+
+/**
+ * opt-out بعد ما المهام اتعملت (backlog مهمة ٦ — ⛔ قبل الإنتاج): مهام التواصل المفتوحة بتتلغي. لو الأسرة رجعت (opt-in)
+ * قبل ما الحدث يتعالج ← مفيش حاجة. الكارت النهائي (لو اتدمج) + كل الكروت اللي اتدمجت فيه.
+ */
+export const onFamilyUpdated: EventHandler<'family.updated'> = async (event, { env, tx, now }) => {
+  if (!event.payload.fields.includes('contact_opt_out')) return;
+  const id = await canonicalFamilyId(env.DB, event.payload.familyId);
+  if (!(await isOptedOut(env.DB, id))) return;
+  cancelContactTasks(tx, id, now);
+};
+
+/**
+ * المدرس وصل نسبة التحذير من حد ساعاته (subscriptions بتطلع الحدث وقت العبور بس) ← مهمة للتنسيق مرة واحدة
+ * (dedupe بالحدث؛ ولو فيه مهمة مفتوحة لنفس المدرس مبتتكررش). scope=teacher، مش تواصل مع أسرة.
+ */
+export const onTeacherNearCapacity: EventHandler<'teacher.nearCapacity'> = async (event, { env, tx, now }) => {
+  const { teacherId } = event.payload;
+  // M-05: حدث متأخر ← الحد بيتحسب تاني دلوقتي (لو نزل تحت النسبة مفيش مهمة)، ومهمة مفتوحة واحدة بس للمدرس — الاتنين
+  // بيتأكدوا جوه نفس الـ batch (حدثين في نفس اللحظة ← التاني بيترفض ويتعاد ويلاقي المهمة).
+  const warn = await capacityWarnPercent(env.DB);
+  if (!(await env.DB.prepare(TEACHER_NEAR_CAPACITY_SQL).bind(teacherId, '', warn).first())) return;
+  if (await hasOpenTeacherTask(env.DB, teacherId, 'teacher_near_capacity')) return;
+  tx.assert(TEACHER_NEAR_CAPACITY_SQL, [teacherId, '', warn]);
+  tx.assert(NO_OPEN_TEACHER_TASK_SQL, [teacherId, 'teacher_near_capacity']);
+  await createTask(env.DB, tx, {
+    scope: 'teacher', teacherId, typeKey: 'teacher_near_capacity', dueAt: now.toISOString(), assigneeId: null, dedupeKey: nearCapacityKey(teacherId, event.id),
+  }, now);
+};
+
+/**
+ * M-03: حصة متولدة اتخطت بسبب تضارب ← مهمة للتنسيق (scope teacher + subscription_id، مربوطة بالتضارب ومرة فتحه).
+ * التضارب اتحل ← المهمة done · اتلغى ← cancelled. حدث متأخر: المهمة بتتفتح بس لو التضارب لسه مفتوح بنفس opened_at (assert).
+ */
+/** الكارت النهائي (مش مدموج) ومش ممسوح ولا متخفي — اسمه في CANONICAL_FAMILY_SQL + الإخفاء. */
+const LIVE_FAMILY_SQL = `${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`;
+const FAMILY_STATE_SQL = 'SELECT merged_into_id, deleted_at, anonymized_at FROM families WHERE id = ?1';
+
+export const onLessonGenerationConflict: EventHandler<'lesson.generationConflict'> = async (event, { env, tx, now }) => {
+  const p = event.payload;
+  const key = lessonConflictKey(p.conflictId, p.openedAt);
+  if (p.status === 'resolved') return completeOpenTasks(tx, [key], 'conflict_resolved', now);
+  if (p.status === 'cancelled') return cancelOpenTasks(tx, [key], 'conflict_cancelled', now);
+  // M-10: التضارب لسه مفتوح + كارته مش متخفي (وقت القراءة ووقت الـ commit).
+  // M-11: الكارت ممكن يكون اتدمج (المصدر deleted_at) والتضارب لسه متنقلش — الحكم على الكارت النهائي في السلسلة، مش المصدر.
+  if (!(await env.DB.prepare(CONFLICT_OPEN_SQL).bind(p.conflictId, p.openedAt).first())) return;
+  const c = (await getConflict(env.DB, p.conflictId))!;
+  const final = await canonicalFamilyId(env.DB, c.family_id);
+  const fam = await env.DB.prepare(FAMILY_STATE_SQL).bind(final).first<{ merged_into_id: string | null; deleted_at: string | null; anonymized_at: string | null }>();
+  // الكارت النهائي اتدمج في نفس اللحظة (بين قراية السلسلة والفحص) ← نعيد الحدث (throw) عشان يتحكم على الكارت النهائي الجديد.
+  if (fam?.merged_into_id) throw new Error('family merged concurrently; retry on the canonical family');
+  if (!fam || fam.anonymized_at || fam.deleted_at) return; // متخفي أو ممسوح ← مفيش مهمة
+  tx.assert(CONFLICT_OPEN_SQL, [p.conflictId, p.openedAt]);
+  tx.assert(LIVE_FAMILY_SQL, [final]);
+  await createTask(env.DB, tx, {
+    scope: 'teacher', teacherId: c.teacher_id, subscriptionId: c.subscription_id, typeKey: 'lesson_conflict', dueAt: c.starts_at, assigneeId: null, dedupeKey: key,
+  }, now);
+};
+
+/** M-06: تعليق طوارئ ← مهمة إعادة توزيع واحدة للتنسيق (لو الملف لسه متعلق). */
+export const onTeacherSuspended: EventHandler<'teacher.suspended'> = async (event, { env, tx, now }) => {
+  const { teacherId, suspendedAt } = event.payload;
+  const stillOff = 'SELECT 1 FROM teachers WHERE id = ?1 AND active = 0 AND deleted_at IS NULL';
+  if (!(await env.DB.prepare(stillOff).bind(teacherId).first())) return;
+  tx.assert(stillOff, [teacherId]);
+  await createTask(env.DB, tx, {
+    scope: 'teacher', teacherId, typeKey: 'teacher_reassign', dueAt: now.toISOString(), assigneeId: null, dedupeKey: teacherReassignKey(teacherId, suspendedAt),
+  }, now);
 };

@@ -4,7 +4,7 @@ import { env } from 'cloudflare:test';
 import type { Role } from '../../src/contracts/types';
 import { buildRuntime } from '../../src/worker/registry';
 import { MODULES } from '../../src/worker/modules';
-import { call } from './harness';
+import { call, clearTeacherSuspensions } from './harness';
 
 export const frt = buildRuntime(MODULES);
 
@@ -21,9 +21,16 @@ export async function resetFamilies() {
     env.DB.prepare('DELETE FROM stage_history'),
     ...(trg ? [env.DB.prepare(trg.sql)] : []),
   ]);
+  // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
+    env.DB.prepare('DELETE FROM schedules'), env.DB.prepare('UPDATE subscriptions SET replaces_subscription_id = NULL'), env.DB.prepare('DELETE FROM subscriptions'),
+    env.DB.prepare('DELETE FROM price_list'),
+  ]);
   // مهمة ٦: التجارب بتشاور على الأطفال والكروت والمدرسين ← تتمسح الأول (الـ FK لنفسها: rescheduled_from_id).
   await env.DB.batch([env.DB.prepare('UPDATE trials SET rescheduled_from_id = NULL'), env.DB.prepare('DELETE FROM trials')]);
   // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.
+  await clearTeacherSuspensions();
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
     ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']

@@ -65,6 +65,9 @@ export const TASK_TYPE_KEYS = [
   // مهمة ٦ (قرار نقطة ٢): تذكير التجربة (الـ dedupe بيفرّق ٢٤ ساعة من ساعة) + عرض نفس اليوم بعد الحضور.
   'trial_reminder',
   'trial_offer',
+  // مهمة ٧ (مراجعة PR #8): حصة متولدة اتخطت بسبب تضارب (M-03) + إعادة توزيع طلاب مدرس اتعلق طوارئ (M-06).
+  'lesson_conflict',
+  'teacher_reassign',
 ] as const;
 export type TaskTypeKey = (typeof TASK_TYPE_KEYS)[number];
 

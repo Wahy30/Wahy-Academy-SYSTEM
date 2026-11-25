@@ -1,0 +1,137 @@
+// الأحداث اللي وحدة subscriptions بتسمعها + الـ Cron اليومي + job توليد الحصص. كل handler idempotent.
+import type { DailyHook, EventHandler, JobRunner } from '../../contracts/module';
+import { redactAudit } from '../../worker/audit-redaction';
+import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
+import { CAIRO_TZ, localDate } from '../../shared/time';
+import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
+import { autoResume, generateBatch } from './service';
+
+const REDACTED = '[REDACTED]';
+
+/**
+ * دمج كارتين: اشتراكات وحصص وتضاربات source بتتنقل للكارت النهائي الحالي (mergePath). الطفل اتنقل بوحدة families (نفس الـ id).
+ * لو الكارت النهائي اتدمج بين القراءة والـ commit ← tx.assert بيرفض والحدث بيتعاد. كارت نهائي متخفي ← النصوص الحرة بتتمسح.
+ */
+export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env, tx, now }) => {
+  const S = event.payload.sourceFamilyId;
+  const [subsR, lessonsR, conflictsR] = await env.DB.batch([
+    env.DB.prepare('SELECT id, stop_note, pause_note FROM subscriptions WHERE family_id = ?1').bind(S),
+    env.DB.prepare('SELECT id, note FROM lessons WHERE family_id = ?1').bind(S),
+    env.DB.prepare('SELECT id, note FROM lesson_conflicts WHERE family_id = ?1').bind(S),
+  ]);
+  const subs = subsR!.results as { id: string; stop_note: string | null; pause_note: string | null }[];
+  const lessons = lessonsR!.results as { id: string; note: string | null }[];
+  const conflicts = conflictsR!.results as { id: string; note: string | null }[];
+  if (!subs.length && !lessons.length && !conflicts.length) return;
+  const path = await mergePath(env.DB, S);
+  const final = path[path.length - 1]!;
+  if (final === S) return;
+  tx.assert(CANONICAL_FAMILY_SQL, [final]);
+  const at = now.toISOString();
+  const anonymized = await isAnonymized(env.DB, final);
+  const real = (v: string | null) => v !== null && v !== REDACTED;
+  const dirty = [
+    ...subs.filter((r) => real(r.stop_note) || real(r.pause_note)).map((r) => ({ entity: 'subscriptions', entityId: r.id })),
+    ...lessons.filter((r) => real(r.note)).map((r) => ({ entity: 'lessons', entityId: r.id })),
+    ...conflicts.filter((r) => real(r.note)).map((r) => ({ entity: 'lesson_conflicts', entityId: r.id })),
+  ];
+  if (anonymized && dirty.length) await redactAudit(env.DB, { targets: dirty, reason: 'erasure_request', actor: tx.actor, userId: null, now });
+  const clear = (col: string) => `${col} = CASE WHEN ?4 = 1 AND ${col} IS NOT NULL THEN '${REDACTED}' ELSE ${col} END`;
+  if (subs.length) {
+    tx.run(`UPDATE subscriptions SET family_id = ?2, ${clear('stop_note')}, ${clear('pause_note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+      entity: 'subscriptions', entityId: final, action: 'merge', after: { source_family_id: S, rows: subs.length, notes_cleared: anonymized },
+    });
+  }
+  if (lessons.length) {
+    tx.run(`UPDATE lessons SET family_id = ?2, ${clear('note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+      entity: 'lessons', entityId: final, action: 'merge', after: { source_family_id: S, rows: lessons.length, notes_cleared: anonymized },
+    });
+  }
+  if (conflicts.length) {
+    tx.run(`UPDATE lesson_conflicts SET family_id = ?2, ${clear('note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+      entity: 'lesson_conflicts', entityId: final, action: 'merge', after: { source_family_id: S, rows: conflicts.length, notes_cleared: anonymized },
+    });
+  }
+};
+
+/**
+ * إخفاء الهوية: النصوص الحرة (ملاحظة الحصة، ملاحظة الإيقاف/الإيقاف المؤقت، ملاحظة حل التضارب) بتتمسح هنا وفي audit_log على
+ * الكارت وكل الكروت اللي اتدمجت فيه. المواعيد والحالات والمفاتيح بتفضل للأجور والتقارير.
+ */
+export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
+  const { familyId } = event.payload;
+  const [subsR, lessonsR, conflictsR] = await env.DB.batch([
+    env.DB.prepare(`SELECT id FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+    env.DB.prepare(`SELECT id FROM lessons WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+    env.DB.prepare(`SELECT id FROM lesson_conflicts WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+  ]);
+  const ids = (r: typeof subsR, entity: string) => (r!.results as { id: string }[]).map((x) => ({ entity, entityId: x.id }));
+  const targets = [...ids(subsR, 'subscriptions'), ...ids(lessonsR, 'lessons'), ...ids(conflictsR, 'lesson_conflicts')];
+  if (!targets.length) return;
+  // M-10: التضاربات المفتوحة بتتقفل (cancelled/family_anonymized) + حدث لكل واحد ← مهمته بتتلغي. مفيش مهام جديدة على كارت متخفي.
+  const open = (await env.DB.prepare(
+    `SELECT id, subscription_id, family_id, teacher_id, opened_at FROM lesson_conflicts WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status = 'open' AND deleted_at IS NULL`,
+  ).bind(familyId).all<{ id: string; subscription_id: string; family_id: string; teacher_id: string; opened_at: string }>()).results;
+  await redactAudit(env.DB, { targets, reason: 'family anonymized', actor: tx.actor, userId: null, now });
+  const at = now.toISOString();
+  const live = (col: string) => `(${col} IS NOT NULL AND ${col} <> '${REDACTED}')`;
+  const set = (col: string) => `${col} = CASE WHEN ${live(col)} THEN '${REDACTED}' ELSE ${col} END`;
+  tx.run(
+    `UPDATE subscriptions SET ${set('stop_note')}, ${set('pause_note')}, updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND (${live('stop_note')} OR ${live('pause_note')})`,
+    [familyId, at],
+    { entity: 'subscriptions', entityId: familyId, action: 'anonymize', after: { cleared: ['stop_note', 'pause_note'] } },
+  );
+  tx.run(
+    `UPDATE lessons SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,
+    [familyId, at],
+    { entity: 'lessons', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
+  );
+  tx.run(
+    `UPDATE lesson_conflicts SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,
+    [familyId, at],
+    { entity: 'lesson_conflicts', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
+  );
+  // M-13: الاشتراكات الشغالة (نشطة/موقوفة مؤقتًا) بتتقفل بسبب نظام `erased` من النهارده ← بتسيب ساعات المدرس ومكانه.
+  // الحصص اللي اتعملت والدفعات والتواريخ بتفضل للتقارير؛ الحصص المجدولة الجاية بتتشال. مش churn (بند erased_hours).
+  const liveSubs = (await env.DB.prepare(
+    `SELECT id, family_id, start_date, updated_at FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status IN ('active', 'paused') AND deleted_at IS NULL`,
+  ).bind(familyId).all<{ id: string; family_id: string; start_date: string; updated_at: string }>()).results;
+  const today = localDate(now, CAIRO_TZ);
+  for (const sub of liveSubs) {
+    const end = sub.start_date > today ? sub.start_date : today;
+    tx.expect('subscriptions', sub.id, sub.updated_at);
+    tx.run(
+      `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?3, end_date = ?4, pause_return_date = NULL, updated_at = ?2
+       WHERE id = ?1 AND status IN ('active', 'paused')`, // tx.expect فوق بيحرس النسخة؛ مسح الملاحظات في نفس الـ batch بيغيّر updated_at
+      [sub.id, at, ERASED_STOP_REASON, end],
+      { entity: 'subscriptions', entityId: sub.id, action: 'stop', after: { status: 'stopped', stop_reason_key: ERASED_STOP_REASON, end_date: end } },
+    );
+    tx.run(
+      `UPDATE lessons SET deleted_at = ?2, updated_at = ?2 WHERE subscription_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL AND starts_at > ?2`,
+      [sub.id, at],
+      { entity: 'lessons', entityId: sub.id, action: 'drop_future', after: { subscription_id: sub.id, reason: 'family_anonymized' } },
+    );
+    tx.emit('subscription.stopped', { subscriptionId: sub.id, familyId: sub.family_id, stopReasonKey: ERASED_STOP_REASON });
+  }
+  if (open.length) {
+    tx.run(
+      `UPDATE lesson_conflicts SET status = 'cancelled', resolution_key = 'family_anonymized', resolved_at = ?2, updated_at = ?2
+       WHERE status = 'open' AND id IN (SELECT value FROM json_each(?1))`,
+      [JSON.stringify(open.map((c) => c.id)), at],
+      { entity: 'lesson_conflicts', entityId: familyId, action: 'cancel', after: { reason: 'family_anonymized', conflicts: open.length } },
+    );
+    for (const c of open) {
+      tx.emit('lesson.generationConflict', { conflictId: c.id, subscriptionId: c.subscription_id, familyId: c.family_id, teacherId: c.teacher_id, status: 'cancelled', openedAt: c.opened_at });
+    }
+  }
+};
+
+/** الـ Cron اليومي (٥ الفجر القاهرة): الرجوع من الإيقاف المؤقت + job توليد الحصص لأسبوعين (مرة واحدة لو مفيش job شغال). */
+export const daily: DailyHook = async ({ env, tx, now, today }) => {
+  await autoResume(env.DB, tx, today, now);
+  const running = await env.DB.prepare(`SELECT 1 FROM jobs WHERE type = ?1 AND status IN ('queued', 'running')`).bind(GENERATE_JOB).first();
+  if (!running) tx.enqueueJob(GENERATE_JOB, { date: today });
+};
+
+/** دفعة توليد (١٠ اشتراكات) — الأثر + الـ cursor في نفس الـ batch. */
+export const generateLessons: JobRunner = async (job, { env, tx, now }) => generateBatch(env.DB, tx, job.cursor, now, GENERATE_BATCH);

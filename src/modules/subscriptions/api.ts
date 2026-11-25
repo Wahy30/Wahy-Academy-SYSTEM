@@ -1,0 +1,34 @@
+// routes وحدة subscriptions → service (مفيش منطق هنا). الصلاحية على كل route في module.ts.
+import { ApiError } from '../../contracts/api';
+import type { RouteHandler } from '../../contracts/module';
+import * as s from './service';
+
+type C = Parameters<RouteHandler>[0];
+
+const body = async (c: C): Promise<Record<string, unknown>> => {
+  const b: unknown = await c.req.json().catch(() => null);
+  return b && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
+};
+const ctx = (c: C): s.Ctx => {
+  if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
+  return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() };
+};
+const p = (c: C, k: string) => c.req.param(k)!;
+
+export const packages: RouteHandler = async (c) => c.json(await s.packages(ctx(c)));
+export const list: RouteHandler = async (c) => c.json(await s.list(ctx(c), c.req.query()));
+export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.query()));
+export const capacity: RouteHandler = async (c) => c.json(await s.capacity(ctx(c), c.req.query()));
+export const get: RouteHandler = async (c) => c.json(await s.getOne(ctx(c), p(c, 'id')));
+export const create: RouteHandler = async (c) => c.json(await s.create(ctx(c), await body(c)), 201);
+export const change: RouteHandler = async (c) => c.json(await s.change(ctx(c), p(c, 'id'), await body(c)), 201);
+export const pause: RouteHandler = async (c) => c.json(await s.pause(ctx(c), p(c, 'id'), await body(c)));
+export const resume: RouteHandler = async (c) => c.json(await s.resume(ctx(c), p(c, 'id'), await body(c)));
+export const stop: RouteHandler = async (c) => c.json(await s.stop(ctx(c), p(c, 'id'), await body(c)));
+export const lessons: RouteHandler = async (c) => c.json(await s.listLessons(ctx(c), c.req.query()));
+export const attendance: RouteHandler = async (c) => c.json(await s.attendance(ctx(c), p(c, 'id'), await body(c)));
+export const substitute: RouteHandler = async (c) => c.json(await s.substitute(ctx(c), p(c, 'id'), await body(c)));
+export const cancelLesson: RouteHandler = async (c) => c.json(await s.cancelLesson(ctx(c), p(c, 'id'), await body(c)));
+export const reschedule: RouteHandler = async (c) => c.json(await s.rescheduleLesson(ctx(c), p(c, 'id'), await body(c)), 201);
+export const conflicts: RouteHandler = async (c) => c.json(await s.listConflicts(ctx(c), c.req.query()));
+export const resolveConflict: RouteHandler = async (c) => c.json(await s.resolveConflict(ctx(c), p(c, 'id'), await body(c)));

@@ -28,11 +28,13 @@ export const EVENT_NAMES = [
   'lesson.absent',
   'lesson.cancelled',
   'lesson.rescheduled',
+  'lesson.generationConflict',
   'progressReport.submitted', // مرحلة ٢
   'progressReport.sent', // مرحلة ٢
   'consent.testimonialGiven', // مرحلة ٢
   'consent.testimonialWithdrawn', // مرحلة ٢
   'teacher.nearCapacity',
+  'teacher.suspended',
   'invoice.issued',
   'invoice.overdue',
   'payment.recorded',
@@ -85,11 +87,15 @@ export interface EventPayloads {
     rescheduledToId: Ulid;
     changedByParty: 'family' | 'teacher' | 'academy';
   };
+  /** M-03 (مراجعة PR #8): حصة متولدة اتخطت (open) أو التضارب اتحل/اتلغى — tasks بتفتح أو تقفل مهمة التنسيق. ids ومفاتيح بس. */
+  'lesson.generationConflict': { conflictId: Ulid; subscriptionId: Ulid; familyId: Ulid; teacherId: Ulid; status: 'open' | 'resolved' | 'cancelled'; openedAt: IsoDateTime };
   'progressReport.submitted': { reportId: Ulid; subscriptionId: Ulid };
   'progressReport.sent': { reportId: Ulid; familyId: Ulid };
   'consent.testimonialGiven': { consentId: Ulid; familyId: Ulid; scope: string };
   'consent.testimonialWithdrawn': { consentId: Ulid; familyId: Ulid; scope: string };
   'teacher.nearCapacity': { teacherId: Ulid; usedMinutes: number; maxMinutes: number };
+  /** M-06: تعليق طوارئ لملف المدرس (الإدارة/المالك) — core بيقفل الجلسات، وtasks بتعمل مهمة إعادة التوزيع. */
+  'teacher.suspended': { teacherId: Ulid; userId: Ulid | null; reasonKey: string; suspendedAt: IsoDateTime };
   'invoice.issued': { invoiceId: Ulid; familyId: Ulid };
   'invoice.overdue': { invoiceId: Ulid; familyId: Ulid };
   'payment.recorded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };

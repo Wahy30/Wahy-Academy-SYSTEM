@@ -23,6 +23,7 @@ export const TASK_TYPE_LABELS: Record<TaskTypeKey, string> = {
   trial_offer: 'ابعت العرض (نفس اليوم)',
   lesson_conflict: 'حصة اتخطت بسبب تضارب',
   teacher_reassign: 'وزّع طلاب المدرس (اتعلق طوارئ)',
+  pause_hold_warning: 'تواصل مع الأسرة قبل انتهاء حجز المواعيد',
 };
 
 /**
@@ -52,7 +53,7 @@ export const GROUP_LINK_SCAN_LIMIT = 100;
  * ← المفتوح منها بيتلغي (من حدث family.updated — backlog مهمة ٦). مهام المدرس والنظام والإنذار الداخلي مش منها.
  */
 export const CONTACT_TASK_TYPES: readonly TaskTypeKey[] = [
-  'trial_reminder', 'group_link_timeout', 'trial_offer', 'rebook_trial', 'followup', 'renewal', 'satisfaction_call', 'referral_ask', 'progress_report_send',
+  'trial_reminder', 'group_link_timeout', 'trial_offer', 'rebook_trial', 'followup', 'renewal', 'satisfaction_call', 'referral_ask', 'progress_report_send', 'pause_hold_warning',
 ];
 
 /** مهمة «المدرس قرب من حد ساعاته» — مرة واحدة لكل مرة الحد اتعدّى (الحدث بيطلع بس وقت العبور). */

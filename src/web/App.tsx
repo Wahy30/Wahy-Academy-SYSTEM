@@ -4,9 +4,10 @@ import { Login } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
 import { Account } from '../modules/core/ui/Account';
+import { Imports } from '../modules/imports/ui/Imports';
 
 // قرار المالك: الـ API على نفس الدومين (same-origin /api) — مفيش base URL ولا CORS.
-type Page = 'home' | 'users' | 'settings' | 'account';
+type Page = 'home' | 'users' | 'settings' | 'account' | 'imports';
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -22,6 +23,7 @@ export function App() {
   if (me === null) return <Login onDone={refresh} />;
 
   const can = (p: string) => me.permissions.includes(p);
+  const canImport = can('imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
   const logout = async () => {
     await api('POST', '/auth/logout').catch(() => null);
     setMe(null);
@@ -31,6 +33,7 @@ export function App() {
     ['home', 'الرئيسية', true],
     ['users', 'المستخدمين', can('users.manage')],
     ['settings', 'الإعدادات', true],
+    ['imports', 'الاستيراد', canImport],
     ['account', 'حسابي', true],
   ];
 
@@ -59,6 +62,7 @@ export function App() {
         {page === 'users' && <Users meId={me.user.id} />}
         {page === 'settings' && <Settings canEdit={can('settings.manage')} />}
         {page === 'account' && <Account me={me} onChanged={refresh} />}
+        {page === 'imports' && canImport && <Imports />}
       </main>
     </div>
   );

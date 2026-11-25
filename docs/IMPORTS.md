@@ -37,3 +37,9 @@ No Excel parser, adapter, report UI, new dependencies or external services in 8b
 - POST /api/imports/:importId/seal with {teachers,families,children,subscriptions} integer counts (0..100000 each), matching all durable rows. After sealing no staging or rejections. POST /api/imports/:importId/complete with {} only when sealed, all rows terminal and all associated jobs done/failed. Counts in imports are completion snapshots; GET derives from outcomes even if later erasure changes 8a results. No auto completion, raw workbook storage or external service.
 - Owner/admin creator only, imports.manage and human session required. Bounded one-row staging remains; report SQL aggregate and pagination CPU/D1 costs must be measured. Browser adapter and parser are deferred.
 - Booking rejection reasons are typed at their source; manual API HTTP codes/messages are unchanged. Unexpected preparation failures retry with a fixed infrastructure error, not a terminal row rejection.
+
+## Task 8b-2 — browser adapter (skeleton)
+- Status: test infrastructure and permission-gated placeholder only; no Excel import behavior in this commit. The existing Workers suite runs first, unchanged, then the separate jsdom web suite.
+- Exact dependencies: read-excel-file 9.3.20 (MIT, production) and jsdom 27.4.0 (MIT, development). No SheetJS, external service, workbook upload or deploy.
+- Unconfirmed, owner to confirm: 5,000 total rows, 10 MiB file limit, 100 columns, 50 preview rows, one concurrent write, 20 pending rows, 30–60 second polling/backpressure, local-only mapping storage, and every workbook layout/column, money unit, date format, timezone and legacy-ID assumption. No invented prices, currencies or IDs.
+- Manual browser checks (Chrome/Firefox, large-file memory, cancellation and no workbook file sent over Network) are NOT proven by automated tests. Real staging imports and Cloudflare CPU measurements are not performed in this task.

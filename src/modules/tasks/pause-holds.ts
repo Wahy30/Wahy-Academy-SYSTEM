@@ -1,6 +1,6 @@
 // Task 7b — tasks is the sole writer of contact reminders; old events cannot reopen them.
 import type { EventHandler } from '../../contracts/module';
-import { CAIRO_TZ, localDate, zonedToUtc } from '../../shared/time';
+import { CAIRO_TZ, cairoToday, zonedToUtc } from '../../shared/time';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, getFamily } from '../families/queries';
 import { getSubscription, PAUSE_WARNING_PENDING_SQL } from '../subscriptions/queries';
 import { cancelOpenTasks, createTask } from './service';
@@ -9,7 +9,7 @@ export const pauseHoldTaskKey = (pauseId: string) => `pause_hold_warning:${pause
 export const onPauseHold: EventHandler<'subscription.pauseHold'> = async (event, { env, tx, now }) => {
   const p = event.payload, key = pauseHoldTaskKey(p.pauseId);
   if (p.phase === 'ended') return cancelOpenTasks(tx, [key], 'pause_hold_ended', now);
-  const db = env.DB, today = localDate(now, CAIRO_TZ), s = await getSubscription(db, p.subscriptionId);
+  const db = env.DB, today = cairoToday(now), s = await getSubscription(db, p.subscriptionId);
   if (!s?.pause_warning_on || !(await db.prepare(PAUSE_WARNING_PENDING_SQL).bind(s.id, p.pauseId, today).first())) return;
   const final = await canonicalFamilyId(db, s.family_id);
   const f = await getFamily(db, final);

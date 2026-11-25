@@ -37,6 +37,11 @@ export interface SubscriptionRow {
   end_date: string | null;
   paused_at: string | null;
   pause_return_date: string | null;
+  pause_id: string | null;
+  pause_hold_until: string | null;
+  pause_warning_on: string | null;
+  pause_warned_at: string | null;
+  pause_released_on: string | null;
   stop_reason_key: string | null;
   stop_note: string | null;
   pause_note: string | null;
@@ -170,7 +175,7 @@ interface ProjectionSub {
   tz: string;
 }
 
-const RESERVING = `status IN ('active', 'paused') AND deleted_at IS NULL`;
+const RESERVING = `(status = 'active' OR (status = 'paused' AND pause_released_on IS NULL)) AND deleted_at IS NULL`;
 /** لقطة الاشتراكات اللي بتحجز وقت (للمدرس أو الطفل ?1) — id@updated_at@generated_until. ?2 = اللقطة. */
 const reservingSnapshotSql = (col: string) => `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || updated_at || '@' || COALESCE(lessons_generated_until, ''), ',')
   FROM (SELECT id, updated_at, lessons_generated_until FROM subscriptions WHERE ${col} = ?1 AND ${RESERVING} ORDER BY id)), '') = ?2`;
@@ -189,7 +194,7 @@ export async function reservingRows(db: D1Database, who: BusyWho): Promise<{ row
         `SELECT s.id AS sub_id, s.status, s.start_date, s.end_date, s.pause_return_date, s.lessons_generated_until, s.updated_at,
                 p.lesson_minutes, sc.id AS sched_id, sc.weekday, sc.start_local, sc.tz
          FROM subscriptions s JOIN packages p ON p.id = s.package_id JOIN schedules sc ON sc.subscription_id = s.id AND sc.deleted_at IS NULL
-         WHERE s.${col} = ?1 AND s.status IN ('active', 'paused') AND s.deleted_at IS NULL ORDER BY s.id, sc.id`,
+         WHERE s.${col} = ?1 AND (s.status = 'active' OR (s.status = 'paused' AND s.pause_released_on IS NULL)) AND s.deleted_at IS NULL ORDER BY s.id, sc.id`,
       )
       .bind(id)
       .all<ProjectionSub & { updated_at: string }>()
@@ -297,7 +302,7 @@ export async function reservingSubscriptionCount(db: D1Database, teacherId: stri
 /** دقايق الجداول الأسبوعية النشطة (والموقوفة مؤقتًا — راجعة) للمدرس ?1، من غير الاشتراك ?2. */
 export const USED_WEEKLY_MINUTES_SQL = `SELECT COALESCE(SUM(p.lesson_minutes), 0) AS n FROM schedules sc
   JOIN subscriptions s ON s.id = sc.subscription_id JOIN packages p ON p.id = s.package_id
-  WHERE s.teacher_id = ?1 AND s.id <> ?2 AND s.status IN ('active', 'paused') AND s.deleted_at IS NULL AND sc.deleted_at IS NULL`;
+  WHERE s.teacher_id = ?1 AND s.id <> ?2 AND (s.status = 'active' OR (s.status = 'paused' AND s.pause_released_on IS NULL)) AND s.deleted_at IS NULL AND sc.deleted_at IS NULL`;
 export async function usedWeeklyMinutes(db: D1Database, teacherId: string, excludeSubscriptionId = ''): Promise<number> {
   return (await db.prepare(USED_WEEKLY_MINUTES_SQL).bind(teacherId, excludeSubscriptionId).first<{ n: number }>())!.n;
 }
@@ -332,7 +337,7 @@ export async function hoursReport(db: D1Database, month: string) {
   const [subs, taught] = await db.batch([
     db
       .prepare(
-        `SELECT s.id, s.child_id, s.start_date, s.end_date, s.stop_reason_key, s.replaces_subscription_id, p.lesson_minutes, p.lessons_per_week,
+        `SELECT s.id, s.child_id, s.start_date, s.end_date, s.stop_reason_key, s.replaces_subscription_id, s.pause_released_on, p.lesson_minutes, p.lessons_per_week,
                 op.lesson_minutes AS old_minutes, op.lessons_per_week AS old_per_week
          FROM subscriptions s JOIN packages p ON p.id = s.package_id
          LEFT JOIN subscriptions o ON o.id = s.replaces_subscription_id LEFT JOIN packages op ON op.id = o.package_id
@@ -345,10 +350,10 @@ export async function hoursReport(db: D1Database, month: string) {
       )
       .bind(zonedToUtc(ms, '00:00', CAIRO).toISOString(), zonedToUtc(next, '00:00', CAIRO).toISOString()),
   ]);
-  const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
+  const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; pause_released_on: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
   const openDay = addDays(ms, -1);
   const closeDay = addDays(next, -1);
-  let open = 0, close = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0, erased = 0;
+  let open = 0, close = 0, reservedClose = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0, erased = 0;
   const openKids = new Set<string>();
   const closeKids = new Set<string>();
   const lostKids = new Set<string>();
@@ -357,7 +362,10 @@ export async function hoursReport(db: D1Database, month: string) {
     const h = monthlyHours(r.lesson_minutes, r.lessons_per_week);
     const activeOn = (d: string) => r.start_date <= d && (!r.end_date || d < r.end_date);
     if (activeOn(openDay)) (open += h), openKids.add(r.child_id);
-    if (activeOn(closeDay)) (close += h), closeKids.add(r.child_id);
+    if (activeOn(closeDay)) {
+      close += h; closeKids.add(r.child_id);
+      if (!r.pause_released_on || closeDay < r.pause_released_on) reservedClose += h;
+    }
     if (r.start_date >= ms) {
       if (r.replaces_subscription_id && r.old_minutes !== null) {
         const delta = h - monthlyHours(r.old_minutes, r.old_per_week!);
@@ -396,7 +404,7 @@ export async function hoursReport(db: D1Database, month: string) {
     students_active_start: openKids.size,
     students_stopped: studentsStopped,
     student_churn_percent: openKids.size ? round2((studentsStopped * 100) / openKids.size) : null,
-    reserved_hours: round2(close),
+    reserved_hours: round2(reservedClose),
     taught_hours: round2(((taught!.results[0] as { n: number }).n) / 60),
     billable_hours: null as number | null, // TODO(مهمة ٩): من الفواتير
     small_sample: openKids.size < 20,
@@ -442,17 +450,34 @@ export const CONFLICT_OPEN_SQL = `SELECT 1 FROM lesson_conflicts WHERE id = ?1 A
 // ---------- توليد الحصص ----------
 
 /** الاشتراكات اللي محتاجة توليد (حصصها متولدة لأقل من ?1) بعد الـ cursor ?2 — كروت مفتوحة بس. */
-export async function subscriptionsNeedingLessons(db: D1Database, until: string, afterId: string, limit: number): Promise<SubscriptionRow[]> {
+export async function subscriptionsNeedingLessons(db: D1Database, until: string, afterId: string, limit: number, today: string): Promise<SubscriptionRow[]> {
   return (
     await db
       .prepare(
         `SELECT s.* FROM subscriptions s JOIN families f ON f.id = s.family_id
-         WHERE s.status IN ('active', 'paused') AND s.deleted_at IS NULL AND s.id > ?2
+         WHERE (s.status = 'active' OR (s.status = 'paused' AND s.pause_released_on IS NULL AND s.pause_hold_until > ?4 AND s.pause_return_date < s.pause_hold_until))
+           AND s.deleted_at IS NULL AND s.id > ?2
            AND (s.lessons_generated_until IS NULL OR s.lessons_generated_until < ?1)
            AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
          ORDER BY s.id LIMIT ?3`,
       )
-      .bind(until, afterId, limit)
+      .bind(until, afterId, limit, today)
       .all<SubscriptionRow>()
   ).results;
+}
+
+// Task 7b — commit-time pause snapshot, warning lifecycle and bounded periodic scan.
+export const PAUSE_SNAPSHOT_SQL = `SELECT 1 FROM subscriptions WHERE id = ?1 AND updated_at = ?2 AND status = 'paused' AND deleted_at IS NULL
+  AND pause_id IS ?3 AND pause_hold_until IS ?4 AND pause_warning_on IS ?5 AND pause_warned_at IS ?6 AND pause_released_on IS ?7 AND pause_return_date IS ?8`;
+export const PAUSE_WARNING_PENDING_SQL = `SELECT 1 FROM subscriptions WHERE id = ?1 AND pause_id = ?2 AND status = 'paused' AND deleted_at IS NULL
+  AND pause_released_on IS NULL AND pause_warning_on <= ?3 AND pause_hold_until > ?3 AND pause_warned_at IS NOT NULL
+  AND (pause_return_date > ?3 OR pause_return_date >= pause_hold_until)`;
+export async function pauseHoldCandidates(db: D1Database, today: string, limit: number): Promise<SubscriptionRow[]> {
+  return (await db.prepare(`SELECT s.* FROM subscriptions s JOIN families f ON f.id = s.family_id
+    WHERE s.status = 'paused' AND s.deleted_at IS NULL AND s.pause_released_on IS NULL
+      AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL
+      AND (s.pause_id IS NULL OR s.pause_hold_until <= ?1 OR (s.pause_warned_at IS NULL AND s.pause_warning_on <= ?1
+        AND (s.pause_return_date > ?1 OR s.pause_return_date >= s.pause_hold_until)))
+    ORDER BY CASE WHEN s.pause_hold_until <= ?1 THEN 0 WHEN s.pause_id IS NULL THEN 1 ELSE 2 END, s.pause_hold_until, s.id LIMIT ?2`)
+    .bind(today, limit).all<SubscriptionRow>()).results;
 }

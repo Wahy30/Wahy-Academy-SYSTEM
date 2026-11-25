@@ -18,7 +18,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'home': return true;
     case 'families': case 'pipeline': return can(me, 'families.read');
     case 'users': return can(me, 'users.manage');
-    case 'settings': case 'account': return can(me, 'account.self');
+    // Preserve the authenticated-shell entry points; the API still enforces account.self.
+    case 'settings': case 'account': return true;
     case 'imports': return can(me, 'imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
     default: return false;
   }

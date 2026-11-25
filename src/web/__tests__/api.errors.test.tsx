@@ -20,17 +20,20 @@ describe('fixed API errors', () => {
   it('never_displays_raw_validation_message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: SECRET } }, 400)));
     const error = await api('POST', '/families', {}).catch(e => e);
-    expect(error).toBeInstanceOf(HttpError); expect(error.message).toBe('راجع البيانات المدخلة.'); error.message = SECRET; expect(errorText(error)).toBe('راجع البيانات المدخلة.');
+    expect(error).toBeInstanceOf(HttpError); if (!(error instanceof HttpError)) throw new Error('Expected HttpError');
+    expect(error.message).toBe('راجع البيانات المدخلة.'); error.message = SECRET; expect(errorText(error)).toBe('راجع البيانات المدخلة.');
   });
   it('never_displays_raw_unknown_error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: SECRET, message: SECRET } }, 500)));
     const error = await api('GET', '/families').catch(e => e);
+    if (!(error instanceof HttpError)) throw new Error('Expected HttpError');
     expect(error.code).toBe('internal'); expect(errorText(error)).toBe('حصلت مشكلة. جرّب تاني.'); expect(errorText(new Error(SECRET))).not.toContain(SECRET);
   });
   it('sanitizes_transport_failure', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error(SECRET); }));
     const error = await api('GET', '/families').catch(e => e);
-    expect(error).toBeInstanceOf(RequestError); expect(error.message).not.toContain(SECRET);
+    expect(error).toBeInstanceOf(RequestError); if (!(error instanceof RequestError)) throw new Error('Expected RequestError');
+    expect(error.message).not.toContain(SECRET);
   });
   it('rejects_malformed_success_instead_of_treating_it_as_saved', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })));

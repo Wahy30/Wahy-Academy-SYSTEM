@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { advanceApiSession, api, errorText, onSessionExpired } from '../api';
+import { advanceApiSession, api, errorText, HttpError, onSessionExpired } from '../api';
 const PRIVATE = 'FICTIONAL_PRIVATE_SENTINEL';
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -9,6 +9,7 @@ describe('client privacy boundaries', () => {
     const spies = logs.map(k => vi.spyOn(console, k).mockImplementation(() => {}));
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'validation', message: PRIVATE } }), { status: 400 })));
     const error = await api('POST', '/families', { parent_name: PRIVATE }).catch(e => e);
+    if (!(error instanceof HttpError)) throw new Error('Expected HttpError');
     expect(error.message).not.toContain(PRIVATE); expect(errorText(error)).toBe('راجع البيانات المدخلة.');
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });

@@ -44,6 +44,17 @@ auth منقول من الداشبورد + 2FA (TOTP) + الأدوار الستة
   - `redactAudit` بيمسح مفاتيح top-level بس من `PERSONAL_FIELDS`. محتاج: المفاتيح المتداخلة والمصفوفات، وأسماء زي `child_name` و`full_name` و`parent_phone` و`whatsapp` ونصوص الرسايل.
   - أعمدة برّا `audit_log` ممكن تشيل بيانات شخصية ومحتاجة قرار مسح: `events.payload_json` و`events.last_error`، `jobs.payload_json` و`jobs.error`، `tasks.title`.
 - **قاعدة للوحدات (race):** أي UPDATE بيعتمد على قيمة اتقرت قبله يحط `WHERE updated_at = ?` في الـ UPDATE نفسه (optimistic check)، ولو `changes = 0` يرجع `conflict` — لأن D1 مفيهاش transactions تفاعلية.
+- **مراجعة الأمان المستقلة (PR #2–#5) — اتنفذ:** guards الإخفاء في الـ DB (migration 0010) + إعادة الإخفاء بتنضف · الإخفاء بيوصل للكروت المدموجة بأي عمق (recursive CTE) · `state_city` في `PERSONAL_FIELDS` · سبب الإخفاء مفتاح (`ANONYMIZE_REASON_KEYS`) · `auth_version` للجلسات (migration 0009، مهمة ٢) · `onFamilyMerged` بيحل الكارت النهائي (مهمة ٤).
+- **Backlog أمني** (من نفس المراجعة — قبل أي بيانات حقيقية أو قبل الوحدة المذكورة):
+  - guard في عقد الـ Tx لسباق **إعادة الإسناد**: موظف مبيعات (own) بيكتب على كارت اتسحب منه في نفس اللحظة (addContact/addChild/answerQuestion/addObjection/moveCard). الإخفاء والدمج متقفلين بالـ triggers.
+  - قفل المالك بالـ username: مهاجم يقدر يقفل حساب المالك بمحاولات غلط. (فصل القفل حسب الـ IP، أو استثناء بعد 2FA.)
+  - عدّادات منفصلة لمحاولات الباسورد ومحاولات الـ TOTP.
+  - تكلفة D1 للمحاولات الفاشلة (كل محاولة = كتابة) — حد أو تجميع قبل النشر.
+  - تسريب الأرقام في الملاحظات الحرة للتسويق (التسويق بيقرا الكروت من غير `families.phones.read`): فلترة أرقام من `notes`/`next_step` في الرد، أو تحذير في الواجهة.
+  - `createReferral`: الـ referrer مش متحقق إنه جوه نطاق المبيعات (own) — ممكن يربط بكارت مش بتاعه.
+  - `events.last_error` و`jobs.error`: رسايل خطأ خام ممكن تشيل قيم من الـ SQL — تتقص أو تتنضف قبل التخزين.
+  - الـ webhook (مرحلة ٢): التحقق من التوقيع + idempotency بـ `external_id` قبل أي معالجة — يتبني مع أول webhook.
+  - (موجود في مهمة ٢) قياس PBKDF2 على staging قبل النشر.
 
 ### ٤. pipeline — المراحل وKanban `[جاهزة]` (سهلة)
 - **تمام:**

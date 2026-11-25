@@ -38,7 +38,7 @@ describe('إعادة الإخفاء بعد فشل جزئي', () => {
     ]);
 
     fault.failAudit = true;
-    const first = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure request', expected_updated_at: c.family.updated_at });
+    const first = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: c.family.updated_at });
     expect(first.status).toBe(500);
     // الأرقام اتمسحت من الجداول، والـ audit لسه فيه بيانات
     expect(await n('SELECT COUNT(*) AS n FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL', id)).toBe(0);
@@ -52,10 +52,10 @@ describe('إعادة الإخفاء بعد فشل جزئي', () => {
     expect(infra).not.toMatch(PHONE);
 
     fault.failAudit = false;
-    const retry = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure request (retry)' });
+    const retry = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request' });
     expect(retry.status).toBe(200);
     const audit = await env.DB.prepare("SELECT COALESCE(before_json, '') || COALESCE(after_json, '') AS j FROM audit_log WHERE entity <> 'audit_log'").all<{ j: string }>();
     for (const r of audit.results) expect(r.j).not.toMatch(PHONE);
-    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'family.anonymized'")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'family.anonymized'")).toBe(2); // مراجعة الأمان نقطة ١: الإعادة بتنضف تاني وبتبلّغ الوحدات التانية تنضف هي كمان
   });
 });

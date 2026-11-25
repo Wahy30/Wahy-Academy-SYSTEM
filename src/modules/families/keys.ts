@@ -59,3 +59,9 @@ export const CHILD_GOAL_LABELS: Record<(typeof CHILD_GOAL_KEYS)[number], string>
 export const RELATIONS = ['father', 'mother', 'guardian', 'other'] as const;
 export const TEACHER_GENDER_PREFS = ['male', 'female', 'any'] as const;
 export const PRIORITIES = ['hot', 'warm', 'cold'] as const;
+
+/**
+ * سبب إخفاء الهوية (مراجعة الأمان نقطة ٤): مفتاح من قائمة ثابتة — مفيش نص حر ممكن يتكتب فيه اسم في audit_log.
+ * TODO(الواجهة): الأسماء المعروضة. TODO(مراجعة المالك): القائمة.
+ */
+export const ANONYMIZE_REASON_KEYS = ['erasure_request', 'legal_request', 'test_data', 'other'] as const;

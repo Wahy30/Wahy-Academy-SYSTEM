@@ -14,11 +14,12 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/teachers/:id', handler: 'get', permission: 'teachers.read' },
     { method: 'POST', path: '/teachers', handler: 'create', permission: 'teachers.write' },
     { method: 'PATCH', path: '/teachers/:id', handler: 'update', permission: 'teachers.write' },
+    // الإتاحة: المدرس يعدّل إتاحته هو بس (own)، والتنسيق والإدارة الكل. الملف نفسه teachers.write (الإدارة بس).
     // الإتاحة: مواعيد فعلية لكل تاريخ بتوقيت مصر + العميل (?from=YYYY-MM-DD&days=&client_tz= أو family_id=)
     { method: 'GET', path: '/teachers/:id/availability', handler: 'occurrences', permission: 'teachers.read' },
-    { method: 'POST', path: '/teachers/:id/availability', handler: 'addSlot', permission: 'teachers.write' },
-    { method: 'PATCH', path: '/teachers/:id/availability/:slotId', handler: 'updateSlot', permission: 'teachers.write' },
-    { method: 'DELETE', path: '/teachers/:id/availability/:slotId', handler: 'removeSlot', permission: 'teachers.write' },
+    { method: 'POST', path: '/teachers/:id/availability', handler: 'addSlot', permission: 'teachers.availability.write' },
+    { method: 'PATCH', path: '/teachers/:id/availability/:slotId', handler: 'updateSlot', permission: 'teachers.availability.write' },
+    { method: 'DELETE', path: '/teachers/:id/availability/:slotId', handler: 'removeSlot', permission: 'teachers.availability.write' },
     // الأجور (CLAUDE.md §١١): الإدارة كامل، المدرس أجره بس.
     { method: 'GET', path: '/teachers/:id/rates', handler: 'rates', permission: 'payroll.read' },
     { method: 'POST', path: '/teachers/:id/rates', handler: 'addRate', permission: 'payroll.manage' },

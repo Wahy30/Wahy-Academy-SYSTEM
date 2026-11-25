@@ -11,8 +11,8 @@ CREATE TABLE teachers (
   gender              TEXT NOT NULL CHECK (gender IN ('male', 'female')),
   subjects            TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(subjects) AND json_type(subjects) = 'array'),    -- مفاتيح teachers/keys.ts
   languages           TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(languages) AND json_type(languages) = 'array'),  -- مفاتيح teachers/keys.ts
-  max_weekly_minutes  INTEGER NOT NULL CHECK (max_weekly_minutes > 0 AND max_weekly_minutes <= 10080),
-  active              INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  max_weekly_minutes  INTEGER NOT NULL CHECK (typeof(max_weekly_minutes) = 'integer' AND max_weekly_minutes > 0 AND max_weekly_minutes <= 10080),
+  active              INTEGER NOT NULL DEFAULT 1 CHECK (typeof(active) = 'integer' AND active IN (0, 1)),
   created_at          TEXT NOT NULL,
   created_by          TEXT,
   updated_at          TEXT NOT NULL,
@@ -23,13 +23,14 @@ CREATE INDEX idx_teachers_user ON teachers (user_id);
 CREATE UNIQUE INDEX uq_teachers_user ON teachers (user_id) WHERE user_id IS NOT NULL AND deleted_at IS NULL;
 
 -- ===== teacher_availability — الإتاحة الأسبوعية. weekday = يوم الأسبوع بتوقيت tz (0 = الحد … 6 = السبت).
--- end_local '24:00' = لآخر اليوم. فترة بتعدي نص الليل = سطرين (٢٢:٠٠–٢٤:٠٠ + ٠٠:٠٠–٠٢:٠٠ اليوم اللي بعده).
+-- end_local '24:00' = لآخر اليوم. فترة بتعدي نص الليل = سطرين (٢٢:٠٠–٢٤:٠٠ + ٠٠:٠٠–٠٢:٠٠ اليوم اللي بعده)،
+-- الـ API بيقسمها لوحده في batch واحد. منطقة واحدة لكل مدرس (الـ service + tx.assert).
 CREATE TABLE teacher_availability (
   id           TEXT PRIMARY KEY,
   teacher_id   TEXT NOT NULL REFERENCES teachers (id),
-  weekday      INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
-  start_local  TEXT NOT NULL CHECK (start_local GLOB '[0-2][0-9]:[0-5][0-9]' AND start_local < '24:00'),
-  end_local    TEXT NOT NULL CHECK (end_local GLOB '[0-2][0-9]:[0-5][0-9]' AND end_local <= '24:00'),
+  weekday      INTEGER NOT NULL CHECK (typeof(weekday) = 'integer' AND weekday BETWEEN 0 AND 6),
+  start_local  TEXT NOT NULL CHECK (typeof(start_local) = 'text' AND start_local GLOB '[0-2][0-9]:[0-5][0-9]' AND start_local < '24:00'),
+  end_local    TEXT NOT NULL CHECK (typeof(end_local) = 'text' AND end_local GLOB '[0-2][0-9]:[0-5][0-9]' AND end_local <= '24:00'),
   tz           TEXT NOT NULL DEFAULT 'Africa/Cairo' CHECK (length(tz) > 0),
   created_at   TEXT NOT NULL,
   created_by   TEXT,
@@ -44,9 +45,9 @@ CREATE INDEX idx_teacher_availability_teacher ON teacher_availability (teacher_i
 CREATE TABLE teacher_rates (
   id              TEXT PRIMARY KEY,
   teacher_id      TEXT NOT NULL REFERENCES teachers (id),
-  rate_per_hour   INTEGER NOT NULL CHECK (rate_per_hour >= 0),
+  rate_per_hour   INTEGER NOT NULL CHECK (typeof(rate_per_hour) = 'integer' AND rate_per_hour >= 0),
   currency        TEXT NOT NULL CHECK (currency IN ('USD', 'EGP')),
-  effective_from  TEXT NOT NULL CHECK (effective_from GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
+  effective_from  TEXT NOT NULL CHECK (typeof(effective_from) = 'text' AND date(effective_from) IS effective_from),  -- تاريخ تقويمي صحيح YYYY-MM-DD
   created_at      TEXT NOT NULL,
   created_by      TEXT,
   updated_at      TEXT NOT NULL,

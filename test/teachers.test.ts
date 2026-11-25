@@ -83,17 +83,63 @@ describe('معيار التمام: إتاحة ٨ مساءً القاهرة لع�
     expect(o.client).toMatchObject({ date: '2026-01-04', weekday: 0, start: '19:00', end: '20:00' });
   });
 
-  it('فترة لآخر اليوم (24:00) وفترة في فجوة الصيفي بيتعرضوا صح', async () => {
+  it('فترة لآخر اليوم (24:00) + فترة في فجوة الصيفي بيتعرضوا موعد واحد متصل بالمدة الحقيقية', async () => {
     const t = await teacher();
     await slot(t.teacher.id, { weekday: 4, start_local: '22:00', end_local: '24:00' });
-    await slot(t.teacher.id, { weekday: 5, start_local: '00:00', end_local: '02:00' }); // الجمعة ٢٤ أبريل: ٠٠:٠٠ مش موجودة
+    await slot(t.teacher.id, { weekday: 5, start_local: '00:00', end_local: '02:00' }); // الجمعة ٢٤ أبريل: ٠٠:٠٠–٠١:٠٠ مش موجودة
     const o = (await occ(t.teacher.id, '2026-04-23', 2, NY)).json.occurrences;
-    // نص الليل نفسه مش موجود يوم ٢٤ أبريل: الساعة بتقلب من ٢٣:٥٩ لـ ٠١:٠٠ ← النهاية بتتعرض ٠١:٠٠ (المدة ساعتين صح).
-    expect(o[0].cairo).toMatchObject({ date: '2026-04-23', start: '22:00', end: '01:00', end_date: '2026-04-24' });
-    expect(Date.parse(o[0].ends_at) - Date.parse(o[0].starts_at)).toBe(2 * 60 * 60_000);
-    // الساعة اتنطت: الفترة الفعلية ٠١:٠٠–٠٢:٠٠ (ساعة مش ساعتين)، وبتبدأ لحظة ما الأولى بتخلص.
-    expect(o[1]).toMatchObject({ starts_at: o[0].ends_at, cairo: { start: '01:00', end: '02:00' } });
-    expect(Date.parse(o[1].ends_at) - Date.parse(o[1].starts_at)).toBe(60 * 60_000);
+    // الساعة بتقلب من ٢٣:٥٩ (+2) لـ ٠١:٠٠ (+3): ٢٢:٠٠ الخميس ← ٠٢:٠٠ الجمعة = ٣ ساعات حقيقية مش ٤، والفترتين لازقين ← موعد واحد.
+    expect(o).toHaveLength(1);
+    expect(o[0]).toMatchObject({ starts_at: '2026-04-23T20:00:00.000Z', ends_at: '2026-04-23T23:00:00.000Z' });
+    expect(o[0].slot_ids).toHaveLength(2);
+    expect(o[0].cairo).toMatchObject({ date: '2026-04-23', start: '22:00', end: '02:00', end_date: '2026-04-24' });
+  });
+
+  it('وقت متكرر (الشتوي) على فترة فعلية: ٢٣:٠٠–٢٤:٠٠ القاهرة يوم ٢٩ أكتوبر = ساعتين حقيقيتين', async () => {
+    // الساعة ٢٣:٠٠–٢٤:٠٠ بتتعاد مرتين (+3 وبعدين +2): البداية أول مرة (٢٠:٠٠Z) والنهاية نص الليل بعد الرجوع (٢٢:٠٠Z).
+    // مقصود (اتفاق المراجعة): المدة الحقيقية ساعتين لأن الساعة بتتكرر فعلًا — مبنقصهاش لساعة.
+    const t = await teacher();
+    await slot(t.teacher.id, { weekday: 4, start_local: '23:00', end_local: '24:00' });
+    const o = (await occ(t.teacher.id, '2026-10-29', 1, NY)).json.occurrences[0];
+    expect(o).toMatchObject({ starts_at: '2026-10-29T20:00:00.000Z', ends_at: '2026-10-29T22:00:00.000Z' });
+    expect(o.cairo).toMatchObject({ start: '23:00', end: '24:00' });
+    expect(o.client).toMatchObject({ start: '16:00', end: '18:00' });
+  });
+
+  it('وقت متكرر في نيويورك (١ نوفمبر ٠١:٠٠–٠٢:٠٠) = ساعتين حقيقيتين، والبداية بـ EDT', async () => {
+    const t = await teacher();
+    await slot(t.teacher.id, { weekday: 0, start_local: '01:00', end_local: '02:00', tz: NY });
+    const o = (await occ(t.teacher.id, '2026-11-01', 1, LA)).json.occurrences[0];
+    expect(o).toMatchObject({ starts_at: '2026-11-01T05:00:00.000Z', ends_at: '2026-11-01T07:00:00.000Z' });
+    expect(o.teacher).toMatchObject({ tz: NY, start: '01:00', end: '02:00' });
+    expect(o.cairo).toMatchObject({ start: '07:00', end: '09:00' });
+  });
+
+  it('فجوة الصيفي في نيويورك (٨ مارس): ٠٢:١٥–٠٢:٤٥ و٠٣:١٥–٠٣:٤٥ بيطلعوا نفس اللحظة ← موعد واحد مش اتنين', async () => {
+    const t = await teacher();
+    await slot(t.teacher.id, { weekday: 0, start_local: '02:15', end_local: '02:45', tz: NY });
+    await slot(t.teacher.id, { weekday: 0, start_local: '03:15', end_local: '03:45', tz: NY });
+    const o = (await occ(t.teacher.id, '2026-03-08', 1, NY)).json.occurrences;
+    expect(o).toHaveLength(1);
+    expect(o[0]).toMatchObject({ starts_at: '2026-03-08T07:15:00.000Z', ends_at: '2026-03-08T07:45:00.000Z', client: { start: '03:15', end: '03:45' } });
+    expect(o[0].slot_ids).toHaveLength(2);
+  });
+
+  it('فترة عابرة لنص الليل (end < start) بتتسجل سطرين atomic وتتعرض موعد واحد', async () => {
+    const t = await teacher();
+    const r = await slot(t.teacher.id, { weekday: 6, start_local: '22:00', end_local: '02:00' });
+    expect(r.status).toBe(201);
+    expect(r.json.availability.map((a: any) => [a.weekday, a.start_local, a.end_local])).toEqual([[0, '00:00', '02:00'], [6, '22:00', '24:00']]);
+    const o = (await occ(t.teacher.id, '2026-01-03', 2, NY)).json.occurrences;
+    expect(o).toHaveLength(1);
+    expect(o[0]).toMatchObject({ cairo: { date: '2026-01-03', start: '22:00', end: '02:00', end_date: '2026-01-04' } });
+    expect(Date.parse(o[0].ends_at) - Date.parse(o[0].starts_at)).toBe(4 * 60 * 60_000);
+    // الجزء التاني متداخل مع فترة موجودة ← ولا سطر بيتكتب
+    await slot(t.teacher.id, { weekday: 2, start_local: '01:00', end_local: '03:00' });
+    const before = await n('SELECT COUNT(*) AS n FROM teacher_availability');
+    expect((await slot(t.teacher.id, { weekday: 1, start_local: '23:00', end_local: '01:30' })).status).toBe(409);
+    expect(await n('SELECT COUNT(*) AS n FROM teacher_availability')).toBe(before);
+    expect((await slot(t.teacher.id, { weekday: 1, start_local: '20:00', end_local: '20:00' })).status).toBe(400);
   });
 });
 
@@ -122,14 +168,29 @@ describe('معيار التمام: المدرس بيدخل يشوف بيانات
     }
   });
 
-  it('المدرس ميقدرش يكتب: ملف ولا إتاحة ولا أجر (ولا لنفسه)', async () => {
-    const { a } = await twoTeachers();
-    const before = await n('SELECT COUNT(*) AS n FROM teacher_availability');
+  it('المدرس بيعدّل إتاحته هو بس · مش إتاحة مدرس تاني (404) · ولا ملفه ولا أجره (403)', async () => {
+    const { a, b } = await twoTeachers();
+    const add = await slot(a, { weekday: 2, start_local: '20:00', end_local: '21:00' }, 'teacher');
+    expect(add.status).toBe(201);
+    const mine = add.json.availability.find((x: any) => x.weekday === 2);
+    const up = await req('PATCH', `/teachers/${a}/availability/${mine.id}`, 'teacher', { end_local: '22:00', expected_updated_at: mine.updated_at });
+    expect(up.status).toBe(200);
+    const upd = up.json.availability.find((x: any) => x.id === mine.id);
+    expect((await req('DELETE', `/teachers/${a}/availability/${mine.id}`, 'teacher', { expected_updated_at: upd.updated_at })).status).toBe(200);
+    // مدرس تاني
+    const bSlot = (await req('GET', `/teachers/${b}`, 'admin')).json.availability[0];
+    const countB = await n('SELECT COUNT(*) AS n FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL', b);
+    expect((await slot(b, { weekday: 3, start_local: '20:00', end_local: '21:00' }, 'teacher')).status).toBe(404);
+    expect((await req('PATCH', `/teachers/${b}/availability/${bSlot.id}`, 'teacher', { end_local: '23:00', expected_updated_at: bSlot.updated_at })).status).toBe(404);
+    expect((await req('DELETE', `/teachers/${b}/availability/${bSlot.id}`, 'teacher', { expected_updated_at: bSlot.updated_at })).status).toBe(404);
+    // فترة مدرس تاني على مسار ملفه هو ← not_found برضه
+    expect((await req('DELETE', `/teachers/${a}/availability/${bSlot.id}`, 'teacher', { expected_updated_at: bSlot.updated_at })).status).toBe(404);
+    expect(await n('SELECT COUNT(*) AS n FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL', b)).toBe(countB);
+    // الملف والأجر
     expect((await req('POST', '/teachers', 'teacher', { name: 'Fake', gender: 'male', max_weekly_minutes: 60 })).status).toBe(403);
     expect((await req('PATCH', `/teachers/${a}`, 'teacher', { name: 'Fake X', expected_updated_at: 'x' })).status).toBe(403);
-    expect((await slot(a, { weekday: 2, start_local: '20:00', end_local: '21:00' }, 'teacher')).status).toBe(403);
     expect((await req('POST', `/teachers/${a}/rates`, 'teacher', { rate_per_hour: 9, currency: 'EGP', effective_from: '2026-02-01' })).status).toBe(403);
-    expect(await n('SELECT COUNT(*) AS n FROM teacher_availability')).toBe(before);
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'teacher_availability' AND actor = 'user:u_teacher'")).toBe(3);
   });
 
   it('دخول حقيقي (كوكي): مدرس مربوط بيشوف ملفه بس · مدرس من غير ملف مبيشوفش حاجة', async () => {
@@ -150,17 +211,36 @@ describe('معيار التمام: المدرس بيدخل يشوف بيانات
 });
 
 describe('الصلاحيات (CLAUDE.md §١١)', () => {
-  it('الإدارة تكتب · المبيعات والتنسيق قراءة · التسويق ممنوع · الأجور للإدارة والمدرس لنفسه بس', async () => {
+  it('الإدارة تكتب كله · التنسيق يعدّل الإتاحة بس · المبيعات قراءة · التسويق ممنوع · الأجور للإدارة والمدرس لنفسه', async () => {
     const t = await teacher();
     const id = t.teacher.id;
     expect((await req('GET', '/teachers', 'marketing')).status).toBe(403);
-    for (const role of ['sales', 'coordinator'] as const) {
-      expect((await req('GET', `/teachers/${id}`, role)).status).toBe(200);
-      expect((await slot(id, { weekday: 3, start_local: '10:00', end_local: '11:00' }, role)).status).toBe(403);
-      expect((await req('GET', `/teachers/${id}/rates`, role)).status).toBe(403);
-    }
+    // التنسيق: الإتاحة آه — الملف والأجر لأ
+    const c = await slot(id, { weekday: 3, start_local: '10:00', end_local: '11:00' }, 'coordinator');
+    expect(c.status).toBe(201);
+    const cs = c.json.availability[0];
+    expect((await req('PATCH', `/teachers/${id}/availability/${cs.id}`, 'coordinator', { end_local: '12:00', expected_updated_at: cs.updated_at })).status).toBe(200);
+    expect((await req('PATCH', `/teachers/${id}`, 'coordinator', { name: 'Fake X', expected_updated_at: t.teacher.updated_at })).status).toBe(403);
+    expect((await req('POST', '/teachers', 'coordinator', { name: 'Fake', gender: 'male', max_weekly_minutes: 60 })).status).toBe(403);
+    expect((await req('POST', `/teachers/${id}/rates`, 'coordinator', { rate_per_hour: 1, currency: 'USD', effective_from: '2026-01-01' })).status).toBe(403);
+    // المبيعات: قراءة بس
+    expect((await req('GET', `/teachers/${id}`, 'sales')).status).toBe(200);
+    expect((await slot(id, { weekday: 4, start_local: '10:00', end_local: '11:00' }, 'sales')).status).toBe(403);
+    expect((await req('PATCH', `/teachers/${id}`, 'sales', { name: 'Fake X', expected_updated_at: t.teacher.updated_at })).status).toBe(403);
+    for (const role of ['sales', 'coordinator'] as const) expect((await req('GET', `/teachers/${id}/rates`, role)).status).toBe(403);
     expect((await req('POST', `/teachers/${id}/rates`, 'owner', { rate_per_hour: 1, currency: 'USD', effective_from: '2026-01-01' })).status).toBe(201);
     expect((await req('GET', `/teachers/${id}/rates`, 'admin')).json.rates).toHaveLength(1);
+  });
+
+  it('رد الملف مفيهوش أي حقل أجر لأي دور (الأجر route لوحده بـ payroll.read)', async () => {
+    const t = await teacher({ user_id: 'u_teacher' });
+    await req('POST', `/teachers/${t.teacher.id}/rates`, 'admin', { rate_per_hour: 1, currency: 'EGP', effective_from: '2026-01-01' });
+    for (const role of ['owner', 'admin', 'sales', 'coordinator', 'teacher'] as const) {
+      for (const path of ['/teachers', `/teachers/${t.teacher.id}`]) {
+        const body = JSON.stringify((await req('GET', path, role)).json);
+        expect(body).not.toMatch(/rate|currency|effective_from/);
+      }
+    }
   });
 
   it('family_id بدل client_tz: منطقة الكارت بصلاحية families.read للشخص نفسه', async () => {
@@ -219,7 +299,8 @@ describe('الملف: الربط بحساب، optimistic، audit', () => {
     expect((await req('POST', '/teachers', 'admin', { name: 'Fake', gender: 'male', max_weekly_minutes: 1.5 })).status).toBe(400);
     const t = await teacher();
     expect((await slot(t.teacher.id, { weekday: 1, start_local: '20:00', end_local: '21:00', tz: 'Cairo' })).status).toBe(400);
-    expect((await slot(t.teacher.id, { weekday: 1, start_local: '21:00', end_local: '20:00' })).status).toBe(400);
+    expect((await slot(t.teacher.id, { weekday: 1, start_local: '21:00', end_local: '21:00' })).status).toBe(400);
+    expect((await slot(t.teacher.id, { weekday: 1, start_local: '24:00', end_local: '01:00' })).status).toBe(400);
     expect((await slot(t.teacher.id, { weekday: 7, start_local: '20:00', end_local: '21:00' })).status).toBe(400);
   });
 });
@@ -232,6 +313,33 @@ describe('الإتاحة: التداخل والتعديل والحذف', () => {
     expect((await slot(id, { weekday: 1, start_local: '20:30', end_local: '22:00' })).status).toBe(409);
     expect((await slot(id, { weekday: 1, start_local: '21:00', end_local: '22:00' })).status).toBe(201);
     expect((await slot(id, { weekday: 2, start_local: '20:30', end_local: '22:00' })).status).toBe(201);
+  });
+
+  it('منطقة واحدة لكل مدرس: alias بيتحول للاسم القانوني · منطقة تانية ← 409 · تغييرها بعد حذف الفترات', async () => {
+    const t = await teacher();
+    const id = t.teacher.id;
+    const a = await slot(id, { weekday: 1, start_local: '20:00', end_local: '21:00', tz: 'Egypt' });
+    expect(a.status).toBe(201);
+    expect(a.json.availability[0].tz).toBe('Africa/Cairo');
+    // UTC 18:00–19:00 بيتداخل مع ٢٠:٠٠ القاهرة شتاءً ← ممنوع بمنطقة تانية أصلًا
+    expect((await slot(id, { weekday: 1, start_local: '18:00', end_local: '19:00', tz: 'UTC' })).status).toBe(409);
+    const s0 = a.json.availability[0];
+    expect((await req('PATCH', `/teachers/${id}/availability/${s0.id}`, 'admin', { tz: NY, expected_updated_at: s0.updated_at })).status).toBe(200); // الفترة الوحيدة
+    const after = (await req('GET', `/teachers/${id}`, 'admin')).json.availability;
+    expect(after[0].tz).toBe(NY);
+    expect((await slot(id, { weekday: 2, start_local: '20:00', end_local: '21:00' })).status).toBe(409); // الافتراضي القاهرة ≠ نيويورك
+  });
+
+  it('حد ١٠٠ فترة نشطة لكل مدرس (حد الـ CPU)', async () => {
+    const t = await teacher();
+    const id = t.teacher.id;
+    const at = new Date().toISOString();
+    await env.DB.batch(Array.from({ length: 99 }, (_, i) => env.DB.prepare(
+      `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 'Africa/Cairo', ?6, ?6)`,
+    ).bind(`slot_fx_${i}`, id, i % 7, `${String(Math.floor(i / 7)).padStart(2, '0')}:00`, `${String(Math.floor(i / 7)).padStart(2, '0')}:30`, at)));
+    expect((await slot(id, { weekday: 0, start_local: '22:00', end_local: '02:00' })).status).toBe(409); // سطرين ← ١٠١
+    expect((await slot(id, { weekday: 0, start_local: '22:00', end_local: '23:00' })).status).toBe(201); // ١٠٠
+    expect((await slot(id, { weekday: 1, start_local: '22:00', end_local: '23:00' })).status).toBe(409);
   });
 
   it('طلبين متداخلين في نفس اللحظة ← tx.assert بيرفض التاني (409) ومفيش تكرار', async () => {
@@ -283,7 +391,26 @@ describe('الأجور: القيمة من الإدارة بس (TODO §١٤ س١�
     expect((await req('POST', `/teachers/${id}/rates`, 'admin', r1)).status).toBe(201);
     expect((await req('POST', `/teachers/${id}/rates`, 'admin', r1)).status).toBe(409);
     expect((await req('POST', `/teachers/${id}/rates`, 'admin', { ...r1, rate_per_hour: 1.5, effective_from: '2026-02-01' })).status).toBe(400);
+    expect((await req('POST', `/teachers/${id}/rates`, 'admin', { ...r1, rate_per_hour: 100_000_001, effective_from: '2026-03-01' })).status).toBe(400);
+    expect((await req('POST', `/teachers/${id}/rates`, 'admin', { ...r1, effective_from: '2026-02-30' })).status).toBe(400);
     const r = await req('POST', `/teachers/${id}/rates`, 'admin', { ...r1, rate_per_hour: 2, effective_from: '2026-02-01' });
     expect(r.json.rates.map((x: any) => x.effective_from)).toEqual(['2026-02-01', '2026-01-01']);
+  });
+});
+
+describe('قيود الـ DB (migration 0013)', () => {
+  it('أرقام لازم integer وتاريخ الأجر لازم تقويمي صحيح — حتى لو حد كتب من برّا الـ service', async () => {
+    const t = await teacher();
+    const at = new Date().toISOString();
+    const ins = (weekday: unknown) => env.DB.prepare(
+      `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, updated_at) VALUES ('slot_ck', ?1, ?2, '10:00', '11:00', 'Africa/Cairo', ?3, ?3)`,
+    ).bind(t.teacher.id, weekday, at).run();
+    await expect(ins(1.5)).rejects.toThrow(/CHECK/);
+    const rate = (amount: unknown, from: string) => env.DB.prepare(
+      `INSERT INTO teacher_rates (id, teacher_id, rate_per_hour, currency, effective_from, created_at, updated_at) VALUES ('rate_ck', ?1, ?2, 'EGP', ?3, ?4, ?4)`,
+    ).bind(t.teacher.id, amount, from, at).run();
+    await expect(rate(1.5, '2026-01-01')).rejects.toThrow(/CHECK/);
+    await expect(rate(1, '2026-02-30')).rejects.toThrow(/CHECK/);
+    await expect(rate(1, '2026-1-01')).rejects.toThrow(/CHECK/);
   });
 });

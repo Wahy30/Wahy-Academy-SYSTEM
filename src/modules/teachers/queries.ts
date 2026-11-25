@@ -101,10 +101,11 @@ export interface LocalSide {
 }
 
 export interface Occurrence {
-  slot_id: string;
+  /** الفترات اللي اتجمعت في الموعد ده (متداخلة أو لازقة في UTC). */
+  slot_ids: string[];
   starts_at: string;
   ends_at: string;
-  /** وقت المدرس زي ما اتسجل (منطقة الفترة). */
+  /** وقت المدرس (منطقة فتراته — منطقة واحدة لكل مدرس). */
   teacher: LocalSide & { tz: string };
   /** العرض دايمًا بتوقيت مصر + توقيت العميل جنب بعض (CLAUDE.md §٧ قاعدة ٥). */
   cairo: LocalSide;
@@ -120,27 +121,41 @@ function side(s: LocalView, e: LocalView): LocalSide {
 /**
  * الإتاحة الأسبوعية ← مواعيد فعلية لكل تاريخ لوحده (CLAUDE.md §٧ قاعدة ٤). مفيش offset ثابت:
  * كل تاريخ بيتحول بالـ offset بتاعه، فالعرض للعميل بيتغير صح حوالين تغيير التوقيت في مصر أو أمريكا.
- * `from` + `days` = تواريخ بتوقيت الفترة نفسها (منطقة المدرس).
+ * `from` + `days` = تواريخ بتوقيت فترات المدرس.
+ * المواعيد المتداخلة أو اللازقة في UTC بتتجمع في موعد واحد (مراجعة ChatGPT ب): فجوة الصيفي ممكن تخلي فترتين
+ * مختلفتين نفس اللحظة، وفترة نص الليل المتسجلة سطرين (لحد 24:00 + من 00:00) بتتعرض متصلة.
  */
 export function expandAvailability(slots: readonly AvailabilityRow[], from: string, days: number, clientTz: string | null): Occurrence[] {
-  const out: Occurrence[] = [];
+  const raw: { ids: string[]; start: number; end: number; tz: string }[] = [];
   for (const slot of slots) {
     for (let i = 0; i < days; i++) {
       const date = addDays(from, i);
       if (weekdayOf(date) !== slot.weekday) continue;
-      const start = zonedToUtc(date, slot.start_local, slot.tz);
-      const end = zonedToUtc(date, slot.end_local, slot.tz);
-      if (end.getTime() <= start.getTime()) continue; // فترة كلها جوه فجوة الصيفي (نادر جدًا)
-      const view = (tz: string) => side(utcToZoned(start, tz), utcToZoned(end, tz));
-      out.push({
-        slot_id: slot.id,
-        starts_at: start.toISOString(),
-        ends_at: end.toISOString(),
-        teacher: { tz: slot.tz, ...view(slot.tz) },
-        cairo: view(CAIRO_TZ),
-        client: clientTz ? { tz: clientTz, ...view(clientTz) } : null,
-      });
+      const start = zonedToUtc(date, slot.start_local, slot.tz).getTime();
+      const end = zonedToUtc(date, slot.end_local, slot.tz).getTime();
+      if (end > start) raw.push({ ids: [slot.id], start, end, tz: slot.tz }); // فترة كلها جوه فجوة الصيفي ← مفيش
     }
   }
-  return out.sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.slot_id.localeCompare(b.slot_id));
+  raw.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: typeof raw = [];
+  for (const r of raw) {
+    const last = merged[merged.length - 1];
+    if (last && r.start <= last.end) {
+      last.end = Math.max(last.end, r.end);
+      for (const id of r.ids) if (!last.ids.includes(id)) last.ids.push(id);
+    } else merged.push({ ...r, ids: [...r.ids] });
+  }
+  return merged.map((m) => {
+    const start = new Date(m.start);
+    const end = new Date(m.end);
+    const view = (tz: string) => side(utcToZoned(start, tz), utcToZoned(end, tz));
+    return {
+      slot_ids: m.ids,
+      starts_at: start.toISOString(),
+      ends_at: end.toISOString(),
+      teacher: { tz: m.tz, ...view(m.tz) },
+      cairo: view(CAIRO_TZ),
+      client: clientTz ? { tz: clientTz, ...view(clientTz) } : null,
+    };
+  });
 }

@@ -6,7 +6,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { isIanaZone, isIsoDate, isLocalTime } from '../../shared/time';
+import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../shared/time';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
@@ -146,7 +146,9 @@ async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string 
   if (q.client_tz && q.family_id) fail('send client_tz or family_id, not both');
   if (q.client_tz) return zone(q.client_tz, 'client_tz');
   if (!q.family_id) return null;
-  const famAuth = authorize(ctx.auth.principal, 'families.read')!;
+  // authorize بترمي forbidden لو الدور مالوش families.read؛ null بترجع مع public بس — الشرط ده للوضوح.
+  const famAuth = authorize(ctx.auth.principal, 'families.read');
+  if (!famAuth) throw new ApiError('forbidden', 'families.read required for family_id');
   const f = await getFamilyScoped(ctx.db, famAuth, await canonicalFamilyId(ctx.db, q.family_id));
   if (!f.timezone) fail('family has no timezone yet; set it on the card or send client_tz');
   return f.timezone;
@@ -232,7 +234,14 @@ interface Slot {
   tz: string;
 }
 
-function slotInput(input: Input, base?: Slot): Slot {
+/** أقصى عدد فترات نشطة لكل مدرس (حد الـ CPU في عرض الإتاحة — CLAUDE.md §٥). */
+export const MAX_SLOTS_PER_TEACHER = 100;
+
+/**
+ * `allowOvernight` (الإضافة بس): end < start = فترة عابرة لنص الليل ← بترجع سطرين
+ * (لحد 24:00 اليوم ده + من 00:00 اليوم اللي بعده). end '00:00' = لحد 24:00.
+ */
+function slotInput(input: Input, base?: Slot, allowOvernight = false): Slot[] {
   const s: Slot = base ? { ...base } : { weekday: -1, start_local: '', end_local: '', tz: DEFAULT_AVAILABILITY_TZ };
   if (!base || has(input, 'weekday')) {
     if (!Number.isInteger(input.weekday) || (input.weekday as number) < 0 || (input.weekday as number) > 6) fail('weekday must be 0..6 (0 = Sunday)');
@@ -246,36 +255,65 @@ function slotInput(input: Input, base?: Slot): Slot {
     if (!isLocalTime(input.end_local, true)) fail('end_local must be HH:MM (up to 24:00)');
     s.end_local = input.end_local as string;
   }
-  if (has(input, 'tz')) s.tz = zone(input.tz, 'tz');
-  if (s.end_local <= s.start_local) fail('end_local must be after start_local (split overnight ranges at 24:00)');
-  return s;
+  if (has(input, 'tz')) s.tz = canonicalZone(zone(input.tz, 'tz'));
+  if (allowOvernight && s.end_local === '00:00') s.end_local = '24:00';
+  if (s.end_local > s.start_local) return [s];
+  if (!allowOvernight || s.end_local === s.start_local) fail('end_local must be after start_local');
+  return [
+    { ...s, end_local: '24:00' },
+    { ...s, weekday: (s.weekday + 1) % 7, start_local: '00:00' },
+  ];
 }
 
-/** فترة متداخلة لنفس المدرس في نفس اليوم ونفس المنطقة (غير الفترة دي نفسها). */
-const OVERLAP_SQL = `SELECT 1 FROM teacher_availability WHERE teacher_id = ?1 AND weekday = ?2 AND tz = ?3 AND deleted_at IS NULL
-  AND start_local < ?5 AND end_local > ?4 AND id <> ?6`;
+/**
+ * فترة متداخلة لنفس المدرس في نفس اليوم (غير الفترات دي نفسها). مقارنة الأوقات كنص صح لأن كل فترات المدرس
+ * بمنطقة واحدة (TZ_MISMATCH_SQL) — مراجعة ChatGPT (أ).
+ */
+const OVERLAP_SQL = `SELECT 1 FROM teacher_availability WHERE teacher_id = ?1 AND weekday = ?2 AND deleted_at IS NULL
+  AND start_local < ?4 AND end_local > ?3 AND id NOT IN (SELECT value FROM json_each(?5))`;
+/** فترة نشطة بمنطقة تانية. منطقة واحدة لكل مدرس؛ تغييرها = حذف الفترات وإضافتها تاني. */
+const TZ_MISMATCH_SQL = `SELECT 1 FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL AND tz <> ?2
+  AND id NOT IN (SELECT value FROM json_each(?3))`;
+/** عدد الفترات النشطة بعد الإضافة لسه جوه الحد. */
+const SLOT_LIMIT_SQL = `SELECT 1 WHERE (SELECT COUNT(*) FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL) + ?2 <= ?3`;
 
-async function rejectOverlap(db: D1Database, tx: Tx, teacherId: string, s: Slot, selfId: string) {
-  const p = [teacherId, s.weekday, s.tz, s.start_local, s.end_local, selfId];
-  if (await db.prepare(OVERLAP_SQL).bind(...p).first()) throw new ApiError('conflict', 'overlaps another availability range of this teacher');
-  // نفس الشرط وقت الـ commit (طلبين في نفس اللحظة).
-  tx.assert(`SELECT 1 WHERE NOT EXISTS (${OVERLAP_SQL})`, p);
+/** قيود الفترات: نفس المنطقة + مفيش تداخل (+ الحد في الإضافة) — قبل الكتابة، وتاني جوه الـ batch بـ tx.assert. */
+async function checkSlots(db: D1Database, tx: Tx, teacherId: string, slots: Slot[], selfIds: string[], adding: number) {
+  const self = JSON.stringify(selfIds);
+  const tz = slots[0]!.tz;
+  const mismatch = await db.prepare(`SELECT tz FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL AND tz <> ?2
+    AND id NOT IN (SELECT value FROM json_each(?3)) LIMIT 1`).bind(teacherId, tz, self).first<{ tz: string }>();
+  if (mismatch) throw new ApiError('conflict', `this teacher's availability uses ${mismatch.tz}; remove the ranges first to change the time zone`);
+  tx.assert(`SELECT 1 WHERE NOT EXISTS (${TZ_MISMATCH_SQL})`, [teacherId, tz, self]);
+  if (adding) {
+    const n = await db.prepare('SELECT COUNT(*) AS n FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL').bind(teacherId).first<{ n: number }>();
+    if (n!.n + adding > MAX_SLOTS_PER_TEACHER) throw new ApiError('conflict', `max ${MAX_SLOTS_PER_TEACHER} availability ranges per teacher`);
+    tx.assert(SLOT_LIMIT_SQL, [teacherId, adding, MAX_SLOTS_PER_TEACHER]);
+  }
+  for (const s of slots) {
+    const p = [teacherId, s.weekday, s.start_local, s.end_local, self];
+    if (await db.prepare(OVERLAP_SQL).bind(...p).first()) throw new ApiError('conflict', 'overlaps another availability range of this teacher');
+    tx.assert(`SELECT 1 WHERE NOT EXISTS (${OVERLAP_SQL})`, p);
+  }
 }
 
+/** فترة جديدة. فترة عابرة لنص الليل (end < start) بتتكتب سطرين في نفس الـ batch (يا الاتنين يا ولا واحد). */
 export async function addAvailability(ctx: Ctx, teacherId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   await getTeacherScoped(db, auth, teacherId);
-  const s = slotInput(input);
-  const id = ulid();
+  const slots = slotInput(input, undefined, true);
+  const ids = slots.map(() => ulid());
   const at = now.toISOString();
   tx.assert(TEACHER_EXISTS_SQL, [teacherId]);
-  await rejectOverlap(db, tx, teacherId, s, id);
-  tx.run(
-    `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)`,
-    [id, teacherId, s.weekday, s.start_local, s.end_local, s.tz, at, tx.actor],
-    { entity: 'teacher_availability', entityId: id, action: 'create', after: { teacher_id: teacherId, ...s } },
-  );
+  await checkSlots(db, tx, teacherId, slots, ids, slots.length);
+  slots.forEach((s, i) => {
+    tx.run(
+      `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, created_by, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)`,
+      [ids[i], teacherId, s.weekday, s.start_local, s.end_local, s.tz, at, tx.actor],
+      { entity: 'teacher_availability', entityId: ids[i]!, action: 'create', after: { teacher_id: teacherId, ...s } },
+    );
+  });
   await commit(tx);
   return getProfile(ctx, teacherId);
 }
@@ -296,12 +334,12 @@ export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: st
   const exp = expected(input.expected_updated_at);
   if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
   const old: Slot = { weekday: before.weekday, start_local: before.start_local, end_local: before.end_local, tz: before.tz };
-  const s = slotInput(input, old);
+  const s = slotInput(input, old)[0]!; // التعديل سطر واحد بس (فترة عابرة لنص الليل = حذف + إضافة)
   const fields = (Object.keys(s) as (keyof Slot)[]).filter((k) => s[k] !== old[k]);
   if (fields.length === 0) return getProfile(ctx, teacherId);
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
-  await rejectOverlap(db, tx, teacherId, s, slotId);
+  await checkSlots(db, tx, teacherId, [s], [slotId], 0);
   tx.run(
     `UPDATE teacher_availability SET weekday = ?3, start_local = ?4, end_local = ?5, tz = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?7`,
     [slotId, at, s.weekday, s.start_local, s.end_local, s.tz, exp],
@@ -332,6 +370,9 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
 
 // ---------- الأجور (payroll.* — الإدارة تكتب، والمدرس يشوف أجره بس) ----------
 
+/** حد أمان ضد إدخال غلط بس (مش أجر) — ١٠٠ مليون قرش/سنت. القيمة الفعلية TODO §١٤ س١٠. */
+export const RATE_SANITY_MAX = 100_000_000;
+
 const rateView = (r: { id: string; rate_per_hour: number; currency: string; effective_from: string; updated_at: string }) => ({
   id: r.id, rate_per_hour: r.rate_per_hour, currency: r.currency, effective_from: r.effective_from, updated_at: r.updated_at,
 });
@@ -349,7 +390,9 @@ export async function addRate(ctx: Ctx, teacherId: string, input: Input) {
   const { tx, now } = ctx;
   await getTeacherScoped(ctx.db, ctx.auth, teacherId); // نطاق payroll: المدرس ← ملفه بس
   const amount = input.rate_per_hour;
-  if (!Number.isInteger(amount) || (amount as number) < 0) fail('rate_per_hour must be a whole number in minor units (cents/piasters)');
+  if (!Number.isSafeInteger(amount) || (amount as number) < 0 || (amount as number) > RATE_SANITY_MAX) {
+    fail(`rate_per_hour must be a whole number in minor units (cents/piasters), 0..${RATE_SANITY_MAX}`);
+  }
   const currency = oneOf(input.currency, CURRENCIES, 'currency');
   if (!isIsoDate(input.effective_from)) fail('effective_from must be YYYY-MM-DD');
   const row = { teacher_id: teacherId, rate_per_hour: amount as number, currency, effective_from: input.effective_from as string };

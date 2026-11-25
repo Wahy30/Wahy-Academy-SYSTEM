@@ -50,6 +50,11 @@ export function isIanaZone(v: unknown): v is string {
   }
 }
 
+/** الاسم القانوني للمنطقة (aliases زي 'Egypt' أو 'US/Eastern' ← Africa/Cairo / America/New_York). */
+export function canonicalZone(timeZone: string): string {
+  return fmt(timeZone).resolvedOptions().timeZone;
+}
+
 interface Wall { y: number; mo: number; d: number; h: number; mi: number }
 
 function wallAt(ms: number, timeZone: string): Wall {

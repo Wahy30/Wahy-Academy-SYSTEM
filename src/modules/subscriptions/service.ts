@@ -19,8 +19,9 @@ import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LI
 import { currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, schedulesOf, subscriptionScopeWhere, type ConflictRow, SUBSCRIPTION_UNCHANGED_SQL, usedWeeklyMinutes, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
 import { assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
 import { cancelConflicts, dropFutureLessons } from './lesson-ops';
-import { capacityView, checkCapacity, checkPlan, fail, insertSchedules, oneOf, schedulesInput, warnPercent, type Ctx, type Input, type Plan } from './booking';
-import { generate, horizonDays, type GenSub } from './lesson-generation';
+import { capacityView, checkPlan, fail, oneOf, schedulesInput, warnPercent, type Ctx, type Input, type Plan } from './booking';
+import { generate, horizonDays } from './lesson-generation';
+import { insertSubscription } from './create-ops';
 export { exactAvailabilityMisses } from './booking';
 export type { Ctx } from './booking';
 export { horizonDays, generateBatch } from './lesson-generation';
@@ -244,36 +245,6 @@ const DROP_SET_SQL = `SELECT 1 WHERE (SELECT COUNT(*) FROM lessons WHERE ${DROP_
   AND (SELECT COUNT(*) FROM lessons WHERE ${DROP_WHERE} AND id IN (SELECT value FROM json_each(?3))) = ?4`;
 
 // ---------- الكتابة: الاشتراك ----------
-
-async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: string | null; amount: number; currency: string }, input: Input, ignore?: readonly string[]) {
-  const { db, tx, now } = ctx;
-  const cap = await checkCapacity(ctx, p.teacherId, p.pkg.lesson_minutes * p.schedules.length, p.replaces?.teacher_id === p.teacherId ? p.replaces.id : '', input);
-  const subId = ulid();
-  const at = now.toISOString();
-  const horizon = await horizonDays(db);
-  const sub: GenSub = {
-    id: subId, family_id: p.familyId, child_id: p.childId, teacher_id: p.teacherId, status: 'active', start_date: p.startDate, end_date: null,
-    pause_return_date: null, lessons_generated_until: null, schedule_tz: p.tz,
-  };
-  const until = addDays(localDate(now, p.tz), horizon - 1);
-  const row = {
-    child_id: p.childId, family_id: p.familyId, teacher_id: p.teacherId, package_id: p.pkg.id, price_list_id: money.priceId, agreed_amount: money.amount,
-    currency: money.currency, source: 'manual', status: 'active', start_date: p.startDate, schedule_tz: p.tz, replaces_subscription_id: p.replaces?.id ?? null,
-  };
-  tx.run(
-    `INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, price_list_id, agreed_amount, currency, source, status, start_date,
-       replaces_subscription_id, schedule_tz, lessons_generated_until, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'manual', 'active', ?9, ?10, ?11, ?12, ?13, ?14, ?13)`,
-    [subId, p.childId, p.familyId, p.teacherId, p.pkg.id, money.priceId, money.amount, money.currency, p.startDate, row.replaces_subscription_id, p.tz, until, at, tx.actor],
-    { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override } },
-  );
-  const inserted = insertSchedules(tx, subId, p, at);
-  // التوليد الأول في نفس الطلب — كل حصة بتتفحص لوحدها كمان (H-02). قرار أحمد: تضارب معروف وقت الإنشاء/التغيير ← 409 (strict)،
-  // مش تضارب متسجل — lesson_conflicts للتوليد بالـ Cron والرجوع من الإيقاف بس.
-  await generate(db, tx, sub, inserted, p.pkg.lesson_minutes, now, horizon, { ignore, strict: true });
-  if (cap.crossed) tx.emit('teacher.nearCapacity', { teacherId: p.teacherId, usedMinutes: cap.total, maxMinutes: cap.max });
-  return { subId, capacity: cap.view };
-}
 
 /**
  * اشتراك جديد لطفل: الباقة + المدرس + الجدول + العملة + تاريخ البداية. السعر بيتنسخ من price_list (الساري يوم البداية)

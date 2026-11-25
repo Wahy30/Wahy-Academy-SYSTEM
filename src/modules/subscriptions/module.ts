@@ -7,12 +7,16 @@
 // الصلاحيات (CLAUDE.md §١١): الإدارة والتنسيق كامل · المبيعات قراءة · التسويق أرقام مجمعة · المدرس طلابه بس + تسجيل الحضور.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { stageSubscription, subscriptionImportStatus, importSubscription } from './import-service';
+import { subscriptionImportCleanup } from './import-privacy';
 import { GENERATE_JOB } from './keys';
 import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged, pauseHoldCheck } from './handlers';
 
 export const def: ModuleDef = {
   name: 'subscriptions',
   routes: [
+    { method: 'POST', path: '/imports/:importId/subscriptions', handler: 'stageSubscription', permission: 'imports.manage' },
+    { method: 'GET', path: '/imports/subscriptions/:id', handler: 'subscriptionImportStatus', permission: 'imports.manage' },
     { method: 'GET', path: '/subscriptions/packages', handler: 'packages', permission: 'subscriptions.read' },
     // الساعات الشهرية/المضافة/الواقفة (?month=YYYY-MM) — أرقام مجمعة.
     { method: 'GET', path: '/subscriptions/hours', handler: 'hours', permission: 'subscriptions.aggregate' },
@@ -34,7 +38,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/lesson-conflicts', handler: 'conflicts', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lesson-conflicts/:id/resolve', handler: 'resolveConflict', permission: 'subscriptions.write' },
   ],
-  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts'],
+  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows'],
   emits: [
     'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped', 'subscription.pauseHold',
     'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
@@ -47,9 +51,9 @@ export const def: ModuleDef = {
 
 export const module: ModuleImpl = {
   def,
-  api,
+  api: { ...api, stageSubscription, subscriptionImportStatus },
   handlers: { onFamilyMerged, onFamilyAnonymized },
   daily: { pauseHolds: pauseHoldCheck, lessons: daily },
-  every5m: { pauseHolds: pauseHoldCheck },
-  jobs: { [GENERATE_JOB]: generateLessons },
+  every5m: { pauseHolds: pauseHoldCheck, importCleanup: subscriptionImportCleanup },
+  jobs: { [GENERATE_JOB]: generateLessons, 'imports.subscription': importSubscription },
 };

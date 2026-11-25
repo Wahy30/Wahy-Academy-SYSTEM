@@ -4,9 +4,11 @@ import { ulid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { COLUMN_MAPPING, type ImportKind } from './mapping';
 type Input = Record<string, unknown>;
-export type ImportTable = 'import_teacher_rows' | 'import_family_rows' | 'import_child_rows';
-export const TABLES = { teachers: 'import_teacher_rows', families: 'import_family_rows', children: 'import_child_rows' } as const;
-export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['parent_name','email','next_step','phone_e164','phone2_e164','phone3_e164','phone4_e164','phone5_e164'], import_child_rows: ['name'] } as const;
+export type ImportTable = 'import_teacher_rows' | 'import_family_rows' | 'import_child_rows' | 'import_subscription_rows';
+export const TABLES = { teachers: 'import_teacher_rows', families: 'import_family_rows', children: 'import_child_rows', subscriptions: 'import_subscription_rows' } as const;
+export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['parent_name','email','next_step','phone_e164','phone2_e164','phone3_e164','phone4_e164','phone5_e164'], import_child_rows: ['name'], import_subscription_rows: [] } as const;
+// Booking/money snapshots are structured `other` in the privacy registry, but still temporary and sensitive.
+export const CLEAR_FIELDS = { ...PERSONAL, import_subscription_rows: ['agreed_amount','currency','start_date','schedule_tz','schedules_json'] } as const;
 const MAX_BYTES = 8192, MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
 export const invalid = () => new ApiError('validation', 'invalid import row');
 export const conflict = () => new ApiError('conflict', 'import row or dependency changed');
@@ -64,6 +66,9 @@ export async function stageInput(c: Parameters<RouteHandler>[0], kind: ImportKin
   tx.assert("SELECT 1 FROM imports WHERE id=?1 AND type='current_students' AND status='open' AND deleted_at IS NULL AND created_by=?2",[importId,'user:'+userId]);
   const table = TABLES[kind];
   if (await db.prepare('SELECT 1 FROM '+table+' WHERE import_id=?1 AND row_number=?2').bind(importId,row).first()) throw conflict();
+  const rejected = 'SELECT 1 FROM import_rejections WHERE import_id=?1 AND kind=?2 AND row_number=?3';
+  if (await db.prepare(rejected).bind(importId,kind,row).first()) throw conflict();
+  tx.assert('SELECT 1 WHERE NOT EXISTS ('+rejected+')',[importId,kind,row]);
   return { db, tx, input, row, importId, userId, table, now: new Date(), auth: c.var.auth! };
 }
 export function stageRow(s: Awaited<ReturnType<typeof stageInput>>, jobType: string, values: Record<string, unknown>) {
@@ -75,7 +80,7 @@ export function stageRow(s: Awaited<ReturnType<typeof stageInput>>, jobType: str
 }
 export async function commitStage(tx: Parameters<RouteHandler>[0]['var']['tx']) {
   try { await tx.commit(); } catch (e) {
-    if (/UNIQUE constraint failed|tx_guards|family_closed|family_anonymized/.test(String((e as Error)?.message))) throw conflict();
+    if ((e instanceof ApiError && e.code==='conflict') || /UNIQUE constraint failed|tx_guards|family_closed|family_anonymized/.test(String((e as Error)?.message))) throw conflict();
     throw new ApiError('internal','import staging failed');
   }
 }
@@ -90,7 +95,7 @@ export async function pendingRow<T extends StagedRow>(job: JobRecord, {env,tx,no
 }
 export function finish(tx:HandlerTx, table:ImportTable, id:string, now:Date, status:'succeeded'|'failed', reason:string|null, refs:Record<string,string|null>={}) {
   const fields = Object.keys(refs);
-  tx.run('UPDATE '+table+' SET status=?2,reason_key=?3,updated_at=?4,'+PERSONAL[table].map(k=>k+'=NULL').join(',')+fields.map((k,i)=>','+k+'=?'+(i+5)).join('')+" WHERE id=?1 AND status='pending'",
+  tx.run('UPDATE '+table+' SET status=?2,reason_key=?3,updated_at=?4,'+CLEAR_FIELDS[table].map(k=>k+'=NULL').join(',')+fields.map((k,i)=>','+k+'=?'+(i+5)).join('')+" WHERE id=?1 AND status='pending'",
     [id,status,reason,now.toISOString(),...Object.values(refs)],{entity:table,entityId:id,action:'import_'+status,after:{reason_key:reason,...refs}});
 }
 export async function cleanupRows({env,tx,now}:HandlerCtx, table:ImportTable) {
@@ -103,7 +108,7 @@ export async function cleanupRows({env,tx,now}:HandlerCtx, table:ImportTable) {
   // All selected rows must still be eligible and unchanged at commit; a race aborts the entire batch.
   tx.assert('SELECT 1 WHERE (SELECT COUNT(*)'+from+" JOIN json_each(?2) s ON r.id=json_extract(s.value,'$.id') AND r.updated_at=json_extract(s.value,'$.updated_at') WHERE "+eligible+')=?3',
     [cutoff,snapshot,rows.length]);
-  tx.run('UPDATE '+table+" SET status='failed',reason_key='job_failed_or_expired',updated_at=?2,"+PERSONAL[table].map(k=>k+'=NULL').join(',')+" WHERE status='pending' AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
+  tx.run('UPDATE '+table+" SET status='failed',reason_key='job_failed_or_expired',updated_at=?2,"+CLEAR_FIELDS[table].map(k=>k+'=NULL').join(',')+" WHERE status='pending' AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
     [JSON.stringify(ids),now.toISOString()],{entity:table,entityId:ids[0]!,action:'import_cleanup',after:{row_ids:ids,reason_key:'job_failed_or_expired'}});
 }
 export function statusRoute(table:ImportTable): RouteHandler {

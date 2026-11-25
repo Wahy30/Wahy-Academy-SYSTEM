@@ -39,6 +39,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   import_teacher_rows: { owner: 'teachers', subject: 'teacher', personal: { name: { cleared: 'null', guarded: false } }, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'teacher_id', 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active'] },
   import_family_rows: { owner: 'families', personal: { parent_name: N, email: N, next_step: N, phone_e164: N, phone2_e164: N, phone3_e164: N, phone4_e164: N, phone5_e164: N }, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'family_id', 'assignee_id', 'source_key', 'next_step_at', 'timezone'] },
   import_child_rows: { owner: 'families', personal: { name: N }, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'family_id', 'child_id', 'family_row_number', 'birth_year', 'level_key', 'goal_key', 'teacher_gender_pref'] },
+  import_subscription_rows: { owner: 'subscriptions', personal: {}, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'family_id', 'child_id', 'teacher_id', 'package_id', 'subscription_id', 'agreed_amount', 'currency', 'start_date', 'schedule_tz', 'schedules_json'] },
   families: {
     owner: 'families',
     personal: { parent_name: N, email: N, state_city: N, notes: N, next_step: R, priority_suggested_reason: N },

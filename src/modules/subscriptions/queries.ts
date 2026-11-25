@@ -115,6 +115,12 @@ export async function currentPrices(db: D1Database, onDate: string): Promise<Pri
 export const PRICE_CURRENT_SQL = `SELECT 1 FROM price_list WHERE id = ?1 AND amount = ?5 AND deleted_at IS NULL AND id = (SELECT id FROM price_list
   WHERE package_id = ?2 AND currency = ?3 AND effective_from <= ?4 AND deleted_at IS NULL ORDER BY effective_from DESC LIMIT 1)`;
 
+// Import-only guards. Identity is ambiguous without legacy IDs; do not overwrite.
+export const IMPORT_DUPLICATE_SQL = "SELECT 1 FROM subscriptions WHERE child_id=?1 AND package_id=?2 AND deleted_at IS NULL AND (status IN ('active','paused') OR start_date=?3 OR (start_date<=?3 AND (end_date IS NULL OR end_date>?3)))";
+export const IMPORT_NO_PRICE_MATCH_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM price_list WHERE amount=?4 AND id=(SELECT id FROM price_list
+  WHERE package_id=?1 AND currency=?2 AND effective_from<=?3 AND deleted_at IS NULL ORDER BY effective_from DESC LIMIT 1))`;
+export const IMPORT_PACKAGE_SQL = 'SELECT 1 FROM packages WHERE id=?1 AND active=1 AND deleted_at IS NULL AND lesson_minutes=?2 AND lessons_per_week=?3';
+
 // ---------- النطاق ----------
 
 /** نطاق الاشتراكات: all ← الكل · own + مدرس ← اشتراكات ملفه · غير كده ← ولا صف. */

@@ -6,6 +6,7 @@ import { cairoToday } from '../../shared/time';
 import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
 import { generateBatch } from './service';
 import { autoResume, processPauseHolds } from './pause-service';
+import { eraseSubscriptionImports, mergeSubscriptionImports } from './import-privacy';
 
 export const pauseHoldCheck: PeriodicHook = async ({ env, tx, now }) => { await processPauseHolds(env.DB, tx, now); };
 
@@ -17,6 +18,7 @@ const REDACTED = '[REDACTED]';
  */
 export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env, tx, now }) => {
   const S = event.payload.sourceFamilyId;
+  await mergeSubscriptionImports({env,tx,now},S);
   const [subsR, lessonsR, conflictsR] = await env.DB.batch([
     env.DB.prepare('SELECT id, stop_note, pause_note FROM subscriptions WHERE family_id = ?1').bind(S),
     env.DB.prepare('SELECT id, note FROM lessons WHERE family_id = ?1').bind(S),
@@ -63,6 +65,7 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
  */
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
   const { familyId } = event.payload;
+  await eraseSubscriptionImports({env,tx,now},familyId);
   const [subsR, lessonsR, conflictsR] = await env.DB.batch([
     env.DB.prepare(`SELECT id FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
     env.DB.prepare(`SELECT id FROM lessons WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),

@@ -116,7 +116,7 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     const button=(text:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===text)!;
     const click=async(text:string)=>{expect(button(text)).toBeDefined();await act(async()=>button(text).click());};
     await click(row.id);await click('تسجيل الحضور');
-    await act(async()=>{const select=host.querySelector('form select')!;select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,secret);area.dispatchEvent(new Event('input',{bubbles:true}));});
+    await act(async()=>{const select=host.querySelector<HTMLSelectElement>('form select')!;select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,secret);area.dispatchEvent(new Event('input',{bubbles:true}));});
     await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(button('تسجيل الحضور').disabled).toBe(true);expect(host.querySelector('textarea')).toBeNull();
     await click('مراجعة الحصة من السيرفر');expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(writeCount).toBe(1);
     reviewed=true;await click('مراجعة الحصة من السيرفر');expect(button('رجوع للحصص').disabled).toBe(false);expect(button('تسجيل الحضور')).toBeUndefined();expect(writeCount).toBe(1);

@@ -2,7 +2,7 @@
 import type { DailyHook, EventHandler, JobRunner, PeriodicHook } from '../../contracts/module';
 import { redactAudit } from '../../worker/audit-redaction';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
-import { CAIRO_TZ, localDate } from '../../shared/time';
+import { cairoToday } from '../../shared/time';
 import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
 import { generateBatch } from './service';
 import { autoResume, processPauseHolds } from './pause-service';
@@ -99,7 +99,7 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
   const liveSubs = (await env.DB.prepare(
     `SELECT id, family_id, start_date, updated_at FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status IN ('active', 'paused') AND deleted_at IS NULL`,
   ).bind(familyId).all<{ id: string; family_id: string; start_date: string; updated_at: string }>()).results;
-  const today = localDate(now, CAIRO_TZ);
+  const today = cairoToday(now);
   for (const sub of liveSubs) {
     const end = sub.start_date > today ? sub.start_date : today;
     tx.expect('subscriptions', sub.id, sub.updated_at);

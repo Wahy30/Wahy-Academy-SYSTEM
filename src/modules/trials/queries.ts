@@ -98,6 +98,18 @@ export const UPCOMING_BOOKED_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT gro
 export const bookedSnapshot = (rows: readonly BookedTrialRef[]) =>
   rows.map((r) => `${r.id}@${r.starts_at}@${r.duration_min}@${r.updated_at}`).join(',');
 
+/**
+ * شروط المهام وقت الـ commit (مراجعة ChatGPT على 34e908a) — الأحداث ممكن توصل بالعكس أو بالتزامن،
+ * فوحدة tasks بتفحص الحالة الحالية قبل الإنشاء وبتكررها بـ tx.assert جوه نفس الـ batch. ?1 = id التجربة.
+ */
+/** حضرت والعرض لسه متبعتش. */
+export const TRIAL_OFFER_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND status = 'attended' AND offer_sent_at IS NULL AND deleted_at IS NULL`;
+/** محضرتش ومفيش تجربة بديلة اتحجزت منها. */
+export const TRIAL_REBOOK_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND status = 'no_show' AND deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM trials r WHERE r.rescheduled_from_id = ?1)`;
+/** لسه محجوزة ومحدش دخل الجروب. */
+export const TRIAL_GROUP_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND status = 'booked' AND group_joined_at IS NULL AND deleted_at IS NULL`;
+
 /** «مستني لينك الجروب» (CLAUDE.md §٧): شارة مشتقة — تجربة محجوزة والأسرة لسه مدخلتش الجروب. */
 export const isWaitingGroupLink = (t: Pick<TrialRow, 'status' | 'group_joined_at'>) => t.status === 'booked' && t.group_joined_at === null;
 

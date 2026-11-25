@@ -7,7 +7,10 @@ import { canonicalFamilyId, CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFami
 import {
   GROUP_LINK_DEADLINE_HOURS_DEFAULT, GROUP_LINK_DEADLINE_HOURS_SETTING, GROUP_LINK_LEAD_MINUTES_DEFAULT, GROUP_LINK_LEAD_MINUTES_SETTING,
 } from '../trials/keys';
-import { getTrial, groupLinkDeadline, groupLinkOverdue, TRIAL_UNCHANGED_SQL, type TrialRow } from '../trials/queries';
+import {
+  getTrial, groupLinkDeadline, groupLinkOverdue, TRIAL_GROUP_PENDING_SQL, TRIAL_OFFER_PENDING_SQL, TRIAL_REBOOK_PENDING_SQL,
+  TRIAL_UNCHANGED_SQL, type TrialRow,
+} from '../trials/queries';
 import { GROUP_LINK_SCAN_LIMIT, REMINDER_OFFSETS_MIN, trialTaskKeys } from './keys';
 import { taskExistsSql } from './queries';
 import { cancelOpenTasks, completeOpenTasks, createTask } from './service';
@@ -29,7 +32,16 @@ async function familyOf(db: D1Database, familyId: string) {
   return { id, assigneeId: f?.assignee_id ?? null, optedOut: await isOptedOut(db, id) };
 }
 
+/** الشرط لسه صحيح دلوقتي؟ (حالة التجربة الحالية) — ولو آه بيتكرر بـ tx.assert وقت الـ commit. */
+async function stillPending(ctx: HandlerCtx, sql: string, trialId: string): Promise<boolean> {
+  if (!(await ctx.env.DB.prepare(sql).bind(trialId).first())) return false;
+  ctx.tx.assert(sql, [trialId]);
+  return true;
+}
+
 async function groupLinkTask(ctx: HandlerCtx, t: Pick<TrialRow, 'id' | 'family_id' | 'starts_at' | 'created_at'>, dueAt: string) {
+  // الأسرة دخلت الجروب أو التجربة اتلغت/اتأجلت بعد المسح (أو في نفس اللحظة) ← مفيش مهمة.
+  if (!(await stillPending(ctx, TRIAL_GROUP_PENDING_SQL, t.id))) return;
   const fam = await familyOf(ctx.env.DB, t.family_id);
   await createTask(ctx.env.DB, ctx.tx, {
     scope: 'family', familyId: fam.id, typeKey: 'group_link_timeout', dueAt, assigneeId: fam.assigneeId, dedupeKey: trialTaskKeys(t.id).groupLink,
@@ -110,6 +122,7 @@ export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx
   if (!t || t.status !== 'attended') return;
   const fam = await familyOf(env.DB, t.family_id);
   if (fam.optedOut) return;
+  if (!(await stillPending(ctx, TRIAL_OFFER_PENDING_SQL, t.id))) return; // العرض اتبعت قبل ما الحدث يتعالج
   await createTask(env.DB, tx, {
     scope: 'family', familyId: fam.id, typeKey: 'trial_offer', dueAt: endOfCairoDay(new Date(t.starts_at)), assigneeId: fam.assigneeId,
     dedupeKey: trialTaskKeys(t.id).offer, contact: true,
@@ -124,6 +137,7 @@ export const onTrialNoShow: EventHandler<'trial.noShow'> = async (event, ctx) =>
   if (!t || t.status !== 'no_show') return;
   const fam = await familyOf(env.DB, t.family_id);
   if (fam.optedOut) return;
+  if (!(await stillPending(ctx, TRIAL_REBOOK_PENDING_SQL, t.id))) return; // اتحجزت تجربة بديلة قبل ما الحدث يتعالج
   await createTask(env.DB, tx, {
     scope: 'family', familyId: fam.id, typeKey: 'rebook_trial', dueAt: now.toISOString(), assigneeId: fam.assigneeId,
     dedupeKey: trialTaskKeys(t.id).rebook, contact: true,

@@ -550,6 +550,82 @@ describe('الحضور / عدم الحضور / إعادة الحجز + العر�
   });
 });
 
+describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزامن مبتعملش مهمة قديمة', () => {
+  const replay = (handler: string, event: string) =>
+    env.DB.batch([
+      env.DB.prepare(`DELETE FROM event_handlers_done WHERE handler = ?1`).bind(handler),
+      env.DB.prepare(`UPDATE events SET status = 'pending', attempts = 0, locked_until = NULL WHERE name = ?1`).bind(event),
+    ]);
+  const ofType = async (familyId: string, type: string) => (await tasksOf(familyId)).filter((x: any) => x.type_key === type);
+  const evOf = (name: string, trialId: string) =>
+    env.DB.prepare(`SELECT status, attempts FROM events WHERE name = ?1 AND payload_json LIKE ?2`).bind(name, `%${trialId}%`).first<any>();
+
+  async function attendedTrial(phone: string, status: 'attended' | 'no_show', envOverride?: any, user = 'u_teacher') {
+    const t = await teacher({ user_id: user });
+    const f = await family(phone);
+    const tr = await booked(f.childId, t, at('19:00'));
+    await moveToPast(tr.id);
+    const cur = await fresh(tr.id);
+    const r = await req('POST', `/trials/${tr.id}/attendance`, 'sales', { status, expected_updated_at: cur.updated_at }, envOverride?.(tr.id, f, t));
+    expect(r.status).toBe(200);
+    await flush();
+    return { t, f, tr };
+  }
+
+  it('(١) العرض اتبعت قبل ما trial.attended يتعالج (بالعكس) أو في نفس اللحظة ← مفيش مهمة عرض', async () => {
+    // بالعكس: العرض اتبعت، وبعدين حدث الحضور اتعاد
+    const a = await attendedTrial('+12125550901', 'attended');
+    let cur = await fresh(a.tr.id);
+    expect((await req('POST', `/trials/${a.tr.id}/offer`, 'sales', { expected_updated_at: cur.updated_at })).status).toBe(200);
+    await flush();
+    await env.DB.prepare(`DELETE FROM tasks WHERE dedupe_key = ?1`).bind(`trial_offer:${a.tr.id}`).run();
+    await replay('tasks.onTrialAttended', 'trial.attended');
+    await flush();
+    expect(await ofType(a.f.familyId, 'trial_offer')).toEqual([]);
+    // بالتزامن: offer_sent_at اتسجل بين قراءة الـ handler والـ commit بتاعه
+    const b = await attendedTrial('+12125550902', 'attended', (id: string) => ({
+      DB: raceDbOn('INSERT INTO tasks', `UPDATE trials SET offer_sent_at = '2026-01-01T00:00:00.000Z' WHERE id = '${id}'`),
+    }), 'u_teacher2');
+    expect(await ofType(b.f.familyId, 'trial_offer')).toEqual([]);
+    expect(await evOf('trial.attended', b.tr.id)).toMatchObject({ status: 'done', attempts: 1 });
+  });
+
+  it('(٢) اتحجزت تجربة بديلة قبل ما trial.noShow يتعالج (بالعكس) أو في نفس اللحظة ← مفيش rebook_trial', async () => {
+    const a = await attendedTrial('+12125550903', 'no_show');
+    const cur = await fresh(a.tr.id);
+    expect((await req('POST', `/trials/${a.tr.id}/rebook`, 'sales', { starts_at: at('20:00'), expected_updated_at: cur.updated_at })).status).toBe(201);
+    await flush();
+    await env.DB.prepare(`DELETE FROM tasks WHERE dedupe_key = ?1`).bind(`rebook_trial:${a.tr.id}`).run();
+    await replay('tasks.onTrialNoShow', 'trial.noShow');
+    await flush();
+    expect(await ofType(a.f.familyId, 'rebook_trial')).toEqual([]);
+    const alt = at('21:00');
+    const b = await attendedTrial('+12125550904', 'no_show', (id: string, f: any, t: string) => ({
+      DB: raceDbOn('INSERT INTO tasks', `INSERT INTO trials (id, child_id, family_id, teacher_id, starts_at, duration_min, status, rescheduled_from_id, created_at, updated_at)
+        VALUES ('tr_alt_fx', '${f.childId}', '${f.familyId}', '${t}', '${alt}', 30, 'booked', '${id}', '${new Date().toISOString()}', '${new Date().toISOString()}')`),
+    }), 'u_teacher2');
+    expect(await ofType(b.f.familyId, 'rebook_trial')).toEqual([]);
+    expect(await evOf('trial.noShow', b.tr.id)).toMatchObject({ status: 'done', attempts: 1 });
+  });
+
+  it('(٣) الأسرة دخلت الجروب أو التجربة اتلغت في نفس لحظة مسح المهلة ← مفيش group_link_timeout', async () => {
+    const t = await teacher();
+    const f = await family('+12125550905');
+    const g = await family('+12125550906');
+    const tr = await booked(f.childId, t, at('19:00'));
+    const tr2 = await booked(g.childId, t, at('20:00'));
+    const after = new Date(Date.parse(tr.created_at) + 12 * 3600_000 + 60_000);
+    // الاتنين اتقروا في المسح؛ قبل الـ commit: الأولى دخلت الجروب والتانية اتلغت ← الـ batch بيترفض
+    await handleScheduled(CRON_EVERY_5_MIN, { ...env, DB: raceDbOn('INSERT INTO tasks',
+      `UPDATE trials SET group_joined_at = CASE WHEN id = '${tr.id}' THEN '${after.toISOString()}' ELSE group_joined_at END,
+         status = CASE WHEN id = '${tr2.id}' THEN 'cancelled' ELSE status END WHERE id IN ('${tr.id}', '${tr2.id}')`) } as any, frt, after);
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'group_link_timeout'")).toBe(0);
+    // المسح الجاي بيشوف الحالة الحالية ← برضه مفيش
+    await handleScheduled(CRON_EVERY_5_MIN, env, frt, new Date(after.getTime() + 5 * 60_000));
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'group_link_timeout'")).toBe(0);
+  });
+});
+
 describe('تقرير المدرس (trials.report) + IDOR', () => {
   async function attended(phone: string, teacherUser = 'u_teacher') {
     const t = await teacher({ user_id: teacherUser });

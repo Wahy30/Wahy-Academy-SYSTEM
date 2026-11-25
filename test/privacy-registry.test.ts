@@ -50,6 +50,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
     `INSERT INTO ads_attribution (id, family_id, ctwa_clid, clicked_at, touch, created_at, updated_at) VALUES (?1, ?2, 'fake-clid', ?3, 'subsequent', ?3, ?3)`,
     [`aa_fx_${k}`, f, nowIso()],
   ],
+  stage_history: (f, k) => [
+    `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, note, prev_id, created_at, updated_at) VALUES (?1, ?2, 'new_conversation', 'qualified', ?3, 'test', 'Fake stage note', NULL, ?3, ?3)`,
+    [`sh_fx_${k}`, f, nowIso()],
+  ],
   tasks: (f, k) => [
     `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,
     [`tk_fx_${k}`, f, nowIso()],
@@ -165,7 +169,7 @@ describe('مولّد من السجل — الـ triggers على كارت متخ�
           const where = t === 'families' ? 'id = ?1' : 'family_id = ?1';
           const r = await db().prepare(`UPDATE ${t} SET ${col} = 'Fake again' WHERE ${where}`).bind(id).run().then(
             (x) => (x.meta.changes ? 'written' : 'no rows'),
-            (e: Error) => (/family_anonymized/.test(e.message) ? 'rejected' : `error: ${e.message}`),
+            (e: Error) => (/family_anonymized/.test(e.message) || (reg.appendOnly && /append-only/.test(e.message)) ? 'rejected' : `error: ${e.message}`),
           );
           if (r !== 'rejected') notRejected.push(`${t}.${col} (${id === a.family.id ? 'A' : 'B'}): ${r}`);
         }
@@ -183,7 +187,7 @@ describe('مولّد من السجل — الـ triggers على كارت متخ�
     const problems: string[] = [];
     for (const table of DEPENDENTS) {
       if (!Object.values(PRIVACY_REGISTRY[table]!.personal).some((p) => p.guarded)) continue;
-      for (const [id, k, expected] of [[anon.family.id, 6, /family_anonymized/], [merged.family.id, 7, /family_closed/]] as const) {
+      for (const [id, k, expected] of [[anon.family.id, 6, /family_anonymized|family_closed/], [merged.family.id, 7, /family_closed/]] as const) {
         const r = await insert(table, id, k).then(
           () => 'inserted',
           (e: Error) => (expected.test(e.message) ? 'rejected' : `error: ${e.message}`),

@@ -66,6 +66,11 @@ export interface Tx {
    * والطلب بيرجع `conflict`. ده مع `WHERE updated_at = ?` في الـ UPDATE نفسه.
    */
   expect(table: string, id: string, expectedUpdatedAt: string): Tx;
+  /**
+   * شرط قراءة بس (SELECT واحد) بيتفحص جوه نفس الـ batch: لو مرجعش صفوف وقت الـ commit ← الـ batch كله يترفض.
+   * مسموح على جداول وحدات تانية (قراءة). مثال: `tx.assert(CANONICAL_FAMILY_SQL, [id])` قبل نقل صفوف لكارت.
+   */
+  assert(selectSql: string, params: readonly unknown[]): Tx;
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;
   /** شغل تقيل يتقسم دفعات بالـ Cron (CLAUDE.md §٥). */
   enqueueJob(type: string, payload?: unknown): Ulid;

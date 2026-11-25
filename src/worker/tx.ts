@@ -94,6 +94,20 @@ export class TxImpl implements Tx {
     return this;
   }
 
+  /**
+   * شرط قراءة بس جوه نفس الـ batch (مراجعة ChatGPT ب): لو الـ SELECT مرجعش ولا صف وقت الـ commit ← الـ batch كله يترفض.
+   * لأي جدول (القراءة مسموحة بين الوحدات) — مثلًا «الكارت النهائي لسه مش مدموج» قبل ما وحدة تنقل صفوفها ليه.
+   * الـ SQL لازم يبقى SELECT واحد من غير `;` (مفيش كتابة).
+   */
+  assert(selectSql: string, params: readonly unknown[]): Tx {
+    this.guard();
+    if (!/^\s*SELECT\b/i.test(selectSql) || selectSql.includes(';') || /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|PRAGMA)\b/i.test(selectSql)) {
+      throw new TxError('tx.assert accepts a single read-only SELECT');
+    }
+    this.guards.push(this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params));
+    return this;
+  }
+
   expect(table: string, id: string, expectedUpdatedAt: string): Tx {
     this.guard();
     const t = table.toLowerCase();

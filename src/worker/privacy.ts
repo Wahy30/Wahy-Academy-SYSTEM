@@ -20,6 +20,8 @@ export interface TablePrivacy {
   personal: Record<string, PersonalColumn>;
   /** باقي الأعمدة — مش شخصية (مفاتيح، تواريخ، أرقام مجمعة، cache). */
   other: readonly string[];
+  /** append-only (trigger بيرفض أي تعديل غير المسح) — التيست المولّد بيقبل رسالة append-only كرفض. */
+  appendOnly?: boolean;
 }
 
 const BASE = ['id', 'created_at', 'created_by', 'updated_at', 'deleted_at'] as const;
@@ -68,6 +70,13 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     owner: 'families',
     personal: {},
     other: [...BASE, 'referrer_family_id', 'referred_family_id', 'reward_status', 'reward_value', 'reward_currency', 'approved_by', 'approved_at'],
+  },
+  stage_history: {
+    // الانتقالات نفسها (المفاتيح والتواريخ) بتفضل للتقارير؛ الملاحظة الحرة بس هي اللي بتتمسح (migration 0008 + 0011).
+    owner: 'pipeline',
+    personal: { note: N },
+    other: [...BASE, 'family_id', 'from_stage_key', 'to_stage_key', 'reason_key', 'at', 'by_user_id', 'actor', 'prev_id', 'merged_from_family_id'],
+    appendOnly: true,
   },
   tasks: {
     // TODO(مهمة tasks): الوحدة لسه متبنتش — الإخفاء بيمسح العنوان من redactRelated، والـ trigger ييجي مع الوحدة.

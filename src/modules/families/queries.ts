@@ -123,16 +123,16 @@ export async function mergePath(db: D1Database, familyId: string): Promise<strin
   }
 }
 
+/**
+ * شرط «الكارت ده لسه نهائي» (مش مدموج ومش ممسوح) — للاستخدام مع `tx.assert(CANONICAL_FAMILY_SQL, [id])`
+ * في أي handler بينقل صفوف لكارت: لو اتدمج في نفس اللحظة، الـ batch يترفض والحدث يتعاد ويحسب المسار تاني.
+ */
+export const CANONICAL_FAMILY_SQL = 'SELECT 1 FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL';
+
 /** الكارت النهائي الحالي (canonical). */
 export async function canonicalFamilyId(db: D1Database, familyId: string): Promise<string> {
   const p = await mergePath(db, familyId);
   return p[p.length - 1]!;
-}
-
-/** الكارت اللي الكارت ده اتدمج فيه مباشرة (null لو مش مدموج). */
-export async function mergedInto(db: D1Database, id: string): Promise<string | null> {
-  const r = await db.prepare('SELECT merged_into_id FROM families WHERE id = ?1').bind(id).first<{ merged_into_id: string | null }>();
-  return r?.merged_into_id ?? null;
 }
 
 /** الكارت متخفي؟ (وحدات تانية بتسأل قبل ما تنقل أو تكتب نص حر مربوط بالأسرة). */

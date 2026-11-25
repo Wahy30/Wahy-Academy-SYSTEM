@@ -5,7 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { redactAudit } from '../../worker/audit-redaction';
 import { FUNNEL_ORDER } from './keys';
 import { computeStage } from './queries';
-import { isAnonymized, mergedInto } from '../families/queries';
+import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
 
 /**
  * دمج كارتين (مهمة ٣): انتقالات source بتتنقل لـ target وبتتعلم `merged_from_family_id` (للتقارير بس).
@@ -20,9 +20,12 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   const rows = (await env.DB.prepare('SELECT id, note FROM stage_history WHERE family_id = ?1').bind(S).all<{ id: string; note: string | null }>()).results;
   if (!rows.length) return; // source ملوش انتقالات (أو اتنقلت قبل كده) ← مفيش حاجة تتنقل أو تكسب.
   // مراجعة الأمان نقطة ٣: الكارت النهائي **الحالي** (مش target من الحدث) — دمج متسلسل ممكن يكون اتنفذ قبل الحدث ده.
+  // سلسلة أعمق من الحد أو فيها لفّة ← MergeChainError (الحدث بيفشل وبيطلع تنبيه) بدل ما نعتبر كارت وسيط نهائي.
   const path = await mergePath(env.DB, S);
   const final = path[path.length - 1]!;
   if (final === S) return; // مش مدموج فعلًا
+  // مراجعة ChatGPT (ب): لو final اتدمج في كارت تالت بين القراءة والـ commit ← الـ batch كله يترفض ويتعاد.
+  tx.assert(CANONICAL_FAMILY_SQL, [final]);
   const anonymized = await isAnonymized(env.DB, final);
   const [src, tgt] = await Promise.all([computeStage(env.DB, S), computeStage(env.DB, final)]);
   const at = now.toISOString();
@@ -61,17 +64,6 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   tx.emit('family.stageChanged', { familyId: final, from: tgt.stage_key, to: win, at });
 };
 
-/** السلسلة من الكارت لحد الكارت النهائي الحالي (بـ merged_into_id، من families/queries). */
-async function mergePath(db: D1Database, id: string): Promise<string[]> {
-  const path = [id];
-  for (let i = 0; i < 50; i++) {
-    const next = await mergedInto(db, path[path.length - 1]!);
-    if (!next || path.includes(next)) break;
-    path.push(next);
-  }
-  return path;
-}
-
 /** المرحلة الأبعد بين الاتنين: المفتوحة تكسب على المقفولة، وبين المفتوحتين الأبعد في FUNNEL_ORDER. */
 export function furthest(target: StageKey, source: StageKey): StageKey {
   const t = FUNNEL_ORDER.indexOf(target);
@@ -84,7 +76,8 @@ export function furthest(target: StageKey, source: StageKey): StageKey {
 /** إخفاء الهوية: الملاحظات الحرة على الانتقالات بتتمسح (هنا وفي audit_log). المفاتيح والتواريخ بتفضل للتقارير. */
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
   const { familyId } = event.payload;
-  const { results } = await env.DB.prepare('SELECT id FROM stage_history WHERE family_id = ?1').bind(familyId).all<{ id: string }>();
+  // مراجعة ChatGPT (ب): الكارت وكل الكروت اللي اتدمجت فيه — سطور ممكن تكون لسه على كارت وسيط (حدث دمج متعالجش).
+  const { results } = await env.DB.prepare(`SELECT id FROM stage_history WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId).all<{ id: string }>();
   if (!results.length) return;
   // audit_log الأول (idempotent) — لو الـ handler وقع بعدها، إعادته بتكمل.
   await redactAudit(env.DB, {
@@ -95,7 +88,7 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     now,
   });
   tx.run(
-    `UPDATE stage_history SET note = NULL, updated_at = ?2 WHERE family_id = ?1 AND note IS NOT NULL`,
+    `UPDATE stage_history SET note = NULL, updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND note IS NOT NULL`,
     [familyId, now.toISOString()],
     { entity: 'stage_history', entityId: familyId, action: 'anonymize', after: { cleared: ['note'], rows: results.length } },
   );

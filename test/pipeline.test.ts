@@ -546,3 +546,98 @@ describe('مراجعة الأمان نقطة ٣ — دمج متأخر أو مت�
     expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND note IS NOT NULL', s.family.id)).toBe(1);
   });
 });
+
+describe('مراجعة ChatGPT (ب) — الكارت النهائي لازم يفضل نهائي لحد الـ commit، وسلسلة دمج غلط بتفشل صراحة', () => {
+  const nowIso = () => new Date().toISOString();
+  const markMerged = (src: string, tgt: string) =>
+    env.DB.prepare('UPDATE families SET deleted_at = ?3, merged_into_id = ?2, updated_at = ?3 WHERE id = ?1').bind(src, tgt, nowIso()).run();
+  async function mergedEvent(tgt: string, src: string) {
+    const id = `01CGB${Math.random().toString(36).slice(2, 12).toUpperCase()}`.padEnd(26, '0').slice(0, 26);
+    await env.DB.prepare(
+      `INSERT INTO events (id, name, payload_json, emitted_by, at, status, attempts, updated_at) VALUES (?1, 'family.merged', ?2, 'test', ?3, 'pending', 0, ?3)`,
+    ).bind(id, JSON.stringify({ targetFamilyId: tgt, sourceFamilyId: src }), nowIso()).run();
+    return id;
+  }
+  const rearm = (id: string) => env.DB.prepare("UPDATE events SET status = 'pending', locked_until = NULL WHERE id = ?1").bind(id).run();
+
+  it('A→B بيتعالج و B اتدمج في C قبل الـ commit ← الـ batch بيترفض (tx.assert)، والإعادة بتوصّل السطور لـ C', async () => {
+    const a = await createCard('+12125550310');
+    const b = await createCard('+12125550311');
+    const c = await createCard('+12125550312');
+    // B أبعد من A ← مفيش سطر «أبعد مرحلة» (يعني trigger 0011 مش هيمسك) — الحماية هنا من tx.assert بس.
+    await move(a.family.id, 'qualified');
+    await move(b.family.id, 'offer_sent');
+    await markMerged(a.family.id, b.family.id);
+    const ev = await mergedEvent(b.family.id, a.family.id);
+    // DB بيدمج B في C أول ما الـ handler يعمل commit (بعد ما حسب المسار A → B).
+    let fired = false;
+    const proxy = Object.create(env.DB) as D1Database;
+    proxy.prepare = env.DB.prepare.bind(env.DB);
+    proxy.batch = async (stmts) => {
+      if (!fired) {
+        fired = true;
+        await markMerged(b.family.id, c.family.id);
+      }
+      return env.DB.batch(stmts);
+    };
+    expect(await dispatchEvent({ ...env, DB: proxy }, frt, ev)).not.toBe('done');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', b.family.id, a.family.id)).toBe(0); // مفيش سطور اتحبست على B
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1', a.family.id)).toBe(1);
+    await rearm(ev);
+    expect(await dispatchEvent(env, frt, ev)).toBe('done');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', c.family.id, a.family.id)).toBe(1);
+    expect((await cache(c.family.id)).stage_key).toBe('qualified');
+  });
+
+  it('سلسلة دمج فيها لفّة أو أعمق من 50 ← الحدث بيفشل صراحة ومفيش سطور اتنقلت لكارت وسيط', async () => {
+    const a = await createCard('+12125550313');
+    const b = await createCard('+12125550314');
+    await move(a.family.id, 'qualified');
+    await markMerged(a.family.id, b.family.id);
+    await markMerged(b.family.id, a.family.id); // لفّة (بيانات بايظة)
+    const ev = await mergedEvent(b.family.id, a.family.id);
+    expect(await dispatchEvent(env, frt, ev)).not.toBe('done');
+    expect(await env.DB.prepare('SELECT last_error FROM events WHERE id = ?1').bind(ev).first<any>()).toMatchObject({ last_error: expect.stringMatching(/merge chain/) });
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1', a.family.id)).toBe(1);
+
+    // عمق 52: كروت وهمية متسلسلة.
+    const at = nowIso();
+    const ids = Array.from({ length: 52 }, (_, i) => `01DEEP${String(i).padStart(20, '0')}`);
+    await env.DB.batch(ids.map((id) =>
+      env.DB.prepare(`INSERT INTO families (id, source_key, next_step, next_step_at, assignee_id, created_at, updated_at) VALUES (?1, 'other', 'x', ?2, 'u_admin', ?2, ?2)`).bind(id, at)));
+    for (let i = 0; i + 1 < ids.length; i++) await markMerged(ids[i]!, ids[i + 1]!);
+    const { mergePath } = await import('../src/modules/families/queries');
+    await expect(mergePath(env.DB, ids[0]!)).rejects.toThrow(/merge chain/);
+    expect(await mergePath(env.DB, ids[10]!)).toHaveLength(42);
+  });
+
+  it('family.anonymized بيمسح ملاحظات سطور لسه على كارت وسيط (حدث الدمج متعالجش)', async () => {
+    const t = await createCard('+12125550315');
+    const s = await createCard('+12125550316');
+    await move(s.family.id, 'qualified', { note: 'Fake pending merge note' });
+    await markMerged(s.family.id, t.family.id); // من غير ما pipeline ينقل السطور
+    const tf = await cache(t.family.id);
+    expect((await req('POST', `/families/${t.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: tf.updated_at })).status).toBe(200);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND note IS NOT NULL', s.family.id)).toBe(0);
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE after_json LIKE '%Fake pending merge%'")).toBe(0);
+  });
+});
+
+describe('tx.assert (عقد الـ Tx)', () => {
+  it('SELECT بس، والشرط اللي مرجعش صفوف بيرفض الـ batch كله', async () => {
+    const { TxImpl } = await import('../src/worker/tx');
+    const c = await createCard('+12125550317');
+    const mk = () => new TxImpl({ db: env.DB, module: { name: 'pipeline', tables: ['stage_history'], emits: [] }, actor: 'cron:test' });
+    expect(() => mk().assert('UPDATE families SET notes = NULL', [])).toThrow(/read-only SELECT/);
+    expect(() => mk().assert('SELECT 1; DELETE FROM families', [])).toThrow(/read-only SELECT/);
+    const ok = mk().assert('SELECT 1 FROM families WHERE id = ?1', [c.family.id]);
+    ok.run(`INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at) VALUES ('sh_assert_1', ?1, 'new_conversation', 'qualified', 'x', 'test', NULL, 'x', 'x')`, [c.family.id], { entity: 'stage_history', entityId: 'sh_assert_1', action: 'create' });
+    const bad = mk().assert('SELECT 1 FROM families WHERE id = ?1', ['missing']);
+    bad.run(`INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at) VALUES ('sh_assert_2', ?1, 'new_conversation', 'qualified', 'x', 'test', NULL, 'x', 'x')`, [c.family.id], { entity: 'stage_history', entityId: 'sh_assert_2', action: 'create' });
+    const err = await bad.commit().then(() => null, (e) => e);
+    expect(String(err?.message ?? err)).toMatch(/record changed/);
+    expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_2'")).toBe(0);
+    await ok.commit();
+    expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_1'")).toBe(1);
+  });
+});

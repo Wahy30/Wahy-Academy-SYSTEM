@@ -4,10 +4,13 @@
 // الأحداث: teacher.suspended (تعليق الطوارئ). تنبيه حد الساعات (teacher.nearCapacity) بيطلع من subscriptions.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { stageTeacher, teacherImportStatus, importTeacher, teacherImportCleanup } from './import-service';
 
 export const def: ModuleDef = {
   name: 'teachers',
   routes: [
+    { method: 'POST', path: '/imports/:importId/teachers', handler: 'stageTeacher', permission: 'imports.manage' },
+    { method: 'GET', path: '/imports/teachers/:id', handler: 'teacherImportStatus', permission: 'imports.manage' },
     // القراءة بالنطاق في الـ query نفسه: المدرس ← ملفه بس (user_id = :me).
     { method: 'GET', path: '/teachers', handler: 'list', permission: 'teachers.read' },
     { method: 'GET', path: '/teachers/me', handler: 'mine', permission: 'teachers.read' },
@@ -26,9 +29,9 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/teachers/:id/rates', handler: 'rates', permission: 'payroll.read' },
     { method: 'POST', path: '/teachers/:id/rates', handler: 'addRate', permission: 'payroll.manage' },
   ],
-  tables: ['teachers', 'teacher_availability', 'teacher_rates', 'teacher_suspensions'],
+  tables: ['teachers', 'teacher_availability', 'teacher_rates', 'teacher_suspensions', 'import_teacher_rows'],
   emits: ['teacher.suspended'],
   handles: {},
 };
 
-export const module: ModuleImpl = { def, api };
+export const module: ModuleImpl = { def, api: { ...api, stageTeacher, teacherImportStatus }, jobs: { 'imports.teacher': importTeacher }, every5m: { importCleanup: teacherImportCleanup } };

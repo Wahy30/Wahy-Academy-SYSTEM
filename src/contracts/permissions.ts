@@ -49,6 +49,7 @@ export const PERMISSIONS = [
   'reports.read',
   // الأسعار والخصومات والإعدادات
   'settings.manage',
+  'imports.manage', // Task 8a: owner/admin only.
   // تصدير البيانات
   'export.full',
   'export.aggregate',

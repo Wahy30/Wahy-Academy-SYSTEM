@@ -3,11 +3,16 @@
 // (referral_asks و testimonial_consents مرحلة ٢ — بيتضافوا هنا لما ييجوا.)
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { stageFamily, stageChild, familyImportStatus, childImportStatus, importFamily, importChild, familyImportCleanup } from './import-service';
 import { onStageChanged } from './handlers';
 
 export const def: ModuleDef = {
   name: 'families',
   routes: [
+    { method: 'POST', path: '/imports/:importId/families', handler: 'stageFamily', permission: 'imports.manage' },
+    { method: 'POST', path: '/imports/:importId/children', handler: 'stageChild', permission: 'imports.manage' },
+    { method: 'GET', path: '/imports/families/:id', handler: 'familyImportStatus', permission: 'imports.manage' },
+    { method: 'GET', path: '/imports/children/:id', handler: 'childImportStatus', permission: 'imports.manage' },
     { method: 'GET', path: '/families', handler: 'list', permission: 'families.read' },
     { method: 'GET', path: '/families/lost', handler: 'lost', permission: 'families.read' },
     { method: 'GET', path: '/families/lookup', handler: 'lookup', permission: 'families.phones.read' },
@@ -34,11 +39,11 @@ export const def: ModuleDef = {
   ],
   tables: [
     'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
-    'ads_attribution', 'preapproved_map', 'referrals',
+    'ads_attribution', 'preapproved_map', 'referrals', 'import_family_rows', 'import_child_rows',
   ],
   emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
   handles: { 'family.stageChanged': 'onStageChanged' },
 };
 
-export const module: ModuleImpl = { def, api, handlers: { onStageChanged } };
+export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus }, handlers: { onStageChanged }, jobs: { 'imports.family': importFamily, 'imports.child': importChild }, every5m: { importCleanup: familyImportCleanup } };

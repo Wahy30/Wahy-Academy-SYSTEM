@@ -12,7 +12,8 @@ import { lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, up
 import { fromRange, occurrencesIn, offsetRegimes, outsideAvailability, transitionWindows } from '../../shared/recurring';
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { authorize } from '../../worker/rbac';
-import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
+import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
+import { bool, expected, fail, has, keyList, minutes, oneOf, queueTeacher, teacherUser, text, zone } from './create-ops';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS } from './keys';
 import {
@@ -30,60 +31,6 @@ export interface Ctx {
 }
 
 // ---------- تحقق المدخلات ----------
-
-const fail = (m: string): never => {
-  throw new ApiError('validation', m);
-};
-const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-
-function text(v: unknown, field: string, max: number): string {
-  if (typeof v !== 'string' || !v.trim()) fail(`${field} required`);
-  const s = (v as string).trim();
-  if (s.length > max) fail(`${field} too long (max ${max})`);
-  return s;
-}
-
-function oneOf<T extends string>(v: unknown, list: readonly T[], field: string): T {
-  if (!(list as readonly unknown[]).includes(v)) fail(`${field}: one of ${list.join(', ')}`);
-  return v as T;
-}
-
-/** مصفوفة مفاتيح من قائمة ثابتة (من غير تكرار) — بتتخزن JSON بترتيب الكود. */
-function keyList(v: unknown, list: readonly string[], field: string): string {
-  if (!Array.isArray(v)) fail(`${field} must be a list`);
-  const arr = v as unknown[];
-  for (const k of arr) if (!list.includes(k as string)) fail(`${field}: unknown key`);
-  return JSON.stringify(list.filter((k) => arr.includes(k)));
-}
-
-function minutes(v: unknown): number {
-  if (!Number.isInteger(v) || (v as number) <= 0 || (v as number) > 7 * 24 * 60) fail('max_weekly_minutes must be a whole number 1..10080');
-  return v as number;
-}
-
-function bool(v: unknown, field: string): boolean {
-  if (typeof v !== 'boolean') fail(`${field} must be true/false`);
-  return v as boolean;
-}
-
-function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
-}
-
-function zone(v: unknown, field: string): string {
-  if (!isIanaZone(v)) fail(`${field} must be an IANA zone (e.g. Africa/Cairo)`);
-  return v as string;
-}
-
-/** الحساب لازم يكون مدرس نشط. null = فك الربط. */
-async function teacherUser(db: D1Database, v: unknown): Promise<string | null> {
-  if (v === null) return null;
-  if (typeof v !== 'string' || !v) fail('user_id must be a user id or null');
-  const u = await getUserRef(db, v as string);
-  if (!u || !u.active || u.role !== 'teacher') fail('user_id must be an active user with role "teacher"');
-  return v as string;
-}
 
 async function commit(tx: Tx): Promise<void> {
   try {
@@ -172,26 +119,8 @@ export async function getOccurrences(ctx: Ctx, id: string, q: { from?: string; d
 // ---------- الكتابة: الملف ----------
 
 export async function createTeacher(ctx: Ctx, input: Input) {
-  const { db, tx, now } = ctx;
-  const row = {
-    user_id: has(input, 'user_id') ? await teacherUser(db, input.user_id) : null,
-    name: text(input.name, 'name', 120),
-    gender: oneOf(input.gender, GENDER_KEYS, 'gender'),
-    subjects: keyList(input.subjects ?? [], SUBJECT_KEYS, 'subjects'),
-    languages: keyList(input.languages ?? [], LANGUAGE_KEYS, 'languages'),
-    max_weekly_minutes: minutes(input.max_weekly_minutes),
-    active: input.active === undefined ? 1 : bool(input.active, 'active') ? 1 : 0,
-  };
-  const id = ulid();
-  const at = now.toISOString();
-  if (row.user_id) tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [row.user_id, 'teacher']);
-  tx.run(
-    `INSERT INTO teachers (id, user_id, name, gender, subjects, languages, max_weekly_minutes, active, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?9)`,
-    [id, row.user_id, row.name, row.gender, row.subjects, row.languages, row.max_weekly_minutes, row.active, at, tx.actor],
-    { entity: 'teachers', entityId: id, action: 'create', after: row },
-  );
-  await commit(tx);
+  const id = await queueTeacher(ctx, input);
+  await commit(ctx.tx);
   return getProfile(ctx, id);
 }
 

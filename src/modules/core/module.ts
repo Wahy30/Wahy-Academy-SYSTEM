@@ -4,11 +4,13 @@ import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
 import { loginRateLimitGuard } from './auth';
 import * as api from './api';
+import { createImport } from './import-api';
 import { onTeacherSuspended } from './handlers';
 
 export const def: ModuleDef = {
   name: 'core',
   routes: [
+    { method: 'POST', path: '/imports', handler: 'createImport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
     // الدخول (عام بكتابة ← public_guarded + rate limit؛ الـ CSRF same-origin شغال عليها)
@@ -41,4 +43,4 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api, handlers: { onTeacherSuspended }, guards: { login_rate_limit: loginRateLimitGuard } };
+export const module: ModuleImpl = { def, api: { ...api, createImport }, handlers: { onTeacherSuspended }, guards: { login_rate_limit: loginRateLimitGuard } };

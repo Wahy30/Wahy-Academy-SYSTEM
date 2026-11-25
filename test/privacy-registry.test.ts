@@ -7,6 +7,11 @@ import { PERSONAL_FIELDS } from '../src/worker/personal-fields';
 import { MODULES } from '../src/worker/modules';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
 
+// Task 8a fixture cleanup (before existing family FK reset).
+beforeEach(async () => {
+  await env.DB.batch(['import_child_rows','import_family_rows','import_teacher_rows'].map(table=>env.DB.prepare('DELETE FROM '+table)));
+  await env.DB.prepare("DELETE FROM imports WHERE id='import_fx'").run();
+});
 beforeEach(resetFamilies);
 // مهمة ٦: fixture التجارب محتاج مدرس (FK) — بيتعمل بعد resetFamilies.
 beforeEach(async () => {
@@ -23,6 +28,12 @@ beforeEach(async () => {
       VALUES ('sub_fx', 'ch_fx_sub', 'fam_fx_sub', 'tch_fx', 'pkg_m30_w2', 1000, 'USD', '2030-01-01', 'Africa/Cairo', ?1, ?1)`).bind(at),
     env.DB.prepare(`INSERT INTO schedules (id, subscription_id, weekday, start_local, tz, created_at, updated_at) VALUES ('sc_fx', 'sub_fx', 1, '18:00', 'Africa/Cairo', ?1, ?1)`).bind(at),
   ]);
+});
+
+// Task 8a: staging fixtures use an isolated fake import session.
+beforeEach(async () => {
+  const at = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO imports (id,type,status,at,created_at,updated_at) VALUES ('import_fx','current_students','open',?1,?1,?1)").bind(at).run();
 });
 
 const REDACTED = '[REDACTED]';
@@ -50,6 +61,14 @@ async function columns(table: string): Promise<string[]> {
  * `k` بيفرّق بين الكروت (الأرقام UNIQUE).
  */
 const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown[]]> = {
+  import_family_rows: (f,k) => [
+    "INSERT INTO import_family_rows (id,import_id,row_number,family_id,parent_name,email,next_step,phone_e164,phone2_e164,phone3_e164,phone4_e164,phone5_e164,created_at,updated_at) VALUES (?1,'import_fx',?2,?3,'Fake Parent','fake@example.test','Fake step',?4,?5,?6,?7,?8,?9,?9)",
+    ['if_fx_'+k,k+1,f,...Array.from({length:5},(_,i)=>'+12125550'+String(100+k*5+i).slice(-3)),nowIso()],
+  ],
+  import_child_rows: (f,k) => [
+    "INSERT INTO import_child_rows (id,import_id,row_number,family_id,name,created_at,updated_at) VALUES (?1,'import_fx',?2,?3,'Fake Child',?4,?4)",
+    ['ic_fx_'+k,k+1,f,nowIso()],
+  ],
   family_contacts: (f, k) => [
     `INSERT INTO family_contacts (id, family_id, phone_e164, relation, created_at, updated_at) VALUES (?1, ?2, ?3, 'other', ?4, ?4)`,
     [`fc_fx_${k}`, f, `+1212555078${k}`, nowIso()],

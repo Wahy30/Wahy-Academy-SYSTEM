@@ -8,7 +8,7 @@
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { GENERATE_JOB } from './keys';
-import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged } from './handlers';
+import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged, pauseHoldCheck } from './handlers';
 
 export const def: ModuleDef = {
   name: 'subscriptions',
@@ -36,7 +36,7 @@ export const def: ModuleDef = {
   ],
   tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts'],
   emits: [
-    'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped',
+    'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped', 'subscription.pauseHold',
     'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
   ],
   handles: {
@@ -49,6 +49,7 @@ export const module: ModuleImpl = {
   def,
   api,
   handlers: { onFamilyMerged, onFamilyAnonymized },
-  daily: { lessons: daily },
+  daily: { pauseHolds: pauseHoldCheck, lessons: daily },
+  every5m: { pauseHolds: pauseHoldCheck },
   jobs: { [GENERATE_JOB]: generateLessons },
 };

@@ -1,0 +1,28 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorText, HttpError } from './api';
+import type { ApiErrorCode } from '../contracts/api';
+
+export type Resource<T> = { status: 'idle' | 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string; code: ApiErrorCode };
+/** key must change when the request's identity or filters change. Data lives only in this mounted screen. */
+export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): { resource: Resource<T>; reload: () => void } {
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<{ key: string; revision: number; resource: Resource<T> } | null>(null);
+  const generation = useRef(0), controller = useRef<AbortController | null>(null), loader = useRef(load);
+  loader.current = load;
+  const reload = useCallback(() => { generation.current++; controller.current?.abort(); setRevision(v => v + 1); }, []);
+  useEffect(() => {
+    if (key === null) { setResult(null); return; }
+    const seq = ++generation.current, abort = new AbortController(); controller.current = abort;
+    setResult({ key, revision, resource: { status: 'loading' } });
+    void (async () => {
+      try {
+        const data = await loader.current(abort.signal);
+        if (seq === generation.current) setResult({ key, revision, resource: { status: 'ready', data } });
+      } catch (e) {
+        if (seq === generation.current) setResult({ key, revision, resource: { status: 'error', message: errorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
+      }
+    })();
+    return () => { generation.current++; abort.abort(); if (controller.current === abort) controller.current = null; };
+  }, [key, revision]);
+  return { resource: key === null ? { status: 'idle' } : result?.key === key && result.revision === revision ? result.resource : { status: 'loading' }, reload };
+}

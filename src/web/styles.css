@@ -41,3 +41,19 @@ th, td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--cream); text-al
 th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .inline-form h3 { width: 100%; }
+
+/* Shared sales screen primitives; existing gold/cream identity, emerald primary actions only. */
+.primary-action { background: #12644c; color: #fff; }
+.screen-heading, .screen-actions, .screen-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.screen-heading { justify-content: space-between; margin-block-end: 1rem; }
+.screen-heading h2, .screen-error p { margin: 0; }
+.screen-table-scroll { overflow-x: auto; }
+.screen-table-scroll table { min-width: 36rem; }
+.screen-badge { display: inline-block; border: 1px solid var(--gold-soft); border-radius: 999px; padding: .15rem .6rem; background: var(--cream); color: var(--ink); }
+.screen-error { border-inline-start: 3px solid var(--danger); padding: .75rem; background: #fff; color: var(--danger); }
+.screen-dialog { width: min(30rem, calc(100vw - 3rem)); max-height: calc(100dvh - 3rem); overflow: auto; border: 1px solid var(--gold-soft); border-radius: 14px; padding: 1.25rem; color: var(--ink); }
+.screen-dialog::backdrop { background: #2d241680; }
+.screen-dialog .screen-actions { margin-block-start: 1rem; }
+.shell :focus-visible, .screen-dialog :focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 3px; }
+.topbar, .topbar nav { flex-wrap: wrap; }
+@media (max-width: 640px) { main { padding: 1rem; } .topbar { padding: .5rem 1rem; gap: .5rem; } .topbar nav { flex-basis: 100%; } .screen-heading > * { max-width: 100%; } }

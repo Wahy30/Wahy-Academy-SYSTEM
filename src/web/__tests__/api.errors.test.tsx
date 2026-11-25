@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api, errorText, HttpError, RequestError } from '../api';
+import { labelFor, loadLabels } from '../labels';
+import { cairoInputToUtc, formatInstant } from '../format';
+const response = (body: unknown, status: number) => new Response(JSON.stringify(body), { status });
+const SECRET = 'FICTIONAL_PRIVATE_SENTINEL';
+afterEach(() => vi.unstubAllGlobals());
+describe('fixed API errors', () => {
+  it('maps_all_contract_error_codes', () => {
+    const messages = [
+      [401, 'unauthorized', 'البيانات غلط أو الجلسة انتهت.'], [403, 'forbidden', 'مش مسموحلك بتنفيذ الإجراء ده.'], [403, 'csrf', 'الطلب غير مسموح. حدّث الصفحة.'],
+      [404, 'not_found', 'البيانات المطلوبة مش متاحة.'], [400, 'validation', 'راجع البيانات المدخلة.'], [409, 'conflict', 'البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.'],
+      [429, 'rate_limited', 'محاولات كتير. جرّب بعد شوية.'], [500, 'internal', 'حصلت مشكلة. جرّب تاني.'],
+    ] as const;
+    for (const [status, code, expected] of messages) {
+      const error = new HttpError(status, code, SECRET);
+      expect(error.message).toBe(expected); error.message = SECRET; expect(errorText(error)).toBe(expected);
+    }
+  });
+  it('never_displays_raw_validation_message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: SECRET } }, 400)));
+    const error = await api('POST', '/families', {}).catch(e => e);
+    expect(error).toBeInstanceOf(HttpError); expect(error.message).toBe('راجع البيانات المدخلة.'); error.message = SECRET; expect(errorText(error)).toBe('راجع البيانات المدخلة.');
+  });
+  it('never_displays_raw_unknown_error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: SECRET, message: SECRET } }, 500)));
+    const error = await api('GET', '/families').catch(e => e);
+    expect(error.code).toBe('internal'); expect(errorText(error)).toBe('حصلت مشكلة. جرّب تاني.'); expect(errorText(new Error(SECRET))).not.toContain(SECRET);
+  });
+  it('sanitizes_transport_failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error(SECRET); }));
+    const error = await api('GET', '/families').catch(e => e);
+    expect(error).toBeInstanceOf(RequestError); expect(error.message).not.toContain(SECRET);
+  });
+  it('rejects_malformed_success_instead_of_treating_it_as_saved', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })));
+    await expect(api('POST', '/families', {})).rejects.toBeInstanceOf(RequestError);
+  });
+  it('uses_catalog_label_and_never_falls_back_to_raw_key', async () => {
+    const label = { key: 'new_conversation', label: 'اسم مرحلة تجريبي مخصص', default_label: 'محادثة جديدة', customized: true };
+    vi.stubGlobal('fetch', vi.fn(async () => response({ labels: [label] }, 200)));
+    const labels = await loadLabels('stages');
+    expect(labelFor(labels, label.key)).toBe(label.label); expect(labelFor(labels, SECRET)).toBe('اسم غير متاح');
+  });
+  it('rejects_nonexistent_cairo_wall_time', () => {
+    expect(cairoInputToUtc('2026-04-24T00:30')).toBeNull();
+    expect(cairoInputToUtc('2026-04-24T01:30')).toBe('2026-04-23T22:30:00.000Z');
+  });
+  it('rejects_instant_without_explicit_timezone', () => {
+    expect(formatInstant('2026-04-24T01:30')).toBe('—');
+    expect(formatInstant('2026-04-23T22:30:00.000Z')).not.toBe('—');
+  });
+  it('rejects_duplicate_catalog_keys', async () => {
+    const label = { key: 'new_conversation', label: 'تجريبي', default_label: 'تجريبي', customized: true };
+    vi.stubGlobal('fetch', vi.fn(async () => response({ labels: [label, label] }, 200)));
+    await expect(loadLabels('stages')).rejects.toMatchObject({ code: 'internal' });
+  });
+});

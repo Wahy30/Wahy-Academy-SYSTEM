@@ -1,49 +1,65 @@
-// عميل الـ API: same-origin /api بس (قرار المالك) — الكوكي HttpOnly، الواجهة مبتلمسهوش.
+// Same-origin /api; the HttpOnly session cookie is never read by the client.
+import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
+
+const MESSAGES: Record<ApiErrorCode, string> = {
+  unauthorized: 'البيانات غلط أو الجلسة انتهت.',
+  forbidden: 'مش مسموحلك بتنفيذ الإجراء ده.',
+  csrf: 'الطلب غير مسموح. حدّث الصفحة.',
+  not_found: 'البيانات المطلوبة مش متاحة.',
+  validation: 'راجع البيانات المدخلة.',
+  conflict: 'البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.',
+  rate_limited: 'محاولات كتير. جرّب بعد شوية.',
+  internal: 'حصلت مشكلة. جرّب تاني.',
+};
+const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
+  readonly code: ApiErrorCode;
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string) {
+    const safe = safeCode(code);
+    super(MESSAGES[safe]); this.code = safe;
   }
 }
+export class RequestError extends Error {
+  constructor() { super('حصلت مشكلة في الاتصال. جرّب تاني.'); }
+}
+let sessionGeneration = 0;
+const expiredListeners = new Set<() => void>();
+export function advanceApiSession() { sessionGeneration++; }
+export function onSessionExpired(listener: () => void) { expiredListeners.add(listener); return () => { expiredListeners.delete(listener); }; }
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch('/api' + path, {
-    method,
-    credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
-  if (!res.ok) throw new HttpError(res.status, data?.error?.code ?? 'internal', data?.error?.message ?? res.statusText);
+export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const generation = sessionGeneration;
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, {
+      method, credentials: 'same-origin', cache: 'no-store', signal,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch { throw new RequestError(); }
+  const data = await res.json().catch(() => null) as { error?: { code?: unknown } } | null;
+  if (!res.ok) {
+    const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
+    if (res.status === 401 && !path.startsWith('/auth/') && generation === sessionGeneration && !signal?.aborted) {
+      for (const listener of expiredListeners) listener();
+    }
+    throw new HttpError(res.status, code);
+  }
+  if (data === null) throw new RequestError();
   return data as T;
 }
 
 export type Role = 'owner' | 'admin' | 'marketing' | 'sales' | 'coordinator' | 'teacher';
 export const ROLE_LABELS: Record<Role, string> = {
-  owner: 'المالك',
-  admin: 'الإدارة',
-  marketing: 'التسويق',
-  sales: 'المبيعات والمتابعة',
-  coordinator: 'التنسيق',
-  teacher: 'المدرس',
+  owner: 'المالك', admin: 'الإدارة', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'المدرس',
 };
-
 export interface Me {
   user: { id: string; name: string; username: string; role: Role; totp_enabled: boolean; mfa_required: boolean };
   permissions: string[];
 }
-
-/** رسالة عربي لأي خطأ. */
+/** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {
-  if (e instanceof HttpError) {
-    if (e.code === 'rate_limited') return 'محاولات غلط كتير. استنى ١٥ دقيقة وجرّب تاني.';
-    if (e.code === 'unauthorized') return 'البيانات غلط.';
-    if (e.code === 'forbidden') return 'مش مسموحلك.';
-    if (e.code === 'conflict') return 'البيانات اتغيرت أو موجودة قبل كده. حدّث الصفحة.';
-    if (e.code === 'validation') return `البيانات مش مظبوطة: ${e.message}`;
-  }
-  return 'حصلت مشكلة. جرّب تاني.';
+  if (e instanceof HttpError) return MESSAGES[safeCode(e.code)];
+  if (e instanceof RequestError) return 'حصلت مشكلة في الاتصال. جرّب تاني.';
+  return MESSAGES.internal;
 }

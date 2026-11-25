@@ -1,0 +1,26 @@
+import { scopeFor, type Permission } from '../contracts/permissions';
+import type { Me } from './api';
+
+export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
+export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
+export const PAGES = [
+  { key: 'home', label: 'الرئيسية' },
+  { key: 'families', label: 'الأسر والعملاء' },
+  { key: 'pipeline', label: 'مراحل المبيعات' },
+  { key: 'users', label: 'المستخدمين' },
+  { key: 'settings', label: 'الإعدادات' },
+  { key: 'imports', label: 'الاستيراد' },
+  { key: 'account', label: 'حسابي' },
+] as const;
+export type Page = (typeof PAGES)[number]['key'];
+export function canOpenPage(me: Me, page: Page): boolean {
+  switch (page) {
+    case 'home': return true;
+    case 'families': case 'pipeline': return can(me, 'families.read');
+    case 'users': return can(me, 'users.manage');
+    case 'settings': case 'account': return can(me, 'account.self');
+    case 'imports': return can(me, 'imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
+    default: return false;
+  }
+}
+export const accessKey = (me: Me): string => JSON.stringify([me.user.role, [...me.permissions].sort()]);

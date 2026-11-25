@@ -1,0 +1,35 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import type { Permission } from '../contracts/permissions';
+import type { Me } from './api';
+import { can } from './access';
+import type { Label } from './labels';
+
+export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
+  return can(me, permission) ? <>{children}</> : null;
+}
+export function PageHeader({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
+  return <header className="screen-heading"><div><h2>{title}</h2>{children}</div>{action}</header>;
+}
+export function DataTable({ children, label }: { children: ReactNode; label: string }) { return <div className="screen-table-scroll"><table aria-label={label}>{children}</table></div>; }
+export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
+export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
+export function LoadingState() { return <p role="status">جاري التحميل…</p>; }
+export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
+/** message must come from errorText or fixed UI copy, never raw API errors. */
+export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {
+  return <div className="screen-error" role="alert"><p>{message}</p>{retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}</div>;
+}
+export function LabelSelect({ label, value, options, onChange, required, disabled }: { label: string; value: string; options: readonly Label[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean }) {
+  return <label>{label}<select value={value} required={required} disabled={disabled} onChange={e => onChange(e.target.value)}><option value="">اختار</option>{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>;
+}
+export function ConfirmDialog({ title, children, busy = false, confirmDisabled = false, onCancel, onConfirm, confirmLabel = 'تأكيد' }: { title: string; children: ReactNode; busy?: boolean; confirmDisabled?: boolean; onCancel: () => void; onConfirm: () => void; confirmLabel?: string }) {
+  const ref = useRef<HTMLDialogElement>(null), titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current, previous = document.activeElement;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => { if (dialog?.open) dialog.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
+  return <dialog ref={ref} className="screen-dialog" aria-labelledby={titleId} onCancel={e => { e.preventDefault(); if (!busy) onCancel(); }}>
+    <h3 id={titleId}>{title}</h3>{children}<div className="screen-actions"><button type="button" disabled={busy || confirmDisabled} className="primary-action" onClick={onConfirm}>{confirmLabel}</button><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
+  </dialog>;
+}

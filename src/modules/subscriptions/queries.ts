@@ -5,7 +5,7 @@ import { addDays, CAIRO_TZ as CAIRO, localDate, weekdayOf, zonedToUtc } from '..
 import type { DatedRecurring } from '../../shared/recurring';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
 import { settingNumber } from '../core/queries';
-import { BUSY_LESSON_STATUSES, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, SYSTEM_STOP_REASON, type ChangedByParty, type LessonStatus, type SubscriptionStatus } from './keys';
+import { BUSY_LESSON_STATUSES, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, ERASED_STOP_REASON, SYSTEM_STOP_REASON, type ChangedByParty, type LessonStatus, type SubscriptionStatus } from './keys';
 
 export interface PackageRow {
   id: string;
@@ -348,7 +348,7 @@ export async function hoursReport(db: D1Database, month: string) {
   const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
   const openDay = addDays(ms, -1);
   const closeDay = addDays(next, -1);
-  let open = 0, close = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0;
+  let open = 0, close = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0, erased = 0;
   const openKids = new Set<string>();
   const closeKids = new Set<string>();
   const lostKids = new Set<string>();
@@ -365,7 +365,10 @@ export async function hoursReport(db: D1Database, month: string) {
         else reductions += -delta;
       } else fresh += h;
     }
-    if (r.end_date && r.end_date >= ms && r.end_date < next && r.stop_reason_key !== SYSTEM_STOP_REASON) {
+    const endsHere = !!r.end_date && r.end_date >= ms && r.end_date < next;
+    // M-13: اتقفل بإخفاء الهوية ← بند لوحده (مش خسارة ولا churn ولا سبب توقف) عشان الافتتاحي + المضاف − الواقف − الممسوح = الختامي.
+    if (endsHere && r.stop_reason_key === ERASED_STOP_REASON) erased += h;
+    else if (endsHere && r.stop_reason_key !== SYSTEM_STOP_REASON) {
       lost += h;
       lostKids.add(r.child_id);
       const k = r.stop_reason_key ?? 'other';
@@ -388,6 +391,7 @@ export async function hoursReport(db: D1Database, month: string) {
     stopped_hours: round2(stopped),
     lost_hours: round2(lost),
     reduction_hours: round2(reductions),
+    erased_hours: round2(erased),
     hours_churn_percent: open ? round2((stopped * 100) / open) : null,
     students_active_start: openKids.size,
     students_stopped: studentsStopped,

@@ -125,7 +125,7 @@ describe('الباقات (قرار المالك)', () => {
 
 describe('أسباب الإيقاف والملاحظة الاختيارية', () => {
   it('١١ مفتاح + changed للنظام · مفتاح قديم مرفوض · الملاحظة بحد أقصى ومتسجلة · الحدث مفيهوش الملاحظة', async () => {
-    expect(STOP_REASON_KEYS.filter((k) => k !== 'changed').length).toBe(11);
+    expect(STOP_REASON_KEYS.filter((k) => k !== 'changed' && k !== 'erased').length).toBe(11);
     const t = await teacher();
     const f = await family('+12125551111');
     const s = await subscribed(f.childId, t, 30, '19:00');
@@ -712,5 +712,33 @@ describe('M-12: حساب معلق اتربط بملف تاني', () => {
     expect((await req('PATCH', `/teachers/${t1}`, 'admin', { user_id: 'u_teacher', active: true, expected_updated_at: p.updated_at })).status).toBe(200);
     expect(await n("SELECT COUNT(*) AS n FROM teacher_suspensions WHERE user_id = 'u_teacher' AND lifted_at IS NULL")).toBe(0);
     expect((await subscribe(f.childId, t1, 30, '19:00')).status).toBe(201);
+  });
+});
+
+describe('M-13: إخفاء الهوية بيسيب ساعات المدرس', () => {
+  it('اشتراك نشط على كارت اتخفى ← اتقفل (erased) والحصص الجاية اتشالت والمكان فضي · التقرير: بند erased_hours مش خسارة ولا churn', async () => {
+    const t = await teacher({ max_weekly_minutes: 60 });
+    const f = await family('+12125551291');
+    const g = await family('+12125551292');
+    const s = await subscribed(f.childId, t, 30, '19:00'); // ٦٠ دقيقة = الحد كله
+    expect((await subscribe(g.childId, t, 30, '19:00')).status).toBe(409);
+    const fam = (await req('GET', `/families/${f.familyId}`, 'admin')).json.family;
+    expect((await req('POST', `/families/${f.familyId}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: fam.updated_at })).status).toBe(200);
+    await flush();
+    await flush();
+    expect(await subRow(s.id)).toMatchObject({ status: 'stopped', stop_reason_key: 'erased', end_date: TODAY });
+    expect(await lessonsOf(s.id)).toEqual([]);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'subscription.stopped' AND payload_json LIKE '%erased%'")).toBe(1);
+    // المكان والساعات اتسابوا.
+    expect((await subscribe(g.childId, t, 30, '19:00')).status).toBe(201);
+    const r = await hoursReport(env.DB, TODAY.slice(0, 7));
+    expect(r.erased_hours).toBeGreaterThan(0);
+    expect(r.lost_hours).toBe(0);
+    expect(r.stopped_by_reason).toEqual([]);
+    expect(r.students_stopped).toBe(0);
+    expect(r.opening_hours + r.added_hours - r.stopped_hours - r.erased_hours).toBeCloseTo(r.closing_hours, 1); // كل بند متقرّب لوحده
+    // الإيقاف اليدوي مبيقبلش مفتاح النظام.
+    const gs = (await req('GET', `/subscriptions?child_id=${g.childId}`, 'admin')).json.subscriptions[0];
+    expect((await req('POST', `/subscriptions/${gs.id}/stop`, 'coordinator', { stop_reason_key: 'erased', expected_updated_at: gs.updated_at })).status).toBe(400);
   });
 });

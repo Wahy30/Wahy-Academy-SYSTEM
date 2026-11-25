@@ -40,18 +40,23 @@ export const CHANGED_BY_PARTY_LABELS: Record<ChangedByParty, string> = { family:
  * (أسرة من غير تاريخ رجوع = وقف بالسبب المناسب).
  * L-04: الـ ٨ مفاتيح القديمة (0016) عمرها ما اتطبقت على production ← اتشالت من غير mapping (مفيش تخمين).
  * `changed` مفتاح نظام: الاشتراك اتقفل لأنه اتغير بسطر جديد — مبيتقبلش من الإيقاف اليدوي، وتقارير التوقف بتستبعده.
+ * `erased` مفتاح نظام (M-13): الاشتراك اتقفل لأن الكارت اتخفى (طلب مسح بيانات) — بيسيب ساعات المدرس، ومش churn عميل:
+ * التقرير بيحطه في بند لوحده (`erased_hours`) برّا الخسارة والـ churn وأسباب التوقف.
  */
 export const STOP_REASON_KEYS = [
   'financial_circumstances', 'price_too_high', 'school_busy', 'schedule_not_suitable', 'teacher_not_satisfied', 'no_visible_progress',
-  'lost_enthusiasm', 'weak_parent_communication', 'technical_problems', 'moved_to_other_academy', 'other', 'changed',
+  'lost_enthusiasm', 'weak_parent_communication', 'technical_problems', 'moved_to_other_academy', 'other', 'changed', 'erased',
 ] as const;
 export type StopReason = (typeof STOP_REASON_KEYS)[number];
 export const SYSTEM_STOP_REASON: StopReason = 'changed';
+export const ERASED_STOP_REASON: StopReason = 'erased';
+/** مفاتيح النظام — مبتتقبلش من الإيقاف اليدوي. */
+export const SYSTEM_STOP_REASONS: readonly StopReason[] = [SYSTEM_STOP_REASON, ERASED_STOP_REASON];
 export const STOP_REASON_LABELS: Record<StopReason, string> = {
   financial_circumstances: 'ظروف مادية', price_too_high: 'السعر غالي', school_busy: 'ضغط المدرسة', schedule_not_suitable: 'المواعيد مش مناسبة',
   teacher_not_satisfied: 'مش راضيين عن المدرس', no_visible_progress: 'مفيش تقدم واضح', lost_enthusiasm: 'الطفل فقد الحماس',
   weak_parent_communication: 'ضعف التواصل مع ولي الأمر', technical_problems: 'مشاكل تقنية', moved_to_other_academy: 'راح لأكاديمية تانية',
-  other: 'أخرى', changed: 'اتغير (اشتراك جديد)',
+  other: 'أخرى', changed: 'اتغير (اشتراك جديد)', erased: 'اتقفل بطلب مسح البيانات',
 };
 
 /** ملاحظة اختيارية على الإيقاف/الإيقاف المؤقت/حل التضارب — نص حر شخصي (privacy.ts)، بحد أقصى. */

@@ -2,7 +2,8 @@
 import type { DailyHook, EventHandler, JobRunner } from '../../contracts/module';
 import { redactAudit } from '../../worker/audit-redaction';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
-import { GENERATE_BATCH, GENERATE_JOB } from './keys';
+import { CAIRO_TZ, localDate } from '../../shared/time';
+import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
 import { autoResume, generateBatch } from './service';
 
 const REDACTED = '[REDACTED]';
@@ -90,6 +91,28 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     [familyId, at],
     { entity: 'lesson_conflicts', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
   );
+  // M-13: الاشتراكات الشغالة (نشطة/موقوفة مؤقتًا) بتتقفل بسبب نظام `erased` من النهارده ← بتسيب ساعات المدرس ومكانه.
+  // الحصص اللي اتعملت والدفعات والتواريخ بتفضل للتقارير؛ الحصص المجدولة الجاية بتتشال. مش churn (بند erased_hours).
+  const liveSubs = (await env.DB.prepare(
+    `SELECT id, family_id, start_date, updated_at FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status IN ('active', 'paused') AND deleted_at IS NULL`,
+  ).bind(familyId).all<{ id: string; family_id: string; start_date: string; updated_at: string }>()).results;
+  const today = localDate(now, CAIRO_TZ);
+  for (const sub of liveSubs) {
+    const end = sub.start_date > today ? sub.start_date : today;
+    tx.expect('subscriptions', sub.id, sub.updated_at);
+    tx.run(
+      `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?3, end_date = ?4, pause_return_date = NULL, updated_at = ?2
+       WHERE id = ?1 AND status IN ('active', 'paused')`, // tx.expect فوق بيحرس النسخة؛ مسح الملاحظات في نفس الـ batch بيغيّر updated_at
+      [sub.id, at, ERASED_STOP_REASON, end],
+      { entity: 'subscriptions', entityId: sub.id, action: 'stop', after: { status: 'stopped', stop_reason_key: ERASED_STOP_REASON, end_date: end } },
+    );
+    tx.run(
+      `UPDATE lessons SET deleted_at = ?2, updated_at = ?2 WHERE subscription_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL AND starts_at > ?2`,
+      [sub.id, at],
+      { entity: 'lessons', entityId: sub.id, action: 'drop_future', after: { subscription_id: sub.id, reason: 'family_anonymized' } },
+    );
+    tx.emit('subscription.stopped', { subscriptionId: sub.id, familyId: sub.family_id, stopReasonKey: ERASED_STOP_REASON });
+  }
   if (open.length) {
     tx.run(
       `UPDATE lesson_conflicts SET status = 'cancelled', resolution_key = 'family_anonymized', resolved_at = ?2, updated_at = ?2

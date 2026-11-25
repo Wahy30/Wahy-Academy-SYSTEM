@@ -24,7 +24,7 @@ import {
 import { bookedSnapshot, CHILD_UPCOMING_SNAPSHOT_SQL, upcomingBookedTrials, upcomingChildTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
 import {
   CAPACITY_OVERRIDE_KEYS, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_HORIZON_DAYS_DEFAULT,
-  LESSON_HORIZON_DAYS_SETTING, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, type ChangedByParty, type ConflictReason,
+  LESSON_HORIZON_DAYS_SETTING, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty, type ConflictReason,
 } from './keys';
 import {
   CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, CONFLICT_OPEN_SQL, currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere,
@@ -792,7 +792,7 @@ export async function resume(ctx: Ctx, subId: string, input: Input) {
 
 /** إيقاف بسبب إجباري (مفتاح من STOP_REASON_KEYS — `changed` للنظام بس). من النهارده، والحصص الجاية بتتشال. */
 export async function stop(ctx: Ctx, subId: string, input: Input) {
-  const reason = oneOf(input.stop_reason_key, STOP_REASON_KEYS.filter((k) => k !== SYSTEM_STOP_REASON), 'stop_reason_key');
+  const reason = oneOf(input.stop_reason_key, STOP_REASON_KEYS.filter((k) => !SYSTEM_STOP_REASONS.includes(k)), 'stop_reason_key');
   const n = note(input.note);
   const { s, exp, at } = await loadSub(ctx, subId, input, ['active', 'paused']);
   const today = cairoToday(ctx.now);

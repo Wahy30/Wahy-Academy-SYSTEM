@@ -86,9 +86,9 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     appendOnly: true,
   },
   tasks: {
-    // مهمة ٦: نواة وحدة tasks بقت صاحبته — الإخفاء بيمسح العنوان (handler + redactRelated). TODO(task 11): trigger و guarded: true.
+    // مهمة ٦: نواة وحدة tasks بقت صاحبته — الإخفاء بيمسح العنوان ويلغي المفتوح (handler + redactRelated)، وtrigger 0015.
     owner: 'tasks',
-    personal: { title: { cleared: 'redacted', guarded: false } },
+    personal: { title: R },
     other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key'],
   },
   trials: {

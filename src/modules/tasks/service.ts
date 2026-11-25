@@ -21,13 +21,30 @@ export interface NewTask {
   /** مسؤول الكارت؛ لو مش نشط ← طابور التنسيق. */
   assigneeId: string | null;
   dedupeKey: string;
+  /**
+   * مهمة تواصل مع الأسرة (تذكير، جروب، عرض، إعادة حجز…) ← ممنوعة على كارت opt-out (CLAUDE.md §٧ قاعدة ٨ —
+   * قرار مراجعة PR #7: مفيش أي مهمة تواصل مع opt-out).
+   */
+  contact?: boolean;
 }
 
-/** المسؤول الفعلي: مسؤول الكارت لو نشط ← المنسّق المحدد في settings لو نشط ← طابور دور التنسيق. */
+/** شرط tx.assert (مراجعة ChatGPT M-05): الكارت ?1 نهائي (مش مدموج ولا ممسوح) ومش متخفي وقت الـ commit. */
+export const OPEN_FAMILY_SQL = 'SELECT 1 FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL';
+/** نفس الشرط + الأسرة مش opt-out (مهام التواصل). */
+export const CONTACTABLE_FAMILY_SQL = `${OPEN_FAMILY_SQL} AND contact_opt_out = 0`;
+/** شرط tx.assert: مفيش مهمة بالـ dedupe_key ?1 لسه — عشان الـ audit يتسجل بس لو الإدخال حصل فعلًا (Low). */
+const NO_TASK_WITH_KEY_SQL = 'SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE dedupe_key = ?1)';
+
+/**
+ * المسؤول الفعلي: مسؤول الكارت لو نشط (ومش حساب مدرس) ← المنسّق المحدد في settings لو نشط وبدور التنسيق فعلًا
+ * ← طابور دور التنسيق. (مراجعة ChatGPT Low: الدور مش بس الحساب نشط.)
+ */
 export async function resolveAssignee(db: D1Database, userId: string | null): Promise<string> {
-  if (userId && (await getUserRef(db, userId))?.active) return userId;
-  const fallback = await settingString(db, FALLBACK_COORDINATOR_SETTING);
-  if (fallback && (await getUserRef(db, fallback))?.active) return fallback;
+  const own = userId ? await getUserRef(db, userId) : null;
+  if (own?.active && own.role !== 'teacher') return own.id;
+  const fallbackId = await settingString(db, FALLBACK_COORDINATOR_SETTING);
+  const fallback = fallbackId ? await getUserRef(db, fallbackId) : null;
+  if (fallback?.active && fallback.role === 'coordinator') return fallback.id;
   return FALLBACK_ASSIGNEE;
 }
 
@@ -37,20 +54,41 @@ async function titleOf(db: D1Database, typeKey: TaskTypeKey, suffix?: string): P
 }
 
 /**
- * مهمة جديدة — مرة واحدة بس لكل dedupe_key (ON CONFLICT DO NOTHING): لو الحدث أو الـ Cron اتعاد مفيش تكرار.
+ * مهمة جديدة — مرة واحدة بس لكل dedupe_key: لو الحدث أو الـ Cron اتعاد مفيش تكرار ولا سطر audit زيادة
+ * (موجودة ← مفيش كتابة خالص؛ اتعملت في نفس اللحظة ← tx.assert بيرفض الـ batch والـ handler يتعاد ويلاقيها).
+ * مهمة أسرة (M-05): الكارت لازم يكون نهائي وغير متخفي (و opt-out ممنوع لمهام التواصل) — بيتفحص دلوقتي
+ * (حدث متأخر ← مفيش مهمة، من غير فشل) وتاني بـ tx.assert وقت الـ commit؛ والـ trigger (0015) آخر خط.
  * الـ CHECK في الـ DB بيفرض family_id مع scope=family و teacher_id مع scope=teacher.
+ * بترجع true لو المهمة اتحطت في الـ batch.
  */
-export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now: Date): Promise<void> {
+export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now: Date): Promise<boolean> {
+  if (await db.prepare('SELECT 1 FROM tasks WHERE dedupe_key = ?1').bind(t.dedupeKey).first()) return false;
+  if (t.familyId) {
+    const famSql = t.contact ? CONTACTABLE_FAMILY_SQL : OPEN_FAMILY_SQL;
+    if (!(await db.prepare(famSql).bind(t.familyId).first())) return false;
+    tx.assert(famSql, [t.familyId]);
+  }
+  tx.assert(NO_TASK_WITH_KEY_SQL, [t.dedupeKey]);
   const id = ulid();
   const at = now.toISOString();
   const assignee = await resolveAssignee(db, t.assigneeId);
   const title = await titleOf(db, t.typeKey, t.suffix);
   tx.run(
     `INSERT INTO tasks (id, scope, family_id, subscription_id, teacher_id, type_key, title, due_at, assignee_id, status, dedupe_key, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'open', ?10, ?11, ?12, ?11)
-     ON CONFLICT (dedupe_key) DO NOTHING`,
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'open', ?10, ?11, ?12, ?11)`,
     [id, t.scope, t.familyId ?? null, t.subscriptionId ?? null, t.teacherId ?? null, t.typeKey, title, t.dueAt, assignee, t.dedupeKey, at, tx.actor],
     { entity: 'tasks', entityId: id, action: 'create', after: { scope: t.scope, family_id: t.familyId ?? null, type_key: t.typeKey, due_at: t.dueAt, assignee_id: assignee, dedupe_key: t.dedupeKey } },
+  );
+  return true;
+}
+
+/** المهام المفتوحة بالـ dedupe keys دي اتعملت فعلًا (مثلًا الأسرة دخلت الجروب، العرض اتبعت) ← done. idempotent. */
+export function completeOpenTasks(tx: HandlerTx, keys: readonly string[], reason: string, now: Date): void {
+  if (!keys.length) return;
+  tx.run(
+    `UPDATE tasks SET status = 'done', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND dedupe_key IN (SELECT value FROM json_each(?1))`,
+    [JSON.stringify(keys), now.toISOString()],
+    { entity: 'tasks', entityId: keys[0]!, action: 'complete', after: { dedupe_keys: keys, reason } },
   );
 }
 

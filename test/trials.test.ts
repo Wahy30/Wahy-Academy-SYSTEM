@@ -53,6 +53,26 @@ const moveToPast = (id: string, minutesAgo = 10) =>
   env.DB.prepare('UPDATE trials SET starts_at = ?2 WHERE id = ?1').bind(id, new Date(Date.now() - minutesAgo * 60_000 - 1).toISOString().replace(/\.\d{3}Z$/, '.000Z')).run();
 const fresh = async (id: string) => (await req('GET', `/trials/${id}`, 'admin')).json.trial;
 
+/** زي raceDb بس بيستنى أول batch بعد ما يتحضّر SQL فيه `marker` (مثلًا إدخال مهمة جوه handler معين). */
+const raceDbOn = (marker: string, before: string) => {
+  const real = env.DB;
+  const proxy = Object.create(real) as D1Database;
+  let armed = false;
+  let fired = false;
+  proxy.prepare = (sql: string) => {
+    if (sql.includes(marker)) armed = true;
+    return real.prepare(sql);
+  };
+  proxy.batch = async (stmts) => {
+    if (armed && !fired) {
+      fired = true;
+      await real.prepare(before).run();
+    }
+    return real.batch(stmts);
+  };
+  return proxy;
+};
+
 const raceDb = (before: string | (() => Promise<unknown>)) => {
   const real = env.DB;
   const proxy = Object.create(real) as D1Database;
@@ -164,7 +184,42 @@ describe('معيار التمام: مينفعش تتحجز تجربة فوق ت�
     expect(r.status).toBe(409);
     expect(await n('SELECT COUNT(*) AS n FROM trials')).toBe(0);
   });
+
+  it('M-01: تجربة اتنقلت لفترة تانية في نفس اللحظة (العدد وآخر updated_at زي ما هم) ← اللقطة الدقيقة بترفض التعديل (409)', async () => {
+    const { t, tr, slot } = await availSetup();
+    // فترة تانية في يوم تاني؛ حذفها لوحده آمن (مفيش عليها تجارب).
+    const other = (await req('GET', `/teachers/${t}`, 'admin')).json.availability.find((s: any) => s.weekday !== slot.weekday);
+    const moved = new Date(Date.parse(tr.starts_at) + 86400_000 * ((other.weekday - slot.weekday + 7) % 7)).toISOString();
+    const r = await req('DELETE', `/teachers/${t}/availability/${other.id}`, 'coordinator', { expected_updated_at: other.updated_at }, {
+      DB: raceDb(`UPDATE trials SET starts_at = '${moved}' WHERE id = '${tr.id}'`), // نفس updated_at — البصمة القديمة مكانتش هتلاحظ
+    });
+    expect(r.status).toBe(409);
+    expect((await env.DB.prepare('SELECT deleted_at FROM teacher_availability WHERE id = ?1').bind(other.id).first<any>()).deleted_at).toBeNull();
+  });
+
+  it('M-02: تعديلين إتاحة متزامنين (كل واحد لوحده آمن) ← التاني بيترفض (409) والتجربة فضلت جوه الإتاحة', async () => {
+    const { t, slot } = await availSetup();
+    // تغطية مكررة لنفس الميعاد (زي حالة DST): سطر تاني بيغطي ١٨:٣٠–٢٠:٠٠ في نفس اليوم.
+    const nowIso = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, updated_at) VALUES ('ta_dup', ?1, ?2, '18:30', '20:00', 'Africa/Cairo', ?3, ?3)`,
+    ).bind(t, slot.weekday, nowIso).run();
+    const r = await req('DELETE', `/teachers/${t}/availability/${slot.id}`, 'coordinator', { expected_updated_at: slot.updated_at }, {
+      DB: raceDb(`UPDATE teacher_availability SET deleted_at = '${nowIso}', updated_at = '${nowIso}' WHERE id = 'ta_dup'`),
+    });
+    expect(r.status).toBe(409);
+    expect((await env.DB.prepare('SELECT deleted_at FROM teacher_availability WHERE id = ?1').bind(slot.id).first<any>()).deleted_at).toBeNull();
+  });
 });
+
+async function availSetup() {
+  const t = await teacher();
+  const f = await family('+12125550821');
+  const tr = await booked(f.childId, t, at('19:00'));
+  const wd = utcToZoned(new Date(at('19:00')), CAIRO_TZ).weekday;
+  const slot = (await req('GET', `/teachers/${t}`, 'admin')).json.availability.find((s: any) => s.weekday === wd);
+  return { t, f, tr, slot };
+}
 
 describe('حماية الإتاحة: فترة عليها تجربة محجوزة متتغيرش ولا تتمسح بصمت (شرط مهمة ٥)', () => {
   async function setup() {
@@ -341,8 +396,29 @@ describe('التذكيرات (٢٤س وساعة) كمهام + الإلغاء ل�
       env.DB.prepare(`DELETE FROM event_handlers_done WHERE handler = 'tasks.onTrialBooked'`),
       env.DB.prepare(`UPDATE events SET status = 'pending', attempts = 0, locked_until = NULL WHERE name = 'trial.booked'`),
     ]);
+    const audits = await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'tasks' AND action = 'create' AND json_extract(after_json, '$.family_id') = ?1", f.familyId);
     await flush();
     expect(await tasksOf(f.familyId)).toHaveLength(2);
+    // Low: الإعادة مبتكتبش audit «create» لمهمة متعملتش
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'tasks' AND action = 'create' AND json_extract(after_json, '$.family_id') = ?1", f.familyId)).toBe(audits);
+  });
+
+  it('M-03: التجربة اتلغت بين قراءة handler الحجز والـ commit ← مفيش تذكيرات، والـ handler بيتعاد على الحالة الحالية', async () => {
+    const t = await teacher();
+    const f = await family('+12125550852');
+    // الحجز نفسه بيشغّل الـ outbox بعد الرد؛ الإلغاء بيحصل أول ما handler المهام يحضّر الإدخال (قبل الـ commit بتاعه).
+    const startsAt = at('19:00');
+    const r = await book(f.childId, t, startsAt, 30, 'sales', {
+      DB: raceDbOn('INSERT INTO tasks', `UPDATE trials SET status = 'cancelled', updated_at = '2099-01-01T00:00:00.000Z' WHERE starts_at = '${startsAt}'`),
+    });
+    expect(r.status).toBe(201);
+    const id = r.json.trial.id;
+    await flush();
+    expect((await trialRow(id)).status).toBe('cancelled');
+    expect(await tasksOf(f.familyId)).toEqual([]);
+    // أول تشغيلة اترفضت (tx.assert) والإعادة شافت الحالة الحالية (cancelled) وخلصت من غير مهام
+    const ev = await env.DB.prepare(`SELECT status, attempts FROM events WHERE name = 'trial.booked' AND payload_json LIKE ?1`).bind(`%${id}%`).first<any>();
+    expect(ev).toMatchObject({ status: 'done', attempts: 1 });
   });
 
   it('تأجيل ← تذكيرات القديمة اتلغت والجديدة اتعملت · القديمة rescheduled · إعادة الحجز مرة واحدة بس', async () => {
@@ -408,6 +484,32 @@ describe('الحضور / عدم الحضور / إعادة الحجز + العر�
     expect(r.status).toBe(201);
     expect((await trialRow(tr.id)).status).toBe('no_show');
     expect(r.json.trial).toMatchObject({ status: 'booked', rescheduled_from_id: tr.id });
+    await flush();
+    // مراجعة PR #7: مهمة إعادة الحجز القديمة اتقفلت done (مش فاضلة مفتوحة)
+    expect((await tasksOf(f.familyId)).find((x: any) => x.dedupe_key === `rebook_trial:${tr.id}`)).toMatchObject({ status: 'done' });
+  });
+
+  it('مراجعة PR #7: دخل الجروب ← مهمة المهلة done · العرض اتبعت ← مهمة العرض done', async () => {
+    const g = await teacher({ user_id: 'u_teacher2' }, true);
+    const f = await family('+12125550865');
+    const soon = new Date(Math.ceil((Date.now() + 30 * 60_000) / 60_000) * 60_000);
+    const tr = await booked(f.childId, g, soon.toISOString(), 15); // المهلة عدّت ← المهمة فورًا
+    expect((await tasksOf(f.familyId)).find((x: any) => x.type_key === 'group_link_timeout')).toMatchObject({ status: 'open' });
+    let cur = await fresh(tr.id);
+    expect((await req('POST', `/trials/${tr.id}/group`, 'sales', { group_joined: true, expected_updated_at: cur.updated_at })).status).toBe(200);
+    await flush();
+    expect((await tasksOf(f.familyId)).find((x: any) => x.type_key === 'group_link_timeout')).toMatchObject({ status: 'done' });
+    await moveToPast(tr.id);
+    cur = await fresh(tr.id);
+    expect((await req('POST', `/trials/${tr.id}/attendance`, 'sales', { status: 'attended', expected_updated_at: cur.updated_at })).status).toBe(200);
+    await flush();
+    expect((await tasksOf(f.familyId)).find((x: any) => x.type_key === 'trial_offer')).toMatchObject({ status: 'open' });
+    cur = await fresh(tr.id);
+    expect((await req('POST', `/trials/${tr.id}/offer`, 'sales', { expected_updated_at: cur.updated_at })).status).toBe(200);
+    await flush();
+    await flush(); // إعادة التشغيل مبتغيرش حاجة
+    expect((await tasksOf(f.familyId)).find((x: any) => x.type_key === 'trial_offer')).toMatchObject({ status: 'done' });
+    expect(await n(`SELECT COUNT(*) AS n FROM events WHERE name IN ('trial.groupJoined','trial.offerSent') AND payload_json LIKE '%${tr.id}%'`)).toBe(2);
   });
 
   it('opt-out ← مفيش مهمة عرض ولا إعادة حجز (متابعة)', async () => {
@@ -423,7 +525,12 @@ describe('الحضور / عدم الحضور / إعادة الحجز + العر�
       expect((await req('POST', `/trials/${tr.id}/attendance`, 'admin', { status: st, expected_updated_at: cur.updated_at })).status).toBe(200);
     }
     await flush();
-    expect((await tasksOf(f.familyId)).filter((x: any) => ['trial_offer', 'rebook_trial'].includes(x.type_key))).toEqual([]);
+    // قرار مراجعة PR #7: opt-out ← مفيش أي مهمة تواصل (تذكير ولا جروب ولا عرض ولا إعادة حجز)
+    const soon = new Date(Math.ceil((Date.now() + 30 * 60_000) / 60_000) * 60_000);
+    const g = await teacher({ user_id: 'u_teacher2' }, true);
+    await booked(f.childId, g, soon.toISOString(), 15); // مهلة الجروب عدّت وقت الحجز
+    await handleScheduled(CRON_EVERY_5_MIN, env, frt, new Date(Date.parse(at('19:00')) - 30 * 60_000));
+    expect(await tasksOf(f.familyId)).toEqual([]);
   });
 
   it('المسؤول: مسؤول الكارت · مش نشط ← المنسّق من settings · مفيش ← طابور دور التنسيق', async () => {
@@ -435,6 +542,11 @@ describe('الحضور / عدم الحضور / إعادة الحجز + العر�
     await env.DB.prepare(`INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_fx', 'tasks.fallback_coordinator_id', '"u_coordinator"', ?1, ?1)`).bind(new Date().toISOString()).run();
     await booked(f.childId, t, at('20:00'));
     expect((await tasksOf(f.familyId)).filter((x: any) => x.assignee_id === 'u_coordinator')).toHaveLength(2);
+    // Low: المنسّق في settings لازم يبقى بدور التنسيق فعلًا (حساب مبيعات نشط ← طابور الدور)
+    await env.DB.prepare(`UPDATE settings SET value_json = '"u_sales2"' WHERE key = 'tasks.fallback_coordinator_id'`).run();
+    await booked(f.childId, t, at('21:00'));
+    expect((await tasksOf(f.familyId)).filter((x: any) => x.assignee_id === 'u_sales2')).toHaveLength(0);
+    expect((await tasksOf(f.familyId)).filter((x: any) => x.assignee_id === 'role:coordinator')).toHaveLength(4);
   });
 });
 
@@ -478,6 +590,45 @@ describe('تقرير المدرس (trials.report) + IDOR', () => {
     expect(r2.status).toBe(409);
     expect((await trialRow(own.tr.id)).report_submitted_at).toBeNull();
   });
+
+  it('مراجعة PR #7: بعد ما العرض يتبعت ← المدرس ميعدلش التقرير (409) · الإدارة تقدر', async () => {
+    const own = await attended('+12125550876');
+    const r = await req('POST', `/trials/${own.tr.id}/report`, 'teacher', body(own.tr.updated_at));
+    expect(r.status).toBe(200);
+    const o = await req('POST', `/trials/${own.tr.id}/offer`, 'sales', { expected_updated_at: r.json.trial.updated_at });
+    expect(o.status).toBe(200);
+    const late = await req('POST', `/trials/${own.tr.id}/report`, 'teacher', { ...body(o.json.trial.updated_at), plan: 'Fake plan 2' });
+    expect(late.status).toBe(409);
+    const adm = await req('POST', `/trials/${own.tr.id}/report`, 'admin', { ...body(o.json.trial.updated_at), plan: 'Fake plan 3' });
+    expect(adm.status).toBe(200);
+    expect((await trialRow(own.tr.id)).report_plan).toBe('Fake plan 3');
+  });
+});
+
+describe('M-04 + الأهلية: /trials/slots', () => {
+  it('المدرس بـ family_id ← 403 (ميعرفش الأسرة ولا منطقتها) · client_tz مسموح · الإدارة بـ family_id ← منطقة الكارت', async () => {
+    const t = await teacher();
+    const f = await family('+12125550885');
+    const q = `/trials/slots?teacher_id=${t}&from=${DAY}&days=1&duration_min=30`;
+    expect((await req('GET', `${q}&family_id=${f.familyId}`, 'teacher')).status).toBe(403);
+    expect((await req('GET', `${q}&family_id=fam_does_not_exist`, 'teacher')).status).toBe(403);
+    const tz = await req('GET', `${q}&client_tz=${NY}`, 'teacher');
+    expect(tz.status).toBe(200);
+    expect(tz.json.client_tz).toBe(NY);
+    const adm = await req('GET', `${q}&family_id=${f.familyId}`, 'admin');
+    expect(adm.status).toBe(200);
+    expect(adm.json.client_tz).toBe(NY);
+  });
+
+  it('Low: حساب المدرس المربوط بقى بدور تاني ← مش قابل للحجز (slots فاضية + الحجز 409)', async () => {
+    const t = await teacher();
+    const f = await family('+12125550886');
+    await env.DB.prepare(`UPDATE users SET role = 'sales' WHERE id = 'u_teacher'`).run();
+    const s = await req('GET', `/trials/slots?teacher_id=${t}&from=${DAY}&days=1&duration_min=30`, 'admin');
+    expect(s.json).toMatchObject({ bookable: false, slots: [] });
+    expect((await book(f.childId, t, at('19:00'))).status).toBe(409);
+    await env.DB.prepare(`UPDATE users SET role = 'teacher' WHERE id = 'u_teacher'`).run();
+  });
 });
 
 describe('الصلاحيات (CLAUDE.md §١١)', () => {
@@ -519,6 +670,17 @@ describe('الدمج والإخفاء للتجارب والمهام', () => {
     await flush();
     expect((await trialRow(tr.id)).report_plan).toBe('[REDACTED]');
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1 AND title <> '[REDACTED]'", target.family.id)).toBe(0);
+    // M-05: الإخفاء بيلغي المهام المفتوحة، وحدث متأخر مبيعملش مهمة جديدة (من غير فشل)، والـ trigger بيرفض الإدخال المباشر
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1 AND status = 'open'", target.family.id)).toBe(0);
+    const before = await n('SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1', target.family.id);
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM event_handlers_done WHERE handler = 'tasks.onTrialAttended'`),
+      env.DB.prepare(`UPDATE events SET status = 'pending', attempts = 0, locked_until = NULL WHERE name = 'trial.attended'`),
+    ]);
+    await env.DB.prepare(`DELETE FROM tasks WHERE dedupe_key = ?1`).bind(`trial_offer:${tr.id}`).run();
+    await flush();
+    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1', target.family.id)).toBe(before - 1);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'trial.attended' AND status <> 'done'")).toBe(0);
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id = ?1 AND (after_json LIKE '%Fake plan%' OR before_json LIKE '%Fake plan%')", tr.id)).toBe(0);
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id = ?1 AND action = 'report'", tr.id)).toBe(1);
   });

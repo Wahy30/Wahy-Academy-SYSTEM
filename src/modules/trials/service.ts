@@ -11,8 +11,9 @@ import { ulid } from '../../shared/ulid';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate, utcToZoned, zonedToUtc } from '../../shared/time';
 import { assertTeacherFree, busyIntervals } from '../../worker/teacher-busy';
 import { settingNumber } from '../core/queries';
+import { authorize } from '../../worker/rbac';
 import {
-  canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, familyTimezones, getChildRef, getFamily,
+  canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, familyTimezones, getChildRef, getFamily, getFamilyScoped,
 } from '../families/queries';
 import { CHILD_LEVEL_KEYS } from '../families/keys';
 import { computeStage, NOT_DISQUALIFIED_SQL } from '../pipeline/queries';
@@ -197,9 +198,24 @@ async function teacherFor(ctx: Ctx, teacherId: string): Promise<TeacherRow> {
   return t;
 }
 
-const bookable = (t: TeacherRow) => t.active === 1 && t.user_id !== null;
+/** المدرس نشط ومربوط بحساب نشط بدور مدرس (مراجعة ChatGPT Low) — نفس شرط الـ commit (BOOKABLE_TEACHER_SQL). */
+const bookable = async (db: D1Database, teacherId: string) => !!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first());
 
-/** منطقة العميل للعرض: client_tz صريحة، أو منطقة الكارت النهائي (family_id). */
+/**
+ * نطاق own للمبيعات (لو اتقفل — الافتراضي all بقرار المالك): الكارت لسه بتاع نفس الشخص وقت الـ commit
+ * (مراجعة ChatGPT Low) — لو اتنقل لمسؤول تاني في نص الطلب الـ batch بيترفض. المدرس ليه شرطه (OWN_ACTIVE_TEACHER_SQL).
+ */
+const FAMILY_ASSIGNED_SQL = 'SELECT 1 FROM families WHERE id = ?1 AND assignee_id = ?2';
+function assertOwnFamily(ctx: Ctx, familyId: string) {
+  const a = ctx.auth;
+  if (a.scope !== 'own' || (a.principal.kind === 'user' && a.principal.role === 'teacher')) return;
+  ctx.tx.assert(FAMILY_ASSIGNED_SQL, [familyId, me(a)]);
+}
+
+/**
+ * منطقة العميل للعرض: client_tz صريحة، أو منطقة الكارت النهائي (family_id) — مراجعة ChatGPT M-04: family_id
+ * بصلاحية families.read وفي نطاقها بس (نفس نمط مهمة ٥)؛ المدرس مالوش families.read ← 403 (ميعرفش الأسرة موجودة ولا منطقتها).
+ */
 async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string }): Promise<string | null> {
   if (q.client_tz && q.family_id) fail('send client_tz or family_id, not both');
   if (q.client_tz) {
@@ -207,8 +223,9 @@ async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string 
     return q.client_tz;
   }
   if (!q.family_id) return null;
-  const f = await getFamily(ctx.db, await canonicalFamilyId(ctx.db, q.family_id));
-  if (!f) throw new ApiError('not_found', 'family not found');
+  const famAuth = authorize(ctx.auth.principal, 'families.read');
+  if (!famAuth) throw new ApiError('forbidden', 'families.read required for family_id');
+  const f = await getFamilyScoped(ctx.db, famAuth, await canonicalFamilyId(ctx.db, q.family_id));
   return f.timezone;
 }
 
@@ -225,7 +242,7 @@ export async function slots(ctx: Ctx, q: Record<string, string | undefined>) {
   if (!Number.isInteger(days) || days < 1 || days > SLOTS_MAX_DAYS) fail(`days must be 1..${SLOTS_MAX_DAYS}`);
   const dur = duration(q.duration_min === undefined ? undefined : Number(q.duration_min));
   const clientTz = await clientZone(ctx, q);
-  if (!bookable(t)) return { teacher_id: teacherId, bookable: false, client_tz: clientTz, slots: [] };
+  if (!(await bookable(ctx.db, t.id))) return { teacher_id: teacherId, bookable: false, client_tz: clientTz, slots: [] };
   const occ = expandAvailability(await availabilityOf(ctx.db, teacherId), q.from!, days, null);
   const free = await freeWindows(ctx.db, teacherId, occ, dur, ctx.now);
   return {
@@ -288,11 +305,12 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
   tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
+  assertOwnFamily(ctx, p.familyId);
 
   // المدرس: نشط ومربوط بحساب نشط (مراجعة مهمة ٥) — وقت الـ commit كمان.
   const t = await getTeacher(db, p.teacherId);
   if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!bookable(t)) throw new ApiError('conflict', 'teacher is inactive or has no linked account');
+  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
   tx.assert(BOOKABLE_TEACHER_SQL, [p.teacherId]);
 
   // جوه موعد إتاحة واحد (لحظات UTC لكل تاريخ لوحده)، والفترات اللي اتحسب منها متغيرتش لحد الـ commit.
@@ -404,6 +422,7 @@ async function loadForUpdate(ctx: Ctx, trialId: string, input: Input, allowed: r
   if (!allowed.includes(t.status)) throw new ApiError('conflict', `not allowed on a "${t.status}" trial`);
   ctx.tx.expect('trials', t.id, exp);
   ctx.tx.assert(TRIAL_UNCHANGED_SQL, [t.id, t.status, exp]);
+  assertOwnFamily(ctx, t.family_id);
   return { t, exp, at: ctx.now.toISOString() };
 }
 
@@ -441,6 +460,7 @@ export async function group(ctx: Ctx, trialId: string, input: Input) {
     [t.id, at, exp, ...fields.map((k) => set[k])],
     { entity: 'trials', entityId: t.id, action: 'group', after: set },
   );
+  if (set.group_joined_at) ctx.tx.emit('trial.groupJoined', { trialId: t.id, familyId: t.family_id });
   await commit(ctx.tx);
   return getOne(ctx, t.id);
 }
@@ -459,10 +479,13 @@ export async function report(ctx: Ctx, trialId: string, input: Input) {
   if (!Number.isInteger(lpw) || (lpw as number) < 1 || (lpw as number) > 7) fail('lessons_per_week must be 1..7');
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['attended']);
   if (ctx.auth.scope === 'own') {
+    // مراجعة PR #7: العرض اتبنى على التقرير ← بعد offer_sent_at المدرس ميعدّلش (الإدارة والمالك بس — trials.report all).
+    if (t.offer_sent_at) throw new ApiError('conflict', 'offer already sent; the report can only be changed by admin');
     const teacher = await getTeacher(ctx.db, t.teacher_id);
     if (!teacher || teacher.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive');
     ctx.tx.assert(OWN_ACTIVE_TEACHER_SQL, [t.teacher_id, me(ctx.auth)]);
   }
+  // (TRIAL_UNCHANGED_SQL في loadForUpdate بيضمن إن offer_sent_at متغيرش بين الفحص والـ commit — أي تعديل بيغير updated_at.)
   const first = !t.report_submitted_at;
   ctx.tx.run(
     `UPDATE trials SET report_level = ?4, report_plan = ?5, report_lessons_per_week = ?6, report_submitted_at = COALESCE(report_submitted_at, ?2), updated_at = ?2
@@ -490,13 +513,14 @@ export async function cancel(ctx: Ctx, trialId: string, input: Input) {
   return getOne(ctx, t.id);
 }
 
-/** العرض اتبعت للأسرة (بعد تجربة حضرت). مرة واحدة. TODO(owner): نقل الكارت لـ offer_sent لسه من الـ Kanban. */
+/** العرض اتبعت للأسرة (بعد تجربة حضرت). مرة واحدة ← trial.offerSent (tasks بتقفل مهمة العرض). نقل الكارت لـ offer_sent لسه من الـ Kanban. */
 export async function offer(ctx: Ctx, trialId: string, input: Input) {
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['attended']);
   if (t.offer_sent_at) return getOne(ctx, t.id);
   ctx.tx.run(`UPDATE trials SET offer_sent_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [t.id, at, exp], {
     entity: 'trials', entityId: t.id, action: 'offer', after: { offer_sent_at: at },
   });
+  ctx.tx.emit('trial.offerSent', { trialId: t.id, familyId: t.family_id });
   await commit(ctx.tx);
   return getOne(ctx, t.id);
 }

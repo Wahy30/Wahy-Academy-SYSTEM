@@ -7,10 +7,10 @@ import { canonicalFamilyId, CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFami
 import {
   GROUP_LINK_DEADLINE_HOURS_DEFAULT, GROUP_LINK_DEADLINE_HOURS_SETTING, GROUP_LINK_LEAD_MINUTES_DEFAULT, GROUP_LINK_LEAD_MINUTES_SETTING,
 } from '../trials/keys';
-import { getTrial, groupLinkDeadline, groupLinkOverdue, type TrialRow } from '../trials/queries';
+import { getTrial, groupLinkDeadline, groupLinkOverdue, TRIAL_UNCHANGED_SQL, type TrialRow } from '../trials/queries';
 import { GROUP_LINK_SCAN_LIMIT, REMINDER_OFFSETS_MIN, trialTaskKeys } from './keys';
 import { taskExistsSql } from './queries';
-import { cancelOpenTasks, createTask } from './service';
+import { cancelOpenTasks, completeOpenTasks, createTask } from './service';
 
 const REDACTED = '[REDACTED]';
 
@@ -33,19 +33,24 @@ async function groupLinkTask(ctx: HandlerCtx, t: Pick<TrialRow, 'id' | 'family_i
   const fam = await familyOf(ctx.env.DB, t.family_id);
   await createTask(ctx.env.DB, ctx.tx, {
     scope: 'family', familyId: fam.id, typeKey: 'group_link_timeout', dueAt, assigneeId: fam.assigneeId, dedupeKey: trialTaskKeys(t.id).groupLink,
+    contact: true,
   }, ctx.now);
 }
 
 /**
  * تجربة اتحجزت: تذكير ٢٤ ساعة + ساعة (اللي معاده لسه مجاش بس). لو مهلة الجروب عدّت وقت الحجز نفسه
  * (حجز قريب من بداية التجربة) ← مهمة الجروب فورًا من هنا (مراجعة ChatGPT ٣)، وإلا الـ Cron كل ٥ دقايق.
- * التذكيرات خدمية (تأكيد ميعاد) فبتطلع حتى مع opt-out — المتابعة بس هي اللي بتتمنع.
+ * opt-out ← مفيش ولا مهمة (التذكير ومهلة الجروب تواصل مع الأسرة — قرار مراجعة PR #7، CLAUDE.md §٧ قاعدة ٨).
+ * M-03: التجربة لازم تفضل booked ومتغيرتش لحد الـ commit (tx.assert) — لو اتلغت/اتأجلت في نفس اللحظة الـ batch
+ * بيترفض والـ handler بيتعاد على الحالة الحالية (ومبيعملش تذكيرات لتجربة مبقتش محجوزة).
  */
 export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) => {
   const { env, now } = ctx;
   const t = await getTrial(env.DB, event.payload.trialId);
   if (!t || t.status !== 'booked') return;
   const fam = await familyOf(env.DB, t.family_id);
+  if (fam.optedOut) return;
+  ctx.tx.assert(TRIAL_UNCHANGED_SQL, [t.id, 'booked', t.updated_at]);
   const keys = trialTaskKeys(t.id);
   const start = Date.parse(t.starts_at);
   for (const k of ['reminder24h', 'reminder1h'] as const) {
@@ -53,7 +58,7 @@ export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) =>
     if (due <= now.getTime()) continue;
     await createTask(env.DB, ctx.tx, {
       scope: 'family', familyId: fam.id, typeKey: 'trial_reminder', suffix: k === 'reminder24h' ? '٢٤ ساعة' : 'ساعة',
-      dueAt: new Date(due).toISOString(), assigneeId: fam.assigneeId, dedupeKey: keys[k],
+      dueAt: new Date(due).toISOString(), assigneeId: fam.assigneeId, dedupeKey: keys[k], contact: true,
     }, now);
   }
   if (!t.group_joined_at) {
@@ -68,9 +73,23 @@ const pending = (trialId: string) => {
   return [k.reminder24h, k.reminder1h, k.groupLink];
 };
 
-/** اتأجلت ← تذكيرات ومهلة القديمة بتتلغي (الجديدة ليها trial.booked بتاعها). */
+/**
+ * اتأجلت أو اتعاد حجزها ← تذكيرات ومهلة القديمة بتتلغي (الجديدة ليها trial.booked بتاعها)،
+ * ومهمة «إعادة حجز» بتاعة القديمة (لو كانت no_show) اتعملت فعلًا ← done (مراجعة PR #7).
+ */
 export const onTrialRescheduled: EventHandler<'trial.rescheduled'> = async (event, { tx, now }) => {
   cancelOpenTasks(tx, pending(event.payload.trialId), 'trial_rescheduled', now);
+  completeOpenTasks(tx, [trialTaskKeys(event.payload.trialId).rebook], 'trial_rebooked', now);
+};
+
+/** الأسرة دخلت الجروب ← مهمة مهلة الجروب (لو طلعت) اتقفلت done. */
+export const onTrialGroupJoined: EventHandler<'trial.groupJoined'> = async (event, { tx, now }) => {
+  completeOpenTasks(tx, [trialTaskKeys(event.payload.trialId).groupLink], 'group_joined', now);
+};
+
+/** العرض اتبعت ← مهمة العرض اتقفلت done. */
+export const onTrialOfferSent: EventHandler<'trial.offerSent'> = async (event, { tx, now }) => {
+  completeOpenTasks(tx, [trialTaskKeys(event.payload.trialId).offer], 'offer_sent', now);
 };
 
 export const onTrialCancelled: EventHandler<'trial.cancelled'> = async (event, { tx, now }) => {
@@ -93,7 +112,7 @@ export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx
   if (fam.optedOut) return;
   await createTask(env.DB, tx, {
     scope: 'family', familyId: fam.id, typeKey: 'trial_offer', dueAt: endOfCairoDay(new Date(t.starts_at)), assigneeId: fam.assigneeId,
-    dedupeKey: trialTaskKeys(t.id).offer,
+    dedupeKey: trialTaskKeys(t.id).offer, contact: true,
   }, now);
 };
 
@@ -107,7 +126,7 @@ export const onTrialNoShow: EventHandler<'trial.noShow'> = async (event, ctx) =>
   if (fam.optedOut) return;
   await createTask(env.DB, tx, {
     scope: 'family', familyId: fam.id, typeKey: 'rebook_trial', dueAt: now.toISOString(), assigneeId: fam.assigneeId,
-    dedupeKey: trialTaskKeys(t.id).rebook,
+    dedupeKey: trialTaskKeys(t.id).rebook, contact: true,
   }, now);
 };
 
@@ -118,7 +137,10 @@ export const onTrialNoShow: EventHandler<'trial.noShow'> = async (event, ctx) =>
 export const groupLinkCheck: PeriodicHook = async (ctx) => {
   const db = ctx.env.DB;
   const rule = await groupRule(db);
-  const rows = await groupLinkOverdue(db, ctx.now, rule.hours, rule.lead, GROUP_LINK_SCAN_LIMIT, `NOT ${taskExistsSql(`'group_link_timeout:' || trials.id`)}`);
+  // opt-out / متخفي ← مفيش مهمة أصلًا، فبيتشالوا من المسح عشان ميسدوش الـ LIMIT كل ٥ دقايق.
+  const exclude = `NOT ${taskExistsSql(`'group_link_timeout:' || trials.id`)}
+    AND EXISTS (SELECT 1 FROM families f WHERE f.id = trials.family_id AND f.contact_opt_out = 0 AND f.anonymized_at IS NULL)`;
+  const rows = await groupLinkOverdue(db, ctx.now, rule.hours, rule.lead, GROUP_LINK_SCAN_LIMIT, exclude);
   for (const t of rows) await groupLinkTask(ctx, t, groupLinkDeadline(t, rule.hours, rule.lead));
 };
 
@@ -137,13 +159,15 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
 };
 
 /**
- * إخفاء الهوية: عنوان المهمة (نص) بيتمسح على الكارت وكل الكروت اللي اتدمجت فيه.
- * (families بتمسحه كمان inline في redactRelated — TODO(task 11): يتشال من هناك ويفضل هنا بس، ومعاه trigger.)
+ * إخفاء الهوية: عنوان المهمة (نص) بيتمسح على الكارت وكل الكروت اللي اتدمجت فيه، والمهام المفتوحة بتتلغي
+ * (مراجعة ChatGPT M-05 — مفيش شغل مفتوح على أسرة اتمسحت). trigger 0015 بيمنع عنوان حقيقي أو مهمة جديدة عليها.
+ * (families بتمسح العنوان كمان inline في redactRelated قبل مسح الأرقام — بيفضل احتياط.)
  */
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { tx, now }) => {
   tx.run(
-    `UPDATE tasks SET title = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND title <> '${REDACTED}'`,
+    `UPDATE tasks SET title = '${REDACTED}', status = CASE WHEN status = 'open' THEN 'cancelled' ELSE status END, updated_at = ?2
+     WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND (title <> '${REDACTED}' OR status = 'open')`,
     [event.payload.familyId, now.toISOString()],
-    { entity: 'tasks', entityId: event.payload.familyId, action: 'anonymize', after: { cleared: ['title'] } },
+    { entity: 'tasks', entityId: event.payload.familyId, action: 'anonymize', after: { cleared: ['title'], cancelled_open: true } },
   );
 };

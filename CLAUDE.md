@@ -112,7 +112,7 @@ D1 مفيهاش transactions تفاعلية (BEGIN/COMMIT) — اللي فيها
 ```
 family.created · family.updated · family.stageChanged · family.qualified · family.lost · family.disqualified
 family.prioritySuggested                                     (مرحلة ٢)
-trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.reportReady · trial.cancelled
+trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.reportReady · trial.cancelled · trial.groupJoined · trial.offerSent
 subscription.created · subscription.changed · subscription.paused · subscription.resumed · subscription.stopped
 lesson.held · lesson.absent · lesson.cancelled · lesson.rescheduled
 progressReport.submitted · progressReport.sent                (مرحلة ٢)

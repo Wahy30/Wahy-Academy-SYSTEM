@@ -73,37 +73,30 @@ export interface BookedTrialRef {
   id: string;
   starts_at: string;
   duration_min: number;
+  updated_at: string;
 }
+
+const UPCOMING_BOOKED_WHERE = `teacher_id = ?1 AND status = 'booked' AND deleted_at IS NULL AND starts_at > ?2`;
 
 /** التجارب المحجوزة الجاية للمدرس (حماية الإتاحة في teachers). */
 export async function upcomingBookedTrials(db: D1Database, teacherId: string, nowIso: string): Promise<BookedTrialRef[]> {
   const { results } = await db
-    .prepare(
-      `SELECT id, starts_at, duration_min FROM trials
-       WHERE teacher_id = ?1 AND status = 'booked' AND deleted_at IS NULL AND starts_at > ?2 ORDER BY starts_at, id`,
-    )
+    .prepare(`SELECT id, starts_at, duration_min, updated_at FROM trials WHERE ${UPCOMING_BOOKED_WHERE} ORDER BY starts_at, id`)
     .bind(teacherId, nowIso)
     .all<BookedTrialRef>();
   return results;
 }
 
 /**
- * بصمة التجارب المحجوزة الجاية للمدرس ?1 بعد ?2 — للـ tx.assert في teachers (?3 = البصمة وقت الفحص).
- * حجز/تأجيل/إلغاء في نفس اللحظة بيغير العدد أو آخر updated_at ← تعديل الإتاحة بيترفض كله (409).
+ * لقطة دقيقة (مراجعة ChatGPT M-01) للتجارب اللي اتفحصت بالظبط: id@starts_at@duration_min@updated_at مرتبة.
+ * للـ tx.assert في teachers (?3 = اللقطة من نفس الصفوف اللي اتفحصت) — أي حجز/تأجيل/إلغاء/تعديل في نفس اللحظة
+ * بيغير اللقطة ← تعديل الإتاحة بيترفض كله (409).
  */
-export const UPCOMING_BOOKED_FINGERPRINT_SQL = `SELECT 1 WHERE (SELECT COUNT(*) || '|' || COALESCE(MAX(updated_at), '') FROM trials
-  WHERE teacher_id = ?1 AND status = 'booked' AND deleted_at IS NULL AND starts_at > ?2) = ?3`;
+export const UPCOMING_BOOKED_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || starts_at || '@' || duration_min || '@' || updated_at, ',')
+  FROM (SELECT id, starts_at, duration_min, updated_at FROM trials WHERE ${UPCOMING_BOOKED_WHERE} ORDER BY starts_at, id)), '') = ?3`;
 
-export async function upcomingBookedFingerprint(db: D1Database, teacherId: string, nowIso: string): Promise<string> {
-  const r = await db
-    .prepare(
-      `SELECT COUNT(*) || '|' || COALESCE(MAX(updated_at), '') AS f FROM trials
-       WHERE teacher_id = ?1 AND status = 'booked' AND deleted_at IS NULL AND starts_at > ?2`,
-    )
-    .bind(teacherId, nowIso)
-    .first<{ f: string }>();
-  return r!.f;
-}
+export const bookedSnapshot = (rows: readonly BookedTrialRef[]) =>
+  rows.map((r) => `${r.id}@${r.starts_at}@${r.duration_min}@${r.updated_at}`).join(',');
 
 /** «مستني لينك الجروب» (CLAUDE.md §٧): شارة مشتقة — تجربة محجوزة والأسرة لسه مدخلتش الجروب. */
 export const isWaitingGroupLink = (t: Pick<TrialRow, 'status' | 'group_joined_at'>) => t.status === 'booked' && t.group_joined_at === null;

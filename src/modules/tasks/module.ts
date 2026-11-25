@@ -5,7 +5,8 @@
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import {
-  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialNoShow, onTrialRescheduled,
+  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
+  onTrialOfferSent, onTrialRescheduled,
 } from './handlers';
 
 export const def: ModuleDef = {
@@ -19,6 +20,8 @@ export const def: ModuleDef = {
     'trial.cancelled': 'onTrialCancelled',
     'trial.attended': 'onTrialAttended',
     'trial.noShow': 'onTrialNoShow',
+    'trial.groupJoined': 'onTrialGroupJoined',
+    'trial.offerSent': 'onTrialOfferSent',
     'family.merged': 'onFamilyMerged',
     'family.anonymized': 'onFamilyAnonymized',
   },
@@ -27,6 +30,9 @@ export const def: ModuleDef = {
 export const module: ModuleImpl = {
   def,
   api: {},
-  handlers: { onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onFamilyMerged, onFamilyAnonymized },
+  handlers: {
+    onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
+    onFamilyMerged, onFamilyAnonymized,
+  },
   every5m: { groupLinkCheck },
 };

@@ -7,13 +7,13 @@ import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
-import { upcomingBookedFingerprint, upcomingBookedTrials, UPCOMING_BOOKED_FINGERPRINT_SQL } from '../trials/queries';
+import { bookedSnapshot, upcomingBookedTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS } from './keys';
 import {
-  availabilityOf, expandAvailability, getTeacherScoped, OWN_ACTIVE_TEACHER_SQL, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
+  AVAILABILITY_SNAPSHOT_SQL, availabilityOf, availabilitySnapshot, expandAvailability, getTeacherScoped, OWN_ACTIVE_TEACHER_SQL, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
   type AvailabilityRow, type TeacherRow,
 } from './queries';
 
@@ -319,10 +319,13 @@ async function availabilityWriter(db: D1Database, tx: Tx, auth: Authorization, t
  * (حجز أو تأجيل في نفس اللحظة ← التعديل كله بيترفض)؛ والحجز من ناحيته بيتأكد إن الفترات اللي اتحجز فيها متغيرتش.
  * TODO(task 7): الحصص المجدولة بنفس الطريقة (مصدرها في teacher-busy + فحص هنا).
  */
-async function protectBookings(db: D1Database, tx: Tx, teacherId: string, next: readonly AvailabilityRow[], now: Date) {
+async function protectBookings(
+  db: D1Database, tx: Tx, teacherId: string, current: readonly AvailabilityRow[], next: readonly AvailabilityRow[], now: Date,
+) {
   const nowIso = now.toISOString();
-  const [trials, fp] = await Promise.all([upcomingBookedTrials(db, teacherId, nowIso), upcomingBookedFingerprint(db, teacherId, nowIso)]);
-  tx.assert(UPCOMING_BOOKED_FINGERPRINT_SQL, [teacherId, nowIso, fp]);
+  const trials = await upcomingBookedTrials(db, teacherId, nowIso);
+  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, bookedSnapshot(trials)]); // M-01: نفس الصفوف اللي اتفحصت
+  tx.assert(AVAILABILITY_SNAPSHOT_SQL, [teacherId, availabilitySnapshot(current)]); // M-02: الإتاحة كلها زي ما اتقرت
   const outside = trials.filter((t) => {
     const start = Date.parse(t.starts_at);
     const end = start + t.duration_min * 60_000;
@@ -347,7 +350,8 @@ export async function addAvailability(ctx: Ctx, teacherId: string, input: Input)
   const at = now.toISOString();
   tx.assert(TEACHER_EXISTS_SQL, [teacherId]);
   await checkSlots(db, tx, teacherId, slots, ids, slots.length);
-  await protectBookings(db, tx, teacherId, [...(await availabilityOf(db, teacherId)), ...slots.map((s, i) => draftRow(teacherId, ids[i]!, s))], now);
+  const current = await availabilityOf(db, teacherId);
+  await protectBookings(db, tx, teacherId, current, [...current, ...slots.map((s, i) => draftRow(teacherId, ids[i]!, s))], now);
   slots.forEach((s, i) => {
     tx.run(
       `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, created_by, updated_at)
@@ -382,7 +386,8 @@ export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: st
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
   await checkSlots(db, tx, teacherId, [s], [slotId], 0);
-  await protectBookings(db, tx, teacherId, (await availabilityOf(db, teacherId)).map((r) => (r.id === slotId ? draftRow(teacherId, slotId, s) : r)), now);
+  const current = await availabilityOf(db, teacherId);
+  await protectBookings(db, tx, teacherId, current, current.map((r) => (r.id === slotId ? draftRow(teacherId, slotId, s) : r)), now);
   tx.run(
     `UPDATE teacher_availability SET weekday = ?3, start_local = ?4, end_local = ?5, tz = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?7`,
     [slotId, at, s.weekday, s.start_local, s.end_local, s.tz, exp],
@@ -404,7 +409,8 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
   if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
-  await protectBookings(db, tx, teacherId, (await availabilityOf(db, teacherId)).filter((r) => r.id !== slotId), now);
+  const current = await availabilityOf(db, teacherId);
+  await protectBookings(db, tx, teacherId, current, current.filter((r) => r.id !== slotId), now);
   tx.run(`UPDATE teacher_availability SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [slotId, at, exp], {
     entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before),
   });

@@ -104,6 +104,12 @@ export async function finalFamilyId(db: D1Database, id: string): Promise<string 
   return r?.id ?? null;
 }
 
+/** الكارت اللي الكارت ده اتدمج فيه مباشرة (null لو مش مدموج). */
+export async function mergedInto(db: D1Database, id: string): Promise<string | null> {
+  const r = await db.prepare('SELECT merged_into_id FROM families WHERE id = ?1').bind(id).first<{ merged_into_id: string | null }>();
+  return r?.merged_into_id ?? null;
+}
+
 /** الكارت متخفي؟ (وحدات تانية بتسأل قبل ما تنقل أو تكتب نص حر مربوط بالأسرة). */
 export async function isAnonymized(db: D1Database, familyId: string): Promise<boolean> {
   const r = await db.prepare('SELECT anonymized_at FROM families WHERE id = ?1').bind(familyId).first<{ anonymized_at: string | null }>();

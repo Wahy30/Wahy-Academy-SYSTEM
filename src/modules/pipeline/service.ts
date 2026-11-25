@@ -200,6 +200,8 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
     if (/UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))) {
       throw new ApiError('conflict', 'card moved since you loaded the board; reload');
     }
+    // migration 0011: الكارت اتدمج أو اتخفى بين القراية والـ commit.
+    if (/family_closed/.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'card was merged or anonymized; reload');
     throw e;
   }
   return { family_id: familyId, stage_key: toStage, expected_last_history_id: id, stage_since: at, history_id: id };

@@ -5,6 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { redactAudit } from '../../worker/audit-redaction';
 import { FUNNEL_ORDER } from './keys';
 import { computeStage } from './queries';
+import { isAnonymized, mergedInto } from '../families/queries';
 
 /**
  * دمج كارتين (مهمة ٣): انتقالات source بتتنقل لـ target وبتتعلم `merged_from_family_id` (للتقارير بس).
@@ -12,29 +13,64 @@ import { computeStage } from './queries';
  * والمرحلة المفتوحة بتكسب على lost/disqualified. لو الاتنين مقفولين، مرحلة target بتفضل.
  * المرحلة الأبعد = سطر جديد في سلسلة target بفاعل MERGE_ACTOR (الفانل بيستبعده — مش انتقال حقيقي).
  * لو حد نقل target في نفس اللحظة: الـ UNIQUE بتاع السلسلة بيرفض الـ batch كله، والـ handler بيتعاد ويحسب تاني.
+ * لو الكارت النهائي متخفي: الملاحظات بتتمسح وهي بتتنقل (والـ audit بتاعها)، ومفيش سطر «أبعد مرحلة».
  */
 export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env, tx, now }) => {
-  const { sourceFamilyId: S, targetFamilyId: T } = event.payload;
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1').bind(S).first<{ n: number }>();
-  if (!n?.n) return; // source ملوش انتقالات ← مرحلته الأولى، مفيش حاجة تتنقل أو تكسب.
-  const [src, tgt] = await Promise.all([computeStage(env.DB, S), computeStage(env.DB, T)]);
+  const S = event.payload.sourceFamilyId;
+  const rows = (await env.DB.prepare('SELECT id, note FROM stage_history WHERE family_id = ?1').bind(S).all<{ id: string; note: string | null }>()).results;
+  if (!rows.length) return; // source ملوش انتقالات (أو اتنقلت قبل كده) ← مفيش حاجة تتنقل أو تكسب.
+  // مراجعة الأمان نقطة ٣: الكارت النهائي **الحالي** (مش target من الحدث) — دمج متسلسل ممكن يكون اتنفذ قبل الحدث ده.
+  const path = await mergePath(env.DB, S);
+  const final = path[path.length - 1]!;
+  if (final === S) return; // مش مدموج فعلًا
+  const anonymized = await isAnonymized(env.DB, final);
+  const [src, tgt] = await Promise.all([computeStage(env.DB, S), computeStage(env.DB, final)]);
   const at = now.toISOString();
-  tx.run(
-    `UPDATE stage_history SET family_id = ?2, merged_from_family_id = COALESCE(merged_from_family_id, ?1), updated_at = ?3 WHERE family_id = ?1`,
-    [S, T, at],
-    { entity: 'stage_history', entityId: T, action: 'merge', after: { source_family_id: S, rows: n.n } },
-  );
+  const ids = JSON.stringify(rows.map((r) => r.id));
+  if (anonymized && rows.some((r) => r.note !== null)) {
+    // الكارت النهائي متخفي: الملاحظات بتتمسح هنا وفي audit_log قبل النقل (idempotent لو الـ handler اتعاد).
+    await redactAudit(env.DB, {
+      targets: rows.map((r) => ({ entity: 'stage_history', entityId: r.id })),
+      reason: 'erasure_request',
+      actor: tx.actor,
+      userId: null,
+      now,
+    });
+  }
+  // نقل خطوة بخطوة على السلسلة (S ← P ← … ← final): trigger 0008 بيسمح بالنقل للكارت اللي اتدمج فيه مباشرة بس.
+  for (let i = 0; i + 1 < path.length; i++) {
+    tx.run(
+      `UPDATE stage_history SET family_id = ?2, merged_from_family_id = COALESCE(merged_from_family_id, ?1),
+         note = CASE WHEN ?5 = 1 THEN NULL ELSE note END, updated_at = ?3
+       WHERE family_id = ?1 AND id IN (SELECT value FROM json_each(?4))`,
+      [path[i], path[i + 1], at, ids, anonymized ? 1 : 0],
+      { entity: 'stage_history', entityId: final, action: 'merge', after: { source_family_id: S, via: path[i], rows: rows.length, notes_cleared: anonymized } },
+    );
+  }
+  // كارت متخفي: مرحلته متتغيرش (trigger 0011 بيمنع انتقالات جديدة عليه).
+  if (anonymized) return;
   const win = furthest(tgt.stage_key, src.stage_key);
   if (win === tgt.stage_key) return;
   const id = ulid();
   tx.run(
     `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, reason_key, at, by_user_id, actor, note, prev_id, created_at, created_by, updated_at)
      VALUES (?1, ?2, ?3, ?4, NULL, ?5, NULL, ?6, NULL, ?7, ?5, ?6, ?5)`,
-    [id, T, tgt.stage_key, win, at, tx.actor, tgt.last_history_id],
-    { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: T, from_stage_key: tgt.stage_key, to_stage_key: win, merged_from_family_id: S, prev_id: tgt.last_history_id } },
+    [id, final, tgt.stage_key, win, at, tx.actor, tgt.last_history_id],
+    { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: final, from_stage_key: tgt.stage_key, to_stage_key: win, merged_from_family_id: S, prev_id: tgt.last_history_id } },
   );
-  tx.emit('family.stageChanged', { familyId: T, from: tgt.stage_key, to: win, at });
+  tx.emit('family.stageChanged', { familyId: final, from: tgt.stage_key, to: win, at });
 };
+
+/** السلسلة من الكارت لحد الكارت النهائي الحالي (بـ merged_into_id، من families/queries). */
+async function mergePath(db: D1Database, id: string): Promise<string[]> {
+  const path = [id];
+  for (let i = 0; i < 50; i++) {
+    const next = await mergedInto(db, path[path.length - 1]!);
+    if (!next || path.includes(next)) break;
+    path.push(next);
+  }
+  return path;
+}
 
 /** المرحلة الأبعد بين الاتنين: المفتوحة تكسب على المقفولة، وبين المفتوحتين الأبعد في FUNNEL_ORDER. */
 export function furthest(target: StageKey, source: StageKey): StageKey {

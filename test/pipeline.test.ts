@@ -456,11 +456,93 @@ describe('الدمج والإخفاء', () => {
     const c = await createCard('+12125550282');
     await move(c.family.id, 'lost', { reason_key: 'price', note: 'Fake Parent said call later' });
     const f = await cache(c.family.id);
-    const r = await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'erase request', expected_updated_at: f.updated_at });
+    const r = await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: f.updated_at });
     expect(r.status).toBe(200);
     const h = await env.DB.prepare('SELECT note, reason_key, to_stage_key, at FROM stage_history WHERE family_id = ?1').bind(c.family.id).first<any>();
     expect(h).toMatchObject({ note: null, reason_key: 'price', to_stage_key: 'lost' });
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE after_json LIKE '%Fake Parent said%'")).toBe(0);
     expect((await move(c.family.id, 'qualified')).status).toBe(409);
+  });
+});
+
+describe('مراجعة الأمان نقطة ٣ — دمج متأخر أو متسلسل، وكارت مقفول', () => {
+  const nowIso = () => new Date().toISOString();
+  /** حدث family.merged «متأخر»: بنعلّم الدمج في families مباشرة ونبعت الحدث بإيدينا بالترتيب اللي عايزينه. */
+  async function markMerged(src: string, tgt: string) {
+    await env.DB.prepare('UPDATE families SET deleted_at = ?3, merged_into_id = ?2, updated_at = ?3 WHERE id = ?1').bind(src, tgt, nowIso()).run();
+  }
+  async function lateMergedEvent(tgt: string, src: string) {
+    const id = `01LATE${Math.random().toString(36).slice(2, 12).toUpperCase().padEnd(20, '0')}`.slice(0, 26);
+    await env.DB.prepare(
+      `INSERT INTO events (id, name, payload_json, emitted_by, at, status, attempts, updated_at) VALUES (?1, 'family.merged', ?2, 'test', ?3, 'pending', 0, ?3)`,
+    ).bind(id, JSON.stringify({ targetFamilyId: tgt, sourceFamilyId: src }), nowIso()).run();
+    return dispatchEvent(env, frt, id);
+  }
+
+  it('family.merged متأخر بعد إخفاء target ← الملاحظات بتتمسح وهي بتتنقل (وفي audit)، ومفيش سطر «أبعد مرحلة»', async () => {
+    const t = await createCard('+12125550300');
+    const s = await createCard('+12125550301');
+    await move(s.family.id, 'qualified', { note: 'Fake late merge note' });
+    await move(s.family.id, 'offer_sent');
+    const tf = await cache(t.family.id);
+    expect((await req('POST', `/families/${t.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: tf.updated_at })).status).toBe(200);
+    await markMerged(s.family.id, t.family.id);
+    expect(await lateMergedEvent(t.family.id, s.family.id)).toBe('done');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1', s.family.id)).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', t.family.id, s.family.id)).toBe(2);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND note IS NOT NULL', t.family.id)).toBe(0);
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE after_json LIKE '%Fake late merge%' OR before_json LIKE '%Fake late merge%'")).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE actor = ?1', MERGE_ACTOR)).toBe(0);
+    expect((await cache(t.family.id)).stage_key).toBe('new_conversation');
+  });
+
+  it('دمج متسلسل خارج الترتيب: S→T بيتعالج بعد T→U ← سطور S بتوصل U (خطوة بخطوة) و U بياخد المرحلة الأبعد', async () => {
+    const s = await createCard('+12125550302');
+    const t = await createCard('+12125550303');
+    const u = await createCard('+12125550304');
+    await move(s.family.id, 'offer_sent');
+    await move(t.family.id, 'qualified');
+    await markMerged(s.family.id, t.family.id);
+    await markMerged(t.family.id, u.family.id);
+    expect(await lateMergedEvent(u.family.id, t.family.id)).toBe('done');
+    expect((await cache(u.family.id)).stage_key).toBe('qualified');
+    expect(await lateMergedEvent(t.family.id, s.family.id)).toBe('done');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id IN (?1, ?2)', s.family.id, t.family.id)).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', u.family.id, s.family.id)).toBe(1);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', u.family.id, t.family.id)).toBe(1);
+    expect((await computeStage(env.DB, u.family.id)).stage_key).toBe('offer_sent');
+    expect((await cache(u.family.id)).stage_key).toBe('offer_sent');
+    expect((await req('GET', '/pipeline/cache-check', 'admin')).json.drift).toEqual([]);
+  });
+
+  it('انتقال جديد على كارت ممسوح أو متخفي ← الـ trigger بيرفض (family_closed)، والـ API بيرجع 409', async () => {
+    const d = await createCard('+12125550305');
+    const a = await createCard('+12125550306');
+    const ins = (fam: string) =>
+      env.DB.prepare(
+        `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at)
+         VALUES (?1, ?2, 'new_conversation', 'qualified', ?3, 'test', NULL, ?3, ?3)`,
+      ).bind(`01CLOSED${fam.slice(-18)}`, fam, nowIso()).run();
+    const tokD = await token(d.family.id);
+    await env.DB.prepare('UPDATE families SET deleted_at = ?2 WHERE id = ?1').bind(d.family.id, nowIso()).run();
+    await expect(ins(d.family.id)).rejects.toThrow(/family_closed/);
+    const af = await cache(a.family.id);
+    expect((await req('POST', `/families/${a.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: af.updated_at })).status).toBe(200);
+    await expect(ins(a.family.id)).rejects.toThrow(/family_closed/);
+    expect((await move(a.family.id, 'qualified')).status).toBe(409);
+    expect((await move(d.family.id, 'qualified', { expected_last_history_id: tokD })).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('نقل سطور بملاحظة لكارت متخفي من غير ما الملاحظة تتمسح ← مرفوض (family_anonymized)', async () => {
+    const t = await createCard('+12125550307');
+    const s = await createCard('+12125550308');
+    await move(s.family.id, 'qualified', { note: 'Fake raw move note' });
+    const tf = await cache(t.family.id);
+    expect((await req('POST', `/families/${t.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: tf.updated_at })).status).toBe(200);
+    await markMerged(s.family.id, t.family.id);
+    await expect(
+      env.DB.prepare('UPDATE stage_history SET family_id = ?1, merged_from_family_id = ?2 WHERE family_id = ?2').bind(t.family.id, s.family.id).run(),
+    ).rejects.toThrow(/family_anonymized/);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND note IS NOT NULL', s.family.id)).toBe(1);
   });
 });

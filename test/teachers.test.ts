@@ -414,3 +414,58 @@ describe('قيود الـ DB (migration 0013)', () => {
     await expect(rate(1, '2026-1-01')).rejects.toThrow(/CHECK/);
   });
 });
+
+describe('مراجعة 8445efc: ملكية المدرس وقت الـ commit + ملف متعطل + يوم كامل', () => {
+  const raceDb = (before: string) => {
+    const real = env.DB;
+    const proxy = Object.create(real) as D1Database;
+    proxy.prepare = real.prepare.bind(real);
+    proxy.batch = async (stmts) => {
+      await real.prepare(before).run();
+      return real.batch(stmts);
+    };
+    return proxy;
+  };
+
+  it('الإدارة فكت ربط الحساب (أو ربطته بحساب تاني) بين الشيك والـ commit ← كتابة المدرس القديم بتترفض كلها (409)', async () => {
+    const t = await teacher({ user_id: 'u_teacher' });
+    const id = t.teacher.id;
+    for (const sql of [`UPDATE teachers SET user_id = 'u_teacher2' WHERE id = '${id}'`, `UPDATE teachers SET user_id = NULL WHERE id = '${id}'`]) {
+      const r = await req('POST', `/teachers/${id}/availability`, 'teacher', { weekday: 1, start_local: '20:00', end_local: '21:00' }, { DB: raceDb(sql) });
+      expect(r.status).toBe(409);
+      await env.DB.prepare(`UPDATE teachers SET user_id = 'u_teacher' WHERE id = ?1`).bind(id).run();
+    }
+    expect(await n('SELECT COUNT(*) AS n FROM teacher_availability WHERE teacher_id = ?1', id)).toBe(0);
+    // التعديل والحذف كمان
+    const s0 = (await slot(id, { weekday: 1, start_local: '20:00', end_local: '21:00' })).json.availability[0];
+    const relink = `UPDATE teachers SET user_id = 'u_teacher2' WHERE id = '${id}'`;
+    expect((await req('PATCH', `/teachers/${id}/availability/${s0.id}`, 'teacher', { end_local: '22:00', expected_updated_at: s0.updated_at }, { DB: raceDb(relink) })).status).toBe(409);
+    await env.DB.prepare(`UPDATE teachers SET user_id = 'u_teacher' WHERE id = ?1`).bind(id).run();
+    expect((await req('DELETE', `/teachers/${id}/availability/${s0.id}`, 'teacher', { expected_updated_at: s0.updated_at }, { DB: raceDb(relink) })).status).toBe(409);
+    expect(await env.DB.prepare('SELECT end_local, deleted_at FROM teacher_availability WHERE id = ?1').bind(s0.id).first()).toEqual({ end_local: '21:00', deleted_at: null });
+  });
+
+  it('ملف متعطل: المدرس ميقدرش يكتب إتاحته (403، ولو اتعطل في نص الطلب 409) · الإدارة والتنسيق يقدروا', async () => {
+    const t = await teacher({ user_id: 'u_teacher' });
+    const id = t.teacher.id;
+    const r = await req('POST', `/teachers/${id}/availability`, 'teacher', { weekday: 1, start_local: '20:00', end_local: '21:00' },
+      { DB: raceDb(`UPDATE teachers SET active = 0 WHERE id = '${id}'`) });
+    expect(r.status).toBe(409);
+    expect((await slot(id, { weekday: 1, start_local: '20:00', end_local: '21:00' }, 'teacher')).status).toBe(403);
+    expect((await slot(id, { weekday: 1, start_local: '20:00', end_local: '21:00' }, 'coordinator')).status).toBe(201);
+    expect((await slot(id, { weekday: 2, start_local: '20:00', end_local: '21:00' }, 'admin')).status).toBe(201);
+    // المدرس لسه بيشوف ملفه (قراءة) — بس مفيش مواعيد معروضة لملف متعطل
+    expect((await req('GET', `/teachers/${id}/availability?from=2026-01-05&days=7`, 'teacher')).json).toMatchObject({ active: false, occurrences: [] });
+  });
+
+  it('يوم كامل لازم صريح 00:00–24:00 · 00:00–00:00 مرفوض · 22:00–00:00 = لحد 24:00', async () => {
+    const t = await teacher();
+    const id = t.teacher.id;
+    expect((await slot(id, { weekday: 1, start_local: '00:00', end_local: '00:00' })).status).toBe(400);
+    const full = await slot(id, { weekday: 1, start_local: '00:00', end_local: '24:00' });
+    expect(full.status).toBe(201);
+    const late = await slot(id, { weekday: 2, start_local: '22:00', end_local: '00:00' });
+    expect(late.status).toBe(201);
+    expect(late.json.availability.map((a: any) => [a.weekday, a.start_local, a.end_local])).toEqual([[1, '00:00', '24:00'], [2, '22:00', '24:00']]);
+  });
+});

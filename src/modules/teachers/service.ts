@@ -256,7 +256,8 @@ function slotInput(input: Input, base?: Slot, allowOvernight = false): Slot[] {
     s.end_local = input.end_local as string;
   }
   if (has(input, 'tz')) s.tz = canonicalZone(zone(input.tz, 'tz'));
-  if (allowOvernight && s.end_local === '00:00') s.end_local = '24:00';
+  // يوم كامل لازم صريح 00:00–24:00؛ 00:00–00:00 مرفوض (مراجعة ChatGPT).
+  if (allowOvernight && s.end_local === '00:00' && s.start_local !== '00:00') s.end_local = '24:00';
   if (s.end_local > s.start_local) return [s];
   if (!allowOvernight || s.end_local === s.start_local) fail('end_local must be after start_local');
   return [
@@ -297,10 +298,25 @@ async function checkSlots(db: D1Database, tx: Tx, teacherId: string, slots: Slot
   }
 }
 
+/** شرط لـ tx.assert: الملف ?1 لسه مربوط بالحساب ?2 ونشط وقت الـ commit. */
+const OWN_ACTIVE_TEACHER_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND user_id = ?2 AND active = 1 AND deleted_at IS NULL';
+
+/**
+ * مين يكتب في إتاحة المدرس ده. المدرس (own): لازم الملف نشط ولسه مربوط بحسابه — قبل الكتابة،
+ * وتاني جوه نفس الـ batch (لو الإدارة فكت الربط أو عطّلت الملف بين القراية والـ commit ← الكتابة كلها بتترفض).
+ * الإدارة والتنسيق (all) يقدروا يعدّلوا إتاحة مدرس متعطل.
+ */
+async function availabilityWriter(db: D1Database, tx: Tx, auth: Authorization, teacherId: string): Promise<void> {
+  const t = await getTeacherScoped(db, auth, teacherId);
+  if (auth.scope !== 'own') return;
+  if (t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive');
+  tx.assert(OWN_ACTIVE_TEACHER_SQL, [teacherId, (auth.principal as { userId: string }).userId]);
+}
+
 /** فترة جديدة. فترة عابرة لنص الليل (end < start) بتتكتب سطرين في نفس الـ batch (يا الاتنين يا ولا واحد). */
 export async function addAvailability(ctx: Ctx, teacherId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
-  await getTeacherScoped(db, auth, teacherId);
+  await availabilityWriter(db, tx, auth, teacherId);
   const slots = slotInput(input, undefined, true);
   const ids = slots.map(() => ulid());
   const at = now.toISOString();
@@ -329,7 +345,7 @@ async function slotOf(db: D1Database, teacherId: string, slotId: string): Promis
 
 export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
-  await getTeacherScoped(db, auth, teacherId);
+  await availabilityWriter(db, tx, auth, teacherId);
   const before = await slotOf(db, teacherId, slotId);
   const exp = expected(input.expected_updated_at);
   if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
@@ -355,7 +371,7 @@ export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: st
 
 export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
-  await getTeacherScoped(db, auth, teacherId);
+  await availabilityWriter(db, tx, auth, teacherId);
   const before = await slotOf(db, teacherId, slotId);
   const exp = expected(input.expected_updated_at);
   if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');

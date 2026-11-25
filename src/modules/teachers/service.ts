@@ -394,8 +394,10 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   if (note.length < 5) throw new ApiError('validation', 'note must explain the reason (min 5 characters)');
   const at = now.toISOString();
   tx.expect('teachers', id, exp);
-  tx.run(`UPDATE teachers SET active = 0, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
-    entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note },
+  // H-03: علامة التعليق على الحساب نفسه (suspended_user_id + suspended_at) في نفس الـ batch ← جلسات الحساب القديمة ميتة من لحظة
+  // الـ commit وللأبد، والدخول ممنوع لحد ما الملف يرجع (حتى لو اتفك من الحساب). رفع التعليق = تفعيل الملف تاني (PATCH active).
+  tx.run(`UPDATE teachers SET active = 0, suspended_at = ?2, suspended_user_id = ?4, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp, before.user_id], {
+    entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note, suspended_user_id: before.user_id },
   });
   tx.emit('teacher.suspended', { teacherId: id, userId: before.user_id, reasonKey, suspendedAt: at });
   await commit(tx);

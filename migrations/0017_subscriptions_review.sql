@@ -63,3 +63,9 @@ CREATE TRIGGER lesson_conflicts_anonymized_update BEFORE UPDATE ON lesson_confli
 WHEN NEW.note IS NOT NULL AND NEW.note <> '[REDACTED]'
   AND EXISTS (SELECT 1 FROM families WHERE id = NEW.family_id AND anonymized_at IS NOT NULL)
 BEGIN SELECT RAISE(ABORT, 'family_anonymized'); END;
+
+-- ===== H-03 (مراجعة PR #8 التالتة): علامة تعليق الطوارئ على الحساب نفسه — core بتقراها في الدخول والجلسة.
+-- suspended_user_id بيفضل حتى لو الملف اتفك من الحساب؛ suspended_at = آخر تعليق (أي جلسة اتعملت قبله ميتة للأبد).
+ALTER TABLE teachers ADD COLUMN suspended_at TEXT;
+ALTER TABLE teachers ADD COLUMN suspended_user_id TEXT REFERENCES users (id);
+CREATE INDEX idx_teachers_suspended_user ON teachers (suspended_user_id) WHERE suspended_user_id IS NOT NULL;

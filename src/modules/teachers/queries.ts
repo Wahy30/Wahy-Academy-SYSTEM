@@ -79,13 +79,22 @@ export const BOOKABLE_TEACHER_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND ac
   AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL} AND role = 'teacher')`;
 
 /**
- * H-03: شرط SQL على `u` (users): حساب مدرس ملفه (أو ملفاته) كلها متعلقة/متقفلة ← مفيش دخول ولا جلسة شغالة — من لحظة الـ commit
- * بتاع التعليق، من غير ما نستنى إلغاء الجلسات (الحدث). حساب مدرس لسه ملوش ملف خالص بيدخل عادي (مبيشوفش حاجة).
+ * H-03: شرط SQL على `u` (users) للدخول:
+ * - حساب عليه تعليق طوارئ لسه متشالش (`suspended_user_id` = الحساب والملف لسه متقفل) ← مفيش دخول بأي دور — حتى لو الملف
+ *   اتفك من الحساب بعد كده أو الدور اتغير (العلامة على الحساب نفسه مش على الربط).
+ * - مدرس ملفه (أو ملفاته) كلها متقفلة ← مفيش دخول. حساب مدرس لسه ملوش ملف خالص (ومفيش عليه تعليق) بيدخل عادي (مبيشوفش حاجة).
  * core بتقراه بس (قراءة من queries.ts) — الكتابة في users/user_sessions لسه core لوحدها.
  */
-export const TEACHER_LOGIN_ALLOWED_SQL = `(u.role <> 'teacher'
-  OR NOT EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.deleted_at IS NULL)
-  OR EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.active = 1 AND t.deleted_at IS NULL))`;
+export const TEACHER_LOGIN_ALLOWED_SQL = `(NOT EXISTS (SELECT 1 FROM teachers t WHERE t.suspended_user_id = u.id AND t.active = 0 AND t.deleted_at IS NULL)
+  AND (u.role <> 'teacher'
+    OR NOT EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.deleted_at IS NULL)
+    OR EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.active = 1 AND t.deleted_at IS NULL)))`;
+
+/**
+ * H-03 (المراجعة التالتة): شرط على `u` و`s` (user_sessions): أي جلسة اتعملت قبل (أو في نفس لحظة) آخر تعليق للحساب ← ميتة للأبد —
+ * من لحظة commit التعليق (نفس الـ batch)، ورجوع الملف مبيرجعهاش: لازم دخول جديد. إلغاء الجلسات بالحدث (auth_version) تنضيف بس.
+ */
+export const TEACHER_SESSION_VALID_SQL = `NOT EXISTS (SELECT 1 FROM teachers t WHERE t.suspended_user_id = u.id AND t.suspended_at >= s.created_at)`;
 
 /** شرط لـ tx.assert: فترة الإتاحة ?1 للمدرس ?2 لسه زي ما اتقرت (?3 = updated_at) — الحجز اتعمل جوه فترات متغيرتش. */
 export const SLOT_UNCHANGED_SQL = 'SELECT 1 FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND updated_at = ?3 AND deleted_at IS NULL';

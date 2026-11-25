@@ -611,3 +611,39 @@ describe('L-05: ملاحظات الإيقاف في الرد', () => {
     expect('stop_note' in list[0]).toBe(false);
   });
 });
+
+describe('M-11: حدث التضارب قبل نقل الدمج', () => {
+  it('تضارب على كارت اتدمج وحدثه اشتغل قبل handler الدمج بتاع الاشتراكات ← المهمة بتتعمل (الحكم على الكارت النهائي)', async () => {
+    const t = await teacher();
+    const f = await family('+12125551261');
+    const g = await family('+12125551262');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    const sched = (await env.DB.prepare('SELECT id FROM schedules WHERE subscription_id = ?1 LIMIT 1').bind(s.id).first<{ id: string }>())!.id;
+    const at0 = nowIso();
+    await env.DB.prepare(`INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, status, opened_at, created_at, updated_at)
+      VALUES ('lc_merge', ?1, ?2, ?3, ?4, ?5, ?6, 30, 'teacher_busy', 'open', ?7, ?7, ?7)`).bind(s.id, f.familyId, sched, addDays(D1, 14), t, at('19:00', addDays(D1, 14)), at0).run();
+    // الحدث متسجل قبل الدمج ← الـ outbox بتاع طلب الدمج بيشغّله الأول (قبل family.merged).
+    await env.DB.prepare(`INSERT INTO events (id, name, payload_json, emitted_by, at, status, updated_at) VALUES ('ev_lc_merge', 'lesson.generationConflict', ?1, 'test', ?2, 'pending', ?2)`)
+      .bind(JSON.stringify({ conflictId: 'lc_merge', subscriptionId: s.id, familyId: f.familyId, teacherId: t, status: 'open', openedAt: at0 }), at0).run();
+    const tf = (await req('GET', `/families/${g.familyId}`, 'admin')).json.family;
+    const sf = (await req('GET', `/families/${f.familyId}`, 'admin')).json.family;
+    // handler الدمج بتاع الاشتراكات بيفشل أول مرة (بيتعاد بعدين) ← حدث التضارب (الأقدم) بيشتغل والتضارب لسه على المصدر الممسوح.
+    const flaky = Object.create(env.DB) as D1Database;
+    flaky.prepare = (sql: string) => {
+      if (sql.includes('UPDATE lesson_conflicts SET family_id')) throw new Error('simulated: merge handler not yet run');
+      return env.DB.prepare(sql);
+    };
+    flaky.batch = (st) => env.DB.batch(st);
+    const m = await req('POST', `/families/${g.familyId}/merge`, 'admin', { source_family_id: f.familyId, expected_updated_at: tf.updated_at, source_expected_updated_at: sf.updated_at }, { DB: flaky });
+    expect(m.status).toBe(200);
+    expect(await env.DB.prepare("SELECT family_id FROM lesson_conflicts WHERE id = 'lc_merge'").first()).toEqual({ family_id: f.familyId });
+    await runOutbox({ ...env, DB: flaky } as typeof env, frt, new Date());
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
+    await flush();
+    await flush();
+    const ev = await env.DB.prepare("SELECT status FROM events WHERE id = 'ev_lc_merge'").first<{ status: string }>();
+    expect(ev!.status).toBe('done');
+    expect(await env.DB.prepare("SELECT family_id FROM lesson_conflicts WHERE id = 'lc_merge'").first()).toEqual({ family_id: g.familyId });
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
+  });
+});

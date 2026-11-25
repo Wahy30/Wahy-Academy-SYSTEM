@@ -9,7 +9,7 @@ import type { Env } from '../../worker/env';
 import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
 import { base32Encode, otpauthUri, verifyTotp } from '../../shared/totp';
 import { ulid } from '../../shared/ulid';
-import { TEACHER_LOGIN_ALLOWED_SQL } from '../teachers/queries';
+import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
 export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
@@ -93,7 +93,8 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
     `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
        FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
-        AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version AND ${TEACHER_LOGIN_ALLOWED_SQL}`,
+        AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version AND ${TEACHER_LOGIN_ALLOWED_SQL}
+        AND ${TEACHER_SESSION_VALID_SQL}`,
   )
     .bind(await sha256Hex(token), now)
     .first<{ user_id: string; role: Role; mfa_at: string | null }>();
@@ -156,7 +157,7 @@ async function findSession(db: D1Database, req: Request, stages: SessionStage[],
     .prepare(
       `SELECT s.id, s.user_id, s.stage, s.expires_at, s.auth_version FROM user_sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?1 AND s.deleted_at IS NULL AND s.expires_at > ?2 AND s.auth_version = u.auth_version
-          AND ${TEACHER_LOGIN_ALLOWED_SQL}`,
+          AND ${TEACHER_LOGIN_ALLOWED_SQL} AND ${TEACHER_SESSION_VALID_SQL}`,
     )
     .bind(await sha256Hex(token), now.toISOString())
     .first<SessionRow>();

@@ -11,7 +11,7 @@ import {
   getTrial, groupLinkDeadline, groupLinkOverdue, TRIAL_GROUP_PENDING_SQL, TRIAL_OFFER_PENDING_SQL, TRIAL_REBOOK_PENDING_SQL,
   TRIAL_UNCHANGED_SQL, type TrialRow,
 } from '../trials/queries';
-import { CONFLICT_FAMILY_LIVE_SQL, CONFLICT_OPEN_SQL, capacityWarnPercent, getConflict, TEACHER_NEAR_CAPACITY_SQL } from '../subscriptions/queries';
+import { CONFLICT_OPEN_SQL, capacityWarnPercent, getConflict, TEACHER_NEAR_CAPACITY_SQL } from '../subscriptions/queries';
 import { GROUP_LINK_SCAN_LIMIT, lessonConflictKey, nearCapacityKey, REMINDER_OFFSETS_MIN, teacherReassignKey, trialTaskKeys } from './keys';
 import { taskExistsSql } from './queries';
 import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask, NO_OPEN_TEACHER_TASK_SQL } from './service';
@@ -220,17 +220,22 @@ export const onTeacherNearCapacity: EventHandler<'teacher.nearCapacity'> = async
  * M-03: حصة متولدة اتخطت بسبب تضارب ← مهمة للتنسيق (scope teacher + subscription_id، مربوطة بالتضارب ومرة فتحه).
  * التضارب اتحل ← المهمة done · اتلغى ← cancelled. حدث متأخر: المهمة بتتفتح بس لو التضارب لسه مفتوح بنفس opened_at (assert).
  */
+/** الكارت النهائي (مش مدموج) ومش ممسوح ولا متخفي — اسمه في CANONICAL_FAMILY_SQL + الإخفاء. */
+const LIVE_FAMILY_SQL = `${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`;
+
 export const onLessonGenerationConflict: EventHandler<'lesson.generationConflict'> = async (event, { env, tx, now }) => {
   const p = event.payload;
   const key = lessonConflictKey(p.conflictId, p.openedAt);
   if (p.status === 'resolved') return completeOpenTasks(tx, [key], 'conflict_resolved', now);
   if (p.status === 'cancelled') return cancelOpenTasks(tx, [key], 'conflict_cancelled', now);
-  // M-10: التضارب لسه مفتوح + كارته مش متخفي/ممسوح (وقت القراءة ووقت الـ commit).
+  // M-10: التضارب لسه مفتوح + كارته مش متخفي (وقت القراءة ووقت الـ commit).
+  // M-11: الكارت ممكن يكون اتدمج (المصدر deleted_at) والتضارب لسه متنقلش — الحكم على الكارت النهائي في السلسلة، مش المصدر.
   if (!(await env.DB.prepare(CONFLICT_OPEN_SQL).bind(p.conflictId, p.openedAt).first())) return;
-  if (!(await env.DB.prepare(CONFLICT_FAMILY_LIVE_SQL).bind(p.conflictId).first())) return;
-  tx.assert(CONFLICT_OPEN_SQL, [p.conflictId, p.openedAt]);
-  tx.assert(CONFLICT_FAMILY_LIVE_SQL, [p.conflictId]);
   const c = (await getConflict(env.DB, p.conflictId))!;
+  const final = await canonicalFamilyId(env.DB, c.family_id);
+  if (!(await env.DB.prepare(LIVE_FAMILY_SQL).bind(final).first())) return;
+  tx.assert(CONFLICT_OPEN_SQL, [p.conflictId, p.openedAt]);
+  tx.assert(LIVE_FAMILY_SQL, [final]);
   await createTask(env.DB, tx, {
     scope: 'teacher', teacherId: c.teacher_id, subscriptionId: c.subscription_id, typeKey: 'lesson_conflict', dueAt: c.starts_at, assigneeId: null, dedupeKey: key,
   }, now);

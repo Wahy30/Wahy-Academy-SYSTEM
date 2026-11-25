@@ -196,7 +196,7 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 
 ### المدرسين
 
-- **teachers** — **user_id (FK users، nullable لحد ما يتعمله حساب)**, name, gender, subjects (json), languages, max_weekly_minutes, active
+- **teachers** — **user_id (FK users، nullable لحد ما يتعمله حساب)**, name, gender, subjects (json), languages, max_weekly_minutes, active, **suspended_at + suspended_user_id (تعليق طوارئ — العلامة على الحساب: جلساته القديمة ميتة للأبد والدخول ممنوع لحد ما الملف يرجع، حتى لو اتفك من الحساب)**
 - **teacher_availability** — teacher_id, weekday (0–6), **start_local 'HH:MM', end_local 'HH:MM', tz (IANA، الافتراضي Africa/Cairo)**
   - منطقة واحدة لكل مدرس (اسمها القانوني). فترة عابرة لنص الليل = سطرين، والعرض بيدمج المتداخل واللازق في UTC.
 - **teacher_rates** — teacher_id, rate_per_hour, currency, effective_from (الإدارة بس) — قيمته TODO لحد إجابة §١٤ سؤال ١٠

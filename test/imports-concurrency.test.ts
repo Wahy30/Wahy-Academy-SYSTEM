@@ -2,7 +2,11 @@ import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { runJobBatch } from '../src/worker/jobs';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
-beforeEach(resetFamilies);
+beforeEach(async () => {
+  // Staging rows reference children, families, teachers, users and jobs; remove them before the shared reset.
+  await env.DB.batch(['import_child_rows', 'import_family_rows', 'import_teacher_rows'].map(t => env.DB.prepare('DELETE FROM ' + t)));
+  await resetFamilies();
+});
 const cells=(phone:string)=>({phone,parent_name:'Fake Parent',source_key:'other',assignee_id:'u_sales',next_step:'Fake review',next_step_at:new Date(Date.now()+86400000).toISOString()});
 async function stage(phone:string){const r=await req('POST','/imports','admin',{});expect(r.status).toBe(201);const s=await req('POST','/imports/'+r.json.id+'/families','admin',{row_number:1,cells:cells(phone)});expect(s.status).toBe(202);return s.json;}
 it('two jobs validate the same normalized phone before either commit; loser retries without a second family',async()=>{

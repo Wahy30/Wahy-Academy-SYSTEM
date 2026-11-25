@@ -10,7 +10,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx, Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { addDays, CAIRO_TZ, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
+import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
 import { exactConflicts, fromRange, occurrencesIn, offsetRegimes, outsideAvailability, recurringConflicts, selfConflicts, transitionWindows, type DatedRecurring } from '../../shared/recurring';
 import { assertChildFree, assertFreeAtCommit, assertTeacherFree, busyFor } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
@@ -34,7 +34,7 @@ import {
   usedWeeklyMinutes, USED_WEEKLY_MINUTES_UNCHANGED_SQL, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow,
 } from './queries';
 import { assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
-import { cancelConflicts, dropFutureLessons } from './pause-service';
+import { cancelConflicts, dropFutureLessons } from './lesson-ops';
 
 type Input = Record<string, unknown>;
 export interface Ctx {
@@ -53,7 +53,6 @@ const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const me = (auth: Authorization): string | null => (auth.principal.kind === 'user' ? auth.principal.userId : null);
 const isTeacherOwn = (auth: Authorization) => auth.scope === 'own' && auth.principal.kind === 'user' && auth.principal.role === 'teacher';
 const isAdmin = (auth: Authorization) => auth.principal.kind === 'user' && (auth.principal.role === 'owner' || auth.principal.role === 'admin');
-const cairoToday = (now: Date) => localDate(now, CAIRO_TZ);
 
 function id(v: unknown, field: string): string {
   if (typeof v !== 'string' || !v) fail(`${field} required`);

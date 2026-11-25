@@ -6,10 +6,14 @@ export const LESSON_MINUTES = [30, 45, 60] as const;
 export const LESSONS_PER_WEEK = [1, 2, 3, 4, 5] as const;
 
 /**
- * الباقات = نفس seed الـ migration 0016 (المدة × عدد الحصص في الأسبوع). المفتاح `m<دقايق>_w<حصص>`.
- * TODO(§١٤ س٥): الباقات الفعلية من المالك — باقة جديدة = migration جديدة + سطر هنا (تيست بيقارن الاتنين).
+ * كل الباقات اللي في الـ DB = seed الـ migration 0016 (المدة × عدد الحصص في الأسبوع). المفتاح `m<دقايق>_w<حصص>`.
+ * قرار المالك (نوفمبر ٢٠٢٦): ١٢ بس بتتباع (× ٢،٣،٤،٥ في الأسبوع). باقات الحصة الواحدة اتقفلت (active=0 — migration 0017)
+ * ومفاتيحها محجوزة. مدة/عدد حصص باقة موجودة ممنوع يتغير (trigger) — باقة جديدة = migration جديدة + سطر هنا.
+ * التفعيل/التعطيل من الشاشة في مهمة ٩ (subscriptions الكاتب الوحيد لـ packages).
  */
 export const PACKAGE_KEYS = LESSON_MINUTES.flatMap((m) => LESSONS_PER_WEEK.map((w) => `m${m}_w${w}`));
+export const SOLD_LESSONS_PER_WEEK = [2, 3, 4, 5] as const;
+export const ACTIVE_PACKAGE_KEYS = LESSON_MINUTES.flatMap((m) => SOLD_LESSONS_PER_WEEK.map((w) => `m${m}_w${w}`));
 export const PACKAGE_LABELS: Record<string, string> = Object.fromEntries(
   LESSON_MINUTES.flatMap((m) => LESSONS_PER_WEEK.map((w) => [`m${m}_w${w}`, `${m} دقيقة × ${w} في الأسبوع`])),
 );
@@ -31,17 +35,39 @@ export type ChangedByParty = (typeof CHANGED_BY_PARTY_KEYS)[number];
 export const CHANGED_BY_PARTY_LABELS: Record<ChangedByParty, string> = { family: 'الأسرة', teacher: 'المدرس', academy: 'الأكاديمية' };
 
 /**
- * أسباب التوقف. TODO(§١٤ س٩ — مؤقتة لحد تأكيد المالك): المفاتيح دي اقتراح، والأسماء بتتعدل من settings.
- * `changed` مفتاح نظام: الاشتراك اتقفل لأنه اتغير بسطر جديد (باقة/مدرس/جدول) — مبيتقبلش من الإيقاف اليدوي،
- * وتقرير أسباب التوقف بيستبعده (الساعات بتتحسب بالفرق بين القديم والجديد).
+ * أسباب التوقف (قرار المالك نوفمبر ٢٠٢٦ — ١١ سبب). المفتاح ثابت، والاسم بيتعدل من settings. ممنوع تغيير اسم مفتاح
+ * أو مسحه بعد ما اتستخدم (سطر قديم في التقارير) — سبب جديد = مفتاح جديد. السفر/الإجازات = إيقاف مؤقت مش وقف
+ * (أسرة من غير تاريخ رجوع = وقف بالسبب المناسب).
+ * `changed` مفتاح نظام: الاشتراك اتقفل لأنه اتغير بسطر جديد — مبيتقبلش من الإيقاف اليدوي، وتقارير التوقف بتستبعده.
  */
-export const STOP_REASON_KEYS = ['price', 'schedule', 'child_not_interested', 'busy_or_travel', 'financial', 'teacher_fit', 'goal_reached', 'other', 'changed'] as const;
+export const STOP_REASON_KEYS = [
+  'financial_circumstances', 'price_too_high', 'school_busy', 'schedule_not_suitable', 'teacher_not_satisfied', 'no_visible_progress',
+  'lost_enthusiasm', 'weak_parent_communication', 'technical_problems', 'moved_to_other_academy', 'other', 'changed',
+] as const;
 export type StopReason = (typeof STOP_REASON_KEYS)[number];
 export const SYSTEM_STOP_REASON: StopReason = 'changed';
 export const STOP_REASON_LABELS: Record<StopReason, string> = {
-  price: 'السعر', schedule: 'المواعيد', child_not_interested: 'الطفل مش مهتم', busy_or_travel: 'انشغال أو سفر', financial: 'ظروف مادية',
-  teacher_fit: 'مش مرتاحين مع المدرس', goal_reached: 'حقق هدفه', other: 'أخرى', changed: 'اتغير (اشتراك جديد)',
+  financial_circumstances: 'ظروف مادية', price_too_high: 'السعر غالي', school_busy: 'ضغط المدرسة', schedule_not_suitable: 'المواعيد مش مناسبة',
+  teacher_not_satisfied: 'مش راضيين عن المدرس', no_visible_progress: 'مفيش تقدم واضح', lost_enthusiasm: 'الطفل فقد الحماس',
+  weak_parent_communication: 'ضعف التواصل مع ولي الأمر', technical_problems: 'مشاكل تقنية', moved_to_other_academy: 'راح لأكاديمية تانية',
+  other: 'أخرى', changed: 'اتغير (اشتراك جديد)',
 };
+
+/** ملاحظة اختيارية على الإيقاف/الإيقاف المؤقت/حل التضارب — نص حر شخصي (privacy.ts)، بحد أقصى. */
+export const NOTE_MAX = 500;
+
+/** سبب تخطي حد ساعات المدرس (L-02): مفاتيح ثابتة بس — مفيش نص حر في audit. */
+export const CAPACITY_OVERRIDE_KEYS = ['owner_approved', 'temporary_coverage', 'makeup_period', 'other'] as const;
+export type CapacityOverrideKey = (typeof CAPACITY_OVERRIDE_KEYS)[number];
+export const CAPACITY_OVERRIDE_LABELS: Record<CapacityOverrideKey, string> = {
+  owner_approved: 'استثناء بموافقة المالك', temporary_coverage: 'تغطية مؤقتة', makeup_period: 'فترة تعويض حصص', other: 'أخرى',
+};
+
+/** تضارب التوليد (M-03). */
+export const CONFLICT_REASON_KEYS = ['teacher_busy', 'child_busy', 'both_busy'] as const;
+export type ConflictReason = (typeof CONFLICT_REASON_KEYS)[number];
+export const CONFLICT_RESOLVE_ACTIONS = ['makeup', 'regenerate', 'dismiss'] as const;
+export type ConflictResolveAction = (typeof CONFLICT_RESOLVE_ACTIONS)[number];
 
 /** توليد الحصص لقدام (CLAUDE.md §٦ lessons: أسبوعين) — من settings. */
 export const LESSON_HORIZON_DAYS_SETTING = 'subscriptions.lesson_horizon_days';

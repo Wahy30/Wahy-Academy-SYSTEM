@@ -26,3 +26,10 @@ export const DEFAULT_AVAILABILITY_TZ = CAIRO_TZ;
 /** أقصى عدد أيام في طلب عرض الإتاحة (حد الـ CPU — CLAUDE.md §٥). */
 export const OCCURRENCES_MAX_DAYS = 31;
 export const OCCURRENCES_DEFAULT_DAYS = 7;
+
+/** سبب تعليق الطوارئ (M-06) — مفاتيح ثابتة، والاسم من settings. الملاحظة المكتوبة إجبارية وبتتسجل في audit. */
+export const SUSPEND_REASON_KEYS = ['security_concern', 'conduct', 'left_without_notice', 'other'] as const;
+export type SuspendReason = (typeof SUSPEND_REASON_KEYS)[number];
+export const SUSPEND_REASON_LABELS: Record<SuspendReason, string> = {
+  security_concern: 'مشكلة أمان', conduct: 'سلوك', left_without_notice: 'ساب من غير إخطار', other: 'أخرى',
+};

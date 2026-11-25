@@ -99,9 +99,12 @@ export async function assertChildFree(db: D1Database, tx: Pick<HandlerTx, 'asser
   await assertFree(db, tx, { childId }, start, end, { ...o, exclude }, 'child');
 }
 
-/** للتوليد: فحص من غير رمي (الحصة المتضاربة بتتخطى). */
+/** للتوليد (L-03): كل المواعيد المشغولة للمدرس أو الطفل في شباك كامل بقراية واحدة (batch) — المقارنة لكل حصة في الذاكرة. */
+export async function busyFor(db: D1Database, who: BusyWho, start: Date, end: Date, o: Opts = {}): Promise<BusyInterval[]> {
+  return (await collect(db, who, start, end, o)).busy;
+}
 export async function isFree(db: D1Database, who: BusyWho, start: Date, end: Date, o: Opts = {}): Promise<boolean> {
-  return !(await collect(db, who, start, end, o)).busy.length;
+  return !(await busyFor(db, who, start, end, o)).length;
 }
 /** شروط الـ commit لنفس الفحص (من غير قراءة تانية للـ projections). */
 export function assertFreeAtCommit(tx: Pick<HandlerTx, 'assert'>, who: BusyWho, start: Date, end: Date, exclude?: Exclude) {

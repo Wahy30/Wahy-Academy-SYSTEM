@@ -23,7 +23,7 @@ export async function resetFamilies() {
   ]);
   // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
+    env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
     env.DB.prepare('DELETE FROM schedules'), env.DB.prepare('UPDATE subscriptions SET replaces_subscription_id = NULL'), env.DB.prepare('DELETE FROM subscriptions'),
     env.DB.prepare('DELETE FROM price_list'),
   ]);

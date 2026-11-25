@@ -39,7 +39,9 @@ async function family(phone: string, over: Record<string, unknown> = {}) {
   const ch = await req('POST', `/families/${c.family.id}/children`, 'admin', { name: 'Fake Child' });
   return { familyId: c.family.id, childId: (ch.json.children as any[])[0].id as string };
 }
-function subBody(childId: string, teacherId: string, m: number, times: [string, string?][], over: Record<string, unknown> = {}) {
+/** قرار المالك: مفيش باقة حصة واحدة في الأسبوع ← ميعاد واحد في التيست بيتكمّل بنفس الوقت بعد ٣ أيام (يوم تاني من الأسبوع). */
+function subBody(childId: string, teacherId: string, m: number, times0: [string, string?][], over: Record<string, unknown> = {}) {
+  const times: [string, string?][] = times0.length === 1 ? [times0[0]!, [times0[0]![0], addDays(times0[0]![1] ?? D1, 3)]] : times0;
   return {
     child_id: childId, teacher_id: teacherId, package_id: PKG(m, times.length), currency: 'USD', tz: CAIRO_TZ,
     schedules: times.map(([t, d]) => ({ weekday: weekdayOf(d ?? D1), start_local: t })), ...over,
@@ -103,8 +105,10 @@ describe('الاشتراك بسعر متنسخ', () => {
   it('مفيش سعر للعملة ← 409 · عدد المواعيد لازم = lessons_per_week ← 400', async () => {
     const t = await teacher();
     const f = await family('+12125550903');
-    expect((await subscribe(f.childId, t, 30, [['18:00']], { package_id: PKG(30, 1), currency: 'EGP' })).status).toBe(409);
-    expect((await subscribe(f.childId, t, 30, [['18:00']], { package_id: PKG(30, 2) })).status).toBe(400);
+    expect((await subscribe(f.childId, t, 30, [['18:00']], { currency: 'EGP' })).status).toBe(409);
+    expect((await subscribe(f.childId, t, 30, [['18:00']], { package_id: PKG(30, 3) })).status).toBe(400);
+    // باقة حصة واحدة في الأسبوع اتقفلت (قرار المالك) ← مش متاحة.
+    expect((await req('POST', '/subscriptions', 'coordinator', { ...subBody(f.childId, t, 30, [['18:00'], ['19:00']]), package_id: PKG(30, 1), schedules: [{ weekday: 1, start_local: '18:00' }] })).status).toBe(404);
   });
 
   it('المبلغ بيتشال من الرد للي مش معاه billing.read (التنسيق، المدرس)', async () => {
@@ -125,21 +129,21 @@ describe('الجدول وتوليد الحصص', () => {
     const f = await family('+12125550911');
     const s = await subscribed(f.childId, t, 45, [['19:00']]);
     const first = await lessonsOf(s.id);
-    expect(first.length).toBe(2); // نفس اليوم من الأسبوع مرتين في ١٤ يوم
+    expect(first.length).toBe(4); // كل يوم من اليومين مرتين في ١٤ يوم
     expect(first[0]).toMatchObject({ starts_at: at('19:00'), duration_min: 45, status: 'scheduled', teacher_id: t, local_date: D1 });
     // التوليد اليومي (مرتين) + الـ job (مرتين) ← نفس العدد.
     await handleScheduled(CRON_DAILY, env, frt);
     await handleScheduled(CRON_EVERY_5_MIN, env, frt);
     await handleScheduled(CRON_DAILY, env, frt);
     await handleScheduled(CRON_EVERY_5_MIN, env, frt);
-    expect((await lessonsOf(s.id)).length).toBe(2);
+    expect((await lessonsOf(s.id)).length).toBe(4);
     // job بيكمل لما الأفق يتحرك: نرجّع cache التوليد يوم ونمسح الحصة الأخيرة ← بترجع مرة واحدة بس.
     await env.DB.prepare('UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1').bind(s.id, addDays(TODAY, 5)).run();
-    await env.DB.prepare('DELETE FROM lessons WHERE id = ?1').bind(first[1].id).run();
+    await env.DB.prepare('DELETE FROM lessons WHERE id = ?1').bind(first[3].id).run();
     await handleScheduled(CRON_DAILY, env, frt);
     await handleScheduled(CRON_EVERY_5_MIN, env, frt);
     await handleScheduled(CRON_EVERY_5_MIN, env, frt);
-    expect((await lessonsOf(s.id)).length).toBe(2);
+    expect((await lessonsOf(s.id)).length).toBe(4);
   });
 });
 
@@ -275,8 +279,8 @@ describe('الإيقاف المؤقت والإيقاف وتغيير الباقة
     const s = await subscribed(f.childId, t, 30, [['19:00']]);
     expect((await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { expected_updated_at: s.updated_at })).status).toBe(400);
     expect((await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'changed', expected_updated_at: s.updated_at })).status).toBe(400);
-    const r = await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'price', expected_updated_at: s.updated_at });
-    expect(r.json.subscription).toMatchObject({ status: 'stopped', stop_reason_key: 'price', end_date: TODAY });
+    const r = await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'price_too_high', expected_updated_at: s.updated_at });
+    expect(r.json.subscription).toMatchObject({ status: 'stopped', stop_reason_key: 'price_too_high', end_date: TODAY });
     expect((await lessonsOf(s.id)).length).toBe(0);
   });
 
@@ -285,10 +289,11 @@ describe('الإيقاف المؤقت والإيقاف وتغيير الباقة
     const f = await family('+12125550953');
     const s = await subscribed(f.childId, t, 30, [['19:00']], {}, 'admin');
     const r = await req('POST', `/subscriptions/${s.id}/change`, 'admin', {
-      package_id: PKG(60, 1), schedules: [{ weekday: weekdayOf(D1), start_local: '20:00' }], expected_updated_at: s.updated_at,
+      package_id: PKG(60, 2), schedules: [{ weekday: weekdayOf(D1), start_local: '20:00' }, { weekday: weekdayOf(addDays(D1, 3)), start_local: '20:00' }],
+      expected_updated_at: s.updated_at,
     });
     expect(r.status).toBe(201);
-    expect(r.json.subscription).toMatchObject({ replaces_subscription_id: s.id, status: 'active', package: { key: 'm60_w1' } });
+    expect(r.json.subscription).toMatchObject({ replaces_subscription_id: s.id, status: 'active', package: { key: 'm60_w2' } });
     expect(await subRow(s.id)).toMatchObject({ status: 'stopped', stop_reason_key: 'changed', end_date: TODAY, agreed_amount: s.agreed_amount });
     expect((await lessonsOf(s.id)).length).toBe(0);
     expect((await lessonsOf(r.json.subscription.id))[0]).toMatchObject({ starts_at: at('20:00'), duration_min: 60 });
@@ -308,7 +313,7 @@ describe('الساعات الشهرية والمضافة والواقفة لشه
         .bind(id, fam.childId, fam.familyId, pkg, end ? 'stopped' : 'active', start, end, reason, replaces, at0).run();
     await ins('h_old', PKG(30, 2), '2026-11-10', null, null); // نشط من قبل الشهر
     await ins('h_new', PKG(60, 3), '2027-01-15', null, null); // جديد في يناير
-    await ins('h_stop', PKG(45, 2), '2026-10-01', '2027-01-20', 'schedule'); // وقف في يناير
+    await ins('h_stop', PKG(45, 2), '2026-10-01', '2027-01-20', 'schedule_not_suitable'); // وقف في يناير
     await ins('h_chg_a', PKG(30, 2), '2026-09-01', '2027-01-10', 'changed'); // اتغير في يناير…
     await ins('h_chg_b', PKG(30, 4), '2027-01-10', null, null, 'h_chg_a'); // …لباقة أكبر
     const r = await hoursReport(env.DB, '2027-01');
@@ -318,7 +323,8 @@ describe('الساعات الشهرية والمضافة والواقفة لشه
     expect(r.added_hours).toBe(r2(h(60, 3) + (h(30, 4) - h(30, 2))));
     expect(r.stopped_hours).toBe(r2(h(45, 2)));
     expect(r.active_hours_end).toBe(r2(h(30, 2) + h(60, 3) + h(30, 4)));
-    expect(r.stopped_by_reason).toEqual([{ stop_reason_key: 'schedule', count: 1, hours: r2(h(45, 2)) }]);
+    expect(r.stopped_by_reason).toEqual([{ stop_reason_key: 'schedule_not_suitable', count: 1, hours: r2(h(45, 2)) }]);
+    expect(r.opening_hours + r.added_hours - r.stopped_hours).toBeCloseTo(r.closing_hours, 1);
     // الـ route بأرقام مجمعة: التسويق آه، المبيعات لأ.
     expect((await req('GET', '/subscriptions/hours?month=2027-01', 'marketing')).json.added_hours).toBe(r.added_hours);
     expect((await req('GET', '/subscriptions/hours?month=2027-01', 'sales')).status).toBe(403);
@@ -327,22 +333,24 @@ describe('الساعات الشهرية والمضافة والواقفة لشه
 
 describe('تنبيه حد ساعات المدرس', () => {
   it('٩٠٪ ← مهمة teacher_near_capacity مرة واحدة + تحذير · عدّى ١٠٠٪ ← ممنوع إلا للإدارة بسبب مسجل', async () => {
-    const t = await teacher({ max_weekly_minutes: 100 });
+    const t = await teacher({ max_weekly_minutes: 200 });
     const [a, b, c] = [await family('+12125550971'), await family('+12125550972'), await family('+12125550973')];
     const s1 = await subscribe(a.childId, t, 60, [['17:00']]); // ٦٠٪
-    expect(s1.json.capacity).toMatchObject({ used_minutes: 60, near_limit: false });
+    expect(s1.json.capacity).toMatchObject({ used_minutes: 120, near_limit: false });
     const s2 = await subscribe(b.childId, t, 30, [['18:00']]); // ٩٠٪
-    expect(s2.json.capacity).toMatchObject({ used_minutes: 90, near_limit: true, at_limit: false });
+    expect(s2.json.capacity).toMatchObject({ used_minutes: 180, near_limit: true, at_limit: false });
     await flush();
     await flush();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'teacher_near_capacity' AND teacher_id = ?1 AND scope = 'teacher'", t)).toBe(1);
-    expect((await req('GET', `/subscriptions/capacity?teacher_id=${t}`, 'coordinator')).json).toMatchObject({ used_minutes: 90, near_limit: true });
+    expect((await req('GET', `/subscriptions/capacity?teacher_id=${t}`, 'coordinator')).json).toMatchObject({ used_minutes: 180, near_limit: true });
     // ١٢٠٪: التنسيق ممنوع؛ الإدارة من غير سبب ممنوعة؛ بسبب ← مسموح ومتسجل في audit.
     expect((await subscribe(c.childId, t, 30, [['19:00']])).status).toBe(409);
     expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(409);
-    const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason: 'temporary cover' }, 'admin');
+    // L-02: نص حر مرفوض — مفتاح ثابت بس.
+    expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'because I said so' }, 'admin')).status).toBe(400);
+    const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
     expect(ok.status).toBe(201);
-    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND after_json LIKE '%temporary cover%'")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_reason_key') = 'temporary_coverage'")).toBe(1);
     await flush();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'teacher_near_capacity'")).toBe(1);
   });
@@ -363,7 +371,7 @@ describe('حماية الإتاحة وتعطيل المدرس', () => {
     const prof = (await req('GET', `/teachers/${t}`, 'admin')).json.teacher;
     const off = await req('PATCH', `/teachers/${t}`, 'admin', { active: false, expected_updated_at: prof.updated_at });
     expect(off.status).toBe(409);
-    expect(off.json.error.message).toMatch(/affected_lessons=2 affected_subscriptions=1/);
+    expect(off.json.error.message).toMatch(/affected_lessons=4 affected_subscriptions=1/);
     expect((await req('PATCH', `/teachers/${t}`, 'admin', { user_id: null, expected_updated_at: prof.updated_at })).status).toBe(409);
     // بعد الإيقاف ← مسموح.
     await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'other', expected_updated_at: s.updated_at });

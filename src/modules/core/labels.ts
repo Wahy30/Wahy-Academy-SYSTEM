@@ -53,6 +53,8 @@ export const LABEL_CATALOGS = {
   lesson_statuses: { keys: S.LESSON_STATUS_KEYS as readonly string[], defaults: S.LESSON_STATUS_LABELS as Record<string, string> },
   changed_by_parties: { keys: S.CHANGED_BY_PARTY_KEYS as readonly string[], defaults: S.CHANGED_BY_PARTY_LABELS as Record<string, string> },
   stop_reasons: { keys: S.STOP_REASON_KEYS as readonly string[], defaults: S.STOP_REASON_LABELS as Record<string, string> },
+  capacity_override_reasons: { keys: S.CAPACITY_OVERRIDE_KEYS as readonly string[], defaults: S.CAPACITY_OVERRIDE_LABELS as Record<string, string> },
+  teacher_suspend_reasons: { keys: T.SUSPEND_REASON_KEYS as readonly string[], defaults: T.SUSPEND_REASON_LABELS as Record<string, string> },
 } as const;
 export type LabelCatalog = keyof typeof LABEL_CATALOGS;
 

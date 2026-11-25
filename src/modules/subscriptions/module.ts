@@ -1,5 +1,5 @@
 // وحدة subscriptions (CLAUDE.md §٨): الباقات، الاشتراك (بسعر متنسخ)، الجدول، الحصص والحضور، المدرس البديل، تغيير/إلغاء الحصة،
-// الإيقاف المؤقت والإيقاف، تغيير الباقة كسطر جديد، وتنبيه حد ساعات المدرس.
+// الإيقاف المؤقت والإيقاف، تغيير الباقة كسطر جديد، وتنبيه حد ساعات المدرس، وتضارب التوليد (lesson_conflicts — M-03).
 // ملكية البيانات: الكاتب الوحيد لـ packages و subscriptions و schedules و lessons (privacy.ts: subscriptions و lessons subject family —
 // ملاحظة الحصة شخصية). price_list: الجدول اتعمل هنا (migration 0016 + seed) والكاتب بتاعه billing (مهمة ٩) — هنا قراءة بس.
 // progress_reports (مرحلة ٢) هيتضاف هنا لما يتبني.
@@ -30,11 +30,14 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/lessons/:id/substitute', handler: 'substitute', permission: 'subscriptions.write' },
     { method: 'POST', path: '/lessons/:id/cancel', handler: 'cancelLesson', permission: 'subscriptions.write' },
     { method: 'POST', path: '/lessons/:id/reschedule', handler: 'reschedule', permission: 'subscriptions.write' },
+    // M-03: الحصص اللي اتخطت بسبب تضارب وقت التوليد + حلها (تعويض / إعادة توليد / تجاهل).
+    { method: 'GET', path: '/lesson-conflicts', handler: 'conflicts', permission: 'subscriptions.read' },
+    { method: 'POST', path: '/lesson-conflicts/:id/resolve', handler: 'resolveConflict', permission: 'subscriptions.write' },
   ],
-  tables: ['packages', 'subscriptions', 'schedules', 'lessons'],
+  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts'],
   emits: [
     'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped',
-    'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'teacher.nearCapacity',
+    'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
   ],
   handles: {
     'family.merged': 'onFamilyMerged',

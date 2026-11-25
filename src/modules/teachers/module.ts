@@ -1,7 +1,7 @@
 // وحدة teachers (CLAUDE.md §٨): الملف وربطه بحساب، الإتاحة بوقت محلي + منطقة IANA، الأجور (القيمة TODO).
 // ملكية البيانات: الكاتب الوحيد لـ teachers و teacher_availability و teacher_rates (مسجلين في privacy.ts بـ subject: teacher).
 // مفيش family_id في الجداول دي ← مفيش تعامل مع family.merged / family.anonymized.
-// الأحداث: مفيش في المهمة دي. تنبيه حد الساعات (teacher.nearCapacity) بييجي مع الجداول في مهمة ٧.
+// الأحداث: teacher.suspended (تعليق الطوارئ). تنبيه حد الساعات (teacher.nearCapacity) بيطلع من subscriptions.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 
@@ -14,6 +14,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/teachers/:id', handler: 'get', permission: 'teachers.read' },
     { method: 'POST', path: '/teachers', handler: 'create', permission: 'teachers.write' },
     { method: 'PATCH', path: '/teachers/:id', handler: 'update', permission: 'teachers.write' },
+    // M-06: تعليق طوارئ (الإدارة/المالك) — بيوقف الوصول والحجز الجديد فورًا ويسيب الحجوزات للتوزيع.
+    { method: 'POST', path: '/teachers/:id/suspend', handler: 'suspend', permission: 'teachers.write' },
     // الإتاحة: المدرس يعدّل إتاحته هو بس (own)، والتنسيق والإدارة الكل. الملف نفسه teachers.write (الإدارة بس).
     // الإتاحة: مواعيد فعلية لكل تاريخ بتوقيت مصر + العميل (?from=YYYY-MM-DD&days=&client_tz= أو family_id=)
     { method: 'GET', path: '/teachers/:id/availability', handler: 'occurrences', permission: 'teachers.read' },
@@ -25,7 +27,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/teachers/:id/rates', handler: 'addRate', permission: 'payroll.manage' },
   ],
   tables: ['teachers', 'teacher_availability', 'teacher_rates'],
-  emits: [],
+  emits: ['teacher.suspended'],
   handles: {},
 };
 

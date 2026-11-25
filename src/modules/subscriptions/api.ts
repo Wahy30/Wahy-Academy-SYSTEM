@@ -30,3 +30,5 @@ export const attendance: RouteHandler = async (c) => c.json(await s.attendance(c
 export const substitute: RouteHandler = async (c) => c.json(await s.substitute(ctx(c), p(c, 'id'), await body(c)));
 export const cancelLesson: RouteHandler = async (c) => c.json(await s.cancelLesson(ctx(c), p(c, 'id'), await body(c)));
 export const reschedule: RouteHandler = async (c) => c.json(await s.rescheduleLesson(ctx(c), p(c, 'id'), await body(c)), 201);
+export const conflicts: RouteHandler = async (c) => c.json(await s.listConflicts(ctx(c), c.req.query()));
+export const resolveConflict: RouteHandler = async (c) => c.json(await s.resolveConflict(ctx(c), p(c, 'id'), await body(c)));

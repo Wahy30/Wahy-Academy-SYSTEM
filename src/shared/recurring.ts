@@ -3,7 +3,7 @@
 // بعد شهر. بدل ما نحوّل كل تاريخ في السنة (آلاف التحويلات — حد الـ CPU)، بنلاقي «الفترات» اللي الـ offsets فيها ثابتة
 // لكل المناطق مع بعض، ونفحص كل فترة مرة واحدة بدقايق الأسبوع بتوقيت UTC (0..10079).
 // التواريخ المحددة (الحصص المتولدة، التجارب) بتتفحص لكل تاريخ لوحده في مكان تاني — ده للمتكرر بس.
-import { offsetMinutes } from './time';
+import { addDays, localDate, offsetMinutes, weekdayOf, zonedToUtc } from './time';
 
 export const WEEK_MIN = 7 * 1440;
 const DAY_MS = 86_400_000;
@@ -34,9 +34,24 @@ export const fromRange = (ref: string, weekday: number, start: string, end: stri
  */
 export function offsetRegimes(zones: readonly string[], from: Date, days = 371): Record<string, number>[] {
   const uniq = [...new Set(zones)];
+  const points = new Set<number>([from.getTime(), ...dstTransitions(uniq, from, days).map((t) => t + 3_600_000)]);
+  const seen = new Map<string, Record<string, number>>();
+  for (const p of points) {
+    const v: Record<string, number> = {};
+    for (const tz of uniq) v[tz] = offsetMinutes(p, tz);
+    seen.set(JSON.stringify(v), v);
+  }
+  return [...seen.values()];
+}
+
+/**
+ * لحظات تغيير التوقيت (بدقة ساعة — أول لحظة بالـ offset الجديد) لكل المناطق دي من `from` لمدة `days`.
+ * عينات أسبوعية + بحث ثنائي. (H-02: حوالين اللحظات دي بنفحص كل تاريخ لوحده بالتحويل الفعلي.)
+ */
+export function dstTransitions(zones: readonly string[], from: Date, days = 371): number[] {
   const t0 = from.getTime();
-  const points = new Set<number>([t0]);
-  for (const tz of uniq) {
+  const out = new Set<number>();
+  for (const tz of new Set(zones)) {
     let prevT = t0;
     let prevO = offsetMinutes(prevT, tz);
     for (let t = t0 + 7 * DAY_MS; t <= t0 + (days + 7) * DAY_MS; t += 7 * DAY_MS) {
@@ -49,19 +64,59 @@ export function offsetRegimes(zones: readonly string[], from: Date, days = 371):
           if (offsetMinutes(mid, tz) === prevO) lo = mid;
           else hi = mid;
         }
-        points.add(hi + 3_600_000);
+        out.add(hi);
       }
       prevT = t;
       prevO = o;
     }
   }
-  const seen = new Map<string, Record<string, number>>();
-  for (const p of points) {
-    const v: Record<string, number> = {};
-    for (const tz of uniq) v[tz] = offsetMinutes(p, tz);
-    seen.set(JSON.stringify(v), v);
+  return [...out].sort((a, b) => a - b);
+}
+
+/** شبابيك [T − pad, T + pad] حوالين كل تغيير توقيت (متجمعة) — بالـ ms. */
+export function transitionWindows(zones: readonly string[], from: Date, days = 371, padDays = 8): [number, number][] {
+  const out: [number, number][] = [];
+  for (const t of dstTransitions(zones, from, days)) {
+    const a = Math.max(from.getTime(), t - padDays * DAY_MS);
+    const b = t + padDays * DAY_MS;
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
   }
-  return [...seen.values()];
+  return out;
+}
+
+/** مواعيد متكررة مع فترة سريانها (للفحص الفعلي لكل تاريخ). `reserved(d)` = التاريخ ده (بتوقيت الموعد) محجوز فعلًا. */
+export interface DatedRecurring extends Recurring {
+  reserved?: (localDate: string) => boolean;
+}
+
+/** المواعيد الفعلية (UTC ms) للموعد المتكرر اللي بدايتها في [a, b). نفس التحويل اللي التوليد بيستخدمه (zonedToUtc). */
+export function occurrencesIn(r: DatedRecurring, a: number, b: number): { date: string; start: number; end: number }[] {
+  const out: { date: string; start: number; end: number }[] = [];
+  const last = localDate(new Date(b + DAY_MS), r.tz);
+  for (let d = localDate(new Date(a - DAY_MS), r.tz); d <= last; d = addDays(d, 1)) {
+    if (weekdayOf(d) !== r.weekday || (r.reserved && !r.reserved(d))) continue;
+    const s = zonedToUtc(d, r.start, r.tz).getTime();
+    if (s < a || s >= b) continue;
+    out.push({ date: d, start: s, end: s + r.minutes * 60_000 });
+  }
+  return out;
+}
+
+/** تضارب فعلي (لكل تاريخ) بين مواعيد جديدة وموجودة جوه الشبابيك دي. */
+export function exactConflicts(items: readonly DatedRecurring[], existing: readonly DatedRecurring[], windows: readonly [number, number][]) {
+  const out: { item: string; with: string; date: string }[] = [];
+  for (const [a, b] of windows) {
+    const ex = existing.flatMap((e) => occurrencesIn(e, a - DAY_MS, b + DAY_MS).map((o) => ({ ref: e.ref, ...o })));
+    for (const it of items) {
+      for (const o of occurrencesIn(it, a, b)) {
+        const hit = ex.find((e) => e.start < o.end && o.start < e.end);
+        if (hit) out.push({ item: it.ref, with: hit.ref, date: o.date });
+      }
+    }
+  }
+  return out;
 }
 
 /** بداية الموعد بدقايق الأسبوع UTC (0..10079) في فترة offsets معينة. */

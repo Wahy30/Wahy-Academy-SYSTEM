@@ -21,6 +21,8 @@ export const TASK_TYPE_LABELS: Record<TaskTypeKey, string> = {
   system_alert: 'تنبيه النظام',
   trial_reminder: 'تذكير التجربة',
   trial_offer: 'ابعت العرض (نفس اليوم)',
+  lesson_conflict: 'حصة اتخطت بسبب تضارب',
+  teacher_reassign: 'وزّع طلاب المدرس (اتعلق طوارئ)',
 };
 
 /**
@@ -55,3 +57,8 @@ export const CONTACT_TASK_TYPES: readonly TaskTypeKey[] = [
 
 /** مهمة «المدرس قرب من حد ساعاته» — مرة واحدة لكل مرة الحد اتعدّى (الحدث بيطلع بس وقت العبور). */
 export const nearCapacityKey = (teacherId: string, eventId: string) => `teacher_near_capacity:${teacherId}:${eventId}`;
+
+/** مهمة تضارب التوليد — مربوطة بالتضارب ومرة فتحه (opened_at): لو اتلغى واتفتح تاني ← مهمة جديدة. */
+export const lessonConflictKey = (conflictId: string, openedAt: string) => `lesson_conflict:${conflictId}:${openedAt}`;
+/** مهمة إعادة توزيع طلاب مدرس اتعلق — مرة واحدة لكل تعليق (وقت التعليق). */
+export const teacherReassignKey = (teacherId: string, suspendedAt: string) => `teacher_reassign:${teacherId}:${suspendedAt}`;

@@ -21,6 +21,7 @@ beforeEach(async () => {
     env.DB.prepare(`INSERT INTO children (id, family_id, name, created_at, updated_at) VALUES ('ch_fx_sub', 'fam_fx_sub', 'Fake Child', ?1, ?1)`).bind(at),
     env.DB.prepare(`INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, agreed_amount, currency, start_date, schedule_tz, created_at, updated_at)
       VALUES ('sub_fx', 'ch_fx_sub', 'fam_fx_sub', 'tch_fx', 'pkg_m30_w2', 1000, 'USD', '2030-01-01', 'Africa/Cairo', ?1, ?1)`).bind(at),
+    env.DB.prepare(`INSERT INTO schedules (id, subscription_id, weekday, start_local, tz, created_at, updated_at) VALUES ('sc_fx', 'sub_fx', 1, '18:00', 'Africa/Cairo', ?1, ?1)`).bind(at),
   ]);
 });
 
@@ -83,6 +84,18 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
     `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, note, created_at, updated_at)
      VALUES (?1, 'sub_fx', ?2, 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'Fake lesson note', ?3, ?3)`,
     [`ls_fx_${k}`, f, nowIso()],
+  ],
+  // مراجعة PR #8: ملاحظة الإيقاف/الإيقاف المؤقت (الطفل من fixture الأطفال لنفس الكارت).
+  subscriptions: (f, k) => [
+    `INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, agreed_amount, currency, status, start_date, end_date, stop_reason_key,
+       stop_note, pause_note, schedule_tz, created_at, updated_at)
+     VALUES (?1, ?2, ?3, 'tch_fx', 'pkg_m30_w2', 1000, 'USD', 'stopped', '2030-01-01', '2030-02-01', 'other', 'Fake stop note', 'Fake pause note', 'Africa/Cairo', ?4, ?4)`,
+    [`sub_fx_${k}`, `ch_fx_${k}`, f, nowIso()],
+  ],
+  lesson_conflicts: (f, k) => [
+    `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, opened_at, note, created_at, updated_at)
+     VALUES (?1, 'sub_fx', ?2, 'sc_fx', date('2030-01-01', '+' || ?4 || ' days'), 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'teacher_busy', ?3, 'Fake conflict note', ?3, ?3)`,
+    [`lc_fx_${k}`, f, nowIso(), k],
   ],
   tasks: (f, k) => [
     `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,

@@ -1,4 +1,5 @@
 // شاشة المستخدمين (المالك بس — users.manage) + حسابي (account.self). جزء من service وحدة core.
+import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { ApiError } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
@@ -95,6 +96,15 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   const losesOwner = before.role === 'owner' && before.active && (role !== 'owner' || !active);
   if (losesOwner && (await activeOwners(db)) <= 1) throw new ApiError('conflict', 'at least one active owner is required');
 
+  // M-06 (مراجعة PR #8): حساب مدرس مربوط بملف نشط عليه حجوزات جاية ← تعطيله أو تغيير دوره ممنوع (409 بالعدد) لحد ما
+  // الحجوزات تتنقل. الطوارئ: تعليق الملف من /teachers/:id/suspend الأول (فوري)، وبعدها تعطيل الحساب هنا بيعدي.
+  if (before.role === 'teacher' && before.active && (role !== 'teacher' || !active)) {
+    const linked = await db.prepare('SELECT id FROM teachers WHERE user_id = ?1 AND active = 1 AND deleted_at IS NULL').bind(id).first<{ id: string }>();
+    if (linked) {
+      await assertNoAssignments(db, tx, linked.id, now, 'reassign them first, or suspend the teacher profile (POST /teachers/:id/suspend) for an emergency');
+    }
+    tx.assert('SELECT 1 WHERE COALESCE((SELECT group_concat(id) FROM teachers WHERE user_id = ?1 AND active = 1 AND deleted_at IS NULL), \'\') = ?2', [id, linked?.id ?? '']);
+  }
   const at = now.toISOString();
   tx.run(
     `UPDATE users SET name = ?2, role = ?3, active = ?4, updated_at = ?5 WHERE id = ?1 AND updated_at = ?6`,

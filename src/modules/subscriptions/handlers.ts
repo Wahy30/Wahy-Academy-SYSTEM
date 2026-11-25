@@ -8,47 +8,83 @@ import { autoResume, generateBatch } from './service';
 const REDACTED = '[REDACTED]';
 
 /**
- * دمج كارتين: اشتراكات وحصص source بتتنقل للكارت النهائي الحالي (mergePath). الطفل اتنقل بوحدة families (نفس الـ id).
- * لو الكارت النهائي اتدمج بين القراءة والـ commit ← tx.assert بيرفض والحدث بيتعاد. كارت نهائي متخفي ← ملاحظات الحصص بتتمسح.
+ * دمج كارتين: اشتراكات وحصص وتضاربات source بتتنقل للكارت النهائي الحالي (mergePath). الطفل اتنقل بوحدة families (نفس الـ id).
+ * لو الكارت النهائي اتدمج بين القراءة والـ commit ← tx.assert بيرفض والحدث بيتعاد. كارت نهائي متخفي ← النصوص الحرة بتتمسح.
  */
 export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env, tx, now }) => {
   const S = event.payload.sourceFamilyId;
-  const subs = (await env.DB.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE family_id = ?1').bind(S).first<{ n: number }>())!.n;
-  const lessons = (await env.DB.prepare('SELECT id, note FROM lessons WHERE family_id = ?1').bind(S).all<{ id: string; note: string | null }>()).results;
-  if (!subs && !lessons.length) return;
+  const [subsR, lessonsR, conflictsR] = await env.DB.batch([
+    env.DB.prepare('SELECT id, stop_note, pause_note FROM subscriptions WHERE family_id = ?1').bind(S),
+    env.DB.prepare('SELECT id, note FROM lessons WHERE family_id = ?1').bind(S),
+    env.DB.prepare('SELECT id, note FROM lesson_conflicts WHERE family_id = ?1').bind(S),
+  ]);
+  const subs = subsR!.results as { id: string; stop_note: string | null; pause_note: string | null }[];
+  const lessons = lessonsR!.results as { id: string; note: string | null }[];
+  const conflicts = conflictsR!.results as { id: string; note: string | null }[];
+  if (!subs.length && !lessons.length && !conflicts.length) return;
   const path = await mergePath(env.DB, S);
   const final = path[path.length - 1]!;
   if (final === S) return;
   tx.assert(CANONICAL_FAMILY_SQL, [final]);
   const at = now.toISOString();
-  if (subs) {
-    tx.run('UPDATE subscriptions SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1', [S, final, at], {
-      entity: 'subscriptions', entityId: final, action: 'merge', after: { source_family_id: S, rows: subs },
+  const anonymized = await isAnonymized(env.DB, final);
+  const real = (v: string | null) => v !== null && v !== REDACTED;
+  const dirty = [
+    ...subs.filter((r) => real(r.stop_note) || real(r.pause_note)).map((r) => ({ entity: 'subscriptions', entityId: r.id })),
+    ...lessons.filter((r) => real(r.note)).map((r) => ({ entity: 'lessons', entityId: r.id })),
+    ...conflicts.filter((r) => real(r.note)).map((r) => ({ entity: 'lesson_conflicts', entityId: r.id })),
+  ];
+  if (anonymized && dirty.length) await redactAudit(env.DB, { targets: dirty, reason: 'erasure_request', actor: tx.actor, userId: null, now });
+  const clear = (col: string) => `${col} = CASE WHEN ?4 = 1 AND ${col} IS NOT NULL THEN '${REDACTED}' ELSE ${col} END`;
+  if (subs.length) {
+    tx.run(`UPDATE subscriptions SET family_id = ?2, ${clear('stop_note')}, ${clear('pause_note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+      entity: 'subscriptions', entityId: final, action: 'merge', after: { source_family_id: S, rows: subs.length, notes_cleared: anonymized },
     });
   }
   if (lessons.length) {
-    const anonymized = await isAnonymized(env.DB, final);
-    if (anonymized && lessons.some((l) => l.note !== null && l.note !== REDACTED)) {
-      await redactAudit(env.DB, { targets: lessons.map((l) => ({ entity: 'lessons', entityId: l.id })), reason: 'erasure_request', actor: tx.actor, userId: null, now });
-    }
-    tx.run(
-      `UPDATE lessons SET family_id = ?2, note = CASE WHEN ?4 = 1 AND note IS NOT NULL THEN '${REDACTED}' ELSE note END, updated_at = ?3 WHERE family_id = ?1`,
-      [S, final, at, anonymized ? 1 : 0],
-      { entity: 'lessons', entityId: final, action: 'merge', after: { source_family_id: S, rows: lessons.length, notes_cleared: anonymized } },
-    );
+    tx.run(`UPDATE lessons SET family_id = ?2, ${clear('note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+      entity: 'lessons', entityId: final, action: 'merge', after: { source_family_id: S, rows: lessons.length, notes_cleared: anonymized },
+    });
+  }
+  if (conflicts.length) {
+    tx.run(`UPDATE lesson_conflicts SET family_id = ?2, ${clear('note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+      entity: 'lesson_conflicts', entityId: final, action: 'merge', after: { source_family_id: S, rows: conflicts.length, notes_cleared: anonymized },
+    });
   }
 };
 
-/** إخفاء الهوية: ملاحظة الحصة (نص حر) بتتمسح هنا وفي audit_log على الكارت وكل الكروت اللي اتدمجت فيه. المواعيد والحالات بتفضل للأجور والتقارير. */
+/**
+ * إخفاء الهوية: النصوص الحرة (ملاحظة الحصة، ملاحظة الإيقاف/الإيقاف المؤقت، ملاحظة حل التضارب) بتتمسح هنا وفي audit_log على
+ * الكارت وكل الكروت اللي اتدمجت فيه. المواعيد والحالات والمفاتيح بتفضل للأجور والتقارير.
+ */
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
   const { familyId } = event.payload;
-  const { results } = await env.DB.prepare(`SELECT id FROM lessons WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId).all<{ id: string }>();
-  if (!results.length) return;
-  await redactAudit(env.DB, { targets: results.map((r) => ({ entity: 'lessons', entityId: r.id })), reason: 'family anonymized', actor: tx.actor, userId: null, now });
+  const [subsR, lessonsR, conflictsR] = await env.DB.batch([
+    env.DB.prepare(`SELECT id FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+    env.DB.prepare(`SELECT id FROM lessons WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+    env.DB.prepare(`SELECT id FROM lesson_conflicts WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+  ]);
+  const ids = (r: typeof subsR, entity: string) => (r!.results as { id: string }[]).map((x) => ({ entity, entityId: x.id }));
+  const targets = [...ids(subsR, 'subscriptions'), ...ids(lessonsR, 'lessons'), ...ids(conflictsR, 'lesson_conflicts')];
+  if (!targets.length) return;
+  await redactAudit(env.DB, { targets, reason: 'family anonymized', actor: tx.actor, userId: null, now });
+  const at = now.toISOString();
+  const live = (col: string) => `(${col} IS NOT NULL AND ${col} <> '${REDACTED}')`;
+  const set = (col: string) => `${col} = CASE WHEN ${live(col)} THEN '${REDACTED}' ELSE ${col} END`;
   tx.run(
-    `UPDATE lessons SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND note IS NOT NULL AND note <> '${REDACTED}'`,
-    [familyId, now.toISOString()],
-    { entity: 'lessons', entityId: familyId, action: 'anonymize', after: { cleared: ['note'], rows: results.length } },
+    `UPDATE subscriptions SET ${set('stop_note')}, ${set('pause_note')}, updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND (${live('stop_note')} OR ${live('pause_note')})`,
+    [familyId, at],
+    { entity: 'subscriptions', entityId: familyId, action: 'anonymize', after: { cleared: ['stop_note', 'pause_note'] } },
+  );
+  tx.run(
+    `UPDATE lessons SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,
+    [familyId, at],
+    { entity: 'lessons', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
+  );
+  tx.run(
+    `UPDATE lesson_conflicts SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,
+    [familyId, at],
+    { entity: 'lesson_conflicts', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
   );
 };
 

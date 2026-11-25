@@ -114,7 +114,8 @@ family.created · family.updated · family.stageChanged · family.qualified · f
 family.prioritySuggested                                     (مرحلة ٢)
 trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.reportReady · trial.cancelled · trial.groupJoined · trial.offerSent
 subscription.created · subscription.changed · subscription.paused · subscription.resumed · subscription.stopped
-lesson.held · lesson.absent · lesson.cancelled · lesson.rescheduled
+lesson.held · lesson.absent · lesson.cancelled · lesson.rescheduled · lesson.generationConflict   (مهمة ٧ — حصة اتخطت بتضارب/اتحل/اتلغى)
+teacher.suspended                                             (مهمة ٧ — تعليق طوارئ لملف مدرس)
 progressReport.submitted · progressReport.sent                (مرحلة ٢)
 consent.testimonialGiven · consent.testimonialWithdrawn         (مرحلة ٢)
 teacher.nearCapacity
@@ -209,14 +210,17 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 ### الاشتراكات والحصص
 
 - **packages** — key, lesson_minutes (30/45/60), lessons_per_week, active
+  - قرار المالك (نوفمبر ٢٠٢٦): ١٢ بتتباع (× ٢–٥ في الأسبوع)؛ باقات الحصة الواحدة `active=0` ومفاتيحها محجوزة. مدة/عدد حصص باقة موجودة **ممنوع يتغير** (trigger) ولا تتمسح — باقة جديدة بدلها.
 - **price_list** — package_id, currency, amount, effective_from — **البيت الوحيد للأسعار**
   - **ترتيب الإنشاء:** جدولا `packages` و`price_list` بيتعملوا في migration الخطوة ٧ (subscriptions) مع **seed** للباقات والأسعار المؤكدة (أو أسعار staging مؤقتة لحد إجابة §١٤ س٥)، عشان الاستيراد (الخطوة ٨) يلاقي الـ FK. شاشة تعديل الأسعار وقواعد الكتابة بتاعتها بتيجي مع billing (الخطوة ٩)، ولحد وقتها التعديل بالـ seed بس.
-- **subscriptions** (بدل students) — child_id, teacher_id, package_id, **price_list_id (nullable — فاضي للاشتراكات المستوردة اللي سعرها القديم مش في القائمة)**, **agreed_amount + currency (snapshot بعد الخصم — إجباري دايمًا)**, source (manual/import), status (active/paused/stopped), start_date, end_date, pause_return_date, stop_reason_key (إجباري عند الإيقاف), replaces_subscription_id
+- **subscriptions** (بدل students) — child_id, teacher_id, package_id, **price_list_id (nullable — فاضي للاشتراكات المستوردة اللي سعرها القديم مش في القائمة)**, **agreed_amount + currency (snapshot بعد الخصم — إجباري دايمًا)**, source (manual/import), status (active/paused/stopped), start_date, end_date (exclusive), **family_id (مرجع الأسرة — للدمج/الإخفاء/الفوترة)**, paused_at, pause_return_date, stop_reason_key (إجباري عند الإيقاف — ١١ مفتاح + `changed` للنظام), **stop_note / pause_note (اختياري ٥٠٠ حرف — شخصي)**, replaces_subscription_id, **schedule_tz (منطقة الجدول)**, **lessons_generated_until (cache التوليد)**
   - تغيير الباقة أو المدرس = سطر جديد بيقفل القديم (`end_date`) ويشاور عليه. كده "الساعات المضافة/الواقفة" بتتحسب صح من التاريخ.
   - «الطالب» في الواجهة = طفل عنده اشتراك نشط. مفيش جدول students.
 - **schedules** — subscription_id, weekday, **start_local 'HH:MM', tz (IANA)** — المدة من الباقة
   - منع التضارب: لنفس المدرس، أي حصتين بيتقاطعوا في `[start, start+duration)` **بعد تحويلهم لنفس التوقيت لكل تاريخ** — مش مقارنة يوم ووقت بس.
-- **lessons** (الحصص الفعلية) — subscription_id, teacher_id (**اللي أدّاها فعلًا — ممكن بديل**), starts_at (UTC), duration_min, status (scheduled/held/student_absent/teacher_absent/cancelled/rescheduled), **changed_by_party (family/teacher/academy)** — إجباري لو cancelled أو rescheduled, rescheduled_to_id, makeup_of_id, note
+- **lessons** (الحصص الفعلية) — subscription_id, teacher_id (**اللي أدّاها فعلًا — ممكن بديل**), starts_at (UTC), duration_min, status (scheduled/held/student_absent/teacher_absent/cancelled/rescheduled), **changed_by_party (family/teacher/academy)** — إجباري لو cancelled أو rescheduled, rescheduled_to_id, makeup_of_id, note, **family_id**, **schedule_id + local_date (للمتولدة — UNIQUE عشان التوليد ميكررش)**
+- **lesson_conflicts** (مهمة ٧ — مراجعة PR #8) — subscription_id, family_id, schedule_id, local_date (UNIQUE مع schedule_id), teacher_id, starts_at, duration_min, reason_key (teacher_busy/child_busy/both_busy), status (open/resolved/cancelled), opened_at, resolution_key (makeup/regenerated/dismissed/subscription_closed), resolved_lesson_id, resolved_at, resolved_by, note (شخصي)
+  - حصة متولدة المدرس أو الطفل مشغول وقتها **مبتضيعش**: بتتسجل هنا + مهمة `lesson_conflict` للتنسيق. الحل (حصة + الحالة) atomic. الاشتراك وقف/اتغير ← المفتوح بيتلغي.
   - بتتولد من `schedules` بالـ Cron لأسبوعين قدام. الحضور = status على الحصة (مفيش جدول attendance منفصل).
   - أجور المدرس = الحصص `held` × سعره. ساعات الطالب الفعلية من هنا.
   - «غيّر مواعيده كتير» = عدد الحصص `rescheduled/cancelled` بـ `changed_by_party=family` في آخر ٣٠ يوم ≥ حد من settings (الافتراضي ٣). تغيير المدرس أو الأكاديمية **مبيتحسبش** على الأسرة.
@@ -243,7 +247,7 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 - **tasks** — **scope (family/teacher/system)**, family_id?, subscription_id?, teacher_id?, type_key, title, due_at, assignee_id (إجباري), status (open/done/cancelled), template_id, dedupe_key UNIQUE
   - `family_id` nullable، بس الـ service بيفرض: `scope=family` ← family_id إجباري؛ `scope=teacher` ← teacher_id إجباري؛ `scope=system` ← مهام زي «افتح واتساب بيزنس (كل ١٤ يوم)»، «حدث فاشل»، «Cron مشتغلش». (CHECK في الـ migration + اختبار.)
   - `dedupe_key` (مثلًا `followup_d3:<family_id>` أو `wa_business_open:<date>`) عشان الـ Cron ميطلعش نفس المهمة مرتين.
-  - أنواع المهام: next_step, followup, escalation, rebook_trial, renewal, early_warning_absence, early_warning_overdue, **early_warning_reschedules**, satisfaction_call, referral_reward, **referral_ask**, group_link_timeout, **progress_report_fill (للمدرس)**, **progress_report_send (للمتابعة)**, **teacher_near_capacity**, system_alert, **trial_reminder**, **trial_offer** (مهمة ٦).
+  - أنواع المهام: next_step, followup, escalation, rebook_trial, renewal, early_warning_absence, early_warning_overdue, **early_warning_reschedules**, satisfaction_call, referral_reward, **referral_ask**, group_link_timeout, **progress_report_fill (للمدرس)**, **progress_report_send (للمتابعة)**, **teacher_near_capacity**, system_alert, **trial_reminder**, **trial_offer** (مهمة ٦), **lesson_conflict**, **teacher_reassign** (مهمة ٧).
 - **message_templates** — step_key, **category (marketing/utility/service)**, body (placeholders), language
 - **message_log** — family_id, channel, direction (in/out), body, sent_via, **business_number (الرقم بتاعنا اللي المحادثة جت عليه أو اتبعتت منه — E.164)**, broadcast_id?, at, by_user_id, external_id
 - **segments** (مرحلة ٢) — name, filter_key, params_json, created_by

@@ -1,10 +1,11 @@
 // استعلامات قراءة بس من subscriptions — الوحدات التانية (teachers للحماية، teacher-busy، tasks، reports، billing) بتستخدمها
 // بدل ما تقرا الجداول. + قراءة price_list (الكاتب بتاعه billing في مهمة ٩؛ لحد وقتها seed بس).
 import type { Authorization } from '../../contracts/api';
-import { addDays, localDate, weekdayOf, zonedToUtc } from '../../shared/time';
-import type { Recurring } from '../../shared/recurring';
+import { addDays, CAIRO_TZ as CAIRO, localDate, weekdayOf, zonedToUtc } from '../../shared/time';
+import type { DatedRecurring } from '../../shared/recurring';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
-import { BUSY_LESSON_STATUSES, SYSTEM_STOP_REASON, type ChangedByParty, type LessonStatus, type SubscriptionStatus } from './keys';
+import { settingNumber } from '../core/queries';
+import { BUSY_LESSON_STATUSES, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, SYSTEM_STOP_REASON, type ChangedByParty, type LessonStatus, type SubscriptionStatus } from './keys';
 
 export interface PackageRow {
   id: string;
@@ -174,9 +175,13 @@ const reservingSnapshotSql = (col: string) => `SELECT 1 WHERE COALESCE((SELECT g
 export const TEACHER_RESERVING_SNAPSHOT_SQL = reservingSnapshotSql('teacher_id');
 export const CHILD_RESERVING_SNAPSHOT_SQL = reservingSnapshotSql('child_id');
 
-async function reservingRows(db: D1Database, who: BusyWho): Promise<ProjectionSub[]> {
+/**
+ * الجداول اللي بتحجز وقت (للمدرس أو الطفل) + لقطتها **من نفس الصفوف** (H-01): اللي اتفحص هو بالظبط اللي بيتأكد منه وقت الـ commit.
+ * (كل اشتراك ليه جدول واحد على الأقل — schedulesInput بيفرض عدد = lessons_per_week ≥ 1.)
+ */
+export async function reservingRows(db: D1Database, who: BusyWho): Promise<{ rows: (ProjectionSub & { updated_at: string })[]; snapshot: string }> {
   const [col, id] = whoCol(who);
-  return (
+  const rows = (
     await db
       .prepare(
         `SELECT s.id AS sub_id, s.status, s.start_date, s.end_date, s.pause_return_date, s.lessons_generated_until, s.updated_at,
@@ -187,14 +192,14 @@ async function reservingRows(db: D1Database, who: BusyWho): Promise<ProjectionSu
       .bind(id)
       .all<ProjectionSub & { updated_at: string }>()
   ).results;
-}
-async function reservingSnapshot(db: D1Database, who: BusyWho): Promise<string> {
-  const [col, id] = whoCol(who);
-  const { results } = await db
-    .prepare(`SELECT id, updated_at, lessons_generated_until FROM subscriptions WHERE ${col} = ?1 AND ${RESERVING} ORDER BY id`)
-    .bind(id)
-    .all<{ id: string; updated_at: string; lessons_generated_until: string | null }>();
-  return results.map((r) => `${r.id}@${r.updated_at}@${r.lessons_generated_until ?? ''}`).join(',');
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const r of rows) {
+    if (seen.has(r.sub_id)) continue;
+    seen.add(r.sub_id);
+    parts.push(`${r.sub_id}@${r.updated_at}@${r.lessons_generated_until ?? ''}`);
+  }
+  return { rows, snapshot: parts.join(',') };
 }
 
 /** التاريخ ده (بتوقيت الجدول) لسه متولدش وجوه فترة الاشتراك (ومش في فترة الإيقاف المؤقت)؟ */
@@ -212,7 +217,7 @@ export function dateReserved(s: Pick<ProjectionSub, 'status' | 'start_date' | 'e
  * جديد/متغير/اتولدله حصص في نفس اللحظة ← الحجز بيترفض كله).
  */
 export async function projectSchedules(db: D1Database, who: BusyWho, start: Date, end: Date) {
-  const rows = await reservingRows(db, who);
+  const { rows, snapshot } = await reservingRows(db, who);
   const out: { id: string; starts_at: string; ends_at: string }[] = [];
   for (const r of rows) {
     const first = localDate(new Date(start.getTime() - 86_400_000), r.tz);
@@ -226,20 +231,25 @@ export async function projectSchedules(db: D1Database, who: BusyWho, start: Date
   }
   const [, id] = whoCol(who);
   const sql = 'teacherId' in who ? TEACHER_RESERVING_SNAPSHOT_SQL : CHILD_RESERVING_SNAPSHOT_SQL;
-  return { rows: out, guard: { sql, params: [id, await reservingSnapshot(db, who)] } };
+  return { rows: out, guard: { sql, params: [id, snapshot] } };
 }
 
 /** مصدر «مشغول» للمواعيد المتكررة اللي لسه متولدتش. */
 export const SCHEDULES_BUSY = { name: 'schedules', project: projectSchedules };
 
-/** الجداول المتكررة اللي بتحجز وقت (للمدرس أو الطفل) — لفحص التضارب على فترات التوقيت (src/shared/recurring.ts). */
-export async function reservingRecurring(db: D1Database, who: BusyWho, excludeSubscriptionId?: string): Promise<Recurring[]> {
-  return (await reservingRows(db, who))
+/**
+ * الجداول المتكررة اللي بتحجز وقت (للمدرس أو الطفل) — لفحص التضارب على فترات التوقيت (src/shared/recurring.ts) +
+ * الفحص الفعلي لكل تاريخ حوالين تغيير التوقيت (`reserved`). + اللقطة من نفس الصفوف (H-01) لـ tx.assert.
+ */
+export async function reservingRecurring(db: D1Database, who: BusyWho, excludeSubscriptionId?: string): Promise<{ items: DatedRecurring[]; snapshot: string }> {
+  const { rows, snapshot } = await reservingRows(db, who);
+  const items = rows
     .filter((r) => r.sub_id !== excludeSubscriptionId)
-    .map((r) => ({ ref: `schedule:${r.sched_id}`, weekday: r.weekday, start: r.start_local, minutes: r.lesson_minutes, tz: r.tz }));
-}
-export async function reservingSnapshotOf(db: D1Database, who: BusyWho) {
-  return reservingSnapshot(db, who);
+    .map((r) => ({
+      ref: `schedule:${r.sched_id}`, weekday: r.weekday, start: r.start_local, minutes: r.lesson_minutes, tz: r.tz,
+      reserved: (d: string) => dateReserved({ ...r, lessons_generated_until: null }, d),
+    }));
+  return { items, snapshot };
 }
 
 // ---------- حماية الإتاحة + تعطيل المدرس (teachers) ----------
@@ -248,14 +258,19 @@ export interface UpcomingLessonRef {
   id: string;
   schedule_id: string | null;
   subscription_id: string;
+  /** المدرس اللي هيدّيها فعلًا (ممكن بديل) ومدرس الاشتراك (M-01: الحصة المتولدة مع بديل = موعد محدد عند البديل). */
+  teacher_id: string;
+  sub_teacher_id: string;
   starts_at: string;
   duration_min: number;
   updated_at: string;
 }
+const upcomingSelect = (where: string) => `SELECT x.*, (SELECT teacher_id FROM subscriptions WHERE id = x.subscription_id) AS sub_teacher_id
+  FROM (SELECT id, schedule_id, subscription_id, teacher_id, starts_at, duration_min, updated_at FROM lessons WHERE ${where} ORDER BY starts_at, id) x ORDER BY x.starts_at, x.id`;
 const UPCOMING_LESSONS_WHERE = `teacher_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL AND starts_at > ?2`;
 /** الحصص المجدولة الجاية للمدرس (المتولدة + المتأجل ليها). */
 export async function upcomingLessons(db: D1Database, teacherId: string, nowIso: string): Promise<UpcomingLessonRef[]> {
-  return (await db.prepare(`SELECT id, schedule_id, subscription_id, starts_at, duration_min, updated_at FROM lessons WHERE ${UPCOMING_LESSONS_WHERE} ORDER BY starts_at, id`).bind(teacherId, nowIso).all<UpcomingLessonRef>()).results;
+  return (await db.prepare(upcomingSelect(UPCOMING_LESSONS_WHERE)).bind(teacherId, nowIso).all<UpcomingLessonRef>()).results;
 }
 /** لقطة دقيقة للحصص اللي اتفحصت (نفس نمط UPCOMING_BOOKED_SNAPSHOT_SQL). ?3 = اللقطة. */
 export const UPCOMING_LESSONS_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || starts_at || '@' || duration_min || '@' || updated_at, ',')
@@ -265,7 +280,7 @@ export const lessonsSnapshot = (rows: readonly UpcomingLessonRef[]) => rows.map(
 const CHILD_UPCOMING_LESSONS_WHERE = `subscription_id IN (SELECT id FROM subscriptions WHERE child_id = ?1) AND status = 'scheduled' AND deleted_at IS NULL AND starts_at > ?2`;
 /** الحصص المجدولة الجاية للطفل (أي مدرس). */
 export async function upcomingChildLessons(db: D1Database, childId: string, nowIso: string): Promise<UpcomingLessonRef[]> {
-  return (await db.prepare(`SELECT id, schedule_id, subscription_id, starts_at, duration_min, updated_at FROM lessons WHERE ${CHILD_UPCOMING_LESSONS_WHERE} ORDER BY starts_at, id`).bind(childId, nowIso).all<UpcomingLessonRef>()).results;
+  return (await db.prepare(upcomingSelect(CHILD_UPCOMING_LESSONS_WHERE)).bind(childId, nowIso).all<UpcomingLessonRef>()).results;
 }
 export const CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || starts_at || '@' || duration_min || '@' || updated_at, ',')
   FROM (SELECT id, starts_at, duration_min, updated_at FROM lessons WHERE ${CHILD_UPCOMING_LESSONS_WHERE} ORDER BY starts_at, id)), '') = ?3`;
@@ -286,6 +301,11 @@ export async function usedWeeklyMinutes(db: D1Database, teacherId: string, exclu
 }
 /** شرط tx.assert: الدقايق المستخدمة لسه ?3 (حجزين متزامنين ميعدّوش الحد). */
 export const USED_WEEKLY_MINUTES_UNCHANGED_SQL = `SELECT 1 WHERE (${USED_WEEKLY_MINUTES_SQL}) = ?3`;
+/** شرط tx.assert (M-05): المدرس ?1 لسه فوق نسبة التحذير ?3 دلوقتي (?2 = '') — حدث متأخر لحد اتنزل تحته ← مفيش مهمة. */
+export const TEACHER_NEAR_CAPACITY_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND (${USED_WEEKLY_MINUTES_SQL}) * 100 >= ?3 * max_weekly_minutes`;
+export async function capacityWarnPercent(db: D1Database): Promise<number> {
+  return Math.min(100, await settingNumber(db, CAPACITY_WARN_PERCENT_SETTING, CAPACITY_WARN_PERCENT_DEFAULT));
+}
 
 // ---------- الساعات (CLAUDE.md §١٢) ----------
 
@@ -294,58 +314,124 @@ export const monthlyHours = (lessonMinutes: number, lessonsPerWeek: number) => (
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /**
- * الساعات الشهرية والمضافة والواقفة لشهر (YYYY-MM بتوقيت القاهرة) — من تواريخ الاشتراكات (مش الحالة الحالية).
- * نشط يوم D: start_date <= D و (end_date فاضي أو D < end_date). الموقوف مؤقتًا بيتحسب نشط (راجع).
- * تغيير باقة/مدرس (سطر جديد بيشاور على القديم): الفرق بس — موجب ← مضافة، سالب ← واقفة. القديم (`changed`) مش «وقف».
+ * تقرير الشهر (YYYY-MM بتوقيت القاهرة) — من تواريخ الاشتراكات (مش الحالة الحالية). end_date exclusive.
+ * - الافتتاحي = النشط آخر يوم في الشهر اللي فات · الختامي = النشط آخر يوم في الشهر (الموقوف مؤقتًا محسوب نشط — مكانه محجوز).
+ *   ⇒ الافتتاحي + المضاف − الواقف = الختامي (M-04: إيقاف يوم ١ في الشهر بيتعد في الشهر ده).
+ * - المضاف = أسر/اشتراكات جديدة (`new`) + زيادة باقة (`upgrades`). الواقف = خسارة فعلية (`lost`، بسبب حقيقي) + تقليل باقة
+ *   (`reductions`) — منفصلين (قرار المالك). استبدال `changed` في نفس اليوم = الفرق بس.
+ * - churn الساعات (الأساسي) = الواقف ÷ الافتتاحي · churn الطلاب = أطفال وقفوا فعلًا (سبب حقيقي ومفيش اشتراك نشط آخر الشهر)
+ *   ÷ الأطفال النشطين أول الشهر — الإيقاف المؤقت والاستبدال `changed` مش churn.
+ * - الساعات المحجوزة (الختامي) ≠ اللي اتدرّست فعلًا (حصص held في الشهر) ≠ المفوترة (مهمة ٩ — null لحد وقتها).
  */
 export async function hoursReport(db: D1Database, month: string) {
   const ms = `${month}-01`;
   const [y, m] = month.split('-').map(Number) as [number, number];
   const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
-  const { results } = await db
-    .prepare(
-      `SELECT s.id, s.start_date, s.end_date, s.stop_reason_key, s.replaces_subscription_id, p.lesson_minutes, p.lessons_per_week,
-              op.lesson_minutes AS old_minutes, op.lessons_per_week AS old_per_week
-       FROM subscriptions s JOIN packages p ON p.id = s.package_id
-       LEFT JOIN subscriptions o ON o.id = s.replaces_subscription_id LEFT JOIN packages op ON op.id = o.package_id
-       WHERE s.deleted_at IS NULL AND s.start_date < ?2 AND (s.end_date IS NULL OR s.end_date > ?1)`,
-    )
-    .bind(ms, next)
-    .all<{ id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }>();
-  let activeStart = 0;
-  let activeEnd = 0;
-  let added = 0;
-  let stopped = 0;
+  const [subs, taught] = await db.batch([
+    db
+      .prepare(
+        `SELECT s.id, s.child_id, s.start_date, s.end_date, s.stop_reason_key, s.replaces_subscription_id, p.lesson_minutes, p.lessons_per_week,
+                op.lesson_minutes AS old_minutes, op.lessons_per_week AS old_per_week
+         FROM subscriptions s JOIN packages p ON p.id = s.package_id
+         LEFT JOIN subscriptions o ON o.id = s.replaces_subscription_id LEFT JOIN packages op ON op.id = o.package_id
+         WHERE s.deleted_at IS NULL AND s.start_date < ?2 AND (s.end_date IS NULL OR s.end_date >= ?1)`,
+      )
+      .bind(ms, next),
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(duration_min), 0) AS n FROM lessons WHERE deleted_at IS NULL AND status = 'held' AND starts_at >= ?1 AND starts_at < ?2`,
+      )
+      .bind(zonedToUtc(ms, '00:00', CAIRO).toISOString(), zonedToUtc(next, '00:00', CAIRO).toISOString()),
+  ]);
+  const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
+  const openDay = addDays(ms, -1);
+  const closeDay = addDays(next, -1);
+  let open = 0, close = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0;
+  const openKids = new Set<string>();
+  const closeKids = new Set<string>();
+  const lostKids = new Set<string>();
   const byReason = new Map<string, { count: number; hours: number }>();
-  for (const r of results) {
+  for (const r of rows) {
     const h = monthlyHours(r.lesson_minutes, r.lessons_per_week);
     const activeOn = (d: string) => r.start_date <= d && (!r.end_date || d < r.end_date);
-    if (activeOn(ms)) activeStart += h;
-    if (activeOn(addDays(next, -1))) activeEnd += h;
+    if (activeOn(openDay)) (open += h), openKids.add(r.child_id);
+    if (activeOn(closeDay)) (close += h), closeKids.add(r.child_id);
     if (r.start_date >= ms) {
       if (r.replaces_subscription_id && r.old_minutes !== null) {
         const delta = h - monthlyHours(r.old_minutes, r.old_per_week!);
-        if (delta > 0) added += delta;
-        else stopped += -delta;
-      } else added += h;
+        if (delta > 0) upgrades += delta;
+        else reductions += -delta;
+      } else fresh += h;
     }
     if (r.end_date && r.end_date >= ms && r.end_date < next && r.stop_reason_key !== SYSTEM_STOP_REASON) {
-      stopped += h;
-      const b = byReason.get(r.stop_reason_key ?? 'other') ?? { count: 0, hours: 0 };
+      lost += h;
+      lostKids.add(r.child_id);
+      const k = r.stop_reason_key ?? 'other';
+      const b = byReason.get(k) ?? { count: 0, hours: 0 };
       b.count++;
       b.hours += h;
-      byReason.set(r.stop_reason_key ?? 'other', b);
+      byReason.set(k, b);
     }
   }
+  const studentsStopped = [...lostKids].filter((c) => openKids.has(c) && !closeKids.has(c)).length;
+  const added = fresh + upgrades;
+  const stopped = lost + reductions;
   return {
     month,
-    active_hours_start: round2(activeStart),
-    active_hours_end: round2(activeEnd),
+    opening_hours: round2(open),
+    closing_hours: round2(close),
     added_hours: round2(added),
+    new_hours: round2(fresh),
+    upgrade_hours: round2(upgrades),
     stopped_hours: round2(stopped),
+    lost_hours: round2(lost),
+    reduction_hours: round2(reductions),
+    hours_churn_percent: open ? round2((stopped * 100) / open) : null,
+    students_active_start: openKids.size,
+    students_stopped: studentsStopped,
+    student_churn_percent: openKids.size ? round2((studentsStopped * 100) / openKids.size) : null,
+    reserved_hours: round2(close),
+    taught_hours: round2(((taught!.results[0] as { n: number }).n) / 60),
+    billable_hours: null as number | null, // TODO(مهمة ٩): من الفواتير
+    small_sample: openKids.size < 20,
     stopped_by_reason: [...byReason.entries()].map(([key, v]) => ({ stop_reason_key: key, count: v.count, hours: round2(v.hours) })).sort((a, b) => b.count - a.count || b.hours - a.hours),
+    // للتوافق مع شاشات قديمة (نفس الافتتاحي/الختامي).
+    active_hours_start: round2(open),
+    active_hours_end: round2(close),
   };
 }
+
+// ---------- تضارب التوليد (M-03) ----------
+
+export interface ConflictRow {
+  id: string;
+  subscription_id: string;
+  family_id: string;
+  schedule_id: string;
+  local_date: string;
+  teacher_id: string;
+  starts_at: string;
+  duration_min: number;
+  reason_key: string;
+  status: 'open' | 'resolved' | 'cancelled';
+  opened_at: string;
+  resolution_key: string | null;
+  resolved_lesson_id: string | null;
+  resolved_at: string | null;
+  note: string | null;
+  updated_at: string;
+}
+export async function getConflict(db: D1Database, id: string): Promise<ConflictRow | null> {
+  return db.prepare('SELECT * FROM lesson_conflicts WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<ConflictRow>();
+}
+export async function openConflictsOf(db: D1Database, subscriptionId: string): Promise<ConflictRow[]> {
+  return (await db.prepare(`SELECT * FROM lesson_conflicts WHERE subscription_id = ?1 AND status = 'open' AND deleted_at IS NULL ORDER BY id`).bind(subscriptionId).all<ConflictRow>()).results;
+}
+/** شرط tx.assert: التضاربات المفتوحة للاشتراك ?1 لسه نفس الـ ids (?2 = ids بفصلة) — تضارب اتسجل في نفس اللحظة ← الطلب يتعاد. */
+export const OPEN_CONFLICTS_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id, ',') FROM (SELECT id FROM lesson_conflicts
+  WHERE subscription_id = ?1 AND status = 'open' AND deleted_at IS NULL ORDER BY id)), '') = ?2`;
+/** التضارب ?1 لسه مفتوح بنفس opened_at ?2 (مهمة التنسيق متتفتحش لحدث قديم). */
+export const CONFLICT_OPEN_SQL = `SELECT 1 FROM lesson_conflicts WHERE id = ?1 AND status = 'open' AND opened_at = ?2 AND deleted_at IS NULL`;
 
 // ---------- توليد الحصص ----------
 

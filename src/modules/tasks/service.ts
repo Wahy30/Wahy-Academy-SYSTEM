@@ -118,6 +118,7 @@ export function cancelContactTasks(tx: HandlerTx, familyId: string, now: Date): 
 }
 
 /** في مهمة مفتوحة من النوع ده للمدرس ده؟ (مهمة حد الساعات مرة واحدة لحد ما تتقفل). */
+export const NO_OPEN_TEACHER_TASK_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE scope = 'teacher' AND teacher_id = ?1 AND type_key = ?2 AND status = 'open' AND deleted_at IS NULL)`;
 export async function hasOpenTeacherTask(db: D1Database, teacherId: string, typeKey: TaskTypeKey): Promise<boolean> {
   return !!(await db.prepare(`SELECT 1 FROM tasks WHERE scope = 'teacher' AND teacher_id = ?1 AND type_key = ?2 AND status = 'open' AND deleted_at IS NULL`).bind(teacherId, typeKey).first());
 }

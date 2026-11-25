@@ -20,6 +20,7 @@ export const mine: RouteHandler = async (c) => c.json(await s.getMine(ctx(c)));
 export const get: RouteHandler = async (c) => c.json(await s.getProfile(ctx(c), p(c, 'id')));
 export const create: RouteHandler = async (c) => c.json(await s.createTeacher(ctx(c), await body(c)), 201);
 export const update: RouteHandler = async (c) => c.json(await s.updateTeacher(ctx(c), p(c, 'id'), await body(c)));
+export const suspend: RouteHandler = async (c) => c.json(await s.suspendTeacher(ctx(c), p(c, 'id'), await body(c)));
 
 export const occurrences: RouteHandler = async (c) => c.json(await s.getOccurrences(ctx(c), p(c, 'id'), c.req.query()));
 export const addSlot: RouteHandler = async (c) => c.json(await s.addAvailability(ctx(c), p(c, 'id'), await body(c)), 201);

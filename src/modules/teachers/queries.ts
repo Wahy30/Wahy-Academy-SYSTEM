@@ -85,7 +85,7 @@ export const SLOT_UNCHANGED_SQL = 'SELECT 1 FROM teacher_availability WHERE id =
 export const OWN_ACTIVE_TEACHER_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND user_id = ?2 AND active = 1 AND deleted_at IS NULL';
 
 /** subquery: ملفات المدرس المربوطة بالحساب `?` (نطاق own للمدرس في وحدات تانية). */
-export const TEACHER_IDS_OF_USER_SQL = 'SELECT id FROM teachers WHERE user_id = ? AND deleted_at IS NULL';
+export const TEACHER_IDS_OF_USER_SQL = 'SELECT id FROM teachers WHERE user_id = ? AND active = 1 AND deleted_at IS NULL'; // M-06: ملف متعلق ← مفيش وصول فورًا
 
 /**
  * لقطة كل فترات إتاحة المدرس ?1 (id@updated_at مرتبة بالـ id) — مراجعة ChatGPT M-02: تعديلين إتاحة متزامنين

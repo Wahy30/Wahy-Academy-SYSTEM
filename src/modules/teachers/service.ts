@@ -1,22 +1,20 @@
 // منطق وحدة teachers — الكاتب الوحيد لـ teachers و teacher_availability و teacher_rates.
 // قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` + tx.expect (conflict ويترفض الـ batch كله).
 // شروط على جداول وحدات تانية (المستخدم لسه مدرس نشط) ← tx.assert جوه نفس الـ batch.
-// مفيش log لأي بيانات شخصية. مفيش أحداث في المهمة دي (teacher.nearCapacity بييجي مع الجداول — مهمة ٧).
+// مفيش log لأي بيانات شخصية. الأحداث: teacher.suspended (تعليق الطوارئ — مراجعة PR #8 M-06).
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
 import { bookedSnapshot, upcomingBookedTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
-import {
-  lessonsSnapshot, reservingRecurring, reservingSnapshotOf, reservingSubscriptionCount, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons,
-  UPCOMING_LESSONS_SNAPSHOT_SQL,
-} from '../subscriptions/queries';
-import { fromRange, offsetRegimes, outsideAvailability } from '../../shared/recurring';
+import { lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL } from '../subscriptions/queries';
+import { fromRange, occurrencesIn, offsetRegimes, outsideAvailability, transitionWindows } from '../../shared/recurring';
+import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
-import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS } from './keys';
+import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS } from './keys';
 import {
   AVAILABILITY_SNAPSHOT_SQL, availabilityOf, availabilitySnapshot, expandAvailability, getTeacherScoped, OWN_ACTIVE_TEACHER_SQL, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
   type AvailabilityRow, type TeacherRow,
@@ -330,54 +328,77 @@ async function protectBookings(
   db: D1Database, tx: Tx, teacherId: string, current: readonly AvailabilityRow[], next: readonly AvailabilityRow[], now: Date,
 ) {
   const nowIso = now.toISOString();
-  const [trials, lessons, schedules] = await Promise.all([
+  const [trials, lessons, rec] = await Promise.all([
     upcomingBookedTrials(db, teacherId, nowIso), upcomingLessons(db, teacherId, nowIso), reservingRecurring(db, { teacherId }),
   ]);
-  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, bookedSnapshot(trials)]); // M-01: نفس الصفوف اللي اتفحصت
+  // H-01: كل لقطة من نفس الصفوف اللي اتفحصت.
+  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, bookedSnapshot(trials)]);
   tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [teacherId, nowIso, lessonsSnapshot(lessons)]);
-  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [teacherId, await reservingSnapshotOf(db, { teacherId })]);
+  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [teacherId, rec.snapshot]);
   tx.assert(AVAILABILITY_SNAPSHOT_SQL, [teacherId, availabilitySnapshot(current)]); // M-02: الإتاحة كلها زي ما اتقرت
   const tz = next[0]?.tz ?? DEFAULT_AVAILABILITY_TZ;
-  const inside = (startIso: string, minutes: number) => {
-    const start = Date.parse(startIso);
-    const end = start + minutes * 60_000;
+  const inside = (start: number, end: number) => {
     const occ = expandAvailability(next, addDays(localDate(new Date(start), tz), -1), 3, null);
     return occ.some((o) => Date.parse(o.starts_at) <= start && Date.parse(o.ends_at) >= end);
   };
-  const outTrials = trials.filter((t) => !inside(t.starts_at, t.duration_min)).length;
-  let outSchedules: string[] = [];
+  const outTrials = trials.filter((t) => !inside(Date.parse(t.starts_at), Date.parse(t.starts_at) + t.duration_min * 60_000)).length;
+  const schedules = rec.items;
+  const outSet = new Set<string>();
   if (schedules.length) {
     const slots = next.map((r) => fromRange(r.id, r.weekday, r.start_local, r.end_local, r.tz));
-    outSchedules = outsideAvailability(schedules, slots, offsetRegimes([tz, ...schedules.map((x) => x.tz)], now));
+    const zones = [tz, ...schedules.map((x) => x.tz)];
+    for (const r of outsideAvailability(schedules, slots, offsetRegimes(zones, now))) outSet.add(r);
+    // H-02: حوالين كل تغيير توقيت — كل تاريخ بالتحويل الفعلي.
+    for (const [a, b] of transitionWindows(zones, now)) {
+      for (const it of schedules) if (occurrencesIn(it, a, b).some((x) => !inside(x.start, x.end))) outSet.add(it.ref);
+    }
   }
-  const outSet = new Set(outSchedules.map((r) => r.replace(/^schedule:/, '')));
-  const outLessons = lessons.filter((l) => (l.schedule_id ? outSet.has(l.schedule_id) : !inside(l.starts_at, l.duration_min))).length;
-  if (outTrials || outLessons || outSchedules.length) {
+  const mine = new Set(schedules.map((x) => x.ref.replace(/^schedule:/, '')));
+  // M-01: الحصة المتولدة من جدول المدرس ده بتتحسب بالجدول؛ أي حصة تانية (متأجلة، تعويض، أو هو بديل فيها) بميعادها الفعلي.
+  const outLessons = lessons.filter((l) => {
+    if (l.schedule_id && mine.has(l.schedule_id) && l.teacher_id === l.sub_teacher_id) return outSet.has(`schedule:${l.schedule_id}`);
+    const s = Date.parse(l.starts_at);
+    return !inside(s, s + l.duration_min * 60_000);
+  }).length;
+  if (outTrials || outLessons || outSet.size) {
     throw new ApiError(
       'conflict',
-      `affected_trials=${outTrials} affected_lessons=${outLessons} affected_schedules=${outSchedules.length}: bookings would fall outside availability; reschedule, cancel or move them first`,
+      `affected_trials=${outTrials} affected_lessons=${outLessons} affected_schedules=${outSet.size}: bookings would fall outside availability; reschedule, cancel or move them first`,
     );
   }
 }
 
 /**
- * تعطيل المدرس أو فك حسابه (backlog مهمة ٦ — ⛔ قبل الإنتاج): ممنوع وعليه تجارب محجوزة جاية أو حصص مجدولة جاية أو اشتراكات
- * نشطة/موقوفة مؤقتًا ← 409 بالعدد لحد ما تتنقل لمدرس تاني أو تتلغي. لقطات دقيقة جوه نفس الـ batch (حجز في نفس اللحظة ← يترفض).
+ * تعطيل المدرس أو فك حسابه (backlog مهمة ٦): ممنوع وعليه حجوزات جاية ← 409 بالعدد لحد ما تتنقل أو تتلغي
+ * (src/worker/teacher-assignments.ts). للطوارئ: suspendTeacher.
  */
 async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now: Date) {
-  const nowIso = now.toISOString();
-  const [trials, lessons, subs] = await Promise.all([
-    upcomingBookedTrials(db, teacherId, nowIso), upcomingLessons(db, teacherId, nowIso), reservingSubscriptionCount(db, teacherId),
-  ]);
-  if (trials.length || lessons.length || subs) {
-    throw new ApiError(
-      'conflict',
-      `affected_trials=${trials.length} affected_lessons=${lessons.length} affected_subscriptions=${subs}: reassign or cancel them before deactivating or unlinking this teacher`,
-    );
-  }
-  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, '']);
-  tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [teacherId, nowIso, '']);
-  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [teacherId, '']);
+  await assertNoAssignments(db, tx, teacherId, now, 'reassign or cancel them before deactivating or unlinking this teacher (or use emergency suspend)');
+}
+
+/**
+ * تعليق طوارئ (M-06 — الإدارة والمالك، teachers.write): الملف بيتعطل **فورًا** حتى لو عليه حجوزات — الحجز الجديد عليه
+ * بيتمنع (BOOKABLE_TEACHER_SQL) ووصول المدرس لطلابه بيقف (TEACHER_IDS_OF_USER_SQL)، والحجوزات والسجل بيفضلوا زي ما هم.
+ * السبب مفتاح ثابت + ملاحظة مكتوبة إجبارية في audit. الحدث teacher.suspended ← core بيقفل جلسات الحساب، وtasks بتعمل
+ * مهمة إعادة توزيع واحدة للتنسيق.
+ */
+export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
+  const { db, tx, auth, now } = ctx;
+  const before = await getTeacherScoped(db, auth, id);
+  const exp = expected(input.expected_updated_at);
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload');
+  if (before.active !== 1) throw new ApiError('conflict', 'teacher is already inactive');
+  const reasonKey = oneOf(input.reason_key, SUSPEND_REASON_KEYS, 'reason_key');
+  const note = text(input.note, 'note', 300);
+  if (note.length < 5) throw new ApiError('validation', 'note must explain the reason (min 5 characters)');
+  const at = now.toISOString();
+  tx.expect('teachers', id, exp);
+  tx.run(`UPDATE teachers SET active = 0, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
+    entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note },
+  });
+  tx.emit('teacher.suspended', { teacherId: id, userId: before.user_id, reasonKey, suspendedAt: at });
+  await commit(tx);
+  return getProfile(ctx, id);
 }
 
 /** شكل AvailabilityRow لفترة لسه متكتبتش (للحماية). */

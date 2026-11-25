@@ -220,7 +220,7 @@ function endSession(tx: Tx, sessionId: string, now: Date, action = 'revoke') {
  * إلغاء كل جلسات مستخدم (تعطيل، تغيير دور، كلمة سر جديدة، إعادة ضبط 2FA).
  * + auth_version بيزيد (0009): أي دخول شغال في نفس اللحظة ميقدرش يكمّل بجلسة. الجلسة المستثناة بتاخد الـ version الجديد.
  */
-export function revokeAllSessions(tx: Tx, userId: string, now: Date, exceptSessionId: string | null = null) {
+export function revokeAllSessions(tx: Pick<Tx, 'run'>, userId: string, now: Date, exceptSessionId: string | null = null) {
   const at = now.toISOString();
   tx.run(`UPDATE users SET auth_version = auth_version + 1 WHERE id = ?1`, [userId], {
     entity: 'users',

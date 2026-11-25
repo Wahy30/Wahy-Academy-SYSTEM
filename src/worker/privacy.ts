@@ -104,11 +104,21 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // ===== مهمة ٧ — الاشتراكات والحصص (subject: family — الدفع والدمج على مستوى الأسرة).
   // TODO(backlog: registry بأكتر من subject): فيهم teacher_id كمان — يبانوا في إخفاء المدرس لما يتبني (المواعيد والحالات بتفضل للأجور).
   subscriptions: {
+    // ملاحظة الإيقاف/الإيقاف المؤقت الاختيارية نص حر ← شخصي (trigger 0017).
     owner: 'subscriptions',
-    personal: {},
+    personal: { stop_note: R, pause_note: R },
     other: [
       ...BASE, 'child_id', 'family_id', 'teacher_id', 'package_id', 'price_list_id', 'agreed_amount', 'currency', 'source', 'status', 'start_date',
       'end_date', 'paused_at', 'pause_return_date', 'stop_reason_key', 'replaces_subscription_id', 'schedule_tz', 'lessons_generated_until',
+    ],
+  },
+  lesson_conflicts: {
+    // تضارب التوليد (M-03): ملاحظة الحل نص حر ← شخصي (trigger 0017).
+    owner: 'subscriptions',
+    personal: { note: R },
+    other: [
+      ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'reason_key', 'status',
+      'opened_at', 'resolution_key', 'resolved_lesson_id', 'resolved_at', 'resolved_by',
     ],
   },
   lessons: {

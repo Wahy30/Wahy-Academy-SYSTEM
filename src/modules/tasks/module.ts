@@ -5,7 +5,7 @@
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import {
-  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onTeacherNearCapacity, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
+  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled,
 } from './handlers';
 
@@ -27,6 +27,9 @@ export const def: ModuleDef = {
     // مهمة ٧: opt-out بيلغي مهام التواصل المفتوحة + تنبيه حد ساعات المدرس.
     'family.updated': 'onFamilyUpdated',
     'teacher.nearCapacity': 'onTeacherNearCapacity',
+    // مراجعة PR #8: تضارب التوليد (M-03) + تعليق طوارئ لمدرس (M-06).
+    'lesson.generationConflict': 'onLessonGenerationConflict',
+    'teacher.suspended': 'onTeacherSuspended',
   },
 };
 
@@ -35,7 +38,7 @@ export const module: ModuleImpl = {
   api: {},
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onTeacherNearCapacity,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onTeacherNearCapacity, onLessonGenerationConflict, onTeacherSuspended,
   },
   every5m: { groupLinkCheck },
 };

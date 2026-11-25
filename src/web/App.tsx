@@ -9,6 +9,7 @@ import { Imports } from '../modules/imports/ui/Imports';
 import { Families } from '../modules/families/ui/Families';
 import { Pipeline } from '../modules/pipeline/ui/Pipeline';
 import { Teachers } from '../modules/teachers/ui/Teachers';
+import { Trials } from '../modules/trials/ui/Trials';
 
 function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
   switch (page) {
@@ -16,6 +17,7 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'families': return <Families me={me} initialId={familyId} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} />;
+    case 'trials': return <Trials me={me} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'settings': return <Settings canEdit={can(me, 'settings.manage')} />;
     case 'account': return <Account me={me} onChanged={refresh} />;

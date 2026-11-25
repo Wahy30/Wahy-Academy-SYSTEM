@@ -91,3 +91,12 @@ th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
 .coordination-teachers .coordination-details { display: grid; grid-template-columns: minmax(6rem,1fr) 2fr; gap: .5rem; }
 .coordination-teachers .coordination-details dd { margin: 0; overflow-wrap: anywhere; }
 .coordination-teachers textarea { font: inherit; border: 1px solid var(--gold-soft); border-radius: 8px; padding: .5rem; min-height: 5rem; }
+
+.coordination-trials .trial-form, .coordination-trials .trial-picker { display: grid; gap: .75rem; }
+.coordination-trials fieldset { border: 1px solid var(--gold-soft); border-radius: 8px; display: grid; gap: .75rem; min-width: 0; padding: .75rem; }
+.coordination-trials .trial-check { display: flex; align-items: center; gap: .5rem; }
+.coordination-trials .trial-details { display: grid; grid-template-columns: minmax(6rem,1fr) 2fr; gap: .5rem; }
+.coordination-trials .trial-details dd { margin: 0; overflow-wrap: anywhere; }
+.coordination-trials .trial-plan { white-space: pre-wrap; }
+.coordination-trials textarea { font: inherit; border: 1px solid var(--gold-soft); border-radius: 8px; padding: .5rem; min-height: 6rem; }
+.coordination-trials td { vertical-align: top; }

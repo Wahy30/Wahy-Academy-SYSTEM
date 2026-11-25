@@ -1,3 +1,3 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-export default defineConfig({ plugins: [react()], test: { name: 'web', environment: 'jsdom', include: ['src/modules/imports/ui/__tests__/*.test.tsx', 'src/web/__tests__/*.test.tsx', 'src/modules/families/ui/__tests__/*.test.tsx', 'src/modules/pipeline/ui/__tests__/*.test.tsx', 'src/modules/teachers/ui/__tests__/*.test.tsx'] } });
+export default defineConfig({ plugins: [react()], test: { name: 'web', environment: 'jsdom', include: ['src/modules/imports/ui/__tests__/*.test.tsx', 'src/web/__tests__/*.test.tsx', 'src/modules/families/ui/__tests__/*.test.tsx', 'src/modules/pipeline/ui/__tests__/*.test.tsx', 'src/modules/teachers/ui/__tests__/*.test.tsx', 'src/modules/trials/ui/__tests__/*.test.tsx'] } });

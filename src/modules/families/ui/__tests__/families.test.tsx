@@ -140,7 +140,7 @@ describe('families sales guards',()=>{
     await click('أسرة تجريبية');expect(host.textContent).toContain('مستوى تجريبي');expect(host.textContent).toContain('اعتراض تجريبي');
   });
   it('requires_review_after_uncertain_family_write',async()=>{
-    const fallback=transport.getMockImplementation()!;
+    const fallback=transport.getMockImplementation() as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'internal',message:hidden}},500):fallback(url,init));
     vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(button('عدم التواصل')?.disabled).toBe(true);
@@ -149,7 +149,7 @@ describe('families sales guards',()=>{
     await click('راجعت البيانات، السماح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
   });
   it('refreshes_family_after_conflict_without_replay',async()=>{
-    const fallback=transport.getMockImplementation()!;
+    const fallback=transport.getMockImplementation() as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'conflict',message:hidden}},409):fallback(url,init));
     vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(requests('GET','/api/families/'+id)).toHaveLength(2);

@@ -34,7 +34,7 @@ it('linked pending child cannot survive erasure; payloads and staging audit cont
 });
 it('manual removal of a formerly staged contact clears its pending import before erasure can lose the phone reference',async()=>{
   const s=await stage('+12125550188'), a=await createCard('+12125550187');
-  const add=await req('POST','/families/'+a.family.id+'/contacts','admin',{phone:'+12125550188',relation:'other'});expect(add.status).toBe(200);
+  const add=await req('POST','/families/'+a.family.id+'/contacts','admin',{phone:'+12125550188',relation:'other'});expect(add.status).toBe(201);
   const contact=add.json.contacts.find((c:{phone_e164:string})=>c.phone_e164==='+12125550188');
   expect(contact).toBeTruthy();
   const rem=await req('DELETE','/families/'+a.family.id+'/contacts/'+contact.id,'admin',{expected_updated_at:contact.updated_at});expect(rem.status).toBe(200);

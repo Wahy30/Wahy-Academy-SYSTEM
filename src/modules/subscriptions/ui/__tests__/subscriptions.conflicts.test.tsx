@@ -107,7 +107,8 @@ describe('conflict action request gates',()=>{
   it('makeup and regenerate cannot send injected fields or notes',()=>{
     const extra={amount:123,currency:'EGP',price_list_id:'fictional',note:privateNote};
     expect(req(open,{...makeup,...extra})?.body).toStrictEqual({expected_updated_at:open.updated_at,action:'makeup',starts_at:makeupAt});
-    expect(req(open,{...regenerate,...extra,teacher_id:otherTeacher.id,starts_at:makeupAt})?.body).toStrictEqual({expected_updated_at:open.updated_at,action:'regenerate'});
+    const injectedRegenerate={...regenerate,...extra,teacher_id:otherTeacher.id,starts_at:makeupAt};
+    expect(req(open,injectedRegenerate)?.body).toStrictEqual({expected_updated_at:open.updated_at,action:'regenerate'});
   });
   it.each([{id:'wrong'},{subscription_id:'foreign'}])('lesson verifier independently rejects mismatch despite upstream list selection %j',patch=>{
     const intent=req(open,makeup)!.intent;if(intent.action==='dismiss')throw Error('invalid fixture');

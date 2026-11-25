@@ -22,6 +22,7 @@ export const EVENT_NAMES = [
   'subscription.created',
   'subscription.changed',
   'subscription.paused',
+  'subscription.pauseHold',
   'subscription.resumed',
   'subscription.stopped',
   'lesson.held',
@@ -76,7 +77,8 @@ export interface EventPayloads {
   'subscription.created': { subscriptionId: Ulid; familyId: Ulid; childId: Ulid };
   'subscription.changed': { subscriptionId: Ulid; familyId: Ulid; replacesSubscriptionId: Ulid };
   'subscription.paused': { subscriptionId: Ulid; familyId: Ulid; returnDate: string | null };
-  'subscription.resumed': { subscriptionId: Ulid; familyId: Ulid };
+  'subscription.resumed': { subscriptionId: Ulid; familyId: Ulid; replacesSubscriptionId?: Ulid };
+  'subscription.pauseHold': { subscriptionId: Ulid; familyId: Ulid; pauseId: Ulid; phase: 'warning' | 'ended' };
   'subscription.stopped': { subscriptionId: Ulid; familyId: Ulid; stopReasonKey: string };
   'lesson.held': { lessonId: Ulid; subscriptionId: Ulid; teacherId: Ulid };
   'lesson.absent': { lessonId: Ulid; subscriptionId: Ulid; party: 'student' | 'teacher' };
@@ -99,7 +101,7 @@ export interface EventPayloads {
   'invoice.issued': { invoiceId: Ulid; familyId: Ulid };
   'invoice.overdue': { invoiceId: Ulid; familyId: Ulid };
   'payment.recorded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
-  'payment.refunded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
+  'payment.refunded': { paymentId: Ulid; familyId: Ulid };
   'task.created': { taskId: Ulid; typeKey: string };
   'task.escalated': { taskId: Ulid };
   'whatsapp.messageReceived': { messageId: Ulid; familyId: Ulid | null };

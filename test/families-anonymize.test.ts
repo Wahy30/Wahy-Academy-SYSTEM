@@ -1,7 +1,7 @@
 // مهمة ٣ — ملاحظات تغطية «إخفاء الهوية». بيانات وهمية بس.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { redactAudit, REDACTED } from '../src/worker/audit-redaction';
+import { PERSONAL_FIELDS, redactAudit, REDACTED } from '../src/worker/audit-redaction';
 import { TxImpl, auditStatement } from '../src/worker/tx';
 import { ulid } from '../src/shared/ulid';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
@@ -151,5 +151,33 @@ describe('ممنوع بيانات شخصية في حمولة الأحداث وا
     expect(() => tx.emit('family.updated', { familyId: 'f', fields: ['x'], extra: { phone: '+1' } } as any)).toThrow(/personal field/);
     expect(() => tx.enqueueJob('import', { rows: [{ child_name: 'x' }] })).toThrow(/personal field/);
     expect(() => tx.enqueueJob('import', { importId: 'imp_1' })).not.toThrow();
+  });
+});
+
+describe('مراجعة PR #4 نقطة ٢ و٥', () => {
+  it('ctwa_clid بيتمسح، وcampaign_id/ad_id بيفضلوا', async () => {
+    const c = await createCard('+12125550240');
+    await env.DB.prepare(
+      `INSERT INTO ads_attribution (id, family_id, ctwa_clid, campaign_id, ad_id, clicked_at, touch, created_at, updated_at)
+       VALUES (?1, ?2, 'fake_clid_123', 'c_fake', 'ad_fake', 'x', 'first', 'x', 'x')`,
+    ).bind(ulid(), c.family.id).run();
+    await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'r', expected_updated_at: c.family.updated_at });
+    const a = await env.DB.prepare('SELECT ctwa_clid, campaign_id, ad_id FROM ads_attribution WHERE family_id = ?1').bind(c.family.id).first();
+    expect(a).toEqual({ ctwa_clid: null, campaign_id: 'c_fake', ad_id: 'ad_fake' });
+  });
+
+  it('الحقول اللي بتتمسح ثابتة من PERSONAL_FIELDS — الطلب ميقدرش يغيرها', async () => {
+    const c = await createCard('+12125550241');
+    const r = await req('POST', `/families/${c.family.id}/anonymize`, 'admin', {
+      reason: 'r', expected_updated_at: c.family.updated_at, fields: ['stage_key', 'source_key'],
+    });
+    expect(r.status).toBe(200);
+    const { results } = await env.DB.prepare('SELECT fields_json FROM audit_redactions WHERE targets_json LIKE ?1').bind(`%${c.family.id}%`).all<{ fields_json: string }>();
+    expect(results.length).toBeGreaterThan(0);
+    for (const g of results) expect(JSON.parse(g.fields_json)).toEqual([...PERSONAL_FIELDS]);
+    const f = await env.DB.prepare('SELECT stage_key, source_key FROM families WHERE id = ?1').bind(c.family.id).first();
+    expect(f).toEqual({ stage_key: 'new_conversation', source_key: 'whatsapp_ad' });
+    const after = await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity = 'families' AND entity_id = ?1 AND action = 'create'").bind(c.family.id).first<{ after_json: string }>();
+    expect(JSON.parse(after!.after_json)).toMatchObject({ source_key: 'whatsapp_ad' });
   });
 });

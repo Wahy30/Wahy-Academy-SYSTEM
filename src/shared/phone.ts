@@ -4,6 +4,9 @@
 
 export class PhoneError extends Error {}
 
+/** أكواد دول بتستخدم 0 كـ trunk prefix محليًا (مصر، بريطانيا، السعودية، الإمارات). */
+const TRUNK_ZERO_CODES = ['20', '44', '966', '971'];
+
 /**
  * `+1 (212) 555-0100` و `1212-555-0100` و `212.555.0100` و `0012125550100` ← `+12125550100`.
  * - بادئة `+` أو `00` ← رقم دولي زي ما هو.
@@ -27,6 +30,10 @@ export function normalizePhone(input: unknown): string {
     if (digits.length === 10 && /^[2-9]/.test(digits)) digits = '1' + digits;
     else if (!(digits.length === 11 && digits.startsWith('1'))) throw new PhoneError('write the number with its country code');
   }
+  // صفر الـ trunk بعد كود الدولة (+20 0 10… / +44 0 7…) بيتشال عشان ميبقاش رقمين مختلفين لنفس الخط.
+  // للدول اللي في الجدول وبتستخدم trunk 0 بس (إيطاليا مثلًا الصفر جزء من الرقم).
+  const trunk = TRUNK_ZERO_CODES.find((c) => digits.startsWith(c + '0'));
+  if (trunk) digits = trunk + digits.slice(trunk.length + 1);
   if (!/^[1-9]\d{6,14}$/.test(digits)) throw new PhoneError('invalid phone number');
   if (digits.startsWith('1')) {
     // NANP: 1 + NXX + NXX + XXXX (N = 2-9)

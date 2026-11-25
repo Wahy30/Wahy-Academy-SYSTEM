@@ -67,6 +67,14 @@ function dateTime(v: unknown, field: string): string {
   return new Date(t).toISOString();
 }
 
+/** سماح ساعة في الماضي (ساعات الأجهزة) — أقدم من كده الكارت هيتولد «ضايع» فورًا (مراجعة PR #4 نقطة ٣). */
+export const NEXT_STEP_PAST_GRACE_MS = 60 * 60 * 1000;
+function nextStepAt(v: unknown, now: Date): string {
+  const iso = dateTime(v, 'next_step_at');
+  if (Date.parse(iso) < now.getTime() - NEXT_STEP_PAST_GRACE_MS) fail('next_step_at is in the past');
+  return iso;
+}
+
 function bool(v: unknown, field: string): boolean {
   if (typeof v !== 'boolean') fail(`${field} must be true/false`);
   return v as boolean;
@@ -250,7 +258,7 @@ export async function createFamily(ctx: Ctx, input: Input) {
   const contacts = contactsInput(input.contacts);
   const source_key = oneOf(input.source_key, SOURCE_KEYS, 'source_key', true);
   const next_step = text(input.next_step, 'next_step', 300, true);
-  const next_step_at = dateTime(input.next_step_at, 'next_step_at');
+  const next_step_at = nextStepAt(input.next_step_at, now);
   const assignee_id = await assignee(db, auth, input.assignee_id);
   const parent_name = text(input.parent_name, 'parent_name', 120);
   const mail = email(input.email);
@@ -339,7 +347,7 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
   if (has('source_key')) set.source_key = oneOf(input.source_key, SOURCE_KEYS, 'source_key', true);
   if (has('priority')) set.priority = oneOf(input.priority, PRIORITIES, 'priority');
   if (has('next_step')) set.next_step = text(input.next_step, 'next_step', 300, true);
-  if (has('next_step_at')) set.next_step_at = dateTime(input.next_step_at, 'next_step_at');
+  if (has('next_step_at')) set.next_step_at = nextStepAt(input.next_step_at, now);
   if (has('assignee_id')) set.assignee_id = await assignee(db, auth, input.assignee_id);
   if (has('out_of_market')) set.out_of_market = bool(input.out_of_market, 'out_of_market') ? 1 : 0;
   if (has('timezone') && input.timezone !== null) {
@@ -850,9 +858,17 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
 
 /**
  * CLAUDE.md §١١: بيمسح الاسم والأرقام والإيميل ونصوص الرسايل، ويسيب المفاتيح والتواريخ والأرقام المجمعة.
- * ١) بيانات الأسرة نفسها (والكروت اللي اتدمجت فيها) في batch واحد + حدث family.anonymized للوحدات التانية.
- * ٢) audit_log (متداخل) + events/jobs/tasks — redactAudit/redactRelated. لو الخطوة دي وقعت، إعادة الطلب بتكملها.
+ * الترتيب مقصود (مراجعة PR #4 نقطة ١) — كل خطوة idempotent، وإعادة الطلب بعد أي فشل بتكمل:
+ * ١) events/jobs/tasks (redactRelated) **قبل** مسح الأرقام، لأنه بيدوّر على الأرقام نفسها في النصوص.
+ *    لو وقع هنا، الأرقام لسه موجودة في family_contacts وإعادة الطلب بتلاقيها.
+ * ٢) بيانات الأسرة (والكروت اللي اتدمجت فيها) في batch واحد + حدث family.anonymized للوحدات التانية.
+ * ٣) audit_log (متداخل) — بالـ ids بس، مش محتاج الأرقام. لو وقع، إعادة الطلب بتكمله.
+ * الحقول اللي بتتمسح ثابتة من PERSONAL_FIELDS — مفيش حقول من الطلب (نقطة ٥).
+ * TODO(الواجهة): خانة «السبب» تقول للأدمن ميكتبش فيها اسم أو رقم (السبب بيتسجل في audit).
  */
+/** خطوات البنية التحتية للإخفاء — object عشان اختبار «فشل في النص» يقدر يوقّع خطوة (vi.spyOn). */
+export const anonymizeSteps = { redactAudit, redactRelated };
+
 export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const reason = text(input.reason, 'reason', 300, true);
@@ -863,6 +879,19 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   const phones = (
     await db.prepare(`SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL`).bind(id).all<{ phone_e164: string }>()
   ).results.map((r) => r.phone_e164);
+
+  const userId = me(auth);
+  // ١) قبل مسح الأرقام.
+  const related = { events: 0, jobs: 0, tasks: 0 };
+  const scrubRelated = async () => {
+    for (const fid of familyIds) {
+      const r = await anonymizeSteps.redactRelated(db, { familyId: fid, phones, actor: tx.actor, userId, now });
+      related.events += r.events;
+      related.jobs += r.jobs;
+      related.tasks += r.tasks;
+    }
+  };
+  await scrubRelated();
 
   if (!f.anonymized_at) {
     const exp = expected(input.expected_updated_at);
@@ -890,6 +919,10 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     tx.run(`UPDATE family_objections SET note = NULL, updated_at = ?2 WHERE family_id = ?1`, [id, at], {
       entity: 'family_objections', entityId: id, action: 'anonymize', after: { cleared: ['note'] },
     });
+    // ctwa_clid معرّف ميتا مربوط بالشخص (نقطة ٢) — campaign_id/ad_id بيفضلوا للتقارير.
+    tx.run(`UPDATE ads_attribution SET ctwa_clid = NULL, updated_at = ?2 WHERE family_id = ?1 AND ctwa_clid IS NOT NULL`, [id, at], {
+      entity: 'ads_attribution', entityId: id, action: 'anonymize', after: { cleared: ['ctwa_clid'] },
+    });
     tx.emit('family.anonymized', { familyId: id });
     await commit(tx);
   }
@@ -906,15 +939,7 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   (await ids(db, 'SELECT id FROM referrals WHERE referrer_family_id = ?1 OR referred_family_id = ?1', id)).forEach((x) =>
     targets.push({ entity: 'referrals', entityId: x }),
   );
-  const userId = me(auth);
-  const audit = await redactAudit(db, { targets, reason, actor: tx.actor, userId, now });
-  // أرقام الكروت المدموجة اتنقلت لنفس الأسرة، فـ phones فيها كل الأرقام.
-  const related = { events: 0, jobs: 0, tasks: 0 };
-  for (const fid of familyIds) {
-    const r = await redactRelated(db, { familyId: fid, phones, actor: tx.actor, userId, now });
-    related.events += r.events;
-    related.jobs += r.jobs;
-    related.tasks += r.tasks;
-  }
+  // ٣) audit_log بالـ ids — الحقول الافتراضية (PERSONAL_FIELDS) بس، مفيش fields من الطلب.
+  const audit = await anonymizeSteps.redactAudit(db, { targets, reason, actor: tx.actor, userId, now });
   return { ok: true, family_id: id, audit_rows: audit.rows, ...related };
 }

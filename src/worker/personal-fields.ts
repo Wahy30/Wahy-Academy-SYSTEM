@@ -18,6 +18,8 @@ export const PERSONAL_FIELDS = [
   'mobile',
   'whatsapp',
   'address',
+  // معرّف ميتا للنقرة مربوط بالشخص (مراجعة PR #4 نقطة ٢)
+  'ctwa_clid',
   // نصوص حرة ونصوص الرسايل
   'notes',
   'note',

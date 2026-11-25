@@ -48,6 +48,7 @@ describe('مفيش كارت من غير مصدر + خطوة جاية بتاري�
     ['next_step', { next_step: '' }],
     ['next_step_at', { next_step_at: undefined }],
     ['next_step_at مش تاريخ', { next_step_at: 'tomorrow' }],
+    ['next_step_at في الماضي (أكتر من ساعة)', { next_step_at: new Date(Date.now() - 2 * 3600_000).toISOString() }],
     ['assignee_id', { assignee_id: undefined }],
     ['assignee_id مش موظف', { assignee_id: 'u_teacher' }],
     ['رقم', { contacts: [] }],
@@ -64,6 +65,12 @@ describe('مفيش كارت من غير مصدر + خطوة جاية بتاري�
         `INSERT INTO families (id, source_key, next_step, next_step_at, assignee_id, created_at, updated_at) VALUES ('x', 'whatsapp_ad', NULL, 'x', 'u_sales', 'x', 'x')`,
       ).run(),
     ).rejects.toThrow(/NOT NULL/);
+  });
+
+  it('سماح ساعة في الماضي (فرق ساعات الأجهزة) مقبول، والتعديل لتاريخ قديم مرفوض', async () => {
+    const c = await createCard('+12125550112', { next_step_at: new Date(Date.now() - 30 * 60_000).toISOString() });
+    const r = await req('PATCH', `/families/${c.family.id}`, 'admin', { next_step_at: past(), expected_updated_at: c.family.updated_at });
+    expect(r.status).toBe(400);
   });
 
   it('مينفعش تفضّي الخطوة الجاية بالتعديل', async () => {
@@ -183,14 +190,17 @@ describe('دمج كارتين', () => {
 
 describe('قائمة «عملاء ضايعين»', () => {
   it('الخطوة الجاية عدّت أو المسؤول اتعطل ← في القائمة؛ المقفول وopt-out لأ؛ المبيعات تشوف بتوعها بس', async () => {
+    // الخطوة الجاية بتعدي مع الوقت (الـ API مبيقبلش تاريخ قديم) ← بنحاكي مرور الوقت في الـ DB.
+    const expire = (id: string) => env.DB.prepare('UPDATE families SET next_step_at = ?2 WHERE id = ?1').bind(id, past()).run();
     const ok = await createCard('+12125550140');
-    const overdue = await createCard('+12125550141', { next_step_at: past() });
-    const other = await createCard('+12125550142', { next_step_at: past(), assignee_id: 'u_sales2' });
+    const overdue = await createCard('+12125550141');
+    const other = await createCard('+12125550142', { assignee_id: 'u_sales2' });
     const inactive = await createCard('+12125550143', { assignee_id: 'u_sales2' });
-    await env.DB.prepare("UPDATE users SET active = 0 WHERE id = 'u_sales2'").run();
-    const opted = await createCard('+12125550144', { next_step_at: past() });
+    const opted = await createCard('+12125550144');
     await req('POST', `/families/${opted.family.id}/opt-out`, 'admin', { opt_out: true, expected_updated_at: opted.family.updated_at });
-    const closed = await createCard('+12125550145', { next_step_at: past() });
+    const closed = await createCard('+12125550145');
+    for (const c of [overdue, other, opted, closed]) await expire(c.family.id);
+    await env.DB.prepare("UPDATE users SET active = 0 WHERE id = 'u_sales2'").run();
     await env.DB.prepare("UPDATE families SET stage_key = 'lost' WHERE id = ?1").bind(closed.family.id).run();
 
     const all = await req('GET', '/families/lost', 'admin');

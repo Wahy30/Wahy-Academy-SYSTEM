@@ -1,7 +1,7 @@
 // الأحداث اللي وحدة tasks بتسمعها (مهمة ٦: التجارب). كل handler idempotent: event_handlers_done + dedupe_key UNIQUE.
 // حدث متأخر أو متعاد: بيقرا حالة التجربة الحالية (trials/queries) — مبيعملش تذكير لتجربة مبقتش محجوزة.
 import type { EventHandler, HandlerCtx, PeriodicHook } from '../../contracts/module';
-import { CAIRO_TZ, localDate, zonedToUtc } from '../../shared/time';
+import { CAIRO_TZ, cairoToday, zonedToUtc } from '../../shared/time';
 import { settingNumber } from '../core/queries';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFamily, isOptedOut, mergePath } from '../families/queries';
 import {
@@ -110,7 +110,7 @@ export const onTrialCancelled: EventHandler<'trial.cancelled'> = async (event, {
 };
 
 /** آخر اليوم بتوقيت القاهرة (٢٣:٥٩) لليوم ده. */
-const endOfCairoDay = (at: Date) => zonedToUtc(localDate(at, CAIRO_TZ), '23:59', CAIRO_TZ).toISOString();
+const endOfCairoDay = (at: Date) => zonedToUtc(cairoToday(at), '23:59', CAIRO_TZ).toISOString();
 
 /**
  * حضرت ← التذكيرات المتبقية بتتلغي + مهمة «ابعت العرض» آخر يوم التجربة بتوقيت القاهرة

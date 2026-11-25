@@ -5,7 +5,7 @@ import { runOutbox } from './outbox';
 import { runJobs } from './jobs';
 import { TxImpl } from './tx';
 import { systemAlertStatements } from './alerts';
-import { localDate } from '../shared/time';
+import { cairoToday } from '../shared/time';
 import { ulid } from '../shared/ulid';
 
 /** outbox + jobs + تذكيرات قريبة. */
@@ -29,7 +29,7 @@ async function heartbeat(env: Env, name: 'every5m' | 'daily', now: Date, result:
 }
 
 export async function runDaily(env: Env, rt: Runtime, now: Date) {
-  const today = localDate(now);
+  const today = cairoToday(now);
   const failed: string[] = [];
   for (const h of rt.daily) {
     const tx = new TxImpl({ db: env.DB, module: h.module.def, actor: `cron:daily`, now: () => now, runtimeCommitOnly: true });

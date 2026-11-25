@@ -23,7 +23,7 @@ export const TASK_TYPE_LABELS: Record<TaskTypeKey, string> = {
   trial_offer: 'ابعت العرض (نفس اليوم)',
   lesson_conflict: 'حصة اتخطت بسبب تضارب',
   teacher_reassign: 'وزّع طلاب المدرس (اتعلق طوارئ)',
-  pause_hold_warning: 'تواصل مع الأسرة قبل انتهاء حجز المواعيد',
+  pause_hold_warning: 'مراجعة عودة الأسرة قبل انتهاء حجز المواعيد', // Internal staff task only; no automated family messaging.
 };
 
 /**
@@ -51,6 +51,7 @@ export const GROUP_LINK_SCAN_LIMIT = 100;
 /**
  * أنواع مهام التواصل مع الأسرة (CLAUDE.md §٧ قاعدة ٨): ممنوعة على كارت opt-out، ولو الأسرة طلبت opt-out بعد ما اتعملت
  * ← المفتوح منها بيتلغي (من حدث family.updated — backlog مهمة ٦). مهام المدرس والنظام والإنذار الداخلي مش منها.
+ * Task 7b: pause_hold_warning remains opt-out protected because it concerns family follow-up, even though it is staff-only.
  */
 export const CONTACT_TASK_TYPES: readonly TaskTypeKey[] = [
   'trial_reminder', 'group_link_timeout', 'trial_offer', 'rebook_trial', 'followup', 'renewal', 'satisfaction_call', 'referral_ask', 'progress_report_send', 'pause_hold_warning',

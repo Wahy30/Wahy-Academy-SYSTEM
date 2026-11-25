@@ -81,27 +81,52 @@ export async function getFamily(db: D1Database, id: string): Promise<FamilyRow |
   return db.prepare('SELECT * FROM families WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<FamilyRow>();
 }
 
-/**
- * كل الكروت اللي اتدمجت في الكارت ?1 بأي عمق (A ← B ← C): recursive CTE — مراجعة الأمان نقطة ٢.
- * بيرجع عمود id واحد (من غير ?1 نفسه).
- */
-export const MERGED_CHAIN_SQL = `WITH RECURSIVE merged_chain(id) AS (
-    SELECT id FROM families WHERE merged_into_id = ?1
-    UNION SELECT f.id FROM families f JOIN merged_chain m ON f.merged_into_id = m.id
-  ) SELECT id FROM merged_chain`;
+// ---------- الدمج: مكان واحد لحل الكارت النهائي والسلف (مراجعة ChatGPT نقطة ١) ----------
+// أي وحدة محتاجة «الكارت الحالي» أو «كل الكروت اللي اتدمجت فيه» تستخدم دول — ممنوع تمشي ورا merged_into_id بنفسها.
 
-/** الكارت النهائي الحالي (بيمشي ورا merged_into_id لحد كارت مش مدموج). null لو مش موجود. */
-export async function finalFamilyId(db: D1Database, id: string): Promise<string | null> {
-  const r = await db
-    .prepare(
-      `WITH RECURSIVE up(id, next, depth) AS (
-         SELECT id, merged_into_id, 0 FROM families WHERE id = ?1
-         UNION ALL SELECT f.id, f.merged_into_id, up.depth + 1 FROM families f JOIN up ON f.id = up.next WHERE up.depth < 50
-       ) SELECT id FROM up WHERE next IS NULL LIMIT 1`,
-    )
-    .bind(id)
-    .first<{ id: string }>();
-  return r?.id ?? null;
+/** أقصى عمق لسلسلة دمج. لو اتعدّى (أو فيه لفّة) ← MergeChainError صريح بدل ما نعتبر كارت وسيط نهائي. */
+export const MAX_MERGE_DEPTH = 50;
+
+export class MergeChainError extends Error {
+  constructor(familyId: string) {
+    super(`merge chain too deep or cyclic from ${familyId}`);
+    this.name = 'MergeChainError';
+  }
+}
+
+/**
+ * كل الكروت اللي اتدمجت في الكارت ?1 بأي عمق (A ← B ← C): recursive CTE.
+ * بيرجع عمود id واحد (من غير ?1 نفسه). محدود بـ MAX_MERGE_DEPTH (والـ UNION بيمنع اللف).
+ */
+export const MERGED_CHAIN_SQL = `WITH RECURSIVE merged_chain(id, depth) AS (
+    SELECT id, 1 FROM families WHERE merged_into_id = ?1
+    UNION SELECT f.id, m.depth + 1 FROM families f JOIN merged_chain m ON f.merged_into_id = m.id WHERE m.depth < ${MAX_MERGE_DEPTH}
+  ) SELECT DISTINCT id FROM merged_chain`;
+
+/** الكارت ?1 + كل اللي اتدمج فيه — للاستخدام كـ `WHERE family_id IN ${FAMILY_AND_MERGED_SQL}` (مربوط بـ ?1). */
+export const FAMILY_AND_MERGED_SQL = `(SELECT ?1 UNION SELECT id FROM (${MERGED_CHAIN_SQL}))`;
+
+/** الكارت اللي الكارت ده اتدمج فيه مباشرة (خطوة واحدة)، أو null. */
+export async function mergedInto(db: D1Database, familyId: string): Promise<string | null> {
+  const r = await db.prepare('SELECT merged_into_id FROM families WHERE id = ?1').bind(familyId).first<{ merged_into_id: string | null }>();
+  return r?.merged_into_id ?? null;
+}
+
+/** المسار من الكارت لحد الكارت النهائي الحالي: [id, P1, …, final]. سلسلة أعمق من الحد أو فيها لفّة ← MergeChainError. */
+export async function mergePath(db: D1Database, familyId: string): Promise<string[]> {
+  const path = [familyId];
+  for (;;) {
+    const next = await mergedInto(db, path[path.length - 1]!);
+    if (!next) return path;
+    if (path.includes(next) || path.length > MAX_MERGE_DEPTH) throw new MergeChainError(familyId);
+    path.push(next);
+  }
+}
+
+/** الكارت النهائي الحالي (canonical). */
+export async function canonicalFamilyId(db: D1Database, familyId: string): Promise<string> {
+  const p = await mergePath(db, familyId);
+  return p[p.length - 1]!;
 }
 
 /** الكارت متخفي؟ (وحدات تانية بتسأل قبل ما تنقل أو تكتب نص حر مربوط بالأسرة). */
@@ -117,7 +142,8 @@ export async function familyIdByPhone(db: D1Database, e164: string): Promise<str
     )
     .bind(e164)
     .first<{ id: string; merged_into_id: string | null }>();
-  return r ? (r.merged_into_id ?? r.id) : null;
+  if (!r) return null;
+  return r.merged_into_id ? canonicalFamilyId(db, r.id) : r.id;
 }
 
 /** أسرة عليها opt-out — tasks/conversations بيسألوا هنا قبل أي متابعة أو رسالة (CLAUDE.md §٧ قاعدة ٨). */

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { runJobBatch } from '../src/worker/jobs';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
 import { BOOKABLE_TEACHER_SQL } from '../src/modules/teachers/queries';
@@ -9,6 +9,8 @@ beforeEach(async()=>{
   await env.DB.batch(['import_subscription_rows','import_child_rows','import_family_rows','import_teacher_rows','import_rejections'].map(t=>env.DB.prepare('DELETE FROM '+t)));
   await resetFamilies();
 });
+// resetFamilies retains seeded packages; restore the active flag even if a race assertion fails.
+afterEach(async()=>{await env.DB.prepare("UPDATE packages SET active=1 WHERE id='pkg_m30_w2'").run();});
 async function setup(max=600){
   const t=await req('POST','/teachers','admin',{name:'Fake Teacher',gender:'female',user_id:'u_teacher',max_weekly_minutes:max});expect(t.status).toBe(201);
   const teacher=t.json.teacher.id as string;
@@ -79,7 +81,7 @@ it('later-starting stopped subscription inserted at commit blocks the open-ended
 });
 it('job commit checks family liveness before the redundant database insertion trigger',async()=>{
   const {cells,family}=await setup(),s=await stage(cells);
-  const proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE families SET anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();});
+  const proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();});
   expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
   // The Tx guard must abort before the SQL family_closed trigger; merely seeing an error is insufficient.
   expect(await env.DB.prepare('SELECT error,attempts FROM jobs WHERE id=?1').bind(s.job_id).first()).toEqual({error:'record changed since you loaded it; reload',attempts:1});
@@ -99,7 +101,7 @@ it.each(['package','family'] as const)('staging commit checks %s snapshot before
   proxy.batch=async stmts=>{
     if(writing&&!raced){raced=true;
       if(kind==='package')await real.prepare('UPDATE packages SET active=0 WHERE id=?1').bind(cells.package_id).run();
-      else await real.prepare('UPDATE families SET anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();
+      else await real.prepare('UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();
     }
     try{return await real.batch(stmts);}catch(e){rawError=String(e);throw e;}
   };
@@ -125,13 +127,15 @@ it('typed booking reason survives arbitrary wording, even wording resembling a d
   expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'teacher_unavailable',...cleared});
   expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
 });
-it('capacity usage snapshot catches a different package duration increase without changing reserving subscription IDs',async()=>{
+it('capacity usage snapshot catches a new reserving schedule without changing reserving subscription IDs',async()=>{
   const {cells,family}=await setup(160),at=new Date().toISOString(),other=await createCard('+12125550173'),ch=await req('POST','/families/'+other.family.id+'/children','admin',{name:'Fake Other Child'});expect(ch.status).toBe(201);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO subscriptions (id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES ('fake_capacity_other',?1,?2,?3,'pkg_m45_w2',1,'USD','2020-01-01','Africa/Cairo',?4,?4)").bind(ch.json.children[0].id,other.family.id,cells.teacher_id,at),
     ...[1,3].map(day=>env.DB.prepare("INSERT INTO schedules (id,subscription_id,weekday,start_local,tz,created_at,updated_at) VALUES (?1,'fake_capacity_other',?2,'20:00','Africa/Cairo',?3,?3)").bind('fake_capacity_slot_'+day,day,at)),
   ]);
-  const s=await stage(cells),proxy=raceAtCommit(async()=>{await env.DB.prepare("UPDATE packages SET lesson_minutes=60 WHERE id='pkg_m45_w2'").run();});
+  // A direct fixture write changes summed minutes without changing subscription IDs/timestamps.
+  // Package dimensions are immutable (0017); a non-overlapping extra slot isolates the minutes guard.
+  const s=await stage(cells),proxy=raceAtCommit(async()=>{await env.DB.prepare("INSERT INTO schedules (id,subscription_id,weekday,start_local,tz,created_at,updated_at) VALUES ('fake_capacity_slot_5','fake_capacity_other',5,'20:00','Africa/Cairo',?1,?1)").bind(at).run();});
   expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
   expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(1);
   expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'teacher_at_capacity',...cleared});

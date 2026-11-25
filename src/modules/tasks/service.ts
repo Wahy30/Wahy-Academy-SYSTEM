@@ -7,7 +7,8 @@ import type { TaskScope, TaskTypeKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { getLabels } from '../core/labels';
 import { getUserRef, settingString } from '../core/queries';
-import { FALLBACK_ASSIGNEE, FALLBACK_COORDINATOR_SETTING } from './keys';
+import { CONTACT_TASK_TYPES, FALLBACK_ASSIGNEE, FALLBACK_COORDINATOR_SETTING } from './keys';
+import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 
 export interface NewTask {
   scope: TaskScope;
@@ -100,4 +101,23 @@ export function cancelOpenTasks(tx: HandlerTx, keys: readonly string[], reason: 
     [JSON.stringify(keys), now.toISOString()],
     { entity: 'tasks', entityId: keys[0]!, action: 'cancel', after: { dedupe_keys: keys, reason } },
   );
+}
+
+/**
+ * الأسرة طلبت opt-out ← مهام التواصل المفتوحة عليها (وعلى الكروت اللي اتدمجت فيها) بتتلغي. idempotent.
+ * شرط الـ commit: الأسرة لسه opt-out (لو رجعت في نفس اللحظة الـ batch بيترفض والحدث بيتعاد على الحالة الحالية).
+ */
+export function cancelContactTasks(tx: HandlerTx, familyId: string, now: Date): void {
+  tx.assert('SELECT 1 FROM families WHERE id = ?1 AND contact_opt_out = 1', [familyId]);
+  tx.run(
+    `UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND family_id IN ${FAMILY_AND_MERGED_SQL}
+       AND type_key IN (SELECT value FROM json_each(?3))`,
+    [familyId, now.toISOString(), JSON.stringify(CONTACT_TASK_TYPES)],
+    { entity: 'tasks', entityId: familyId, action: 'cancel', after: { family_id: familyId, reason: 'contact_opt_out', types: CONTACT_TASK_TYPES } },
+  );
+}
+
+/** في مهمة مفتوحة من النوع ده للمدرس ده؟ (مهمة حد الساعات مرة واحدة لحد ما تتقفل). */
+export async function hasOpenTeacherTask(db: D1Database, teacherId: string, typeKey: TaskTypeKey): Promise<boolean> {
+  return !!(await db.prepare(`SELECT 1 FROM tasks WHERE scope = 'teacher' AND teacher_id = ?1 AND type_key = ?2 AND status = 'open' AND deleted_at IS NULL`).bind(teacherId, typeKey).first());
 }

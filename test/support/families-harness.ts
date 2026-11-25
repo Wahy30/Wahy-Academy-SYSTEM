@@ -21,6 +21,12 @@ export async function resetFamilies() {
     env.DB.prepare('DELETE FROM stage_history'),
     ...(trg ? [env.DB.prepare(trg.sql)] : []),
   ]);
+  // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
+    env.DB.prepare('DELETE FROM schedules'), env.DB.prepare('UPDATE subscriptions SET replaces_subscription_id = NULL'), env.DB.prepare('DELETE FROM subscriptions'),
+    env.DB.prepare('DELETE FROM price_list'),
+  ]);
   // مهمة ٦: التجارب بتشاور على الأطفال والكروت والمدرسين ← تتمسح الأول (الـ FK لنفسها: rescheduled_from_id).
   await env.DB.batch([env.DB.prepare('UPDATE trials SET rescheduled_from_id = NULL'), env.DB.prepare('DELETE FROM trials')]);
   // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.

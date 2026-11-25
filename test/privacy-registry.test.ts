@@ -13,6 +13,16 @@ beforeEach(async () => {
   await env.DB.prepare(`INSERT INTO teachers (id, name, gender, max_weekly_minutes, created_at, updated_at) VALUES ('tch_fx', 'Fake Teacher', 'male', 600, ?1, ?1)`)
     .bind(new Date().toISOString()).run();
 });
+// مهمة ٧: fixture الحصص محتاج اشتراك (FK) على كارت وطفل وهميين — بيتعمل هنا (الحصة نفسها بتتحط على كل كارت في التيست).
+beforeEach(async () => {
+  const at = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO families (id, source_key, next_step, next_step_at, assignee_id, created_at, updated_at) VALUES ('fam_fx_sub', 'other', 'Fake step', ?1, 'u_admin', ?1, ?1)`).bind(at),
+    env.DB.prepare(`INSERT INTO children (id, family_id, name, created_at, updated_at) VALUES ('ch_fx_sub', 'fam_fx_sub', 'Fake Child', ?1, ?1)`).bind(at),
+    env.DB.prepare(`INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, agreed_amount, currency, start_date, schedule_tz, created_at, updated_at)
+      VALUES ('sub_fx', 'ch_fx_sub', 'fam_fx_sub', 'tch_fx', 'pkg_m30_w2', 1000, 'USD', '2030-01-01', 'Africa/Cairo', ?1, ?1)`).bind(at),
+  ]);
+});
 
 const REDACTED = '[REDACTED]';
 /** التيستات المولّدة للإخفاء بتمشي على جداول الأسرة بس (subject: family) — جداول المدرسين مالهاش إخفاء أسرة. */
@@ -68,6 +78,11 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
     `INSERT INTO trials (id, child_id, family_id, teacher_id, starts_at, duration_min, report_plan, created_at, updated_at)
      VALUES (?1, ?2, ?3, 'tch_fx', '2030-01-01T18:00:00.000Z', 30, 'Fake plan for child', ?4, ?4)`,
     [`tr_fx_${k}`, `ch_fx_${k}`, f, nowIso()],
+  ],
+  lessons: (f, k) => [
+    `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, note, created_at, updated_at)
+     VALUES (?1, 'sub_fx', ?2, 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'Fake lesson note', ?3, ?3)`,
+    [`ls_fx_${k}`, f, nowIso()],
   ],
   tasks: (f, k) => [
     `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,

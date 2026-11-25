@@ -9,7 +9,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate, utcToZoned, zonedToUtc } from '../../shared/time';
-import { assertTeacherFree, busyIntervals } from '../../worker/teacher-busy';
+import { assertChildFree, assertTeacherFree, busyIntervals } from '../../worker/teacher-busy';
 import { settingNumber } from '../core/queries';
 import { authorize } from '../../worker/rbac';
 import {
@@ -25,8 +25,7 @@ import {
   GROUP_LINK_DEADLINE_HOURS_DEFAULT, GROUP_LINK_DEADLINE_HOURS_SETTING, GROUP_LINK_LEAD_MINUTES_DEFAULT, GROUP_LINK_LEAD_MINUTES_SETTING,
   LIST_LIMIT_MAX, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS, TRIAL_MAX_MINUTES, TRIAL_MIN_MINUTES, TRIAL_STATUS_KEYS, type TrialStatus,
 } from './keys';
-import { CHILD_TRIAL_OVERLAP_SQL, groupLinkDeadline, groupStage, isWaitingGroupLink, trialScopeWhere, TRIAL_UNCHANGED_SQL, type TrialRow } from './queries';
-import { MAX_BUSY_MINUTES } from '../../worker/teacher-busy';
+import { groupLinkDeadline, groupStage, isWaitingGroupLink, trialScopeWhere, TRIAL_UNCHANGED_SQL, type TrialRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -323,12 +322,10 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   const byId = new Map(slotsRows.map((s) => [s.id, s]));
   for (const sid of hit.slot_ids) tx.assert(SLOT_UNCHANGED_SQL, [sid, p.teacherId, byId.get(sid)!.updated_at]);
 
-  // الطفل نفسه معندوش تجربة تانية متقاطعة (أي مدرس) — [start, end) بلحظات UTC.
-  const childParams = [p.childId, p.start.toISOString(), end.toISOString(), excludeTrialId ?? '', new Date(p.start.getTime() - MAX_BUSY_MINUTES * 60_000).toISOString()];
-  if (await db.prepare(CHILD_TRIAL_OVERLAP_SQL).bind(...childParams).first()) throw new ApiError('conflict', 'child already has a trial in this period');
-  tx.assert(`SELECT 1 WHERE NOT EXISTS (${CHILD_TRIAL_OVERLAP_SQL})`, childParams);
+  // الطفل نفسه معندوش تجربة تانية ولا حصة متقاطعة (أي مدرس) — [start, end) بلحظات UTC (مهمة ٧: نفس الواجهة المشتركة).
+  await assertChildFree(db, tx, p.childId, p.start, end, excludeTrialId ? { source: 'trials', id: excludeTrialId } : undefined);
 
-  // المدرس فاضي (تجارب دلوقتي + حصص من مهمة ٧) — نفس الواجهة المشتركة.
+  // المدرس فاضي (تجارب + حصص + جداول لسه متولدتش — مهمة ٧) — نفس الواجهة المشتركة.
   await assertTeacherFree(db, tx, p.teacherId, p.start, end, excludeTrialId ? { source: 'trials', id: excludeTrialId } : undefined);
 }
 

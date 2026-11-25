@@ -101,6 +101,25 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'group_link_sent_at', 'group_joined_at', 'report_level', 'report_lessons_per_week', 'report_submitted_at', 'offer_sent_at',
     ],
   },
+  // ===== مهمة ٧ — الاشتراكات والحصص (subject: family — الدفع والدمج على مستوى الأسرة).
+  // TODO(backlog: registry بأكتر من subject): فيهم teacher_id كمان — يبانوا في إخفاء المدرس لما يتبني (المواعيد والحالات بتفضل للأجور).
+  subscriptions: {
+    owner: 'subscriptions',
+    personal: {},
+    other: [
+      ...BASE, 'child_id', 'family_id', 'teacher_id', 'package_id', 'price_list_id', 'agreed_amount', 'currency', 'source', 'status', 'start_date',
+      'end_date', 'paused_at', 'pause_return_date', 'stop_reason_key', 'replaces_subscription_id', 'schedule_tz', 'lessons_generated_until',
+    ],
+  },
+  lessons: {
+    // ملاحظة الحصة نص حر ← شخصي (بتتمسح بإخفاء الأسرة — trigger 0016).
+    owner: 'subscriptions',
+    personal: { note: R },
+    other: [
+      ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'status', 'changed_by_party',
+      'rescheduled_to_id', 'makeup_of_id',
+    ],
+  },
   // ===== مهمة ٥ — المدرسين (subject: teacher). مفيش مرجع لأسرة، فمفيش دمج ولا إخفاء أسرة هنا.
   // `guarded: false` لأن مفيش إخفاء هوية لمدرس لسه (مفيش trigger يتحط).
   teachers: {

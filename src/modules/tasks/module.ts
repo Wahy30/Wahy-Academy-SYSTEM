@@ -5,7 +5,7 @@
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import {
-  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
+  groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onTeacherNearCapacity, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled,
 } from './handlers';
 
@@ -24,6 +24,9 @@ export const def: ModuleDef = {
     'trial.offerSent': 'onTrialOfferSent',
     'family.merged': 'onFamilyMerged',
     'family.anonymized': 'onFamilyAnonymized',
+    // مهمة ٧: opt-out بيلغي مهام التواصل المفتوحة + تنبيه حد ساعات المدرس.
+    'family.updated': 'onFamilyUpdated',
+    'teacher.nearCapacity': 'onTeacherNearCapacity',
   },
 };
 
@@ -32,7 +35,7 @@ export const module: ModuleImpl = {
   api: {},
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onTeacherNearCapacity,
   },
   every5m: { groupLinkCheck },
 };

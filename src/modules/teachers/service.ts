@@ -8,6 +8,11 @@ import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
 import { bookedSnapshot, upcomingBookedTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
+import {
+  lessonsSnapshot, reservingRecurring, reservingSnapshotOf, reservingSubscriptionCount, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons,
+  UPCOMING_LESSONS_SNAPSHOT_SQL,
+} from '../subscriptions/queries';
+import { fromRange, offsetRegimes, outsideAvailability } from '../../shared/recurring';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
@@ -213,6 +218,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
   const at = now.toISOString();
   tx.expect('teachers', id, exp);
   if (fields.includes('user_id') && set.user_id) tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [set.user_id, 'teacher']);
+  if ((fields.includes('active') && set.active === 0) || (fields.includes('user_id') && set.user_id === null)) await protectAssignments(db, tx, id, now);
   tx.run(
     `UPDATE teachers SET ${fields.map((k, i) => `${k} = ?${i + 3}`).join(', ')}, updated_at = ?2 WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
     [id, at, ...fields.map((k) => set[k]), exp],
@@ -313,29 +319,65 @@ async function availabilityWriter(db: D1Database, tx: Tx, auth: Authorization, t
 }
 
 /**
- * حماية الحجوزات (شرط مهمة ٥ لمهمة ٦ — قرار نقطة ٦): أي إضافة أو تعديل أو حذف فترة بيطلّع تجربة محجوزة جاية برّا الإتاحة
- * ← 409 بعدد التجارب المتأثرة، من غير تأكيد بسبب (الحل: تأجيل التجربة أو إلغاؤها الأول).
- * الحساب بلحظات UTC لكل تاريخ (نفس expandAvailability). وجوه الـ batch: بصمة التجارب المحجوزة الجاية لازم متتغيرش
- * (حجز أو تأجيل في نفس اللحظة ← التعديل كله بيترفض)؛ والحجز من ناحيته بيتأكد إن الفترات اللي اتحجز فيها متغيرتش.
- * TODO(task 7): الحصص المجدولة بنفس الطريقة (مصدرها في teacher-busy + فحص هنا).
+ * حماية الحجوزات (شرط مهمة ٥ لمهمة ٦ و٧ — قرار نقطة ٦): أي إضافة أو تعديل أو حذف فترة بيطلّع تجربة محجوزة جاية، أو حصة
+ * مجدولة جاية، أو جدول اشتراك نشط برّا الإتاحة ← 409 بالعدد (`affected_trials=N affected_lessons=M affected_schedules=K`)،
+ * من غير تأكيد بسبب (الحل: تأجيل/إلغاء/نقل الأول).
+ * التجارب والحصص المحددة (المتأجلة) بلحظات UTC لكل تاريخ؛ الجداول المتكررة على كل فترات التوقيت الصيفي في السنة
+ * (والحصص المتولدة منها بتتعد مع جدولها). جوه الـ batch: لقطات دقيقة للتجارب والحصص والاشتراكات والإتاحة اللي اتفحصت —
+ * أي حجز/تأجيل/اشتراك في نفس اللحظة ← التعديل كله بيترفض؛ والحجز من ناحيته بيتأكد إن الفترات متغيرتش.
  */
 async function protectBookings(
   db: D1Database, tx: Tx, teacherId: string, current: readonly AvailabilityRow[], next: readonly AvailabilityRow[], now: Date,
 ) {
   const nowIso = now.toISOString();
-  const trials = await upcomingBookedTrials(db, teacherId, nowIso);
+  const [trials, lessons, schedules] = await Promise.all([
+    upcomingBookedTrials(db, teacherId, nowIso), upcomingLessons(db, teacherId, nowIso), reservingRecurring(db, { teacherId }),
+  ]);
   tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, bookedSnapshot(trials)]); // M-01: نفس الصفوف اللي اتفحصت
+  tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [teacherId, nowIso, lessonsSnapshot(lessons)]);
+  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [teacherId, await reservingSnapshotOf(db, { teacherId })]);
   tx.assert(AVAILABILITY_SNAPSHOT_SQL, [teacherId, availabilitySnapshot(current)]); // M-02: الإتاحة كلها زي ما اتقرت
-  const outside = trials.filter((t) => {
-    const start = Date.parse(t.starts_at);
-    const end = start + t.duration_min * 60_000;
-    const tz = next[0]?.tz ?? DEFAULT_AVAILABILITY_TZ;
+  const tz = next[0]?.tz ?? DEFAULT_AVAILABILITY_TZ;
+  const inside = (startIso: string, minutes: number) => {
+    const start = Date.parse(startIso);
+    const end = start + minutes * 60_000;
     const occ = expandAvailability(next, addDays(localDate(new Date(start), tz), -1), 3, null);
-    return !occ.some((o) => Date.parse(o.starts_at) <= start && Date.parse(o.ends_at) >= end);
-  });
-  if (outside.length) {
-    throw new ApiError('conflict', `affected_trials=${outside.length}: booked trials would fall outside availability; reschedule or cancel them first`);
+    return occ.some((o) => Date.parse(o.starts_at) <= start && Date.parse(o.ends_at) >= end);
+  };
+  const outTrials = trials.filter((t) => !inside(t.starts_at, t.duration_min)).length;
+  let outSchedules: string[] = [];
+  if (schedules.length) {
+    const slots = next.map((r) => fromRange(r.id, r.weekday, r.start_local, r.end_local, r.tz));
+    outSchedules = outsideAvailability(schedules, slots, offsetRegimes([tz, ...schedules.map((x) => x.tz)], now));
   }
+  const outSet = new Set(outSchedules.map((r) => r.replace(/^schedule:/, '')));
+  const outLessons = lessons.filter((l) => (l.schedule_id ? outSet.has(l.schedule_id) : !inside(l.starts_at, l.duration_min))).length;
+  if (outTrials || outLessons || outSchedules.length) {
+    throw new ApiError(
+      'conflict',
+      `affected_trials=${outTrials} affected_lessons=${outLessons} affected_schedules=${outSchedules.length}: bookings would fall outside availability; reschedule, cancel or move them first`,
+    );
+  }
+}
+
+/**
+ * تعطيل المدرس أو فك حسابه (backlog مهمة ٦ — ⛔ قبل الإنتاج): ممنوع وعليه تجارب محجوزة جاية أو حصص مجدولة جاية أو اشتراكات
+ * نشطة/موقوفة مؤقتًا ← 409 بالعدد لحد ما تتنقل لمدرس تاني أو تتلغي. لقطات دقيقة جوه نفس الـ batch (حجز في نفس اللحظة ← يترفض).
+ */
+async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now: Date) {
+  const nowIso = now.toISOString();
+  const [trials, lessons, subs] = await Promise.all([
+    upcomingBookedTrials(db, teacherId, nowIso), upcomingLessons(db, teacherId, nowIso), reservingSubscriptionCount(db, teacherId),
+  ]);
+  if (trials.length || lessons.length || subs) {
+    throw new ApiError(
+      'conflict',
+      `affected_trials=${trials.length} affected_lessons=${lessons.length} affected_subscriptions=${subs}: reassign or cancel them before deactivating or unlinking this teacher`,
+    );
+  }
+  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, '']);
+  tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [teacherId, nowIso, '']);
+  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [teacherId, '']);
 }
 
 /** شكل AvailabilityRow لفترة لسه متكتبتش (للحماية). */

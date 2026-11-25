@@ -11,9 +11,9 @@ import {
   getTrial, groupLinkDeadline, groupLinkOverdue, TRIAL_GROUP_PENDING_SQL, TRIAL_OFFER_PENDING_SQL, TRIAL_REBOOK_PENDING_SQL,
   TRIAL_UNCHANGED_SQL, type TrialRow,
 } from '../trials/queries';
-import { GROUP_LINK_SCAN_LIMIT, REMINDER_OFFSETS_MIN, trialTaskKeys } from './keys';
+import { GROUP_LINK_SCAN_LIMIT, nearCapacityKey, REMINDER_OFFSETS_MIN, trialTaskKeys } from './keys';
 import { taskExistsSql } from './queries';
-import { cancelOpenTasks, completeOpenTasks, createTask } from './service';
+import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask } from './service';
 
 const REDACTED = '[REDACTED]';
 
@@ -184,4 +184,27 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     [event.payload.familyId, now.toISOString()],
     { entity: 'tasks', entityId: event.payload.familyId, action: 'anonymize', after: { cleared: ['title'], cancelled_open: true } },
   );
+};
+
+/**
+ * opt-out بعد ما المهام اتعملت (backlog مهمة ٦ — ⛔ قبل الإنتاج): مهام التواصل المفتوحة بتتلغي. لو الأسرة رجعت (opt-in)
+ * قبل ما الحدث يتعالج ← مفيش حاجة. الكارت النهائي (لو اتدمج) + كل الكروت اللي اتدمجت فيه.
+ */
+export const onFamilyUpdated: EventHandler<'family.updated'> = async (event, { env, tx, now }) => {
+  if (!event.payload.fields.includes('contact_opt_out')) return;
+  const id = await canonicalFamilyId(env.DB, event.payload.familyId);
+  if (!(await isOptedOut(env.DB, id))) return;
+  cancelContactTasks(tx, id, now);
+};
+
+/**
+ * المدرس وصل نسبة التحذير من حد ساعاته (subscriptions بتطلع الحدث وقت العبور بس) ← مهمة للتنسيق مرة واحدة
+ * (dedupe بالحدث؛ ولو فيه مهمة مفتوحة لنفس المدرس مبتتكررش). scope=teacher، مش تواصل مع أسرة.
+ */
+export const onTeacherNearCapacity: EventHandler<'teacher.nearCapacity'> = async (event, { env, tx, now }) => {
+  const { teacherId } = event.payload;
+  if (await hasOpenTeacherTask(env.DB, teacherId, 'teacher_near_capacity')) return;
+  await createTask(env.DB, tx, {
+    scope: 'teacher', teacherId, typeKey: 'teacher_near_capacity', dueAt: now.toISOString(), assigneeId: null, dedupeKey: nearCapacityKey(teacherId, event.id),
+  }, now);
 };

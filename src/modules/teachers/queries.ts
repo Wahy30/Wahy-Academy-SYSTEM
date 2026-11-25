@@ -186,3 +186,6 @@ export function expandAvailability(slots: readonly AvailabilityRow[], from: stri
     };
   });
 }
+
+/** شرط tx.assert: حد الدقايق الأسبوعية للمدرس ?1 لسه ?2 وقت الـ commit (تنبيه/منع حد الساعات — مهمة ٧). */
+export const TEACHER_MAX_UNCHANGED_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND max_weekly_minutes = ?2 AND deleted_at IS NULL';

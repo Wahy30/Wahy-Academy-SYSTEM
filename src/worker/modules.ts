@@ -6,5 +6,6 @@ import { module as pipeline } from '../modules/pipeline/module';
 import { module as teachers } from '../modules/teachers/module';
 import { module as trials } from '../modules/trials/module';
 import { module as tasks } from '../modules/tasks/module';
+import { module as subscriptions } from '../modules/subscriptions/module';
 
-export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, tasks];
+export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks];

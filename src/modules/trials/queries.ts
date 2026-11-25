@@ -30,21 +30,23 @@ const BUSY = `(${BUSY_TRIAL_STATUSES.map((s) => `'${s}'`).join(', ')})`;
 /** نهاية التجربة بـ ISO UTC (نفس شكل starts_at) — المقارنة بلحظات UTC. */
 const ENDS_AT = `strftime('%Y-%m-%dT%H:%M:%fZ', starts_at, '+' || duration_min || ' minutes')`;
 
-/** مصدر «المدرس مشغول» (src/worker/teacher-busy.ts) — الباراميترات موصوفة هناك. */
+const CHILD_WINDOW = `child_id = ?1 AND deleted_at IS NULL AND status IN ${BUSY} AND id <> ?4
+    AND starts_at < ?3 AND starts_at >= ?5 AND ${ENDS_AT} > ?2`;
+
+/**
+ * تجربة تانية لنفس الطفل بتتقاطع مع [?2, ?3) — أي مدرس (مراجعة ChatGPT ج). نفس الباراميترات: ?4 استثناء، ?5 lookback.
+ * مهمة ٧: حصص الطفل نفسه بقت في نفس الواجهة (`assertChildFree` في teacher-busy — مصدر lessons + الجداول).
+ */
+export const CHILD_TRIAL_OVERLAP_SQL = `SELECT id FROM trials WHERE ${CHILD_WINDOW}`;
+
+/** مصدر «المدرس/الطفل مشغول» (src/worker/teacher-busy.ts) — الباراميترات موصوفة هناك. */
 export const TRIALS_BUSY = {
   name: 'trials',
   overlapSql: `SELECT id, starts_at, ${ENDS_AT} AS ends_at FROM trials
     WHERE teacher_id = ?1 AND deleted_at IS NULL AND status IN ${BUSY} AND id <> ?4
       AND starts_at < ?3 AND starts_at >= ?5 AND ${ENDS_AT} > ?2`,
+  childOverlapSql: `SELECT id, starts_at, ${ENDS_AT} AS ends_at FROM trials WHERE ${CHILD_WINDOW}`,
 };
-
-/**
- * تجربة تانية لنفس الطفل بتتقاطع مع [?2, ?3) — أي مدرس (مراجعة ChatGPT ج). نفس الباراميترات: ?4 استثناء، ?5 lookback.
- * TODO(task 7): حصص الطفل نفسه (اشتراك نشط) بنفس الشكل.
- */
-export const CHILD_TRIAL_OVERLAP_SQL = `SELECT id FROM trials
-  WHERE child_id = ?1 AND deleted_at IS NULL AND status IN ${BUSY} AND id <> ?4
-    AND starts_at < ?3 AND starts_at >= ?5 AND ${ENDS_AT} > ?2`;
 
 /**
  * نطاق الصلاحية على التجارب — الفلترة في الـ query نفسه (CLAUDE.md §١١):
@@ -156,3 +158,12 @@ export async function groupLinkOverdue(db: D1Database, now: Date, hours: number,
     .all<Pick<TrialRow, 'id' | 'family_id' | 'teacher_id' | 'starts_at' | 'created_at'>>();
   return results;
 }
+
+const CHILD_UPCOMING_WHERE = `child_id = ?1 AND status = 'booked' AND deleted_at IS NULL AND starts_at > ?2`;
+/** التجارب المحجوزة الجاية للطفل (مهمة ٧: جدول اشتراك جديد مبيتعملش فوق تجربة للطفل نفسه). */
+export async function upcomingChildTrials(db: D1Database, childId: string, nowIso: string): Promise<BookedTrialRef[]> {
+  return (await db.prepare(`SELECT id, starts_at, duration_min, updated_at FROM trials WHERE ${CHILD_UPCOMING_WHERE} ORDER BY starts_at, id`).bind(childId, nowIso).all<BookedTrialRef>()).results;
+}
+/** لقطة دقيقة لنفس الصفوف (?3) — نفس شكل UPCOMING_BOOKED_SNAPSHOT_SQL. */
+export const CHILD_UPCOMING_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || starts_at || '@' || duration_min || '@' || updated_at, ',')
+  FROM (SELECT id, starts_at, duration_min, updated_at FROM trials WHERE ${CHILD_UPCOMING_WHERE} ORDER BY starts_at, id)), '') = ?3`;

@@ -6,7 +6,11 @@ import { call } from './support/harness';
 import { frt, n, req, resetFamilies } from './support/families-harness';
 export const fakeFamily = (phone='+12125550191') => ({phone,parent_name:'Fake Parent',source_key:'other',assignee_id:'u_sales',next_step:'Fake review',next_step_at:new Date(Date.now()+86400000).toISOString()});
 async function session(){const r=await req('POST','/imports','admin',{});expect(r.status).toBe(201);return r.json.id as string;}
-beforeEach(resetFamilies);
+beforeEach(async () => {
+  // Staging rows reference children, families, teachers, users and jobs; remove them before the shared reset.
+  await env.DB.batch(['import_child_rows', 'import_family_rows', 'import_teacher_rows'].map(t => env.DB.prepare('DELETE FROM ' + t)));
+  await resetFamilies();
+});
 describe('Task 8a import foundation',()=>{
   it('only owner/admin may import; service token with the permission is refused',async()=>{
     for(const role of ['sales','marketing','coordinator','teacher'] as const){

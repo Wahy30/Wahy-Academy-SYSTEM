@@ -18,7 +18,7 @@ describe('Teachers navigation and session boundary',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const render=async()=>{await act(async()=>root.render(<App/>));};
-  const nav=()=>Array.from(host.querySelectorAll('nav button')).find(b=>b.textContent==='المدرسين');
+  const nav=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='المدرسين');
   async function open(){expect(nav()).toBeDefined();await act(async()=>nav()!.click());}
   async function focus(){await act(async()=>{window.dispatchEvent(new Event('focus'));});}
   it('hides_teachers_menu_without_read_permission',async()=>{current=makeMe('marketing');await render();expect(nav()).toBeUndefined();expect(transport.mock.calls.some(c=>c[0].startsWith('/api/teachers'))).toBe(false);});

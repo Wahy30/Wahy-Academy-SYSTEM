@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import { permissionScope } from '../../../../web/access';
 import type { Me, Role } from '../../../../web/api';
-import type { Teacher } from '../../../teachers/ui/client';
+import { inTeacherScope, type Teacher } from '../../../teachers/ui/client';
+import { inFamilyScope } from '../../../families/ui/client';
 import { bookingFamilies, bookingFamily, bookTrial, changeTrial, getSlots, rebookTrial, writeTrials, inTrialScope, type BookingFamily, type Trial } from '../client';
 import { bookingBody, placement, type Selection, type SlotQuery, type SlotResult, type Window } from '../validation';
 // Preserve real permissions except in the narrowly scoped defense-in-depth tests below.
@@ -155,3 +156,25 @@ describe('isolated redundant authorization and required-input guards',()=>{
 
 it('rejects_rebook_with_empty_original_trial_id_before_fetch',async()=>{const old=trial({id:'',status:'booked'}),f=transport({trial:trial()}),s={...selection,query:{...query,family_id:undefined}};await expect(rebookTrial(me('owner'),old,null,[],null,s,teacher,sig,now)).rejects.toMatchObject(invalid);expect(f).not.toHaveBeenCalled();});
 it('rejects_noncanonical_utc_date_even_when_normalized_instant_fits',()=>{const w={...window,starts_at:'2026-12-01T12:00:00.000Z',ends_at:'2026-12-01T13:00:00.000Z'},s={...selection,query:{...query,from:'2026-12-01'},result:{...result,slots:[w]},starts_at:'2026-11-31T12:00:00.000Z'};expect(placement(s,now)).toBeNull();});
+
+describe('isolated trial permissions at request boundary',()=>{
+  it('rejects_slot_search_without_trials_read_before_fetch',async()=>{
+    const actor=me('owner'),q={...query,family_id:undefined},f=transport(result);
+    actor.permissions=actor.permissions.filter(p=>p!=='trials.read');
+    // Equivalent guard: inTrialScope itself requires the same trials.read scope.
+    expect(permissionScope(actor,'trials.read')).toBeNull();expect(inTrialScope(actor,q,null)).toBe(false);
+    await expect(getSlots(actor,q,null,null,sig)).rejects.toMatchObject(forbidden);expect(f).not.toHaveBeenCalled();
+    actor.permissions.push('trials.read');
+    expect(inTrialScope(actor,q,null)).toBe(true);expect(await getSlots(actor,q,null,null,sig)).toEqual(result);expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('blocks_booking_without_trials_write_even_when_family_and_teacher_scopes_allow',async()=>{
+    const actor=me('sales'),f=transport({trial:trial()});
+    actor.permissions=actor.permissions.filter(p=>p!=='trials.write');
+    expect(permissionScope(actor,'trials.write')).toBeNull();expect(permissionScope(actor,'trials.read')).toBe('all');
+    expect(inFamilyScope(actor,family)).toBe(true);expect(inTeacherScope(actor,teacher)).toBe(true);
+    expect(bookingBody(family,child,selection,now)).not.toBeNull();
+    await expect(bookTrial(actor,family,child,selection,teacher,sig,now)).rejects.toMatchObject(forbidden);expect(f).not.toHaveBeenCalled();
+    actor.permissions.push('trials.write');
+    expect(await bookTrial(actor,family,child,selection,teacher,sig,now)).toEqual(trial());expect(f).toHaveBeenCalledTimes(1);
+  });
+});

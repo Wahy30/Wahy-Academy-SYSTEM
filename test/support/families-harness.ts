@@ -21,6 +21,8 @@ export async function resetFamilies() {
     env.DB.prepare('DELETE FROM stage_history'),
     ...(trg ? [env.DB.prepare(trg.sql)] : []),
   ]);
+  // مهمة ٦: التجارب بتشاور على الأطفال والكروت والمدرسين ← تتمسح الأول (الـ FK لنفسها: rescheduled_from_id).
+  await env.DB.batch([env.DB.prepare('UPDATE trials SET rescheduled_from_id = NULL'), env.DB.prepare('DELETE FROM trials')]);
   // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(

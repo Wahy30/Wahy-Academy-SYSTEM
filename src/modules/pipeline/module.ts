@@ -3,7 +3,7 @@
 // (مزامنة respond.io Lifecycle مرحلة ٢ — Claude.)
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
-import { onFamilyAnonymized, onFamilyMerged } from './handlers';
+import { onFamilyAnonymized, onFamilyMerged, onTrialAttended, onTrialBooked } from './handlers';
 
 export const def: ModuleDef = {
   name: 'pipeline',
@@ -20,7 +20,10 @@ export const def: ModuleDef = {
   handles: {
     'family.merged': 'onFamilyMerged',
     'family.anonymized': 'onFamilyAnonymized',
+    // مهمة ٦: التجربة بتقدّم المرحلة (trial_booked / trial_attended).
+    'trial.booked': 'onTrialBooked',
+    'trial.attended': 'onTrialAttended',
   },
 };
 
-export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized } };
+export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended } };

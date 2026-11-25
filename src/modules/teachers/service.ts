@@ -6,13 +6,14 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../shared/time';
+import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
+import { upcomingBookedFingerprint, upcomingBookedTrials, UPCOMING_BOOKED_FINGERPRINT_SQL } from '../trials/queries';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS } from './keys';
 import {
-  availabilityOf, expandAvailability, getTeacherScoped, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
+  availabilityOf, expandAvailability, getTeacherScoped, OWN_ACTIVE_TEACHER_SQL, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
   type AvailabilityRow, type TeacherRow,
 } from './queries';
 
@@ -298,8 +299,6 @@ async function checkSlots(db: D1Database, tx: Tx, teacherId: string, slots: Slot
   }
 }
 
-/** شرط لـ tx.assert: الملف ?1 لسه مربوط بالحساب ?2 ونشط وقت الـ commit. */
-const OWN_ACTIVE_TEACHER_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND user_id = ?2 AND active = 1 AND deleted_at IS NULL';
 
 /**
  * مين يكتب في إتاحة المدرس ده. المدرس (own): لازم الملف نشط ولسه مربوط بحسابه — قبل الكتابة،
@@ -313,6 +312,32 @@ async function availabilityWriter(db: D1Database, tx: Tx, auth: Authorization, t
   tx.assert(OWN_ACTIVE_TEACHER_SQL, [teacherId, (auth.principal as { userId: string }).userId]);
 }
 
+/**
+ * حماية الحجوزات (شرط مهمة ٥ لمهمة ٦ — قرار نقطة ٦): أي إضافة أو تعديل أو حذف فترة بيطلّع تجربة محجوزة جاية برّا الإتاحة
+ * ← 409 بعدد التجارب المتأثرة، من غير تأكيد بسبب (الحل: تأجيل التجربة أو إلغاؤها الأول).
+ * الحساب بلحظات UTC لكل تاريخ (نفس expandAvailability). وجوه الـ batch: بصمة التجارب المحجوزة الجاية لازم متتغيرش
+ * (حجز أو تأجيل في نفس اللحظة ← التعديل كله بيترفض)؛ والحجز من ناحيته بيتأكد إن الفترات اللي اتحجز فيها متغيرتش.
+ * TODO(task 7): الحصص المجدولة بنفس الطريقة (مصدرها في teacher-busy + فحص هنا).
+ */
+async function protectBookings(db: D1Database, tx: Tx, teacherId: string, next: readonly AvailabilityRow[], now: Date) {
+  const nowIso = now.toISOString();
+  const [trials, fp] = await Promise.all([upcomingBookedTrials(db, teacherId, nowIso), upcomingBookedFingerprint(db, teacherId, nowIso)]);
+  tx.assert(UPCOMING_BOOKED_FINGERPRINT_SQL, [teacherId, nowIso, fp]);
+  const outside = trials.filter((t) => {
+    const start = Date.parse(t.starts_at);
+    const end = start + t.duration_min * 60_000;
+    const tz = next[0]?.tz ?? DEFAULT_AVAILABILITY_TZ;
+    const occ = expandAvailability(next, addDays(localDate(new Date(start), tz), -1), 3, null);
+    return !occ.some((o) => Date.parse(o.starts_at) <= start && Date.parse(o.ends_at) >= end);
+  });
+  if (outside.length) {
+    throw new ApiError('conflict', `affected_trials=${outside.length}: booked trials would fall outside availability; reschedule or cancel them first`);
+  }
+}
+
+/** شكل AvailabilityRow لفترة لسه متكتبتش (للحماية). */
+const draftRow = (teacherId: string, id: string, s: Slot): AvailabilityRow => ({ id, teacher_id: teacherId, ...s, updated_at: '' });
+
 /** فترة جديدة. فترة عابرة لنص الليل (end < start) بتتكتب سطرين في نفس الـ batch (يا الاتنين يا ولا واحد). */
 export async function addAvailability(ctx: Ctx, teacherId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
@@ -322,6 +347,7 @@ export async function addAvailability(ctx: Ctx, teacherId: string, input: Input)
   const at = now.toISOString();
   tx.assert(TEACHER_EXISTS_SQL, [teacherId]);
   await checkSlots(db, tx, teacherId, slots, ids, slots.length);
+  await protectBookings(db, tx, teacherId, [...(await availabilityOf(db, teacherId)), ...slots.map((s, i) => draftRow(teacherId, ids[i]!, s))], now);
   slots.forEach((s, i) => {
     tx.run(
       `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, created_by, updated_at)
@@ -356,6 +382,7 @@ export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: st
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
   await checkSlots(db, tx, teacherId, [s], [slotId], 0);
+  await protectBookings(db, tx, teacherId, (await availabilityOf(db, teacherId)).map((r) => (r.id === slotId ? draftRow(teacherId, slotId, s) : r)), now);
   tx.run(
     `UPDATE teacher_availability SET weekday = ?3, start_local = ?4, end_local = ?5, tz = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?7`,
     [slotId, at, s.weekday, s.start_local, s.end_local, s.tz, exp],
@@ -377,6 +404,7 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
   if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
+  await protectBookings(db, tx, teacherId, (await availabilityOf(db, teacherId)).filter((r) => r.id !== slotId), now);
   tx.run(`UPDATE teacher_availability SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [slotId, at, exp], {
     entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before),
   });

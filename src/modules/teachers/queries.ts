@@ -1,5 +1,6 @@
 // استعلامات قراءة بس من جداول teachers — الوحدات التانية (trials، subscriptions، reports) بتستخدمها بدل ما تقرا الجداول.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { ACTIVE_USER_IDS_SQL } from '../core/queries';
 import { addDays, CAIRO_TZ, utcToZoned, weekdayOf, zonedToUtc, type LocalView } from '../../shared/time';
 
 export interface TeacherRow {
@@ -69,6 +70,22 @@ export async function teacherIdByUser(db: D1Database, userId: string): Promise<s
 
 /** شرط لـ tx.assert: الملف ?1 لسه موجود وقت الـ commit. */
 export const TEACHER_EXISTS_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND deleted_at IS NULL';
+
+/**
+ * شرط لـ tx.assert (مراجعة مهمة ٥ — مهمة ٦): المدرس ?1 نشط ومربوط بحساب نشط وقت الـ commit.
+ * الحجز بيتأكد منه جوه نفس الـ batch — لو الإدارة عطّلت الملف أو فكت الحساب في نص الطلب ← الحجز كله يترفض.
+ */
+export const BOOKABLE_TEACHER_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND active = 1 AND deleted_at IS NULL
+  AND user_id IS NOT NULL AND user_id IN (${ACTIVE_USER_IDS_SQL})`;
+
+/** شرط لـ tx.assert: فترة الإتاحة ?1 للمدرس ?2 لسه زي ما اتقرت (?3 = updated_at) — الحجز اتعمل جوه فترات متغيرتش. */
+export const SLOT_UNCHANGED_SQL = 'SELECT 1 FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND updated_at = ?3 AND deleted_at IS NULL';
+
+/** شرط لـ tx.assert: الملف ?1 لسه مربوط بالحساب ?2 ونشط وقت الـ commit (كتابة المدرس لحاجة بتاعته — مهمة ٥ و٦). */
+export const OWN_ACTIVE_TEACHER_SQL = 'SELECT 1 FROM teachers WHERE id = ?1 AND user_id = ?2 AND active = 1 AND deleted_at IS NULL';
+
+/** subquery: ملفات المدرس المربوطة بالحساب `?` (نطاق own للمدرس في وحدات تانية). */
+export const TEACHER_IDS_OF_USER_SQL = 'SELECT id FROM teachers WHERE user_id = ? AND deleted_at IS NULL';
 
 export async function availabilityOf(db: D1Database, teacherId: string): Promise<AvailabilityRow[]> {
   const { results } = await db

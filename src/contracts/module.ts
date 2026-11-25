@@ -129,6 +129,12 @@ export type JobRunner = (job: JobRecord, ctx: HandlerCtx) => Promise<JobBatchRes
 /** شغل الـ Cron اليومي (٠٣:٠٠ UTC). `today` بتوقيت Africa/Cairo. */
 export type DailyHook = (ctx: HandlerCtx & { today: string }) => Promise<void>;
 
+/**
+ * شغل الـ Cron كل ٥ دقايق (بعد الـ outbox والـ jobs) — «تذكيرات قريبة» ومهل قصيرة (CLAUDE.md §٥).
+ * لازم يبقى صغير (صفحة محدودة) ومبيكررش أثره لو اتشغل تاني (dedupe). مهمة ٦: مهلة لينك الجروب.
+ */
+export type PeriodicHook = (ctx: HandlerCtx) => Promise<void>;
+
 /** الوحدة كاملة زي ما بتتسجل في السيستم. */
 export interface ModuleImpl {
   def: ModuleDef;
@@ -136,6 +142,8 @@ export interface ModuleImpl {
   handlers?: Record<string, EventHandler<any>>;
   jobs?: Record<string, JobRunner>;
   daily?: Record<string, DailyHook>;
+  /** hooks الـ Cron كل ٥ دقايق. */
+  every5m?: Record<string, PeriodicHook>;
   /** تنفيذ guards الـ public_guarded (مهمة ٢: rate limit الدخول، توقيع الـ webhooks). */
   guards?: Partial<Record<GuardName, RouteGuard>>;
 }

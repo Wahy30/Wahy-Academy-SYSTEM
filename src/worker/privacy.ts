@@ -86,10 +86,20 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     appendOnly: true,
   },
   tasks: {
-    // TODO(مهمة tasks): الوحدة لسه متبنتش — الإخفاء بيمسح العنوان من redactRelated، والـ trigger ييجي مع الوحدة.
+    // مهمة ٦: نواة وحدة tasks بقت صاحبته — الإخفاء بيمسح العنوان (handler + redactRelated). TODO(task 11): trigger و guarded: true.
     owner: 'tasks',
     personal: { title: { cleared: 'redacted', guarded: false } },
     other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key'],
+  },
+  trials: {
+    // مهمة ٦. فيه family_id و teacher_id: subject = family (خطة المدرس النص الحر بتتمسح بإخفاء الأسرة — trigger 0014).
+    // TODO(backlog: registry بأكتر من subject): يبان في إخفاء المدرس لما يتبني (المواعيد والحالات بتفضل للأجور والتقارير).
+    owner: 'trials',
+    personal: { report_plan: R },
+    other: [
+      ...BASE, 'child_id', 'family_id', 'teacher_id', 'starts_at', 'duration_min', 'status', 'rescheduled_from_id',
+      'group_link_sent_at', 'group_joined_at', 'report_level', 'report_lessons_per_week', 'report_submitted_at', 'offer_sent_at',
+    ],
   },
   // ===== مهمة ٥ — المدرسين (subject: teacher). مفيش مرجع لأسرة، فمفيش دمج ولا إخفاء أسرة هنا.
   // `guarded: false` لأن مفيش إخفاء هوية لمدرس لسه (مفيش trigger يتحط).

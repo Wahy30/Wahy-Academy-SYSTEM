@@ -21,3 +21,30 @@ export const ACTIVE_USER_IDS_SQL = `SELECT id FROM users WHERE active = 1 AND de
 
 /** شرط لـ tx.assert: المستخدم ?1 لسه نشط وبالدور ?2 وقت الـ commit (مثلًا ربط ملف مدرس بحساب — مهمة ٥). */
 export const ACTIVE_USER_WITH_ROLE_SQL = `SELECT 1 FROM users WHERE id = ?1 AND role = ?2 AND active = 1 AND deleted_at IS NULL`;
+
+/**
+ * قيمة رقمية من settings (المهل والحدود — CLAUDE.md §٣)، أو الافتراضي من الكود لو مش متظبطة أو مش رقم صحيح موجب.
+ * المفتاح ثابت في الكود؛ الإدارة بتغير القيمة بس.
+ */
+export async function settingNumber(db: D1Database, key: string, fallback: number): Promise<number> {
+  const r = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
+  if (!r) return fallback;
+  try {
+    const v = JSON.parse(r.value_json) as unknown;
+    return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** قيمة نصية من settings (مثلًا user id محدد)، أو null. */
+export async function settingString(db: D1Database, key: string): Promise<string | null> {
+  const r = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
+  if (!r) return null;
+  try {
+    const v = JSON.parse(r.value_json) as unknown;
+    return typeof v === 'string' && v ? v : null;
+  } catch {
+    return null;
+  }
+}

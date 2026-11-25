@@ -51,12 +51,39 @@ export async function runDaily(env: Env, rt: Runtime, now: Date) {
   return { today, hooks: rt.daily.length, failed };
 }
 
+/**
+ * hooks كل ٥ دقايق (بعد الـ outbox والـ jobs). كل hook في batch لوحده؛ لو فشل ← مهمة تنبيه (مرة لكل ساعة لكل hook)
+ * والباقي بيكمل. الأثر نفسه لازم يبقى dedupe (الـ Cron ممكن يتعاد).
+ */
+export async function runEvery5m(env: Env, rt: Runtime, now: Date) {
+  const failed: string[] = [];
+  for (const h of rt.every5m) {
+    const tx = new TxImpl({ db: env.DB, module: h.module.def, actor: `cron:every5m`, now: () => now, runtimeCommitOnly: true });
+    try {
+      await h.fn({ env, tx, now });
+      await tx.commitByRuntime();
+    } catch (e) {
+      failed.push(h.key);
+      await env.DB.batch(
+        systemAlertStatements(env.DB, {
+          dedupeKey: `cron_5m_failed:${h.key}:${now.toISOString().slice(0, 13)}`,
+          title: `شغل الـ Cron (كل ٥ دقايق) فشل: ${h.key} — ${String((e as Error)?.message ?? e).slice(0, 200)}`,
+          actor: 'cron:every5m',
+          now,
+        }),
+      );
+    }
+  }
+  return { hooks: rt.every5m.length, failed };
+}
+
 export async function handleScheduled(cron: string, env: Env, rt: Runtime, now: Date = new Date()) {
   if (cron === CRON_EVERY_5_MIN) {
     const outbox = await runOutbox(env, rt, now);
     const jobs = await runJobs(env, rt, now);
-    await heartbeat(env, 'every5m', now, { outbox, jobs });
-    return { outbox, jobs };
+    const hooks = await runEvery5m(env, rt, now);
+    await heartbeat(env, 'every5m', now, { outbox, jobs, hooks });
+    return { outbox, jobs, hooks };
   }
   if (cron === CRON_DAILY) {
     const daily = await runDaily(env, rt, now);

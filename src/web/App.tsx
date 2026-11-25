@@ -12,6 +12,7 @@ type Page = 'home' | 'users' | 'settings' | 'account' | 'imports';
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [page, setPage] = useState<Page>('home');
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const refresh = useCallback(() => {
     // أي خطأ (401 أو شبكة) = شاشة الدخول.
@@ -23,11 +24,14 @@ export function App() {
   if (me === null) return <Login onDone={refresh} />;
 
   const can = (p: string) => me.permissions.includes(p);
-  const canImport = can('imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
+  const canImport = !loggingOut && can('imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
   const logout = async () => {
+    setLoggingOut(true);
+    setPage('home');
     await api('POST', '/auth/logout').catch(() => null);
     setMe(null);
     setPage('home');
+    setLoggingOut(false);
   };
   const nav: [Page, string, boolean][] = [
     ['home', 'الرئيسية', true],
@@ -62,7 +66,7 @@ export function App() {
         {page === 'users' && <Users meId={me.user.id} />}
         {page === 'settings' && <Settings canEdit={can('settings.manage')} />}
         {page === 'account' && <Account me={me} onChanged={refresh} />}
-        {page === 'imports' && canImport && <Imports />}
+        {page === 'imports' && canImport && <Imports userId={me.user.id} key={me.user.id} />}
       </main>
     </div>
   );

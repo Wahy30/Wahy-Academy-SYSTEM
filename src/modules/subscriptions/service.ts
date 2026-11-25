@@ -33,9 +33,10 @@ import {
   SUBSCRIPTION_UNCHANGED_SQL, subscriptionsNeedingLessons, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingChildLessons, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL,
   usedWeeklyMinutes, USED_WEEKLY_MINUTES_UNCHANGED_SQL, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow,
 } from './queries';
+import { assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
+import { pauseHoldCandidates } from './queries';
 
 type Input = Record<string, unknown>;
-
 export interface Ctx {
   db: D1Database;
   tx: Tx;
@@ -140,6 +141,10 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
     end_date: s.end_date,
     paused_at: s.paused_at,
     pause_return_date: s.pause_return_date,
+    pause_reservation_state: s.status === 'paused' ? (s.pause_released_on ? 'released' : 'held') : null,
+    pause_hold_until: s.pause_hold_until,
+    pause_warning_on: s.pause_warning_on,
+    pause_released_on: s.pause_released_on,
     stop_reason_key: s.stop_reason_key,
     ...(canSeeNotes(auth) ? { stop_note: s.stop_note, pause_note: s.pause_note } : {}),
     replaces_subscription_id: s.replaces_subscription_id,
@@ -214,6 +219,10 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
   if (q.family_id) (where.push('family_id = ?'), params.push(await canonicalFamilyId(ctx.db, q.family_id)));
   if (q.teacher_id) (where.push('teacher_id = ?'), params.push(q.teacher_id));
   if (q.status) (where.push('status = ?'), params.push(oneOf(q.status, ['active', 'paused', 'stopped'] as const, 'status')));
+  if (q.pause_reservation_state) {
+    const state = oneOf(q.pause_reservation_state, ['held', 'released'] as const, 'pause_reservation_state');
+    where.push("status = 'paused'", state === 'held' ? 'pause_released_on IS NULL' : 'pause_released_on IS NOT NULL');
+  }
   const limit = q.limit === undefined ? 100 : Number(q.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT_MAX) fail(`limit must be 1..${LIST_LIMIT_MAX}`);
   const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
@@ -575,7 +584,7 @@ async function generate(
 }
 
 /** الحصص المجدولة الجاية بتتشال (بعلامة) — الإيقاف، والإيقاف المؤقت، والتغيير. `generatedOnly`: المتأجلة (حصص محددة) بتفضل. */
-function dropFutureLessons(tx: Tx, subId: string, now: Date, reason: string, opts: { generatedOnly?: boolean; beforeIso?: string } = {}) {
+function dropFutureLessons(tx: HandlerTx, subId: string, now: Date, reason: string, opts: { generatedOnly?: boolean; beforeIso?: string } = {}) {
   const at = now.toISOString();
   const extra = opts.generatedOnly ? 'AND schedule_id IS NOT NULL' : opts.beforeIso ? 'AND (schedule_id IS NOT NULL OR starts_at < ?3)' : '';
   tx.run(
@@ -589,7 +598,7 @@ function dropFutureLessons(tx: Tx, subId: string, now: Date, reason: string, opt
  * التضاربات المفتوحة بقت مالهاش لازمة (الاشتراك وقف أو اتغير ← كلها؛ إيقاف مؤقت ← الجاية بس) ← cancelled + حدث لكل واحد
  * (tasks بتقفل مهمته). لقطة الـ ids جوه نفس الـ batch: تضارب اتسجل في نفس اللحظة ← الطلب بيتعاد.
  */
-async function cancelConflicts(db: D1Database, tx: Tx, sub: SubscriptionRow, now: Date, futureOnly: boolean) {
+async function cancelConflicts(db: D1Database, tx: HandlerTx, sub: SubscriptionRow, now: Date, futureOnly: boolean) {
   const open = await openConflictsOf(db, sub.id);
   tx.assert(OPEN_CONFLICTS_SNAPSHOT_SQL, [sub.id, open.map((c) => c.id).join(',')]);
   const at = now.toISOString();
@@ -683,6 +692,7 @@ async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly 
   if (!allowed.includes(s.status)) throw new ApiError('conflict', `not allowed on a "${s.status}" subscription`);
   ctx.tx.expect('subscriptions', s.id, exp);
   ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, exp]);
+  if (s.status === 'paused') assertPauseSnapshot(ctx.tx, s);
   return { s, exp, at: ctx.now.toISOString() };
 }
 
@@ -691,9 +701,11 @@ async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly 
  * من النهارده (أو من بداية القديم لو لسه مبدأش). الباقة نفسها ← نفس السعر المتفق عليه (snapshot القديم)؛ باقة تانية ← السعر الساري.
  * حصص القديم المتولدة الجاية بتتشال، والجديد بيتولدله من دلوقتي.
  */
-export async function change(ctx: Ctx, subId: string, input: Input) {
+export async function change(ctx: Ctx, subId: string, input: Input, returningReleased = false) {
   const { db, tx, now } = ctx;
-  const { s: old, exp, at } = await loadSub(ctx, subId, input, ['active']);
+  const { s: old, exp, at } = await loadSub(ctx, subId, input, returningReleased ? ['paused'] : ['active']);
+  if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released');
+  if (returningReleased && has(input, 'package_id') && input.package_id !== old.package_id) fail('resume preserves the existing package; change it after returning');
   const familyId = await canonicalFamilyId(db, old.family_id);
   if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry');
   const pkg = has(input, 'package_id') ? await getPackage(db, id(input.package_id, 'package_id')) : await getPackage(db, old.package_id);
@@ -708,7 +720,7 @@ export async function change(ctx: Ctx, subId: string, input: Input) {
   const tz = canonicalZone(tzIn as string);
   const same = pkg.id === old.package_id && teacherId === old.teacher_id && tz === old.schedule_tz
     && JSON.stringify(schedules) === JSON.stringify(oldScheds.map((x) => ({ weekday: x.weekday, start_local: x.start_local })));
-  if (same) fail('nothing to change (package_id, teacher_id, schedules or tz)');
+  if (same && !returningReleased) fail('nothing to change (package_id, teacher_id, schedules or tz)');
   const today = cairoToday(now);
   const effective = old.start_date > today ? old.start_date : today;
   const p: Plan = { childId: old.child_id, familyId, teacherId, pkg, tz, startDate: effective, schedules, replaces: old };
@@ -722,7 +734,7 @@ export async function change(ctx: Ctx, subId: string, input: Input) {
   }
   await checkPlan(ctx, p);
   tx.run(
-    `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?4, end_date = ?5, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
+    `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?4, end_date = ?5, pause_return_date = NULL, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [old.id, at, exp, SYSTEM_STOP_REASON, effective],
     { entity: 'subscriptions', entityId: old.id, action: 'change_close', before: { status: old.status }, after: { status: 'stopped', stop_reason_key: SYSTEM_STOP_REASON, end_date: effective } },
   );
@@ -737,7 +749,8 @@ export async function change(ctx: Ctx, subId: string, input: Input) {
   tx.assert(DROP_SET_SQL, [old.id, now.toISOString(), JSON.stringify(dropped), dropped.length]);
   await cancelConflicts(db, tx, old, now, false);
   const { subId: newId, capacity: cap } = await insertSubscription(ctx, p, money, input, dropped);
-  tx.emit('subscription.changed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
+  if (returningReleased) tx.emit('subscription.resumed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
+  else tx.emit('subscription.changed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
   await commit(tx);
   return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, newId)), capacity: cap };
 }
@@ -754,13 +767,18 @@ export async function pause(ctx: Ctx, subId: string, input: Input) {
   const n = note(input.note);
   const { s, exp, at } = await loadSub(ctx, subId, input, ['active']);
   const until = addDays(localDate(ctx.now, s.schedule_tz), -1);
+  const policy = pauseDates(ctx.now, await pausePolicy(ctx.db));
+  const pauseId = ulid();
+  ctx.tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
   ctx.tx.run(
-    `UPDATE subscriptions SET status = 'paused', paused_at = ?2, pause_return_date = ?4, lessons_generated_until = ?5, pause_note = ?6, updated_at = ?2
+    `UPDATE subscriptions SET status = 'paused', paused_at = ?2, pause_return_date = ?4, lessons_generated_until = ?5, pause_note = ?6,
+       pause_id = ?7, pause_hold_until = ?8, pause_warning_on = ?9, pause_warned_at = NULL, pause_released_on = NULL, updated_at = ?2
      WHERE id = ?1 AND updated_at = ?3`,
-    [s.id, at, exp, ret, s.lessons_generated_until && s.lessons_generated_until < until ? s.lessons_generated_until : until, n],
-    { entity: 'subscriptions', entityId: s.id, action: 'pause', before: { status: s.status }, after: { status: 'paused', pause_return_date: ret, pause_note: n } },
+    [s.id, at, exp, ret, s.lessons_generated_until && s.lessons_generated_until < until ? s.lessons_generated_until : until, n, pauseId, policy.holdUntil, policy.warningOn],
+    { entity: 'subscriptions', entityId: s.id, action: 'pause', before: { status: s.status }, after: { status: 'paused', pause_return_date: ret, pause_note: n, pause_id: pauseId, pause_hold_until: policy.holdUntil, pause_warning_on: policy.warningOn } },
   );
-  dropFutureLessons(ctx.tx, s.id, ctx.now, 'subscription_paused', { beforeIso: zonedToUtc(ret, '00:00', s.schedule_tz).toISOString() });
+  // A return on/after expiry is not an automatic return; no future appointments are retained for it.
+  dropFutureLessons(ctx.tx, s.id, ctx.now, 'subscription_paused', ret < policy.holdUntil ? { beforeIso: zonedToUtc(ret, '00:00', s.schedule_tz).toISOString() } : {});
   await cancelConflicts(ctx.db, ctx.tx, s, ctx.now, true);
   ctx.tx.emit('subscription.paused', { subscriptionId: s.id, familyId: s.family_id, returnDate: ret });
   await commit(ctx.tx);
@@ -774,17 +792,23 @@ export async function pause(ctx: Ctx, subId: string, input: Input) {
  */
 export async function resume(ctx: Ctx, subId: string, input: Input) {
   const { db, tx, now } = ctx;
+  const current = await getSubscriptionScoped(db, ctx.auth, subId);
+  if (current.status === 'paused' && current.pause_released_on) return change(ctx, subId, input, true);
   const { s, exp, at } = await loadSub(ctx, subId, input, ['paused']);
+  if (!s.pause_id || !s.pause_hold_until || s.pause_hold_until <= cairoToday(now)) throw new ApiError('conflict', 'pause hold is awaiting initialization or release; reload after the scheduled check');
+  if (has(input, 'teacher_id') || has(input, 'schedules') || has(input, 'tz') || has(input, 'package_id')) fail('schedule changes on resume require a released reservation');
+  tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
   const pkg = (await getPackage(db, s.package_id))!;
   const horizon = await horizonDays(db);
   const yesterday = addDays(localDate(now, s.schedule_tz), -1);
   const g = await generate(db, tx, { ...s, status: 'active', pause_return_date: null, lessons_generated_until: yesterday }, await schedulesOf(db, s.id), pkg.lesson_minutes, now, horizon);
   tx.run(
-    `UPDATE subscriptions SET status = 'active', paused_at = NULL, pause_return_date = NULL, lessons_generated_until = ?4, updated_at = ?2
+    `UPDATE subscriptions SET status = 'active', paused_at = NULL, pause_return_date = NULL, pause_id = NULL, pause_hold_until = NULL, pause_warning_on = NULL, pause_warned_at = NULL, pause_released_on = NULL, lessons_generated_until = ?4, updated_at = ?2
      WHERE id = ?1 AND updated_at = ?3`,
     [s.id, at, exp, g.until ?? yesterday],
     { entity: 'subscriptions', entityId: s.id, action: 'resume', before: { status: 'paused', pause_return_date: s.pause_return_date }, after: { status: 'active' } },
   );
+  endPauseHold(tx, s);
   tx.emit('subscription.resumed', { subscriptionId: s.id, familyId: s.family_id });
   await commit(tx);
   return { ...(await getOne(ctx, s.id)), conflicts: g.conflicts, regenerated: g.regenerated, teacher_unavailable: g.blocked };
@@ -804,6 +828,7 @@ export async function stop(ctx: Ctx, subId: string, input: Input) {
   );
   dropFutureLessons(ctx.tx, s.id, ctx.now, 'subscription_stopped');
   await cancelConflicts(ctx.db, ctx.tx, s, ctx.now, false);
+  endPauseHold(ctx.tx, s);
   ctx.tx.emit('subscription.stopped', { subscriptionId: s.id, familyId: s.family_id, stopReasonKey: reason });
   await commit(ctx.tx);
   return getOne(ctx, s.id);
@@ -903,6 +928,10 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
   if (start.getTime() <= ctx.now.getTime()) fail('starts_at must be in the future');
   const sub = (await ctx.db.prepare('SELECT * FROM subscriptions WHERE id = ?1').bind(l.subscription_id).first<SubscriptionRow>())!;
   if (sub.status === 'stopped') throw new ApiError('conflict', 'subscription is stopped');
+  if (sub.status === 'paused') {
+    if (!sub.pause_hold_until || sub.pause_released_on || sub.pause_hold_until <= cairoToday(ctx.now) || (sub.pause_return_date !== null && sub.pause_return_date >= sub.pause_hold_until)) throw new ApiError('conflict', 'subscription has no scheduled return; resume with a valid reservation first');
+    assertPauseSnapshot(ctx.tx, sub);
+  }
   // اختبار (ج): إيقاف/إيقاف مؤقت في نفس اللحظة ← الاشتراك اتغير ← التأجيل بيترفض كله (والعكس: الإيقاف بيشيل الحصة الجديدة بالـ SQL).
   ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at]);
   const familyId = await canonicalFamilyId(ctx.db, l.family_id);
@@ -1014,10 +1043,11 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
 export async function generateBatch(db: D1Database, tx: HandlerTx, cursor: string | null, now: Date, limit: number) {
   const horizon = await horizonDays(db);
   const until = addDays(cairoToday(now), horizon - 1);
-  const rows = await subscriptionsNeedingLessons(db, until, cursor ?? '', limit);
+  const rows = await subscriptionsNeedingLessons(db, until, cursor ?? '', limit, cairoToday(now));
   let created = 0;
   const seen: BatchSeen = new Map(); // H-02: تضارب بين حصص نفس الدفعة (لسه مش في الـ DB)
   for (const s of rows) {
+    if (s.status === 'paused') assertPauseSnapshot(tx, s);
     const pkg = (await getPackage(db, s.package_id))!;
     const g = await generate(db, tx, s, await schedulesOf(db, s.id), pkg.lesson_minutes, now, horizon, { seen });
     created += g.created;
@@ -1033,17 +1063,52 @@ export async function generateBatch(db: D1Database, tx: HandlerTx, cursor: strin
 
 /** الرجوع التلقائي من الإيقاف المؤقت يوم الرجوع (بتوقيت القاهرة) — صفحة محدودة، والـ job بيولّد الحصص بعدها. */
 export async function autoResume(db: D1Database, tx: HandlerTx, today: string, now: Date, limit = 100) {
-  const { results } = await db
-    .prepare(`SELECT id, family_id, updated_at, pause_return_date FROM subscriptions WHERE status = 'paused' AND deleted_at IS NULL AND pause_return_date <= ?1 ORDER BY id LIMIT ?2`)
-    .bind(today, limit)
-    .all<{ id: string; family_id: string; updated_at: string; pause_return_date: string }>();
+  const { results } = await db.prepare(`SELECT s.* FROM subscriptions s JOIN families f ON f.id = s.family_id
+    WHERE s.status = 'paused' AND s.deleted_at IS NULL AND s.pause_id IS NOT NULL AND s.pause_released_on IS NULL
+      AND s.pause_return_date <= ?1 AND s.pause_hold_until > ?1 AND s.pause_return_date < s.pause_hold_until
+      AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL ORDER BY s.id LIMIT ?2`)
+    .bind(today, limit).all<SubscriptionRow>();
   const at = now.toISOString();
   for (const r of results) {
     tx.expect('subscriptions', r.id, r.updated_at);
-    tx.run(`UPDATE subscriptions SET status = 'active', paused_at = NULL, pause_return_date = NULL, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3 AND status = 'paused'`, [r.id, at, r.updated_at], {
+    assertPauseSnapshot(tx, r);
+    tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [r.family_id]);
+    tx.run(`UPDATE subscriptions SET status = 'active', paused_at = NULL, pause_return_date = NULL, pause_id = NULL, pause_hold_until = NULL,
+      pause_warning_on = NULL, pause_warned_at = NULL, pause_released_on = NULL, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3 AND status = 'paused'`, [r.id, at, r.updated_at], {
       entity: 'subscriptions', entityId: r.id, action: 'resume', before: { status: 'paused', pause_return_date: r.pause_return_date }, after: { status: 'active', auto: true },
     });
+    endPauseHold(tx, r);
     tx.emit('subscription.resumed', { subscriptionId: r.id, familyId: r.family_id });
   }
   return results.length;
 }
+
+/** Task 7b: bounded, idempotent hold transitions, executed by the existing Cron runtime. */
+export async function processPauseHolds(db: D1Database, tx: HandlerTx, now: Date, limit = 10) {
+  const today = cairoToday(now), at = now.toISOString();
+  const rows = await pauseHoldCandidates(db, today, limit);
+  const legacyPolicy = rows.some((r) => !r.pause_id) ? await pausePolicy(db) : null;
+  for (const s of rows) {
+    const legacy = !s.pause_id;
+    const pauseId = s.pause_id ?? ulid();
+    const dates = legacy ? pauseDates(new Date(s.paused_at ?? s.updated_at), legacyPolicy!) : { holdUntil: s.pause_hold_until!, warningOn: s.pause_warning_on! };
+    const release = today >= dates.holdUntil;
+    const dueForAuto = s.pause_return_date !== null && s.pause_return_date <= today && s.pause_return_date < dates.holdUntil;
+    const warn = !release && !dueForAuto && !s.pause_warned_at && dates.warningOn <= today;
+    if (!legacy && !release && !warn) continue;
+    tx.expect('subscriptions', s.id, s.updated_at);
+    assertPauseSnapshot(tx, s);
+    tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
+    tx.run(`UPDATE subscriptions SET pause_id = ?4, pause_hold_until = ?5, pause_warning_on = ?6, pause_warned_at = ?7,
+      pause_released_on = ?8, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3 AND status = 'paused' AND pause_released_on IS NULL`,
+      [s.id, at, s.updated_at, pauseId, dates.holdUntil, dates.warningOn, warn ? at : s.pause_warned_at, release ? dates.holdUntil : null],
+      { entity: 'subscriptions', entityId: s.id, action: release ? 'pause_release' : warn ? 'pause_warning' : 'pause_policy_initialize',
+        after: { pause_id: pauseId, pause_hold_until: dates.holdUntil, pause_warning_on: dates.warningOn, pause_released_on: release ? dates.holdUntil : null } });
+    if (release || (legacy && s.pause_return_date !== null && s.pause_return_date >= dates.holdUntil)) {
+      dropFutureLessons(tx, s.id, now, 'pause_hold_released');
+      await cancelConflicts(db, tx, s, now, !release);
+    }
+    if (release || warn) tx.emit('subscription.pauseHold', { subscriptionId: s.id, familyId: s.family_id, pauseId, phase: release ? 'ended' : 'warning' });
+  }
+  return rows.length;
+  }

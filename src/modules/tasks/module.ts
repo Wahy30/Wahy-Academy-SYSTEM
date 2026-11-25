@@ -4,6 +4,7 @@
 // القوالب، الـ routes والشاشات (لحد وقتها مفيش routes — القراءة من وحدات تانية بـ queries.ts).
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import { onPauseHold } from './pause-holds';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled,
@@ -30,6 +31,7 @@ export const def: ModuleDef = {
     // مراجعة PR #8: تضارب التوليد (M-03) + تعليق طوارئ لمدرس (M-06).
     'lesson.generationConflict': 'onLessonGenerationConflict',
     'teacher.suspended': 'onTeacherSuspended',
+    'subscription.pauseHold': 'onPauseHold',
   },
 };
 
@@ -38,7 +40,7 @@ export const module: ModuleImpl = {
   api: {},
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onTeacherNearCapacity, onLessonGenerationConflict, onTeacherSuspended,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold,
   },
   every5m: { groupLinkCheck },
 };

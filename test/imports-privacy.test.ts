@@ -2,7 +2,11 @@ import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { runJobBatch } from '../src/worker/jobs';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
-beforeEach(resetFamilies);
+beforeEach(async () => {
+  // Staging rows reference children, families, teachers, users and jobs; remove them before the shared reset.
+  await env.DB.batch(['import_child_rows', 'import_family_rows', 'import_teacher_rows'].map(t => env.DB.prepare('DELETE FROM ' + t)));
+  await resetFamilies();
+});
 const cells=(phone:string)=>({phone,parent_name:'Fake Staged',email:'fake@example.test',source_key:'other',assignee_id:'u_sales',next_step:'Fake review',next_step_at:new Date(Date.now()+86400000).toISOString()});
 async function stage(phone:string){const r=await req('POST','/imports','admin',{});const s=await req('POST','/imports/'+r.json.id+'/families','admin',{row_number:1,cells:cells(phone)});expect(s.status).toBe(202);return {...s.json,importId:r.json.id};}
 async function erase(id:string){const f=(await req('GET','/families/'+id,'admin')).json.family;expect((await req('POST','/families/'+id+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:f.updated_at})).status).toBe(200);}

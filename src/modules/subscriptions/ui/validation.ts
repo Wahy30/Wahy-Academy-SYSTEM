@@ -1,8 +1,8 @@
 import { CAIRO_TZ, addDays, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
-import type { Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
+import type { LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
 export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export const nonempty=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 export const instant=(v:unknown):v is string=>nonempty(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
@@ -49,4 +49,29 @@ export function parseLesson(v:unknown):Lesson{
   if(Date.parse(v.ends_at)-Date.parse(v.starts_at)!==v.duration_min*60_000)throw malformed();
   // Explicit allowlist: never copy lesson notes or unknown personal fields.
   return {id:v.id,subscription_id:v.subscription_id,family_id:v.family_id,teacher_id:v.teacher_id,schedule_id:v.schedule_id,local_date:v.local_date,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:parseCairo(v.cairo),client:v.client===null?null:parseSide(v.client),status:v.status,changed_by_party:v.changed_by_party,rescheduled_to_id:v.rescheduled_to_id,makeup_of_id:v.makeup_of_id,updated_at:v.updated_at};
+}
+
+export const ATTENDANCE_STATUSES=['held','student_absent','teacher_absent'] as const;
+export const validNote=(v:unknown):v is string=>typeof v==='string'&&v.length<=NOTE_MAX;
+export const futureMinute=(v:unknown,now:Date)=>minute(v)&&Date.parse(v)>now.getTime();
+export function lessonActionBody(row:Lesson,a:LessonAction,now=new Date()):Record<string,unknown>|null{
+  if(!nonempty(row.id)||!instant(row.updated_at))return null;
+  const version={expected_updated_at:row.updated_at};
+  if(a.kind==='substitute')return nonempty(a.teacher_id)&&a.teacher_id!==row.teacher_id?{...version,teacher_id:a.teacher_id}:null;
+  if(!validNote(a.note))return null;
+  const note=a.note.trim()||null;
+  if(a.kind==='attendance')return oneOf(a.status,ATTENDANCE_STATUSES)?{...version,status:a.status,note}:null;
+  if(!oneOf(a.changed_by_party,CHANGED_BY_PARTY_KEYS))return null;
+  if(a.kind==='cancel')return {...version,changed_by_party:a.changed_by_party,note};
+  if(a.kind!=='reschedule'||!futureMinute(a.starts_at,now)||(a.teacher_id!==undefined&&!nonempty(a.teacher_id)))return null;
+  return {...version,changed_by_party:a.changed_by_party,starts_at:a.starts_at,...(a.teacher_id===undefined?{}:{teacher_id:a.teacher_id}),note};
+}
+/** Keep only non-personal intent for explicit read-only review; never retain notes for replay. */
+export function lessonIntent(a:LessonAction):LessonIntent{
+  switch(a.kind){
+    case 'attendance':return {kind:a.kind,status:a.status};
+    case 'substitute':return {kind:a.kind,teacher_id:a.teacher_id};
+    case 'cancel':return {kind:a.kind,changed_by_party:a.changed_by_party};
+    case 'reschedule':return {kind:a.kind,changed_by_party:a.changed_by_party,starts_at:a.starts_at,teacher_id:a.teacher_id};
+  }
 }

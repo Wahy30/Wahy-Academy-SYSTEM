@@ -2,11 +2,11 @@ import { api, HttpError, type Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { loadLabels } from '../../../web/labels';
 import type { Teacher } from '../../teachers/ui/client';
-import { getMyTeacher } from '../../teachers/ui/client';
+import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
-import { isIanaZone, isIsoDate } from '../../../shared/time';
-import { instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
+import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
+import { lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import type { LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
@@ -90,4 +90,73 @@ export async function familyNames(me:Me,id:string,signal:AbortSignal):Promise<Fa
   if(!unique(children))throw malformed();
   const out:FamilyNames={id:f.id as string,assignee_id:f.assignee_id as string,parent_name:f.parent_name as string|null,children};
   if(out.id!==id||!inFamilyNamesScope(me,out))throw notFound();return out;
+}
+
+export const canManageLessons=(me:Me)=>readLessons(me)&&permissionScope(me,'subscriptions.write')==='all';
+export const canAttendLesson=(me:Me,row:Lesson,own:Teacher|null)=>{
+  if(!readLessons(me))return false;
+  const s=permissionScope(me,'subscriptions.attendance');
+  return s==='all'||(s==='own'&&own!==null&&own.active&&own.user_id===me.user.id&&own.id===row.teacher_id);
+};
+export function canLessonAction(me:Me,row:Lesson,own:Teacher|null,kind:LessonAction['kind'],now=new Date()){
+  if(row.status!=='scheduled')return false;
+  if(kind==='attendance')return canAttendLesson(me,row,own)&&Date.parse(row.starts_at)<=now.getTime();
+  if(!canManageLessons(me))return false;
+  if(kind==='substitute')return Date.parse(row.starts_at)>now.getTime();
+  return kind==='cancel'||kind==='reschedule';
+}
+export async function listActionTeachers(me:Me,signal:AbortSignal):Promise<Teacher[]>{
+  if(!canManageLessons(me)||permissionScope(me,'teachers.read')!=='all')throw denied();
+  return (await listTeachers(me,'true',signal)).filter(t=>t.active&&t.user_id!==null);
+}
+function ackLesson(data:unknown):Lesson{if(!record(data))throw malformed();return parseLesson(data.lesson);}
+function assertSameLesson(row:Lesson,ack:Lesson,teacher:string,status:Lesson['status'],party:Lesson['changed_by_party']){
+  if(ack.id!==row.id||ack.subscription_id!==row.subscription_id||ack.family_id!==row.family_id||ack.teacher_id!==teacher||ack.status!==status||ack.starts_at!==row.starts_at||ack.duration_min!==row.duration_min||ack.changed_by_party!==party||ack.updated_at<=row.updated_at)throw malformed();
+}
+function assertReplacement(row:Lesson,ack:Lesson,a:Extract<LessonIntent,{kind:'reschedule'}>){
+  if(ack.id===row.id||ack.subscription_id!==row.subscription_id||ack.family_id!==row.family_id||ack.teacher_id!==(a.teacher_id??row.teacher_id)||ack.status!=='scheduled'||ack.starts_at!==a.starts_at||ack.duration_min!==row.duration_min||ack.changed_by_party!==null||ack.updated_at<=row.updated_at)throw malformed();
+}
+/** No lesson detail endpoint or cursor. Read the original Cairo day and subscription; absence is not proof. */
+export async function reviewLesson(me:Me,row:Lesson,own:Teacher|null,signal:AbortSignal):Promise<Lesson>{
+  const result=await listLessons(me,{status:'',teacher_id:'',subscription_id:row.subscription_id,from:row.cairo.date,to:addDays(row.cairo.date,1),limit:200},own,signal);
+  const found=result.rows.find(l=>l.id===row.id);
+  if(!found||found.family_id!==row.family_id||found.updated_at<row.updated_at)throw malformed();
+  return found;
+}
+export function verifyLessonChange(row:Lesson,ack:Lesson,a:Exclude<LessonIntent,{kind:'reschedule'}>){
+  if(a.kind==='attendance')assertSameLesson(row,ack,row.teacher_id,a.status,row.changed_by_party);
+  else if(a.kind==='substitute')assertSameLesson(row,ack,a.teacher_id,row.status,row.changed_by_party);
+  else assertSameLesson(row,ack,row.teacher_id,'cancelled',a.changed_by_party);
+}
+function verifyRescheduledOld(row:Lesson,old:Lesson,a:Extract<LessonIntent,{kind:'reschedule'}>,replacementId:string){
+  assertSameLesson(row,old,row.teacher_id,'rescheduled',a.changed_by_party);
+  if(old.rescheduled_to_id!==replacementId)throw malformed();
+}
+export class UnverifiedLessonWrite extends Error{constructor(readonly replacementId:string){super('Unverified lesson write');}}
+export async function reviewLessonWrite(me:Me,row:Lesson,own:Teacher|null,a:LessonIntent,signal:AbortSignal,expectedReplacementId?:string):Promise<LessonWriteResult>{
+  const old=await reviewLesson(me,row,own,signal);
+  if(a.kind!=='reschedule'){verifyLessonChange(row,old,a);return {lesson:old};}
+  if(!old.rescheduled_to_id||old.rescheduled_to_id===row.id||(expectedReplacementId!==undefined&&old.rescheduled_to_id!==expectedReplacementId))throw malformed();
+  verifyRescheduledOld(row,old,a,old.rescheduled_to_id);
+  // Use the requested UTC instant converted to Cairo, not a guessed browser-local day.
+  const date=localDate(new Date(a.starts_at),CAIRO_TZ);
+  const result=await listLessons(me,{status:'',teacher_id:'',subscription_id:row.subscription_id,from:date,to:addDays(date,1),limit:200},own,signal);
+  const replacement=result.rows.find(l=>l.id===old.rescheduled_to_id);
+  if(!replacement)throw malformed();
+  assertReplacement(row,replacement,a);
+  return {lesson:old,replacement};
+}
+export async function writeLesson(me:Me,row:Lesson,own:Teacher|null,a:LessonAction,signal:AbortSignal,now=new Date()):Promise<LessonWriteResult>{
+  if(!canLessonAction(me,row,own,a.kind,now))throw denied();
+  const body=lessonActionBody(row,a,now);
+  if(!body)throw invalid();
+  const ack=ackLesson(await api<unknown>('POST','/lessons/'+encodeURIComponent(row.id)+'/'+a.kind,body,signal)),intent=lessonIntent(a);
+  if(intent.kind!=='reschedule'){verifyLessonChange(row,ack,intent);return {lesson:ack};}
+  assertReplacement(row,ack,intent);
+  // POST succeeded; a failed or incomplete verification (even HTTP 4xx) is uncertain, never a retryable write.
+  try{
+    const old=await reviewLesson(me,row,own,signal);
+    verifyRescheduledOld(row,old,intent,ack.id);
+    return {lesson:old,replacement:ack};
+  }catch{throw new UnverifiedLessonWrite(ack.id);}
 }

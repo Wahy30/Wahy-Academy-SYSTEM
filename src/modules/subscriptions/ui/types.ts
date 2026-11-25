@@ -20,3 +20,16 @@ export interface Limited<T> { rows:T[]; limitReached:boolean }
 export interface FamilyNames { id:string; assignee_id:string; parent_name:string|null; children:{id:string;name:string}[] }
 export type SubscriptionLabels=Record<'packages'|'subscription_statuses'|'stop_reasons',Label[]>;
 export type LessonLabels=Record<'lesson_statuses'|'changed_by_parties',Label[]>;
+
+export type AttendanceStatus='held'|'student_absent'|'teacher_absent';
+export type LessonAction =
+  | {kind:'attendance';status:AttendanceStatus;note:string}
+  | {kind:'substitute';teacher_id:string}
+  | {kind:'cancel';changed_by_party:ChangedByParty;note:string}
+  | {kind:'reschedule';changed_by_party:ChangedByParty;starts_at:string;teacher_id?:string;note:string};
+export type LessonIntent =
+  | {kind:'attendance';status:AttendanceStatus}
+  | {kind:'substitute';teacher_id:string}
+  | {kind:'cancel';changed_by_party:ChangedByParty}
+  | {kind:'reschedule';changed_by_party:ChangedByParty;starts_at:string;teacher_id?:string};
+export interface LessonWriteResult { lesson:Lesson; replacement?:Lesson }

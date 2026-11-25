@@ -108,3 +108,7 @@ th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
 .coordination-subscriptions .sub-money small { color: var(--ink); }
 .coordination-subscriptions .screen-filters { margin-block-end: 1rem; }
 .coordination-subscriptions button[aria-pressed=true] { border-color: var(--gold-dark); font-weight: 700; }
+
+.coordination-subscriptions .lesson-action-form { display: grid; gap: .75rem; margin-block-start: 1rem; max-width: 38rem; }
+.coordination-subscriptions .lesson-action-form label { display: grid; gap: .35rem; }
+.coordination-subscriptions .lesson-action-form textarea { min-height: 5rem; resize: vertical; }

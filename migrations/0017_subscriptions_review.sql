@@ -64,8 +64,29 @@ WHEN NEW.note IS NOT NULL AND NEW.note <> '[REDACTED]'
   AND EXISTS (SELECT 1 FROM families WHERE id = NEW.family_id AND anonymized_at IS NOT NULL)
 BEGIN SELECT RAISE(ABORT, 'family_anonymized'); END;
 
--- ===== H-03 (مراجعة PR #8 التالتة): علامة تعليق الطوارئ على الحساب نفسه — core بتقراها في الدخول والجلسة.
--- suspended_user_id بيفضل حتى لو الملف اتفك من الحساب؛ suspended_at = آخر تعليق (أي جلسة اتعملت قبله ميتة للأبد).
-ALTER TABLE teachers ADD COLUMN suspended_at TEXT;
-ALTER TABLE teachers ADD COLUMN suspended_user_id TEXT REFERENCES users (id);
-CREATE INDEX idx_teachers_suspended_user ON teachers (suspended_user_id) WHERE suspended_user_id IS NOT NULL;
+-- ===== H-03 (مراجعة PR #8 التالتة والرابعة): سجل تعليق الطوارئ على مستوى الحساب — سطر لكل (تعليق، حساب)، مبيتكتبش فوقه.
+-- core بتقراه في الدخول والجلسة: أي جلسة للحساب اتعملت قبل (أو في لحظة) أي تعليق ليه ← ميتة للأبد؛ والدخول ممنوع طول ما فيه
+-- تعليق متشالش (lifted_at IS NULL). نقل الملف لحساب تاني أو تعليق تاني مبيمسحش ولا يغيّر سطر قديم (append-only بالـ triggers).
+-- الكاتب الوحيد: وحدة teachers (التعليق بيضيف السطر في نفس batch قفل الملف؛ تفعيل الملف بيرفع تعليق حسابه الحالي بس).
+CREATE TABLE teacher_suspensions (
+  id            TEXT PRIMARY KEY,
+  teacher_id    TEXT NOT NULL REFERENCES teachers (id),
+  user_id       TEXT NOT NULL REFERENCES users (id),
+  suspended_at  TEXT NOT NULL,
+  lifted_at     TEXT,
+  created_at    TEXT NOT NULL,
+  created_by    TEXT,
+  updated_at    TEXT NOT NULL,
+  deleted_at    TEXT
+);
+CREATE INDEX idx_teacher_suspensions_user ON teacher_suspensions (user_id, suspended_at);
+CREATE INDEX idx_teacher_suspensions_teacher ON teacher_suspensions (teacher_id);
+
+CREATE TRIGGER teacher_suspensions_no_delete BEFORE DELETE ON teacher_suspensions
+BEGIN SELECT RAISE(ABORT, 'teacher_suspensions_append_only'); END;
+
+CREATE TRIGGER teacher_suspensions_lift_only BEFORE UPDATE ON teacher_suspensions
+WHEN NEW.id IS NOT OLD.id OR NEW.teacher_id IS NOT OLD.teacher_id OR NEW.user_id IS NOT OLD.user_id
+  OR NEW.suspended_at IS NOT OLD.suspended_at OR NEW.deleted_at IS NOT OLD.deleted_at
+  OR OLD.lifted_at IS NOT NULL OR NEW.lifted_at IS NULL
+BEGIN SELECT RAISE(ABORT, 'teacher_suspensions_append_only'); END;

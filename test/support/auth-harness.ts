@@ -8,7 +8,7 @@ import { resolvePrincipal } from '../../src/modules/core/auth';
 import { encryptSecret, hashPassword, randomBytes } from '../../src/shared/crypto';
 import { stepAt, totpAt } from '../../src/shared/totp';
 import { ulid } from '../../src/shared/ulid';
-import { ORIGIN } from './harness';
+import { clearTeacherSuspensions, ORIGIN } from './harness';
 import type { Env } from '../../src/worker/env';
 
 export const rt = buildRuntime(MODULES);
@@ -18,6 +18,7 @@ const app = createApp(rt, { resolvePrincipal });
 export const PW = 'fake-Password-123';
 
 export async function resetAuth() {
+  await clearTeacherSuspensions();
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers', 'user_sessions', 'login_attempts', 'api_tokens', 'users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare(`DELETE FROM settings WHERE key LIKE 'labels.%'`).run();
 }

@@ -26,7 +26,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/teachers/:id/rates', handler: 'rates', permission: 'payroll.read' },
     { method: 'POST', path: '/teachers/:id/rates', handler: 'addRate', permission: 'payroll.manage' },
   ],
-  tables: ['teachers', 'teacher_availability', 'teacher_rates'],
+  tables: ['teachers', 'teacher_availability', 'teacher_rates', 'teacher_suspensions'],
   emits: ['teacher.suspended'],
   handles: {},
 };

@@ -647,3 +647,48 @@ describe('M-11: حدث التضارب قبل نقل الدمج', () => {
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
   });
 });
+
+describe('M-11 (المراجعة الرابعة): الكارت النهائي اتدمج في نص الـ handler', () => {
+  it('دمج بين قراية السلسلة وفحص الكارت ← الحدث بيتعاد (مش بيتخطى) والمهمة بتتعمل على الكارت النهائي الجديد', async () => {
+    const t = await teacher();
+    const f = await family('+12125551271');
+    const g = await family('+12125551272');
+    const s = await subscribed(f.childId, t, 30, '19:00');
+    const sched = (await env.DB.prepare('SELECT id FROM schedules WHERE subscription_id = ?1 LIMIT 1').bind(s.id).first<{ id: string }>())!.id;
+    const at0 = nowIso();
+    await env.DB.prepare(`INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, status, opened_at, created_at, updated_at)
+      VALUES ('lc_race', ?1, ?2, ?3, ?4, ?5, ?6, 30, 'teacher_busy', 'open', ?7, ?7, ?7)`).bind(s.id, f.familyId, sched, addDays(D1, 14), t, at('19:00', addDays(D1, 14)), at0).run();
+    await env.DB.prepare(`INSERT INTO events (id, name, payload_json, emitted_by, at, status, updated_at) VALUES ('ev_lc_race', 'lesson.generationConflict', ?1, 'test', ?2, 'pending', ?2)`)
+      .bind(JSON.stringify({ conflictId: 'lc_race', subscriptionId: s.id, familyId: f.familyId, teacherId: t, status: 'open', openedAt: at0 }), at0).run();
+    // أول قراية لحالة الكارت ← الكارت (f) بيتدمج في g في اللحظة دي (صف وهمي — الدمج نفسه اتختبر في families).
+    const racy = Object.create(env.DB) as D1Database;
+    let fired = false;
+    racy.prepare = (sql: string) => {
+      const st = env.DB.prepare(sql);
+      if (!fired && sql.startsWith('SELECT merged_into_id, deleted_at, anonymized_at FROM families')) {
+        fired = true;
+        const first = st.first.bind(st);
+        const bind = st.bind.bind(st);
+        st.bind = (...a: unknown[]) => {
+          const b = bind(...a);
+          const bf = b.first.bind(b);
+          b.first = (async (...x: unknown[]) => {
+            await env.DB.prepare('UPDATE families SET merged_into_id = ?2, deleted_at = ?3, updated_at = ?3 WHERE id = ?1').bind(f.familyId, g.familyId, nowIso()).run();
+            return (bf as any)(...x);
+          }) as any;
+          return b;
+        };
+        void first;
+      }
+      return st;
+    };
+    racy.batch = (st) => env.DB.batch(st);
+    await runOutbox({ ...env, DB: racy } as typeof env, frt, new Date());
+    expect(fired).toBe(true);
+    expect(await env.DB.prepare("SELECT status FROM events WHERE id = 'ev_lc_race'").first()).toEqual({ status: 'failed' });
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict'")).toBe(0);
+    await flush();
+    expect(await env.DB.prepare("SELECT status FROM events WHERE id = 'ev_lc_race'").first()).toEqual({ status: 'done' });
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
+  });
+});

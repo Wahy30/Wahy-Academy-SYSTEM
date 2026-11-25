@@ -222,6 +222,7 @@ export const onTeacherNearCapacity: EventHandler<'teacher.nearCapacity'> = async
  */
 /** الكارت النهائي (مش مدموج) ومش ممسوح ولا متخفي — اسمه في CANONICAL_FAMILY_SQL + الإخفاء. */
 const LIVE_FAMILY_SQL = `${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`;
+const FAMILY_STATE_SQL = 'SELECT merged_into_id, deleted_at, anonymized_at FROM families WHERE id = ?1';
 
 export const onLessonGenerationConflict: EventHandler<'lesson.generationConflict'> = async (event, { env, tx, now }) => {
   const p = event.payload;
@@ -233,7 +234,10 @@ export const onLessonGenerationConflict: EventHandler<'lesson.generationConflict
   if (!(await env.DB.prepare(CONFLICT_OPEN_SQL).bind(p.conflictId, p.openedAt).first())) return;
   const c = (await getConflict(env.DB, p.conflictId))!;
   const final = await canonicalFamilyId(env.DB, c.family_id);
-  if (!(await env.DB.prepare(LIVE_FAMILY_SQL).bind(final).first())) return;
+  const fam = await env.DB.prepare(FAMILY_STATE_SQL).bind(final).first<{ merged_into_id: string | null; deleted_at: string | null; anonymized_at: string | null }>();
+  // الكارت النهائي اتدمج في نفس اللحظة (بين قراية السلسلة والفحص) ← نعيد الحدث (throw) عشان يتحكم على الكارت النهائي الجديد.
+  if (fam?.merged_into_id) throw new Error('family merged concurrently; retry on the canonical family');
+  if (!fam || fam.anonymized_at || fam.deleted_at) return; // متخفي أو ممسوح ← مفيش مهمة
   tx.assert(CONFLICT_OPEN_SQL, [p.conflictId, p.openedAt]);
   tx.assert(LIVE_FAMILY_SQL, [final]);
   await createTask(env.DB, tx, {

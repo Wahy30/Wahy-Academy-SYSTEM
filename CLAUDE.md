@@ -196,9 +196,12 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 
 ### المدرسين
 
-- **teachers** — **user_id (FK users، nullable لحد ما يتعمله حساب)**, name, gender, subjects (json), languages, max_weekly_minutes, active, **suspended_at + suspended_user_id (تعليق طوارئ — العلامة على الحساب: جلساته القديمة ميتة للأبد والدخول ممنوع لحد ما الملف يرجع، حتى لو اتفك من الحساب)**
+- **teachers** — **user_id (FK users، nullable لحد ما يتعمله حساب)**, name, gender, subjects (json), languages, max_weekly_minutes, active
 - **teacher_availability** — teacher_id, weekday (0–6), **start_local 'HH:MM', end_local 'HH:MM', tz (IANA، الافتراضي Africa/Cairo)**
   - منطقة واحدة لكل مدرس (اسمها القانوني). فترة عابرة لنص الليل = سطرين، والعرض بيدمج المتداخل واللازق في UTC.
+- **teacher_suspensions** (مهمة ٧ — تعليق الطوارئ على مستوى الحساب، append-only) — teacher_id, user_id, suspended_at, lifted_at
+  - سطر لكل (تعليق، حساب) في نفس batch قفل الملف. core بتقراه: أي جلسة للحساب اتعملت قبل أي تعليق ليه ميتة للأبد، والدخول ممنوع بأي دور طول ما فيه تعليق متشالش. نقل الملف لحساب تاني مبيكتبش فوقه. الرفع = تفعيل الملف وهو مربوط بنفس الحساب.
+  - **القفل العادي ≠ التعليق** (لازم يتوضح في شاشة الإدارة): القفل العادي (`active=false`، من غير حجوزات) بيمنع الدخول طول ما هو مقفول بس، والجلسة بترجع بعد التفعيل.
 - **teacher_rates** — teacher_id, rate_per_hour, currency, effective_from (الإدارة بس) — قيمته TODO لحد إجابة §١٤ سؤال ١٠
 - **تنبيه حد الساعات:** لما مجموع دقايق الجداول الأسبوعية النشطة للمدرس يوصل نسبة من `max_weekly_minutes` (من settings، الافتراضي ٩٠٪) بيطلع `teacher.nearCapacity` ← مهمة للتنسيق، وشاشة الحجز بتعرض تحذير. الوصول للحد نفسه بيمنع الحجز (والإدارة بس تقدر تتخطاه بسبب مسجل في audit).
 

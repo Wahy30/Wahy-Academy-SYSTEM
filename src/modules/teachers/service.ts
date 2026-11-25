@@ -217,6 +217,14 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
   tx.expect('teachers', id, exp);
   if (fields.includes('user_id') && set.user_id) tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [set.user_id, 'teacher']);
   if ((fields.includes('active') && set.active === 0) || (fields.includes('user_id') && set.user_id === null)) await protectAssignments(db, tx, id, now);
+  // H-03: تفعيل الملف = رفع تعليق الطوارئ عن الحساب اللي مربوط بيه **بعد** التعديل بس. حساب قديم اتفك أو اتنقل منه الملف بيفضل معلق
+  // (لحد قرار صريح). الجلسات القديمة ميتة في كل الأحوال (لازم دخول جديد).
+  const liftUser = (fields.includes('user_id') ? set.user_id : before.user_id) as string | null;
+  if (fields.includes('active') && set.active === 1 && liftUser) {
+    tx.run(`UPDATE teacher_suspensions SET lifted_at = ?3, updated_at = ?3 WHERE teacher_id = ?1 AND user_id = ?2 AND lifted_at IS NULL`, [id, liftUser, now.toISOString()], {
+      entity: 'teacher_suspensions', entityId: id, action: 'lift', after: { teacher_id: id, user_id: liftUser },
+    });
+  }
   tx.run(
     `UPDATE teachers SET ${fields.map((k, i) => `${k} = ?${i + 3}`).join(', ')}, updated_at = ?2 WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
     [id, at, ...fields.map((k) => set[k]), exp],
@@ -380,7 +388,7 @@ async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now
  * تعليق طوارئ (M-06 — الإدارة والمالك، teachers.write): الملف بيتعطل **فورًا** حتى لو عليه حجوزات — الحجز الجديد عليه
  * بيتمنع (BOOKABLE_TEACHER_SQL) ووصول المدرس لطلابه بيقف (TEACHER_IDS_OF_USER_SQL)، والحجوزات والسجل بيفضلوا زي ما هم.
  * السبب مفتاح ثابت + ملاحظة مكتوبة إجبارية في audit. H-03: الدخول والجلسة الشغالة بيترفضوا من لحظة الـ commit (TEACHER_LOGIN_ALLOWED_SQL
- * في core)؛ الحدث teacher.suspended ← core بيلغي الجلسات نفسها (auth_version)، وtasks بتعمل
+ * في core + سطر teacher_suspensions)؛ الحدث teacher.suspended ← core بيلغي الجلسات نفسها (auth_version — تنضيف)، وtasks بتعمل
  * مهمة إعادة توزيع واحدة للتنسيق.
  */
 export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
@@ -394,11 +402,19 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   if (note.length < 5) throw new ApiError('validation', 'note must explain the reason (min 5 characters)');
   const at = now.toISOString();
   tx.expect('teachers', id, exp);
-  // H-03: علامة التعليق على الحساب نفسه (suspended_user_id + suspended_at) في نفس الـ batch ← جلسات الحساب القديمة ميتة من لحظة
-  // الـ commit وللأبد، والدخول ممنوع لحد ما الملف يرجع (حتى لو اتفك من الحساب). رفع التعليق = تفعيل الملف تاني (PATCH active).
-  tx.run(`UPDATE teachers SET active = 0, suspended_at = ?2, suspended_user_id = ?4, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp, before.user_id], {
-    entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note, suspended_user_id: before.user_id },
+  // H-03: سطر تعليق على الحساب (teacher_suspensions — append-only) في نفس الـ batch ← جلسات الحساب القديمة ميتة من لحظة الـ commit
+  // وللأبد، والدخول ممنوع لحد ما التعليق يترفع. سطر لكل تعليق: نقل الملف لحساب تاني وتعليقه مبيكتبش فوق تعليق الحساب الأول.
+  tx.run(`UPDATE teachers SET active = 0, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
+    entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note, user_id: before.user_id },
   });
+  if (before.user_id) {
+    const sid = ulid();
+    tx.run(
+      `INSERT INTO teacher_suspensions (id, teacher_id, user_id, suspended_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4)`,
+      [sid, id, before.user_id, at, tx.actor],
+      { entity: 'teacher_suspensions', entityId: sid, action: 'create', after: { teacher_id: id, user_id: before.user_id } },
+    );
+  }
   tx.emit('teacher.suspended', { teacherId: id, userId: before.user_id, reasonKey, suspendedAt: at });
   await commit(tx);
   return getProfile(ctx, id);

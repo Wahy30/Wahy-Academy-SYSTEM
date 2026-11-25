@@ -136,13 +136,20 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     owner: 'teachers',
     subject: 'teacher',
     personal: { name: { cleared: 'redacted', guarded: false } },
-    other: [...BASE, 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active', 'suspended_at', 'suspended_user_id'],
+    other: [...BASE, 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active'],
   },
   teacher_availability: {
     owner: 'teachers',
     subject: 'teacher',
     personal: {},
     other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz'],
+  },
+  teacher_suspensions: {
+    // H-03: سجل تعليق الطوارئ على الحساب (append-only) — مفيش نص حر.
+    owner: 'teachers',
+    subject: 'teacher',
+    personal: {},
+    other: [...BASE, 'teacher_id', 'user_id', 'suspended_at', 'lifted_at'],
   },
   teacher_rates: {
     // مالي مش شخصي — محمي بالصلاحيات (payroll.read: الإدارة + المدرس لنفسه بس).

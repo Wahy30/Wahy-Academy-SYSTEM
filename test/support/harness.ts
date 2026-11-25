@@ -154,3 +154,13 @@ export async function call(rt: Runtime, method: string, path: string, opts: { ro
 
 export const count = async (sql: string, ...params: unknown[]) =>
   (await env.DB.prepare(sql).bind(...params).first<{ n: number }>())!.n;
+
+/** teacher_suspensions append-only (trigger) — الاختبارات بس بتشيل الـ trigger مؤقتًا عشان تفضّي الجدول. */
+export async function clearTeacherSuspensions() {
+  const trg = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'teacher_suspensions_no_delete'").first<{ sql: string }>();
+  await env.DB.batch([
+    env.DB.prepare('DROP TRIGGER IF EXISTS teacher_suspensions_no_delete'),
+    env.DB.prepare('DELETE FROM teacher_suspensions'),
+    ...(trg ? [env.DB.prepare(trg.sql)] : []),
+  ]);
+}

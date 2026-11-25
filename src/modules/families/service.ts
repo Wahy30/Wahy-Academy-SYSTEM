@@ -10,6 +10,7 @@ import { ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
 import { getUserRef } from '../core/queries';
 import {
+  ANONYMIZE_REASON_KEYS,
   CHILD_GOAL_KEYS,
   CHILD_LEVEL_KEYS,
   OBJECTION_KEYS,
@@ -19,7 +20,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { canSeePhones, getFamilyScoped, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { canSeePhones, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -127,6 +128,8 @@ async function commit(tx: Tx): Promise<void> {
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
+    // migration 0010: كتابة بيانات شخصية على كارت مخفي (سباق مع الإخفاء) ← الـ batch كله اترفض.
+    if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized');
     if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'phone already belongs to a card');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
     throw e;
@@ -434,7 +437,8 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
 }
 
 async function contactOf(ctx: Ctx, familyId: string, contactId: string): Promise<ContactRow> {
-  await getFamilyScoped(ctx.db, ctx.auth, familyId);
+  const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
   const c = await ctx.db
     .prepare('SELECT * FROM family_contacts WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(contactId, familyId)
@@ -543,7 +547,8 @@ export async function addChild(ctx: Ctx, familyId: string, input: Input) {
 }
 
 async function childOf(ctx: Ctx, familyId: string, childId: string) {
-  await getFamilyScoped(ctx.db, ctx.auth, familyId);
+  const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
   const c = await ctx.db
     .prepare('SELECT * FROM children WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(childId, familyId)
@@ -871,11 +876,13 @@ export const anonymizeSteps = { redactAudit, redactRelated };
 
 export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
-  const reason = text(input.reason, 'reason', 300, true);
+  // مفتاح من قائمة ثابتة (نقطة ٤) — مفيش نص حر ممكن يتكتب فيه اسم طفل في audit_log / audit_redactions.
+  const reason = oneOf(input.reason, ANONYMIZE_REASON_KEYS, 'reason', true);
   const f = await getFamilyScoped(db, auth, id);
   const at = now.toISOString();
-  const family = `(SELECT ?1 UNION SELECT id FROM families WHERE merged_into_id = ?1)`;
-  const familyIds = [id, ...(await ids(db, 'SELECT id FROM families WHERE merged_into_id = ?1', id))];
+  // كل الكروت اللي اتدمجت فيه بأي عمق (A ← B ← C) — نقطة ٢.
+  const family = `(SELECT ?1 UNION SELECT id FROM (${MERGED_CHAIN_SQL}))`;
+  const familyIds = [id, ...(await ids(db, MERGED_CHAIN_SQL, id))];
   const phones = (
     await db.prepare(`SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL`).bind(id).all<{ phone_e164: string }>()
   ).results.map((r) => r.phone_e164);
@@ -893,17 +900,19 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   };
   await scrubRelated();
 
-  if (!f.anonymized_at) {
-    const exp = expected(input.expected_updated_at);
-    tx.expect('families', id, exp);
+  // إعادة الطلب على كارت مخفي بتنضف تاني (أي بيانات فضلت) بدل ما تتخطى — نقطة ١.
+  {
+    const first = !f.anonymized_at;
+    const exp = first ? expected(input.expected_updated_at) : f.updated_at;
+    if (first) tx.expect('families', id, exp);
     // من غير قيم في الـ audit (عشان منكتبش البيانات الشخصية تاني).
     tx.run(
       `UPDATE families SET parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = ?3,
          priority_suggested_reason = NULL, contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2),
-         anonymized_at = ?2, updated_at = ?2
-       WHERE id IN ${family} AND (id <> ?1 OR updated_at = ?4)`,
+         anonymized_at = COALESCE(anonymized_at, ?2), updated_at = ?2
+       WHERE id IN ${family} AND (id <> ?1 OR updated_at = ?4 OR anonymized_at IS NOT NULL)`,
       [id, at, REDACTED, exp],
-      { entity: 'families', entityId: id, action: 'anonymize', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
+      { entity: 'families', entityId: id, action: first ? 'anonymize' : 'anonymize_again', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
     );
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id = ?1`,

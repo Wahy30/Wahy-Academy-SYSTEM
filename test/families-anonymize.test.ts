@@ -14,10 +14,10 @@ describe('route الإخفاء: الإدارة بس', () => {
   it('المبيعات والتسويق والتنسيق والمدرس ← 403؛ الإدارة والمالك ← مسموح', async () => {
     const c = await createCard('+12125550200');
     for (const role of ['sales', 'marketing', 'coordinator', 'teacher'] as const) {
-      expect((await req('POST', `/families/${c.family.id}/anonymize`, role, { reason: 'x', expected_updated_at: c.family.updated_at })).status).toBe(403);
+      expect((await req('POST', `/families/${c.family.id}/anonymize`, role, { reason: 'erasure_request', expected_updated_at: c.family.updated_at })).status).toBe(403);
     }
     expect((await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { expected_updated_at: c.family.updated_at })).status).toBe(400); // سبب إجباري
-    expect((await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'erasure request', expected_updated_at: c.family.updated_at })).status).toBe(200);
+    expect((await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: c.family.updated_at })).status).toBe(200);
   });
 });
 
@@ -56,7 +56,7 @@ describe('إخفاء هوية أسرة كاملة', () => {
     const card = await seeded();
     const id = card.family.id;
     const auditCount = await n('SELECT COUNT(*) AS n FROM audit_log');
-    const r = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure request (test)', expected_updated_at: card.family.updated_at });
+    const r = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: card.family.updated_at });
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ ok: true, events: expect.any(Number), jobs: 1, tasks: 1 });
 
@@ -99,10 +99,10 @@ describe('إخفاء هوية أسرة كاملة', () => {
   it('إعادة الطلب بتكمّل الإخفاء من غير ما تكسر حاجة (idempotent)', async () => {
     const card = await seeded();
     const id = card.family.id;
-    await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'r1', expected_updated_at: card.family.updated_at });
-    const again = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'r2' });
+    await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: card.family.updated_at });
+    const again = await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request' });
     expect(again.status).toBe(200);
-    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'family.anonymized'")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'family.anonymized'")).toBe(2); // مراجعة الأمان نقطة ١: الإعادة بتنضف تاني وبتبلّغ الوحدات التانية تنضف هي كمان
   });
 
   it('كارت اتدمج قبل كده ← بيانات الكارت المدموج كمان بتتمسح', async () => {
@@ -111,7 +111,7 @@ describe('إخفاء هوية أسرة كاملة', () => {
     const m = await req('POST', `/families/${t.family.id}/merge`, 'admin', {
       source_family_id: s.family.id, expected_updated_at: t.family.updated_at, source_expected_updated_at: s.family.updated_at,
     });
-    await req('POST', `/families/${t.family.id}/anonymize`, 'admin', { reason: 'r', expected_updated_at: m.json.family.updated_at });
+    await req('POST', `/families/${t.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: m.json.family.updated_at });
     const src = await env.DB.prepare('SELECT parent_name FROM families WHERE id = ?1').bind(s.family.id).first<any>();
     expect(src.parent_name).toBeNull();
     const rows = await env.DB.prepare('SELECT COALESCE(before_json, \'\') || COALESCE(after_json, \'\') AS j FROM audit_log WHERE entity_id IN (?1, ?2)').bind(t.family.id, s.family.id).all<{ j: string }>();
@@ -161,7 +161,7 @@ describe('مراجعة PR #4 نقطة ٢ و٥', () => {
       `INSERT INTO ads_attribution (id, family_id, ctwa_clid, campaign_id, ad_id, clicked_at, touch, created_at, updated_at)
        VALUES (?1, ?2, 'fake_clid_123', 'c_fake', 'ad_fake', 'x', 'first', 'x', 'x')`,
     ).bind(ulid(), c.family.id).run();
-    await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'r', expected_updated_at: c.family.updated_at });
+    await req('POST', `/families/${c.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: c.family.updated_at });
     const a = await env.DB.prepare('SELECT ctwa_clid, campaign_id, ad_id FROM ads_attribution WHERE family_id = ?1').bind(c.family.id).first();
     expect(a).toEqual({ ctwa_clid: null, campaign_id: 'c_fake', ad_id: 'ad_fake' });
   });
@@ -169,7 +169,7 @@ describe('مراجعة PR #4 نقطة ٢ و٥', () => {
   it('الحقول اللي بتتمسح ثابتة من PERSONAL_FIELDS — الطلب ميقدرش يغيرها', async () => {
     const c = await createCard('+12125550241');
     const r = await req('POST', `/families/${c.family.id}/anonymize`, 'admin', {
-      reason: 'r', expected_updated_at: c.family.updated_at, fields: ['stage_key', 'source_key'],
+      reason: 'erasure_request', expected_updated_at: c.family.updated_at, fields: ['stage_key', 'source_key'],
     });
     expect(r.status).toBe(200);
     const { results } = await env.DB.prepare('SELECT fields_json FROM audit_redactions WHERE targets_json LIKE ?1').bind(`%${c.family.id}%`).all<{ fields_json: string }>();

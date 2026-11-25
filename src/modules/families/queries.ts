@@ -81,6 +81,35 @@ export async function getFamily(db: D1Database, id: string): Promise<FamilyRow |
   return db.prepare('SELECT * FROM families WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<FamilyRow>();
 }
 
+/**
+ * كل الكروت اللي اتدمجت في الكارت ?1 بأي عمق (A ← B ← C): recursive CTE — مراجعة الأمان نقطة ٢.
+ * بيرجع عمود id واحد (من غير ?1 نفسه).
+ */
+export const MERGED_CHAIN_SQL = `WITH RECURSIVE merged_chain(id) AS (
+    SELECT id FROM families WHERE merged_into_id = ?1
+    UNION SELECT f.id FROM families f JOIN merged_chain m ON f.merged_into_id = m.id
+  ) SELECT id FROM merged_chain`;
+
+/** الكارت النهائي الحالي (بيمشي ورا merged_into_id لحد كارت مش مدموج). null لو مش موجود. */
+export async function finalFamilyId(db: D1Database, id: string): Promise<string | null> {
+  const r = await db
+    .prepare(
+      `WITH RECURSIVE up(id, next, depth) AS (
+         SELECT id, merged_into_id, 0 FROM families WHERE id = ?1
+         UNION ALL SELECT f.id, f.merged_into_id, up.depth + 1 FROM families f JOIN up ON f.id = up.next WHERE up.depth < 50
+       ) SELECT id FROM up WHERE next IS NULL LIMIT 1`,
+    )
+    .bind(id)
+    .first<{ id: string }>();
+  return r?.id ?? null;
+}
+
+/** الكارت متخفي؟ (وحدات تانية بتسأل قبل ما تنقل أو تكتب نص حر مربوط بالأسرة). */
+export async function isAnonymized(db: D1Database, familyId: string): Promise<boolean> {
+  const r = await db.prepare('SELECT anonymized_at FROM families WHERE id = ?1').bind(familyId).first<{ anonymized_at: string | null }>();
+  return !!r?.anonymized_at;
+}
+
 export async function familyIdByPhone(db: D1Database, e164: string): Promise<string | null> {
   const r = await db
     .prepare(

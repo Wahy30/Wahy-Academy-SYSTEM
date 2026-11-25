@@ -1,0 +1,44 @@
+import { useState, type FormEvent } from 'react';
+import type { Me } from '../../../web/api';
+import { CURRENCIES } from '../../../contracts/types';
+import { ErrorState, LoadingState } from '../../../web/components';
+import { useResource } from '../../../web/useResource';
+import { todayInCairo } from '../../../web/format';
+import { bookingFamily, bookingPackages, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity } from './client';
+import { bookingDraft, bookingPlan } from './validation';
+import { FamilyChildPicker } from './FamilyChildPicker';
+import { PackagePicker } from './PackagePicker';
+import { ScheduleEditor } from './ScheduleEditor';
+import { CapacityOverride, CapacityWarning } from './CapacityWarning';
+import { useBookingMutation } from './SubscriptionActions';
+import type { BookingCapacity, BookingDraft, Subscription, SubscriptionLabels } from './types';
+export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void}){
+  const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false);
+  const allowed=old?canChangeSubscription(me,old):canBookSubscription(me);
+  const families=useResource(allowed&&draft.family_id?draft.family_id:null,s=>bookingFamily(me,draft.family_id,s));
+  const teachers=useResource(allowed?'booking-teachers':null,s=>bookingTeachers(me,s));
+  const packages=useResource(allowed?'booking-packages':null,s=>bookingPackages(me,s));
+  const family=families.resource.status==='ready'?families.resource.data:null,teacher=teachers.resource.status==='ready'?teachers.resource.data.find(t=>t.id===draft.teacher_id):undefined,pkg=packages.resource.status==='ready'?packages.resource.data.find(p=>p.id===draft.package_id):undefined;
+  const capacity=useResource(allowed&&teacher?teacher.id:null,s=>getBookingCapacity(me,teacher!.id,s));
+  const mutation=useBookingMutation(me);
+  function update<K extends keyof BookingDraft>(key:K,value:BookingDraft[K]){setDraft(d=>({...d,[key]:value}));}
+  const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old):null;
+  async function submit(e:FormEvent){e.preventDefault();if(!allowed||!plan||!family||!teacher||!pkg||capacity.resource.status!=='ready'){setInvalid(true);return;}setInvalid(false);const result=await mutation.run(draft,family,teacher,pkg,old);if(result)onSaved(result.subscription,result.capacity);}
+  async function review(){const result=await mutation.review();if(result)onSaved(result);}
+  if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  const locked=mutation.locked;
+  return <section className="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
+    <form className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>
+    {families.resource.status==='error'&&<ErrorState message={families.resource.message} retry={families.reload}/>}
+    {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
+    {teachers.resource.status==='error'?<ErrorState message={teachers.resource.message} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<label>المدرس<select value={draft.teacher_id} disabled={locked} onChange={e=>setDraft(d=>({...d,teacher_id:e.target.value,override_reason:''}))}><option value="">اختار المدرس</option>{teachers.resource.data.map(t=><option key={t.id} value={t.id}>{t.name} ({t.id})</option>)}</select></label>}
+    {packages.resource.status==='error'?<ErrorState message={packages.resource.message} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
+    {!old&&<><label>تاريخ البداية (القاهرة)<input type="date" min={todayInCairo()} value={draft.start_date} disabled={locked} onChange={e=>update('start_date',e.target.value)}/></label><label>عملة الاشتراك — غير مؤكد، المالك يأكد<select value={draft.currency} disabled={locked} onChange={e=>update('currency',e.target.value)}><option value="">اختار العملة بنفسك</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label></>}
+    {family?.timezone&&!old&&<button type="button" disabled={locked} onClick={()=>update('tz',family.timezone!)}>استخدام توقيت الأسرة ({family.timezone})</button>}
+    <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
+    {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState message={capacity.resource.message} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
+    <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
+    {invalid&&<ErrorState message="راجع بيانات الاشتراك والجدول."/>}{mutation.message&&<ErrorState message={mutation.message}/>}
+    {mutation.busy&&<LoadingState/>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!plan||capacity.resource.status!=='ready'}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>
+    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة اشتراكات الطفل من السيرفر</button>}</section>;
+}

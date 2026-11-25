@@ -112,3 +112,9 @@ th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
 .coordination-subscriptions .lesson-action-form { display: grid; gap: .75rem; margin-block-start: 1rem; max-width: 38rem; }
 .coordination-subscriptions .lesson-action-form label { display: grid; gap: .35rem; }
 .coordination-subscriptions .lesson-action-form textarea { min-height: 5rem; resize: vertical; }
+
+.coordination-subscriptions .subscription-booking-form { display:grid; gap:1rem; max-width:48rem; }
+.coordination-subscriptions .subscription-booking-form label { display:grid; gap:.35rem; }
+.coordination-subscriptions .subscription-booking-form fieldset { display:grid; gap:.65rem; border:1px solid var(--border, #d5ded9); border-radius:.5rem; min-width:0; padding:.85rem; }
+.coordination-subscriptions .booking-slot { display:flex; flex-wrap:wrap; align-items:end; gap:.65rem; }
+.coordination-subscriptions .booking-slot label { flex:1 1 8rem; }

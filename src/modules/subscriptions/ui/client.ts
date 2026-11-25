@@ -2,11 +2,14 @@ import { api, HttpError, type Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { loadLabels } from '../../../web/labels';
 import type { Teacher } from '../../teachers/ui/client';
+import { getFamily, listFamilies } from '../../families/ui/client';
+import { getHistory } from '../../pipeline/ui/client';
+import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
-import { lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
+import { bookingPlan, bookingBody, matchesBooking, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import type { BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
@@ -159,4 +162,73 @@ export async function writeLesson(me:Me,row:Lesson,own:Teacher|null,a:LessonActi
     verifyRescheduledOld(row,old,intent,ack.id);
     return {lesson:old,replacement:ack};
   }catch{throw new UnverifiedLessonWrite(ack.id);}
+}
+
+export const writeSubscriptions=(me:Me)=>readSubscriptions(me)&&permissionScope(me,'subscriptions.write')==='all';
+export const canBookSubscription=(me:Me)=>writeSubscriptions(me)&&permissionScope(me,'families.read')==='all'&&permissionScope(me,'teachers.read')==='all';
+export const canChangeSubscription=(me:Me,s:Subscription)=>canBookSubscription(me)&&s.status==='active';
+export const canOverrideCapacity=(me:Me)=>writeSubscriptions(me)&&(me.user.role==='owner'||me.user.role==='admin');
+export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal):Promise<{families:BookingFamilyChoice[];next_cursor:string|null}>{
+  if(!canBookSubscription(me))throw denied();
+  const v=await listFamilies(me,{stage:'',phone:'',cursor},signal);
+  if(!record(v)||!Array.isArray(v.families)||!nullableId(v.next_cursor))throw malformed();
+  const rows=v.families.map(f=>{if(!record(f)||!nonempty(f.id)||!(f.parent_name===null||typeof f.parent_name==='string'))throw malformed();return {id:f.id,parent_name:f.parent_name};});
+  if(!unique(rows))throw malformed();
+  return {families:rows,next_cursor:v.next_cursor};
+}
+export async function bookingFamily(me:Me,id:string,signal:AbortSignal):Promise<BookingFamily>{
+  if(!canBookSubscription(me))throw denied();
+  if(!nonempty(id))throw invalid();
+  const {family:f,children}=await getFamily(me,id,signal);
+  if(!record(f)||f.id!==id||!nonempty(f.assignee_id)||!(f.parent_name===null||typeof f.parent_name==='string')||!(f.timezone===null||isIanaZone(f.timezone))||!nullableInstant(f.deleted_at)||!nullableId(f.merged_into_id)||!nullableInstant(f.anonymized_at)||!Array.isArray(children))throw malformed();
+  const kids=children.map(c=>{if(!record(c)||!nonempty(c.id)||!nonempty(c.name))throw malformed();return {id:c.id,name:c.name};});
+  if(!unique(kids))throw malformed();
+  let stage=f.stage_key;
+  if(!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at){
+    const h=await getHistory(me,id,signal);if(!record(h)||h.family_id!==id||!record(h.current)||!oneOf(h.current.stage_key,STAGE_KEYS))throw malformed();stage=h.current.stage_key;
+  }
+  if(!oneOf(stage,STAGE_KEYS))throw malformed();
+  return {id,assignee_id:f.assignee_id,parent_name:f.parent_name,timezone:f.timezone,stage_key:stage,deleted_at:f.deleted_at,merged_into_id:f.merged_into_id,anonymized_at:f.anonymized_at,children:kids};
+}
+export async function bookingTeachers(me:Me,signal:AbortSignal):Promise<Teacher[]>{
+  if(!canBookSubscription(me))throw denied();
+  return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
+}
+export async function bookingPackages(me:Me,signal:AbortSignal):Promise<Package[]>{
+  if(!canBookSubscription(me))throw denied();
+  return (await listPackages(me,signal)).filter(p=>p.active).map(({id,key,lesson_minutes,lessons_per_week,active})=>({id,key,lesson_minutes,lessons_per_week,active}));
+}
+export async function getBookingCapacity(me:Me,teacherId:string,signal:AbortSignal):Promise<BookingCapacity>{
+  if(!canBookSubscription(me))throw denied();
+  if(!nonempty(teacherId))throw invalid();
+  const v=await api<unknown>('GET','/subscriptions/capacity?'+new URLSearchParams({teacher_id:teacherId}),undefined,signal);
+  if(!record(v)||v.teacher_id!==teacherId)throw malformed();
+  return parseCapacity(v);
+}
+export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):Promise<Limited<Subscription>>{
+  if(!canBookSubscription(me))throw denied();
+  if(!nonempty(childId))throw invalid();
+  return listSubscriptions(me,{...defaultSubscriptions(),child_id:childId,limit:200},signal);
+}
+export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,signal:AbortSignal,old?:Subscription,now=new Date()):Promise<BookingResult>{
+  if(!canBookSubscription(me)||(old&&!canChangeSubscription(me,old)))throw denied();
+  const plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now);
+  if(!plan)throw invalid();
+  const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal);
+  if(!record(v))throw malformed();
+  const subscription=parseSubscription(v.subscription,me);
+  if(!matchesBooking(subscription,plan)||(seeMoney(me)&&plan.currency!==undefined&&subscription.currency!==plan.currency))throw malformed();
+  return {subscription,capacity:parseCapacity(v.capacity)};
+}
+/** Read-only reconciliation. A matching row already present before the write is not proof. */
+export async function reviewBooking(me:Me,plan:BookingPlan,before:readonly string[],signal:AbortSignal):Promise<{match:Subscription|null;rows:Subscription[];complete:boolean}>{
+  const result=await bookingSnapshot(me,plan.child_id,signal);
+  if(result.limitReached)return {match:null,rows:result.rows,complete:false};
+  const matches=result.rows.filter(s=>!before.includes(s.id)&&matchesBooking(s,plan)&&(!seeMoney(me)||plan.currency===undefined||s.currency===plan.currency));
+  if(matches.length!==1)return {match:null,rows:result.rows,complete:true};
+  if(plan.replaces_subscription_id!==null){
+    const old=result.rows.find(s=>s.id===plan.replaces_subscription_id);
+    if(!old||old.status!=='stopped'||old.stop_reason_key!=='changed'||old.end_date!==plan.start_date||old.updated_at<=(plan.expected_updated_at??''))return {match:null,rows:result.rows,complete:true};
+  }
+  return {match:matches[0]!,rows:result.rows,complete:true};
 }

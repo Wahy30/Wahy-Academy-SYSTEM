@@ -1,8 +1,9 @@
-import { CAIRO_TZ, addDays, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
+import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
-import type { LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
+import type { Teacher } from '../../teachers/ui/client';
+import type { BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
 export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export const nonempty=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 export const instant=(v:unknown):v is string=>nonempty(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
@@ -74,4 +75,40 @@ export function lessonIntent(a:LessonAction):LessonIntent{
     case 'cancel':return {kind:a.kind,changed_by_party:a.changed_by_party};
     case 'reschedule':return {kind:a.kind,changed_by_party:a.changed_by_party,starts_at:a.starts_at,teacher_id:a.teacher_id};
   }
+}
+
+export const eligibleFamily=(f:BookingFamily)=>!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at&&f.stage_key!=='disqualified';
+export const validBookingTeacher=(t:Teacher)=>t.active&&nonempty(t.user_id);
+export function bookingDraft(old?:Subscription):BookingDraft{
+  return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:''};
+}
+export const slotKey=(s:BookingSlot)=>s.weekday+'|'+s.start_local;
+export const sortedSlots=(s:readonly BookingSlot[])=>s.map(x=>({weekday:x.weekday,start_local:x.start_local})).sort((a,b)=>a.weekday-b.weekday||a.start_local.localeCompare(b.start_local));
+export const sameSlots=(a:readonly BookingSlot[],b:readonly BookingSlot[])=>JSON.stringify(sortedSlots(a))===JSON.stringify(sortedSlots(b));
+export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,allowOverride:boolean,old?:Subscription,now=new Date()):BookingPlan|null{
+  if(!eligibleFamily(f)||!nonempty(d.family_id)||f.id!==d.family_id||!nonempty(d.child_id)||!f.children.some(c=>c.id===d.child_id))return null;
+  if(!nonempty(d.teacher_id)||t.id!==d.teacher_id||!validBookingTeacher(t)||!nonempty(d.package_id)||p.id!==d.package_id||!p.active)return null;
+  if(!isIanaZone(d.tz)||!Array.isArray(d.schedules)||d.schedules.length!==p.lessons_per_week||!d.schedules.every(s=>record(s)&&validWeekday(s.weekday)&&isLocalTime(s.start_local))||new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return null;
+  if(d.override_reason&&(!allowOverride||!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS)))return null;
+  const today=localDate(now,CAIRO_TZ),tz=canonicalZone(d.tz),schedules=sortedSlots(d.schedules);
+  const common={family_id:f.id,child_id:d.child_id,teacher_id:t.id,package:{id:p.id,key:p.key,lesson_minutes:p.lesson_minutes,lessons_per_week:p.lessons_per_week},tz,schedules,...(d.override_reason?{override_reason:d.override_reason}:{})};
+  if(old){
+    if(old.status!=='active'||!nonempty(old.id)||!instant(old.updated_at)||!isIsoDate(old.start_date)||old.family_id!==f.id||old.child_id!==d.child_id||!old.package||d.currency!==''||d.start_date!=='')return null;
+    if(old.package.id===p.id&&old.teacher_id===t.id&&canonicalZone(old.schedule_tz)===tz&&sameSlots(old.schedules,schedules))return null;
+    return {...common,start_date:old.start_date>today?old.start_date:today,replaces_subscription_id:old.id,expected_updated_at:old.updated_at,...(old.currency===undefined?{}:{currency:old.currency})};
+  }
+  if(!isIsoDate(d.start_date)||d.start_date<today||!validCurrency(d.currency))return null;
+  return {...common,start_date:d.start_date,currency:d.currency,replaces_subscription_id:null};
+}
+export function bookingBody(p:BookingPlan):Record<string,unknown>{
+  const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};
+  return p.replaces_subscription_id===null?{...common,child_id:p.child_id,currency:p.currency,start_date:p.start_date}:{...common,expected_updated_at:p.expected_updated_at};
+}
+export function parseCapacity(v:unknown):BookingCapacity{
+  const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+  if(!record(v)||!finite(v.used_minutes)||!Number.isInteger(v.used_minutes)||!finite(v.max_minutes)||!Number.isInteger(v.max_minutes)||v.max_minutes===0||!finite(v.percent)||!finite(v.warn_percent)||v.warn_percent>100||typeof v.near_limit!=='boolean'||typeof v.at_limit!=='boolean')throw malformed();
+  return {used_minutes:v.used_minutes,max_minutes:v.max_minutes,percent:v.percent,warn_percent:v.warn_percent,near_limit:v.near_limit,at_limit:v.at_limit};
+}
+export function matchesBooking(s:Subscription,p:BookingPlan){
+  return s.family_id===p.family_id&&s.child_id===p.child_id&&s.teacher_id===p.teacher_id&&s.package?.id===p.package.id&&s.package.key===p.package.key&&s.start_date===p.start_date&&s.schedule_tz===p.tz&&s.schedules.length===p.schedules.length&&s.schedules.every((x,i)=>x.tz===p.tz&&x.weekday===p.schedules[i]?.weekday&&x.start_local===p.schedules[i]?.start_local)&&s.status==='active'&&s.replaces_subscription_id===p.replaces_subscription_id&&s.id!==p.replaces_subscription_id;
 }

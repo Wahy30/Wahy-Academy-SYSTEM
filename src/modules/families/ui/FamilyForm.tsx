@@ -1,0 +1,82 @@
+import { useState, type FormEvent } from 'react';
+import type { Me } from '../../../web/api';
+import { LabelSelect, ErrorState, LoadingState } from '../../../web/components';
+import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
+import { useResource } from '../../../web/useResource';
+import { phoneDefaults } from '../../../shared/phone';
+import { assignmentAllowed, canLoadStaff, normalizedPhone, PRIORITIES, PRIORITY_LABELS, RELATIONS, RELATION_LABELS, staffList, versioned, type Family, type FamilyLabels, type Staff } from './client';
+
+export interface PhoneDraft { phone: string; relation: string; has_whatsapp: ''|'yes'|'no' }
+export interface FamilyDraft { parent_name: string; email: string; country: string; state_city: string; language: string; notes: string; source_key: string; priority: string; next_step: string; next_step_at: string; assignee_id: string; timezone: string; timezone_mode: 'auto'|'manual'; out_of_market: boolean; contacts: PhoneDraft[]; primary: number }
+const blankPhone = (): PhoneDraft => ({ phone:'', relation:'other', has_whatsapp:'' });
+export function familyDraft(me: Me,f?: Family): FamilyDraft {
+  return { parent_name:f?.parent_name??'',email:f?.email??'',country:f?.country??'',state_city:f?.state_city??'',language:f?.language??'',notes:f?.notes??'',source_key:f?.source_key??'',priority:f?.priority??'',next_step:f?.next_step??'',next_step_at:f?cairoDateTimeInput(f.next_step_at):'',assignee_id:f?.assignee_id??me.user.id,timezone:f?.timezone??'',timezone_mode:f?.timezone_source??'auto',out_of_market:f?.out_of_market??false,contacts:[blankPhone()],primary:0 };
+}
+const optional = (s: string) => s.trim() || null;
+export function buildFamilyBody(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: readonly Staff[],original?: Family,now = Date.now()): Record<string,unknown> | null {
+  if (!d.next_step.trim() || !labels.sources.some(s=>s.key===d.source_key) || !assignmentAllowed(me,d.assignee_id,staff,original?.assignee_id)) return null;
+  if (d.priority && !(PRIORITIES as readonly string[]).includes(d.priority)) return null;
+  const dateChanged = !original || d.next_step_at !== cairoDateTimeInput(original.next_step_at);
+  const next = dateChanged ? cairoInputToUtc(d.next_step_at) : original?.next_step_at;
+  if (!next || (dateChanged && Date.parse(next) < now-3600000)) return null;
+  if (d.timezone_mode==='manual') { if (!d.timezone.trim()) return null; try { new Intl.DateTimeFormat('en',{timeZone:d.timezone.trim()}); } catch { return null; } }
+  const body: Record<string,unknown> = {};
+  const fields = ['parent_name','email','country','state_city','language','notes','priority','next_step','source_key','assignee_id'] as const;
+  for (const field of fields) {
+    const value = optional(d[field]);
+    if (!original || value !== original[field]) body[field]=value;
+  }
+  if (dateChanged) body.next_step_at=next;
+  if (d.timezone_mode==='manual' && (!original || original.timezone_source!=='manual' || original.timezone!==d.timezone.trim())) body.timezone=d.timezone.trim();
+  else if (original && d.timezone_mode==='auto' && original.timezone_source!=='auto') body.timezone_source='auto';
+  if (original) { if (original.out_of_market!==d.out_of_market) body.out_of_market=d.out_of_market; return versioned(original.updated_at,body); }
+  if (!d.contacts.length || d.contacts.length>5 || d.primary<0 || d.primary>=d.contacts.length) return null;
+  try {
+    const contacts=d.contacts.map((c,i)=>({phone:normalizedPhone(c.phone),relation:c.relation,is_primary:i===d.primary,has_whatsapp:c.has_whatsapp===''?null:c.has_whatsapp==='yes'}));
+    if (new Set(contacts.map(c=>c.phone)).size!==contacts.length) return null;
+    body.contacts=contacts;
+  } catch { return null; }
+  return body;
+}
+export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { me: Me; labels: FamilyLabels; original?: Family; busy: boolean; onSave: (body: Record<string,unknown>) => void; onCancel: () => void }) {
+  const [draft,setDraft]=useState(()=>familyDraft(me,original)),[invalid,setInvalid]=useState(false);
+  const staff=useResource(canLoadStaff(me)?'staff':null,s=>staffList(me,s));
+  const people=staff.resource.status==='ready'?staff.resource.data:[];
+  let autoZone=original?.timezone_source==='auto'?original.timezone:null;
+  if(!original){try{autoZone=phoneDefaults(normalizedPhone(draft.contacts[draft.primary]?.phone??'')).timezone;}catch{autoZone=null;}}
+  const change=<K extends keyof FamilyDraft,>(key: K,value: FamilyDraft[K])=>{setDraft(d=>({...d,[key]:value}));setInvalid(false);};
+  const updatePhone=(i:number,patch:Partial<PhoneDraft>)=>change('contacts',draft.contacts.map((c,j)=>j===i?{...c,...patch}:c));
+  const removePhone=(i:number)=>{setDraft(d=>({...d,contacts:d.contacts.filter((_,j)=>j!==i),primary:d.primary===i?0:d.primary>i?d.primary-1:d.primary}));};
+  function submit(e: FormEvent) { e.preventDefault(); if(busy)return; const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
+  return <form className="card sales-form" onSubmit={submit} autoComplete="off">
+    <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
+    {invalid&&<ErrorState message="راجع الحقول المطلوبة والأرقام والموعد والمسؤول."/>}
+    <fieldset disabled={busy}><div className="sales-fields">
+      <label>اسم ولي الأمر<input maxLength={120} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/></label>
+      <label>البريد الإلكتروني<input type="email" dir="ltr" maxLength={200} value={draft.email} onChange={e=>change('email',e.target.value)}/></label>
+      <label>كود الدولة (ISO)<input maxLength={2} dir="ltr" value={draft.country} onChange={e=>change('country',e.target.value.toUpperCase())}/></label>
+      <label>الولاية / المدينة<input maxLength={120} value={draft.state_city} onChange={e=>change('state_city',e.target.value)}/></label>
+      <label>اللغة<input maxLength={20} value={draft.language} onChange={e=>change('language',e.target.value)}/></label>
+      <LabelSelect label="المصدر" required value={draft.source_key} options={labels.sources} onChange={v=>change('source_key',v)}/>
+      <label>الأولوية<select value={draft.priority} onChange={e=>change('priority',e.target.value)}><option value="">بدون تحديد</option>{PRIORITIES.map(p=><option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}</select></label>
+      <label>الخطوة التالية<input required maxLength={300} value={draft.next_step} onChange={e=>change('next_step',e.target.value)}/></label>
+      <label>موعد المتابعة (القاهرة)<input type="datetime-local" required value={draft.next_step_at} onChange={e=>change('next_step_at',e.target.value)}/></label>
+      <label>المسؤول<select required value={draft.assignee_id} onChange={e=>change('assignee_id',e.target.value)}><option value={me.user.id}>حسابي</option>{original&&original.assignee_id!==me.user.id&&!people.some(u=>u.id===original.assignee_id)&&<option value={original.assignee_id}>المسؤول الحالي</option>}{people.filter(u=>u.id!==me.user.id).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+      <label>المنطقة الزمنية<select value={draft.timezone_mode} onChange={e=>change('timezone_mode',e.target.value==='manual'?'manual':'auto')}><option value="auto">تلقائي من الرقم الأساسي</option><option value="manual">تحديد يدوي</option></select></label>
+      {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'المنطقة المتوقعة: '+autoZone:'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في الكارت.'}</p>}
+      {draft.timezone_mode==='manual'&&<label>منطقة IANA<input required dir="ltr" placeholder="America/New_York" value={draft.timezone} onChange={e=>change('timezone',e.target.value)}/></label>}
+      {original&&<label className="sales-check"><input type="checkbox" checked={draft.out_of_market} onChange={e=>change('out_of_market',e.target.checked)}/>خارج السوق</label>}
+      <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
+    </div>
+    {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState message={staff.resource.message} retry={staff.reload}/>}
+    {!canLoadStaff(me)&&<p className="hint">الإسناد لحسابك أو الاحتفاظ بالمسؤول الحالي فقط.</p>}
+    {!original&&<section><h4>أرقام التواصل</h4>{draft.contacts.map((c,i)=><div className="sales-fields sales-contact" key={i}>
+      <label>رقم التواصل {i+1}<input required type="tel" dir="ltr" value={c.phone} onChange={e=>updatePhone(i,{phone:e.target.value})}/></label>
+      <label>العلاقة<select value={c.relation} onChange={e=>updatePhone(i,{relation:e.target.value})}>{RELATIONS.map(r=><option key={r} value={r}>{RELATION_LABELS[r]}</option>)}</select></label>
+      <label>واتساب<select value={c.has_whatsapp} onChange={e=>updatePhone(i,{has_whatsapp:e.target.value==='yes'?'yes':e.target.value==='no'?'no':''})}><option value="">غير معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
+      <label className="sales-check"><input type="radio" name="primary-contact" checked={draft.primary===i} onChange={()=>change('primary',i)}/>رقم أساسي</label>
+      {draft.contacts.length>1&&<button type="button" className="link" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</button>}</div>)}
+      {draft.contacts.length<5&&<button type="button" className="link" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</button>}</section>}
+    </fieldset><div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الأسرة</button><button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء</button></div>
+  </form>;
+}

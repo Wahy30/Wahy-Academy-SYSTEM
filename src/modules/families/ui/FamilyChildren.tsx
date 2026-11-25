@@ -1,0 +1,38 @@
+import { useState, type FormEvent } from 'react';
+import { ErrorState, LabelSelect } from '../../../web/components';
+import { formatInstant } from '../../../web/format';
+import { GENDER_LABELS, TEACHER_GENDER_PREFS, itemPath, versioned, type Child, type Change, type FamilyLabels } from './client';
+import { labelFor } from '../../../web/labels';
+export type ChildDraft = {name:string;birth_year:string;age:string;level_key:string;goal_key:string;teacher_gender_pref:string;notes:string};
+export const childDraft=(c?:Child):ChildDraft=>({name:c?.name??'',birth_year:c?.birth_year?.toString()??'',age:c?.age_at?.toString()??'',level_key:c?.level_key??'',goal_key:c?.goal_key??'',teacher_gender_pref:c?.teacher_gender_pref??'',notes:c?.notes??''});
+export function childChange(d:ChildDraft,labels:FamilyLabels,c?:Child):Change|null {
+  if(!d.name.trim())return null;
+  const age=d.age===''?null:Number(d.age),year=d.birth_year===''?null:Number(d.birth_year);
+  if(age!==null&&(!Number.isInteger(age)||age<0||age>30))return null;
+  if(year!==null&&(!Number.isInteger(year)||year<1990||year>new Date().getUTCFullYear()))return null;
+  if(d.level_key&&!labels.child_levels.some(l=>l.key===d.level_key)||d.goal_key&&!labels.child_goals.some(l=>l.key===d.goal_key)||d.teacher_gender_pref&&!(TEACHER_GENDER_PREFS as readonly string[]).includes(d.teacher_gender_pref))return null;
+  const body:Record<string,unknown>={name:d.name.trim(),birth_year:year,level_key:d.level_key||null,goal_key:d.goal_key||null,teacher_gender_pref:d.teacher_gender_pref||null,notes:d.notes.trim()||null};
+  // An unchanged recorded age must not reset its observation date.
+  if(!c||age!==c.age_at)body.age=age;
+  return c?{method:'PATCH',suffix:itemPath('children',c.id),body:versioned(c.updated_at,body)}:{method:'POST',suffix:'/children',body};
+}
+export function FamilyChildren({children,labels,privateFields,writable,busy,onChange}:{children:Child[];labels:FamilyLabels;privateFields:boolean;writable:boolean;busy:boolean;onChange:(c:Change)=>void}) {
+  const [editing,setEditing]=useState<string|null>(null),[draft,setDraft]=useState<ChildDraft>(childDraft),[invalid,setInvalid]=useState(false);
+  const current=children.find(c=>c.id===editing);
+  const open=(id:string,c?:Child)=>{setEditing(id);setDraft(childDraft(c));setInvalid(false);};
+  const change=(k:keyof ChildDraft,v:string)=>setDraft(d=>({...d,[k]:v}));
+  function submit(e:FormEvent){e.preventDefault();if(!writable||busy)return;const body=childChange(draft,labels,current);if(!body){setInvalid(true);return;}onChange(body);}
+  return <section className="card"><h3>الأطفال ({children.length})</h3>{children.length===0&&<p className="hint">لم يتم تسجيل أطفال.</p>}
+    {children.map(c=><div className="sales-row" key={c.id}><div><b>{c.name}</b><p className="hint">{c.age_at!==null?'السن عند التسجيل: '+c.age_at+' · '+formatInstant(c.age_recorded_at):'السن غير محدد'} {c.birth_year!==null?' · سنة الميلاد: '+c.birth_year:''}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى غير محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف غير محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'—':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><button className="link" type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>{if(window.confirm('حذف بيانات الطفل؟'))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});}}>حذف الطفل</button></div>}</div>)}
+    {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة طفل</button>}
+    {writable&&editing!==null&&<form className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
+      <label>اسم الطفل<input required maxLength={120} value={draft.name} onChange={e=>change('name',e.target.value)}/></label>
+      <label>سنة الميلاد<input type="number" min={1990} max={new Date().getUTCFullYear()} value={draft.birth_year} onChange={e=>change('birth_year',e.target.value)}/></label>
+      <label>السن وقت التسجيل<input type="number" min={0} max={30} value={draft.age} onChange={e=>change('age',e.target.value)}/></label>
+      <LabelSelect label="المستوى" value={draft.level_key} options={labels.child_levels} onChange={v=>change('level_key',v)}/>
+      <LabelSelect label="الهدف" value={draft.goal_key} options={labels.child_goals} onChange={v=>change('goal_key',v)}/>
+      <label>تفضيل المدرس<select value={draft.teacher_gender_pref} onChange={e=>change('teacher_gender_pref',e.target.value)}><option value="">بدون تحديد</option>{TEACHER_GENDER_PREFS.map(g=><option key={g} value={g}>{GENDER_LABELS[g]}</option>)}</select></label>
+      <label className="sales-wide">ملاحظات الطفل<textarea maxLength={1000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
+    </div></fieldset>{invalid&&<ErrorState message="راجع اسم الطفل والسن وسنة الميلاد."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>setEditing(null)}>إلغاء</button></div></form>}
+  </section>;
+}

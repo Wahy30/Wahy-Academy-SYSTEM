@@ -1,0 +1,56 @@
+import { useState, type FormEvent } from 'react';
+import type { Me } from '../../../web/api';
+import { useMutation } from '../../../web/useMutation';
+import { useResource } from '../../../web/useResource';
+import { DataTable, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { formatInstant } from '../../../web/format';
+import { labelFor } from '../../../web/labels';
+import { FamilyForm } from './FamilyForm';
+import { FamilyDetail } from './FamilyDetail';
+import { createFamily, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
+
+function FamilyList({me,labels,onOpen}:{me:Me;labels:FamilyLabels;onOpen:(id:string)=>void}){
+  const phones=seePhones(me),[stage,setStage]=useState(''),[phoneDraft,setPhoneDraft]=useState(''),[phone,setPhone]=useState(''),[name,setName]=useState(''),[cursors,setCursors]=useState<string[]>([]);
+  const cursor=cursors.at(-1);
+  const {resource,reload}=useResource(readFamilies(me)?JSON.stringify([stage,phones?phone:'',cursor??null]):null,s=>listFamilies(me,{stage,phone:phones?phone:'',cursor},s));
+  const filterPhone=(e:FormEvent)=>{e.preventDefault();if(!phones)return;setPhone(phoneDraft.trim());setCursors([]);};
+  return <><FilterBar><LabelSelect label="المرحلة (الكاش)" value={stage} options={labels.stages} onChange={v=>{setStage(v);setCursors([]);}}/><label>بحث بالاسم (الصفحة الحالية)<input value={name} onChange={e=>setName(e.target.value)} autoComplete="off"/></label>{phones&&<form className="sales-inline" onSubmit={filterPhone} autoComplete="off"><label>بحث برقم التواصل<input type="tel" dir="ltr" value={phoneDraft} onChange={e=>setPhoneDraft(e.target.value)}/></label><button type="submit">بحث بالرقم</button></form>}<button type="button" className="link" onClick={reload}>تحديث</button></FilterBar>
+    {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
+    {resource.status==='ready'&&(()=>{const rows=resource.data.families.filter(f=>inFamilyScope(me,f)&&(!name.trim()||(f.parent_name??'').toLocaleLowerCase().includes(name.trim().toLocaleLowerCase())));
+      return <>{rows.length===0?<EmptyState/>:<DataTable label="الأسر"><thead><tr><th>الأسرة</th>{phones&&<th>رقم التواصل</th>}<th>المرحلة</th><th>المصدر</th><th>الأولوية</th>{phones&&<th>الخطوة التالية</th>}<th>المتابعة (القاهرة)</th><th>الحالة</th></tr></thead><tbody>{rows.map(f=><tr key={f.id}><td><button className="link" type="button" onClick={()=>onOpen(f.id)}>{f.parent_name??'أسرة بدون اسم'}</button></td>{phones&&<td dir="ltr">{f.primary_phone??'—'}</td>}<td>{labelFor(labels.stages,f.stage_key)}</td><td>{labelFor(labels.sources,f.source_key)}</td><td>{f.priority?PRIORITY_LABELS[f.priority]??'—':'—'}</td>{phones&&<td>{f.next_step}</td>}<td>{formatInstant(f.next_step_at)}{f.timezone&&<p className="hint">الأسرة: {formatInstant(f.next_step_at,f.timezone)}</p>}</td><td>{f.contact_opt_out&&<StatusBadge>عدم التواصل</StatusBadge>} {f.out_of_market&&<StatusBadge>خارج السوق</StatusBadge>}</td></tr>)}</tbody></DataTable>}<div className="screen-actions"><button className="link" type="button" disabled={!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الصفحة السابقة</button><span>صفحة {cursors.length+1}</span><button type="button" disabled={!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>الصفحة التالية</button></div></>;
+    })()}</>;
+}
+function LostFamilies({me,labels,onOpen}:{me:Me;labels:FamilyLabels;onOpen:(id:string)=>void}){
+  const {resource,reload}=useResource(readFamilies(me)?'lost-families':null,s=>lostFamilies(me,s)),phones=seePhones(me);
+  return <><p className="hint">القائمة من السيرفر: موعد متابعة فات أو مسؤول غير فعال. حتى 200 أسرة؛ ليست مرحلة الخسارة.</p><button className="link" type="button" onClick={reload}>تحديث المتابعات</button>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>} {resource.status==='ready'&&(resource.data.length===0?<EmptyState message="لا توجد متابعات متأخرة."/>:<DataTable label="عملاء يحتاجون متابعة"><thead><tr><th>الأسرة</th><th>المرحلة</th><th>المصدر</th><th>السبب</th>{phones&&<th>الخطوة التالية</th>}<th>الموعد (القاهرة)</th></tr></thead><tbody>{resource.data.map(f=><tr key={f.id}><td><button type="button" className="link" onClick={()=>onOpen(f.id)}>{f.parent_name??'أسرة بدون اسم'}</button></td><td>{labelFor(labels.stages,f.stage_key)}</td><td>{labelFor(labels.sources,f.source_key)}</td><td>{f.lost_reason==='assignee_inactive'?'المسؤول غير فعال':f.lost_reason==='next_step_overdue'?'موعد متابعة فات':'سبب غير متاح'}</td>{phones&&<td>{f.next_step}</td>}<td>{formatInstant(f.next_step_at)}</td></tr>)}</tbody></DataTable>)}</>;
+}
+function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpen:(id:string)=>void;onBack:()=>void}){
+  const mutation=useMutation(),[duplicate,setDuplicate]=useState<{id:string|null}|null>(null);
+  async function save(body:Record<string,unknown>){
+    if(!writeFamilies(me)||!seePhones(me)||mutation.uncertain)return;
+    setDuplicate(null);
+    const result=await mutation.run(async signal=>{
+      const contacts=body.contacts as {phone:string}[];
+      for(const contact of contacts){const found=await lookupPhone(me,contact.phone,signal);if(found.exists)return {kind:'duplicate' as const,id:found.family_id};}
+      const card=await createFamily(me,body,signal);return {kind:'created' as const,id:card.family.id};
+    });
+    if(result.status==='success'){if(result.data.kind==='created')onOpen(result.data.id);else setDuplicate({id:result.data.id});}
+  }
+  return <>{mutation.message&&<ErrorState message={mutation.message}/>}
+    {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<button type="button" className="link" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</button>}</div>}
+    {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان الكارت اتعمل قبل أي محاولة جديدة.</p>}
+    <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>
+    {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
+  </>;
+}
+export function Families({me,initialId}:{me:Me;initialId?:string}){
+  const [view,setView]=useState<{kind:'list'|'create'|'lost'}|{kind:'detail';id:string}>(initialId?{kind:'detail',id:initialId}:{kind:'list'});
+  const labels=useResource(readFamilies(me)?'families-labels':null,familyLabels);
+  const allowed=writeFamilies(me)&&seePhones(me);
+  const open=(id:string)=>setView({kind:'detail',id}),back=()=>setView({kind:'list'});
+  return <section><PageHeader title="الأسر والعملاء" action={view.kind==='list'&&allowed?<button className="primary-action" type="button" onClick={()=>setView({kind:'create'})}>إضافة أسرة</button>:undefined}><p className="hint">إدارة بيانات العملاء والمتابعة. المرحلة هنا من الكاش؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
+    {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><button type="button" className="link" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</button><button type="button" className="link" aria-pressed={view.kind==='lost'} onClick={()=>setView({kind:'lost'})}>عملاء يحتاجون متابعة</button></div>}
+    {labels.resource.status==='idle'&&<EmptyState message="الصفحة غير متاحة."/>}{labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
+    {labels.resource.status==='ready'&&(view.kind==='detail'?<FamilyDetail key={view.id} me={me} id={view.id} labels={labels.resource.data} onBack={back}/>:view.kind==='create'&&allowed?<CreateFamily me={me} labels={labels.resource.data} onOpen={open} onBack={back}/>:view.kind==='lost'?<LostFamilies me={me} labels={labels.resource.data} onOpen={open}/>:<FamilyList me={me} labels={labels.resource.data} onOpen={open}/>)}
+  </section>;
+}

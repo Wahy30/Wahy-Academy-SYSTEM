@@ -6,13 +6,14 @@ import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
 import { Account } from '../modules/core/ui/Account';
 import { Imports } from '../modules/imports/ui/Imports';
+import { Families } from '../modules/families/ui/Families';
+import { Pipeline } from '../modules/pipeline/ui/Pipeline';
 
-function PageContent({ page, me, refresh }: { page: Page; me: Me; refresh: () => void }) {
+function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
   switch (page) {
     case 'home': return <p>أهلًا {me.user.name}. باقي الشاشات بتيجي مع الوحدات الجاية.</p>;
-    // Guarded route placeholders only; actual sales screens land in the next commit.
-    case 'families': return <section><h2>الأسر والعملاء</h2><p className="hint">الشاشة لسه مش جاهزة.</p></section>;
-    case 'pipeline': return <section><h2>مراحل المبيعات</h2><p className="hint">الشاشة لسه مش جاهزة.</p></section>;
+    case 'families': return <Families me={me} initialId={familyId} />;
+    case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'settings': return <Settings canEdit={can(me, 'settings.manage')} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
@@ -20,15 +21,17 @@ function PageContent({ page, me, refresh }: { page: Page; me: Me; refresh: () =>
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
-  const [page, setPage] = useState<Page>('home');
+  const [page, setPage] = useState<Page>('home'), [familyId, setFamilyId] = useState<string | undefined>();
+  const navigate = (next: Page) => { setFamilyId(undefined); setPage(next); };
+  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) { setFamilyId(id); setPage('families'); } };
   return <div className="shell">
     <header className="topbar">
       <img src="/logo.jpg" alt="" className="logo-sm" />
-      <nav aria-label="القائمة الرئيسية">{PAGES.filter(p => canOpenPage(me, p.key)).map(p => <button type="button" key={p.key} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => setPage(p.key)}>{p.label}</button>)}</nav>
+      <nav aria-label="القائمة الرئيسية">{PAGES.filter(p => canOpenPage(me, p.key)).map(p => <button type="button" key={p.key} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => navigate(p.key)}>{p.label}</button>)}</nav>
       <span className="who">{me.user.name} · {ROLE_LABELS[me.user.role]}</span>
       <button type="button" className="link" onClick={logout}>خروج</button>
     </header>
-    <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page} page={page} me={me} refresh={refresh} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
+    <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
   </div>;
 }
 export function App() {

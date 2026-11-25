@@ -97,7 +97,7 @@ describe('Commit 2 survivors: direct hook and component tests',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode=<Harness/>)=>{await act(async()=>root.render(node));};
   async function run(a:LessonAction=attendance,target:Lesson=row){let result:LessonWriteResult|null=null;await act(async()=>{result=await hook.run(target,a);});return result;}
-  async function review(){let result:LessonWriteResult|null=null;await act(async()=>{result=await hook.review();});return result;}
+  async function review():Promise<LessonWriteResult|null>{let result:LessonWriteResult|null=null;await act(async()=>{result=await hook.review();});return result;}
   const oldMismatch:readonly [string,Lesson][]=[
     ['status',{...old,status:'scheduled'}],
     ['teacher',{...old,teacher_id:teacher}],

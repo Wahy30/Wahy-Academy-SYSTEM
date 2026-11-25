@@ -14,6 +14,7 @@ type Counts={total:number;succeeded:number;failed:number;pending:number;duplicat
 type Session={id:string;status:string;rows_count:number;updated_at:string};
 async function session(c:Parameters<RouteHandler>[0]){
   const userId=importUser(c.var.auth),db=c.env.DB,tx=c.var.tx,id=c.req.param('importId'),actor='user:'+userId;
+  if(!id)throw new ApiError('not_found','import session not found');
   const row=await db.prepare(OWNER_SQL).bind(id,actor).first<Session>();
   if(!row)throw new ApiError('not_found','import session not found');
   return {userId,db,tx,id,actor,row};

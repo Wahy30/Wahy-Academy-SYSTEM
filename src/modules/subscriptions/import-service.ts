@@ -33,11 +33,13 @@ async function dependency(db:D1Database,tx:HandlerTx,importId:string,i:Input,kin
   return link.id;
 }
 export const stageSubscription:RouteHandler=async c=>{
+  const importId=c.req.param('importId');
+  if(!importId)throw new ApiError('not_found','import session not found');
   const s=await stageInput(c,'subscriptions'),i=s.input,db=s.db,tx=s.tx;
   // Unconfirmed, owner to confirm: active only; explicit zero allowed; ambiguous date/currency rejected.
   if(i.status!==undefined&&i.status!=='active')throw invalid();
   const agreed=amount(i.agreed_amount),currency=oneOf(i.currency,CURRENCIES,'currency'),start=date(i.start_date),tz=zone(i.tz);
-  const childId=await dependency(db,tx,s.importId,i,'child'),teacherId=await dependency(db,tx,s.importId,i,'teacher'),packageId=identifier(i.package_id);
+  const childId=await dependency(db,tx,importId,i,'child'),teacherId=await dependency(db,tx,importId,i,'teacher'),packageId=identifier(i.package_id);
   const child=await getChildRef(db,childId),teacher=await getTeacher(db,teacherId),pkg=await getPackage(db,packageId);
   if(!child||!teacher||!pkg||pkg.active!==1)throw conflict();
   const family=await getFamily(db,child.family_id);

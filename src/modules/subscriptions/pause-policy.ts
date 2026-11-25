@@ -3,7 +3,7 @@
 // Staff-assisted return uses normal booking checks, preserving the existing package and agreed price.
 // No additional enrollment procedure or automated family messaging.
 import type { HandlerTx } from '../../contracts/module';
-import { addDays, CAIRO_TZ, localDate } from '../../shared/time';
+import { addDays, cairoToday } from '../../shared/time';
 import { settingNumber } from '../core/queries';
 import { PAUSE_SNAPSHOT_SQL, type SubscriptionRow } from './queries';
 
@@ -20,7 +20,7 @@ export async function pausePolicy(db: D1Database) {
   return { days, warningDay: Math.min(days - 1, warning) };
 }
 export function pauseDates(start: Date, policy: { days: number; warningDay: number }) {
-  const day = localDate(start, CAIRO_TZ);
+  const day = cairoToday(start);
   return { holdUntil: addDays(day, policy.days), warningOn: addDays(day, policy.warningDay) };
 }
 export function assertPauseSnapshot(tx: HandlerTx, s: SubscriptionRow) {

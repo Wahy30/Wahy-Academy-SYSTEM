@@ -192,14 +192,23 @@ describe('booking DOM, loader gates and submit',()=>{
     await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('غير مؤكد، المالك يأكد');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
     await set('الأسرة',family.id);expect(spy.family).toHaveBeenCalledTimes(1);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);expect(spy.capacity).toHaveBeenCalledTimes(1);await set('الباقة',pkg.id);
     await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);
-    await click('إضافة موعد');await set('اليوم 1','1');await set('وقت البداية','12:00');
-    await click('إضافة موعد');await set('اليوم 2','3');
-    const times=host.querySelectorAll<HTMLInputElement>('input[type=time]');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(times[1],'13:00');times[1]!.dispatchEvent(new Event('input',{bubbles:true}));});
+    expect(pkg.lessons_per_week).toBe(2);
+    // React can split the day label into multiple text nodes; identify the actual slot controls instead.
+    for(let i=0;i<slots.length;i++){
+      expect(button('إضافة موعد')?.disabled).toBe(false);await click('إضافة موعد');
+      const rows=host.querySelectorAll('.booking-slot');expect(rows).toHaveLength(i+1);
+      const day=rows[i]!.querySelector<HTMLSelectElement>('select')!,time=rows[i]!.querySelector<HTMLInputElement>('input[type=time]')!;
+      expect(day).not.toBeNull();expect(time).not.toBeNull();
+      await act(async()=>{day.value=String(slots[i]!.weekday);day.dispatchEvent(new Event('change',{bubbles:true}));});
+      await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(time,slots[i]!.start_local);time.dispatchEvent(new Event('input',{bubbles:true}));});
+      expect(day.value).toBe(String(slots[i]!.weekday));expect(time.value).toBe(slots[i]!.start_local);
+    }
+    expect(host.querySelectorAll('.booking-slot')).toHaveLength(pkg.lessons_per_week);expect(input('عملة الاشتراك')?.value).toBe('');
     expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(true);
     await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
     await set('عملة الاشتراك','EGP');expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
     expect(host.textContent).not.toContain('12345');expect(host.querySelector('input[name=amount]')).toBeNull();
-    await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);expect(save).toHaveBeenCalledWith(created,capacity);
+    await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toEqual(draft);expect(save).toHaveBeenCalledWith(created,capacity);
   });
   it('change no-op disabled, no currency or date control, then sends changed teacher only after confirm',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:changed,capacity});

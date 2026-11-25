@@ -84,3 +84,10 @@ th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
 .sales-card-title { font-weight: 700; text-align: start; padding: 0; }
 .sales-column button, .sales-row button, .sales-form button { min-height: 40px; }
 @media (max-width: 600px) { .sales-inline { align-items: stretch; } .sales-fields { grid-template-columns: 1fr; } }
+
+.coordination-teachers .coordination-form { display: grid; gap: .75rem; }
+.coordination-teachers fieldset { border: 1px solid var(--gold-soft); border-radius: 8px; display: grid; gap: .75rem; min-width: 0; padding: .75rem; }
+.coordination-teachers .coordination-check { display: flex; align-items: center; gap: .5rem; }
+.coordination-teachers .coordination-details { display: grid; grid-template-columns: minmax(6rem,1fr) 2fr; gap: .5rem; }
+.coordination-teachers .coordination-details dd { margin: 0; overflow-wrap: anywhere; }
+.coordination-teachers textarea { font: inherit; border: 1px solid var(--gold-soft); border-radius: 8px; padding: .5rem; min-height: 5rem; }

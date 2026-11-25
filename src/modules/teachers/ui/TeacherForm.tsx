@@ -1,0 +1,28 @@
+import { useState, type FormEvent } from 'react';
+import type { Me } from '../../../web/api';
+import { ErrorState, LabelSelect, LoadingState } from '../../../web/components';
+import { useResource } from '../../../web/useResource';
+import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
+import { teacherBody, teacherDraft, type TeacherDraft } from './validation';
+export function TeacherForm({me,labels,original,busy,onSave,onCancel}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void}){
+  const [draft,setDraft]=useState(()=>teacherDraft(original)),[invalid,setInvalid]=useState(false);
+  const canLink=canLoadTeacherUsers(me),{resource,reload}=useResource(canLink?'teacher-users':null,s=>teacherUsers(me,s)),staff=resource.status==='ready'?resource.data:[];
+  const update=<K extends keyof TeacherDraft,>(k:K,v:TeacherDraft[K])=>setDraft(d=>({...d,[k]:v}));
+  const toggle=(k:'subjects'|'languages',v:string)=>update(k,draft[k].includes(v)?draft[k].filter(x=>x!==v):[...draft[k],v]);
+  function submit(e:FormEvent){e.preventDefault();if(busy)return;if(!teacherBody(draft,original,staff,canLink)){setInvalid(true);return;}if(original&&original.user_id!==null&&draft.user_id!==original.user_id&&!window.confirm('تأكيد تغيير أو فك الحساب المرتبط؟'))return;if(original&&draft.active!==original.active&&!window.confirm('تأكيد تغيير حالة نشاط الملف؟'))return;onSave(draft,staff);}
+  return <form className="card coordination-form" onSubmit={submit}><h3>{original?'تعديل ملف المدرس':'إضافة مدرس'}</h3>
+    {invalid&&<ErrorState message="راجع بيانات المدرس المدخلة."/>}
+    <fieldset disabled={busy}><label>اسم المدرس<input required maxLength={120} value={draft.name} onChange={e=>update('name',e.target.value)}/></label>
+    <LabelSelect label="النوع" required value={draft.gender} options={labels.teacher_genders} onChange={v=>update('gender',v)}/>
+    <fieldset><legend>المواد</legend>{labels.teacher_subjects.map(l=><label className="coordination-check" key={l.key}><input type="checkbox" checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>{l.label}</label>)}</fieldset>
+    <fieldset><legend>لغات التدريس</legend>{labels.teacher_languages.map(l=><label className="coordination-check" key={l.key}><input type="checkbox" checked={draft.languages.includes(l.key)} onChange={()=>toggle('languages',l.key)}/>{l.label}</label>)}</fieldset>
+    <label>الحد الأسبوعي بالدقائق<input type="number" required min={1} max={10080} step={1} value={draft.max_weekly_minutes} onChange={e=>update('max_weekly_minutes',e.target.value)}/></label>
+    <label className="coordination-check"><input type="checkbox" checked={draft.active} onChange={e=>update('active',e.target.checked)}/>نشط</label>
+    {original&&original.active!==draft.active&&<p className="hint">{draft.active?'التفعيل يرفع تعليق الحساب المرتبط فقط إن وجد. الجلسات القديمة المعلقة لا تعود.':'التعطيل العادي ممكن يترفض لو فيه حجوزات. استخدم تعليق الطوارئ عند الضرورة فقط.'}</p>}
+    {canLink&&<>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}<label>حساب المدرس<select value={draft.user_id??''} disabled={resource.status!=='ready'} onChange={e=>update('user_id',e.target.value||null)}><option value="">بدون حساب</option>{original?.user_id&&!staff.some(u=>u.id===original.user_id)&&<option value={original.user_id}>الحساب المرتبط حاليًا</option>}{staff.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label></>}
+    {!canLink&&<p className="hint">اختيار حساب جديد للمالك فقط. {original?.user_id?'الملف مرتبط بحساب.':'الملف غير مرتبط بحساب.'}</p>}
+    {original?.user_id&&draft.user_id===null&&<p className="hint">هيتم فك ربط الحساب عند الحفظ، وقد يترفض لو فيه حجوزات.</p>}
+    {!canLink&&original?.user_id&&draft.user_id!==null&&<button type="button" className="link" onClick={()=>update('user_id',null)}>فك ربط الحساب</button>}
+    {!canLink&&original?.user_id&&draft.user_id===null&&<button type="button" className="link" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</button>}
+    </fieldset><div className="screen-actions"><button className="primary-action" disabled={busy} type="submit">حفظ الملف</button><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div></form>;
+}

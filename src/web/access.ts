@@ -7,6 +7,7 @@ export const PAGES = [
   { key: 'home', label: 'الرئيسية' },
   { key: 'families', label: 'الأسر والعملاء' },
   { key: 'pipeline', label: 'مراحل المبيعات' },
+  { key: 'teachers', label: 'المدرسين' },
   { key: 'users', label: 'المستخدمين' },
   { key: 'settings', label: 'الإعدادات' },
   { key: 'imports', label: 'الاستيراد' },
@@ -17,6 +18,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
     case 'families': case 'pipeline': return can(me, 'families.read');
+    case 'teachers': return can(me, 'teachers.read');
     case 'users': return can(me, 'users.manage');
     // Preserve the authenticated-shell entry points; the API still enforces account.self.
     case 'settings': case 'account': return true;

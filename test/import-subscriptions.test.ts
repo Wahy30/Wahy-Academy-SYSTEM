@@ -95,3 +95,25 @@ it('different package cannot evade child/teacher recurring conflict validation',
   expect(await outcome(b.id)).toEqual({status:'failed',reason_key:'schedule_conflict',...cleared});
   expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(1);
 });
+// The imported interval is [start, infinity); a stopped record starting later still overlaps.
+it.each([['2020-09-01','2020-10-01',true],['2020-05-01','2020-06-01',false],['2020-04-01','2020-07-01',true],['2020-06-01','2020-06-01',true]] as const)('open-ended import versus historical interval %s to %s (duplicate=%s)',async(start,end,duplicate)=>{
+  const {cells,family}=await setup(),at=new Date().toISOString();
+  await env.DB.prepare("INSERT INTO subscriptions (id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,status,start_date,end_date,stop_reason_key,schedule_tz,created_at,updated_at) VALUES ('fake_history',?1,?2,?3,?4,1,'USD','stopped',?5,?6,'other','Africa/Cairo',?7,?7)").bind(cells.child_id,family.id,cells.teacher_id,cells.package_id,start,end,at).run();
+  const s=await stage(cells);expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toEqual({status:duplicate?'failed':'succeeded',reason_key:duplicate?'duplicate_or_ambiguous_subscription':'no_list_price',...cleared});
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(duplicate?1:2);
+});
+it('job rejects a child whose actual family differs from the staged family, rather than retrying a doomed write',async()=>{
+  const {cells}=await setup(),s=await stage(cells),other=await createCard('+12125550173');
+  await env.DB.prepare('UPDATE import_subscription_rows SET family_id=?2 WHERE id=?1').bind(s.id,other.family.id).run();
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'family_or_child_invalid',...cleared});
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
+});
+it('importer revoked after staging cannot create business records',async()=>{
+  const {cells}=await setup(),s=await stage(cells);
+  await env.DB.prepare("UPDATE users SET active=0 WHERE id='u_admin'").run();
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'importer_inactive',...cleared});
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
+});

@@ -91,3 +91,29 @@ it('terminal row is not enough for completion while its job is still runnable',a
   expect((await req('POST',path+'/complete','admin',{})).status).toBe(200);
   expect((await req('GET',path+'/report','admin')).json).toMatchObject({status:'completed',total:1,succeeded:0,failed:1,pending:0});
 });
+it('completion commit rechecks jobs after a terminal-row snapshot',async()=>{
+  const path=await session(),a=await req('POST',path+'/teachers','admin',{row_number:1,cells:teacher()});expect(a.status).toBe(202);
+  expect(await runJobBatch(env,frt,a.json.job_id)).toBe('done');expect((await req('POST',path+'/seal','admin',declaration(1))).status).toBe(200);
+  const real=env.DB,proxy=Object.create(real) as D1Database;let writing=false,raced=false;
+  proxy.prepare=sql=>{if(sql.startsWith("UPDATE imports SET status='completed'"))writing=true;return real.prepare(sql);};
+  proxy.batch=async stmts=>{if(writing&&!raced){raced=true;await real.prepare("UPDATE jobs SET status='queued' WHERE id=?1").bind(a.json.job_id).run();}return real.batch(stmts);};
+  expect((await req('POST',path+'/complete','admin',{}, {DB:proxy})).status).toBe(409);
+  expect((await req('GET',path+'/report','admin')).json).toMatchObject({status:'sealed',total:1,succeeded:1});
+});
+it('a concurrent seal prevents a previously validated staging submission from committing',async()=>{
+  const path=await session(),real=env.DB,proxy=Object.create(real) as D1Database;let writing=false,raced=false;
+  proxy.prepare=sql=>{if(sql.startsWith('INSERT INTO import_teacher_rows'))writing=true;return real.prepare(sql);};
+  proxy.batch=async stmts=>{if(writing&&!raced){raced=true;expect((await req('POST',path+'/seal','admin',declaration(0))).status).toBe(200);}return real.batch(stmts);};
+  expect((await req('POST',path+'/teachers','admin',{row_number:1,cells:teacher()},{DB:proxy})).status).toBe(409);
+  expect((await req('GET',path+'/report','admin')).json).toMatchObject({status:'sealed',total:0});
+});
+it('completion rechecks succeeded count at commit when a terminal row is erased',async()=>{
+  const path=await session(),a=await req('POST',path+'/teachers','admin',{row_number:1,cells:teacher()});expect(a.status).toBe(202);
+  expect(await runJobBatch(env,frt,a.json.job_id)).toBe('done');expect((await req('POST',path+'/seal','admin',declaration(1))).status).toBe(200);
+  const real=env.DB,proxy=Object.create(real) as D1Database;let writing=false,raced=false;
+  proxy.prepare=sql=>{if(sql.startsWith("UPDATE imports SET status='completed'"))writing=true;return real.prepare(sql);};
+  proxy.batch=async stmts=>{if(writing&&!raced){raced=true;await real.prepare("UPDATE import_teacher_rows SET status='erased',reason_key='family_erased' WHERE id=?1").bind(a.json.id).run();}return real.batch(stmts);};
+  expect((await req('POST',path+'/complete','admin',{}, {DB:proxy})).status).toBe(409);
+  expect((await req('GET',path+'/report','admin')).json).toMatchObject({status:'sealed',total:1,succeeded:0,failed:1,pending:0});
+  expect((await req('POST',path+'/complete','admin',{})).status).toBe(200);
+});

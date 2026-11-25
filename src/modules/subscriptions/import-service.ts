@@ -5,7 +5,7 @@ import { canonicalZone, isIanaZone, isIsoDate } from '../../shared/time';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, getChildRef, getFamily } from '../families/queries';
 import { getTeacher } from '../teachers/queries';
 import { assertImporter, commitStage, conflict, done, finish, invalid, jobAuth, pendingRow, rowNumber, stageInput, stageRow, statusRoute, type StagedRow } from '../imports/common';
-import { checkPlan, schedulesInput, oneOf, type Input, type Plan } from './booking';
+import { BookingError, checkPlan, schedulesInput, oneOf, type Input, type Plan } from './booking';
 import { bookingBuffer, insertSubscription } from './create-ops';
 import { currentPrice, getPackage, IMPORT_DUPLICATE_SQL, IMPORT_NO_PRICE_MATCH_SQL, IMPORT_PACKAGE_SQL, PRICE_CURRENT_SQL } from './queries';
 
@@ -51,15 +51,6 @@ export const stageSubscription:RouteHandler=async c=>{
 };
 export const subscriptionImportStatus=statusRoute(TABLE);
 
-function bookingReason(e:ApiError):string {
-  const m=e.message;
-  if(m.startsWith('teacher_at_capacity'))return 'teacher_at_capacity';
-  if(m.includes('availability'))return 'teacher_unavailable';
-  if(m.includes('overlap')||m.includes('collides'))return 'schedule_conflict';
-  if(m.includes('teacher'))return 'teacher_not_bookable';
-  if(m.includes('family')||m.includes('child'))return 'family_or_child_invalid';
-  return 'invalid_subscription';
-}
 export const importSubscription:JobRunner=async(job,ctx)=>{
   const r=await pendingRow<Row>(job,ctx,TABLE);if(!r)return done(0);
   const {env:{DB:db},tx,now}=ctx,auth=await jobAuth(db,r.created_by);
@@ -90,8 +81,10 @@ export const importSubscription:JobRunner=async(job,ctx)=>{
     ({subId}=await insertSubscription(booking,p,{priceId,amount:agreed,currency},{},undefined,'import'));
     bt.emit('subscription.created',{subscriptionId:subId,familyId,childId:child.id});
   }catch(e){
-    if(!(e instanceof ApiError))throw Error('subscription import preparation failed');
-    return reject(bookingReason(e));
+    if(e instanceof BookingError)return reject(e.reason);
+    if(e instanceof ApiError && e.code==='validation')return reject('invalid_subscription');
+    // Infrastructure failures (including unexpected ApiErrors) remain retryable, with no raw error in job logs.
+    throw Error('subscription import preparation failed');
   }
   // Failed preparation must never forward any subscription, schedule, lesson, audit or event.
   buffer.flush();

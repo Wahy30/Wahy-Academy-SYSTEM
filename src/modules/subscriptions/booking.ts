@@ -12,6 +12,11 @@ import { bookedSnapshot, CHILD_UPCOMING_SNAPSHOT_SQL, upcomingBookedTrials, upco
 import { CAPACITY_OVERRIDE_KEYS, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING } from './keys';
 import { CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingChildLessons, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL, usedWeeklyMinutes, USED_WEEKLY_MINUTES_UNCHANGED_SQL, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
 
+// Stable domain reason independent of the public API message. ApiError status/message stay unchanged.
+export type BookingReason = 'teacher_at_capacity' | 'teacher_unavailable' | 'schedule_conflict' | 'teacher_not_bookable' | 'family_or_child_invalid';
+export class BookingError extends ApiError {
+  constructor(code: ApiError['code'], message: string, readonly reason: BookingReason) { super(code,message); }
+}
 export type Input = Record<string, unknown>;
 export interface Ctx {
   db: D1Database;
@@ -54,7 +59,7 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
   let override: string | null = null;
   if (total > t.max_weekly_minutes && total > before) {
     if (!isAdmin(ctx.auth) || input.capacity_override_reason_key === undefined) {
-      throw new ApiError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`);
+      throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity');
     }
     override = oneOf(input.capacity_override_reason_key, CAPACITY_OVERRIDE_KEYS, 'capacity_override_reason_key');
   }
@@ -100,16 +105,16 @@ export interface Plan {
 export async function checkPlan(ctx: Ctx, p: Plan) {
   const { db, tx, now } = ctx;
   const family = await getFamily(db, p.familyId);
-  if (!family || family.merged_into_id) throw new ApiError('conflict', 'family was merged; reload');
-  if (family.anonymized_at) throw new ApiError('conflict', 'family was anonymized');
-  if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new ApiError('conflict', 'family is disqualified');
+  if (!family || family.merged_into_id) throw new BookingError('conflict', 'family was merged; reload', 'family_or_child_invalid');
+  if (family.anonymized_at) throw new BookingError('conflict', 'family was anonymized', 'family_or_child_invalid');
+  if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new BookingError('conflict', 'family is disqualified', 'family_or_child_invalid');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
   tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
 
   const t = await getTeacher(db, p.teacherId);
-  if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(t.id).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+  if (!t) throw new BookingError('not_found', 'teacher not found', 'teacher_not_bookable');
+  if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(t.id).first())) throw new BookingError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_bookable');
   tx.assert(BOOKABLE_TEACHER_SQL, [t.id]);
 
   const items: DatedRecurring[] = p.schedules.map((s, i) => ({
@@ -131,16 +136,16 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   const dstNote = ' (in at least one DST period of the year)';
 
   if (selfConflicts(items, regimes).length || items.some((it, i) => exactConflicts([it], items.slice(i + 1), windows).length)) {
-    throw new ApiError('validation', 'schedule entries overlap each other');
+    throw new BookingError('validation', 'schedule entries overlap each other', 'schedule_conflict');
   }
   if (outsideAvailability(items, slots, regimes).length || exactAvailabilityMisses(items, slotRows, windows).length) {
-    throw new ApiError('conflict', `schedule is outside the teacher's availability${dstNote}`);
+    throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable');
   }
   if (recurringConflicts(items, teacherRec.items, regimes).length || exactConflicts(items, teacherRec.items, windows).length) {
-    throw new ApiError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`);
+    throw new BookingError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`, 'schedule_conflict');
   }
   if (recurringConflicts(items, childRec.items, regimes).length || exactConflicts(items, childRec.items, windows).length) {
-    throw new ApiError('conflict', 'schedule overlaps another subscription of this child');
+    throw new BookingError('conflict', 'schedule overlaps another subscription of this child', 'schedule_conflict');
   }
 
   // مواعيد محددة جاية لكل تاريخ لوحده: التجارب + الحصص المتأجلة/التعويض + (M-01) الحصص المتولدة اللي بيدّيها المدرس ده كبديل
@@ -163,7 +168,7 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     const os = Date.parse(o.starts_at);
     const oe = os + o.duration_min * 60_000;
     for (const it of items) {
-      if (occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end)) throw new ApiError('conflict', 'schedule overlaps an upcoming trial or lesson');
+      if (occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end)) throw new BookingError('conflict', 'schedule overlaps an upcoming trial or lesson', 'schedule_conflict');
     }
   }
 }

@@ -3,6 +3,8 @@ import { beforeEach, expect, it } from 'vitest';
 import { runJobBatch } from '../src/worker/jobs';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
 import { BOOKABLE_TEACHER_SQL } from '../src/modules/teachers/queries';
+import { BookingError } from '../src/modules/subscriptions/booking';
+import { ApiError } from '../src/contracts/api';
 beforeEach(async()=>{
   await env.DB.batch(['import_subscription_rows','import_child_rows','import_family_rows','import_teacher_rows','import_rejections'].map(t=>env.DB.prepare('DELETE FROM '+t)));
   await resetFamilies();
@@ -66,4 +68,89 @@ it('new historical price match is guarded even when no list existed at validatio
   expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
   expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
   expect(await env.DB.prepare('SELECT price_list_id FROM subscriptions').first()).toEqual({price_list_id:'fake_new_match'});
+});
+it('later-starting stopped subscription inserted at commit blocks the open-ended historical import',async()=>{
+  const {cells,family}=await setup(),s=await stage(cells);
+  const proxy=raceAtCommit(async()=>{await env.DB.prepare("INSERT INTO subscriptions (id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,status,start_date,end_date,stop_reason_key,schedule_tz,created_at,updated_at) VALUES ('fake_later_history',?1,?2,?3,?4,1,'USD','stopped','2020-09-01','2020-10-01','other','Africa/Cairo',?5,?5)").bind(cells.child_id,family.id,cells.teacher_id,cells.package_id,new Date().toISOString()).run();});
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(1);
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'duplicate_or_ambiguous_subscription',...cleared});
+});
+it('job commit checks family liveness before the redundant database insertion trigger',async()=>{
+  const {cells,family}=await setup(),s=await stage(cells);
+  const proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE families SET anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();});
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
+  // The Tx guard must abort before the SQL family_closed trigger; merely seeing an error is insufficient.
+  expect(await env.DB.prepare('SELECT error,attempts FROM jobs WHERE id=?1').bind(s.job_id).first()).toEqual({error:'record changed since you loaded it; reload',attempts:1});
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'family_or_child_invalid',...cleared});
+});
+it('package deactivation after job preparation aborts at commit and fails cleanly on retry',async()=>{
+  const {cells}=await setup(),s=await stage(cells),proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE packages SET active=0 WHERE id=?1').bind(cells.package_id).run();});
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);expect(await outcome(s.id)).toMatchObject({status:'pending'});
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'dependency_failed',...cleared});
+});
+it.each(['package','family'] as const)('staging commit checks %s snapshot before insertion',async kind=>{
+  const {cells,family}=await setup(),id=await session(),real=env.DB,proxy=Object.create(real) as D1Database;let writing=false,raced=false,rawError='';
+  proxy.prepare=sql=>{if(sql.startsWith('INSERT INTO import_subscription_rows'))writing=true;return real.prepare(sql);};
+  proxy.batch=async stmts=>{
+    if(writing&&!raced){raced=true;
+      if(kind==='package')await real.prepare('UPDATE packages SET active=0 WHERE id=?1').bind(cells.package_id).run();
+      else await real.prepare('UPDATE families SET anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();
+    }
+    try{return await real.batch(stmts);}catch(e){rawError=String(e);throw e;}
+  };
+  const r=await req('POST','/imports/'+id+'/subscriptions','admin',{row_number:1,cells},{DB:proxy});
+  expect(r.status).toBe(409);expect(rawError).toMatch(/tx_guards/);
+  expect(await n('SELECT COUNT(*) AS n FROM import_subscription_rows')).toBe(0);
+});
+it.each(['error','internal'] as const)('unexpected preparation %s retries with sanitized error, not a terminal rejection',async kind=>{
+  const {cells}=await setup(),s=await stage(cells),real=env.DB,proxy=Object.create(real) as D1Database;let reads=0;
+  proxy.batch=real.batch.bind(real);
+  proxy.prepare=sql=>{if(sql===BOOKABLE_TEACHER_SQL&&++reads===2)throw kind==='error'?Error('Fake infrastructure detail'):new ApiError('internal','Fake infrastructure detail');return real.prepare(sql);};
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
+  expect(await outcome(s.id)).toMatchObject({status:'pending',agreed_amount:4800});
+  expect(await env.DB.prepare('SELECT attempts,error,status FROM jobs WHERE id=?1').bind(s.job_id).first()).toEqual({attempts:1,error:'subscription import preparation failed',status:'running'});
+  for(const table of ['subscriptions','schedules','lessons'])expect(await n('SELECT COUNT(*) AS n FROM '+table)).toBe(0);
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toMatchObject({status:'succeeded'});
+});
+it('typed booking reason survives arbitrary wording, even wording resembling a different failure',async()=>{
+  const {cells}=await setup(),s=await stage(cells),real=env.DB,proxy=Object.create(real) as D1Database;
+  proxy.batch=real.batch.bind(real);proxy.prepare=sql=>{if(sql===BOOKABLE_TEACHER_SQL)throw new BookingError('conflict','teacher_at_capacity: intentionally unrelated test wording','teacher_unavailable');return real.prepare(sql);};
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('done');
+  expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'teacher_unavailable',...cleared});
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
+});
+it('capacity usage snapshot catches a different package duration increase without changing reserving subscription IDs',async()=>{
+  const {cells,family}=await setup(160),at=new Date().toISOString(),other=await createCard('+12125550173'),ch=await req('POST','/families/'+other.family.id+'/children','admin',{name:'Fake Other Child'});expect(ch.status).toBe(201);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO subscriptions (id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES ('fake_capacity_other',?1,?2,?3,'pkg_m45_w2',1,'USD','2020-01-01','Africa/Cairo',?4,?4)").bind(ch.json.children[0].id,other.family.id,cells.teacher_id,at),
+    ...[1,3].map(day=>env.DB.prepare("INSERT INTO schedules (id,subscription_id,weekday,start_local,tz,created_at,updated_at) VALUES (?1,'fake_capacity_other',?2,'20:00','Africa/Cairo',?3,?3)").bind('fake_capacity_slot_'+day,day,at)),
+  ]);
+  const s=await stage(cells),proxy=raceAtCommit(async()=>{await env.DB.prepare("UPDATE packages SET lesson_minutes=60 WHERE id='pkg_m45_w2'").run();});
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(1);
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'teacher_at_capacity',...cleared});
+});
+it('same-session dependency success is rechecked at staging commit',async()=>{
+  const {cells,family}=await setup(),id=await session(),at=new Date().toISOString(),real=env.DB,proxy=Object.create(real) as D1Database;let writing=false,raced=false;
+  await real.batch([
+    real.prepare("INSERT INTO import_teacher_rows (id,import_id,row_number,status,teacher_id,created_at,updated_at) VALUES ('fake_dep_teacher',?1,1,'succeeded',?2,?3,?3)").bind(id,cells.teacher_id,at),
+    real.prepare("INSERT INTO import_child_rows (id,import_id,row_number,status,family_id,child_id,created_at,updated_at) VALUES ('fake_dep_child',?1,1,'succeeded',?2,?3,?4,?4)").bind(id,family.id,cells.child_id,at),
+  ]);
+  const {child_id,teacher_id,...rest}=cells;
+  proxy.prepare=sql=>{if(sql.startsWith('INSERT INTO import_subscription_rows'))writing=true;return real.prepare(sql);};
+  proxy.batch=async stmts=>{if(writing&&!raced){raced=true;await real.prepare("UPDATE import_teacher_rows SET status='failed' WHERE id='fake_dep_teacher'").run();}return real.batch(stmts);};
+  expect((await req('POST','/imports/'+id+'/subscriptions','admin',{row_number:1,cells:{...rest,child_row_number:1,teacher_row_number:1}},{DB:proxy})).status).toBe(409);
+  expect(await n('SELECT COUNT(*) AS n FROM import_subscription_rows')).toBe(0);
+});
+it('importer role/activity is checked again at subscription commit',async()=>{
+  const {cells}=await setup(),s=await stage(cells),proxy=raceAtCommit(async()=>{await env.DB.prepare("UPDATE users SET active=0 WHERE id='u_admin'").run();});
+  expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
+  expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'importer_inactive',...cleared});
 });

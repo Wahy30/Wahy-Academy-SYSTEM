@@ -4,6 +4,9 @@ import { runJobBatch } from '../src/worker/jobs';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
 import { runOutbox } from '../src/worker/outbox';
 import { runEvery5m } from '../src/worker/cron';
+import { TxImpl } from '../src/worker/tx';
+import { def as subscriptionsDef } from '../src/modules/subscriptions/module';
+import { mergeSubscriptionImports, subscriptionImportCleanup } from '../src/modules/subscriptions/import-privacy';
 beforeEach(async()=>{
   await env.DB.batch(['import_subscription_rows','import_child_rows','import_family_rows','import_teacher_rows','import_rejections'].map(t=>env.DB.prepare('DELETE FROM '+t)));
   await resetFamilies();
@@ -65,4 +68,38 @@ it('before asynchronous erasure event, job independently refuses an anonymized f
   expect(await runJobBatch(env,frt,s.job_id,now)).toBe('done');expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'family_or_child_invalid',...cleared});
   expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
   await expect(env.DB.prepare("INSERT INTO import_subscription_rows (id,import_id,row_number,family_id,child_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,schedules_json,created_at,updated_at) VALUES ('fake_closed_stage',?1,2,?2,?3,?4,?5,1,'USD','2020-01-01','Africa/Cairo','[{}]',?6,?6)").bind(s.importId,family.id,cells.child_id,cells.teacher_id,cells.package_id,now.toISOString()).run()).rejects.toThrow(/family_closed/);
+});
+it('delayed merge into an erased canonical family scrubs pending data before moving references',async()=>{
+  const {cells,family}=await setup(),s=await stage(cells),target=await createCard('+12125550172'),now=new Date(),at=now.toISOString();
+  // Model an outbox merge handler that has not yet run, followed by target erasure.
+  await env.DB.batch([
+    env.DB.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(family.id,target.family.id,at),
+    env.DB.prepare('UPDATE children SET family_id=?2 WHERE id=?1').bind(cells.child_id,target.family.id),
+    env.DB.prepare('UPDATE families SET anonymized_at=?2 WHERE id=?1').bind(target.family.id,at),
+  ]);
+  const tx=new TxImpl({db:env.DB,module:subscriptionsDef,actor:'cron:every5m',now:()=>now,runtimeCommitOnly:true});
+  await mergeSubscriptionImports({env,tx,now},family.id);
+  await tx.commitByRuntime();
+  expect(await outcome(s.id)).toEqual({status:'erased',reason_key:'family_erased',...cleared});
+  expect(await env.DB.prepare('SELECT family_id FROM import_subscription_rows WHERE id=?1').bind(s.id).first()).toEqual({family_id:target.family.id});
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
+});
+it('subscription cleanup snapshot rejects a failed job made runnable before commit',async()=>{
+  const {cells}=await setup(),s=await stage(cells),now=new Date();
+  await env.DB.prepare("UPDATE jobs SET status='failed' WHERE id=?1").bind(s.job_id).run();
+  const tx=new TxImpl({db:env.DB,module:subscriptionsDef,actor:'cron:every5m',now:()=>now,runtimeCommitOnly:true});
+  await subscriptionImportCleanup({env,tx,now});
+  await env.DB.prepare("UPDATE jobs SET status='queued' WHERE id=?1").bind(s.job_id).run();
+  await expect(tx.commitByRuntime()).rejects.toThrow(/record changed/);
+  expect(await outcome(s.id)).toMatchObject({status:'pending',agreed_amount:4800});
+  expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await outcome(s.id)).toMatchObject({status:'succeeded'});
+});
+it('subscription cleanup processes at most 50 rows and catches expired rows with no job',async()=>{
+  const {cells,family}=await setup(),id=await session(),now=new Date(),old=new Date(now.getTime()-86400000).toISOString();
+  await env.DB.prepare("INSERT INTO import_subscription_rows (id,import_id,row_number,family_id,child_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,schedules_json,created_at,updated_at) SELECT 'fake_sub_cleanup_'||value,?1,value,?2,?3,?4,?5,4800,'USD','2020-06-01','Africa/Cairo',?6,?7,?7 FROM json_each(?8)").bind(id,family.id,cells.child_id,cells.teacher_id,cells.package_id,JSON.stringify(cells.schedules),old,JSON.stringify(Array.from({length:51},(_,i)=>i+1))).run();
+  expect((await runEvery5m(env,frt,now)).failed).toEqual([]);
+  expect(await n("SELECT COUNT(*) AS n FROM import_subscription_rows WHERE status='failed' AND agreed_amount IS NULL AND schedules_json IS NULL")).toBe(50);
+  expect(await n("SELECT COUNT(*) AS n FROM import_subscription_rows WHERE status='pending'")).toBe(1);
+  expect((await runEvery5m(env,frt,now)).failed).toEqual([]);
+  expect(await n("SELECT COUNT(*) AS n FROM import_subscription_rows WHERE status='failed' AND agreed_amount IS NULL AND schedules_json IS NULL")).toBe(51);
 });

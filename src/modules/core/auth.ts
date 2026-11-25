@@ -29,6 +29,8 @@ export interface UserRow {
   totp_secret_enc: string | null;
   totp_pending_enc: string | null;
   totp_last_step: number | null;
+  /** migration 0009: بيزيد مع أي إلغاء جلسات. */
+  auth_version: number;
   active: number;
 }
 
@@ -89,7 +91,7 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
     `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
        FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
-        AND u.active = 1 AND u.deleted_at IS NULL`,
+        AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version`,
   )
     .bind(await sha256Hex(token), now)
     .first<{ user_id: string; role: Role; mfa_at: string | null }>();
@@ -149,7 +151,10 @@ async function findSession(db: D1Database, req: Request, stages: SessionStage[],
   const token = readCookie(req, SESSION_COOKIE.name);
   if (!token) return null;
   const s = await db
-    .prepare(`SELECT id, user_id, stage, expires_at FROM user_sessions WHERE token_hash = ?1 AND deleted_at IS NULL AND expires_at > ?2`)
+    .prepare(
+      `SELECT s.id, s.user_id, s.stage, s.expires_at FROM user_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ?1 AND s.deleted_at IS NULL AND s.expires_at > ?2 AND s.auth_version = u.auth_version`,
+    )
     .bind(await sha256Hex(token), now.toISOString())
     .first<SessionRow>();
   return s && stages.includes(s.stage) ? s : null;
@@ -179,16 +184,17 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
 };
 
 // ---------- الجلسات ----------
-async function createSession(tx: Tx, req: Request, userId: string, stage: SessionStage, mfaAt: string | null, now: Date) {
+/** authVersion = users.auth_version اللي اتقرت وقت التحقق. لو اتغير قبل الـ commit ← trigger 0009 بيرفض الـ batch (auth_changed). */
+async function createSession(tx: Tx, req: Request, userId: string, authVersion: number, stage: SessionStage, mfaAt: string | null, now: Date) {
   const token = randomToken();
   const id = ulid();
   const at = now.toISOString();
   const ttl = stage === 'full' ? SESSION_TTL_MS : PARTIAL_SESSION_TTL_MS;
   const expiresAt = new Date(now.getTime() + ttl).toISOString();
   tx.run(
-    `INSERT INTO user_sessions (id, user_id, token_hash, stage, mfa_at, expires_at, ip, user_agent, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?9)`,
-    [id, userId, await sha256Hex(token), stage, mfaAt, expiresAt, await sha256Hex(clientIp(req)), (req.headers.get('User-Agent') ?? '').slice(0, 200), at, tx.actor],
+    `INSERT INTO user_sessions (id, user_id, token_hash, stage, mfa_at, expires_at, ip, user_agent, created_at, created_by, updated_at, auth_version)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?9, ?11)`,
+    [id, userId, await sha256Hex(token), stage, mfaAt, expiresAt, await sha256Hex(clientIp(req)), (req.headers.get('User-Agent') ?? '').slice(0, 200), at, tx.actor, authVersion],
     { entity: 'user_sessions', entityId: id, action: 'create', after: { user_id: userId, stage, expires_at: expiresAt } },
   );
   return { token, ttl, stage };
@@ -203,9 +209,24 @@ function endSession(tx: Tx, sessionId: string, now: Date, action = 'revoke') {
   });
 }
 
-/** إلغاء كل جلسات مستخدم (تعطيل، تغيير دور، كلمة سر جديدة، إعادة ضبط 2FA). */
+/**
+ * إلغاء كل جلسات مستخدم (تعطيل، تغيير دور، كلمة سر جديدة، إعادة ضبط 2FA).
+ * + auth_version بيزيد (0009): أي دخول شغال في نفس اللحظة ميقدرش يكمّل بجلسة. الجلسة المستثناة بتاخد الـ version الجديد.
+ */
 export function revokeAllSessions(tx: Tx, userId: string, now: Date, exceptSessionId: string | null = null) {
   const at = now.toISOString();
+  tx.run(`UPDATE users SET auth_version = auth_version + 1 WHERE id = ?1`, [userId], {
+    entity: 'users',
+    entityId: userId,
+    action: 'auth_version_bump',
+  });
+  if (exceptSessionId) {
+    tx.run(
+      `UPDATE user_sessions SET auth_version = (SELECT auth_version FROM users WHERE id = ?2), updated_at = ?3 WHERE id = ?1`,
+      [exceptSessionId, userId, at],
+      { entity: 'user_sessions', entityId: exceptSessionId, action: 'auth_version_keep' },
+    );
+  }
   tx.run(
     `UPDATE user_sessions SET deleted_at = ?2, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL AND id IS NOT ?3`,
     [userId, at, exceptSessionId],
@@ -239,9 +260,9 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
 
   clearFailures(tx, uKey, now);
   const stage: SessionStage = !needsMfa(user) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
-  const session = await createSession(tx, c.req.raw, user.id, stage, null, now);
+  const session = await createSession(tx, c.req.raw, user.id, user.auth_version, stage, null, now);
   if (stage === 'full') markLogin(tx, user.id, now);
-  await tx.commit();
+  await commitAuth(tx);
   return session;
 }
 
@@ -256,6 +277,18 @@ async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: st
   throw new ApiError('unauthorized', 'invalid code');
 }
 
+/** الدخول اتلغى/اتغير (reset، تعطيل، تغيير دور) أثناء الطلب ← trigger 0009 رفض الجلسة. */
+const isAuthChanged = (e: unknown) => String((e as Error)?.message ?? e).includes('auth_changed');
+
+async function commitAuth(tx: Tx) {
+  try {
+    await tx.commit();
+  } catch (e) {
+    if (isAuthChanged(e)) throw new ApiError('unauthorized', 'login again');
+    throw e;
+  }
+}
+
 /**
  * commit لخطوة TOTP. لو طلب تاني بنفس الكود سبقنا، trigger الـ migration 0006 بيرفض الـ batch كله
  * ← نفس رد الكود الغلط بالظبط (من غير ما نقول إن السبب replay).
@@ -265,6 +298,7 @@ async function commitTotpStep(c: Context<AppEnv>) {
     await c.var.tx.commit();
   } catch (e) {
     if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code');
+    if (isAuthChanged(e)) throw new ApiError('unauthorized', 'login again');
     throw e;
   }
 }
@@ -272,7 +306,7 @@ async function commitTotpStep(c: Context<AppEnv>) {
 /** بعد 2FA ناجح: الجلسة القديمة بتتقفل ويطلع توكن جديد (منع session fixation). */
 async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, now: Date): Promise<LoginResult> {
   endSession(c.var.tx, s.id, now, 'upgrade');
-  const out = await createSession(c.var.tx, c.req.raw, user.id, 'full', now.toISOString(), now);
+  const out = await createSession(c.var.tx, c.req.raw, user.id, user.auth_version, 'full', now.toISOString(), now);
   markLogin(c.var.tx, user.id, now);
   return out;
 }

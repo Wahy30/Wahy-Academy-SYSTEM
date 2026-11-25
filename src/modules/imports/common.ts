@@ -50,7 +50,7 @@ export async function stageInput(c: Parameters<RouteHandler>[0], kind: ImportKin
   const userId = importUser(c.var.auth), body = await boundedBody(c), cells = object(body.cells);
   if (Object.keys(body).some(k => k !== 'row_number' && k !== 'cells')) throw invalid();
   const row = rowNumber(body.row_number), importId = c.req.param('importId'), db = c.env.DB, tx = c.var.tx;
-  const mapping = Object.entries(COLUMN_MAPPING[kind]), allowed = new Set<string>(mapping.flatMap(([, keys]) => [...keys]));
+  const mapping: [string, readonly string[]][] = Object.entries(COLUMN_MAPPING[kind]), allowed = new Set<string>(mapping.flatMap(([, keys]) => [...keys]));
   if (Object.keys(cells).some(k => !allowed.has(k))) throw invalid();
   const input: Input = {};
   for (const [key, aliases] of mapping) {

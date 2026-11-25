@@ -60,6 +60,12 @@ export interface AuditEntry {
 export interface Tx {
   readonly actor: ActorRef;
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx;
+  /**
+   * optimistic check (قاعدة الوحدات — race): الصف لازم يكون لسه `updated_at = expected` لحظة الكتابة.
+   * بيتحط في أول الـ batch، ولو الصف اتغير الـ batch كله بيترفض (مفيش تغيير ولا audit ولا حدث)
+   * والطلب بيرجع `conflict`. ده مع `WHERE updated_at = ?` في الـ UPDATE نفسه.
+   */
+  expect(table: string, id: string, expectedUpdatedAt: string): Tx;
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;
   /** شغل تقيل يتقسم دفعات بالـ Cron (CLAUDE.md §٥). */
   enqueueJob(type: string, payload?: unknown): Ulid;

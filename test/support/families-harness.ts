@@ -1,4 +1,5 @@
 // أدوات اختبار مهمة ٣ — بيانات وهمية بس (أسماء وهمية وأرقام 555-01xx).
+import type { Env } from '../../src/worker/env';
 import { env } from 'cloudflare:test';
 import type { Role } from '../../src/contracts/types';
 import { buildRuntime } from '../../src/worker/registry';
@@ -61,8 +62,8 @@ export function cardInput(phone: string, over: Record<string, unknown> = {}) {
   };
 }
 
-export async function req(method: string, path: string, role: Role | null, body?: unknown) {
-  const res = await call(frt, method, `/api${path}`, { role: role ?? undefined, body });
+export async function req(method: string, path: string, role: Role | null, body?: unknown, envOverride?: Partial<Env>) {
+  const res = await call(frt, method, `/api${path}`, { role: role ?? undefined, body, envOverride });
   return { status: res.status, json: (await res.json().catch(() => null)) as any };
 }
 

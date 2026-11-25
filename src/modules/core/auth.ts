@@ -39,6 +39,7 @@ interface SessionRow {
   user_id: string;
   stage: SessionStage;
   expires_at: string;
+  auth_version: number;
 }
 
 // ---------- الكوكي ----------
@@ -152,7 +153,7 @@ async function findSession(db: D1Database, req: Request, stages: SessionStage[],
   if (!token) return null;
   const s = await db
     .prepare(
-      `SELECT s.id, s.user_id, s.stage, s.expires_at FROM user_sessions s JOIN users u ON u.id = s.user_id
+      `SELECT s.id, s.user_id, s.stage, s.expires_at, s.auth_version FROM user_sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?1 AND s.deleted_at IS NULL AND s.expires_at > ?2 AND s.auth_version = u.auth_version`,
     )
     .bind(await sha256Hex(token), now.toISOString())
@@ -162,6 +163,12 @@ async function findSession(db: D1Database, req: Request, stages: SessionStage[],
 
 const getUser = (db: D1Database, id: string) =>
   db.prepare(`SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL AND active = 1`).bind(id).first<UserRow>();
+
+/** المستخدم بتاع الجلسة — بس لو auth_version لسه زي الجلسة (reset بين قراءة الجلسة وقراءة المستخدم ← null). */
+async function sessionUser(db: D1Database, s: SessionRow): Promise<UserRow | null> {
+  const u = await getUser(db, s.user_id);
+  return u && u.auth_version === s.auth_version ? u : null;
+}
 
 /**
  * guard الـ public_guarded `login_rate_limit`: بيرفض (429) لو الـ IP أو اليوزر مقفول — قبل أي تحقق من كلمة سر أو كود.
@@ -306,7 +313,8 @@ async function commitTotpStep(c: Context<AppEnv>) {
 /** بعد 2FA ناجح: الجلسة القديمة بتتقفل ويطلع توكن جديد (منع session fixation). */
 async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, now: Date): Promise<LoginResult> {
   endSession(c.var.tx, s.id, now, 'upgrade');
-  const out = await createSession(c.var.tx, c.req.raw, user.id, user.auth_version, 'full', now.toISOString(), now);
+  // version الجلسة الأصلية (مش اللي اتقرا من users بعدها): أي reset/إلغاء بيزوّد الـ version ← trigger 0009 بيرفض الـ batch.
+  const out = await createSession(c.var.tx, c.req.raw, user.id, s.auth_version, 'full', now.toISOString(), now);
   markLogin(c.var.tx, user.id, now);
   return out;
 }
@@ -315,7 +323,7 @@ async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, 
 export async function verifySecondFactor(c: Context<AppEnv>, code: unknown, now: Date): Promise<LoginResult> {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending'], now);
   if (!s) throw new ApiError('unauthorized', 'login first');
-  const user = await getUser(c.env.DB, s.user_id);
+  const user = await sessionUser(c.env.DB, s);
   if (!user || !user.totp_secret_enc) throw new ApiError('unauthorized', 'login first');
   const secret = await decryptSecret(user.totp_secret_enc, c.env.TOTP_ENC_KEY, user.id);
   const step = await verifyTotp(secret, String(code ?? ''), now, user.totp_last_step);
@@ -341,7 +349,7 @@ function setLastStep(tx: Tx, userId: string, step: number, now: Date) {
 export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secret: string; uri: string }> {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_enroll', 'full'], now);
   if (!s) throw new ApiError('unauthorized', 'login first');
-  const user = await getUser(c.env.DB, s.user_id);
+  const user = await sessionUser(c.env.DB, s);
   if (!user) throw new ApiError('unauthorized', 'login first');
   if (user.totp_secret_enc) throw new ApiError('conflict', '2FA already enabled; ask the owner to reset it');
   const raw = randomBytes(20);
@@ -360,8 +368,9 @@ export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secr
 export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date): Promise<LoginResult | { ok: true }> {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_enroll', 'full'], now);
   if (!s) throw new ApiError('unauthorized', 'login first');
-  const user = await getUser(c.env.DB, s.user_id);
-  if (!user || !user.totp_pending_enc) throw new ApiError('conflict', 'start 2FA setup first');
+  const user = await sessionUser(c.env.DB, s);
+  if (!user) throw new ApiError('unauthorized', 'login again');
+  if (!user.totp_pending_enc) throw new ApiError('conflict', 'start 2FA setup first');
   const secret = await decryptSecret(user.totp_pending_enc, c.env.TOTP_ENC_KEY, user.id);
   const step = await verifyTotp(secret, String(code ?? ''), now, null);
   if (step === null) return failCode(c, user, now, 'bad_totp_enroll');

@@ -1,0 +1,235 @@
+// سجل الخصوصية (src/worker/privacy.ts) — مراجعة ChatGPT نقطة ٢ و٣ + (أ). بيانات وهمية بس.
+// التيستات هنا بتتولد من السجل: عمود شخصي جديد في السجل بيتغطى لوحده (مسح بالإخفاء المتسلسل + trigger).
+import { env } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PRIVACY_REGISTRY } from '../src/worker/privacy';
+import { PERSONAL_FIELDS } from '../src/worker/personal-fields';
+import { MODULES } from '../src/worker/modules';
+import { createCard, n, req, resetFamilies } from './support/families-harness';
+
+beforeEach(resetFamilies);
+
+const REDACTED = '[REDACTED]';
+const db = () => env.DB;
+const nowIso = () => new Date().toISOString();
+/** الجداول (والأعمدة) اللي فيها مرجع لأسرة. */
+const FAMILY_REF = /^(family_id|.+_family_id)$/;
+
+async function tables(): Promise<string[]> {
+  const r = await db()
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'")
+    .all<{ name: string }>();
+  return r.results.map((x) => x.name);
+}
+async function columns(table: string): Promise<string[]> {
+  return (await db().prepare('SELECT name FROM pragma_table_info(?1)').bind(table).all<{ name: string }>()).results.map((x) => x.name);
+}
+
+/**
+ * سطر وهمي في كل جدول تابع، كل الأعمدة الشخصية فيه متملية. جدول جديد في السجل من غير fixture ← التيست بيفشل.
+ * `k` بيفرّق بين الكروت (الأرقام UNIQUE).
+ */
+const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown[]]> = {
+  family_contacts: (f, k) => [
+    `INSERT INTO family_contacts (id, family_id, phone_e164, relation, created_at, updated_at) VALUES (?1, ?2, ?3, 'other', ?4, ?4)`,
+    [`fc_fx_${k}`, f, `+1212555078${k}`, nowIso()],
+  ],
+  children: (f, k) => [
+    `INSERT INTO children (id, family_id, name, notes, created_at, updated_at) VALUES (?1, ?2, 'Fake Child', 'Fake child note', ?3, ?3)`,
+    [`ch_fx_${k}`, f, nowIso()],
+  ],
+  qualification_answers: (f, k) => [
+    `INSERT INTO qualification_answers (id, family_id, question_key, answer, answered_at, created_at, updated_at) VALUES (?1, ?2, 'goal', 'Fake answer', ?3, ?3, ?3)`,
+    [`qa_fx_${k}`, f, nowIso()],
+  ],
+  family_objections: (f, k) => [
+    `INSERT INTO family_objections (id, family_id, objection_key, note, at, created_at, updated_at) VALUES (?1, ?2, 'price', 'Fake objection note', ?3, ?3, ?3)`,
+    [`ob_fx_${k}`, f, nowIso()],
+  ],
+  ads_attribution: (f, k) => [
+    `INSERT INTO ads_attribution (id, family_id, ctwa_clid, clicked_at, touch, created_at, updated_at) VALUES (?1, ?2, 'fake-clid', ?3, 'subsequent', ?3, ?3)`,
+    [`aa_fx_${k}`, f, nowIso()],
+  ],
+  tasks: (f, k) => [
+    `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,
+    [`tk_fx_${k}`, f, nowIso()],
+  ],
+};
+/** جداول بمرجع أسرة ومفيهاش أعمدة شخصية — مش محتاجة fixture للمسح. */
+const NO_PERSONAL = Object.entries(PRIVACY_REGISTRY).filter(([, t]) => !Object.keys(t.personal).length).map(([k]) => k);
+const DEPENDENTS = Object.keys(PRIVACY_REGISTRY).filter((t) => t !== 'families' && !NO_PERSONAL.includes(t));
+
+const insert = (table: string, familyId: string, k: number) => {
+  const [sql, p] = FIXTURES[table]!(familyId, k);
+  return db().prepare(sql).bind(...p).run();
+};
+const markMerged = (src: string, tgt: string) =>
+  db().prepare('UPDATE families SET deleted_at = ?3, merged_into_id = ?2, updated_at = ?3 WHERE id = ?1').bind(src, tgt, nowIso()).run();
+async function anonymize(id: string) {
+  const f = await db().prepare('SELECT updated_at FROM families WHERE id = ?1').bind(id).first<{ updated_at: string }>();
+  return req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: f!.updated_at });
+}
+async function fillFamilyPersonal(id: string) {
+  const cols = Object.keys(PRIVACY_REGISTRY.families!.personal);
+  await db().prepare(`UPDATE families SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(id, ...cols.map((c) => `Fake ${c}`)).run();
+}
+
+describe('السجل مطابق للـ DB (CI بيفشل لو عمود أو جدول جديد مش متصنف)', () => {
+  it('كل جدول فيه مرجع لأسرة متسجل، وكل عمود فيه متصنف personal أو other بالظبط', async () => {
+    const problems: string[] = [];
+    for (const t of await tables()) {
+      const cols = await columns(t);
+      const reg = PRIVACY_REGISTRY[t];
+      const refersToFamily = t === 'families' || cols.some((c) => FAMILY_REF.test(c));
+      if (!reg) {
+        if (refersToFamily) problems.push(`${t}: فيه مرجع لأسرة ومش في PRIVACY_REGISTRY`);
+        continue;
+      }
+      const known = new Set([...Object.keys(reg.personal), ...reg.other]);
+      for (const c of cols) if (!known.has(c)) problems.push(`${t}.${c}: مش متصنف`);
+      for (const c of known) if (!cols.includes(c)) problems.push(`${t}.${c}: في السجل ومش في الـ DB`);
+      for (const c of Object.keys(reg.personal)) if (reg.other.includes(c)) problems.push(`${t}.${c}: personal و other مع بعض`);
+    }
+    for (const t of Object.keys(PRIVACY_REGISTRY)) if (!(await tables()).includes(t)) problems.push(`${t}: في السجل ومش في الـ DB`);
+    expect(problems).toEqual([]);
+  });
+
+  it('كل عمود شخصي في السجل داخل PERSONAL_FIELDS (ممنوع في الأحداث، وبيتمسح من الـ audit)', () => {
+    const missing = Object.values(PRIVACY_REGISTRY).flatMap((t) => Object.keys(t.personal)).filter((c) => !PERSONAL_FIELDS.includes(c));
+    expect(missing).toEqual([]);
+  });
+
+  it('كل جدول تابع بأعمدة شخصية ليه fixture هنا (عشان التيستات المولدة تغطيه)', () => {
+    expect(DEPENDENTS.filter((t) => !FIXTURES[t])).toEqual([]);
+  });
+});
+
+describe('ModuleDef: أي وحدة بتكتب في جدول فيه مرجع لأسرة لازم تتعامل مع الدمج والإخفاء (CLAUDE.md §٤)', () => {
+  // families بتعمل الدمج والإخفاء نفسهم جوه الـ service (هي اللي بتطلع الحدثين).
+  const PERFORMS_INLINE = new Set(['families']);
+  it('handles فيه family.merged و family.anonymized', async () => {
+    const problems: string[] = [];
+    for (const m of MODULES) {
+      if (PERFORMS_INLINE.has(m.def.name)) continue;
+      for (const t of m.def.tables) {
+        const cols = await columns(t);
+        if (!cols.some((c) => FAMILY_REF.test(c))) continue;
+        for (const ev of ['family.merged', 'family.anonymized'] as const) {
+          if (!m.def.handles[ev]) problems.push(`${m.def.name} (${t}) مش بيتعامل مع ${ev}`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('مولّد من السجل — الإخفاء المتسلسل A ← B ← C بيمسح كل عمود شخصي على كل الكروت', () => {
+  it('سطور فضلت على كروت وسيطة (B و C) بتتمسح زي سطور A', async () => {
+    const [a, b, c] = [await createCard('+12125550701'), await createCard('+12125550702'), await createCard('+12125550703')];
+    const ids = [a.family.id, b.family.id, c.family.id];
+    for (const [k, id] of ids.entries()) {
+      await fillFamilyPersonal(id);
+      for (const t of DEPENDENTS) await insert(t, id, k);
+    }
+    await markMerged(c.family.id, b.family.id);
+    await markMerged(b.family.id, a.family.id);
+    expect((await anonymize(a.family.id)).status).toBe(200);
+    const left: string[] = [];
+    for (const [t, reg] of Object.entries(PRIVACY_REGISTRY)) {
+      for (const [col, p] of Object.entries(reg.personal)) {
+        const key = t === 'families' ? 'id' : 'family_id';
+        const rows = (await db().prepare(`SELECT ${key} AS f, ${col} AS v FROM ${t} WHERE ${key} IN (?1, ?2, ?3)`).bind(...ids).all<{ f: string; v: unknown }>()).results;
+        if (!rows.length) left.push(`${t}.${col}: مفيش سطور (الـ fixture مش شغال)`);
+        for (const r of rows) {
+          const ok = p.cleared === 'null' ? r.v === null || r.v === REDACTED : r.v === REDACTED;
+          if (!ok) left.push(`${t}.${col} على ${ids.indexOf(r.f) === 0 ? 'A' : ids.indexOf(r.f) === 1 ? 'B' : 'C'}`);
+        }
+      }
+    }
+    expect(left).toEqual([]);
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE after_json LIKE '%Fake %' OR before_json LIKE '%Fake %'")).toBe(0);
+  });
+});
+
+describe('مولّد من السجل — الـ triggers على كارت متخفي أو مقفول', () => {
+  it('كل عمود شخصي guarded: كتابة قيمة حقيقية على كارت متخفي (أو كارت وسيط في سلسلته) ← family_anonymized', async () => {
+    const [a, b] = [await createCard('+12125550711'), await createCard('+12125550712')];
+    for (const [k, id] of [a.family.id, b.family.id].entries()) for (const t of DEPENDENTS) await insert(t, id, k + 3);
+    await markMerged(b.family.id, a.family.id);
+    expect((await anonymize(a.family.id)).status).toBe(200);
+    const notRejected: string[] = [];
+    for (const [t, reg] of Object.entries(PRIVACY_REGISTRY)) {
+      for (const [col, p] of Object.entries(reg.personal)) {
+        if (!p.guarded) continue;
+        for (const id of [a.family.id, b.family.id]) {
+          const where = t === 'families' ? 'id = ?1' : 'family_id = ?1';
+          const r = await db().prepare(`UPDATE ${t} SET ${col} = 'Fake again' WHERE ${where}`).bind(id).run().then(
+            (x) => (x.meta.changes ? 'written' : 'no rows'),
+            (e: Error) => (/family_anonymized/.test(e.message) ? 'rejected' : `error: ${e.message}`),
+          );
+          if (r !== 'rejected') notRejected.push(`${t}.${col} (${id === a.family.id ? 'A' : 'B'}): ${r}`);
+        }
+      }
+    }
+    expect(notRejected).toEqual([]);
+  });
+
+  it('سطر جديد في أي جدول تابع: على كارت متخفي ← family_anonymized، على كارت مدموج/ممسوح ← family_closed (0012)', async () => {
+    const anon = await createCard('+12125550721');
+    const t = await createCard('+12125550722');
+    const merged = await createCard('+12125550723');
+    expect((await anonymize(anon.family.id)).status).toBe(200);
+    await markMerged(merged.family.id, t.family.id);
+    const problems: string[] = [];
+    for (const table of DEPENDENTS) {
+      if (!Object.values(PRIVACY_REGISTRY[table]!.personal).some((p) => p.guarded)) continue;
+      for (const [id, k, expected] of [[anon.family.id, 6, /family_anonymized/], [merged.family.id, 7, /family_closed/]] as const) {
+        const r = await insert(table, id, k).then(
+          () => 'inserted',
+          (e: Error) => (expected.test(e.message) ? 'rejected' : `error: ${e.message}`),
+        );
+        if (r !== 'rejected') problems.push(`${table} → ${id === anon.family.id ? 'متخفي' : 'مدموج'}: ${r}`);
+      }
+    }
+    // الترشيحات (مفيهاش أعمدة شخصية): ترشيح لكارت مدموج ← مرفوض كمان.
+    await expect(
+      db().prepare(`INSERT INTO referrals (id, referrer_family_id, referred_family_id, created_at, updated_at) VALUES ('rf_fx', ?1, ?2, ?3, ?3)`).bind(t.family.id, merged.family.id, nowIso()).run(),
+    ).rejects.toThrow(/family_closed/);
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('(أ) سباق الإضافة مع الدمج + lookupPhone بالكارت النهائي', () => {
+  it('إضافة طفل/رقم/إجابة/اعتراض اتقرت قبل الدمج واتعملت commit بعده ← الـ batch بيترفض (409) ومفيش سطر على الكارت المقفول', async () => {
+    const t = await createCard('+12125550731');
+    const s = await createCard('+12125550732');
+    // الطلب «قرا» الكارت وهو مفتوح؛ الدمج بيحصل قبل الـ commit (DB بيعمله أول ما الـ batch يبدأ) ← الـ trigger هو اللي بيمسك.
+    const raced = async (path: string, body: unknown) => {
+      const real = env.DB;
+      const proxy = Object.create(real) as D1Database;
+      proxy.prepare = real.prepare.bind(real);
+      proxy.batch = async (stmts) => {
+        await markMerged(s.family.id, t.family.id);
+        return real.batch(stmts);
+      };
+      const r = await req('POST', path, 'admin', body, { DB: proxy });
+      await real.prepare('UPDATE families SET deleted_at = NULL, merged_into_id = NULL WHERE id = ?1').bind(s.family.id).run();
+      return r.status;
+    };
+    expect(await raced(`/families/${s.family.id}/children`, { name: 'Fake Child' })).toBe(409);
+    expect(await raced(`/families/${s.family.id}/contacts`, { phone: '+12125550739', relation: 'father' })).toBe(409);
+    expect(await raced(`/families/${s.family.id}/qualification`, { question_key: 'goal', answer: 'Fake' })).toBe(409);
+    expect(await raced(`/families/${s.family.id}/objections`, { objection_key: 'price', note: 'Fake' })).toBe(409);
+    expect(await n('SELECT COUNT(*) AS n FROM children WHERE family_id = ?1', s.family.id)).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM family_contacts WHERE family_id = ?1 AND phone_e164 = ?2', s.family.id, '+12125550739')).toBe(0);
+  });
+
+  it('lookupPhone على رقم فضل على كارت وسيط (C ← B ← A) بيرجّع الكارت النهائي A', async () => {
+    const [a, b, c] = [await createCard('+12125550741'), await createCard('+12125550742'), await createCard('+12125550743')];
+    await markMerged(c.family.id, b.family.id);
+    await markMerged(b.family.id, a.family.id);
+    const r = await req('GET', `/families/lookup?phone=${encodeURIComponent('+12125550743')}`, 'admin');
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ exists: true, family_id: a.family.id });
+  });
+});

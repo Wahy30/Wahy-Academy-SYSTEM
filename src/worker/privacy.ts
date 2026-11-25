@@ -1,0 +1,83 @@
+// سجل الخصوصية — مصدر واحد لتصنيف كل عمود في الجداول اللي فيها بيانات أسرة (CLAUDE.md §٤ «شكل كل وحدة»).
+// أسماء أعمدة بس — مفيش أي بيانات هنا.
+//
+// القاعدة (بيفرضها test/privacy-registry.test.ts):
+// - أي جدول فيه عمود family_id أو *_family_id لازم يبقى هنا، وكل عمود فيه متصنف personal أو other.
+// - كل عمود personal بيتمسح بالإخفاء (لقيمة `cleared`) على الكارت وكل الكروت اللي اتدمجت فيه،
+//   ولو `guarded` ← trigger بيرفض كتابته بقيمة حقيقية على كارت متخفي.
+// - أسماء الأعمدة الشخصية بتدخل تلقائي في PERSONAL_FIELDS (منع البيانات الشخصية في الأحداث والـ jobs + إخفاء الـ audit).
+// عمود جديد = سطر هنا + (لو guarded) trigger في migration جديدة — والتيست بيفشل لو نسيت أي واحد.
+
+export type Cleared = 'null' | 'redacted';
+export interface PersonalColumn {
+  cleared: Cleared;
+  /** trigger في الـ DB بيرفض قيمة حقيقية على كارت متخفي. false = لسه مش محمي (مع سبب في التعليق). */
+  guarded: boolean;
+}
+export interface TablePrivacy {
+  /** الوحدة اللي بتكتب في الجدول (الكاتب الوحيد). */
+  owner: string;
+  personal: Record<string, PersonalColumn>;
+  /** باقي الأعمدة — مش شخصية (مفاتيح، تواريخ، أرقام مجمعة، cache). */
+  other: readonly string[];
+}
+
+const BASE = ['id', 'created_at', 'created_by', 'updated_at', 'deleted_at'] as const;
+const N: PersonalColumn = { cleared: 'null', guarded: true };
+const R: PersonalColumn = { cleared: 'redacted', guarded: true };
+
+export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
+  families: {
+    owner: 'families',
+    personal: { parent_name: N, email: N, state_city: N, notes: N, next_step: R, priority_suggested_reason: N },
+    other: [
+      ...BASE, 'country', 'timezone', 'timezone_source', 'language', 'source_key', 'stage_key', 'stage_cached_at', 'priority',
+      'priority_suggested', 'priority_suggested_at', 'next_step_at', 'assignee_id', 'lost_reason_key', 'disqualify_reason_key',
+      'out_of_market', 'contact_opt_out', 'contact_opt_out_at', 'merged_into_id', 'anonymized_at',
+    ],
+  },
+  family_contacts: {
+    owner: 'families',
+    personal: { phone_e164: N },
+    other: [...BASE, 'family_id', 'relation', 'is_primary', 'has_whatsapp'],
+  },
+  children: {
+    owner: 'families',
+    personal: { name: R, notes: N },
+    other: [...BASE, 'family_id', 'birth_year', 'age_at', 'age_recorded_at', 'level_key', 'goal_key', 'teacher_gender_pref'],
+  },
+  qualification_answers: {
+    owner: 'families',
+    personal: { answer: R },
+    other: [...BASE, 'family_id', 'question_key', 'answered_at'],
+  },
+  family_objections: {
+    owner: 'families',
+    personal: { note: N },
+    other: [...BASE, 'family_id', 'objection_key', 'at'],
+  },
+  ads_attribution: {
+    owner: 'families',
+    personal: { ctwa_clid: N },
+    other: [
+      ...BASE, 'family_id', 'preapproved_id', 'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name',
+      'platform', 'placement', 'ad_account', 'clicked_at', 'touch',
+    ],
+  },
+  referrals: {
+    owner: 'families',
+    personal: {},
+    other: [...BASE, 'referrer_family_id', 'referred_family_id', 'reward_status', 'reward_value', 'reward_currency', 'approved_by', 'approved_at'],
+  },
+  tasks: {
+    // TODO(مهمة tasks): الوحدة لسه متبنتش — الإخفاء بيمسح العنوان من redactRelated، والـ trigger ييجي مع الوحدة.
+    owner: 'tasks',
+    personal: { title: { cleared: 'redacted', guarded: false } },
+    other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key'],
+  },
+};
+
+/** أسماء الأعمدة الشخصية من السجل (بتدخل في PERSONAL_FIELDS). */
+export const REGISTRY_PERSONAL_COLUMNS: readonly string[] = [
+  ...new Set(Object.values(PRIVACY_REGISTRY).flatMap((t) => Object.keys(t.personal))),
+];

@@ -1,4 +1,5 @@
 // أدوات اختبار مهمة ١: وحدات تجريبية + resolver وهمي للدخول (لحد مهمة ٢).
+import type { Env } from '../../src/worker/env';
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import type { Principal } from '../../src/contracts/api';
 import type { ModuleImpl } from '../../src/contracts/module';
@@ -133,7 +134,7 @@ export async function resetTables() {
   );
 }
 
-export async function call(rt: Runtime, method: string, path: string, opts: { role?: Role; token?: string; body?: unknown; origin?: string | null; headers?: Record<string, string> } = {}) {
+export async function call(rt: Runtime, method: string, path: string, opts: { role?: Role; token?: string; body?: unknown; origin?: string | null; headers?: Record<string, string>; envOverride?: Partial<Env> } = {}) {
   const app = createApp(rt, { resolvePrincipal: fakeResolver });
   const headers = new Headers({ 'content-type': 'application/json' });
   for (const [k, v] of Object.entries(opts.headers ?? {})) headers.set(k, v);
@@ -144,7 +145,7 @@ export async function call(rt: Runtime, method: string, path: string, opts: { ro
   const ctx = createExecutionContext();
   const res = await app.fetch(
     new Request(ORIGIN + path, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }),
-    env,
+    { ...env, ...opts.envOverride },
     ctx,
   );
   await waitOnExecutionContext(ctx);

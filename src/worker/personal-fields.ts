@@ -1,7 +1,10 @@
 // الحقول الشخصية (CLAUDE.md §١١ «طلب مسح بيانات»: الاسم والأرقام والإيميل ونصوص الرسايل).
 // مصدر واحد لـ: إخفاء الهوية (audit_log/events/jobs) + منع البيانات الشخصية في حمولة الأحداث والـ jobs.
 // المطابقة بالمفتاح بالظبط، على أي مستوى (متداخل أو جوه مصفوفة).
-export const PERSONAL_FIELDS = [
+// أعمدة الجداول الشخصية بتيجي تلقائي من سجل الخصوصية (privacy.ts) — هنا المفاتيح العامة اللي ممكن تظهر في أي payload.
+import { REGISTRY_PERSONAL_COLUMNS } from './privacy';
+
+const GENERIC_PERSONAL_KEYS = [
   // أسماء
   'parent_name',
   'name',
@@ -34,6 +37,8 @@ export const PERSONAL_FIELDS = [
   'answer',
   'next_step',
 ] as const;
+
+export const PERSONAL_FIELDS: readonly string[] = [...new Set<string>([...GENERIC_PERSONAL_KEYS, ...REGISTRY_PERSONAL_COLUMNS])];
 
 const SET = new Set<string>(PERSONAL_FIELDS);
 

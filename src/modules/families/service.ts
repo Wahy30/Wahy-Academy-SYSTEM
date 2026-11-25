@@ -20,7 +20,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { canSeePhones, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { canonicalFamilyId, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -130,6 +130,8 @@ async function commit(tx: Tx): Promise<void> {
     const msg = String((e as Error)?.message ?? e);
     // migration 0010: كتابة بيانات شخصية على كارت مخفي (سباق مع الإخفاء) ← الـ batch كله اترفض.
     if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized');
+    // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
+    if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted');
     if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'phone already belongs to a card');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
     throw e;
@@ -226,8 +228,11 @@ export async function lookupPhone(ctx: Ctx, raw: unknown) {
     .bind(e164)
     .first<{ id: string; assignee_id: string; merged_into_id: string | null }>();
   if (!r) return { phone_e164: e164, exists: false, family_id: null };
-  const visible = ctx.auth.scope === 'all' || r.assignee_id === me(ctx.auth);
-  return { phone_e164: e164, exists: true, family_id: visible ? (r.merged_into_id ?? r.id) : null };
+  // الكارت النهائي (دمج متسلسل A ← B ← C)، والنطاق بيتحسب عليه هو مش على الكارت اللي الرقم عليه.
+  const finalId = r.merged_into_id ? await canonicalFamilyId(ctx.db, r.id) : r.id;
+  const owner = finalId === r.id ? r.assignee_id : (await ctx.db.prepare('SELECT assignee_id FROM families WHERE id = ?1').bind(finalId).first<{ assignee_id: string }>())?.assignee_id;
+  const visible = ctx.auth.scope === 'all' || owner === me(ctx.auth);
+  return { phone_e164: e164, exists: true, family_id: visible ? finalId : null };
 }
 
 // ---------- إنشاء الكارت ----------
@@ -881,10 +886,12 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   const f = await getFamilyScoped(db, auth, id);
   const at = now.toISOString();
   // كل الكروت اللي اتدمجت فيه بأي عمق (A ← B ← C) — نقطة ٢.
-  const family = `(SELECT ?1 UNION SELECT id FROM (${MERGED_CHAIN_SQL}))`;
+  // مراجعة ChatGPT (أ): كل UPDATE وكل جمع للـ audit على المجموعة دي، مش الكارت النهائي بس —
+  // سطر ممكن يكون فضل على كارت وسيط (سباق مع الدمج قبل migration 0012، أو حدث دمج لسه متعالجش).
+  const family = FAMILY_AND_MERGED_SQL;
   const familyIds = [id, ...(await ids(db, MERGED_CHAIN_SQL, id))];
   const phones = (
-    await db.prepare(`SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL`).bind(id).all<{ phone_e164: string }>()
+    await db.prepare(`SELECT phone_e164 FROM family_contacts WHERE family_id IN ${family} AND phone_e164 IS NOT NULL`).bind(id).all<{ phone_e164: string }>()
   ).results.map((r) => r.phone_e164);
 
   const userId = me(auth);
@@ -915,21 +922,21 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
       { entity: 'families', entityId: id, action: first ? 'anonymize' : 'anonymize_again', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
     );
     tx.run(
-      `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id = ?1`,
+      `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,
       [id, at],
       { entity: 'family_contacts', entityId: id, action: 'anonymize', after: { cleared: ['phone_e164'], count: phones.length } },
     );
-    tx.run(`UPDATE children SET name = ?3, notes = NULL, updated_at = ?2 WHERE family_id = ?1`, [id, at, REDACTED], {
+    tx.run(`UPDATE children SET name = ?3, notes = NULL, updated_at = ?2 WHERE family_id IN ${family}`, [id, at, REDACTED], {
       entity: 'children', entityId: id, action: 'anonymize', after: { cleared: ['name', 'notes'] },
     });
-    tx.run(`UPDATE qualification_answers SET answer = ?3, updated_at = ?2 WHERE family_id = ?1`, [id, at, REDACTED], {
+    tx.run(`UPDATE qualification_answers SET answer = ?3, updated_at = ?2 WHERE family_id IN ${family}`, [id, at, REDACTED], {
       entity: 'qualification_answers', entityId: id, action: 'anonymize', after: { cleared: ['answer'] },
     });
-    tx.run(`UPDATE family_objections SET note = NULL, updated_at = ?2 WHERE family_id = ?1`, [id, at], {
+    tx.run(`UPDATE family_objections SET note = NULL, updated_at = ?2 WHERE family_id IN ${family}`, [id, at], {
       entity: 'family_objections', entityId: id, action: 'anonymize', after: { cleared: ['note'] },
     });
     // ctwa_clid معرّف ميتا مربوط بالشخص (نقطة ٢) — campaign_id/ad_id بيفضلوا للتقارير.
-    tx.run(`UPDATE ads_attribution SET ctwa_clid = NULL, updated_at = ?2 WHERE family_id = ?1 AND ctwa_clid IS NOT NULL`, [id, at], {
+    tx.run(`UPDATE ads_attribution SET ctwa_clid = NULL, updated_at = ?2 WHERE family_id IN ${family} AND ctwa_clid IS NOT NULL`, [id, at], {
       entity: 'ads_attribution', entityId: id, action: 'anonymize', after: { cleared: ['ctwa_clid'] },
     });
     tx.emit('family.anonymized', { familyId: id });
@@ -939,13 +946,13 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   // كل الكيانات اللي ممكن يكون ليها audit فيه بيانات الأسرة دي.
   const targets: RedactionTarget[] = familyIds.map((x) => ({ entity: 'families', entityId: x }));
   const child = async (table: string, entity = table) =>
-    (await ids(db, `SELECT id FROM ${table} WHERE family_id = ?1`, id)).forEach((x) => targets.push({ entity, entityId: x }));
+    (await ids(db, `SELECT id FROM ${table} WHERE family_id IN ${family}`, id)).forEach((x) => targets.push({ entity, entityId: x }));
   await child('family_contacts');
   await child('children');
   await child('qualification_answers');
   await child('family_objections');
   await child('ads_attribution');
-  (await ids(db, 'SELECT id FROM referrals WHERE referrer_family_id = ?1 OR referred_family_id = ?1', id)).forEach((x) =>
+  (await ids(db, `SELECT id FROM referrals WHERE referrer_family_id IN ${family} OR referred_family_id IN ${family}`, id)).forEach((x) =>
     targets.push({ entity: 'referrals', entityId: x }),
   );
   // ٣) audit_log بالـ ids — الحقول الافتراضية (PERSONAL_FIELDS) بس، مفيش fields من الطلب.

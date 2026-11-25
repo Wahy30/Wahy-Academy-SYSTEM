@@ -84,7 +84,7 @@ export async function getFamily(db: D1Database, id: string): Promise<FamilyRow |
 // ---------- الدمج: مكان واحد لحل الكارت النهائي والسلف (مراجعة ChatGPT نقطة ١) ----------
 // أي وحدة محتاجة «الكارت الحالي» أو «كل الكروت اللي اتدمجت فيه» تستخدم دول — ممنوع تمشي ورا merged_into_id بنفسها.
 
-/** أقصى عمق لسلسلة دمج. لو اتعدّى (أو فيه لفّة) ← MergeChainError صريح بدل ما نعتبر كارت وسيط نهائي. */
+/** أقصى عمق للمسار الأمامي (mergePath — query لكل خطوة). لو اتعدّى (أو فيه لفّة) ← MergeChainError صريح. الاتجاه العكسي (MERGED_CHAIN_SQL) من غير حد. */
 export const MAX_MERGE_DEPTH = 50;
 
 export class MergeChainError extends Error {
@@ -96,12 +96,14 @@ export class MergeChainError extends Error {
 
 /**
  * كل الكروت اللي اتدمجت في الكارت ?1 بأي عمق (A ← B ← C): recursive CTE.
- * بيرجع عمود id واحد (من غير ?1 نفسه). محدود بـ MAX_MERGE_DEPTH (والـ UNION بيمنع اللف).
+ * بيرجع عمود id واحد (من غير ?1 نفسه). **من غير حد عمق** (مراجعة ChatGPT): الـ UNION على عمود id بس بيشيل التكرار،
+ * فبيقف أكيد حتى لو فيه لفّة، وأقصاه عدد الكروت المدموجة فعلًا (كل خطوة على idx_families_merged_into).
+ * ممنوع تزوّد أعمدة تانية للـ CTE (زي depth) — ده بيبوّظ الـ dedupe ويرجّع الحاجة لحد صامت.
  */
-export const MERGED_CHAIN_SQL = `WITH RECURSIVE merged_chain(id, depth) AS (
-    SELECT id, 1 FROM families WHERE merged_into_id = ?1
-    UNION SELECT f.id, m.depth + 1 FROM families f JOIN merged_chain m ON f.merged_into_id = m.id WHERE m.depth < ${MAX_MERGE_DEPTH}
-  ) SELECT DISTINCT id FROM merged_chain`;
+export const MERGED_CHAIN_SQL = `WITH RECURSIVE merged_chain(id) AS (
+    SELECT id FROM families WHERE merged_into_id = ?1
+    UNION SELECT f.id FROM families f JOIN merged_chain m ON f.merged_into_id = m.id
+  ) SELECT id FROM merged_chain`;
 
 /** الكارت ?1 + كل اللي اتدمج فيه — للاستخدام كـ `WHERE family_id IN ${FAMILY_AND_MERGED_SQL}` (مربوط بـ ?1). */
 export const FAMILY_AND_MERGED_SQL = `(SELECT ?1 UNION SELECT id FROM (${MERGED_CHAIN_SQL}))`;

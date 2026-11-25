@@ -233,3 +233,49 @@ describe('(أ) سباق الإضافة مع الدمج + lookupPhone بالكا�
     expect(r.json).toMatchObject({ exists: true, family_id: a.family.id });
   });
 });
+
+describe('مراجعة ChatGPT — الإخفاء بيوصل لكل السلف مهما كان العمق، ومع لفّة', () => {
+  async function chain(len: number, tag: string): Promise<string[]> {
+    const at = nowIso();
+    const ids = Array.from({ length: len }, (_, i) => `01${tag}${String(i).padStart(24 - tag.length, '0')}`);
+    await db().batch(ids.map((id) =>
+      db().prepare(`INSERT INTO families (id, parent_name, notes, source_key, next_step, next_step_at, assignee_id, created_at, updated_at)
+                    VALUES (?1, 'Fake Old Parent', 'Fake old note', 'other', 'Fake step', ?2, 'u_admin', ?2, ?2)`).bind(id, at)));
+    return ids;
+  }
+
+  it('سلسلة 55 كارت (أعمق من 50) ← الإخفاء بيمسح أقدم كارت وبياناته التابعة', async () => {
+    const ids = await chain(55, 'DEEPANON');
+    const oldest = ids[0]!;
+    const final = ids[54]!;
+    for (const t of DEPENDENTS) await insert(t, oldest, 8);
+    for (let i = 0; i + 1 < ids.length; i++) await markMerged(ids[i]!, ids[i + 1]!);
+    expect((await anonymize(final)).status).toBe(200);
+    expect(await db().prepare('SELECT parent_name, notes, anonymized_at FROM families WHERE id = ?1').bind(oldest).first<any>())
+      .toMatchObject({ parent_name: null, notes: null, anonymized_at: expect.any(String) });
+    expect(await n('SELECT COUNT(*) AS n FROM families WHERE id IN (SELECT value FROM json_each(?1)) AND anonymized_at IS NULL', JSON.stringify(ids))).toBe(0);
+    const left: string[] = [];
+    for (const t of DEPENDENTS) {
+      for (const [col, p] of Object.entries(PRIVACY_REGISTRY[t]!.personal)) {
+        const r = await db().prepare(`SELECT ${col} AS v FROM ${t} WHERE family_id = ?1`).bind(oldest).first<{ v: unknown }>();
+        const ok = p.cleared === 'null' ? r?.v === null || r?.v === REDACTED : r?.v === REDACTED;
+        if (!ok) left.push(`${t}.${col}`);
+      }
+    }
+    expect(left).toEqual([]);
+  });
+
+  it('لفّة في بيانات الدمج (a ← x ← y ← a) ← الـ CTE العكسي بيخلص وبيرجّع كل كروت اللفّة مرة واحدة', async () => {
+    // لفّة مينفعش تحصل من الدمج العادي (الدمج بيرفض كارت مقفول) — بيانات بايظة متعمدة بـ SQL.
+    const [a, x, y] = await chain(3, 'CYCLE');
+    await markMerged(y!, a!);
+    await markMerged(x!, y!);
+    await markMerged(a!, x!);
+    const { MERGED_CHAIN_SQL, FAMILY_AND_MERGED_SQL } = await import('../src/modules/families/queries');
+    const got = (await db().prepare(MERGED_CHAIN_SQL).bind(a!).all<{ id: string }>()).results.map((r) => r.id).sort();
+    expect(got).toEqual([a!, x!, y!].sort());
+    // الشكل اللي الإخفاء بيستخدمه بيغطي نفس الكروت (والتحديث بيخلص).
+    await db().prepare(`UPDATE families SET notes = NULL WHERE id IN ${FAMILY_AND_MERGED_SQL}`).bind(a!).run();
+    expect(await n('SELECT COUNT(*) AS n FROM families WHERE id IN (?1, ?2, ?3) AND notes IS NOT NULL', a!, x!, y!)).toBe(0);
+  });
+});

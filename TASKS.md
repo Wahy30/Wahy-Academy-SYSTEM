@@ -55,6 +55,7 @@ auth منقول من الداشبورد + 2FA (TOTP) + الأدوار الستة
   - `events.last_error` و`jobs.error`: رسايل خطأ خام ممكن تشيل قيم من الـ SQL — تتقص أو تتنضف قبل التخزين.
   - الـ webhook (مرحلة ٢): التحقق من التوقيع + idempotency بـ `external_id` قبل أي معالجة — يتبني مع أول webhook.
   - (موجود في مهمة ٢) قياس PBKDF2 على staging قبل النشر.
+  - `enrollConfirm` (تفعيل 2FA الاختياري من جلسة full): مفيش تأكيد لـ `auth_version` وقت الـ commit — reset بين القراءة والـ commit ممكن يسيب الجلسة دي شغالة. hardening (مش regression): `tx.expect`/`tx.assert` على version الجلسة في نفس الـ batch.
 - **مراجعة ChatGPT (بعد مراجعة الأمان) — اتنفذ:** (ج) ترقية جلسة 2FA بـ `auth_version` الجلسة الأصلية (مهمة ٢) · (أ) migration 0012: مفيش سطر جديد على كارت مدموج/ممسوح، والإخفاء بيمسح الجداول التابعة والـ audit على كل الكروت المدموجة · مكان واحد للكارت النهائي والسلف (`canonicalFamilyId`/`mergePath`/`FAMILY_AND_MERGED_SQL` في `families/queries.ts`) + `lookupPhone` بالكارت النهائي · سجل الخصوصية `src/worker/privacy.ts` + تيستات مولّدة منه · قاعدة CLAUDE.md §٤ + تيست الـ ModuleDef · (ب) في مهمة ٤.
 - **Backlog «قابلية التوسع»** (يتعمل لما أول وحدة تحتاجه — مش دلوقتي عشان منكسرش كود الخصوصية اللي لسه متراجع):
   - `redactRelated`: كل وحدة تمسح بياناتها من `family.anonymized` بدل ما families تعرف جداول `tasks` وغيرها بالاسم؛ يفضل في الـ core مسح `events` و`jobs` بس. (أول ما وحدة tasks تتبني — ومعاها trigger لـ `tasks.title` وتقلب `guarded: true` في السجل.)

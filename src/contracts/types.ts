@@ -68,6 +68,7 @@ export const TASK_TYPE_KEYS = [
   // مهمة ٧ (مراجعة PR #8): حصة متولدة اتخطت بسبب تضارب (M-03) + إعادة توزيع طلاب مدرس اتعلق طوارئ (M-06).
   'lesson_conflict',
   'teacher_reassign',
+  'pause_hold_warning',
 ] as const;
 export type TaskTypeKey = (typeof TASK_TYPE_KEYS)[number];
 

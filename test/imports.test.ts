@@ -53,3 +53,34 @@ describe('Task 8a import foundation',()=>{
     expect(await n('SELECT COUNT(*) AS n FROM import_teacher_rows')).toBe(0);
   });
 });
+it('repeated imports reject ambiguous teacher and child names but allow distinct records',async()=>{
+  const familyCells=fakeFamily('+12125550184');
+  async function importRows(teacherName:string,childName:string,phoneCells=familyCells){
+    const id=await session();
+    const teacher=await req('POST','/imports/'+id+'/teachers','admin',{row_number:1,cells:{name:teacherName,gender:'female',max_weekly_minutes:60}});
+    const family=await req('POST','/imports/'+id+'/families','admin',{row_number:1,cells:phoneCells});
+    expect(teacher.status).toBe(202);expect(family.status).toBe(202);
+    expect(await runJobBatch(env,frt,teacher.json.job_id)).toBe('done');
+    expect(await runJobBatch(env,frt,family.json.job_id)).toBe('done');
+    const child=await req('POST','/imports/'+id+'/children','admin',{row_number:1,cells:{family_row_number:1,name:childName,birth_year:2018}});
+    expect(child.status).toBe(202);expect(await runJobBatch(env,frt,child.json.job_id)).toBe('done');
+    return {teacher:teacher.json.id as string,child:child.json.id as string};
+  }
+  const first=await importRows('Fake Teacher','Fake Child');
+  const repeated=await importRows('Fake Teacher','Fake Child');
+  const normalized=await importRows('  fake teacher  ','  fake child  ');
+  const distinct=await importRows('Fake Other Teacher','Fake Other Child');
+  for(const [table,key,reason] of [['import_teacher_rows','teacher','duplicate_or_ambiguous_teacher'],['import_child_rows','child','duplicate_or_ambiguous_child']] as const){
+    for(const id of [first[key],distinct[key]])expect(await env.DB.prepare('SELECT status,name FROM '+table+' WHERE id=?1').bind(id).first()).toEqual({status:'succeeded',name:null});
+    for(const id of [repeated[key],normalized[key]])expect(await env.DB.prepare('SELECT status,reason_key,name FROM '+table+' WHERE id=?1').bind(id).first()).toEqual({status:'failed',reason_key:reason,name:null});
+  }
+  expect(await n('SELECT COUNT(*) AS n FROM families')).toBe(1);
+  expect(await n('SELECT COUNT(*) AS n FROM children')).toBe(2);
+  expect(await n('SELECT COUNT(*) AS n FROM teachers')).toBe(2);
+  // Same child name in a different family is not a collision; the global teacher check still applies.
+  const other=await importRows('Fake Teacher','Fake Child',fakeFamily('+12125550185'));
+  expect(await env.DB.prepare('SELECT status FROM import_child_rows WHERE id=?1').bind(other.child).first()).toEqual({status:'succeeded'});
+  expect(await env.DB.prepare('SELECT status,reason_key FROM import_teacher_rows WHERE id=?1').bind(other.teacher).first()).toEqual({status:'failed',reason_key:'duplicate_or_ambiguous_teacher'});
+  expect(await n('SELECT COUNT(*) AS n FROM children')).toBe(3);
+  expect(await n('SELECT COUNT(*) AS n FROM teachers')).toBe(2);
+});

@@ -6,5 +6,6 @@ export const COLUMN_MAPPING = {
   children: { family_row_number: ['family_row_number'], name: ['name'], birth_year: ['birth_year'], level_key: ['level_key'], goal_key: ['goal_key'], teacher_gender_pref: ['teacher_gender_pref'] },
 } as const;
 export type ImportKind = keyof typeof COLUMN_MAPPING;
-// Unconfirmed, owner to confirm. The last two policies are for 8b only.
-export const IMPORT_POLICIES = { existingFamily: 'reuse_without_overwriting', overCapacity: 'reject', priceMatchDate: 'subscription_start_date' } as const;
+// Unconfirmed, owner to confirm. Capacity and pricing policies apply to 8b only.
+// Names are ambiguity checks, never identity keys; SQLite trim/NOCASE, no fuzzy matching.
+export const IMPORT_POLICIES = { existingFamily: 'reuse_without_overwriting', unlinkedTeacherDuplicate: 'reject_same_name_globally', childDuplicate: 'reject_same_name_within_family', overCapacity: 'reject', priceMatchDate: 'subscription_start_date' } as const;

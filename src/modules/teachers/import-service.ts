@@ -5,6 +5,8 @@ import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
 import { bool, keyList, minutes, oneOf, queueTeacher, teacherUser, text } from './create-ops';
 import { assertImporter, cleanupRows, commitStage, done, finish, jobAuth, pendingRow, stageInput, stageRow, statusRoute, type StagedRow } from '../imports/common';
 const TABLE = 'import_teacher_rows', JOB = 'imports.teacher';
+// Only for unlinked imports: a name match cannot establish a teacher's identity.
+const TEACHER_NAME_MATCH = 'SELECT 1 FROM teachers WHERE deleted_at IS NULL AND trim(name) COLLATE NOCASE=trim(?1)';
 interface Row extends StagedRow { name:string|null; user_id:string|null; gender:string; subjects:string; languages:string; max_weekly_minutes:number; active:number }
 export const stageTeacher: RouteHandler = async c => {
   const s = await stageInput(c,'teachers'), i = s.input;
@@ -29,6 +31,10 @@ export const importTeacher: JobRunner = async (job,ctx) => {
       const same = existing.name===r.name && existing.gender===r.gender && existing.subjects===r.subjects && existing.languages===r.languages && existing.max_weekly_minutes===r.max_weekly_minutes && existing.active===r.active;
       finish(tx,TABLE,r.id,now,same?'succeeded':'failed',same?'existing_teacher':'existing_teacher_differs',{teacher_id:existing.id}); return done();
     }
+  } else {
+    const identity = [r.name];
+    if (await db.prepare(TEACHER_NAME_MATCH).bind(...identity).first()) { finish(tx,TABLE,r.id,now,'failed','duplicate_or_ambiguous_teacher'); return done(); }
+    tx.assert('SELECT 1 WHERE NOT EXISTS ('+TEACHER_NAME_MATCH+')',identity);
   }
   let id:string;
   try { id = await queueTeacher({db,tx,now},{name:r.name,user_id:r.user_id,gender:r.gender,subjects:JSON.parse(r.subjects),languages:JSON.parse(r.languages),max_weekly_minutes:r.max_weekly_minutes,active:r.active===1}); }

@@ -6,6 +6,8 @@ import { SOURCE_KEYS } from './keys';
 import { PHONE_COLUMNS } from './import-privacy';
 import { assertImporter, cleanupRows, commitStage, conflict, done, finish, invalid, jobAuth, pendingRow, rowNumber, stageInput, stageRow, statusRoute, type StagedRow } from '../imports/common';
 const FAMILY = 'import_family_rows', CHILD = 'import_child_rows';
+// A name collision is ambiguous, not a confirmed identity. Same predicate at read and commit.
+const CHILD_NAME_MATCH = 'SELECT 1 FROM children WHERE family_id=?1 AND deleted_at IS NULL AND trim(name) COLLATE NOCASE=trim(?2)';
 interface FamilyStage extends StagedRow { family_id:string|null; parent_name:string|null; email:string|null; next_step:string|null; next_step_at:string; assignee_id:string; source_key:string; timezone:string|null; phone_e164:string|null; phone2_e164:string|null; phone3_e164:string|null; phone4_e164:string|null; phone5_e164:string|null }
 interface ChildStage extends StagedRow { family_id:string; name:string|null; birth_year:number|null; level_key:string|null; goal_key:string|null; teacher_gender_pref:string|null }
 /** Check every supplied normalized contact, then guard the exact ownership read at commit. UNIQUE on family_contacts is the final race barrier. */
@@ -84,6 +86,9 @@ export const importChild:JobRunner=async(job,ctx)=>{
   const familyId=await canonicalFamilyId(db,r.family_id), f=await getFamily(db,familyId);
   if(!f||f.anonymized_at){finish(tx,CHILD,r.id,now,'failed','family_closed');return done();}
   tx.assert(CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL',[familyId]);
+  const identity = [familyId,r.name];
+  if(await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()){finish(tx,CHILD,r.id,now,'failed','duplicate_or_ambiguous_child');return done();}
+  tx.assert('SELECT 1 WHERE NOT EXISTS ('+CHILD_NAME_MATCH+')',identity);
   let id:string;
   try{id=await queueChild({db,tx,auth,now},familyId,{name:r.name,birth_year:r.birth_year,level_key:r.level_key,goal_key:r.goal_key,teacher_gender_pref:r.teacher_gender_pref});}
   catch(e){if(!(e instanceof ApiError))throw Error('child import failed');finish(tx,CHILD,r.id,now,'failed','invalid_child');return done();}

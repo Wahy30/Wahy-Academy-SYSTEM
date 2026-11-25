@@ -56,3 +56,29 @@ it('commit-time phone ownership snapshot prevents a stale existing-family reuse'
   expect(await env.DB.prepare('SELECT status,reason_key,family_id FROM import_family_rows WHERE id=?1').bind(s.id).first()).toEqual({status:'failed',reason_key:'family_contact_conflict',family_id:a.family.id});
   expect(await n('SELECT COUNT(*) AS n FROM families')).toBe(2);
 });
+it.each(['teachers','children'] as const)('concurrent %s import cannot pass the commit-time name guard twice',async kind=>{
+  const phone='+12125550183';
+  async function stageSame(){
+    const r=await req('POST','/imports','admin',{});expect(r.status).toBe(201);
+    const id=r.json.id as string;
+    if(kind==='children'){
+      const family=await req('POST','/imports/'+id+'/families','admin',{row_number:1,cells:cells(phone)});
+      expect(family.status).toBe(202);expect(await runJobBatch(env,frt,family.json.job_id)).toBe('done');
+    }
+    const input=kind==='teachers'?{name:'Fake Concurrent Teacher',gender:'female',max_weekly_minutes:60}:{family_row_number:1,name:'Fake Concurrent Child'};
+    const result=await req('POST','/imports/'+id+'/'+kind,'admin',{row_number:1,cells:input});expect(result.status).toBe(202);return result.json;
+  }
+  const a=await stageSame(),b=await stageSame(),real=env.DB;
+  const proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+  let entered=false;
+  proxy.batch=async stmts=>{
+    if(!entered){entered=true;expect(await runJobBatch(env,frt,b.job_id)).toBe('done');}
+    return real.batch(stmts);
+  };
+  expect(await runJobBatch({...env,DB:proxy},frt,a.job_id)).toBe('error');
+  expect(await runJobBatch(env,frt,a.job_id)).toBe('done');
+  const table=kind==='teachers'?'import_teacher_rows':'import_child_rows',reason=kind==='teachers'?'duplicate_or_ambiguous_teacher':'duplicate_or_ambiguous_child';
+  expect(await n('SELECT COUNT(*) AS n FROM '+kind)).toBe(1);
+  expect(await env.DB.prepare('SELECT status,reason_key,name FROM '+table+' WHERE id=?1').bind(a.id).first()).toEqual({status:'failed',reason_key:reason,name:null});
+  expect(await env.DB.prepare('SELECT status,name FROM '+table+' WHERE id=?1').bind(b.id).first()).toEqual({status:'succeeded',name:null});
+});

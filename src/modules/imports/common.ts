@@ -7,7 +7,7 @@ type Input = Record<string, unknown>;
 export type ImportTable = 'import_teacher_rows' | 'import_family_rows' | 'import_child_rows';
 export const TABLES = { teachers: 'import_teacher_rows', families: 'import_family_rows', children: 'import_child_rows' } as const;
 export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['parent_name','email','next_step','phone_e164','phone2_e164','phone3_e164','phone4_e164','phone5_e164'], import_child_rows: ['name'] } as const;
-const MAX_BYTES = 8192, MAX_AGE = 24 * 60 * 60 * 1000;
+const MAX_BYTES = 8192, MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
 export const invalid = () => new ApiError('validation', 'invalid import row');
 export const conflict = () => new ApiError('conflict', 'import row or dependency changed');
 export function importUser(auth: Authorization | null): string {
@@ -95,8 +95,16 @@ export function finish(tx:HandlerTx, table:ImportTable, id:string, now:Date, sta
 }
 export async function cleanupRows({env,tx,now}:HandlerCtx, table:ImportTable) {
   const cutoff = new Date(now.getTime()-MAX_AGE).toISOString();
-  const rows = (await env.DB.prepare('SELECT r.id,r.updated_at FROM '+table+" r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.status='pending' AND (j.status='failed' OR r.created_at<=?1) ORDER BY r.created_at LIMIT 1").bind(cutoff).all<{id:string;updated_at:string}>()).results;
-  for (const r of rows) { tx.expect(table,r.id,r.updated_at); tx.assert('SELECT 1 FROM '+table+" WHERE id=?1 AND status='pending'",[r.id]); finish(tx,table,r.id,now,'failed','job_failed_or_expired'); }
+  const eligible = "r.status='pending' AND r.deleted_at IS NULL AND (j.status='failed' OR r.created_at<=?1)";
+  const from = ' FROM '+table+' r LEFT JOIN jobs j ON j.id=r.job_id';
+  const rows = (await env.DB.prepare('SELECT r.id,r.updated_at'+from+' WHERE '+eligible+' ORDER BY r.created_at,r.id LIMIT ?2').bind(cutoff,CLEANUP_LIMIT).all<{id:string;updated_at:string}>()).results;
+  if (!rows.length) return;
+  const ids = rows.map(r=>r.id), snapshot = JSON.stringify(rows);
+  // All selected rows must still be eligible and unchanged at commit; a race aborts the entire batch.
+  tx.assert('SELECT 1 WHERE (SELECT COUNT(*)'+from+" JOIN json_each(?2) s ON r.id=json_extract(s.value,'$.id') AND r.updated_at=json_extract(s.value,'$.updated_at') WHERE "+eligible+')=?3',
+    [cutoff,snapshot,rows.length]);
+  tx.run('UPDATE '+table+" SET status='failed',reason_key='job_failed_or_expired',updated_at=?2,"+PERSONAL[table].map(k=>k+'=NULL').join(',')+" WHERE status='pending' AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
+    [JSON.stringify(ids),now.toISOString()],{entity:table,entityId:ids[0]!,action:'import_cleanup',after:{row_ids:ids,reason_key:'job_failed_or_expired'}});
 }
 export function statusRoute(table:ImportTable): RouteHandler {
   return async c => {

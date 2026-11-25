@@ -1,7 +1,7 @@
 // استعلامات قراءة بس من stage_history — وحدات تانية (families للـ cache، reports، tasks) تقدر تستخدمها.
 // المرحلة الحالية = آخر سطر في سلسلة الكارت نفسه (CLAUDE.md §٦). السطور المنقولة من كارت اتدمج للتقارير بس.
 import type { StageKey } from '../../contracts/types';
-import { FINAL_CONVERSION_STAGES, INITIAL_STAGE } from './keys';
+import { FINAL_CONVERSION_STAGES, INITIAL_STAGE, MERGE_ACTOR } from './keys';
 
 export interface StageHistoryRow {
   id: string;
@@ -99,6 +99,7 @@ export interface FunnelCounts {
 
 /**
  * الفانل بتاريخ الحدث [from, to). بيشمل السطور المنقولة من الدمج (الأسرة بتتعد مرة واحدة بالـ id الجديد).
+ * بيستبعد سطر «المرحلة الأبعد» اللي الدمج بيعمله (MERGE_ACTOR) — مش انتقال حقيقي، والانتقال الأصلي متعد خلاص.
  * TODO(مهمة ١١ reports): «بتاريخ أول محادثة» و daily_stats — هنا الأساس بس.
  */
 export async function funnelCounts(db: D1Database, fromIso: string, toIso: string): Promise<FunnelCounts> {
@@ -107,15 +108,15 @@ export async function funnelCounts(db: D1Database, fromIso: string, toIso: strin
     db
       .prepare(
         `SELECT to_stage_key, COUNT(DISTINCT family_id) AS n FROM stage_history
-         WHERE deleted_at IS NULL AND at >= ?1 AND at < ?2 GROUP BY to_stage_key`,
+         WHERE deleted_at IS NULL AND actor <> ?3 AND at >= ?1 AND at < ?2 GROUP BY to_stage_key`,
       )
-      .bind(fromIso, toIso),
+      .bind(fromIso, toIso, MERGE_ACTOR),
     db
       .prepare(
         `SELECT COUNT(DISTINCT family_id) AS n FROM stage_history
-         WHERE deleted_at IS NULL AND at >= ?1 AND at < ?2 AND to_stage_key IN (SELECT value FROM json_each(?3))`,
+         WHERE deleted_at IS NULL AND actor <> ?4 AND at >= ?1 AND at < ?2 AND to_stage_key IN (SELECT value FROM json_each(?3))`,
       )
-      .bind(fromIso, toIso, stages),
+      .bind(fromIso, toIso, stages, MERGE_ACTOR),
   ]);
   const out: FunnelCounts = { entered: {}, converted: converted!.results[0]?.n ?? 0 };
   for (const r of entered!.results) out.entered[r.to_stage_key!] = r.n;

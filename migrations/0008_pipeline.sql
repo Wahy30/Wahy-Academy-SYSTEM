@@ -35,7 +35,7 @@ CREATE INDEX idx_stage_history_merged_from ON stage_history (merged_from_family_
 CREATE UNIQUE INDEX uq_stage_history_chain ON stage_history (family_id, COALESCE(prev_id, ''))
   WHERE merged_from_family_id IS NULL AND deleted_at IS NULL;
 
--- append-only: الانتقال اتسجل خلاص. المسموح بس: نقل الكارت في الدمج، ومسح الملاحظة في إخفاء الهوية.
+-- append-only: الانتقال اتسجل خلاص. المسموح بس: نقل الكارت في الدمج (للكارت اللي اتدمج فيه)، ومسح الملاحظة في إخفاء الهوية.
 CREATE TRIGGER stage_history_no_delete BEFORE DELETE ON stage_history
 BEGIN SELECT RAISE(ABORT, 'stage_history is append-only'); END;
 CREATE TRIGGER stage_history_no_rewrite BEFORE UPDATE ON stage_history
@@ -45,7 +45,11 @@ WHEN NOT (
   AND NEW.actor = OLD.actor AND NEW.prev_id IS OLD.prev_id AND NEW.created_at = OLD.created_at
   AND NEW.created_by IS OLD.created_by AND NEW.deleted_at IS OLD.deleted_at
   AND (NEW.note IS OLD.note OR NEW.note IS NULL)
-  AND ((NEW.family_id = OLD.family_id AND NEW.merged_from_family_id IS OLD.merged_from_family_id)
-       OR NEW.merged_from_family_id IS NOT NULL)
+  AND (
+    (NEW.family_id = OLD.family_id AND NEW.merged_from_family_id IS OLD.merged_from_family_id)
+    -- نقل الدمج: بس للكارت اللي اتدمج فيه فعلًا، والمصدر الأصلي بيفضل (حتى في الدمج المتسلسل X ← S ← T).
+    OR (NEW.merged_from_family_id = COALESCE(OLD.merged_from_family_id, OLD.family_id)
+        AND EXISTS (SELECT 1 FROM families WHERE id = OLD.family_id AND merged_into_id = NEW.family_id))
+  )
 )
 BEGIN SELECT RAISE(ABORT, 'stage_history is append-only'); END;

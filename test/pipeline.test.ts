@@ -3,7 +3,8 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dispatchEvent } from '../src/worker/outbox';
-import { FINAL_CONVERSION_STAGES } from '../src/modules/pipeline/keys';
+import { FINAL_CONVERSION_STAGES, MERGE_ACTOR } from '../src/modules/pipeline/keys';
+import { furthest } from '../src/modules/pipeline/handlers';
 import { computeStage, funnelCounts } from '../src/modules/pipeline/queries';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
 
@@ -215,7 +216,7 @@ describe('subscribed_unpaid عمره ما يتحسب تحويل نهائي', () 
     expect(Object.keys(files).length).toBeGreaterThan(20);
     const offenders = Object.entries(files)
       .filter(([p]) => !p.endsWith('.test.ts'))
-      .filter(([, src]) => /subscribed_unpaid['"]?\s*,\s*['"]?paid|paid['"]?\s*,\s*['"]?subscribed_unpaid/.test(src.replace(/STAGE_KEYS[\s\S]*?\] as const/, '')))
+      .filter(([, src]) => /subscribed_unpaid['"]?\s*,\s*['"]?paid|paid['"]?\s*,\s*['"]?subscribed_unpaid/.test(src.replace(/STAGE_KEYS[\s\S]*?\] as const/, '').replace(/FUNNEL_ORDER[\s\S]*?\];/, '')))
       .map(([p]) => p);
     // القائمة الوحيدة اللي فيها الاتنين ورا بعض هي STAGE_KEYS نفسها (العقد) والـ CHECK في الـ migration.
     expect(offenders.filter((p) => !p.includes('contracts/types.ts') && !p.includes('core/labels.ts'))).toEqual([]);
@@ -245,6 +246,24 @@ describe('Kanban — القراءة', () => {
     expect(q.cards[0]).toMatchObject({ id: a.family.id, expected_last_history_id: expect.any(String) });
     expect(cols[0].cards[0].expected_last_history_id).toBeNull();
     expect(JSON.stringify(r.json)).not.toMatch(/\+1212|phone|email/);
+  });
+
+  it('الكارت في الـ board بياخد stage_key المحسوب، و cache_pending لو الـ cache لسه متحدثش', async () => {
+    const a = await createCard('+12125550242');
+    await move(a.family.id, 'qualified');
+    // محاكاة: الحدث لسه متنفذش (الـ cache قديم).
+    await env.DB.prepare("UPDATE families SET stage_key = 'new_conversation' WHERE id = ?1").bind(a.family.id).run();
+    const r = await req('GET', '/pipeline/board?stage=new_conversation', 'admin');
+    expect(r.json.columns[0].cards[0]).toMatchObject({ id: a.family.id, stage_key: 'qualified', cache_pending: true });
+    const ok = await createCard('+12125550243');
+    const r2 = await req('GET', '/pipeline/board?stage=new_conversation', 'admin');
+    expect(r2.json.columns[0].cards.find((c: any) => c.id === ok.family.id)).toMatchObject({ stage_key: 'new_conversation', cache_pending: false });
+  });
+
+  it('رد النقل فيه المرحلة الجديدة والتوكن الجديد (مرجع الواجهة)', async () => {
+    const a = await createCard('+12125550244');
+    const r = await move(a.family.id, 'qualified');
+    expect(r.json).toMatchObject({ family_id: a.family.id, stage_key: 'qualified', expected_last_history_id: await token(a.family.id) });
   });
 
   it('صفحات: limit + cursor لمرحلة واحدة', async () => {
@@ -341,7 +360,7 @@ describe('Kanban — نقل الكارت (صلاحيات + optimistic check)', (
 });
 
 describe('الدمج والإخفاء', () => {
-  it('family.merged ← انتقالات source بتتنقل لـ target (مرة واحدة)، ومرحلة target مبتتغيرش', async () => {
+  it('family.merged ← انتقالات source بتتنقل لـ target (مرة واحدة)، و target بياخد المرحلة الأبعد بسطر دمج', async () => {
     const t = await createCard('+12125550280');
     const s = await createCard('+12125550281');
     await move(t.family.id, 'qualified');
@@ -356,21 +375,81 @@ describe('الدمج والإخفاء', () => {
     expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1', s.family.id)).toBe(0);
     expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', t.family.id, s.family.id)).toBe(2);
     const cur = await computeStage(env.DB, t.family.id);
-    expect(cur.stage_key).toBe('qualified');
-    expect((await cache(t.family.id)).stage_key).toBe('qualified');
+    expect(cur.stage_key).toBe('offer_sent');
+    expect((await cache(t.family.id)).stage_key).toBe('offer_sent');
+    const mr = await env.DB.prepare('SELECT * FROM stage_history WHERE actor = ?1').bind(MERGE_ACTOR).all<any>();
+    expect(mr.results).toHaveLength(1);
+    expect(mr.results[0]).toMatchObject({ family_id: t.family.id, from_stage_key: 'qualified', to_stage_key: 'offer_sent', reason_key: null, by_user_id: null, merged_from_family_id: null });
     // الحدث يتعاد ← مفيش أثر جديد.
     const ev = await env.DB.prepare("SELECT id FROM events WHERE name = 'family.merged'").first<{ id: string }>();
     await env.DB.prepare("UPDATE events SET status = 'pending' WHERE id = ?1").bind(ev!.id).run();
     await env.DB.prepare("DELETE FROM event_handlers_done WHERE event_id = ?1").bind(ev!.id).run();
-    const audits = await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'stage_history' AND action = 'merge'");
+    const audits = await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'stage_history'");
     expect(await dispatchEvent(env, frt, ev!.id)).toBe('done');
-    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'stage_history' AND action = 'merge'")).toBe(audits);
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'stage_history'")).toBe(audits);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE actor = ?1', MERGE_ACTOR)).toBe(1);
     // الكارت المدموج لسه بيتنقل عادي (السلسلة بتاعته بس).
-    expect((await move(t.family.id, 'trial_booked')).status).toBe(200);
-    // الفانل: الأسرة بتتعد مرة واحدة في qualified.
+    expect((await move(t.family.id, 'subscribed_unpaid')).status).toBe(200);
+    // الفانل: الأسرة بتتعد مرة واحدة، وسطر الدمج مش متعد (offer_sent اتعد مرة من الانتقال الأصلي بس).
     const f = await funnelCounts(env.DB, new Date(Date.now() - 60_000).toISOString(), new Date(Date.now() + 60_000).toISOString());
     expect(f.entered.qualified).toBe(1);
+    expect(f.entered.offer_sent).toBe(1);
     expect((await req('GET', '/pipeline/cache-check', 'admin')).json.drift).toEqual([]);
+  });
+
+  it('المرحلة الأبعد: المفتوحة تكسب على المقفولة، والأبعد بين المفتوحتين، والمقفولتين ← target', () => {
+    expect(furthest('qualified', 'paid')).toBe('paid');
+    expect(furthest('active', 'trial_booked')).toBe('active');
+    expect(furthest('lost', 'qualified')).toBe('qualified');
+    expect(furthest('new_conversation', 'lost')).toBe('new_conversation');
+    expect(furthest('lost', 'disqualified')).toBe('lost');
+    expect(furthest('disqualified', 'lost')).toBe('disqualified');
+  });
+
+  async function mergeInto(t: string, s: string) {
+    const [tf, sf] = [await cache(t), await cache(s)];
+    return req('POST', `/families/${t}/merge`, 'admin', { source_family_id: s, expected_updated_at: tf.updated_at, source_expected_updated_at: sf.updated_at });
+  }
+
+  it('دمج: target مقفول (lost) و source مفتوح ← target بيتفتح بمرحلة source، والسبب بيتصفّر', async () => {
+    const t = await createCard('+12125550283');
+    const s = await createCard('+12125550284');
+    await move(t.family.id, 'lost', { reason_key: 'price' });
+    await move(s.family.id, 'trial_booked');
+    expect((await mergeInto(t.family.id, s.family.id)).status).toBe(200);
+    expect(await cache(t.family.id)).toMatchObject({ stage_key: 'trial_booked', lost_reason_key: null });
+    expect((await req('GET', '/pipeline/cache-check', 'admin')).json.drift).toEqual([]);
+  });
+
+  it('دمج: source مقفول ← target بيفضل (ومفيش سطر دمج)', async () => {
+    const t = await createCard('+12125550285');
+    const s = await createCard('+12125550286');
+    await move(s.family.id, 'disqualified', { reason_key: 'abusive_spam' });
+    expect((await mergeInto(t.family.id, s.family.id)).status).toBe(200);
+    expect((await cache(t.family.id)).stage_key).toBe('new_conversation');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE actor = ?1', MERGE_ACTOR)).toBe(0);
+  });
+
+  it('دمج متسلسل X ← S ← T: سطور X بتفضل متعلّمة بـ X، والـ trigger بيرفض نقل لكارت مش اللي اتدمج فيه', async () => {
+    const x = await createCard('+12125550287');
+    const s = await createCard('+12125550288');
+    const t = await createCard('+12125550289');
+    await move(x.family.id, 'qualified');
+    await move(s.family.id, 'trial_booked');
+    expect((await mergeInto(s.family.id, x.family.id)).status).toBe(200);
+    expect((await mergeInto(t.family.id, s.family.id)).status).toBe(200);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', t.family.id, x.family.id)).toBe(1);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', t.family.id, s.family.id)).toBe(1);
+    expect((await cache(t.family.id)).stage_key).toBe('trial_booked');
+    const other = await createCard('+12125550290');
+    await move(other.family.id, 'qualified');
+    // نقل لأي كارت تاني (مش المدموج فيه) ← مرفوض، حتى مع merged_from.
+    await expect(
+      env.DB.prepare('UPDATE stage_history SET family_id = ?1, merged_from_family_id = ?2 WHERE family_id = ?2').bind(t.family.id, other.family.id).run(),
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      env.DB.prepare('UPDATE stage_history SET family_id = ?1, merged_from_family_id = ?3 WHERE family_id = ?2').bind(other.family.id, t.family.id, x.family.id).run(),
+    ).rejects.toThrow(/append-only/);
   });
 
   it('family.anonymized ← ملاحظات الانتقالات بتتمسح هنا وفي audit_log، والمفاتيح والتواريخ بتفضل', async () => {

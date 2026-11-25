@@ -42,12 +42,15 @@ function cursorOf(v: string | undefined): { at: string; id: string } | undefined
   return { at: v.slice(0, i), id: v.slice(i + 1) };
 }
 
-function cardView(f: BoardCardRow, version: { last_history_id: string | null; since: string | null }) {
+function cardView(f: BoardCardRow, version: { stage_key: StageKey; last_history_id: string | null; since: string | null }) {
   return {
     id: f.id,
     parent_name: f.parent_name,
     priority: f.priority,
-    stage_key: f.stage_key,
+    // المرحلة المحسوبة من stage_history (مصدر الحقيقة). العمود اللي الكارت فيه = الـ cache (عشان الـ index والصفحات)،
+    // ولحظات بعد النقل ممكن يختلفوا لحد ما الحدث يتنفذ ← cache_pending، والواجهة تحط الكارت في stage_key.
+    stage_key: version.stage_key,
+    cache_pending: version.stage_key !== f.stage_key,
     next_step: f.next_step,
     next_step_at: f.next_step_at,
     assignee_id: f.assignee_id,
@@ -120,7 +123,8 @@ export async function getHistory(ctx: Ctx, familyId: string) {
 // ---------- الكتابة: نقل الكارت ----------
 
 /**
- * نقل كارت لمرحلة تانية. optimistic check على مستويين:
+ * نقل كارت لمرحلة تانية. الرد هو المرجع للواجهة (المرحلة الجديدة + التوكن الجديد) — الـ cache بيتحدث بعده بلحظات.
+ * optimistic check على مستويين:
  * ١) `expected_last_history_id` (التوكن من الـ board) لازم يساوي آخر انتقال دلوقتي ← وإلا 409.
  * ٢) الـ DB: UNIQUE(family_id, prev_id) ← لو اتنين نقلوا من نفس الحالة في نفس اللحظة، التاني بيترفض كله ← 409.
  * stage_history جدول append-only (INSERT بس)، فـ «WHERE updated_at = ?» هنا = السلسلة دي.
@@ -153,6 +157,8 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
     fail(`reason_key is only for ${Object.keys(REASONS_BY_STAGE).join('/')}`);
   }
 
+  // الملاحظة نص حر: مبتدخلش في حمولة الأحداث، وبتتمسح في إخفاء الهوية (handlers.ts).
+  // TODO(الواجهة): تحذير جنب الخانة «متكتبش اسم أو رقم تليفون هنا».
   let note: string | null = null;
   if (input.note !== undefined && input.note !== null) {
     if (typeof input.note !== 'string') fail('note must be text');

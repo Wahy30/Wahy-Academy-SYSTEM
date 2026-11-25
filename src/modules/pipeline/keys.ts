@@ -26,6 +26,17 @@ export const DISQUALIFY_REASON_LABELS: Record<(typeof DISQUALIFY_REASON_KEYS)[nu
 /** المرحلة لما الكارت ملوش ولا انتقال لسه (كل كارت بيبدأ هنا — migration 0007). */
 export const INITIAL_STAGE: StageKey = 'new_conversation';
 
+/**
+ * ترتيب الفانل البيعي للمراحل المفتوحة (CLAUDE.md §٧ «أبعد نقطة وصلتلها الأسرة»). lost/disqualified مقفولين
+ * ومش في الترتيب — أي مرحلة مفتوحة بتكسب عليهم في الدمج. (قرار تجاري مؤقت — مستني تأكيد المالك.)
+ */
+export const FUNNEL_ORDER: readonly StageKey[] = [
+  'new_conversation', 'qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid', 'paid', 'active',
+];
+
+/** الفاعل بتاع سطر «المرحلة الأبعد» في الدمج — مش انتقال حقيقي، فالفانل بيستبعده. */
+export const MERGE_ACTOR = 'handler:pipeline.onFamilyMerged';
+
 /** مراحل محتاجة سبب، والقائمة المسموحة لكل واحدة. */
 export const REASONS_BY_STAGE: Partial<Record<StageKey, readonly string[]>> = {
   lost: LOST_REASON_KEYS,
@@ -39,7 +50,8 @@ export const REASONS_BY_STAGE: Partial<Record<StageKey, readonly string[]>> = {
 export const FINAL_CONVERSION_STAGES = ['paid', 'active'] as const satisfies readonly StageKey[];
 
 /**
- * مراحل مبتتحركش يدوي من الـ Kanban: بتيجي من الأحداث (أول `payment.recorded` ← paid، التجديد الأول ← active).
- * TODO(قرار المالك): لحد مهمة ٩ (billing) مفيش طريق للوصول لـ paid. ممكن نسمح للإدارة بالنقل اليدوي مؤقتًا.
+ * مراحل مبتتحركش يدوي من الـ Kanban (قرار مراجعة PR #5: ممنوع حتى للإدارة — الدفع هو التحويل النهائي).
+ * TODO(مهمة ٩ billing): handler لأول `payment.recorded` للأسرة ← paid **من أي مرحلة** (حتى lost/disqualified،
+ *   لأن الفلوس وصلت فعلًا). TODO(التجديد الأول): ← active بنفس الطريقة. الاتنين بالحدث بس.
  */
 export const EVENT_ONLY_STAGES: readonly StageKey[] = ['paid', 'active'];

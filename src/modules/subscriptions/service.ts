@@ -7,53 +7,30 @@
 // - قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت ← tx.expect + `WHERE updated_at = ?`.
 // - مفيش مهام هنا (tasks بتعملها من الأحداث). مفيش log لأي بيانات شخصية.
 import { ApiError, type Authorization } from '../../contracts/api';
-import type { HandlerTx, Tx } from '../../contracts/module';
+import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
-import { exactConflicts, fromRange, occurrencesIn, offsetRegimes, outsideAvailability, recurringConflicts, selfConflicts, transitionWindows, type DatedRecurring } from '../../shared/recurring';
-import { assertChildFree, assertFreeAtCommit, assertTeacherFree, busyFor } from '../../worker/teacher-busy';
+import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
+import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
-import { settingNumber } from '../core/queries';
-import { canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, familyTimezones, getChildRef, getFamily } from '../families/queries';
-import { computeStage, NOT_DISQUALIFIED_SQL } from '../pipeline/queries';
-import {
-  AVAILABILITY_SNAPSHOT_SQL, availabilityOf, availabilitySnapshot, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL,
-  SLOT_UNCHANGED_SQL, TEACHER_MAX_UNCHANGED_SQL, teacherIdByUser,
-} from '../teachers/queries';
-import { bookedSnapshot, CHILD_UPCOMING_SNAPSHOT_SQL, upcomingBookedTrials, upcomingChildTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
-import {
-  CAPACITY_OVERRIDE_KEYS, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_HORIZON_DAYS_DEFAULT,
-  LESSON_HORIZON_DAYS_SETTING, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty, type ConflictReason,
-} from './keys';
-import {
-  CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, CONFLICT_OPEN_SQL, currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere,
-  lessonsSnapshot, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, reservingRecurring, schedulesOf,
-  subscriptionScopeWhere, type ConflictRow,
-  SUBSCRIPTION_UNCHANGED_SQL, subscriptionsNeedingLessons, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingChildLessons, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL,
-  usedWeeklyMinutes, USED_WEEKLY_MINUTES_UNCHANGED_SQL, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow,
-} from './queries';
+import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily } from '../families/queries';
+import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherIdByUser } from '../teachers/queries';
+import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
+import { currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, schedulesOf, subscriptionScopeWhere, type ConflictRow, SUBSCRIPTION_UNCHANGED_SQL, usedWeeklyMinutes, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
 import { assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
 import { cancelConflicts, dropFutureLessons } from './lesson-ops';
-
-type Input = Record<string, unknown>;
-export interface Ctx {
-  db: D1Database;
-  tx: Tx;
-  auth: Authorization;
-  now: Date;
-}
+import { capacityView, checkCapacity, checkPlan, fail, insertSchedules, oneOf, schedulesInput, warnPercent, type Ctx, type Input, type Plan } from './booking';
+import { generate, horizonDays, type GenSub } from './lesson-generation';
+export { exactAvailabilityMisses } from './booking';
+export type { Ctx } from './booking';
+export { horizonDays, generateBatch } from './lesson-generation';
+export type { BatchSeen } from './lesson-generation';
 
 // ---------- تحقق المدخلات ----------
 
-const fail = (m: string): never => {
-  throw new ApiError('validation', m);
-};
 const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const me = (auth: Authorization): string | null => (auth.principal.kind === 'user' ? auth.principal.userId : null);
 const isTeacherOwn = (auth: Authorization) => auth.scope === 'own' && auth.principal.kind === 'user' && auth.principal.role === 'teacher';
-const isAdmin = (auth: Authorization) => auth.principal.kind === 'user' && (auth.principal.role === 'owner' || auth.principal.role === 'admin');
-
 function id(v: unknown, field: string): string {
   if (typeof v !== 'string' || !v) fail(`${field} required`);
   return v as string;
@@ -61,10 +38,6 @@ function id(v: unknown, field: string): string {
 function expected(v: unknown): string {
   if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
   return v as string;
-}
-function oneOf<T extends string>(v: unknown, keys: readonly T[], field: string): T {
-  if (!(keys as readonly unknown[]).includes(v)) fail(`${field}: one of ${keys.join(', ')}`);
-  return v as T;
 }
 function utcInstant(v: unknown, field: string): Date {
   if (typeof v !== 'string') fail(`${field} must be an ISO UTC time (e.g. 2026-12-01T18:00:00.000Z)`);
@@ -256,13 +229,6 @@ export async function hours(ctx: Ctx, q: Record<string, string | undefined>) {
 
 // ---------- حد ساعات المدرس ----------
 
-async function warnPercent(db: D1Database) {
-  return Math.min(100, await settingNumber(db, CAPACITY_WARN_PERCENT_SETTING, CAPACITY_WARN_PERCENT_DEFAULT));
-}
-function capacityView(used: number, max: number, warn: number) {
-  return { used_minutes: used, max_minutes: max, percent: Math.round((used * 1000) / max) / 10, warn_percent: warn, near_limit: used * 100 >= warn * max, at_limit: used >= max };
-}
-
 /** ضغط المدرس (لشاشة الحجز: التحذير قبل ما الحد يتعدى). المدرس (own) ← نفسه بس. */
 export async function capacity(ctx: Ctx, q: Record<string, string | undefined>) {
   const teacherId = id(q.teacher_id, 'teacher_id');
@@ -270,316 +236,6 @@ export async function capacity(ctx: Ctx, q: Record<string, string | undefined>) 
   if (!t) throw new ApiError('not_found', 'teacher not found');
   if (isTeacherOwn(ctx.auth) && (await teacherIdByUser(ctx.db, me(ctx.auth)!)) !== teacherId) throw new ApiError('not_found', 'teacher not found');
   return { teacher_id: teacherId, ...capacityView(await usedWeeklyMinutes(ctx.db, teacherId), t.max_weekly_minutes, await warnPercent(ctx.db)) };
-}
-
-/**
- * تنبيه/منع حد الساعات (CLAUDE.md §٦ teachers + TASKS معيار ٧):
- * - الحدث teacher.nearCapacity بيطلع بس وقت **العبور** (قبل الكتابة تحت نسبة التحذير وبعدها فوقها — M-05/(٦)): التحذير
- *   مبيتكررش غير لما الاستهلاك ينزل تحت النسبة ويرجع يعدّيها. القبل والبعد بيتأكد منهم جوه نفس الـ batch.
- * - عدّى الحد ← ممنوع إلا للإدارة/المالك بمفتاح سبب ثابت (L-02 — مفيش نص حر في audit).
- * `replacing`: الاشتراك اللي بيتقفل في نفس الـ batch (التغيير) — بيتشال من «بعد» بس لو على نفس المدرس.
- */
-async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: number, replacing: string, input: Input) {
-  const t = (await getTeacher(ctx.db, teacherId))!;
-  const [before, used] = await Promise.all([usedWeeklyMinutes(ctx.db, teacherId, ''), usedWeeklyMinutes(ctx.db, teacherId, replacing)]);
-  const total = used + addMinutes;
-  const warn = await warnPercent(ctx.db);
-  ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, '', before]);
-  ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, replacing, used]);
-  ctx.tx.assert(TEACHER_MAX_UNCHANGED_SQL, [teacherId, t.max_weekly_minutes]);
-  let override: string | null = null;
-  if (total > t.max_weekly_minutes && total > before) {
-    if (!isAdmin(ctx.auth) || input.capacity_override_reason_key === undefined) {
-      throw new ApiError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`);
-    }
-    override = oneOf(input.capacity_override_reason_key, CAPACITY_OVERRIDE_KEYS, 'capacity_override_reason_key');
-  }
-  const crossed = before * 100 < warn * t.max_weekly_minutes && total * 100 >= warn * t.max_weekly_minutes;
-  return { view: capacityView(total, t.max_weekly_minutes, warn), override, crossed, max: t.max_weekly_minutes, total };
-}
-
-// ---------- الجدول: التحقق والتضارب ----------
-
-interface SchedIn {
-  weekday: number;
-  start_local: string;
-}
-function schedulesInput(v: unknown, perWeek: number): SchedIn[] {
-  if (!Array.isArray(v)) fail('schedules must be a list of { weekday, start_local }');
-  const list = v as unknown[];
-  if (list.length !== perWeek) fail(`schedules must have exactly ${perWeek} entries (lessons_per_week of the package)`);
-  return list.map((x, i) => {
-    const o = (x ?? {}) as Input;
-    if (!Number.isInteger(o.weekday) || (o.weekday as number) < 0 || (o.weekday as number) > 6) fail(`schedules[${i}].weekday must be 0..6 (0 = Sunday)`);
-    if (!isLocalTime(o.start_local)) fail(`schedules[${i}].start_local must be HH:MM`);
-    return { weekday: o.weekday as number, start_local: o.start_local as string };
-  });
-}
-
-interface Plan {
-  childId: string;
-  familyId: string;
-  teacherId: string;
-  pkg: PackageRow;
-  tz: string;
-  startDate: string;
-  schedules: SchedIn[];
-  /** تغيير: الاشتراك القديم (مواعيده بتتشال من الفحص — بيتقفل في نفس الـ batch). */
-  replaces?: SubscriptionRow;
-}
-
-/**
- * كل الشروط على جدول جديد — قبل الكتابة (409 واضح) وتاني جوه نفس الـ batch (tx.assert):
- * الكارت نهائي ومش disqualified والطفل تابع له · المدرس نشط ومربوط · الجدول جوه إتاحة المدرس في كل فترات التوقيت ·
- * مفيش تضارب مع جداول المدرس ولا جداول الطفل (أي مدرس) في أي فترة · مفيش تضارب مع تجارب أو حصص متأجلة جاية (لكل تاريخ).
- */
-async function checkPlan(ctx: Ctx, p: Plan) {
-  const { db, tx, now } = ctx;
-  const family = await getFamily(db, p.familyId);
-  if (!family || family.merged_into_id) throw new ApiError('conflict', 'family was merged; reload');
-  if (family.anonymized_at) throw new ApiError('conflict', 'family was anonymized');
-  if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new ApiError('conflict', 'family is disqualified');
-  tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
-  tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
-  tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
-
-  const t = await getTeacher(db, p.teacherId);
-  if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(t.id).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
-  tx.assert(BOOKABLE_TEACHER_SQL, [t.id]);
-
-  const items: DatedRecurring[] = p.schedules.map((s, i) => ({
-    ref: `new:${i}`, weekday: s.weekday, start: s.start_local, minutes: p.pkg.lesson_minutes, tz: p.tz, reserved: (d: string) => d >= p.startDate,
-  }));
-  const slotRows = await availabilityOf(db, t.id);
-  const slots = slotRows.map((s) => fromRange(s.id, s.weekday, s.start_local, s.end_local, s.tz));
-  const excl = p.replaces?.id;
-  // H-01: اللقطة من نفس الصفوف اللي اتفحصت (مش query تاني).
-  const [teacherRec, childRec] = await Promise.all([reservingRecurring(db, { teacherId: t.id }, excl), reservingRecurring(db, { childId: p.childId }, excl)]);
-  tx.assert(AVAILABILITY_SNAPSHOT_SQL, [t.id, availabilitySnapshot(slotRows)]);
-  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [t.id, teacherRec.snapshot]);
-  tx.assert(CHILD_RESERVING_SNAPSHOT_SQL, [p.childId, childRec.snapshot]);
-  const zones = [p.tz, ...slots.map((s) => s.tz), ...teacherRec.items.map((r) => r.tz), ...childRec.items.map((r) => r.tz)];
-  const fromDate = new Date(Math.max(now.getTime(), zonedToUtc(p.startDate, '00:00', p.tz).getTime()));
-  const regimes = offsetRegimes(zones, fromDate);
-  // H-02: حوالين كل تغيير توقيت في السنة (±٨ أيام) — كل تاريخ بالتحويل الفعلي (الساعة اللي مش موجودة بتتأخر لقدام، زي التوليد).
-  const windows = transitionWindows(zones, fromDate);
-  const dstNote = ' (in at least one DST period of the year)';
-
-  if (selfConflicts(items, regimes).length || items.some((it, i) => exactConflicts([it], items.slice(i + 1), windows).length)) {
-    throw new ApiError('validation', 'schedule entries overlap each other');
-  }
-  if (outsideAvailability(items, slots, regimes).length || exactAvailabilityMisses(items, slotRows, windows).length) {
-    throw new ApiError('conflict', `schedule is outside the teacher's availability${dstNote}`);
-  }
-  if (recurringConflicts(items, teacherRec.items, regimes).length || exactConflicts(items, teacherRec.items, windows).length) {
-    throw new ApiError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`);
-  }
-  if (recurringConflicts(items, childRec.items, regimes).length || exactConflicts(items, childRec.items, windows).length) {
-    throw new ApiError('conflict', 'schedule overlaps another subscription of this child');
-  }
-
-  // مواعيد محددة جاية لكل تاريخ لوحده: التجارب + الحصص المتأجلة/التعويض + (M-01) الحصص المتولدة اللي بيدّيها المدرس ده كبديل
-  // (الجدول بتاعها عند مدرس تاني، فمش في teacherRec). المتولدة اللي مدرسها هو مدرس اشتراكها اتفحصت فوق مع الجداول.
-  const nowIso = now.toISOString();
-  const [tTrials, tLessons, cTrials, cLessons] = await Promise.all([
-    upcomingBookedTrials(db, t.id, nowIso), upcomingLessons(db, t.id, nowIso), upcomingChildTrials(db, p.childId, nowIso), upcomingChildLessons(db, p.childId, nowIso),
-  ]);
-  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [t.id, nowIso, bookedSnapshot(tTrials)]);
-  tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [t.id, nowIso, lessonsSnapshot(tLessons)]);
-  tx.assert(CHILD_UPCOMING_SNAPSHOT_SQL, [p.childId, nowIso, bookedSnapshot(cTrials)]);
-  tx.assert(CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, [p.childId, nowIso, lessonsSnapshot(cLessons)]);
-  const oneOffs = [
-    ...tTrials, ...cTrials,
-    // M-09: من الاشتراك القديم (التغيير) بيتشال المتولد بس — المتأجلة والتعويض (من غير schedule_id) بتفضل، فبتتفحص.
-    ...tLessons.filter((l) => !l.schedule_id || (l.subscription_id !== excl && l.teacher_id !== l.sub_teacher_id)),
-    ...cLessons.filter((l) => !l.schedule_id),
-  ];
-  for (const o of oneOffs) {
-    const os = Date.parse(o.starts_at);
-    const oe = os + o.duration_min * 60_000;
-    for (const it of items) {
-      if (occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end)) throw new ApiError('conflict', 'schedule overlaps an upcoming trial or lesson');
-    }
-  }
-}
-
-/** الفحص الفعلي للإتاحة جوه شبابيك تغيير التوقيت: كل ميعاد لازم يبقى جوه موعد إتاحة (متجمع) في نفس التاريخ. */
-function exactAvailabilityMisses(items: readonly DatedRecurring[], slotRows: Parameters<typeof expandAvailability>[0], windows: readonly [number, number][]) {
-  const misses: string[] = [];
-  if (!slotRows.length) return items.map((i) => i.ref);
-  const tz = slotRows[0]!.tz;
-  for (const [a, b] of windows) {
-    const from = addDays(localDate(new Date(a), tz), -1);
-    const days = Math.ceil((b - a) / 86_400_000) + 3;
-    const occ = expandAvailability(slotRows, from, days, null).map((o) => [Date.parse(o.starts_at), Date.parse(o.ends_at)] as const);
-    for (const it of items) {
-      for (const x of occurrencesIn(it, a, b)) if (!occ.some(([s, e]) => s <= x.start && x.end <= e)) misses.push(`${it.ref}@${x.date}`);
-    }
-  }
-  return misses;
-}
-export { exactAvailabilityMisses };
-
-function insertSchedules(tx: Tx, subId: string, p: Plan, at: string): ScheduleRow[] {
-  return p.schedules.map((s) => {
-    const sid = ulid();
-    tx.run(
-      `INSERT INTO schedules (id, subscription_id, weekday, start_local, tz, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)`,
-      [sid, subId, s.weekday, s.start_local, p.tz, at, tx.actor],
-      { entity: 'schedules', entityId: sid, action: 'create', after: { subscription_id: subId, weekday: s.weekday, start_local: s.start_local, tz: p.tz } },
-    );
-    return { id: sid, subscription_id: subId, weekday: s.weekday, start_local: s.start_local, tz: p.tz };
-  });
-}
-
-// ---------- توليد الحصص ----------
-
-export async function horizonDays(db: D1Database) {
-  return Math.min(60, await settingNumber(db, LESSON_HORIZON_DAYS_SETTING, LESSON_HORIZON_DAYS_DEFAULT));
-}
-
-interface GenSub {
-  id: string;
-  family_id: string;
-  child_id: string;
-  teacher_id: string;
-  status: SubscriptionRow['status'];
-  start_date: string;
-  end_date: string | null;
-  pause_return_date: string | null;
-  lessons_generated_until: string | null;
-  schedule_tz: string;
-}
-
-/** مواعيد اتحطت في نفس الـ batch (لسه مش في الـ DB) — للمدرس `t:<id>` وللطفل `c:<id>` (H-02: تضارب جوه نفس دفعة التوليد). */
-export type BatchSeen = Map<string, [number, number][]>;
-const seenHit = (seen: BatchSeen, key: string, s: number, e: number) => (seen.get(key) ?? []).some(([a, b]) => a < e && s < b);
-const seenAdd = (seen: BatchSeen, key: string, s: number, e: number) => seen.set(key, [...(seen.get(key) ?? []), [s, e]]);
-
-/**
- * الحصص لأسبوعين قدام (بتوقيت الجدول) — مرة واحدة بس لكل (جدول، تاريخ): الموجودة بتتخطى، وUNIQUE في الـ DB آخر خط.
- * H-02: كل ميعاد بيتفحص لوحده (وقت الاشتراك كمان) ضد الصفوف الموجودة للمدرس والطفل + اللي اتحط في نفس الدفعة (`seen`).
- * L-03: الصفوف المشغولة للشباك كله بتتقرا مرة واحدة (batch) والمقارنة في الذاكرة.
- * M-07: المدرس مبقاش قابل للحجز (متعلق/حسابه اتقفل) ← مفيش توليد والـ watermark مبيتقدمش (مهمة teacher_reassign شايلة الموضوع)؛
- * ميعاد برّا الإتاحة ← تضارب `teacher_unavailable`. + شرط commit على الملف والإتاحة.
- * M-03: الميعاد المتضارب مبيضيعش — بيتسجل في lesson_conflicts (مرة واحدة لكل جدول/تاريخ) + حدث lesson.generationConflict.
- * تضارب اتلغى قبل كده ← بيتفتح تاني. M-08: تضارب اتحل (تعويض/تجاهل/إعادة) ← التاريخ ده مبيتولدش تاني أبدًا؛ تضارب مفتوح
- * والميعاد بقى فاضي ← الحصة بتتولد والتضارب بيتقفل `regenerated` في نفس الـ batch (والمهمة بتتقفل بالحدث).
- * `strict` (إنشاء/تغيير — قرار أحمد): أي تضارب معروف ← 409 بدل التسجيل؛ التسجيل للتوليد بالـ Cron والرجوع من الإيقاف بس.
- * `ignore` (H-04): حصص بتتشال في نفس الـ batch — بتتستثنى من الفحص في الذاكرة ومن شروط الـ commit.
- */
-async function generate(
-  db: D1Database, tx: HandlerTx, s: GenSub, scheds: readonly ScheduleRow[], minutes: number, now: Date, horizon: number,
-  o: { seen?: BatchSeen; ignore?: readonly string[]; strict?: boolean } = {},
-) {
-  const seen = o.seen ?? new Map();
-  const ignore = new Set(o.ignore ?? []);
-  const tz = s.schedule_tz;
-  const today = localDate(now, tz);
-  const end = addDays(today, horizon - 1);
-  let from = today > s.start_date ? today : s.start_date;
-  if (s.lessons_generated_until && addDays(s.lessons_generated_until, 1) > from) from = addDays(s.lessons_generated_until, 1);
-  if (s.status === 'paused' && s.pause_return_date && s.pause_return_date > from) from = s.pause_return_date;
-  let last = end;
-  if (s.end_date && addDays(s.end_date, -1) < last) last = addDays(s.end_date, -1);
-  let created = 0;
-  let conflicts = 0;
-  let regenerated = 0;
-  if (from <= last) {
-    if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(s.teacher_id).first())) {
-      if (o.strict) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
-      return { created, conflicts, regenerated, until: null, blocked: true };
-    }
-    const [have, prior] = await db.batch([
-      db.prepare('SELECT schedule_id, local_date FROM lessons WHERE subscription_id = ?1 AND schedule_id IS NOT NULL AND deleted_at IS NULL AND local_date >= ?2').bind(s.id, from),
-      db.prepare('SELECT id, schedule_id, local_date, status, opened_at FROM lesson_conflicts WHERE subscription_id = ?1 AND local_date >= ?2 AND deleted_at IS NULL').bind(s.id, from),
-    ]);
-    const exists = new Set((have!.results as { schedule_id: string; local_date: string }[]).map((r) => `${r.schedule_id}|${r.local_date}`));
-    type Prior = { id: string; schedule_id: string; local_date: string; status: string; opened_at: string };
-    const known = new Map((prior!.results as Prior[]).map((r) => [`${r.schedule_id}|${r.local_date}`, r]));
-    const winStart = zonedToUtc(from, '00:00', tz);
-    const winEnd = new Date(zonedToUtc(addDays(last, 1), '00:00', tz).getTime() + 60 * 60_000);
-    const [tBusy, cBusy, slotRows] = await Promise.all([
-      busyFor(db, { teacherId: s.teacher_id }, winStart, winEnd, { projected: false }), busyFor(db, { childId: s.child_id }, winStart, winEnd, { projected: false }),
-      availabilityOf(db, s.teacher_id),
-    ]);
-    const slotTz = slotRows[0]?.tz ?? CAIRO_TZ;
-    const availFrom = addDays(localDate(winStart, slotTz), -1);
-    const availDays = Math.ceil((winEnd.getTime() - winStart.getTime()) / 86_400_000) + 3;
-    const avail = expandAvailability(slotRows, availFrom, availDays, null).map((x) => [Date.parse(x.starts_at), Date.parse(x.ends_at)] as const);
-    const hit = (rows: readonly { id: string; starts_at: string; ends_at: string }[], a: number, b: number) =>
-      rows.some((r) => !ignore.has(r.id) && Date.parse(r.starts_at) < b && a < Date.parse(r.ends_at));
-    const at = now.toISOString();
-    let wrote = false;
-    for (let d = from; d <= last; d = addDays(d, 1)) {
-      for (const sc of scheds) {
-        const key = `${sc.id}|${d}`;
-        if (weekdayOf(d) !== sc.weekday || exists.has(key)) continue;
-        const prev = known.get(key);
-        if (prev?.status === 'resolved') continue; // M-08: اتحل (تعويض/تجاهل/إعادة) — مبيتولدش تاني
-        const st = zonedToUtc(d, sc.start_local, sc.tz);
-        if (st.getTime() <= now.getTime()) continue;
-        const a = st.getTime();
-        const b = a + minutes * 60_000;
-        const tb = hit(tBusy, a, b) || seenHit(seen, `t:${s.teacher_id}`, a, b);
-        const cb = hit(cBusy, a, b) || seenHit(seen, `c:${s.child_id}`, a, b);
-        const off = !avail.some(([x, y]) => x <= a && b <= y);
-        if (tb || cb || off) {
-          const reason: ConflictReason = tb && cb ? 'both_busy' : tb ? 'teacher_busy' : cb ? 'child_busy' : 'teacher_unavailable';
-          if (o.strict) throw new ApiError('conflict', `the lesson on ${d} ${reason === 'teacher_unavailable' ? "is outside the teacher's availability" : `collides with an existing booking (${reason})`}`);
-          if (prev?.status === 'open') continue; // متسجل ومهمته مفتوحة
-          const cid = prev?.id ?? ulid();
-          tx.run(
-            `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, status, opened_at,
-               created_at, created_by, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'open', ?10, ?10, ?11, ?10)
-             ON CONFLICT (schedule_id, local_date) DO UPDATE SET status = 'open', opened_at = excluded.opened_at, reason_key = excluded.reason_key,
-               teacher_id = excluded.teacher_id, starts_at = excluded.starts_at, resolution_key = NULL, resolved_at = NULL, resolved_by = NULL,
-               resolved_lesson_id = NULL, updated_at = excluded.updated_at
-             WHERE lesson_conflicts.status = 'cancelled'`,
-            [cid, s.id, s.family_id, sc.id, d, s.teacher_id, st.toISOString(), minutes, reason, at, tx.actor],
-            { entity: 'lesson_conflicts', entityId: cid, action: prev ? 'reopen' : 'create', after: { subscription_id: s.id, schedule_id: sc.id, local_date: d, reason_key: reason } },
-          );
-          tx.emit('lesson.generationConflict', { conflictId: cid, subscriptionId: s.id, familyId: s.family_id, teacherId: s.teacher_id, status: 'open', openedAt: at });
-          conflicts++;
-          continue;
-        }
-        const en = new Date(b);
-        assertFreeAtCommit(tx, { teacherId: s.teacher_id }, st, en, undefined, o.ignore);
-        assertFreeAtCommit(tx, { childId: s.child_id }, st, en, undefined, o.ignore);
-        seenAdd(seen, `t:${s.teacher_id}`, a, b);
-        seenAdd(seen, `c:${s.child_id}`, a, b);
-        const lid = ulid();
-        tx.run(
-          `INSERT INTO lessons (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, status, created_at, created_by, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'scheduled', ?9, ?10, ?9)`,
-          [lid, s.id, s.family_id, sc.id, d, s.teacher_id, st.toISOString(), minutes, at, tx.actor],
-          { entity: 'lessons', entityId: lid, action: 'generate', after: { subscription_id: s.id, schedule_id: sc.id, local_date: d, starts_at: st.toISOString() } },
-        );
-        wrote = true;
-        created++;
-        if (prev?.status === 'open') {
-          // M-08: الميعاد بقى فاضي ← التضارب بيتقفل مع الحصة (atomic) — لو اتحل في نفس اللحظة من التنسيق ← الـ batch كله بيترفض.
-          tx.assert(CONFLICT_OPEN_SQL, [prev.id, prev.opened_at]);
-          tx.run(
-            `UPDATE lesson_conflicts SET status = 'resolved', resolution_key = 'regenerated', resolved_lesson_id = ?2, resolved_at = ?3, updated_at = ?3
-             WHERE id = ?1 AND status = 'open'`,
-            [prev.id, lid, at],
-            { entity: 'lesson_conflicts', entityId: prev.id, action: 'auto_regenerate', after: { status: 'resolved', resolution_key: 'regenerated', resolved_lesson_id: lid } },
-          );
-          tx.emit('lesson.generationConflict', { conflictId: prev.id, subscriptionId: s.id, familyId: s.family_id, teacherId: s.teacher_id, status: 'resolved', openedAt: prev.opened_at });
-          regenerated++;
-        }
-      }
-    }
-    if (wrote) {
-      tx.assert(BOOKABLE_TEACHER_SQL, [s.teacher_id]);
-      tx.assert(AVAILABILITY_SNAPSHOT_SQL, [s.teacher_id, availabilitySnapshot(slotRows)]);
-    }
-  }
-  const until = s.lessons_generated_until && s.lessons_generated_until > end ? s.lessons_generated_until : end;
-  return { created, conflicts, regenerated, until: until !== s.lessons_generated_until ? until : null, blocked: false };
 }
 
 const DROP_WHERE = `subscription_id = ?1 AND status = 'scheduled' AND deleted_at IS NULL AND schedule_id IS NOT NULL AND starts_at > ?2`;
@@ -1007,23 +663,3 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
 // ---------- الـ Cron والـ job ----------
 
 /** دفعة توليد (job): اشتراكات حصصها متولدة لأقل من الأفق، بالترتيب بعد الـ cursor. فحص «مشغول» لكل حصة + tx.assert. */
-export async function generateBatch(db: D1Database, tx: HandlerTx, cursor: string | null, now: Date, limit: number) {
-  const horizon = await horizonDays(db);
-  const until = addDays(cairoToday(now), horizon - 1);
-  const rows = await subscriptionsNeedingLessons(db, until, cursor ?? '', limit, cairoToday(now));
-  let created = 0;
-  const seen: BatchSeen = new Map(); // H-02: تضارب بين حصص نفس الدفعة (لسه مش في الـ DB)
-  for (const s of rows) {
-    if (s.status === 'paused') assertPauseSnapshot(tx, s);
-    const pkg = (await getPackage(db, s.package_id))!;
-    const g = await generate(db, tx, s, await schedulesOf(db, s.id), pkg.lesson_minutes, now, horizon, { seen });
-    created += g.created;
-    if (g.until === null) continue;
-    // cache التوليد (زي stage_cached_at): مبيغيرش updated_at عشان ميكسرش تعديل حد فاتح الاشتراك، بس الحالة لازم متتغيرش.
-    tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, s.updated_at]);
-    tx.run(`UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1 AND updated_at = ?3`, [s.id, g.until, s.updated_at], {
-      entity: 'subscriptions', entityId: s.id, action: 'generate_lessons', after: { lessons_generated_until: g.until, created: g.created, conflicts: g.conflicts },
-    });
-  }
-  return { cursor: rows.length ? rows[rows.length - 1]!.id : cursor, done: rows.length < limit, processed: created };
-}

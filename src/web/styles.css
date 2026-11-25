@@ -100,3 +100,11 @@ th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
 .coordination-trials .trial-plan { white-space: pre-wrap; }
 .coordination-trials textarea { font: inherit; border: 1px solid var(--gold-soft); border-radius: 8px; padding: .5rem; min-height: 6rem; }
 .coordination-trials td { vertical-align: top; }
+
+.coordination-subscriptions .sub-details { display: grid; grid-template-columns: minmax(7rem,1fr) 2fr; gap: .6rem; }
+.coordination-subscriptions .sub-details dd { margin: 0; overflow-wrap: anywhere; }
+.coordination-subscriptions .sub-note { white-space: pre-wrap; }
+.coordination-subscriptions .sub-money { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; }
+.coordination-subscriptions .sub-money small { color: var(--ink); }
+.coordination-subscriptions .screen-filters { margin-block-end: 1rem; }
+.coordination-subscriptions button[aria-pressed=true] { border-color: var(--gold-dark); font-weight: 700; }

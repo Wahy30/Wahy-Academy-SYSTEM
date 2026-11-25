@@ -1,0 +1,22 @@
+import type { Currency } from '../../../contracts/types';
+import type { ChangedByParty, LessonStatus, StopReason, SubscriptionStatus } from '../keys';
+import type { Label } from '../../../web/labels';
+export interface LocalSide { tz:string; date:string; weekday:number; start:string; end:string; end_date:string }
+export interface PackageRef { id:string; key:string; lesson_minutes:number; lessons_per_week:number }
+export interface Price { id:string; currency:Currency; amount:number; effective_from:string }
+export interface Package extends PackageRef { active:boolean; prices?:Price[] }
+export interface Schedule { id:string; weekday:number; start_local:string; tz:string; next:{starts_at:string;local:LocalSide;cairo:LocalSide} }
+export interface Subscription {
+  id:string; child_id:string; family_id:string; teacher_id:string; package:PackageRef|null; source:'manual'|'import'; status:SubscriptionStatus;
+  start_date:string; end_date:string|null; paused_at:string|null; pause_return_date:string|null; pause_reservation_state:'held'|'released'|null;
+  pause_hold_until:string|null; pause_warning_on:string|null; pause_released_on:string|null; stop_reason_key:StopReason|null;
+  replaces_subscription_id:string|null; schedule_tz:string; lessons_generated_until:string|null; schedules:Schedule[]; created_at:string; updated_at:string;
+  agreed_amount?:number; currency?:Currency; price_list_id?:string|null; stop_note?:string|null; pause_note?:string|null;
+}
+export interface Lesson { id:string; subscription_id:string; family_id:string; teacher_id:string; schedule_id:string|null; local_date:string|null; starts_at:string; ends_at:string; duration_min:number; cairo:LocalSide; client:LocalSide|null; status:LessonStatus; changed_by_party:ChangedByParty|null; rescheduled_to_id:string|null; makeup_of_id:string|null; updated_at:string }
+export interface SubscriptionQuery { status:string; teacher_id:string; child_id:string; family_id:string; pause_reservation_state:string; limit:number }
+export interface LessonQuery { status:string; teacher_id:string; subscription_id:string; from:string; to:string; limit:number }
+export interface Limited<T> { rows:T[]; limitReached:boolean }
+export interface FamilyNames { id:string; assignee_id:string; parent_name:string|null; children:{id:string;name:string}[] }
+export type SubscriptionLabels=Record<'packages'|'subscription_statuses'|'stop_reasons',Label[]>;
+export type LessonLabels=Record<'lesson_statuses'|'changed_by_parties',Label[]>;

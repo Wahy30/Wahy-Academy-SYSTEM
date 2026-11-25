@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
+import { base32Decode } from '../src/shared/totp';
 import { codeFor, loginFull, PW, resetAuth, seedUser, send } from './support/auth-harness';
 import { count } from './support/harness';
 
@@ -59,5 +60,78 @@ describe('auth_version', () => {
     const r = await send('PATCH', `/users/${u.id}`, { cookie: ownerCookie, body: { name: 'Test sales', role: 'coordinator', active: true } });
     expect(r.status).toBe(200);
     expect(await count('SELECT auth_version AS n FROM users WHERE id = ?1', u.id)).toBe(before + 1);
+  });
+});
+
+describe('auth_version — reset بين قراءة الجلسة وقراءة المستخدم (مراجعة ChatGPT ج)', () => {
+  /** DB بيعمل «reset باسورد» (version++ وقفل الجلسات) أول ما الـ 2FA يقرا المستخدم بعد الجلسة. */
+  function racingDb(userId: string) {
+    let fired = false;
+    const real = env.DB;
+    const db = Object.create(real) as D1Database;
+    db.prepare = (sql: string) => {
+      const stmt = real.prepare(sql);
+      if (fired || !sql.startsWith('SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL AND active = 1')) return stmt;
+      return Object.assign(Object.create(stmt), {
+        bind: (...args: unknown[]) => {
+          const bound = stmt.bind(...args);
+          return Object.assign(Object.create(bound), {
+            first: async () => {
+              fired = true;
+              const at = new Date().toISOString();
+              await real.batch([
+                real.prepare('UPDATE users SET auth_version = auth_version + 1 WHERE id = ?1').bind(userId),
+                real.prepare('UPDATE user_sessions SET deleted_at = ?2, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL').bind(userId, at),
+              ]);
+              return bound.first();
+            },
+          });
+        },
+      });
+    };
+    db.batch = real.batch.bind(real);
+    return db;
+  }
+
+  it('2FA verify: reset بين القراءتين ← 401 ومفيش جلسة full', async () => {
+    const admin = await seedUser('admin', { totp: true });
+    const step1 = await send('POST', '/auth/login', { body: { username: admin.username, password: PW }, ip: '203.0.113.21' });
+    expect(step1.json.next).toBe('totp');
+    const v = await send('POST', '/auth/2fa/verify', {
+      body: { code: await codeFor(admin.secret!) }, cookie: step1.cookie, ip: '203.0.113.21', envOverride: { DB: racingDb(admin.id) },
+    });
+    expect(v.status).toBe(401);
+    expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND deleted_at IS NULL", admin.id)).toBe(0);
+  });
+
+  it('2FA verify: الـ batch نفسه بيرفض لو الـ version اتغير بعد كل القراءات (trigger 0009 بـ version الجلسة الأصلية)', async () => {
+    const admin = await seedUser('admin', { totp: true });
+    const step1 = await send('POST', '/auth/login', { body: { username: admin.username, password: PW }, ip: '203.0.113.22' });
+    // reset بعد كل القراءات وقبل الـ commit: بنحاكيه بـ DB بيعمل الـ bump أول ما الـ batch يبدأ.
+    const real = env.DB;
+    const db = Object.create(real) as D1Database;
+    db.prepare = real.prepare.bind(real);
+    db.batch = async (stmts) => {
+      await real.prepare('UPDATE users SET auth_version = auth_version + 1 WHERE id = ?1').bind(admin.id).run();
+      return real.batch(stmts);
+    };
+    const v = await send('POST', '/auth/2fa/verify', {
+      body: { code: await codeFor(admin.secret!) }, cookie: step1.cookie, ip: '203.0.113.22', envOverride: { DB: db },
+    });
+    expect(v.status).toBe(401);
+    expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND stage = 'full' AND deleted_at IS NULL", admin.id)).toBe(0);
+  });
+
+  it('تفعيل 2FA (mfa_enroll): reset بين القراءتين ← 401 ومفيش جلسة', async () => {
+    const admin = await seedUser('admin');
+    const step1 = await send('POST', '/auth/login', { body: { username: admin.username, password: PW }, ip: '203.0.113.23' });
+    expect(step1.json.next).toBe('enroll');
+    const st = await send('POST', '/auth/2fa/enroll', { cookie: step1.cookie, ip: '203.0.113.23' });
+    expect(st.status).toBe(200);
+    const r = await send('POST', '/auth/2fa/enroll/confirm', {
+      body: { code: await codeFor(base32Decode(st.json.secret)) }, cookie: step1.cookie, ip: '203.0.113.23', envOverride: { DB: racingDb(admin.id) },
+    });
+    expect(r.status).toBe(401);
+    expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND deleted_at IS NULL", admin.id)).toBe(0);
   });
 });

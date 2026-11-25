@@ -1,9 +1,9 @@
 import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CAPACITY_OVERRIDE_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
-import type { LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
+import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
 export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export const nonempty=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 export const instant=(v:unknown):v is string=>nonempty(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
@@ -139,4 +139,35 @@ export function lifecycleRequest(s:Subscription,a:LifecycleAction,allowOverride:
   const plan:BookingPlan={family_id:s.family_id,child_id:s.child_id,teacher_id:a.teacher_id,package:s.package,start_date:s.start_date>today?s.start_date:today,tz:canonicalZone(a.tz),schedules:sortedSlots(a.schedules),replaces_subscription_id:s.id,expected_updated_at:s.updated_at};
   // Resume released keeps the historical package and price even if the package is inactive.
   return {body:{...version,teacher_id:plan.teacher_id,tz:plan.tz,schedules:plan.schedules,...(a.override_reason?{capacity_override_reason_key:a.override_reason}:{})},intent:{kind:'rereserve',plan}};
+}
+
+export const CONFLICT_STATUSES=['open','resolved','cancelled'] as const;
+export const CONFLICT_RESOLUTIONS=['makeup','regenerated','dismissed','subscription_closed','family_anonymized'] as const;
+export const defaultConflicts=():ConflictQuery=>({status:'open',subscription_id:''});
+export const validConflictQuery=(q:ConflictQuery)=>oneOf(q.status,CONFLICT_STATUSES)&&(q.subscription_id===''||nonempty(q.subscription_id));
+export const orderedConflicts=(rows:readonly LessonConflict[])=>[...rows].sort((a,b)=>a.starts_at.localeCompare(b.starts_at)||a.id.localeCompare(b.id));
+export function parseConflict(v:unknown):LessonConflict{
+  if(!record(v)||!nonempty(v.id)||!nonempty(v.subscription_id)||!nonempty(v.family_id)||!nonempty(v.schedule_id)||!isIsoDate(v.local_date)||!nonempty(v.teacher_id)||!minute(v.starts_at)||!oneOf(v.duration_min,LESSON_MINUTES)||!oneOf(v.reason_key,CONFLICT_REASON_KEYS)||!oneOf(v.status,CONFLICT_STATUSES)||!instant(v.opened_at)||!(v.resolution_key===null||oneOf(v.resolution_key,CONFLICT_RESOLUTIONS))||!nullableId(v.resolved_lesson_id)||!nullableInstant(v.resolved_at)||!instant(v.updated_at))throw malformed();
+  // Historical conflict notes are deliberately never retained or displayed (including write roles).
+  return {id:v.id,subscription_id:v.subscription_id,family_id:v.family_id,schedule_id:v.schedule_id,local_date:v.local_date,teacher_id:v.teacher_id,starts_at:v.starts_at,duration_min:v.duration_min,reason_key:v.reason_key,status:v.status,opened_at:v.opened_at,resolution_key:v.resolution_key,resolved_lesson_id:v.resolved_lesson_id,resolved_at:v.resolved_at,updated_at:v.updated_at,cairo:parseCairo(v.cairo)};
+}
+export function conflictRequest(c:LessonConflict,a:ConflictAction,sub?:ConflictSubscription,teachers:readonly Teacher[]=[],now=new Date()):{body:Record<string,unknown>;intent:ConflictIntent}|null{
+  if(c.status!=='open'||!nonempty(c.id)||!instant(c.updated_at))return null;
+  const version={expected_updated_at:c.updated_at};
+  if(a.action==='dismiss')return validNote(a.note)?{body:{...version,action:a.action,note:a.note.trim()||null},intent:{action:a.action}}:null;
+  if(a.action!=='makeup'&&a.action!=='regenerate')return null;
+  if(!sub||sub.id!==c.subscription_id||sub.family_id!==c.family_id||sub.status!=='active'||!nonempty(sub.teacher_id))return null;
+  if(a.action==='regenerate')return futureMinute(c.starts_at,now)?{body:{...version,action:a.action},intent:{action:a.action,starts_at:c.starts_at,teacher_id:sub.teacher_id}}:null;
+  if(!futureMinute(a.starts_at,now)||(a.teacher_id!==undefined&&(!nonempty(a.teacher_id)||!teachers.some(t=>t.id===a.teacher_id&&validBookingTeacher(t)))))return null;
+  return {body:{...version,action:a.action,starts_at:a.starts_at,...(a.teacher_id===undefined?{}:{teacher_id:a.teacher_id})},intent:{action:a.action,starts_at:a.starts_at,teacher_id:a.teacher_id??sub.teacher_id}};
+}
+export function sameConflict(a:LessonConflict,b:LessonConflict){
+  return a.id===b.id&&a.subscription_id===b.subscription_id&&a.family_id===b.family_id&&a.schedule_id===b.schedule_id&&a.local_date===b.local_date&&a.teacher_id===b.teacher_id&&a.starts_at===b.starts_at&&a.duration_min===b.duration_min&&a.reason_key===b.reason_key&&a.opened_at===b.opened_at;
+}
+export function assertConflictAck(old:LessonConflict,c:LessonConflict,intent:ConflictIntent){
+  const key=intent.action==='regenerate'?'regenerated':intent.action==='dismiss'?'dismissed':'makeup';
+  if(!sameConflict(old,c)||c.status!=='resolved'||c.resolution_key!==key||c.updated_at<=old.updated_at||c.resolved_at===null||c.resolved_at!==c.updated_at||(intent.action==='dismiss'?c.resolved_lesson_id!==null:!nonempty(c.resolved_lesson_id)))throw malformed();
+}
+export function assertConflictLesson(c:LessonConflict,l:Lesson,intent:Exclude<ConflictIntent,{action:'dismiss'}>){
+  if(l.id!==c.resolved_lesson_id||l.subscription_id!==c.subscription_id||l.family_id!==c.family_id||l.teacher_id!==intent.teacher_id||l.starts_at!==intent.starts_at||l.duration_min!==c.duration_min||l.status!=='scheduled'||l.schedule_id!==(intent.action==='regenerate'?c.schedule_id:null)||l.local_date!==(intent.action==='regenerate'?c.local_date:null))throw malformed();
 }

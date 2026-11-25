@@ -1,5 +1,5 @@
 import type { Currency } from '../../../contracts/types';
-import type { ChangedByParty, LessonStatus, StopReason, SubscriptionStatus } from '../keys';
+import type { ChangedByParty, ConflictReason, LessonStatus, StopReason, SubscriptionStatus } from '../keys';
 import type { Label } from '../../../web/labels';
 export interface LocalSide { tz:string; date:string; weekday:number; start:string; end:string; end_date:string }
 export interface PackageRef { id:string; key:string; lesson_minutes:number; lessons_per_week:number }
@@ -46,3 +46,12 @@ export type LifecycleKind='pause'|'resume'|'rereserve'|'stop';
 export type LifecycleAction={kind:'pause';return_date:string;note:string}|{kind:'stop';stop_reason_key:string;note:string}|{kind:'resume'}|{kind:'rereserve';teacher_id:string;tz:string;schedules:BookingSlot[];override_reason:string};
 export type LifecycleIntent={kind:'pause';return_date:string}|{kind:'stop';stop_reason_key:StopReason;end_date:string}|{kind:'resume'}|{kind:'rereserve';plan:BookingPlan};
 export interface LifecycleResult {subscription:Subscription;capacity?:BookingCapacity;resumeSummary?:{conflicts:number;regenerated:number;teacher_unavailable:boolean}}
+
+export type ConflictStatus='open'|'resolved'|'cancelled';
+export type ConflictResolution='makeup'|'regenerated'|'dismissed'|'subscription_closed'|'family_anonymized';
+export interface LessonConflict {id:string;subscription_id:string;family_id:string;schedule_id:string;local_date:string;teacher_id:string;starts_at:string;duration_min:number;reason_key:ConflictReason;status:ConflictStatus;opened_at:string;resolution_key:ConflictResolution|null;resolved_lesson_id:string|null;resolved_at:string|null;updated_at:string;cairo:LocalSide}
+export interface ConflictQuery {status:ConflictStatus;subscription_id:string}
+export type ConflictAction={action:'makeup';starts_at:string;teacher_id?:string}|{action:'regenerate'}|{action:'dismiss';note:string};
+export interface ConflictSubscription {id:string;family_id:string;teacher_id:string;status:SubscriptionStatus}
+export type ConflictIntent={action:'dismiss'}|{action:'makeup'|'regenerate';starts_at:string;teacher_id:string};
+export interface ConflictResult {conflict:LessonConflict;lesson:Lesson|null}

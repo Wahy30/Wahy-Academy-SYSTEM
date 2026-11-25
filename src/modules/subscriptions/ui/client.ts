@@ -6,10 +6,10 @@ import { getFamily, listFamilies } from '../../families/ui/client';
 import { getHistory } from '../../pipeline/ui/client';
 import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
-import { NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
-import { lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
+import { assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
@@ -290,4 +290,61 @@ export async function reviewLifecycle(me:Me,old:Subscription,intent:LifecycleInt
   const candidates=result.rows.filter(r=>r.replaces_subscription_id===old.id);
   if(candidates.length!==1)return {match:null,unchanged:false};
   try{assertLifecycle(me,old,candidates[0]!,intent);return {match:candidates[0]!,unchanged:false};}catch{return {match:null,unchanged:false};}
+}
+
+export const readConflicts=(me:Me)=>readSubscriptions(me)&&['owner','admin','coordinator','sales'].includes(me.user.role);
+export const canResolveConflict=(me:Me,c:LessonConflict)=>readConflicts(me)&&writeSubscriptions(me)&&c.status==='open';
+export const canLoadConflictTeachers=(me:Me,c:LessonConflict)=>canResolveConflict(me,c)&&permissionScope(me,'teachers.read')==='all';
+export async function listConflicts(me:Me,q:ConflictQuery,signal:AbortSignal):Promise<Limited<LessonConflict>>{
+  if(!readConflicts(me))throw denied();
+  if(!validConflictQuery(q))throw invalid();
+  const p=new URLSearchParams({status:q.status});if(q.subscription_id)p.set('subscription_id',q.subscription_id);
+  const rows=array(await api<unknown>('GET','/lesson-conflicts?'+p,undefined,signal),'conflicts').map(parseConflict);
+  if(!unique(rows))throw malformed();
+  return {rows:orderedConflicts(rows.filter(c=>c.status===q.status&&(!q.subscription_id||c.subscription_id===q.subscription_id))),limitReached:rows.length>=LIST_LIMIT_MAX};
+}
+export async function conflictSubscription(me:Me,c:LessonConflict,signal:AbortSignal):Promise<ConflictSubscription>{
+  if(!canResolveConflict(me,c))throw denied();
+  if(!nonempty(c.subscription_id))throw invalid();
+  const v=await api<unknown>('GET','/subscriptions/'+encodeURIComponent(c.subscription_id),undefined,signal);
+  if(!record(v)||!record(v.subscription))throw malformed();
+  const s=v.subscription;
+  if(s.id!==c.subscription_id||s.family_id!==c.family_id||!nonempty(s.teacher_id)||!oneOf(s.status,SUBSCRIPTION_STATUS_KEYS))throw malformed();
+  // Only the identity and current default teacher are needed; do not retain the full subscription.
+  return {id:c.subscription_id,family_id:c.family_id,teacher_id:s.teacher_id,status:s.status};
+}
+export async function conflictTeachers(me:Me,c:LessonConflict,signal:AbortSignal):Promise<Teacher[]>{
+  if(!canLoadConflictTeachers(me,c))throw denied();
+  return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
+}
+async function verifiedConflictLesson(me:Me,c:LessonConflict,intent:ConflictIntent,signal:AbortSignal):Promise<Lesson|null>{
+  if(intent.action==='dismiss')return null;
+  const from=localDate(new Date(intent.starts_at),CAIRO_TZ);
+  const result=await listLessons(me,{subscription_id:c.subscription_id,teacher_id:'',status:'',from,to:addDays(from,1),limit:LIST_LIMIT_MAX},null,signal);
+  if(result.limitReached)throw malformed();
+  const lesson=result.rows.find(l=>l.id===c.resolved_lesson_id);
+  if(!lesson)throw malformed();
+  assertConflictLesson(c,lesson,intent);return lesson;
+}
+export async function writeConflict(me:Me,c:LessonConflict,a:ConflictAction,signal:AbortSignal,sub?:ConflictSubscription,teachers:readonly Teacher[]=[],now=new Date()):Promise<ConflictResult>{
+  if(!canResolveConflict(me,c)||(a.action==='makeup'&&a.teacher_id!==undefined&&!canLoadConflictTeachers(me,c)))throw denied();
+  const request=conflictRequest(c,a,sub,teachers,now);
+  if(!request)throw invalid();
+  const v=await api<unknown>('POST','/lesson-conflicts/'+encodeURIComponent(c.id)+'/resolve',request.body,signal);
+  if(!record(v))throw malformed();
+  const conflict=parseConflict(v.conflict);assertConflictAck(c,conflict,request.intent);
+  // A secondary GET failure after a successful POST is uncertain, even if that GET returned 4xx.
+  try{return {conflict,lesson:await verifiedConflictLesson(me,conflict,request.intent,signal)};}catch{throw malformed();}
+}
+export async function reviewConflict(me:Me,old:LessonConflict,intent:ConflictIntent,signal:AbortSignal):Promise<{match:ConflictResult|null;unchanged:boolean}>{
+  if(!canResolveConflict(me,old))throw denied();
+  // The backend has no single-conflict GET; inspect all status-filtered lists for the original subscription.
+  const lists=await Promise.all(CONFLICT_STATUSES.map(status=>listConflicts(me,{status,subscription_id:old.subscription_id},signal)));
+  if(lists.some(l=>l.limitReached))return {match:null,unchanged:false};
+  const matches=lists.flatMap(l=>l.rows).filter(c=>c.id===old.id);
+  if(matches.length!==1)return {match:null,unchanged:false};
+  const current=matches[0]!;
+  if(!sameConflict(old,current))return {match:null,unchanged:false};
+  if(current.status==='open'&&current.updated_at===old.updated_at&&current.resolution_key===old.resolution_key&&current.resolved_lesson_id===old.resolved_lesson_id&&current.resolved_at===old.resolved_at)return {match:null,unchanged:true};
+  try{assertConflictAck(old,current,intent);return {match:{conflict:current,lesson:await verifiedConflictLesson(me,current,intent,signal)},unchanged:false};}catch{return {match:null,unchanged:false};}
 }

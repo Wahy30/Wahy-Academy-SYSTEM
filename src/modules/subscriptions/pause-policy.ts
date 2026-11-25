@@ -1,4 +1,7 @@
 // Task 7b — snapshot Cairo calendar dates per pause, never retroactively change an existing hold.
+// After expiry, the reservation is released without ending the subscription.
+// Staff-assisted return uses normal booking checks, preserving the existing package and agreed price.
+// No additional enrollment procedure or automated family messaging.
 import type { HandlerTx } from '../../contracts/module';
 import { addDays, CAIRO_TZ, localDate } from '../../shared/time';
 import { settingNumber } from '../core/queries';
@@ -6,8 +9,8 @@ import { PAUSE_SNAPSHOT_SQL, type SubscriptionRow } from './queries';
 
 export const PAUSE_HOLD_DAYS_SETTING = 'subscriptions.pause_hold_days';
 export const PAUSE_WARNING_DAY_SETTING = 'subscriptions.pause_warning_day';
-export const PAUSE_HOLD_DAYS_DEFAULT = 30; // TODO(owner): confirm before production.
-export const PAUSE_WARNING_DAY_DEFAULT = 23;
+export const PAUSE_HOLD_DAYS_DEFAULT = 30; // Unconfirmed, owner to confirm before production.
+export const PAUSE_WARNING_DAY_DEFAULT = 23; // Unconfirmed, owner to confirm before production. Staff task only.
 export async function pausePolicy(db: D1Database) {
   const [hold, warning] = await Promise.all([
     settingNumber(db, PAUSE_HOLD_DAYS_SETTING, PAUSE_HOLD_DAYS_DEFAULT),

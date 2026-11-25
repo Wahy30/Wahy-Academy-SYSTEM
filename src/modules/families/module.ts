@@ -3,6 +3,7 @@
 // (referral_asks و testimonial_consents مرحلة ٢ — بيتضافوا هنا لما ييجوا.)
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { onStageChanged } from './handlers';
 
 export const def: ModuleDef = {
   name: 'families',
@@ -36,7 +37,8 @@ export const def: ModuleDef = {
     'ads_attribution', 'preapproved_map', 'referrals',
   ],
   emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized'],
-  handles: {},
+  // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
+  handles: { 'family.stageChanged': 'onStageChanged' },
 };
 
-export const module: ModuleImpl = { def, api };
+export const module: ModuleImpl = { def, api, handlers: { onStageChanged } };

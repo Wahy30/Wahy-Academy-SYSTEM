@@ -13,14 +13,21 @@ const STAFF: [string, Role][] = [
 ];
 
 export async function resetFamilies() {
+  // stage_history append-only (trigger) — الاختبارات بس بتشيل الـ trigger مؤقتًا عشان تفضّي الجدول.
+  const trg = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'stage_history_no_delete'").first<{ sql: string }>();
+  await env.DB.batch([
+    env.DB.prepare('DROP TRIGGER IF EXISTS stage_history_no_delete'),
+    env.DB.prepare('DELETE FROM stage_history'),
+    ...(trg ? [env.DB.prepare(trg.sql)] : []),
+  ]);
   await env.DB.batch(
     ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']
       .map((t) => env.DB.prepare(`DELETE FROM ${t}`))
       .concat([
         env.DB.prepare('UPDATE families SET merged_into_id = NULL'),
         env.DB.prepare('DELETE FROM families'),
-        env.DB.prepare('DELETE FROM events'),
         env.DB.prepare('DELETE FROM event_handlers_done'),
+        env.DB.prepare('DELETE FROM events'),
         env.DB.prepare('DELETE FROM jobs'),
         env.DB.prepare('DELETE FROM tasks'),
         env.DB.prepare('DELETE FROM user_sessions'),

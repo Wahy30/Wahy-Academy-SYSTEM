@@ -121,3 +121,68 @@ export async function listLost(db: D1Database, auth: Authorization, now: Date, l
     .all<{ id: string; lost_reason: LostReason }>();
   return results;
 }
+
+// ---------- للـ Kanban (وحدة pipeline) ----------
+
+/** كارت الـ Kanban — من غير أرقام أو إيميل (الـ board مش محتاجهم، ومش كل اللي بيقرا مسموحله). */
+export interface BoardCardRow {
+  id: string;
+  parent_name: string | null;
+  priority: 'hot' | 'warm' | 'cold' | null;
+  stage_key: string;
+  next_step: string;
+  next_step_at: string;
+  assignee_id: string;
+  out_of_market: number;
+  contact_opt_out: number;
+  created_at: string;
+  updated_at: string;
+}
+
+const BOARD_COLS = `id, parent_name, priority, stage_key, next_step, next_step_at, assignee_id, out_of_market, contact_opt_out, created_at, updated_at`;
+
+/**
+ * كروت مرحلة واحدة (بالـ cache `stage_key`)، جوه نطاق الطالب، الأقرب خطوة جاية الأول.
+ * cursor = `<next_step_at>|<id>` لآخر كارت في الصفحة اللي فاتت.
+ */
+export function boardCardsStatement(db: D1Database, auth: Authorization, stage: string, limit: number, cursor?: { at: string; id: string }) {
+  const s = scopeWhere(auth);
+  const after = cursor ? 'AND (next_step_at > ? OR (next_step_at = ? AND id > ?))' : '';
+  return db
+    .prepare(
+      `SELECT ${BOARD_COLS} FROM families
+       WHERE deleted_at IS NULL AND stage_key = ? AND ${s.sql} ${after}
+       ORDER BY next_step_at, id LIMIT ?`,
+    )
+    .bind(stage, ...s.params, ...(cursor ? [cursor.at, cursor.at, cursor.id] : []), limit);
+}
+
+/** عدد الكروت في كل مرحلة جوه نطاق الطالب. */
+export async function countByStage(db: D1Database, auth: Authorization): Promise<Record<string, number>> {
+  const s = scopeWhere(auth);
+  const { results } = await db
+    .prepare(`SELECT stage_key, COUNT(*) AS n FROM families WHERE deleted_at IS NULL AND ${s.sql} GROUP BY stage_key`)
+    .bind(...s.params)
+    .all<{ stage_key: string; n: number }>();
+  return Object.fromEntries(results.map((r) => [r.stage_key, r.n]));
+}
+
+export interface StageCacheRow {
+  id: string;
+  stage_key: string;
+  stage_cached_at: string | null;
+  lost_reason_key: string | null;
+  disqualify_reason_key: string | null;
+}
+
+/** الـ cache بتاع المرحلة (للمقارنة بـ stage_history) — صفحات بالـ id، من غير بيانات شخصية. */
+export async function stageCachePage(db: D1Database, afterId: string | null, limit: number): Promise<StageCacheRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, stage_key, stage_cached_at, lost_reason_key, disqualify_reason_key FROM families
+       WHERE deleted_at IS NULL AND id > ?1 ORDER BY id LIMIT ?2`,
+    )
+    .bind(afterId ?? '', limit)
+    .all<StageCacheRow>();
+  return results;
+}

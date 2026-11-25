@@ -101,7 +101,7 @@ export interface EventPayloads {
   'invoice.issued': { invoiceId: Ulid; familyId: Ulid };
   'invoice.overdue': { invoiceId: Ulid; familyId: Ulid };
   'payment.recorded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
-  'payment.refunded': { paymentId: Ulid; familyId: Ulid };
+  'payment.refunded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
   'task.created': { taskId: Ulid; typeKey: string };
   'task.escalated': { taskId: Ulid };
   'whatsapp.messageReceived': { messageId: Ulid; familyId: Ulid | null };

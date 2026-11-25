@@ -14,7 +14,7 @@ const taskCount = (subId: string, status = 'open') => n("SELECT COUNT(*) AS n FR
 const row = (id: string) => env.DB.prepare('SELECT * FROM subscriptions WHERE id = ?1').bind(id).first<any>();
 const run = async (at: Date) => { await runEvery5m(env, frt, at); await runOutbox(env, frt, at); };
 const schedule = (time = '19:00') => [{ weekday: weekdayOf(D1), start_local: time }, { weekday: weekdayOf(addDays(D1, 3)), start_local: time }];
-async function setting(key: string, value: number) {
+async function setting(key: string, value: number | string) {
   const at = new Date().toISOString();
   await env.DB.prepare(`INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES (?1, ?1, ?2, ?3, ?3)
     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, deleted_at = NULL, updated_at = excluded.updated_at`).bind(key, JSON.stringify(value), at).run();
@@ -63,7 +63,7 @@ describe('Task 7b — pause holds', () => {
     await run(dateAt(22)); expect(await taskCount(s.id)).toBe(0);
     await run(dateAt(23)); await run(dateAt(23)); expect(await taskCount(s.id)).toBe(1);
     const task = await env.DB.prepare("SELECT scope, assignee_id, due_at, title, template_id FROM tasks WHERE subscription_id = ?1 AND type_key = 'pause_hold_warning'").bind(s.id).first();
-    expect(task).toEqual({ scope: 'family', assignee_id: 'role:coordinator', due_at: zonedToUtc(addDays(TODAY, 23), '00:00', CAIRO_TZ).toISOString(), title: 'مراجعة عودة الأسرة قبل انتهاء حجز المواعيد', template_id: null });
+    expect(task).toEqual({ scope: 'family', assignee_id: 'u_sales', due_at: zonedToUtc(addDays(TODAY, 23), '00:00', CAIRO_TZ).toISOString(), title: 'مراجعة عودة الأسرة قبل انتهاء حجز المواعيد', template_id: null });
     expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'subscription.pauseHold' AND json_extract(payload_json, '$.phase') = 'warning'")).toBe(1);
     await run(dateAt(30)); await run(dateAt(30));
     expect(await row(s.id)).toMatchObject({ status: 'paused', pause_released_on: addDays(TODAY, 30) });
@@ -71,6 +71,15 @@ describe('Task 7b — pause holds', () => {
     expect(await taskCount(s.id, 'cancelled')).toBe(1);
     await runDaily(env, frt, dateAt(40)); expect((await row(s.id)).status).toBe('paused');
     expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'subscription.pauseHold' AND json_extract(payload_json, '$.phase') = 'ended'")).toBe(1);
+  });
+  it.each([['u_coordinator', 'u_coordinator'], [null, 'role:coordinator']] as const)('assigns day-23 warning to the coordinator fallback when the family assignee is inactive (configured: %s)', async (fallback, expectedAssignee) => {
+    const { s } = await setup('+12125550183'); await pause(s.id, 40);
+    // Test fixture only: the family still owns its original assignee, but that staff account is inactive.
+    await env.DB.prepare("UPDATE users SET active = 0 WHERE id = 'u_sales'").run();
+    if (fallback !== null) await setting('tasks.fallback_coordinator_id', fallback);
+    await run(dateAt(23)); await run(dateAt(23)); expect(await taskCount(s.id)).toBe(1);
+    const warning = await env.DB.prepare("SELECT assignee_id FROM tasks WHERE subscription_id = ?1 AND type_key = 'pause_hold_warning' AND status = 'open'").bind(s.id).first();
+    expect(warning).toEqual({ assignee_id: expectedAssignee });
   });
   it('snapshots configured hold/warning dates; return on expiry is not automatic', async () => {
     await setting(settings[0]!, 5); await setting(settings[1]!, 3);

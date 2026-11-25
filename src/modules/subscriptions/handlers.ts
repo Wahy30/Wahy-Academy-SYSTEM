@@ -4,7 +4,8 @@ import { redactAudit } from '../../worker/audit-redaction';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
 import { CAIRO_TZ, localDate } from '../../shared/time';
 import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
-import { autoResume, generateBatch, processPauseHolds } from './service';
+import { generateBatch } from './service';
+import { autoResume, processPauseHolds } from './pause-service';
 
 export const pauseHoldCheck: PeriodicHook = async ({ env, tx, now }) => { await processPauseHolds(env.DB, tx, now); };
 

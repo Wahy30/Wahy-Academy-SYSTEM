@@ -22,5 +22,5 @@ export const onPauseHold: EventHandler<'subscription.pauseHold'> = async (event,
   // Assert even if createTask returns false: a concurrent merge must retry against its new canonical family.
   tx.assert(CANONICAL_FAMILY_SQL, [final]);
   await createTask(db, tx, { scope: 'family', familyId: final, subscriptionId: s.id, typeKey: 'pause_hold_warning',
-    dueAt: zonedToUtc(s.pause_warning_on, '00:00', CAIRO_TZ).toISOString(), assigneeId: null, dedupeKey: key, contact: true }, now);
+    dueAt: zonedToUtc(s.pause_warning_on, '00:00', CAIRO_TZ).toISOString(), assigneeId: f.assignee_id, dedupeKey: key, contact: true }, now);
 };

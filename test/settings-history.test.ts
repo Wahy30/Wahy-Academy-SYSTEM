@@ -144,3 +144,59 @@ describe('settings changes do not rewrite recorded financial facts',()=>{
     expect(await snapshot()).toEqual(settled);expect(await financial()).toEqual(before);
   });
 });
+
+describe('Step 4 mutation hardening: independent commit guards and raw DB bounds',()=>{
+  const stored=()=>env.DB.prepare('SELECT * FROM settings WHERE key=?1').bind(key).first<Record<string,unknown>>();
+  const stale={code:'conflict',message:'record changed since you loaded it; reload'};
+  it('two transactions stage against an absent setting; only the first can commit',async()=>{
+    expect(await stored()).toBeNull();expect(await rows(table)).toEqual([]);
+    const before=await snapshot(),winner=coreTx(),loser=coreTx();
+    const first=await stageConfigChange(env.DB,winner,changeInput(3)),second=await stageConfigChange(env.DB,loser,changeInput(4));
+    expect(first.old_value_json).toBe('10');expect(second.old_value_json).toBe('10');expect(second.id).not.toBe(first.id);
+    expect(winner.pending).toBe(2);expect(loser.pending).toBe(2);expect(await snapshot()).toEqual(before);
+    await winner.commit();expect(await readConfig(env.DB,key)).toBe(3);expect(await rows(table)).toEqual([first]);
+    const settled=await snapshot();await expect(loser.commit()).rejects.toMatchObject(stale);
+    expect(await snapshot()).toEqual(settled);expect(await readConfig(env.DB,key)).toBe(3);expect(await rows(table)).toEqual([first]);
+    expect(await audit(table,second.id)).toEqual([]);expect(await audit(table,first.id)).toHaveLength(1);
+  });
+  it('real competing changes restore the same raw value but advance updated_at; stale writer must fail',async()=>{
+    await change(3);const initial=await stored();expect(initial).toMatchObject({value_json:'3',updated_at:at,deleted_at:null});
+    const loser=coreTx(),losingRow=await stageConfigChange(env.DB,loser,changeInput(4));
+    expect(losingRow.old_value_json).toBe('3');expect(loser.pending).toBe(2);
+    // ABA through the actual Core helper: the value, key, id and deleted_at are restored.
+    // Only updated_at differs, so removing that predicate must make the loser commit.
+    for(const [value,offset] of [[5,1000],[3,2000]] as const){
+      const clock=new Date(now.getTime()+offset),tx=new TxImpl({db:env.DB,module:core,actor:'user:u_admin',userId:'u_admin',now:()=>clock});
+      const h=await stageConfigChange(env.DB,tx,{...changeInput(value),now:clock});await tx.commit();
+      expect(h.new_value_json).toBe(String(value));expect(await readConfig(env.DB,key)).toBe(value);
+    }
+    const restored=await stored();expect(restored).toEqual({...initial,updated_at:new Date(now.getTime()+2000).toISOString()});
+    expect(await rows(table)).toHaveLength(3);const settled=await snapshot();
+    await expect(loser.commit()).rejects.toMatchObject(stale);expect(await snapshot()).toEqual(settled);
+    expect(await stored()).toEqual(restored);expect(await audit(table,losingRow.id)).toEqual([]);
+  });
+  it('raw reason length counts padding, even if trimmed reason is valid',async()=>{
+    const h=buildConfigChange(input()).historyRow,allowed=' '+ 'x'.repeat(198)+' ',tooLong=' '+ 'x'.repeat(199)+' ';
+    expect(Array.from(allowed)).toHaveLength(200);expect(Array.from(tooLong)).toHaveLength(201);expect(tooLong.trim()).toHaveLength(199);
+    await insert({...h,reason:allowed});const before=await snapshot();
+    await expect(insert({...h,id:ulid(),reason:tooLong})).rejects.toThrow(/CHECK constraint failed/i);
+    expect(await snapshot()).toEqual(before);
+  });
+  it('raw history id enforces the complete uppercase ULID alphabet, length and first digit',async()=>{
+    const h=buildConfigChange(input()).historyRow,valid='01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    await insert({...h,id:valid});const before=await snapshot();
+    for(const id of [valid.slice(0,-1)+'v',...['I','L','O','U','!'].map(c=>valid.slice(0,-1)+c),'8'+valid.slice(1),valid.slice(0,-1),valid+'A']){
+      await expect(insert({...h,id})).rejects.toThrow(/CHECK constraint failed/i);expect(await snapshot()).toEqual(before);
+    }
+  });
+  it('raw finance.max_allocations old and new bounds independently reject 0 and 51; both endpoints are valid',async()=>{
+    const h=buildConfigChange(input()).historyRow;
+    await insert({...h,old_value_json:'1',new_value_json:'50'});
+    await insert({...h,id:ulid(),old_value_json:'50',new_value_json:'1'});
+    const before=await snapshot();
+    for(const v of ['0','51'])for(const column of ['old_value_json','new_value_json'] as const){
+      await expect(insert({...h,id:ulid(),[column]:v})).rejects.toThrow(/CHECK constraint failed/i);
+      expect(await snapshot()).toEqual(before);
+    }
+  });
+});

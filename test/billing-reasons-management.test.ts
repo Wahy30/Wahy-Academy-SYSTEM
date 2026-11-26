@@ -1,6 +1,6 @@
 // 3C: actual HTTP, D1 and audit; fictional labels only.
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, type Principal } from '../src/contracts/api';
 import { TxImpl } from '../src/worker/tx';
 import { authorize } from '../src/worker/rbac';
@@ -35,6 +35,51 @@ async function change(code:string,body:unknown,opts:Options={role:'admin'}){
   const r=await patch(code,body,opts);expect(r.status).toBe(200);return r.json<View>();
 }
 const read=async()=>{const r=await send('GET');expect(r.status).toBe(200);return (await r.json<{rows:View[]}>()).rows;};
+// The catalog survives between tests: restore the actual 0024 seed identities and all mutable values.
+const seedAt='2026-01-01T00:00:00.000Z',seeds=[
+  ["01J00000000000000000000001","amount_mismatch","المبلغ غير مطابق",10,0],
+  ["01J00000000000000000000002","no_proof","لا يوجد إثبات دفع",20,0],
+  ["01J00000000000000000000003","wrong_account","حساب الاستلام غير صحيح",30,0],
+  ["01J00000000000000000000004","duplicate","عملية دفع مكررة",40,0],
+  ["01J00000000000000000000005","txn_not_received","العملية غير موجودة أو لم يتم استلامها",50,0],
+  ["01J00000000000000000000006","wrong_currency","العملة غير صحيحة",60,0],
+  ["01J00000000000000000000007","incomplete_data","بيانات الدفع غير مكتملة",70,0],
+  ["01J00000000000000000000008","other","أخرى",80,1]
+] as const;
+const triggerNames=['billing_rejection_reason_no_replace','billing_rejection_reason_no_delete','billing_rejection_reason_identity_locked'];
+async function catalogTriggers(){
+  const trgs=await Promise.all(triggerNames.map(name=>env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND name=?1 AND tbl_name='payment_rejection_reasons'").bind(name).first<{name:string;sql:string}>()));
+  if(trgs.some(t=>!t?.sql))throw new Error('missing rejection reason trigger');
+  return trgs.map(t=>t!);
+}
+async function resetCatalog(){
+  const original=await catalogTriggers(),guard=original.find(t=>t.name==='billing_rejection_reason_no_delete')!;
+  // Only non-seed fixture rows are removed. The guard is restored verbatim in the same atomic batch.
+  await env.DB.batch([
+    env.DB.prepare('DROP TRIGGER '+guard.name),
+    env.DB.prepare('DELETE FROM payment_rejection_reasons WHERE id NOT IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(seeds.map(s=>s[0]))),
+    env.DB.prepare(guard.sql),
+    ...seeds.map(([id,code,label,sort,note])=>env.DB.prepare('UPDATE payment_rejection_reasons SET label=?3,active=1,sort_order=?4,requires_note=?5,updated_at=?6 WHERE id=?1 AND code=?2').bind(id,code,label,sort,note,seedAt)),
+  ]);
+  expect(await catalogTriggers()).toEqual(original);
+  expect(await rows('payment_rejection_reasons')).toEqual(seeds.map(([id,code,label,sort_order,requires_note])=>({id,code,label,active:1,sort_order,requires_note,created_at:seedAt,created_by:null,updated_at:seedAt,deleted_at:null})));
+}
+beforeEach(resetCatalog);
+afterEach(resetCatalog);
+// Same real D1 interleaving as E3: the winner commits after the loser's reads, before the loser's batch.
+async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<unknown>,message:string){
+  const real=env.DB,proxy=Object.create(real) as D1Database;
+  let reads=0,batches=0,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+  proxy.prepare=(sql:string)=>{if(/^SELECT id,code,label,active,sort_order,requires_note,created_at,created_by,updated_at FROM payment_rejection_reasons WHERE code=/.test(sql))reads++;return real.prepare(sql);};
+  proxy.batch=async statements=>{
+    batches++;expect(batches).toBe(1);expect(reads).toBeGreaterThan(0);
+    await winner();settled=await snapshot();return real.batch(statements);
+  };
+  const r=await loser(proxy);
+  expect(batches).toBe(1);expect(settled).toBeDefined();
+  expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message}});
+  expect(await snapshot()).toEqual(settled);
+}
 describe('3C catalog management permissions and validation',()=>{
   it.each(['sales','marketing','coordinator','teacher'] as const)('%s cannot list, create or patch',async role=>{
     const message='role "'+role+'" lacks "settings.manage"';
@@ -74,11 +119,11 @@ describe('3C catalog management permissions and validation',()=>{
 });
 describe('3C catalog updates, audit and atomic concurrency',()=>{
   it('owner creates, admin edits every mutable field; ordered list includes inactive; audit has exact old/new',async()=>{
-    const before=await business(),created=await create({...valid,label:'  Fake reason  '},{role:'owner'});
+    const before=await business(),initial=await read(),created=await create({...valid,label:'  Fake reason  '},{role:'owner'});
     expect(created).toMatchObject({...valid,active:true,created_by:'user:u_owner'});
     const updated=await change(created.code,{label:'Fake renamed',active:false,requires_note:true,sort_order:5});
     expect(updated).toEqual({...created,label:'Fake renamed',active:false,requires_note:true,sort_order:5,updated_at:updated.updated_at});
-    const list=await read();expect(list).toHaveLength(9);expect(list[0]).toEqual(updated);
+    const list=await read();expect(list).toHaveLength(initial.length+1);expect(list[0]).toEqual(updated);
     expect(list.map(r=>r.sort_order)).toEqual([...list.map(r=>r.sort_order)].sort((a,b)=>a-b));
     const after=await audit(created.id);expect(after).toHaveLength(2);
     const a=after.find(r=>r.action==='create')!,p=after.find(r=>r.action==='update')!;
@@ -100,25 +145,30 @@ describe('3C catalog updates, audit and atomic concurrency',()=>{
   });
   it('two competing disables cannot leave zero active reasons',async()=>{
     await run("UPDATE payment_rejection_reasons SET active=0 WHERE code NOT IN ('no_proof','duplicate')");
-    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
-    let batches=0,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
-    proxy.batch=async statements=>{batches++;await change('duplicate',{active:false},{role:'owner'});settled=await snapshot();return real.batch(statements);};
-    const r=await patch('no_proof',{active:false},{role:'admin',envOverride:{DB:proxy}});expect(r.status).toBe(409);
-    expect(batches).toBe(1);expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+    // Both must be active before the loser reads; otherwise this only tests the preflight guard.
+    await run("UPDATE payment_rejection_reasons SET active=1 WHERE code IN ('no_proof','duplicate')");
+    expect((await read()).filter(r=>r.active).map(r=>r.code)).toEqual(['no_proof','duplicate']);
+    await race(db=>call(frt,'PATCH',path+'/no_proof',{role:'admin',body:{active:false},envOverride:{DB:db}}),async()=>{
+      const winner=await change('duplicate',{active:false},{role:'owner'});expect(winner.active).toBe(false);
+      expect((await read()).filter(r=>r.active).map(r=>r.code)).toEqual(['no_proof']);
+    },'record changed since you loaded it; reload');
     expect((await read()).filter(r=>r.active).map(r=>r.code)).toEqual(['no_proof']);
   });
   it('concurrent edits do not overwrite the winner or forge audit before values',async()=>{
-    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
-    let settled:Awaited<ReturnType<typeof snapshot>>|undefined,batches=0;
-    proxy.batch=async statements=>{batches++;await change('no_proof',{label:'Fake winner'},{role:'owner'});settled=await snapshot();return real.batch(statements);};
-    const r=await patch('no_proof',{sort_order:99},{role:'admin',envOverride:{DB:proxy}});expect(r.status).toBe(409);expect(batches).toBe(1);
-    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect((await read()).find(x=>x.code==='no_proof')).toMatchObject({label:'Fake winner',sort_order:20});
+    const original=(await read()).find(x=>x.code==='no_proof')!;
+    const before=await audit(original.id);
+    await race(db=>call(frt,'PATCH',path+'/no_proof',{role:'admin',body:{sort_order:99},envOverride:{DB:db}}),async()=>{
+      const winner=await change('no_proof',{label:'Fake winner'},{role:'owner'});
+      expect(winner).toMatchObject({label:'Fake winner',sort_order:original.sort_order});
+    },'record changed since you loaded it; reload');
+    expect((await read()).find(x=>x.code==='no_proof')).toMatchObject({label:'Fake winner',sort_order:20});
+    expect(await audit(original.id)).toHaveLength(before.length+1);
   });
   it('concurrent create of same code keeps exactly the winning row and audit',async()=>{
-    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
-    let settled:Awaited<ReturnType<typeof snapshot>>|undefined,batches=0;
-    proxy.batch=async statements=>{batches++;await create({...valid,label:'Fake winner'},{role:'owner'});settled=await snapshot();return real.batch(statements);};
-    const r=await post(valid,{role:'admin',envOverride:{DB:proxy}});expect(r.status).toBe(409);expect(batches).toBe(1);expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+    expect((await read()).some(x=>x.code===valid.code)).toBe(false);
+    await race(db=>call(frt,'POST',path,{role:'admin',body:valid,envOverride:{DB:db}}),async()=>{
+      const winner=await create({...valid,label:'Fake winner'},{role:'owner'});expect(winner).toMatchObject({code:valid.code,label:'Fake winner'});
+    },'rejection reason code already exists or changed');
     const matches=(await read()).filter(x=>x.code===valid.code);expect(matches).toHaveLength(1);expect(matches[0]).toMatchObject({label:'Fake winner',created_by:'user:u_owner'});expect(await audit(matches[0]!.id)).toHaveLength(1);
   });
 });

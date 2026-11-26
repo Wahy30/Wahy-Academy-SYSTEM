@@ -8,7 +8,7 @@ import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { record,type Ctx } from '../src/modules/billing/service';
-import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
@@ -28,15 +28,15 @@ const guards=['ledger_journal_lines_no_delete','ledger_journal_entries_no_delete
 async function cleanup(){
   const db=env.DB,defs=await Promise.all(guards.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
   if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
-  await db.batch([...guards.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...defs.map(d=>db.prepare(d!.sql)),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('invoice','payment','journal_reversal')"),db.prepare('DELETE FROM settings WHERE key=?1').bind(DISCOUNT_CAP_KEY)]);
+  await db.batch([...guards.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...defs.map(d=>db.prepare(d!.sql)),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('invoice','payment','journal_reversal')"),db.prepare('DELETE FROM settings WHERE key IN (?1,?2)').bind(DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY)]);
 }
 beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
 async function enable(type='invoice'){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
   await setFinancialSourceActive(ctx(),{source_type:type,active:true,expected_updated_at:s!.updated_at});
 }
-async function cap(value:unknown){
-  await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),DISCOUNT_CAP_KEY,JSON.stringify(value),at);
+async function cap(value:unknown,key=DISCOUNT_CAP_KEY){
+  await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),key,JSON.stringify(value),at);
 }
 async function fixture(currency:'USD'|'EGP'='USD'){
   const f=(await createCard('+12125550180')).family.id,t=ulid(),child=ulid(),sub=ulid();
@@ -69,9 +69,9 @@ describe('draft snapshots and discounts',()=>{
   it('rejects mixed/missing currency, invalid amounts, duplicates, cap overflow, invalid setting and sales',async()=>{
     const {body}=await fixture(),l=body.lines[0]!;
     for(const bad of [{...body,currency:null},{...body,lines:[{...l,currency:'EGP'}]},{...body,lines:[{...l,amount:1.5}]},{...body,lines:[{...l,amount:-1}]},{...body,lines:[l,l]},{...body,discount:{mode:'bps',value:10001}},{...body,discount:{mode:'amount',value:500}},{...body,lines:[{...l,discount:{mode:'amount',value:1002}}]}])
-      await rejected(()=>createInvoiceDraft(ctx(),bad),'validation');
+      await rejected(()=>createInvoiceDraft(ctx(admin),bad),'validation');
     await rejected(()=>createInvoiceDraft(ctx(sales),body),'forbidden');
-    await cap(1000);await rejected(()=>createInvoiceDraft(ctx(),body),'validation');
+    await cap(1000);await rejected(()=>createInvoiceDraft(ctx(admin),body),'validation');
     await run('UPDATE settings SET value_json=?2 WHERE key=?1',DISCOUNT_CAP_KEY,'"2000"');await rejected(()=>createInvoiceDraft(ctx(),body));
   });
   it('rejects raw history/line mutation, replacement, late inserts and unrelated family reassignment',async()=>{
@@ -163,5 +163,46 @@ describe('atomic confirmation and corrections',()=>{
     proxy.batch=async stmts=>{await pay(f,r.invoice_id,1);settled=await snapshot();return real.batch(stmts);};
     await expect(voidConfirmedInvoice(ctx(admin,proxy),correction(id))).rejects.toMatchObject({code:'conflict'});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readInvoiceDraft(ctx(),id)).toMatchObject({status:'confirmed'});
+  });
+});
+
+describe('role-based discount policy',()=>{
+  it('admin cannot exceed the standard cap; owner can and only owner can confirm an above-cap draft',async()=>{
+    const {body}=await fixture(),input={...body,discount:{mode:'amount',value:300}};
+    await rejected(()=>createInvoiceDraft(ctx(admin),input),'validation');
+    const {draft_id:id}=await createInvoiceDraft(ctx(owner),input);
+    const decision={cap_bps:10000,standard_cap_bps:2000,actor_role:'owner',owner_override:1};
+    expect(await readInvoiceDraft(ctx(),id)).toMatchObject({cap_bps:10000,standard_cap_bps:2000,owner_override:1,discount_total:400,total:601});
+    await enable();await rejected(()=>confirm(id,admin),'validation');const r=await confirm(id,owner);
+    const history=(await rows('invoice_draft_history')).filter(h=>h.draft_id===id);
+    expect(history).toHaveLength(2);
+    for(const h of history){
+      expect(h).toMatchObject(decision);
+      const audits=(await rows('audit_log')).filter(a=>a.entity==='invoice_draft_history'&&a.entity_id===h.id);
+      expect(audits).toHaveLength(1);expect(JSON.parse(String(audits[0]!.after_json))).toMatchObject(decision);
+    }
+    expect(history.find(h=>h.status==='confirmed')?.invoice_id).toBe(r.invoice_id);
+    expect(await issues()).toEqual([]);
+    await expect(run('UPDATE invoice_drafts SET owner_override=0 WHERE id=?1',id)).rejects.toThrow(/billing_draft_immutable/);
+  });
+  it('owner cap is optional and configurable; confirmation uses current role cap, not creation cap',async()=>{
+    const {body}=await fixture(),input={...body,discount:{mode:'amount',value:300}};
+    await cap(3000,OWNER_DISCOUNT_CAP_KEY);await rejected(()=>createInvoiceDraft(ctx(owner),input),'validation');
+    await run('UPDATE settings SET value_json=?2 WHERE key=?1',OWNER_DISCOUNT_CAP_KEY,'4500');
+    const {draft_id:id}=await createInvoiceDraft(ctx(owner),input);expect(await readInvoiceDraft(ctx(),id)).toMatchObject({cap_bps:4500,owner_override:1});
+    await enable();await run('UPDATE settings SET value_json=?2 WHERE key=?1',OWNER_DISCOUNT_CAP_KEY,'3000');
+    await rejected(()=>confirm(id,owner),'validation');
+    await cap(5000);const r=await confirm(id,admin);
+    const h=(await rows('invoice_draft_history')).find(h=>h.draft_id===id&&h.status==='confirmed');
+    expect(h).toMatchObject({invoice_id:r.invoice_id,cap_bps:5000,standard_cap_bps:5000,actor_role:'admin',owner_override:0});
+    expect(await readInvoiceDraft(ctx(),id)).toMatchObject({cap_bps:4500,owner_override:1});
+  });
+  it('invalid owner or standard cap fails closed for draft and confirmation',async()=>{
+    const {body}=await fixture(),id=await draft(body);await enable();
+    await cap('4000',OWNER_DISCOUNT_CAP_KEY);
+    await rejected(()=>createInvoiceDraft(ctx(owner),body));await rejected(()=>confirm(id,owner));await rejected(()=>confirm(id,admin));
+    await run('DELETE FROM settings WHERE key=?1',OWNER_DISCOUNT_CAP_KEY);await cap(-1);
+    await rejected(()=>createInvoiceDraft(ctx(owner),body));await rejected(()=>confirm(id,owner));
+    await run('DELETE FROM settings WHERE key=?1',DISCOUNT_CAP_KEY);await confirm(id,owner);
   });
 });

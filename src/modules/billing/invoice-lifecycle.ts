@@ -8,20 +8,19 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { stageDraftInvoiceIssuance,guardReconciledInvoice } from './invoice-issuance';
 import { stageNewInvoiceLedger } from './ledger-legacy';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
-import { draftRow,draftLines,draftInput,discountCap,enforceCap,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft } from './invoice-drafts';
+import { draftRow,draftLines,draftInput,discountPolicy,discountDecision,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft } from './invoice-drafts';
 
 export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['draft_id']),id=sourceId(v.draft_id),d=await draftRow(ctx.db,id);
   if(!d||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first())return conflict('draft unavailable');
   if(d.status==='confirmed'&&d.invoice_id)return {invoice_id:d.invoice_id};
   if(d.status!=='draft')return conflict('draft unavailable');
-  const lines=await draftLines(ctx.db,id),cap=await discountCap(ctx),facts=normalizeDraft(draftInput(d,lines),cap);
-  enforceCap(d.discount_total,d.subtotal,cap);
+  const lines=await draftLines(ctx.db,id),policy=await discountPolicy(ctx,actor),facts=normalizeDraft(draftInput(d,lines),policy.cap_bps),decision=discountDecision(policy,d);
   if(facts.total!==d.total||facts.discount_total!==d.discount_total||facts.subtotal!==d.subtotal||facts.lines.length!==lines.length||facts.lines.some((l,i)=>Object.keys(l).some(k=>l[k as keyof typeof l]!==lines[i]?.[k as keyof typeof l])))return conflict('draft facts differ');
   guardActor(ctx,actor);guardDraft(ctx,d);
   const r=await stageDraftInvoiceIssuance(ctx,id,{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,idempotency_key:crypto.randomUUID(),lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_amount:l.line_discount+l.invoice_discount}))});
   await stageNewInvoiceLedger(ctx,r.invoice_id,d);
-  history(ctx,id,2,'confirmed',r.invoice_id);
+  history(ctx,id,2,'confirmed',r.invoice_id,null,decision);
   try{await commitDraft(ctx);}catch(e){
     if(!ledgerConflict(e)&&!/billing_draft_conflict/i.test(String(e)))throw e;
     const winner=await draftRow(ctx.db,id);
@@ -41,13 +40,14 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean){
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing');
   const day=cairoToday(ctx.now);if(await isPeriodLocked(ctx.db,day))return conflict('correction accounting period locked');
   const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
-  const next=copy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),d.cap_bps):null;
+  const policy=copy?await discountPolicy(ctx,actor):null;
+  const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps):null;
   guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);ctx.tx.assert(UNPAID,[d.invoice_id,d.family_id]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
   ctx.tx.run("UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:'void',before:{status:'open'},after:{status:'void',reason_code:why}});
-  const replacement=next?await stageDraft(ctx,next,d):null;
+  const replacement=next&&policy?await stageDraft(ctx,next,policy,d):null;
   await commitDraft(ctx);
   return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};
 }

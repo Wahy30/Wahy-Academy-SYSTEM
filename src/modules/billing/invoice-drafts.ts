@@ -8,21 +8,33 @@ import { fields,sourceId,date,ledgerAuth,guardActor } from './ledger-common';
 
 export const DISCOUNT_CAP_KEY='finance.invoice_discount_cap_bps';
 export const UNCONFIRMED_DISCOUNT_CAP_BPS=2000;
+export const OWNER_DISCOUNT_CAP_KEY='finance.invoice_discount_owner_cap_bps';
+interface DiscountPolicy{cap_bps:number;standard_cap_bps:number;actor_role:'owner'|'admin'}
+interface DiscountDecision extends DiscountPolicy{owner_override:0|1}
 export type DiscountMode='amount'|'bps';
 export type Reason='correction'|'duplicate'|'service_cancelled'|'other';
 export type DraftStatus='draft'|'superseded'|'cancelled'|'confirmed'|'voided'|'returned';
 interface Discount{mode:DiscountMode;value:number}
 export interface DraftLine{subscription_id:string;currency:Currency;amount:number;discount_mode:DiscountMode;discount_value:number;line_discount:number;invoice_discount:number}
 export interface DraftFacts{family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_mode:DiscountMode;discount_value:number;invoice_discount:number;discount_total:number;total:number;cap_bps:number;lines:DraftLine[]}
-export interface DraftRow extends Omit<DraftFacts,'lines'>{id:string;root_id:string;parent_id:string|null;status:DraftStatus;version:number;invoice_id:string|null}
+export interface DraftRow extends Omit<DraftFacts,'lines'>{id:string;root_id:string;parent_id:string|null;status:DraftStatus;version:number;invoice_id:string|null;standard_cap_bps:number|null;owner_override:0|1|null}
 const CAP_SQL="SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL";
-export async function discountCap(ctx:Ctx){
-  const raw=(await ctx.db.prepare(CAP_SQL).bind(DISCOUNT_CAP_KEY).first<{value_json:string}>())?.value_json??null;
-  let cap:unknown=UNCONFIRMED_DISCOUNT_CAP_BPS;
+async function readCap(ctx:Ctx,key:string,fallback:number){
+  const raw=(await ctx.db.prepare(CAP_SQL).bind(key).first<{value_json:string}>())?.value_json??null;
+  let cap:unknown=fallback;
   if(raw!==null){try{cap=JSON.parse(raw);}catch{return conflict('invalid invoice discount cap');}}
   if(typeof cap!=='number'||!Number.isSafeInteger(cap)||cap<0||cap>10000)return conflict('invalid invoice discount cap');
-  ctx.tx.assert("SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2",[DISCOUNT_CAP_KEY,raw]);
+  ctx.tx.assert("SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2",[key,raw]);
   return cap;
+}
+export async function discountPolicy(ctx:Ctx,actor:string[]):Promise<DiscountPolicy>{
+  const role=actor[1];if(role!=='owner'&&role!=='admin')return conflict('invalid discount actor');
+  const standard=await readCap(ctx,DISCOUNT_CAP_KEY,UNCONFIRMED_DISCOUNT_CAP_BPS),owner=await readCap(ctx,OWNER_DISCOUNT_CAP_KEY,10000);
+  return {actor_role:role,standard_cap_bps:standard,cap_bps:role==='owner'?owner:standard};
+}
+export function discountDecision(policy:DiscountPolicy,v:Pick<DraftFacts,'discount_total'|'subtotal'>):DiscountDecision{
+  enforceCap(v.discount_total,v.subtotal,policy.cap_bps);
+  return {...policy,owner_override:BigInt(v.discount_total)*10000n>BigInt(v.subtotal)*BigInt(policy.standard_cap_bps)?1:0};
 }
 function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice minor amount');return v;}
 function discount(v:unknown):Discount{
@@ -56,29 +68,30 @@ export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,
 export function guardDraft(ctx:Ctx,d:DraftRow){
   ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status]);
 }
-export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null){
-  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why}});
+export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null,decision?:DiscountDecision){
+  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
 }
-export async function stageDraft(ctx:Ctx,v:DraftFacts,parent?:DraftRow){
+export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow){
+  const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable');
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
   const id=ulid(),root=parent?.root_id??id,at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?16)',[id,v.family_id,root,parent?.id??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total}});
+  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?16,?18,?19)',[id,v.family_id,root,parent?.id??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});
   for(const l of v.lines){const lid=ulid();ctx.tx.run('INSERT INTO invoice_draft_lines(id,draft_id,subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',[lid,id,l.subscription_id,l.currency,l.amount,l.discount_mode,l.discount_value,l.line_discount,l.invoice_discount,at,ctx.tx.actor],{entity:'invoice_draft_lines',entityId:lid,action:'create',after:{draft_id:id,...l}});}
-  history(ctx,id,1,'draft');return {draft_id:id};
+  history(ctx,id,1,'draft',null,null,decision);return {draft_id:id};
 }
 export async function commitDraft(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(/billing_draft_(conflict|immutable)|billing_issuance_conflict|ledger_.*conflict|UNIQUE constraint failed: invoice_draft/i.test(String(e)))return conflict('invoice draft conflicts with existing records');throw e;}}
 export async function createInvoiceDraft(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=normalizeDraft(input,await discountCap(ctx));guardActor(ctx,actor);
-  const r=await stageDraft(ctx,v);await commitDraft(ctx);return r;
+  const actor=await ledgerAuth(ctx),policy=await discountPolicy(ctx,actor),v=normalizeDraft(input,policy.cap_bps);guardActor(ctx,actor);
+  const r=await stageDraft(ctx,v,policy);await commitDraft(ctx);return r;
 }
 export async function reviseInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code','draft']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable');
-  const v=normalizeDraft(x.draft,await discountCap(ctx));
+  const policy=await discountPolicy(ctx,actor),v=normalizeDraft(x.draft,policy.cap_bps);
   if(v.family_id!==d.family_id||v.currency!==d.currency||v.period_start!==d.period_start||v.period_end!==d.period_end)return invalid('draft revision cannot change family, currency or period');
   guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'superseded',null,why);
-  const r=await stageDraft(ctx,v,d);await commitDraft(ctx);return r;
+  const r=await stageDraft(ctx,v,policy,d);await commitDraft(ctx);return r;
 }
 export async function cancelInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);

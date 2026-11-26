@@ -194,9 +194,9 @@ export async function bookingTeachers(me:Me,signal:AbortSignal):Promise<Teacher[
   if(!canBookSubscription(me))throw denied();
   return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
 }
-export async function bookingPackages(me:Me,signal:AbortSignal):Promise<Package[]>{
+export async function bookingPackages(me:Me,signal:AbortSignal,currentPackageId?:string):Promise<Package[]>{
   if(!canBookSubscription(me))throw denied();
-  return (await listPackages(me,signal)).filter(p=>p.active).map(({id,key,lesson_minutes,lessons_per_week,active})=>({id,key,lesson_minutes,lessons_per_week,active}));
+  return (await listPackages(me,signal)).filter(p=>p.active||p.id===currentPackageId).map(({id,key,lesson_minutes,lessons_per_week,active})=>({id,key,lesson_minutes,lessons_per_week,active}));
 }
 export async function getBookingCapacity(me:Me,teacherId:string,signal:AbortSignal):Promise<BookingCapacity>{
   if(!canBookSubscription(me))throw denied();

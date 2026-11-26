@@ -17,7 +17,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
   const allowed=old?canChangeSubscription(me,old):canBookSubscription(me);
   const families=useResource(allowed&&draft.family_id?draft.family_id:null,s=>bookingFamily(me,draft.family_id,s));
   const teachers=useResource(allowed?'booking-teachers':null,s=>bookingTeachers(me,s));
-  const packages=useResource(allowed?'booking-packages':null,s=>bookingPackages(me,s));
+  const currentPackageId=old?.package?.id;
+  const packages=useResource(allowed?'booking-packages:'+(currentPackageId??''):null,s=>bookingPackages(me,s,currentPackageId));
   const family=families.resource.status==='ready'?families.resource.data:null,teacher=teachers.resource.status==='ready'?teachers.resource.data.find(t=>t.id===draft.teacher_id):undefined,pkg=packages.resource.status==='ready'?packages.resource.data.find(p=>p.id===draft.package_id):undefined;
   const capacity=useResource(allowed&&teacher?teacher.id:null,s=>getBookingCapacity(me,teacher!.id,s));
   const mutation=useBookingMutation(me);
@@ -32,7 +33,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
     {families.resource.status==='error'&&<ErrorState message={families.resource.message} retry={families.reload}/>}
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
     {teachers.resource.status==='error'?<ErrorState message={teachers.resource.message} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<label>المدرس<select value={draft.teacher_id} disabled={locked} onChange={e=>setDraft(d=>({...d,teacher_id:e.target.value,override_reason:''}))}><option value="">اختار المدرس</option>{teachers.resource.data.map(t=><option key={t.id} value={t.id}>{t.name} ({t.id})</option>)}</select></label>}
-    {packages.resource.status==='error'?<ErrorState message={packages.resource.message} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
+    {packages.resource.status==='error'?<ErrorState message={packages.resource.message} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} currentPackageId={currentPackageId} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
     {!old&&<><label>تاريخ البداية (القاهرة)<input type="date" min={todayInCairo()} value={draft.start_date} disabled={locked} onChange={e=>update('start_date',e.target.value)}/></label><label>عملة الاشتراك — غير مؤكد، المالك يأكد<select value={draft.currency} disabled={locked} onChange={e=>update('currency',e.target.value)}><option value="">اختار العملة بنفسك</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label></>}
     {family?.timezone&&!old&&<button type="button" disabled={locked} onClick={()=>update('tz',family.timezone!)}>استخدام توقيت الأسرة ({family.timezone})</button>}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>

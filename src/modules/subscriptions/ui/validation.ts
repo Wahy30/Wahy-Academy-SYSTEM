@@ -87,7 +87,7 @@ export const sortedSlots=(s:readonly BookingSlot[])=>s.map(x=>({weekday:x.weekda
 export const sameSlots=(a:readonly BookingSlot[],b:readonly BookingSlot[])=>JSON.stringify(sortedSlots(a))===JSON.stringify(sortedSlots(b));
 export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,allowOverride:boolean,old?:Subscription,now=new Date()):BookingPlan|null{
   if(!eligibleFamily(f)||!nonempty(d.family_id)||f.id!==d.family_id||!nonempty(d.child_id)||!f.children.some(c=>c.id===d.child_id))return null;
-  if(!nonempty(d.teacher_id)||t.id!==d.teacher_id||!validBookingTeacher(t)||!nonempty(d.package_id)||p.id!==d.package_id||!p.active)return null;
+  if(!nonempty(d.teacher_id)||t.id!==d.teacher_id||!validBookingTeacher(t)||!nonempty(d.package_id)||p.id!==d.package_id||(!p.active&&p.id!==old?.package?.id))return null;
   if(!isIanaZone(d.tz)||!Array.isArray(d.schedules)||d.schedules.length!==p.lessons_per_week||!d.schedules.every(s=>record(s)&&validWeekday(s.weekday)&&isLocalTime(s.start_local))||new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return null;
   if(d.override_reason&&(!allowOverride||!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS)))return null;
   const today=localDate(now,CAIRO_TZ),tz=canonicalZone(d.tz),schedules=sortedSlots(d.schedules);

@@ -259,3 +259,83 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
     expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:id,issue:'missing'});
   });
 });
+
+describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
+  it('rejects SQLite-accepted noncanonical timestamps with a domain conflict, not a JS date error',async()=>{
+    const f=await fixture();await enable('invoice');
+    for(const instant of ['2026-01-15T24:00:00.000Z','2026-01-15T24:01:00.000Z']){
+      await run('UPDATE invoices SET created_at=?2 WHERE id=?1',f.invoice,instant);
+      // SQLite's strftime round trip accepts hour 24; JS normalizes 24:00 and rejects 24:01.
+      expect(await env.DB.prepare("SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1").bind(f.invoice).first()).toEqual({valid:1});
+      const before=await snapshot();
+      await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'invalid legacy accounting timestamp'});
+      expect(await snapshot()).toEqual(before);
+    }
+  });
+  it('rejects wrong-currency payment events even when the amount and source ID match',async()=>{
+    const f=await fixture();await enable('payment');
+    const id=await duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:600,currency:'EGP'}),before=await ledger();
+    expect(await dispatch(id)).toBe('retry');expect(await handled(id,'payment')).toBe(false);expect(await journal('payment',f.payment)).toBeNull();expect(await ledger()).toEqual(before);
+  });
+  it('rejects a replay on the wrong exact Cairo day even when SQL accepts the alternate offset',async()=>{
+    const f=await fixture();await enable('payment');
+    // January Cairo is UTC+2: 21:30 is still Jan 15; raw journal fixture uses Jan 16 (+3).
+    await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",f.payment);
+    await rawJournal('payment',f.payment,'record',600);
+    expect((await reconcile()).issues.filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([]);
+    const before=await snapshot();await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict',message:'legacy posting date differs'});expect(await snapshot()).toEqual(before);
+  });
+  it('rejects a disabled source even on exact posted replay and when disabled after a concurrent winner',async()=>{
+    const f=await fixture();await enable('invoice');await enable('payment');await backfill('invoice',f.invoice);
+    const disable=async(type:Source)=>{
+      const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
+      await setFinancialSourceActive(ctx(),{source_type:type,active:false,expected_updated_at:s!.updated_at});
+    };
+    await disable('invoice');
+    const stable=await snapshot();await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'legacy source disabled'});expect(await snapshot()).toEqual(stable);
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await backfill('payment',f.payment);await disable('payment');settled=await snapshot();return real.batch(stmts);};
+    await expect(backfillLedgerSource(ctx(admin,proxy),{source_type:'payment',source_id:f.payment})).rejects.toMatchObject({code:'conflict',message:'legacy source disabled'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+  });
+  it('rejects a still-valid legacy source whose accounting facts changed just before commit',async()=>{
+    const f=await fixture();await enable('invoice');const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{
+      await run("UPDATE invoices SET created_at='2026-01-16T22:30:00.000Z' WHERE id=?1",f.invoice);
+      expect(await env.DB.prepare('SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1').bind(f.invoice).first()).toEqual({valid:1});
+      settled=await snapshot();return real.batch(stmts);
+    };
+    await expect(backfillLedgerSource(ctx(admin,proxy),{source_type:'invoice',source_id:f.invoice})).rejects.toMatchObject({code:'conflict'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await journal('invoice',f.invoice)).toBeNull();
+  });
+  it('validates period dates, expected versions and lock-state types before attempting writes',async()=>{
+    const before=await snapshot(),v={period:'2026-01',action:'close',expected_version:0,expected_locked:false};
+    for(const period of ['2026-13','2026-00','2026-1'])await expect(readPeriodState(ctx(),period)).rejects.toMatchObject({code:'validation'});
+    for(const expected_version of ['0',-1,0.5,Number.MAX_SAFE_INTEGER+1])await expect(changePeriodLock(ctx(),{...v,expected_version})).rejects.toMatchObject({code:'validation'});
+    for(const expected_locked of [0,'false',null])await expect(changePeriodLock(ctx(),{...v,expected_locked})).rejects.toMatchObject({code:'validation'});
+    expect(await snapshot()).toEqual(before);
+  });
+  it('checks version and locked-state independently; same-state requests leave history and audit unchanged',async()=>{
+    const before=await snapshot();
+    await expect(close(1,false)).rejects.toMatchObject({code:'conflict'});await expect(close(0,true)).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
+    expect(await changePeriodLock(ctx(),{period:'2026-01',action:'reopen',expected_version:0,expected_locked:false})).toEqual({period:'2026-01',version:0,locked:false});
+    expect(await snapshot()).toEqual(before);
+    expect(await close()).toEqual({period:'2026-01',version:1,locked:true});const stable=await snapshot();
+    expect(await close(1,true)).toEqual({period:'2026-01',version:1,locked:true});expect(await snapshot()).toEqual(stable);
+    await expect(reopen(0)).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(stable);
+  });
+  it('does not certify an already-closed period again after a new unreconciled legacy document appears',async()=>{
+    expect(await close()).toEqual({period:'2026-01',version:1,locked:true});
+    // Legacy writers are deliberately unchanged; they can still create a source in a locked month.
+    const f=await fixture();expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:f.invoice,issue:'missing'});
+    const before=await snapshot();await expect(close(1,true)).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});expect(await snapshot()).toEqual(before);
+  });
+  it('validates reconciliation page limits and cursor fields without mutating data',async()=>{
+    const f=await fixture(),cursor={source_type:'invoice',source_id:f.invoice,issue:'missing'},before=await snapshot();
+    for(const limit of [0,101])await expect(reconcile(null,limit)).rejects.toMatchObject({code:'validation'});
+    for(const invalid of [{...cursor,source_id:'x'.repeat(257)},{...cursor,issue:'not_an_issue'}])await expect(reconcile(invalid)).rejects.toMatchObject({code:'validation'});
+    expect((await reconcile(null,100)).issues).toContainEqual(cursor);expect(await snapshot()).toEqual(before);
+  });
+});

@@ -187,7 +187,7 @@ describe('billing validation and opaque keys',()=>{
     const {body}=await fixture();await bad(()=>post({...body,allocations:v}),'expected 1–10 allocations');
   });
   it('accepts ten distinct invoice allocations and rejects eleven',async()=>{
-    const f=await family(),all=[];
+    const f=await family(),all:ReturnType<typeof allocation>[]=[];
     for(let i=0;i<MAX_ALLOCATIONS+1;i++)all.push(allocation(await invoice(f),1));
     await bad(()=>post(pay(f,all)),'expected 1–10 allocations');
     const r=await post(pay(f,all.slice(0,MAX_ALLOCATIONS)));expect(r.status).toBe(200);
@@ -211,6 +211,20 @@ describe('billing bounded JSON body',()=>{
     await bad(()=>raw(padded+' '),'body too large');
     const r=await raw(padded,String(MAX_BODY_BYTES));expect(r.status).toBe(200);expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(1);
   });
+  it('pins the literal 16384-byte limit for declared length and chunked bodies independently of MAX_BODY_BYTES',async()=>{
+    const exact='{}'+' '.repeat(16384-2),over=exact+' ';
+    const encoder=new TextEncoder();
+    expect(encoder.encode(exact).byteLength).toBe(16384);
+    expect(encoder.encode(over).byteLength).toBe(16385);
+    const stream=(text:string)=>new ReadableStream<Uint8Array>({start(c){
+      c.enqueue(encoder.encode(text.slice(0,8192)));c.enqueue(encoder.encode(text.slice(8192)));c.close();
+    }});
+    // Valid JSON, deliberately missing required fields: at the boundary validation must run.
+    await bad(()=>raw(exact,'16384'),'family_id must be a ULID');
+    await bad(()=>raw(over,'16385'),'body too large or invalid Content-Length');
+    await bad(()=>raw(stream(exact)),'family_id must be a ULID');
+    await bad(()=>raw(stream(over)),'body too large');
+  });
   it.each(['abc','-1','1.5',String(MAX_BODY_BYTES+1)])('rejects invalid Content-Length %s before reading valid JSON',async length=>{
     const {body}=await fixture();await bad(()=>raw(JSON.stringify(body),length),'body too large or invalid Content-Length');
   });
@@ -220,7 +234,8 @@ describe('billing bounded JSON body',()=>{
   it('rejects invalid UTF-8 before field validation',async()=>{
     const {body}=await fixture(),text=JSON.stringify(body),bytes=new TextEncoder().encode(text);
     bytes[text.indexOf(body.idempotency_key)]=0xff;
-    await bad(()=>raw(bytes.buffer),'invalid JSON or UTF-8');
+    const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);
+    await bad(()=>raw(buffer),'invalid JSON or UTF-8');
   });
 });
 
@@ -242,7 +257,7 @@ describe('billing family merge ownership, audit and replay',()=>{
     for(const [index,f] of [a,b,c,d].entries())expect((await post(pay(f,[allocation(await invoice(f),100+index)],index+1))).status).toBe(200);
     const before=await snapshot(),auditBefore=(await mergeAudit()).length;
     await merge(a,b);await merge(b,c);
-    for(const table of ['invoices','payments']){
+    for(const table of ['invoices','payments'] as const){
       const after=await rows(table),prior=before[table];
       expect(financialFacts(after)).toEqual(financialFacts(prior));
       for(const r of prior)expect(after.find(x=>x.id===r.id)!.family_id).toBe(r.family_id===d?d:c);
@@ -257,7 +272,7 @@ describe('billing family merge ownership, audit and replay',()=>{
     for(const [index,f] of [a,b,d].entries())expect((await post(pay(f,[allocation(await invoice(f))],index+1))).status).toBe(200);
     const before=await snapshot(),auditBefore=(await mergeAudit()).length;
     await markMerged(a,b);await markMerged(b,c);await (await plan(b,c)).commitByRuntime();
-    for(const table of ['invoices','payments']){
+    for(const table of ['invoices','payments'] as const){
       const after=await rows(table);expect(financialFacts(after)).toEqual(financialFacts(before[table]));
       for(const r of before[table])expect(after.find(x=>x.id===r.id)!.family_id).toBe(r.family_id===d?d:c);
     }

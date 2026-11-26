@@ -2,7 +2,13 @@
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { isIsoDate } from '../../shared/time';
-export const MAX_ALLOCATIONS=10, MAX_BODY_BYTES=16*1024, MAX_PAGE_SIZE=100;
+import { readConfig } from '../../config/read';
+import { configDefinition } from '../../config/registry';
+// Keep the legacy export as the registry default; new operations read the live value.
+export const MAX_ALLOCATIONS:number=configDefinition('finance.max_allocations').default;
+export const HARD_MAX_ALLOCATIONS=50, MAX_BODY_BYTES=16*1024, MAX_PAGE_SIZE=100;
+export async function allocationLimit(db:D1Database){return Math.min(HARD_MAX_ALLOCATIONS,await readConfig(db,'finance.max_allocations'));}
+export function checkAllocationLimit(count:number,limit:number){if(count<1||count>Math.min(limit,HARD_MAX_ALLOCATIONS))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations');}
 export const invalid=(message:string):never=>{throw new ApiError('validation',message);};
 export const conflict=(message='payment conflicts with existing records'):never=>{throw new ApiError('conflict',message);};
 const ULID=/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
@@ -17,7 +23,7 @@ function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(
 function opaque(v:unknown,field:string):string{if(typeof v!=='string'||!UUID.test(v))return invalid(field+' must be a random UUID v4');return v.toLowerCase();}
 export interface AllocationInput{invoice_id:string;amount:number}
 export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[]}
-export function normalize(input:unknown):PaymentInput{
+export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=false):PaymentInput{
   const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations']);
   const family_id=id(v.family_id,'family_id'),total=amount(v.amount);
   if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required');
@@ -26,7 +32,8 @@ export function normalize(input:unknown):PaymentInput{
   // Conservative UUID-only references and allocation limit unconfirmed, owner to confirm.
   // No method_key policy, card data, notes or arbitrary transaction text in this slice.
   const idempotency_key=opaque(v.idempotency_key,'idempotency_key'),txn_ref=v.txn_ref===undefined||v.txn_ref===null?null:opaque(v.txn_ref,'txn_ref');
-  if(!Array.isArray(v.allocations)||v.allocations.length<1||v.allocations.length>MAX_ALLOCATIONS)return invalid('expected 1–10 allocations');
+  // Parse a possible historical replay up to the invariant cap; check the current policy before any new write.
+  if(!Array.isArray(v.allocations)||v.allocations.length<1||v.allocations.length>(replayCandidate?HARD_MAX_ALLOCATIONS:Math.min(limit,HARD_MAX_ALLOCATIONS)))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations');
   const seen=new Set<string>();let remaining=total;
   const allocations=v.allocations.map((item:unknown)=>{
     const a=object(item,['invoice_id','amount']),invoice_id=id(a.invoice_id,'invoice_id'),n=amount(a.amount);

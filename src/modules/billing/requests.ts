@@ -3,7 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
-import { conflict, invalid, isId, MAX_ALLOCATIONS, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
+import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // Codes are stable catalog identifiers, not labels or arbitrary text.
 const REJECTION_CONFLICT='payment request rejection reason unavailable or requires a note';
@@ -44,8 +44,9 @@ function isConflict(e:unknown){
   return e instanceof ApiError&&e.code==='conflict'||/UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict|rejection_conflict)/i.test(String(e));
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
-  const createdBy=actor(ctx),v=normalize(input),{key,ref,fingerprint}=await paymentIdentity(v);
+  const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
   const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
+  checkAllocationLimit(v.allocations.length,limit);
   await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",
@@ -81,7 +82,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as string:null,at=ctx.now.toISOString();
   if(decision==='confirm'){
     const allocations=(await ctx.db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 ORDER BY invoice_id').bind(id).all<AllocationInput>()).results;
-    if(allocations.length<1||allocations.length>MAX_ALLOCATIONS||allocations.some(a=>!isId(a.invoice_id)||!Number.isSafeInteger(a.amount)||a.amount<=0)||allocations.reduce((sum,a)=>sum+a.amount,0)!==r.amount)return conflict('payment request allocations do not match amount');
+    if(allocations.length<1||allocations.length>await allocationLimit(ctx.db)||allocations.some(a=>!isId(a.invoice_id)||!Number.isSafeInteger(a.amount)||a.amount<=0)||allocations.reduce((sum,a)=>sum+a.amount,0)!==r.amount)return conflict('payment request allocations do not match amount');
     // Preserve the original hash across family merges; only the canonical family reference moves.
     // Direct route remains unchanged; a payment already recorded with this key/ref cannot be adopted or duplicated.
     await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);

@@ -2,8 +2,9 @@
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
+import { readConfig } from '../../config/read';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
-import { conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
+import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
   if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
@@ -21,8 +22,9 @@ export async function paymentIdentity(v:PaymentInput){
 }
 // Read and guard the same current balances for request creation and actual recording. No business writes here.
 export async function checkPayment(ctx:Ctx,v:PaymentFacts){
-  // Five-minute clock skew and missing past limit: unconfirmed, owner to confirm. Exact replays bypass this check.
-  if(Date.parse(v.paid_at)>ctx.now.getTime()+5*60*1000)return invalid('paid_at must not be more than 5 minutes in the future');
+  // 3D1: configurable clock skew, with an invariant five-minute ceiling. Exact replays bypass this check.
+  const skew=Math.min(5,await readConfig(ctx.db,'finance.future_skew_minutes'));
+  if(Date.parse(v.paid_at)>ctx.now.getTime()+skew*60*1000)return invalid('paid_at must not be more than '+skew+' minutes in the future');
   const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
   if(!live)return conflict('family unavailable');
   const rows=await invoiceRows(ctx.db,v.allocations.map(a=>a.invoice_id)),byId=new Map(rows.map(r=>[r.id,r]));
@@ -60,8 +62,9 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','direct payment requires administration');
-  const v=normalize(input),identity=await paymentIdentity(v),{key,fingerprint}=identity;
+  const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),identity=await paymentIdentity(v),{key,fingerprint}=identity;
   const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
+  checkAllocationLimit(v.allocations.length,limit);
   const result=await planPayment(ctx,v,identity);
   try{await ctx.tx.commit();}
   catch(e){

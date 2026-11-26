@@ -5,7 +5,8 @@ export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:n
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null}
 export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid'}
 export interface PaymentView{payment_id:string;amount:number;currency:Currency;allocations:AllocationView[]}
-const ALLOCATED="COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL),0)";
+// Settlement includes confirmed credit-note debt reductions (cash receipts remain separate).
+const ALLOCATED="(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0))";
 export async function invoiceRows(db:D1Database,ids:string[]){
   return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
 }

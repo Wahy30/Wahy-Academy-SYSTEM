@@ -3,9 +3,9 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
-import { conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256 } from './validation';
+import { conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
-function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
+export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
   if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
 }
 async function replay(db:D1Database,key:string,fingerprint:string):Promise<PaymentView|null>{
@@ -13,12 +13,14 @@ async function replay(db:D1Database,key:string,fingerprint:string):Promise<Payme
   if(p.deleted_at!==null||p.request_hash!==fingerprint)return conflict('idempotency key already used for a different payment');
   return paymentView(db,p);
 }
-export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
-  requireScope(ctx.auth,'billing.recordPayment');
-  const v=normalize(input);
+export type PaymentFacts=Pick<PaymentInput,'family_id'|'amount'|'currency'|'paid_at'|'allocations'>;
+export async function paymentIdentity(v:PaymentInput){
   const key=await sha256('billing:key:'+v.idempotency_key),ref=v.txn_ref===null?null:await sha256('billing:ref:'+v.txn_ref);
   const fingerprint=await sha256(JSON.stringify([v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]));
-  const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
+  return {key,ref,fingerprint};
+}
+// Read and guard the same current balances for request creation and actual recording. No business writes here.
+export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   // Five-minute clock skew and missing past limit: unconfirmed, owner to confirm. Exact replays bypass this check.
   if(Date.parse(v.paid_at)>ctx.now.getTime()+5*60*1000)return invalid('paid_at must not be more than 5 minutes in the future');
   const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
@@ -33,6 +35,11 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   });
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
   for(const a of allocations){const i=byId.get(a.invoice_id)!;ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);}
+  return {byId,allocations};
+}
+// Prepare financial writes in the caller's transaction; the caller owns commit/replay policy.
+export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:Awaited<ReturnType<typeof paymentIdentity>>):Promise<PaymentView>{
+  const {byId,allocations}=await checkPayment(ctx,v);
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10)",
     [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor],
@@ -47,13 +54,20 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   }
   // Commit B will subscribe pipeline; do not record real payments or deploy A independently.
   ctx.tx.emit('payment.recorded',{paymentId,familyId:v.family_id,amountMinor:v.amount,currency:v.currency});
+  return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations};
+}
+export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
+  requireScope(ctx.auth,'billing.recordPayment');
+  const v=normalize(input),identity=await paymentIdentity(v),{key,fingerprint}=identity;
+  const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
+  const result=await planPayment(ctx,v,identity);
   try{await ctx.tx.commit();}
   catch(e){
     if(!(e instanceof ApiError&&e.code==='conflict')&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict/i.test(String(e)))throw e;
     const winner=await replay(ctx.db,key,fingerprint);if(winner)return winner;
     return conflict('payment conflicts with existing records');
   }
-  return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations};
+  return result;
 }
 export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');

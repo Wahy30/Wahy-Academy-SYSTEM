@@ -1,0 +1,81 @@
+// UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. No routes in E1.
+import { ApiError } from '../../contracts/api';
+import type { ActorRef, Currency } from '../../contracts/types';
+import { ulid } from '../../shared/ulid';
+import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
+import { conflict, invalid, isId, MAX_ALLOCATIONS, normalize, type AllocationInput } from './validation';
+
+// unconfirmed, owner to confirm. No free text.
+export const REASON_CODES=['amount_mismatch','no_proof','wrong_account','duplicate','other'] as const;
+type ReasonCode=(typeof REASON_CODES)[number];
+type Status='pending'|'confirmed'|'rejected';
+interface RequestRow {
+  id:string;family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key_hash:string;request_hash:string;txn_ref_hash:string|null;
+  status:Status;created_by:string;decided_by:string|null;decided_at:string|null;reason_code:ReasonCode|null;confirmed_payment_id:string|null;
+}
+interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null}
+const view=(r:RequestRow):RequestView=>({request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id});
+function actor(ctx:Ctx):ActorRef{
+  requireScope(ctx.auth,'billing.recordPayment');
+  const p=ctx.auth.principal,a:ActorRef=p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`;
+  if(ctx.tx.actor!==a)throw new ApiError('forbidden','request actor mismatch');
+  return a;
+}
+const byKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM payment_requests WHERE idempotency_key_hash=?1').bind(key).first<RequestRow>();
+const NO_PAYMENT='SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE idempotency_key_hash=?1 OR txn_ref_hash=?2)';
+async function noExistingPayment(ctx:Ctx,key:string,ref:string|null){
+  if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict();
+  ctx.tx.assert(NO_PAYMENT,[key,ref]);
+}
+function requestReplay(r:RequestRow,fingerprint:string,createdBy:string):RequestView{
+  if(r.request_hash!==fingerprint||r.created_by!==createdBy)return conflict('idempotency key already used for a different payment request');
+  return view(r);
+}
+function isConflict(e:unknown){
+  return e instanceof ApiError&&e.code==='conflict'||/UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict)/i.test(String(e));
+}
+export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
+  const createdBy=actor(ctx),v=normalize(input),{key,ref,fingerprint}=await paymentIdentity(v);
+  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
+  await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
+  const id=ulid(),at=ctx.now.toISOString();
+  ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",
+    [id,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,createdBy],{entity:'payment_requests',entityId:id,action:'create',after:{family_id:v.family_id,amount:v.amount,currency:v.currency,paid_at:v.paid_at,status:'pending'}});
+  for(const a of v.allocations){
+    const aid=ulid();
+    ctx.tx.run('INSERT INTO payment_request_allocations(id,request_id,invoice_id,currency,amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
+      [aid,id,a.invoice_id,v.currency,a.amount,at,createdBy],{entity:'payment_request_allocations',entityId:aid,action:'create',after:{request_id:id,invoice_id:a.invoice_id,currency:v.currency,amount:a.amount}});
+  }
+  try{await ctx.tx.commit();}catch(e){
+    if(!isConflict(e))throw e;
+    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(winner,fingerprint,createdBy);
+    return conflict('payment request conflicts with existing records');
+  }
+  return {request_id:id,status:'pending',confirmed_payment_id:null};
+}
+export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestView>{
+  const decidedBy=actor(ctx),p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request decision requires administration');
+  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code'].includes(k)))return invalid('invalid payment request decision');
+  const {decision,reason_code}=input as Record<string,unknown>;
+  if(decision!=='confirm'&&decision!=='reject')return invalid('invalid payment request decision');
+  if(decision==='confirm'&&reason_code!==undefined||decision==='reject'&&!REASON_CODES.includes(reason_code as ReasonCode))return invalid('invalid payment request reason');
+  const r=await ctx.db.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first<RequestRow>();
+  if(!r)throw new ApiError('not_found','payment request not found');
+  if(r.status!=='pending')return conflict('payment request already decided');
+  if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request');
+  ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
+  let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as ReasonCode:null,at=ctx.now.toISOString();
+  if(decision==='confirm'){
+    const allocations=(await ctx.db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 ORDER BY invoice_id').bind(id).all<AllocationInput>()).results;
+    if(allocations.length<1||allocations.length>MAX_ALLOCATIONS||allocations.some(a=>!isId(a.invoice_id)||!Number.isSafeInteger(a.amount)||a.amount<=0)||allocations.reduce((sum,a)=>sum+a.amount,0)!==r.amount)return conflict('payment request allocations do not match amount');
+    // Preserve the original hash across family merges; only the canonical family reference moves.
+    // Direct route remains unchanged; a payment already recorded with this key/ref cannot be adopted or duplicated.
+    await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);
+    paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash})).payment_id;
+  }
+  ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,updated_at=?4 WHERE id=?1 AND status='pending'",
+    [id,status,decidedBy,at,reason,paymentId],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId}});
+  try{await ctx.tx.commit();}catch(e){if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
+  return {request_id:id,status,confirmed_payment_id:paymentId};
+}

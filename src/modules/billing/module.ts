@@ -9,7 +9,7 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
     { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },
   ],
-  tables:['price_list','invoices','invoice_lines','payments','payment_allocations'],
+  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations'],
   emits:['payment.recorded'],
   handles:{'family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized'},
 };

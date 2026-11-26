@@ -8,7 +8,7 @@ import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
-import { assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import { assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
@@ -217,14 +217,14 @@ export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:T
   const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal);
   if(!record(v))throw malformed();
   const subscription=parseSubscription(v.subscription,me);
-  if(!matchesBooking(subscription,plan)||(seeMoney(me)&&plan.currency!==undefined&&subscription.currency!==plan.currency))throw malformed();
+  if(!matchesBooking(subscription,plan)||(seeMoney(me)&&((plan.currency!==undefined&&subscription.currency!==plan.currency)||!matchesBookingMoney(subscription,plan))))throw malformed();
   return {subscription,capacity:parseCapacity(v.capacity)};
 }
 /** Read-only reconciliation. A matching row already present before the write is not proof. */
 export async function reviewBooking(me:Me,plan:BookingPlan,before:readonly string[],signal:AbortSignal):Promise<{match:Subscription|null;rows:Subscription[];complete:boolean}>{
   const result=await bookingSnapshot(me,plan.child_id,signal);
   if(result.limitReached)return {match:null,rows:result.rows,complete:false};
-  const matches=result.rows.filter(s=>!before.includes(s.id)&&matchesBooking(s,plan)&&(!seeMoney(me)||plan.currency===undefined||s.currency===plan.currency));
+  const matches=result.rows.filter(s=>!before.includes(s.id)&&matchesBooking(s,plan)&&(!seeMoney(me)||((plan.currency===undefined||s.currency===plan.currency)&&matchesBookingMoney(s,plan))));
   if(matches.length!==1)return {match:null,rows:result.rows,complete:true};
   if(plan.replaces_subscription_id!==null){
     const old=result.rows.find(s=>s.id===plan.replaces_subscription_id);

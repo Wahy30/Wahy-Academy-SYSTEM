@@ -95,7 +95,7 @@ export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,a
   if(old){
     if(old.status!=='active'||!nonempty(old.id)||!instant(old.updated_at)||!isIsoDate(old.start_date)||old.family_id!==f.id||old.child_id!==d.child_id||!old.package||d.currency!==''||d.start_date!=='')return null;
     if(old.package.id===p.id&&old.teacher_id===t.id&&canonicalZone(old.schedule_tz)===tz&&sameSlots(old.schedules,schedules))return null;
-    return {...common,start_date:old.start_date>today?old.start_date:today,replaces_subscription_id:old.id,expected_updated_at:old.updated_at,...(old.currency===undefined?{}:{currency:old.currency})};
+    return {...common,start_date:old.start_date>today?old.start_date:today,replaces_subscription_id:old.id,expected_updated_at:old.updated_at,...(old.currency===undefined?{}:{currency:old.currency}),...(old.package.id===p.id?{keptMoney:{...(old.agreed_amount===undefined?{}:{agreed_amount:old.agreed_amount}),...(old.price_list_id===undefined?{}:{price_list_id:old.price_list_id})}}:{})};
   }
   if(!isIsoDate(d.start_date)||d.start_date<today||!validCurrency(d.currency))return null;
   return {...common,start_date:d.start_date,currency:d.currency,replaces_subscription_id:null};
@@ -111,6 +111,13 @@ export function parseCapacity(v:unknown):BookingCapacity{
 }
 export function matchesBooking(s:Subscription,p:BookingPlan){
   return s.family_id===p.family_id&&s.child_id===p.child_id&&s.teacher_id===p.teacher_id&&s.package?.id===p.package.id&&s.package.key===p.package.key&&s.start_date===p.start_date&&s.schedule_tz===p.tz&&s.schedules.length===p.schedules.length&&s.schedules.every((x,i)=>x.tz===p.tz&&x.weekday===p.schedules[i]?.weekday&&x.start_local===p.schedules[i]?.start_local)&&s.status==='active'&&s.replaces_subscription_id===p.replaces_subscription_id&&s.id!==p.replaces_subscription_id;
+}
+
+/** Financial acknowledgement only; never derive a price from the current package list. */
+export function matchesBookingMoney(s:Subscription,p:BookingPlan):boolean{
+  if(!validMoney(s.agreed_amount))return false;
+  const kept=p.keptMoney;
+  return kept===undefined||(s.agreed_amount===kept.agreed_amount&&nullableId(kept.price_list_id)&&s.price_list_id===kept.price_list_id);
 }
 
 export const MANUAL_STOP_REASONS=STOP_REASON_KEYS.filter(k=>!SYSTEM_STOP_REASONS.includes(k));

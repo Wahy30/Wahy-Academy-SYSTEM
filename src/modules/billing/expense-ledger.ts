@@ -10,13 +10,13 @@ import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { deferralDay } from './ledger-deferral';
 import { expenseState,expenseVersion,expenseCategory,expensePaid,guardExpense,guardExpensePaid,stageExpenseHistory,expenseConflict,expensePaymentInput,type ExpenseState,type ExpensePayment } from './expenses';
 interface ExpenseAccount{id:string}
-async function expenseAccount(ctx:Ctx,role:'expense_payable'|'cash'){
+export async function expenseAccount(ctx:Ctx,role:'expense_payable'|'salary_payable'|'cash'){
   const a=await ctx.db.prepare('SELECT id FROM ledger_accounts WHERE code=?1 AND account_type=?2 AND active=1').bind(role,role==='cash'?'asset':'liability').first<ExpenseAccount>();
   if(!a)return conflict('expense accounting mapping unavailable');return a;
 }
 /** Trusted caller must authorize, guard immutable source and commit its matching receipt atomically. Reusable for later accruals. */
-export async function stageExpenseAccrual(ctx:Ctx,source_type:string,source_id:string,posting_kind:string,posting_date:string,cur:Currency,n:number,category:{version_id:string;account_id:string}){
-  const payable=await expenseAccount(ctx,'expense_payable');
+export async function stageExpenseAccrual(ctx:Ctx,source_type:string,source_id:string,posting_kind:string,posting_date:string,cur:Currency,n:number,category:{version_id:string;account_id:string},payableRole:'expense_payable'|'salary_payable'='expense_payable'){
+  const payable=await expenseAccount(ctx,payableRole);
   return stageJournal(ctx,{source_type,source_id,posting_kind,posting_date,currency:cur,reversal_of:null,lines:[{account_id:category.account_id,category_version_id:category.version_id,currency:cur,debit:n,credit:0,reverses_line_id:null},{account_id:payable.id,category_version_id:null,currency:cur,debit:0,credit:n,reverses_line_id:null}]});
 }
 const expenseResult=(e:ExpenseState)=>({expense_id:e.expense_id,version:e.version,journal_id:e.journal_id});

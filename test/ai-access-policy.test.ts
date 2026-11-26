@@ -1,7 +1,7 @@
 // AI-A0: conceptual field keys and fictional opaque subjects only.
 import { describe, expect, it } from 'vitest';
 import { ROLES, type Role } from '../src/contracts/types';
-import { ACCESS_LEVELS, FIELD_POLICY, MIN_AGGREGATE_GROUP_SIZE, type AccessLevel, type FieldKey } from '../src/modules/assistant/field-policy';
+import { ACCESS_LEVELS, FIELD_POLICY, MIN_AGGREGATE_GROUP_SIZE, isFieldKey, type AccessLevel, type FieldKey } from '../src/modules/assistant/field-policy';
 import { resolveFieldAccess, evaluateAggregateRelease, type FieldAccessInput, type FieldAccessMatrix } from '../src/modules/assistant/access-policy';
 
 const input=(field:FieldKey,role:Role='owner',level:AccessLevel='full',settings?:FieldAccessMatrix):FieldAccessInput=>({role,field,rbac:{role,field,scopeAllowed:true,level},settings,processing:{role,field,level:'full'}});
@@ -96,5 +96,69 @@ describe('AI-A0 aggregate release: suppression and conservative anti-differencin
       expect(evaluateAggregateRelease(candidate,[])).toEqual({allowed:false,reason:'invalid_release'});
     for(const history of [undefined,null,{},[{}],[cell('small_prior',members(10,13))]])
       expect(evaluateAggregateRelease(c,history)).toEqual({allowed:false,reason:'history_unavailable'});
+  });
+});
+
+describe('AI-A0 mutation hardening: field membership and hard privacy ceiling',()=>{
+  const matching=(field:string):FieldAccessInput=>({
+    role:'owner',field,rbac:{role:'owner',field,scopeAllowed:true,level:'full'},
+    settings:{owner:{[field]:'full'}},processing:{role:'owner',field,level:'full'},
+  });
+  it('unknown field with matching authorization and settings is denied, not thrown',()=>{
+    const field='fictional.unknown_field';
+    expect(isFieldKey(field)).toBe(false);
+    expect(resolveFieldAccess(matching(field))).toEqual(deny);
+  });
+  it.each(['toString','constructor','__proto__','hasOwnProperty','valueOf'])('rejects inherited field %s even with matching decisions',field=>{
+    expect(isFieldKey(field)).toBe(false);
+    expect(resolveFieldAccess(matching(field))).toEqual(deny);
+  });
+  it('pins every hard-denied key independently of the policy under test, then checks every denied default across roles',()=>{
+    const expected=[
+      'family.phone','family.email','student.phone','student.email','teacher.phone','teacher.email','staff.phone','staff.email',
+      'family.personal_notes','student.personal_notes','teacher.personal_notes','staff.personal_notes','security.password','security.secret',
+    ] as const;
+    const blocked=Object.keys(FIELD_POLICY).filter(isFieldKey).filter(key=>FIELD_POLICY[key].default==='denied');
+    expect([...blocked].sort()).toEqual([...expected].sort());
+    for(const field of expected){
+      expect(isFieldKey(field)).toBe(true);
+      expect(FIELD_POLICY[field]).toMatchObject({default:'denied',ceiling:'denied'});
+    }
+    for(const field of blocked)for(const role of ROLES){
+      const v=input(field,role,'full',{[role]:{[field]:'full'}});
+      expect(resolveFieldAccess(v)).toEqual(deny);
+    }
+  });
+});
+describe('AI-A0 mutation hardening: exact release membership and opaque boundaries',()=>{
+  it('same release key cannot replay a strict subset or superset, even with five or more distinct subjects',()=>{
+    const prior=cell('same_release',members(1,10));
+    expect(evaluateAggregateRelease(cell(prior.releaseKey,members(1,5)),[prior])).toEqual({allowed:false,reason:'release_conflict'});
+    expect(evaluateAggregateRelease(cell(prior.releaseKey,members(1,15)),[prior])).toEqual({allowed:false,reason:'release_conflict'});
+    expect(evaluateAggregateRelease(cell(prior.releaseKey,[...prior.subjects].reverse()),[prior])).toEqual({allowed:true,replay:true});
+  });
+  it('opaque release keys and subject identifiers accept 128 characters and reject 129 independently',()=>{
+    const key128='a'.repeat(128),key129='a'.repeat(129),subject128='b'.repeat(128),subject129='b'.repeat(129);
+    const valid=cell(key128,[...members(1,4),subject128]);
+    expect(evaluateAggregateRelease(valid,[])).toEqual({allowed:true,replay:false});
+    expect(evaluateAggregateRelease(valid,[valid])).toEqual({allowed:true,replay:true});
+    expect(evaluateAggregateRelease(cell(key129,valid.subjects),[])).toEqual({allowed:false,reason:'invalid_release'});
+    expect(evaluateAggregateRelease(cell(key128,[...members(1,4),subject129]),[])).toEqual({allowed:false,reason:'invalid_release'});
+    expect(evaluateAggregateRelease(valid,[cell(key129,members(6,10))])).toEqual({allowed:false,reason:'history_unavailable'});
+    expect(evaluateAggregateRelease(valid,[cell('prior',[...members(6,9),subject129])])).toEqual({allowed:false,reason:'history_unavailable'});
+  });
+  it('strict pilot overlap fence prevents three-report differencing despite every pairwise difference passing the threshold',()=>{
+    const a=cell('report_a',members(1,10)),b=cell('report_b',members(11,20)),c=cell('report_c',members(1,21));
+    expect(evaluateAggregateRelease(a,[])).toEqual({allowed:true,replay:false});
+    expect(evaluateAggregateRelease(b,[a])).toEqual({allowed:true,replay:false});
+    // A and B are disjoint; C includes both plus one. Pairwise differences are large,
+    // but C - A - B would expose the contribution of fictional_21 alone.
+    for(const [left,right] of [[a,b],[a,c],[b,c]] as const){
+      const l=new Set(left.subjects),r=new Set(right.subjects);
+      const differences=[[...l].filter(id=>!r.has(id)).length,[...r].filter(id=>!l.has(id)).length];
+      expect(differences.every(n=>n===0||n>=MIN_AGGREGATE_GROUP_SIZE)).toBe(true);
+      expect(differences[0]!+differences[1]!).toBeGreaterThanOrEqual(MIN_AGGREGATE_GROUP_SIZE);
+    }
+    expect(evaluateAggregateRelease(c,[a,b])).toEqual({allowed:false,reason:'overlap'});
   });
 });

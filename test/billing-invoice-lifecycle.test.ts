@@ -8,8 +8,10 @@ import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { record,type Ctx } from '../src/modules/billing/service';
-import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
+import { issueInvoice } from '../src/modules/billing/invoice-issuance';
+import { postJournal } from '../src/modules/billing/ledger-posting';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
@@ -204,5 +206,91 @@ describe('role-based discount policy',()=>{
     await run('DELETE FROM settings WHERE key=?1',OWNER_DISCOUNT_CAP_KEY);await cap(-1);
     await rejected(()=>createInvoiceDraft(ctx(owner),body));await rejected(()=>confirm(id,owner));
     await run('DELETE FROM settings WHERE key=?1',DISCOUNT_CAP_KEY);await confirm(id,owner);
+  });
+});
+
+describe('Phase C boundary and race coverage — fictional data',()=>{
+  it('normalizes only valid minor amounts, bounded unique lines and positive totals',()=>{
+    const zero={mode:'amount',value:0},ids=[ulid(),ulid()].sort();
+    const l={subscription_id:ids[0]!,currency:'USD',amount:100,discount:zero},other={...l,subscription_id:ids[1]!,amount:1000};
+    const body={family_id:ulid(),period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount:zero,lines:[l,other]};
+    const bad=(over:Record<string,unknown>,message:string)=>expect(()=>normalizeDraft({...body,...over},10000)).toThrow(message);
+    for(const amount of [0,-1,-0,1.5,Number.MAX_SAFE_INTEGER+1])bad({lines:[{...l,amount},other]},'invalid invoice minor amount');
+    bad({lines:[{...l,discount:{mode:'amount',value:-0}},other]},'invalid invoice minor amount');
+    bad({period_end:body.period_start},'invalid invoice draft');
+    bad({lines:[]},'invalid invoice draft');
+    bad({lines:Array.from({length:21},()=>({...l,subscription_id:ulid()}))},'invalid invoice draft');
+    bad({lines:[l,l]},'duplicate subscription or mixed currency');
+    bad({lines:[{...l,currency:'EGP'},other]},'duplicate subscription or mixed currency');
+    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'invalid invoice discount');
+    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'discount exceeds base');
+    bad({lines:[{...l,amount:Number.MAX_SAFE_INTEGER},other]},'invoice total exceeds safe integer');
+    bad({discount:{mode:'amount',value:1100}},'invoice total must be positive');
+    expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:221}},2000)).toThrow('invoice discount cap exceeded');
+    expect(normalizeDraft({...body,discount:{mode:'amount',value:220}},2000).total).toBe(880);
+  });
+  it('rounds half up and splits invoice discount across sorted lines without losing minor units',()=>{
+    const ids=[ulid(),ulid()].sort(),zero={mode:'amount',value:0};
+    const first={subscription_id:ids[0]!,currency:'USD',amount:110,discount:{mode:'bps',value:500}},second={subscription_id:ids[1]!,currency:'USD',amount:1000,discount:zero};
+    const body={family_id:ulid(),period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount:{mode:'amount',value:150},lines:[second,first]};
+    expect(normalizeDraft(body,2000)).toMatchObject({subtotal:1110,discount_total:156,total:954,invoice_discount:150,lines:[{subscription_id:ids[0],line_discount:6,invoice_discount:104},{subscription_id:ids[1],line_discount:0,invoice_discount:46}]});
+    // 5% of 110 is exactly 5.5 minor units, at either discount level.
+    expect(normalizeDraft({...body,discount:{mode:'bps',value:500},lines:[{...first,discount:zero}]},2000)).toMatchObject({invoice_discount:6,total:104});
+  });
+  it('rejects missing drafts and immutable revision dimensions without writing history',async()=>{
+    const {body}=await fixture(),id=await draft(body),other=(await createCard('+12125550182')).family.id;
+    await expect(readInvoiceDraft(ctx(),ulid())).rejects.toMatchObject({code:'conflict',message:'draft unavailable'});
+    const before=await snapshot();
+    for(const changed of [{...body,family_id:other},{...body,currency:'EGP',lines:body.lines.map(l=>({...l,currency:'EGP'}))},{...body,period_start:'2026-01-02'},{...body,period_end:'2026-02-02'}])
+      await expect(reviseInvoiceDraft(ctx(admin),{draft_id:id,reason_code:'correction',draft:changed})).rejects.toMatchObject({code:'validation',message:'draft revision cannot change family, currency or period'});
+    expect(await snapshot()).toEqual(before);
+    await cancelInvoiceDraft(ctx(),correction(id));const cancelled=await snapshot();
+    await expect(reviseInvoiceDraft(ctx(admin),{draft_id:id,reason_code:'correction',draft:body})).rejects.toMatchObject({code:'conflict',message:'draft unavailable'});
+    await expect(confirm(id)).rejects.toMatchObject({code:'conflict',message:'draft unavailable'});
+    expect(await snapshot()).toEqual(cancelled);
+  });
+  it('confirmed replay remains read-only after the original posting period closes',async()=>{
+    const {body}=await fixture(),id=await draft(body);await enable();const r=await confirm(id);await close();
+    const before=await snapshot();expect(await confirm(id,admin)).toEqual(r);expect(await snapshot()).toEqual(before);
+  });
+  it('refuses to correct an unpaid invoice with a second posted journal',async()=>{
+    const {body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
+    await postJournal(ctx(),{source_type:'invoice',source_id:r.invoice_id,posting_kind:'second_issue',posting_date:'2026-01-15',currency:'USD',reversal_of:null,lines:[{account_id:'la_receivable',category_version_id:null,currency:'USD',debit:856,credit:0,reverses_line_id:null},{account_id:'la_tuition',category_version_id:'fv_tuition_1',currency:'USD',debit:0,credit:856,reverses_line_id:null}]});
+    expect(await issues()).toContainEqual({source_type:'invoice',source_id:r.invoice_id,issue:'duplicate'});
+    const before=await snapshot();
+    await expect(voidConfirmedInvoice(ctx(),correction(id))).rejects.toMatchObject({code:'conflict',message:'invoice must reconcile before correction'});
+    expect(await snapshot()).toEqual(before);
+  });
+  it('cancellation rejects a draft moved to a merged family immediately before commit',async()=>{
+    const {f,body}=await fixture(),id=await draft(body),target=(await createCard('+12125550182')).family.id,real=env.DB,proxy=Object.create(real) as D1Database;
+    proxy.prepare=real.prepare.bind(real);let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{
+      await real.batch([real.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(f,target,at),real.prepare('UPDATE invoice_drafts SET family_id=?2,updated_at=?3 WHERE id=?1').bind(id,target,at)]);
+      settled=await snapshot();return real.batch(stmts);
+    };
+    await expect(cancelInvoiceDraft(ctx(admin,proxy),correction(id))).rejects.toMatchObject({code:'conflict'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readInvoiceDraft(ctx(),id)).toMatchObject({status:'draft',family_id:target});
+  });
+  it('void rejects a family closed immediately before the batch, with no reversal or history',async()=>{
+    const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');await confirm(id);
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await run('UPDATE families SET deleted_at=?2 WHERE id=?1',f,at);settled=await snapshot();return real.batch(stmts);};
+    await expect(voidConfirmedInvoice(ctx(admin,proxy),correction(id))).rejects.toMatchObject({code:'conflict'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readInvoiceDraft(ctx(),id)).toMatchObject({status:'confirmed'});
+  });
+  it('payment links omit deleted payments and allocations independently; missing or deleted invoice is unavailable',async()=>{
+    const {f,body}=await fixture(),v=normalizeDraft(body,2000);
+    // Legacy issuance is used here because managed confirmed invoice facts are immutable.
+    const {invoice_id:id}=await issueInvoice(ctx(),{family_id:f,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,idempotency_key:crypto.randomUUID(),lines:v.lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_amount:l.line_discount+l.invoice_discount}))});
+    const p1=await pay(f,id,1),p2=await pay(f,id,2);
+    expect((await readConfirmedInvoicePayments(ctx(),id)).payments).toHaveLength(2);
+    await run('UPDATE payment_allocations SET deleted_at=?2 WHERE invoice_id=?1 AND payment_id=?3',id,at,p1.payment_id);
+    expect((await readConfirmedInvoicePayments(ctx(),id)).payments).toMatchObject([{payment_id:p2.payment_id,allocated_amount:2}]);
+    await run('UPDATE payments SET deleted_at=?2 WHERE id=?1',p2.payment_id,at);
+    expect((await readConfirmedInvoicePayments(ctx(),id)).payments).toEqual([]);
+    await expect(readConfirmedInvoicePayments(ctx(),ulid())).rejects.toMatchObject({code:'conflict',message:'invoice unavailable'});
+    await run('UPDATE invoices SET deleted_at=?2 WHERE id=?1',id,at);
+    await expect(readConfirmedInvoicePayments(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'invoice unavailable'});
   });
 });

@@ -177,3 +177,127 @@ describe('refund service: disabled by default, explicit approval and immutable f
     await unchanged(()=>approve({...body,idempotency_key:key(2)}),'conflict');await unchanged(()=>execute(a.approval_id),'conflict');
   });
 });
+
+describe('refund mutation hardening',()=>{
+  it('rejects inherited required fields, unexpected nested keys and malformed requester IDs',async()=>{
+    const {body}=await fixture();await gate();
+    const inherited=Object.assign(Object.create({requester_user_id:body.requester_user_id}),body);
+    delete inherited.requester_user_id;
+    await unchanged(()=>approve(inherited),'validation');
+    const nested=Object.assign(Object.create({amount:body.allocations[0]!.amount}),{allocation_id:body.allocations[0]!.allocation_id});
+    await unchanged(()=>approve({...body,allocations:[nested,body.allocations[1]]}),'validation');
+    await unchanged(()=>approve({...body,allocations:[{...body.allocations[0],extra:true},body.allocations[1]]}),'validation');
+    for(const requester_user_id of [undefined,null,42,'','x'.repeat(129)])
+      await unchanged(()=>approve({...body,requester_user_id}),'validation');
+    const a=await approve(body),input=Object.assign(Object.create({idempotency_key:key()}),{approval_id:a.approval_id});
+    await unchanged(()=>recordRefund(ctx(),input),'validation');
+  });
+  it('rejects balanced zero, fractional, unsafe, duplicate and oversized allocation inputs before commit',async()=>{
+    const {body,allocations}=await fixture();await gate();
+    const first=allocations[0]!.id,second=allocations[1]!.id;
+    const parts=(a:number,b:number)=>[{allocation_id:first,amount:a},{allocation_id:second,amount:b}];
+    const cases=[
+      {...body,amount:0,allocations:[{allocation_id:first,amount:0}]},
+      {...body,amount:500,allocations:parts(500,0)},
+      {...body,amount:500,allocations:parts(300.5,199.5)},
+      {...body,amount:9007199254740992,allocations:parts(4503599627370496,4503599627370496)},
+      {...body,amount:500,allocations:[{allocation_id:first,amount:300},{allocation_id:first,amount:200}]},
+      {...body,amount:51,allocations:Array.from({length:51},()=>({allocation_id:ulid(),amount:1}))},
+    ];
+    for(const v of cases)await unchanged(()=>approve(v),'validation');
+  });
+  async function anotherOwner():Promise<Principal>{
+    const userId=ulid();
+    await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES(?1,'Fake Owner',?1,'x','owner',1,?2,?2)",userId,at);
+    return {kind:'user',userId,role:'owner'};
+  }
+  it('rejects mismatched transaction actor even when both actors independently qualify and differ from requester',async()=>{
+    const {body}=await fixture();await gate();const other=await anotherOwner(),bad=ctx(owner);
+    if(other.kind!=='user')throw new Error('expected human fixture');
+    bad.tx=new TxImpl({db:env.DB,module:def,actor:`user:${other.userId}`,now:()=>now});
+    await unchanged(()=>createRefundApproval(bad,body),'forbidden');
+  });
+  it('rejects nonempty transaction on approval and execution, without committing caller writes',async()=>{
+    const {f,body}=await fixture();await gate();
+    const invoice=await env.DB.prepare('SELECT id FROM invoices WHERE family_id=?1 LIMIT 1').bind(f).first<{id:string}>();
+    const pending=(p:Principal)=>{
+      const c=ctx(p);c.tx.run('UPDATE invoices SET updated_at=?2 WHERE id=?1',[invoice!.id,'2026-01-16T12:00:00.000Z'],{entity:'invoices',entityId:invoice!.id,action:'update'});return c;
+    };
+    const approvalCtx=pending(owner);
+    await unchanged(()=>createRefundApproval(approvalCtx,body),'conflict');expect(approvalCtx.tx.pending).toBe(1);
+    const a=await approve(body),refundCtx=pending(admin);
+    await unchanged(()=>recordRefund(refundCtx,{approval_id:a.approval_id,idempotency_key:key()}),'conflict');expect(refundCtx.tx.pending).toBe(1);
+  });
+  it('exact replays perform no batch at all; different approver, requester, amount or allocation split conflicts',async()=>{
+    const {body}=await fixture();await gate();const other=await anotherOwner(),a=await approve(body),r=await execute(a.approval_id);
+    if(other.kind!=='user')throw new Error('expected human fixture');
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let batches=0;proxy.batch=async stmts=>{batches++;return real.batch(stmts);};
+    const settled=await snapshot();
+    expect(await createRefundApproval(ctx(owner,proxy),body)).toEqual(a);
+    expect(await recordRefund(ctx(admin,proxy),{approval_id:a.approval_id,idempotency_key:key()})).toEqual(r);
+    expect(batches).toBe(0);expect(await snapshot()).toEqual(settled);
+    await unchanged(()=>approve(body,other),'conflict');
+    await unchanged(()=>approve({...body,requester_user_id:other.userId}),'conflict');
+    await unchanged(()=>approve({...body,amount:501,allocations:[{...body.allocations[0]!,amount:301},body.allocations[1]]}),'conflict');
+    await unchanged(()=>approve({...body,allocations:[{...body.allocations[0]!,amount:301},{...body.allocations[1]!,amount:199}]}),'conflict');
+  });
+  it('replay rechecks original payment kind, live family and currency even without a new insert',async()=>{
+    const {f,body}=await fixture();await gate();const a=await approve(body);await execute(a.approval_id);
+    const rejects=async()=>{await unchanged(()=>approve(body),'conflict');await unchanged(()=>execute(a.approval_id),'conflict');};
+    // Deliberate legacy corruption in isolated fixtures; M-03 protections on original rows are not active.
+    await run("UPDATE payments SET kind='refund' WHERE id=?1",body.payment_id);await rejects();
+    await run("UPDATE payments SET kind='payment' WHERE id=?1",body.payment_id);
+    await run('UPDATE families SET deleted_at=?2 WHERE id=?1',f,at);await rejects();
+    await run('UPDATE families SET deleted_at=NULL WHERE id=?1',f);
+    // Remove the old allocation FK dependants first; the immutable refund records retain their source references.
+    await run('DELETE FROM payment_allocations WHERE payment_id=?1',body.payment_id);
+    await run("UPDATE payments SET currency='EGP' WHERE id=?1",body.payment_id);await rejects();
+  });
+  it.each(['approval','refund'] as const)('commit-time role change within admin/owner must still reject %s',async(operation)=>{
+    const {body}=await fixture();await gate();const a=operation==='refund'?await approve(body):null;
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let raced=false;
+    proxy.batch=async statements=>{
+      raced=true;
+      if(operation==='approval')await run("UPDATE users SET role='admin' WHERE id='u_owner'");
+      else await run("UPDATE users SET role='owner' WHERE id='u_admin'");
+      return real.batch(statements);
+    };
+    const before=await snapshot();
+    const result=operation==='approval'?createRefundApproval(ctx(owner,proxy),body):recordRefund(ctx(admin,proxy),{approval_id:a!.approval_id,idempotency_key:key()});
+    await expect(result).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);expect(await snapshot()).toEqual(before);
+  });
+  it('rejects commit after a completed canonical merge moves payment and invoices, rather than emitting stale family ID',async()=>{
+    const {f,body}=await fixture();await gate();const a=await approve(body),target=(await createCard('+12125550181')).family.id;
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async statements=>{
+      // Model committed merge plus billing handler before the pending refund batch.
+      await real.batch([
+        real.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(f,target,at),
+        real.prepare('UPDATE payments SET family_id=?2 WHERE id=?1').bind(body.payment_id,target),
+        real.prepare('UPDATE invoices SET family_id=?2 WHERE family_id=?1').bind(f,target),
+      ]);
+      settled=await snapshot();return real.batch(statements);
+    };
+    await expect(recordRefund(ctx(admin,proxy),{approval_id:a.approval_id,idempotency_key:key()})).rejects.toMatchObject({code:'conflict'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await events()).toHaveLength(0);
+    // A fresh attempt can use current canonical ownership.
+    await execute(a.approval_id);
+    expect(JSON.parse(String((await events())[0]!.payload_json))).toMatchObject({familyId:target});
+  });
+  it('separately enforces cumulative allocation cap at execution even when total payment has headroom and both approvals existed first',async()=>{
+    const {body,allocations}=await fixture();await gate();const first=allocations[0]!.id,second=allocations[1]!.id;
+    const make=(n:number,allocation_id:string,amount:number)=>({...body,idempotency_key:key(n),amount,allocations:[{allocation_id,amount}]});
+    const a=await approve(make(1,first,400)),b=await approve(make(2,first,201));
+    await execute(a.approval_id);await unchanged(()=>execute(b.approval_id,2),'conflict');
+    // 400+201 exceeds allocation 600 but is well below payment 1000. Independent approval guard also rejects it.
+    await unchanged(()=>approve(make(3,first,201)),'conflict');
+    const c=await approve(make(4,first,200)),d=await approve(make(5,second,400));
+    await execute(c.approval_id,4);await execute(d.approval_id,5);
+    const r=await rows('refunds'),sum=(id:string)=>r.flatMap(x=>JSON.parse(String(x.allocations_json)) as {allocation_id:string;amount:number}[]).filter(x=>x.allocation_id===id).reduce((s,x)=>s+x.amount,0);
+    expect(sum(first)).toBe(600);expect(sum(second)).toBe(400);expect(r.reduce((s,x)=>s+Number(x.amount),0)).toBe(1000);
+    expect(await events()).toHaveLength(3);
+  });
+});

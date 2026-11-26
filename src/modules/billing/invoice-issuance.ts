@@ -77,12 +77,28 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
 
 // Controlled replacement exception: only exact-period void ancestors in this draft's immutable lineage.
 // Ordinary issueInvoice retains its original all-status overlap rule.
-const DRAFT_NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.period_start<?3 AND i.period_end>?2 AND NOT EXISTS(SELECT 1 FROM invoice_drafts current JOIN invoice_drafts prior ON prior.root_id=current.root_id JOIN invoice_draft_history issued ON issued.draft_id=prior.id AND issued.status='confirmed' JOIN invoice_draft_state terminal ON terminal.draft_id=prior.id AND terminal.status='returned' WHERE current.id=?4 AND prior.id<>current.id AND issued.invoice_id=i.id AND i.status='void' AND i.deleted_at IS NULL AND i.period_start=?2 AND i.period_end=?3 AND i.currency=current.currency AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id) AND NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_issues x WHERE x.source_id=i.id)))";
+const OVERLAP_IDS_SQL="SELECT i.id FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.period_start<?3 AND i.period_end>?2";
+const DRAFT_NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS("+OVERLAP_IDS_SQL+" AND NOT EXISTS(SELECT 1 FROM invoice_drafts current JOIN invoice_drafts prior ON prior.root_id=current.root_id JOIN invoice_draft_history issued ON issued.draft_id=prior.id AND issued.status='confirmed' JOIN invoice_draft_history terminal ON terminal.draft_id=prior.id AND terminal.version=3 AND terminal.status='returned' WHERE current.id=?4 AND prior.id<>current.id AND issued.invoice_id=i.id AND (i.status,i.period_start,i.period_end,i.currency)=('void',?2,?3,current.currency) AND i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?5)) AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id)))";
+/** Separate bounded-depth checks, rather than expanding reconciliation inside the lineage query.
+ * Tx asserts run before writes. The caller supplies an already-persisted invoice ID.
+ */
+export async function guardReconciledInvoice(ctx:Ctx,id:string,requireSinglePosting=false){
+  const checks=[
+    'SELECT 1 FROM ledger_legacy_invoice_facts WHERE source_id=?1 AND valid=1',
+    "SELECT 1 FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'",
+    'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_posting_mismatches WHERE source_id=?1)',
+  ];
+  if(requireSinglePosting)checks.push("SELECT 1 WHERE (SELECT COUNT(*) FROM journal_entries WHERE source_type='invoice' AND source_id=?1)=1");
+  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(id).first())return conflict('invoice must reconcile before correction');ctx.tx.assert(sql,[id]);}
+}
 async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs:string[],draftId?:string):Promise<Receipt>{
   const family=v.family_id,actor=ctx.tx.actor;
-  const periodArgs=[family,v.period_start,v.period_end,...(draftId===undefined?[]:[draftId])];
+  const periodArgs=[family,v.period_start,v.period_end];
   const overlapSql=draftId===undefined?NO_OVERLAP_SQL:DRAFT_NO_OVERLAP_SQL;
+  const overlaps=draftId===undefined?[]:(await ctx.db.prepare(OVERLAP_IDS_SQL).bind(...periodArgs).all<{id:string}>()).results;
+  if(draftId!==undefined)periodArgs.push(draftId,JSON.stringify(overlaps.map(i=>i.id)));
   if(!await ctx.db.prepare(overlapSql).bind(...periodArgs).first())return conflict('invoice period already issued');
+  for(const i of overlaps)await guardReconciledInvoice(ctx,i.id);
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
   for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch');
   ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);

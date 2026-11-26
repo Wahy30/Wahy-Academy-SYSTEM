@@ -5,8 +5,8 @@ import type { Currency } from '../../contracts/types';
 import { conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { LIVE_FAMILY_SQL } from './queries';
-import { stageDraftInvoiceIssuance } from './invoice-issuance';
-import { stageNewInvoiceLedger,sourceIssues } from './ledger-legacy';
+import { stageDraftInvoiceIssuance,guardReconciledInvoice } from './invoice-issuance';
+import { stageNewInvoiceLedger } from './ledger-legacy';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { draftRow,draftLines,draftInput,discountCap,enforceCap,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft } from './invoice-drafts';
 
@@ -36,7 +36,7 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean){
   const actor=await ledgerAuth(ctx),v=fields(input,['draft_id','reason_code']),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(UNPAID).bind(d.invoice_id,d.family_id).first())return conflict('invoice has a linked payment or is unavailable');
-  if((await sourceIssues(ctx.db,'invoice',d.invoice_id)).length)return conflict('invoice must reconcile before correction');
+  await guardReconciledInvoice(ctx,d.invoice_id,true);
   const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing');
   const day=cairoToday(ctx.now);if(await isPeriodLocked(ctx.db,day))return conflict('correction accounting period locked');
@@ -44,7 +44,6 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean){
   const next=copy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),d.cap_bps):null;
   guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);ctx.tx.assert(UNPAID,[d.invoice_id,d.family_id]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_issues WHERE source_id=?1)",[d.invoice_id]);
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
   ctx.tx.run("UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:'void',before:{status:'open'},after:{status:'void',reason_code:why}});

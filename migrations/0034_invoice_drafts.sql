@@ -40,7 +40,7 @@ CREATE TRIGGER billing_draft_insert_guard_2 BEFORE INSERT ON invoice_drafts
 WHEN (NEW.parent_id IS NULL AND NEW.root_id<>NEW.id)
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_insert_guard_3 BEFORE INSERT ON invoice_drafts
-WHEN (NEW.parent_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM invoice_drafts p JOIN invoice_draft_state h ON h.draft_id=p.id WHERE p.id=NEW.parent_id AND p.root_id=NEW.root_id AND p.family_id=NEW.family_id AND p.currency=NEW.currency AND p.period_start=NEW.period_start AND p.period_end=NEW.period_end AND h.status IN ('superseded','returned')))
+WHEN (NEW.parent_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM invoice_drafts p JOIN invoice_draft_history h ON h.draft_id=p.id WHERE p.id=NEW.parent_id AND p.root_id=NEW.root_id AND p.family_id=NEW.family_id AND p.currency=NEW.currency AND p.period_start=NEW.period_start AND p.period_end=NEW.period_end AND h.status IN ('superseded','returned') AND h.version=(SELECT MAX(x.version) FROM invoice_draft_history x WHERE x.draft_id=p.id)))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_no_replace BEFORE INSERT ON invoice_drafts
 WHEN EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.id OR d.parent_id=NEW.parent_id)
@@ -123,11 +123,11 @@ CREATE TRIGGER billing_draft_history_v2_1 BEFORE INSERT ON invoice_draft_history
 WHEN NEW.version=2 AND (NEW.status IN ('confirmed','cancelled','superseded')) IS NOT TRUE
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_history_v2_2 BEFORE INSERT ON invoice_draft_history
-WHEN NEW.version=2 AND (EXISTS(SELECT 1 FROM invoice_draft_state h WHERE h.draft_id=NEW.draft_id AND h.status='draft')) IS NOT TRUE
+WHEN NEW.version=2 AND (EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.draft_id=NEW.draft_id AND h.version=1 AND h.status='draft')) IS NOT TRUE
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_history_v3_1 BEFORE INSERT ON invoice_draft_history
 WHEN NEW.version=3 AND (NEW.status IN ('voided','returned')) IS NOT TRUE
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_history_v3_2 BEFORE INSERT ON invoice_draft_history
-WHEN NEW.version=3 AND (EXISTS(SELECT 1 FROM invoice_draft_state h WHERE h.draft_id=NEW.draft_id AND h.status='confirmed')) IS NOT TRUE
+WHEN NEW.version=3 AND (EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.draft_id=NEW.draft_id AND h.version=2 AND h.status='confirmed')) IS NOT TRUE
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;

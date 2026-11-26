@@ -1,8 +1,5 @@
 -- Phase C pilot: confirm and reverse in the caller's Tx. Unconfirmed, owner to confirm.
 -- Old issuance/payment behavior remains unchanged for invoices outside the draft workflow.
-CREATE VIEW invoice_effective_discount_cap AS
-SELECT COALESCE((SELECT CASE WHEN json_valid(value_json) THEN CASE WHEN json_type(value_json) IN ('integer','real') AND json_extract(value_json,'$') BETWEEN 0 AND 10000 AND json_extract(value_json,'$')=CAST(json_extract(value_json,'$') AS INTEGER) THEN CAST(json_extract(value_json,'$') AS INTEGER) ELSE -1 END ELSE -1 END
- FROM settings WHERE key='finance.invoice_discount_cap_bps' AND deleted_at IS NULL),2000) AS cap_bps;
 CREATE TRIGGER billing_draft_confirm_guard BEFORE INSERT ON invoice_draft_history
 WHEN NEW.status='confirmed' AND NOT EXISTS(
  SELECT 1 FROM invoice_drafts d JOIN invoices i ON i.id=NEW.invoice_id
@@ -38,7 +35,8 @@ CREATE TRIGGER billing_draft_confirm_guard_5 BEFORE INSERT ON invoice_draft_hist
 WHEN NEW.status='confirmed' AND NOT EXISTS(
  SELECT 1 FROM invoice_drafts d JOIN invoices i ON i.id=NEW.invoice_id
  WHERE d.id=NEW.draft_id
- AND EXISTS(SELECT 1 FROM invoice_effective_discount_cap c WHERE c.cap_bps BETWEEN 0 AND 10000 AND d.discount_total<=(d.subtotal/10000)*c.cap_bps+((d.subtotal%10000)*c.cap_bps)/10000))
+ AND EXISTS(SELECT 1 FROM (SELECT COALESCE((SELECT CASE WHEN json_valid(value_json) THEN CASE WHEN json_type(value_json) IN ('integer','real') AND json_extract(value_json,'$') BETWEEN 0 AND 10000 AND json_extract(value_json,'$')=CAST(json_extract(value_json,'$') AS INTEGER) THEN CAST(json_extract(value_json,'$') AS INTEGER) ELSE -1 END ELSE -1 END
+ FROM settings WHERE key='finance.invoice_discount_cap_bps' AND deleted_at IS NULL),2000) AS cap_bps) c WHERE c.cap_bps BETWEEN 0 AND 10000 AND d.discount_total<=(d.subtotal/10000)*c.cap_bps+((d.subtotal%10000)*c.cap_bps)/10000))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_confirm_guard_6 BEFORE INSERT ON invoice_draft_history
 WHEN NEW.status='confirmed' AND NOT EXISTS(
@@ -58,11 +56,41 @@ WHEN NEW.status='confirmed' AND NOT EXISTS(
  WHERE d.id=NEW.draft_id
  AND NOT EXISTS(SELECT 1 FROM invoice_draft_lines l WHERE l.draft_id=d.id AND NOT EXISTS(SELECT 1 FROM invoice_lines x WHERE x.invoice_id=i.id AND x.subscription_id=l.subscription_id AND x.currency=l.currency AND x.amount=l.amount AND x.discount_amount=l.line_discount+l.invoice_discount AND x.deleted_at IS NULL)))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
-CREATE TRIGGER billing_draft_confirm_guard_9 BEFORE INSERT ON invoice_draft_history
-WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_facts f WHERE f.source_id=NEW.invoice_id AND f.valid=1)
+CREATE TRIGGER billing_draft_confirm_source_id BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND (length(NEW.invoice_id)<>26 OR substr(NEW.invoice_id,1,1) NOT GLOB '[0-7]' OR NEW.invoice_id GLOB '*[^0-9A-HJKMNP-TV-Z]*')
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_source_date BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=NEW.invoice_id AND length(i.created_at)=24 AND strftime('%Y-%m-%dT%H:%M:%fZ',i.created_at) IS i.created_at)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_unpaid BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=NEW.invoice_id)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_source_subtotal BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=NEW.invoice_id AND i.subtotal=(SELECT SUM(l.amount) FROM invoice_lines l WHERE l.invoice_id=i.id))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_source_discount BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=NEW.invoice_id AND i.discount_total=(SELECT SUM(l.discount_amount) FROM invoice_lines l WHERE l.invoice_id=i.id))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_source_lines BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND EXISTS(SELECT 1 FROM invoices i JOIN invoice_lines l ON l.invoice_id=i.id WHERE i.id=NEW.invoice_id AND (l.deleted_at IS NOT NULL OR l.currency<>i.currency))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_confirm_journal_shape BEFORE INSERT ON invoice_draft_history
-WHEN NEW.status='confirmed' AND EXISTS(SELECT 1 FROM ledger_legacy_invoice_posting_mismatches m WHERE m.source_id=NEW.invoice_id)
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j JOIN invoices i ON i.id=j.source_id WHERE i.id=NEW.invoice_id AND j.source_type='invoice' AND j.posting_kind='issue' AND j.status='posted' AND j.currency=i.currency AND j.reversal_of IS NULL)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_journal_date BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j JOIN invoices i ON i.id=j.source_id WHERE i.id=NEW.invoice_id AND j.source_type='invoice' AND j.posting_kind='issue' AND j.status='posted' AND j.posting_date IN (date(i.created_at,'+2 hours'),date(i.created_at,'+3 hours')))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_journal_count BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j JOIN invoices i ON i.id=j.source_id WHERE i.id=NEW.invoice_id AND j.source_type='invoice' AND j.posting_kind='issue' AND j.status='posted' AND (SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)=CASE WHEN i.discount_total>0 THEN 3 ELSE 2 END)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_receivable BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j JOIN invoices i ON i.id=j.source_id JOIN journal_lines l ON l.entry_id=j.id JOIN ledger_accounts a ON a.id=l.account_id WHERE i.id=NEW.invoice_id AND j.source_type='invoice' AND j.posting_kind='issue' AND a.code='receivable' AND l.category_version_id IS NULL AND (l.currency,l.debit,l.credit)=(i.currency,i.total,0) AND l.reverses_line_id IS NULL)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_tuition BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j JOIN invoices i ON i.id=j.source_id JOIN journal_lines l ON l.entry_id=j.id JOIN ledger_accounts a ON a.id=l.account_id JOIN financial_category_history h ON h.id=l.category_version_id AND h.account_id=a.id JOIN financial_categories c ON c.id=h.category_id AND c.category_type=a.account_type WHERE i.id=NEW.invoice_id AND j.source_type='invoice' AND j.posting_kind='issue' AND c.code='tuition' AND (l.currency,l.debit,l.credit)=(i.currency,0,i.subtotal) AND l.reverses_line_id IS NULL)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_confirm_discount BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status='confirmed' AND EXISTS(SELECT 1 FROM invoices i WHERE i.id=NEW.invoice_id AND i.discount_total>0) AND NOT EXISTS(SELECT 1 FROM journal_entries j JOIN invoices i ON i.id=j.source_id JOIN journal_lines l ON l.entry_id=j.id JOIN ledger_accounts a ON a.id=l.account_id JOIN financial_category_history h ON h.id=l.category_version_id AND h.account_id=a.id JOIN financial_categories c ON c.id=h.category_id AND c.category_type=a.account_type WHERE i.id=NEW.invoice_id AND j.source_type='invoice' AND j.posting_kind='issue' AND c.code='discount' AND (l.currency,l.debit,l.credit)=(i.currency,i.discount_total,0) AND l.reverses_line_id IS NULL)
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_confirm_guard_10 BEFORE INSERT ON invoice_draft_history
 WHEN NEW.status='confirmed' AND NOT EXISTS(
@@ -89,34 +117,48 @@ WHEN NEW.status IN ('voided','returned') AND NOT EXISTS(
  SELECT 1 FROM invoice_draft_history h JOIN invoices i ON i.id=h.invoice_id JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted'
  JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
  WHERE h.draft_id=NEW.draft_id AND h.status='confirmed'
- AND NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks p WHERE p.period=substr(j.posting_date,1,7) OR p.period=substr(r.posting_date,1,7)))
+ AND NOT (COALESCE((SELECT a.action FROM period_lock_actions a WHERE a.period=substr(j.posting_date,1,7) ORDER BY a.version DESC LIMIT 1),CASE WHEN EXISTS(SELECT 1 FROM period_locks l WHERE l.period=substr(j.posting_date,1,7)) THEN 'close' ELSE 'reopen' END)='close'))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_correction_guard_3_reversal BEFORE INSERT ON invoice_draft_history
+WHEN NEW.status IN ('voided','returned') AND NOT EXISTS(
+ SELECT 1 FROM invoice_draft_history h JOIN invoices i ON i.id=h.invoice_id JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted'
+ JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
+ WHERE h.draft_id=NEW.draft_id AND h.status='confirmed'
+ AND NOT (COALESCE((SELECT a.action FROM period_lock_actions a WHERE a.period=substr(r.posting_date,1,7) ORDER BY a.version DESC LIMIT 1),CASE WHEN EXISTS(SELECT 1 FROM period_locks l WHERE l.period=substr(r.posting_date,1,7)) THEN 'close' ELSE 'reopen' END)='close'))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_invoice_void_guard BEFORE UPDATE ON invoices
 WHEN NEW.status='void' AND OLD.status<>'void' AND EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=OLD.id)
  AND NOT EXISTS(
- SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_state t ON t.draft_id=h.draft_id JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
+ SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_history t ON t.draft_id=h.draft_id AND t.version=3 JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
  WHERE h.invoice_id=OLD.id AND t.status IN ('voided','returned')
  AND OLD.status='open' AND OLD.deleted_at IS NULL)
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_invoice_void_guard_2 BEFORE UPDATE ON invoices
 WHEN NEW.status='void' AND OLD.status<>'void' AND EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=OLD.id)
  AND NOT EXISTS(
- SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_state t ON t.draft_id=h.draft_id JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
+ SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_history t ON t.draft_id=h.draft_id AND t.version=3 JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
  WHERE h.invoice_id=OLD.id AND t.status IN ('voided','returned')
  AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=OLD.id))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_invoice_void_guard_3 BEFORE UPDATE ON invoices
 WHEN NEW.status='void' AND OLD.status<>'void' AND EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=OLD.id)
  AND NOT EXISTS(
- SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_state t ON t.draft_id=h.draft_id JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
+ SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_history t ON t.draft_id=h.draft_id AND t.version=3 JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
  WHERE h.invoice_id=OLD.id AND t.status IN ('voided','returned')
- AND NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks p WHERE p.period=substr(j.posting_date,1,7) OR p.period=substr(r.posting_date,1,7)))
+ AND NOT (COALESCE((SELECT a.action FROM period_lock_actions a WHERE a.period=substr(j.posting_date,1,7) ORDER BY a.version DESC LIMIT 1),CASE WHEN EXISTS(SELECT 1 FROM period_locks l WHERE l.period=substr(j.posting_date,1,7)) THEN 'close' ELSE 'reopen' END)='close'))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_invoice_void_guard_3_reversal BEFORE UPDATE ON invoices
+WHEN NEW.status='void' AND OLD.status<>'void' AND EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=OLD.id)
+ AND NOT EXISTS(
+ SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_history t ON t.draft_id=h.draft_id AND t.version=3 JOIN journal_entries j ON j.source_type='invoice' AND j.source_id=OLD.id AND j.posting_kind='issue' AND j.status='posted' JOIN journal_entries r ON r.reversal_of=j.id AND r.status='posted'
+ WHERE h.invoice_id=OLD.id AND t.status IN ('voided','returned')
+ AND NOT (COALESCE((SELECT a.action FROM period_lock_actions a WHERE a.period=substr(r.posting_date,1,7) ORDER BY a.version DESC LIMIT 1),CASE WHEN EXISTS(SELECT 1 FROM period_locks l WHERE l.period=substr(r.posting_date,1,7)) THEN 'close' ELSE 'reopen' END)='close'))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_invoice_no_reopen BEFORE UPDATE ON invoices
 WHEN OLD.status='void' AND NEW.status<>'void' AND EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=OLD.id)
 BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
 CREATE TRIGGER billing_draft_allocation_guard BEFORE INSERT ON payment_allocations
-WHEN EXISTS(SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_state t ON t.draft_id=h.draft_id WHERE h.invoice_id=NEW.invoice_id AND t.status IN ('voided','returned'))
+WHEN EXISTS(SELECT 1 FROM invoice_draft_history h JOIN invoice_draft_history t ON t.draft_id=h.draft_id AND t.version=3 WHERE h.invoice_id=NEW.invoice_id AND t.status IN ('voided','returned'))
 BEGIN SELECT RAISE(ABORT,'billing_allocation_conflict'); END;
 -- Guard only newly managed invoices; legacy corruption tests and pre-C writers remain unchanged.
 CREATE TRIGGER billing_draft_invoice_facts_guard BEFORE UPDATE ON invoices

@@ -9,7 +9,7 @@ import { record, type Ctx } from '../src/modules/billing/service';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 
-const direct='/api/billing/payments',requests='/api/billing/payment-requests',at='2026-01-15T12:00:00.000Z',message='direct payment requires administration';
+const direct='/api/billing/payments',requests='/api/billing/payment-requests',at=new Date(Date.now()-2*86400000).toISOString(),message='direct payment requires administration';
 const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 async function cleanup(){
   const names=['billing_request_allocation_no_delete','billing_request_no_delete'];

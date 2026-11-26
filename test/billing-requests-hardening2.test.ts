@@ -5,7 +5,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 
-const path='/api/billing/payment-requests',paymentPath='/api/billing/payments',at='2026-01-15T12:00:00.000Z';
+const path='/api/billing/payment-requests',paymentPath='/api/billing/payments',at=new Date(Date.now()-2*86400000).toISOString();
 const key=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const conflict='payment request conflicts with existing records';
 type Allocation={invoice_id:string;amount:number};

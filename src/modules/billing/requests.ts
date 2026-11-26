@@ -2,6 +2,7 @@
 import { ApiError } from '../../contracts/api';
 import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
+import { readConfig } from '../../config/read';
 import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
@@ -47,6 +48,12 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
   const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
   checkAllocationLimit(v.allocations.length,limit);
+  // 3D2: a stricter pilot default for every creator except a human owner/admin; exact replays above stay valid.
+  const p=ctx.auth.principal;
+  if(!(p.kind==='user'&&(p.role==='owner'||p.role==='admin'))){
+    const days=await readConfig(ctx.db,'finance.backdate_days_sales');
+    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past');
+  }
   await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",

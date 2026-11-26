@@ -11,7 +11,7 @@ import { createRequest, decide } from '../src/modules/billing/requests';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 
-const at='2026-01-15T12:00:00.000Z',now=new Date(at),maxKey='finance.max_allocations',skewKey='finance.future_skew_minutes';
+const at=new Date(Date.now()-2*86400000).toISOString(),now=new Date(at),maxKey='finance.max_allocations',skewKey='finance.future_skew_minutes';
 const sales:Principal={kind:'user',userId:'u_sales',role:'sales'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=admin,clock=now,db=env.DB):Ctx{
   if(p.kind!=='user')throw new Error('fixture requires human');

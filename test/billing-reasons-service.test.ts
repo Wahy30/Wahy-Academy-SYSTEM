@@ -5,7 +5,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 
-const path='/api/billing/payment-requests',at='2026-01-15T12:00:00.000Z',reasonConflict='payment request rejection reason unavailable or requires a note',raceConflict='payment request conflicts with existing records';
+const path='/api/billing/payment-requests',at=new Date(Date.now()-2*86400000).toISOString(),reasonConflict='payment request rejection reason unavailable or requires a note',raceConflict='payment request conflicts with existing records';
 const run=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args).run();
 async function cleanup(){
   const names=['billing_request_allocation_no_delete','billing_request_no_delete'];

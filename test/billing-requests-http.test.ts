@@ -11,7 +11,7 @@ import { call, count, fakeResolver, ORIGIN } from './support/harness';
 
 const path='/api/billing/payment-requests',from='0100-01-01T00:00:00.000Z',to='9999-01-01T00:00:00.000Z';
 const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const at='2026-01-15T12:00:00.000Z';
+const at=new Date(Date.now()-2*86400000).toISOString();
 const adminError='payment request decision requires administration',decisionError='invalid payment request decision',reasonError='invalid payment request reason',decidedError='payment request already decided';
 type Options=NonNullable<Parameters<typeof call>[3]>;
 type View={request_id:string;status:string;confirmed_payment_id?:string|null};

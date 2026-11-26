@@ -11,7 +11,7 @@ import type { Ctx } from '../src/modules/billing/service';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 
-const path='/api/billing/payment-requests',at='2026-01-15T12:00:00.000Z',now=new Date(at);
+const path='/api/billing/payment-requests',at=new Date(Date.now()-2*86400000).toISOString(),now=new Date(at);
 const admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 const invalidReason='invalid payment request reason',unknownReason='payment request rejection reason unavailable or requires a note';
 function ctx():Ctx{return {db:env.DB,now,auth:authorize(admin,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};}

@@ -196,3 +196,58 @@ describe('N1 registry and widened history schema',()=>{
     }
   });
 });
+
+describe('N1 mutation hardening: independent queue bounds and external reference uniqueness',()=>{
+  it('expiry may equal or precede trial start but must never exceed it',async()=>{
+    const {f,t}=await fixture(),q=intent(f,t),start=Date.parse(expires);
+    expect(await env.DB.prepare('SELECT starts_at FROM trials WHERE id=?1').bind(t).first()).toEqual({starts_at:expires});
+    const beforeStart=new Date(start-1).toISOString(),afterStart=new Date(start+1).toISOString();
+    // Valid UTC dates and scheduling interval: isolate the trial-start predicate.
+    await unchanged(()=>insert({...q,expires_at:afterStart}),/notification_queue_unavailable/);
+    await insert({...q,expires_at:beforeStart});
+    const equal=intent(f,t,'trial_reminder_1h');await insert({...equal,expires_at:expires});
+    expect(await get(q.id)).toMatchObject({expires_at:beforeStart,status:'pending'});
+    expect(await get(equal.id)).toMatchObject({expires_at:expires,status:'pending'});
+    expect(await rows()).toHaveLength(2);
+  });
+  it('template_key must match kind on insertion, even when both are known reminder keys',async()=>{
+    const {f,t}=await fixture(),q=intent(f,t),other=intent(f,t,'trial_reminder_1h');
+    await unchanged(()=>insert({...q,template_key:'trial_reminder_1h'}),/CHECK constraint failed/i);
+    await unchanged(()=>insert({...other,template_key:'trial_reminder_24h'}),/CHECK constraint failed/i);
+    await insert(q);await insert(other);
+    expect(await get(q.id)).toMatchObject({kind:q.kind,template_key:q.kind});
+    expect(await get(other.id)).toMatchObject({kind:other.kind,template_key:other.kind});
+  });
+  it('expiry must be strictly later than scheduled_at, independently of trial start',async()=>{
+    const {f,t}=await fixture(),q=intent(f,t),s=Date.parse(scheduled);
+    for(const expires_at of [scheduled,new Date(s-1).toISOString()]){
+      await unchanged(()=>insert({...q,expires_at}),/CHECK constraint failed/i);
+    }
+    const valid=new Date(s+1).toISOString();await insert({...q,expires_at:valid});
+    expect(await get(q.id)).toMatchObject({scheduled_at:scheduled,expires_at:valid});
+  });
+  it('next_attempt_at cannot precede scheduled_at; equality is valid on insert and retry update',async()=>{
+    const {f,t}=await fixture(),q=intent(f,t),earlier=new Date(Date.parse(scheduled)-1).toISOString();
+    await unchanged(()=>insert({...q,next_attempt_at:earlier}),/CHECK constraint failed/i);
+    await insert(q);expect(await get(q.id)).toMatchObject({next_attempt_at:scheduled});
+    await lease(q.id);
+    const retry=(when:string)=>run("UPDATE notification_queue SET status='pending',next_attempt_at=?2,lease_token=NULL,lease_until=NULL,last_error_code='retryable' WHERE id=?1",q.id,when);
+    await unchanged(()=>retry(earlier),/CHECK constraint failed/i);
+    await retry(scheduled);expect(await get(q.id)).toMatchObject({status:'pending',attempts:1,next_attempt_at:scheduled,lease_token:null,lease_until:null});
+  });
+  it('non-null external IDs are unique per channel at leased-to-sent transition, not across channels',async()=>{
+    const {f,t}=await fixture(),a=intent(f,t),b=intent(f,t,'trial_reminder_1h'),c=intent(f,t,'trial_reminder_24h','email'),external=ulid();
+    // Distinct dedupe keys, and all rows start with NULL external_id.
+    for(const q of [a,b,c]){await insert(q);await lease(q.id);}
+    const accept=(id:string,ref:string)=>run("UPDATE notification_queue SET status='sent',external_id=?2,lease_token=NULL,lease_until=NULL WHERE id=?1",id,ref);
+    await accept(a.id,external);
+    // UPDATE, not INSERT: the no-replace insert trigger cannot mask a missing unique index.
+    await unchanged(()=>accept(b.id,external),/UNIQUE constraint failed: notification_queue\.channel, notification_queue\.external_id/i);
+    expect(await get(b.id)).toMatchObject({status:'leased',external_id:null,lease_token:expect.any(String)});
+    await accept(c.id,external);expect(await get(c.id)).toMatchObject({status:'sent',channel:'email',external_id:external});
+    const other=ulid();await accept(b.id,other);
+    expect(await get(a.id)).toMatchObject({status:'sent',channel:'whatsapp',external_id:external});
+    expect(await get(b.id)).toMatchObject({status:'sent',channel:'whatsapp',external_id:other});
+    expect(await rows()).toHaveLength(3);
+  });
+});

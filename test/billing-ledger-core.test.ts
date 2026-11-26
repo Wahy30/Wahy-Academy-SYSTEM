@@ -1,6 +1,6 @@
 // Phase A pilot; fictional data only. Real D1 migrations, audited Tx and raw SQL bypass tests.
 import { env } from 'cloudflare:test';
-import { beforeEach,describe,expect,it } from 'vitest';
+import { afterEach,beforeAll,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
@@ -44,7 +44,23 @@ async function rawLine(entry_id:string,over:Record<string,unknown>={}){
 }
 const rawFinalize=(id:string)=>run("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1",id,at);
 const rawCredit=(id:string,n=1000)=>rawLine(id,{account_id:'la_tuition',category_version_id:'fv_tuition_1',debit:0,credit:n});
-beforeEach(resetFamilies); // Isolated Vitest storage; seed rows persist, per-test mutations roll back.
+// D1 state persists between tests in this runner. Restore the exact initial catalog and empty
+// journals/locks in a single test-only batch; never relax a production migration or the shared harness.
+const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
+const deleteOrder=['journal_lines','journal_entries','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types'] as const;
+let initialCatalog: Awaited<ReturnType<typeof rows>>[]=[];
+beforeAll(async()=>{initialCatalog=await Promise.all(catalogTables.map(rows));});
+beforeEach(resetFamilies);
+afterEach(async()=>{
+  const db=env.DB,names=deleteOrder.map(t=>'ledger_'+t+'_no_delete');
+  const guards=await Promise.all(names.map(name=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
+  if(guards.some(g=>!g?.sql)||initialCatalog.length!==catalogTables.length)throw Error('missing ledger fixture baseline or delete guard');
+  const restore=catalogTables.flatMap((table,i)=>initialCatalog[i]!.map(row=>{
+    const keys=Object.keys(row);
+    return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
+  }));
+  await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql))]);
+});
 
 describe('ledger core service',()=>{
   it('unconfirmed seed is configurable, every source disabled; nothing posts automatically',async()=>{
@@ -92,21 +108,21 @@ describe('ledger core service',()=>{
   it('caller-owned stage leaves writes pending; commits only with caller transaction',async()=>{
     await enable();const c=ctx(),v=body(),before=await snapshot(),r=await stageJournal({db:c.db,tx:c.tx,now},v);
     expect(c.tx.pending).toBe(4);expect(await snapshot()).toEqual(before);
-    await c.tx.commit();expect(await rows('journal_entries')).toMatchObject([{id:r.journal_id,status:'posted'}]);
+    await c.tx.commit();expect((await rows('journal_entries')).filter(j=>j.source_id===v.source_id)).toMatchObject([{id:r.journal_id,status:'posted'}]);
   });
   it('failed finalization rolls back header, lines and audits; exact retry succeeds',async()=>{
     await enable();const v=body(),before=await snapshot();
     await run("CREATE TRIGGER test_ledger_failure BEFORE UPDATE ON journal_entries WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT,'test ledger rollback'); END");
     try{await expect(postJournal(ctx(),v)).rejects.toThrow(/test ledger rollback/);expect(await snapshot()).toEqual(before);}
     finally{await run('DROP TRIGGER test_ledger_failure');}
-    await postJournal(ctx(),v);expect(await rows('journal_entries')).toHaveLength(1);
+    const r=await postJournal(ctx(),v);expect((await rows('journal_entries')).filter(j=>j.source_id===v.source_id)).toMatchObject([{id:r.journal_id,status:'posted'}]);
   });
   it('same-key concurrent posting returns winner with one journal; different payload conflicts',async()=>{
     await enable();const v=body(),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let winner:{journal_id:string}|undefined,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{winner=await postJournal(ctx(),v);settled=await snapshot();return real.batch(stmts);};
     expect(await postJournal(ctx(admin,proxy),v)).toEqual(winner);expect(winner).toBeDefined();expect(await snapshot()).toEqual(settled);
-    expect(await rows('journal_entries')).toHaveLength(1);await unchanged(()=>postJournal(ctx(),{...v,posting_date:'2026-01-16'}),'conflict');
+    expect((await rows('journal_entries')).filter(j=>j.source_id===v.source_id)).toMatchObject([{id:winner!.journal_id,status:'posted'}]);await unchanged(()=>postJournal(ctx(),{...v,posting_date:'2026-01-16'}),'conflict');
   });
 });
 
@@ -188,7 +204,7 @@ describe('versioned catalog and exact reversal',()=>{
     await expect(rawFinalize(id)).rejects.toThrow(/ledger_finalize_conflict/);
   });
   it('full reversal in open period preserves original lines/mapping even after deactivation; exact replay and unique original reference',async()=>{
-    await enable();await enable('journal_reversal');const p=await postJournal(ctx(),body()),oldLines=await rows('journal_lines');
+    await enable();await enable('journal_reversal');const p=await postJournal(ctx(),body()),oldLines=(await rows('journal_lines')).filter(x=>x.entry_id===p.journal_id);
     await reviseFinancialCategory(ctx(),{category_id:'fc_tuition',expected_version:1,label:'Tuition inactive',account_id:'la_tuition',active:false});
     await lock('2026-01');await unchanged(()=>reverseJournal(ctx(),{journal_id:p.journal_id,posting_date:day}),'conflict');
     const r=await reverseJournal(ctx(),{journal_id:p.journal_id,posting_date:'2026-02-01'}),all=await rows('journal_lines');

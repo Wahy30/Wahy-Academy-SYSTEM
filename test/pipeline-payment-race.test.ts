@@ -42,32 +42,40 @@ function interleave(actions:Map<string,()=>Promise<void>>):D1Database{
   };return proxy;
 }
 const post=(f:string,i:string,db:D1Database)=>call(frt,'POST','/api/billing/payments',{role:'sales',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:'00000000-0000-4000-8000-000000000001',allocations:[{invoice_id:i,amount:100}]},envOverride:{DB:db}});
-async function assertPaid(target:string){
+// Audit is append-only and resetFamilies deliberately keeps earlier test rows.
+const conversionAudits=async()=>(await env.DB.prepare("SELECT id,entity,entity_id,action,actor,after_json FROM audit_log WHERE entity='stage_history' AND actor=?1 AND action='create' ORDER BY id").bind(actor).all<{id:string;entity:string;entity_id:string;action:string;actor:string;after_json:string}>()).results;
+async function assertPaid(target:string,baseline:Awaited<ReturnType<typeof conversionAudits>>){
   const h=await paid();expect(h).toHaveLength(1);expect(h[0]).toMatchObject({family_id:target,from_stage_key:'new_conversation',to_stage_key:'paid',prev_id:null,actor,deleted_at:null});
   expect((await cache(target))!.stage_key).toBe('paid');
   expect((await changed()).map(r=>JSON.parse(r.payload_json))).toEqual([{familyId:target,from:'new_conversation',to:'paid',at:h[0]!.at}]);
-  expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND actor=?1 AND action='create'",actor)).toBe(1);
+  const audits=await conversionAudits(),prior=new Set(baseline.map(r=>r.id));
+  expect(audits.filter(r=>prior.has(r.id))).toEqual(baseline);
+  const added=audits.filter(r=>!prior.has(r.id));
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({entity:'stage_history',entity_id:h[0]!.id,action:'create',actor});
+  expect(JSON.parse(added[0]!.after_json)).toEqual({family_id:target,from_stage_key:'new_conversation',to_stage_key:'paid',prev_id:null});
 }
 describe('payment event merge resolution with real HTTP and outbox',()=>{
   it('resolves the new canonical family when merge wins the preflight read race',async()=>{
-    const a=await family(1),b=await family(2),i=await invoice(a),actions=new Map([[a,()=>merge(a,b)]]);
+    const a=await family(1),b=await family(2),i=await invoice(a),actions=new Map([[a,()=>merge(a,b)]]),auditBefore=await conversionAudits();
     expect((await post(a,i,interleave(actions))).status).toBe(200);expect(actions.size).toBe(0);
     const e=(await event())!;expect(e).toMatchObject({status:'done',attempts:0,last_error:null});expect(await marker(e.id)).toBe(1);
-    await assertPaid(b);expect((await cache(a))!.stage_key).toBe('new_conversation');
+    await assertPaid(b,auditBefore);expect((await cache(a))!.stage_key).toBe('new_conversation');
     expect(await count('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',b)).toBe(1);
     expect(await count('SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1',b)).toBe(1);
   });
   it('exhausts three local resolutions, leaves event retryable, then converts final family once',async()=>{
     const a=await family(1),b=await family(2),c=await family(3),d=await family(4),i=await invoice(a);
-    const actions=new Map([[a,()=>merge(a,b)],[b,()=>merge(b,c)],[c,()=>merge(c,d)]]);
+    const actions=new Map([[a,()=>merge(a,b)],[b,()=>merge(b,c)],[c,()=>merge(c,d)]]),auditBefore=await conversionAudits();
     expect((await post(a,i,interleave(actions))).status).toBe(200);expect(actions.size).toBe(0);
     const e=(await event())!;expect(e).toMatchObject({status:'failed',attempts:1});expect(e.last_error).toContain('payment family merge in progress; retry');
     expect(await marker(e.id)).toBe(0);expect(await paid()).toEqual([]);expect(await changed()).toEqual([]);
+    expect(await conversionAudits()).toEqual(auditBefore);
     const before=await money();
     expect(await dispatchEvent(env,frt,e.id)).toBe('done');
     expect(await event()).toMatchObject({status:'done',attempts:1,last_error:null});expect(await marker(e.id)).toBe(1);
-    expect(await money()).toEqual(before);await assertPaid(d);
-    expect(await dispatchEvent(env,frt,e.id)).toBe('skipped');await assertPaid(d);
+    expect(await money()).toEqual(before);await assertPaid(d,auditBefore);
+    expect(await dispatchEvent(env,frt,e.id)).toBe('skipped');await assertPaid(d,auditBefore);
   });
   it.each(['deleted','anonymized'] as const)('does not retry a family that becomes %s during the read',async action=>{
     const a=await family(1),i=await invoice(a);

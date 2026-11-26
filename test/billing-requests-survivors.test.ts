@@ -134,7 +134,7 @@ describe('E1 request domain mutation survivors (no HTTP routes yet)',()=>{
   });
   it.each(['key','ref'] as const)('13 nopay confirm: preflight collision by %s is rejected without a batch',async which=>{
     const {body}=await fixture(),input={...body,txn_ref:key(9)},r=await createRequest(ctx(),input);
-    await record(ctx(),which==='key'?{...input,txn_ref:null}:{...input,idempotency_key:key(2)});
+    await record(ctx(admin),which==='key'?{...input,txn_ref:null}:{...input,idempotency_key:key(2)});
     const spy=noBatch();await unchanged(()=>confirm(r.request_id,admin,spy.proxy),'conflict','payment conflicts with existing records');expect(spy.calls()).toBe(0);
   });
   it('14 plan key: confirmed payment keeps the exact reference hash and replay key',async()=>{
@@ -142,7 +142,7 @@ describe('E1 request domain mutation survivors (no HTTP routes yet)',()=>{
     expect(before.txn_ref_hash).toMatch(/^[0-9a-f]{64}$/);
     const c=await confirm(r.request_id),p=(await rows('payments'))[0]!;
     expect(p).toMatchObject({id:c.confirmed_payment_id,txn_ref_hash:before.txn_ref_hash,idempotency_key_hash:before.idempotency_key_hash,request_hash:before.request_hash});
-    await unchanged(()=>record(ctx(),{...body,idempotency_key:key(2),txn_ref:key(9)}),'conflict','payment conflicts with existing records');
+    await unchanged(()=>record(ctx(admin),{...body,idempotency_key:key(2),txn_ref:key(9)}),'conflict','payment conflicts with existing records');
   });
   it('15 update pending: concurrent confirmation cannot be followed by another decision or audit',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body);let winner:Snapshot|undefined;
@@ -197,7 +197,7 @@ describe('E1 migration survivors: independent raw SQL defenses',()=>{
   });
   it('21 mig alloc status: raw allocation to paid invoice forbidden',async()=>{
     const {f,i,body}=await fixture(),id=await rawRequest(f);
-    await record(ctx(),{...body,idempotency_key:key(2),amount:1000,allocations:[{invoice_id:i,amount:1000}]});
+    await record(ctx(admin),{...body,idempotency_key:key(2),amount:1000,allocations:[{invoice_id:i,amount:1000}]});
     expect(await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(i).first()).toEqual({status:'paid'});
     await rawRejected(()=>rawAlloc(id,i,1),/billing_request_allocation_conflict/);
     const open=await invoice(f);await rawAlloc(id,open,1);expect(await rows('payment_request_allocations')).toHaveLength(1);

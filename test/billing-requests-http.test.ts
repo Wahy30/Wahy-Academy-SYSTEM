@@ -178,9 +178,10 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(await count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'")).toBe(2);
     const settled=await snapshot();expect(await dispatchEvent(env,frt,ev!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
   });
-  it('legacy direct sales route remains enabled and causes a pending confirmation collision',async()=>{
+  it('sales direct payment is forbidden; an authorized admin direct payment still causes a pending confirmation collision',async()=>{
     const {body}=await fixture(),r=await create(body);
-    expect((await call(frt,'POST','/api/billing/payments',{role:'sales',body})).status).toBe(200);
+    await fail(()=>call(frt,'POST','/api/billing/payments',{role:'sales',body}),403,'forbidden','direct payment requires administration');
+    expect((await call(frt,'POST','/api/billing/payments',{role:'admin',body})).status).toBe(200);
     await fail(()=>decide(r.request_id,'confirm'),409,'conflict','payment conflicts with existing records');
   });
 });

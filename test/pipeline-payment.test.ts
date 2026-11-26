@@ -26,7 +26,7 @@ async function invoice(f:string){
   const id=ulid();
   await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(id,f,at).run();return id;
 }
-const post=(f:string,i:string,n=1)=>call(frt,'POST','/api/billing/payments',{role:'sales',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:key(n),allocations:[{invoice_id:i,amount:100}]}});
+const post=(f:string,i:string,n=1)=>call(frt,'POST','/api/billing/payments',{role:'admin',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:key(n),allocations:[{invoice_id:i,amount:100}]}});
 async function move(f:string,stage:StageKey){
   const reason=stage==='lost'?'price':stage==='disqualified'?'out_of_market':undefined;
   const cur=await computeStage(env.DB,f);

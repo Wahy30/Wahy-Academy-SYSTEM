@@ -8,7 +8,7 @@ import { call,count } from './support/harness';
 const path='/api/billing/payments',at='2026-01-15T12:00:00.000Z';
 const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const pay=(family_id:string,allocations:{invoice_id:string;amount:number}[],n=1,currency='USD')=>({family_id,amount:allocations.reduce((s,a)=>s+a.amount,0),currency,paid_at:at,idempotency_key:key(n),allocations});
-const post=(body:unknown,role:Role='sales',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
+const post=(body:unknown,role:Role='admin',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
 const get=(resource:string,role:Role='owner')=>call(frt,'GET','/api/billing/'+resource,{role});
 const audits=()=>count("SELECT COUNT(*) AS n FROM audit_log WHERE entity IN ('payments','payment_allocations','invoices')");
 const events=()=>count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'");
@@ -29,7 +29,7 @@ async function reject(body:unknown,status:number,code:string){
 beforeEach(async()=>{await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
 describe('billing permissions and minimal response',()=>{
   it.each(['owner','admin','sales','marketing','coordinator','teacher'] as const)('%s matrix',async role=>{
-    const {f,i}=await fixture(),read=['owner','admin'].includes(role),write=['owner','admin','sales'].includes(role);
+    const {f,i}=await fixture(),read=['owner','admin'].includes(role),write=['owner','admin'].includes(role);
     expect((await get('invoices',role)).status).toBe(read?200:403);expect((await get('payments',role)).status).toBe(read?200:403);
     const r=await post(pay(f,[{invoice_id:i,amount:100}]),role);expect(r.status).toBe(write?200:403);
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(write?1:0);
@@ -44,16 +44,16 @@ describe('billing permissions and minimal response',()=>{
     expect((await call(frt,'POST','/api/billing/invoices',{body,role:'owner'})).status).toBe(404);
     expect((await call(frt,'POST','/api/billing/refunds',{body,role:'owner'})).status).toBe(404);
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
-    expect((await call(frt,'POST',path,{body,token:'billing.recordPayment'})).status).toBe(200);
+    expect((await call(frt,'POST',path,{body,token:'billing.recordPayment'})).status).toBe(403);
     expect((await call(frt,'GET',path,{token:'billing.read'})).status).toBe(200);
   });
-  it('one payment across three invoices, exact sales response and event, no stage change in A',async()=>{
+  it('one payment across three invoices, exact admin response and event, no stage change in A',async()=>{
     const {f,i}=await fixture(),j=await invoice(f,500),k=await invoice(f,2000),other=await invoice(f,700),before=await audits();
     const allocations=[{invoice_id:i,amount:1000},{invoice_id:j,amount:500},{invoice_id:k,amount:250}],body=pay(f,allocations);
     // Keep the A-only assertion: isolate just the B consumer, not the payment route or outbox.
     const rt={...frt,handlersByEvent:new Map(frt.handlersByEvent)};
     rt.handlersByEvent.set('payment.recorded',(rt.handlersByEvent.get('payment.recorded')??[]).filter(h=>h.key!=='pipeline.onPaymentRecorded'));
-    const r=await call(rt,'POST',path,{role:'sales',body});expect(r.status).toBe(200);const p=await r.json<any>();
+    const r=await call(rt,'POST',path,{role:'admin',body});expect(r.status).toBe(200);const p=await r.json<any>();
     expect(p).toEqual({payment_id:expect.any(String),amount:1750,currency:'USD',allocations:allocations.map(a=>({...a,status:a.invoice_id===k?'partial':'paid'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id))});
     const inv=await rows('invoices');expect(inv.find(x=>x.id===k)!.status).toBe('partial');expect(inv.find(x=>x.id===other)!.status).toBe('open');
     expect(await audits()-before).toBe(7);expect(await events()).toBe(1);
@@ -95,7 +95,7 @@ describe('billing money invariants',()=>{
     const {f,i}=await fixture(),body=pay(f,[{invoice_id:i,amount:800}]),real=env.DB,proxy=Object.create(real) as D1Database,before=await audits();
     proxy.prepare=real.prepare.bind(real);let raced=false,winner:unknown;
     proxy.batch=async stmts=>{if(!raced){raced=true;const r=await post(same?body:pay(f,[{invoice_id:i,amount:800}],2));expect(r.status).toBe(200);winner=await r.json();}return real.batch(stmts);};
-    const r=await post(body,'sales',proxy);expect(raced).toBe(true);expect(r.status).toBe(same?200:409);if(same)expect(await r.json()).toEqual(winner);
+    const r=await post(body,'admin',proxy);expect(raced).toBe(true);expect(r.status).toBe(same?200:409);if(same)expect(await r.json()).toEqual(winner);
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(1);expect(await events()).toBe(1);expect(await audits()-before).toBe(3);
   });
   it('rollback payment, allocation, invoice status, audit and outbox when later write fails',async()=>{
@@ -124,7 +124,7 @@ describe('billing privacy and reads',()=>{
       }
       return real.batch(stmts);
     };
-    expect((await post(pay(f,[{invoice_id:i,amount:100}]),'sales',proxy)).status).toBe(409);expect(raced).toBe(true);expect(await snapshot()).toEqual(before);
+    expect((await post(pay(f,[{invoice_id:i,amount:100}]),'admin',proxy)).status).toBe(409);expect(raced).toBe(true);expect(await snapshot()).toEqual(before);
   });
   it('read list bounded, family filter, no hashes or actor fields',async()=>{
     const {f,i}=await fixture(),g=(await createCard('+12125550192')).family.id,j=await invoice(g);

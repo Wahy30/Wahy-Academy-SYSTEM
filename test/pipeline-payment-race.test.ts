@@ -41,7 +41,7 @@ function interleave(actions:Map<string,()=>Promise<void>>):D1Database{
     return wrapper;
   };return proxy;
 }
-const post=(f:string,i:string,db:D1Database)=>call(frt,'POST','/api/billing/payments',{role:'sales',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:'00000000-0000-4000-8000-000000000001',allocations:[{invoice_id:i,amount:100}]},envOverride:{DB:db}});
+const post=(f:string,i:string,db:D1Database)=>call(frt,'POST','/api/billing/payments',{role:'admin',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:'00000000-0000-4000-8000-000000000001',allocations:[{invoice_id:i,amount:100}]},envOverride:{DB:db}});
 // Audit is append-only and resetFamilies deliberately keeps earlier test rows.
 const conversionAudits=async()=>(await env.DB.prepare("SELECT id,entity,entity_id,action,actor,after_json FROM audit_log WHERE entity='stage_history' AND actor=?1 AND action='create' ORDER BY id").bind(actor).all<{id:string;entity:string;entity_id:string;action:string;actor:string;after_json:string}>()).results;
 async function assertPaid(target:string,baseline:Awaited<ReturnType<typeof conversionAudits>>){

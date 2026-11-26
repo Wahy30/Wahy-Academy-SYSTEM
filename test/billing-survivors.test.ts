@@ -21,7 +21,7 @@ const path='/api/billing/payments', at='2026-01-15T12:00:00.000Z';
 const key=(n=1)=>'abcdefab-1234-4abc-8def-'+String(n).padStart(12,'0');
 const allocation=(invoice_id:string,amount=100)=>({invoice_id,amount});
 const pay=(family_id:string,allocations:{invoice_id:string;amount:number}[],n=1,currency='USD')=>({family_id,amount:allocations.reduce((s,a)=>s+a.amount,0),currency,paid_at:at,idempotency_key:key(n),allocations});
-const post=(body:unknown,db=env.DB)=>call(frt,'POST',path,{role:'sales',body,envOverride:{DB:db}});
+const post=(body:unknown,db=env.DB)=>call(frt,'POST',path,{role:'admin',body,envOverride:{DB:db}});
 const get=(query='',resource='payments')=>call(frt,'GET','/api/billing/'+resource+query,{role:'owner'});
 const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results;
 const snapshot=async()=>({payments:await rows('payments'),allocations:await rows('payment_allocations'),invoices:await rows('invoices'),lines:await rows('invoice_lines'),audit:await count('SELECT COUNT(*) AS n FROM audit_log'),events:await rows('events')});
@@ -39,7 +39,7 @@ async function invoice(f:string,total=1000,currency='USD',status='open'){
 async function fixture(){const f=await family(),i=await invoice(f);return {f,i,body:pay(f,[allocation(i)])};}
 async function raw(body:BodyInit|null,length?:string,media='application/json'){
   const app=createApp(frt,{resolvePrincipal:fakeResolver}),ctx=createExecutionContext();
-  const request=new Request(ORIGIN+path,{method:'POST',headers:{'content-type':media,'x-test-role':'sales',origin:ORIGIN},body});
+  const request=new Request(ORIGIN+path,{method:'POST',headers:{'content-type':media,'x-test-role':'admin',origin:ORIGIN},body});
   if(length!==undefined)request.headers.set('content-length',length);
   const res=await app.fetch(request,env,ctx);await waitOnExecutionContext(ctx);return res;
 }

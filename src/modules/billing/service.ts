@@ -58,6 +58,8 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
 }
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   requireScope(ctx.auth,'billing.recordPayment');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','direct payment requires administration');
   const v=normalize(input),identity=await paymentIdentity(v),{key,fingerprint}=identity;
   const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
   const result=await planPayment(ctx,v,identity);

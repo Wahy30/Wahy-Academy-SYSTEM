@@ -48,7 +48,7 @@ async function decision(id:string,action:Decision='confirm',role:Manager='admin'
   const r=await decide(id,action,role);expect(r.status).toBe(200);
   const v=await r.json<View>();expect(v).toEqual({request_id:id,status:action==='confirm'?'confirmed':'rejected',confirmed_payment_id:action==='confirm'?expect.any(String):null});return v;
 }
-async function direct(input:unknown){const r=await call(frt,'POST',paymentPath,{role:'sales',body:input});expect(r.status).toBe(200);return r.json<PaymentView>();}
+async function direct(input:unknown){const r=await call(frt,'POST',paymentPath,{role:'admin',body:input});expect(r.status).toBe(200);return r.json<PaymentView>();}
 async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});}
 async function unchanged(run:()=>Promise<Response>,message:string,status=409,code='conflict'){
   const before=await snapshot();await error(await run(),status,code,message);expect(await snapshot()).toEqual(before);

@@ -14,7 +14,7 @@ import { count, fakeResolver, ORIGIN } from './support/harness';
 const at='2026-01-15T12:00:00.000Z',path='/api/billing/payments';
 const amountError='amount must be a positive integer in minor units',dateError='paid_at must not be more than 5 minutes in the future';
 const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const auth=authorize({kind:'service',tokenId:'fake_billing',scopes:['billing.recordPayment']},'billing.recordPayment')!;
+const auth=authorize({kind:'user',userId:'u_admin',role:'admin'},'billing.recordPayment')!;
 beforeEach(async()=>{await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
 async function fixture(){
   const f=(await createCard('+12125550180')).family.id,i=ulid();
@@ -25,7 +25,7 @@ const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY 
 const snapshot=async()=>({invoices:await rows('invoices'),payments:await rows('payments'),allocations:await rows('payment_allocations'),history:await rows('stage_history'),families:await rows('families'),events:await rows('events'),audit:await count('SELECT COUNT(*) AS n FROM audit_log')});
 async function raw(body:BodyInit|null,length?:string){
   const ctx=createExecutionContext(),app=createApp(frt,{resolvePrincipal:fakeResolver});
-  const request=new Request(ORIGIN+path,{method:'POST',headers:{'content-type':'application/json','x-test-role':'sales',origin:ORIGIN},body});
+  const request=new Request(ORIGIN+path,{method:'POST',headers:{'content-type':'application/json','x-test-role':'admin',origin:ORIGIN},body});
   if(length!==undefined)request.headers.set('content-length',length);
   const r=await app.fetch(request,env,ctx);await waitOnExecutionContext(ctx);return r;
 }
@@ -33,7 +33,7 @@ async function bad(text:BodyInit|null,message:string,length?:string){
   const before=await snapshot(),r=await raw(text,length);
   expect(r.status).toBe(400);expect(await r.json()).toEqual({error:{code:'validation',message}});expect(await snapshot()).toEqual(before);
 }
-function serviceCtx(now:Date):Ctx{return {db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'service:fake_billing',now:()=>now})};}
+function serviceCtx(now:Date):Ctx{return {db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};}
 
 describe('strict payment JSON on real HTTP route',()=>{
   it.each(['100.000000000000001','100.0','1e2','1E+2','100e0','-0','1e-999','9007199254740991.1'])('rejects numeric lexeme %s in both amount locations',async token=>{

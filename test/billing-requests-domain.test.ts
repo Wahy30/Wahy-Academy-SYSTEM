@@ -84,7 +84,7 @@ describe('request domain: separate from financial ledger',()=>{
     expect((await delta(base)).map(a=>[a.entity,a.action]).sort()).toEqual([['invoices','update'],['payment_allocations','create'],['payment_requests','confirm'],['payments','create']]);
     await unchanged(()=>confirm(r.request_id),'conflict');await unchanged(()=>reject(r.request_id),'conflict');
     // Legacy route exact replay shares the same key and never creates another payment.
-    const settled=await snapshot();expect((await record(ctx(),body)).payment_id).toBe(pid);expect(await snapshot()).toEqual(settled);
+    const settled=await snapshot();expect((await record(ctx(admin),body)).payment_id).toBe(pid);expect(await snapshot()).toEqual(settled);
   });
   it('reject requires an allowed reason and remains permanently nonfinancial',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body),before=await financial(),base=await audit();
@@ -101,12 +101,12 @@ describe('request domain: separate from financial ledger',()=>{
   });
   it('pending does not reserve balance; changed balance rejects confirm without writes',async()=>{
     const {f,i,body}=await fixture(),r=await createRequest(ctx(),body);
-    await record(ctx(),{...body,idempotency_key:key(2),amount:1000,allocations:[{invoice_id:i,amount:1000}]});
+    await record(ctx(admin),{...body,idempotency_key:key(2),amount:1000,allocations:[{invoice_id:i,amount:1000}]});
     await unchanged(()=>confirm(r.request_id),'conflict');expect(await requestRow(r.request_id)).toMatchObject({family_id:f,status:'pending'});
   });
   it('direct payment collision by key or reference never creates or adopts a second payment',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),{...body,txn_ref:key(9)});
-    await record(ctx(),{...body,txn_ref:key(9),idempotency_key:key(2)});
+    await record(ctx(admin),{...body,txn_ref:key(9),idempotency_key:key(2)});
     await unchanged(()=>confirm(r.request_id),'conflict');
     await unchanged(()=>createRequest(ctx(),{...body,txn_ref:key(9),idempotency_key:key(3)}),'conflict');
   });

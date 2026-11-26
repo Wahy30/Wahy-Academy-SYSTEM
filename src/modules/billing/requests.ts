@@ -1,9 +1,9 @@
-// UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. No routes in E1.
+// UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only.
 import { ApiError } from '../../contracts/api';
 import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
-import { conflict, invalid, isId, MAX_ALLOCATIONS, normalize, type AllocationInput } from './validation';
+import { conflict, invalid, isId, MAX_ALLOCATIONS, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // unconfirmed, owner to confirm. No free text.
 export const REASON_CODES=['amount_mismatch','no_proof','wrong_account','duplicate','other'] as const;
@@ -53,9 +53,12 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};
 }
-export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestView>{
-  const decidedBy=actor(ctx),p=ctx.auth.principal;
+export function requireDecisionAdmin(ctx:Ctx){
+  const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request decision requires administration');
+}
+export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestView>{
+  const decidedBy=actor(ctx);requireDecisionAdmin(ctx);
   if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code'].includes(k)))return invalid('invalid payment request decision');
   const {decision,reason_code}=input as Record<string,unknown>;
   if(decision!=='confirm'&&decision!=='reject')return invalid('invalid payment request decision');
@@ -78,4 +81,24 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     [id,status,decidedBy,at,reason,paymentId],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId}});
   try{await ctx.tx.commit();}catch(e){if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
   return {request_id:id,status,confirmed_payment_id:paymentId};
+}
+
+// Financial list is for human administrators only. Explicit projection never exposes internal hashes.
+type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string};
+export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
+  requireScope(ctx.auth,'billing.read');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request list requires administration');
+  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
+  const family=q.family_id?.[0]??null,status=q.status?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
+  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
+  if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status');
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
+  const sql='SELECT id,family_id,amount,currency,paid_at,status,created_at,created_by,decided_by,decided_at,reason_code,confirmed_payment_id FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR family_id=?3) AND (?4 IS NULL OR status=?4) ORDER BY id LIMIT ?2';
+  const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status).all<ListRow>()).results,page=rows.slice(0,limit);
+  // One bounded query for invoice allocation details, so administration can review before deciding.
+  const allocations=page.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(page.map(r=>r.id))).all<AllocationInput&{request_id:string}>()).results:[];
+  const byRequest=new Map<string,AllocationInput[]>();
+  for(const {request_id,invoice_id,amount} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount});byRequest.set(request_id,a);}
+  return {rows:page.map(r=>({...r,allocations:byRequest.get(r.id)??[]})),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

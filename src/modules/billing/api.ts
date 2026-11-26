@@ -1,9 +1,24 @@
 import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
-import { readJson } from './validation';
+import * as requests from './requests';
+import { invalid, readJson } from './validation';
 type C=Parameters<RouteHandler>[0];
 function ctx(c:C):s.Ctx{if(!c.var.auth)throw new ApiError('unauthorized','login required');return {db:c.env.DB,tx:c.var.tx,auth:c.var.auth,now:new Date()};}
 export const record:RouteHandler=async c=>c.json(await s.record(ctx(c),await readJson(c.req.raw)));
 export const invoices:RouteHandler=async c=>c.json(await s.list(ctx(c),'invoices',c.req.queries()));
 export const payments:RouteHandler=async c=>c.json(await s.list(ctx(c),'payments',c.req.queries()));
+// E2: endpoint determines the decision; callers cannot supply or override it.
+export const createRequest:RouteHandler=async c=>{
+  const r=await requests.createRequest(ctx(c),await readJson(c.req.raw));
+  return c.json({request_id:r.request_id,status:r.status});
+};
+async function decide(c:C,decision:'confirm'|'reject'){
+  const context=ctx(c);requests.requireDecisionAdmin(context);
+  const body=await readJson(c.req.raw);
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>decision!=='reject'||k!=='reason_code'))return invalid('invalid payment request decision');
+  return c.json(await requests.decide(context,c.req.param('id')!,{decision,...body}));
+}
+export const confirmRequest:RouteHandler=c=>decide(c,'confirm');
+export const rejectRequest:RouteHandler=c=>decide(c,'reject');
+export const listRequests:RouteHandler=async c=>c.json(await requests.listRequests(ctx(c),c.req.queries()));

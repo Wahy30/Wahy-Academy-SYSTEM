@@ -231,7 +231,11 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
     expect(await close(2)).toEqual({period:'2026-01',version:3,locked:true});
     const actions=(await rows('period_lock_actions')).sort((a,b)=>Number(a.version)-Number(b.version));
     expect(actions.map(a=>[a.version,a.action,a.created_by])).toEqual([[1,'close','user:u_owner'],[2,'reopen','user:u_owner'],[3,'close','user:u_owner']]);
-    expect((await rows('audit_log')).filter(a=>a.entity==='period_lock_actions').map(a=>a.action).sort()).toEqual(['close','close','reopen']);
+    // Audit rows persist across tests; verify exactly one matching audit per new action ID.
+    const actionIds=new Set(actions.map(a=>a.id));
+    const audits=(await rows('audit_log')).filter(a=>a.entity==='period_lock_actions'&&actionIds.has(a.entity_id));
+    expect(audits.map(a=>a.action).sort()).toEqual(['close','close','reopen']);
+    for(const a of actions)expect(audits.filter(x=>x.entity_id===a.id).map(x=>x.action)).toEqual([a.action]);
     const stable=await snapshot();
     for(const sql of ["UPDATE period_lock_actions SET action='reopen'","DELETE FROM period_lock_actions","INSERT OR REPLACE INTO period_lock_actions SELECT * FROM period_lock_actions"])await expect(run(sql)).rejects.toThrow(/ledger_(immutable|duplicate|period_conflict|reconciliation_conflict)/);
     expect(await snapshot()).toEqual(stable);

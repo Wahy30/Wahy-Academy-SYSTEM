@@ -11,6 +11,7 @@ const ACTIVE_REASON_SQL='SELECT requires_note FROM payment_rejection_reasons WHE
 function isReasonCode(value:unknown):value is string{
   return typeof value==='string'&&value.length<=64&&value.trim()===value&&/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(value);
 }
+export { isReasonCode };
 function normalizeReasonNote(value:unknown):string|null{
   if(value===undefined)return null;
   if(typeof value!=='string'||Array.from(value).length>200||value.includes('\0')||/[\uD800-\uDFFF]/u.test(value))return invalid('invalid payment request reason note');

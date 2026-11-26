@@ -2,6 +2,7 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
 import * as requests from './requests';
+import * as reasons from './rejection-reasons';
 import { invalid, readJson } from './validation';
 type C=Parameters<RouteHandler>[0];
 function ctx(c:C):s.Ctx{if(!c.var.auth)throw new ApiError('unauthorized','login required');return {db:c.env.DB,tx:c.var.tx,auth:c.var.auth,now:new Date()};}
@@ -23,3 +24,10 @@ export const confirmRequest:RouteHandler=c=>decide(c,'confirm');
 export const rejectRequest:RouteHandler=c=>decide(c,'reject');
 export const listRequests:RouteHandler=async c=>c.json(await requests.listRequests(ctx(c),c.req.queries()));
 export const listMyRequests:RouteHandler=async c=>c.json(await requests.listMyRequests(ctx(c),c.req.queries()));
+export const listRejectionReasons:RouteHandler=async c=>c.json(await reasons.list(ctx(c),c.req.queries()));
+export const createRejectionReason:RouteHandler=async c=>{
+  const context=ctx(c);reasons.requireReasonAdmin(context);return c.json(await reasons.create(context,await readJson(c.req.raw)),201);
+};
+export const patchRejectionReason:RouteHandler=async c=>{
+  const context=ctx(c);reasons.requireReasonAdmin(context);return c.json(await reasons.patch(context,c.req.param('code')!,await readJson(c.req.raw)));
+};

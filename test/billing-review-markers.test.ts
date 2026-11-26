@@ -103,3 +103,29 @@ describe('Q15 settings reader (read-only, shared registry semantics)',()=>{
     await expect(readReviewMarkerSettings(db)).rejects.toThrow('fictional read failure');
   });
 });
+
+describe('Q15 mutation hardening: independent registry bounds and runtime clock type',()=>{
+  it.each([
+    ['reminder below minimum',{[R]:0,[E]:8,[L]:90}],
+    ['reminder above maximum',{[R]:169,[E]:8,[L]:90}],
+    ['escalation above maximum',{[R]:24,[E]:31,[L]:90}],
+    ['late above maximum',{[R]:24,[E]:30,[L]:91}],
+  ] as const)('rejects %s even with strictly increasing elapsed thresholds',(_label,s)=>{
+    expect(s[R]*H).toBeLessThan(s[E]*D);expect(s[E]*D).toBeLessThan(s[L]*D);
+    expect(plan(100*D,[item()],s)).toEqual({markers:[],skipped:[{reason_code:'invalid_settings'}]});
+  });
+  it('accepts registry endpoints when ordering permits, rejects zero-day escalation and late',()=>{
+    expect(plan(100*D,[item()],{[R]:168,[E]:30,[L]:90})).toEqual({markers:[marker('late',90*D)],skipped:[]});
+    expect(plan(100*D,[item()],{[R]:1,[E]:1,[L]:2})).toEqual({markers:[marker('late',2*D)],skipped:[]});
+    // Zero-day escalation/late cannot also satisfy strict ordering with the other positive bounds.
+    for(const s of [{[R]:24,[E]:0,[L]:90},{[R]:24,[E]:30,[L]:0}])
+      expect(plan(100*D,[item()],s)).toEqual({markers:[],skipped:[{reason_code:'invalid_settings'}]});
+  });
+  it.each([
+    ['ISO string',clock(100*D).toISOString()],['null',null],['undefined',undefined],
+    ['plain object',{}],['date-like object',{getTime:()=>ms+100*D}],
+    ['numeric timestamp',ms+100*D],
+  ] as const)('rejects non-Date clock (%s) without throwing',(_label,now)=>{
+    expect(planReviewMarkers([item()],now as unknown as Date,defaults)).toEqual({markers:[],skipped:[{reason_code:'invalid_clock'}]});
+  });
+});

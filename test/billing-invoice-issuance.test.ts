@@ -25,8 +25,8 @@ async function clean(){
 }
 beforeEach(async()=>{await clean();await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
 afterEach(clean);
-async function fixture(){
-  const f=(await createCard('+12125550180')).family.id,t=ulid(),subs=[ulid(),ulid()],children=[ulid(),ulid()];
+async function fixture(phone='+12125550180'){
+  const f=(await createCard(phone)).family.id,t=ulid(),subs=[ulid(),ulid()],children=[ulid(),ulid()];
   await env.DB.prepare("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)").bind(t,at).run();
   for(let i=0;i<2;i++){
     await env.DB.prepare("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)").bind(children[i],f,at).run();
@@ -110,5 +110,93 @@ describe('invoice issuance service only',()=>{
     expect((await req('POST','/families/'+f+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:card!.updated_at})).status).toBe(200);
     expect(await rows('invoice_issuances')).toEqual(receipt);expect(await rows('invoices')).toMatchObject([{id:r.invoice_id,total:1900}]);
     await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+  });
+});
+
+describe('invoice issuance mutation hardening',()=>{
+  it('validates supported currency, UUID format and line-count boundary before SQL writes',async()=>{
+    const {body}=await fixture();
+    await unchanged(()=>issueInvoice(ctx(),{...body,currency:'XXX',lines:body.lines.map(l=>({...l,currency:'XXX'}))}),'validation');
+    for(const idempotency_key of ['not-a-uuid','00000000-0000-1000-8000-000000000001','00000000-0000-4000-0000-000000000001'])await unchanged(()=>issueInvoice(ctx(),{...body,idempotency_key}),'validation');
+    await unchanged(()=>issueInvoice(ctx(),{...body,lines:[]}),'validation');
+    const lines=Array.from({length:51},()=>({subscription_id:ulid(),currency:'USD',amount:1,discount_amount:0}));
+    await unchanged(()=>issueInvoice(ctx(),{...body,subtotal:51,discount_total:0,total:51,lines}),'validation');
+  });
+  it('rejects zero total/line, balanced fractional or unsafe totals and negative-zero discounts',async()=>{
+    const {body}=await fixture(),[a,b]=body.lines;
+    const l=(amount:number,discount_amount:number,otherAmount:number,otherDiscount:number)=>[{...a!,amount,discount_amount},{...b!,amount:otherAmount,discount_amount:otherDiscount}];
+    const cases=[
+      {...body,subtotal:0,discount_total:0,total:0,lines:l(0,0,0,0)},
+      {...body,discount_total:2000,total:0,lines:l(1000,1000,1000,1000)},
+      {...body,lines:l(0,0,2000,100)},
+      {...body,lines:l(10,20,1990,80)},
+      {...body,discount_total:0,total:2000,lines:l(1000,-0,1000,0)},
+      {...body,discount_total:-0,total:2000,lines:l(1000,0,1000,0)},
+      {...body,subtotal:2000.5,total:1900.5,lines:l(1000.5,50,1000,50)},
+      {...body,subtotal:9007199254740992,discount_total:0,total:9007199254740992,lines:l(4503599627370496,0,4503599627370496,0)},
+      {...body,total:NaN},{...body,total:Infinity},{...body,total:'1900'},
+      {...body,discount_total:2001,total:1},
+    ];
+    for(const input of cases)await unchanged(()=>issueInvoice(ctx(),input),'validation');
+  });
+  it('rejects arrays even when non-index properties supply every valid invoice or line field',async()=>{
+    const {body}=await fixture();
+    await unchanged(()=>issueInvoice(ctx(),Object.assign([],body)),'validation');
+    await unchanged(()=>issueInvoice(ctx(),{...body,lines:[Object.assign([],body.lines[0]!),body.lines[1]!] }),'validation');
+  });
+  it('requires billing write scope and a fresh transaction rather than committing caller-staged writes',async()=>{
+    const {body}=await fixture();
+    const read=ctx();read.auth=authorize(admin,'billing.read')!;
+    await unchanged(()=>issueInvoice(read,body),'forbidden');
+    const scoped=ctx();scoped.auth={...scoped.auth,scope:'own'};
+    await unchanged(()=>issueInvoice(scoped,body),'forbidden');
+    const issued=await issueInvoice(ctx(),body),pending=ctx();
+    pending.tx.run('UPDATE invoices SET updated_at=?2 WHERE id=?1',[issued.invoice_id,'2026-01-16T12:00:00.000Z'],{entity:'invoices',entityId:issued.invoice_id,action:'update'});
+    expect(pending.tx.pending).toBe(1);
+    await unchanged(()=>issueInvoice(pending,{...body,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',idempotency_key:key(2)}),'conflict');
+    expect(pending.tx.pending).toBe(1);
+  });
+  it('does not replay a receipt if the invoice was reassigned or soft-deleted',async()=>{
+    const {f,body}=await fixture(),other=(await createCard('+12125550181')).family.id,issued=await issueInvoice(ctx(),body);
+    await env.DB.prepare('UPDATE invoices SET family_id=?2 WHERE id=?1').bind(issued.invoice_id,other).run();
+    await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+    await env.DB.prepare('UPDATE invoices SET family_id=?2,deleted_at=?3 WHERE id=?1').bind(issued.invoice_id,f,at).run();
+    await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+  });
+  it('rejects real foreign, soft-deleted and future subscriptions despite matching currency and amounts',async()=>{
+    const {body}=await fixture(),other=await fixture('+12125550181'),line=body.lines[0]!;
+    await unchanged(()=>issueInvoice(ctx(),{...body,lines:[{...line,subscription_id:other.body.lines[0]!.subscription_id},body.lines[1]!] }),'conflict');
+    await env.DB.prepare('UPDATE subscriptions SET deleted_at=?2 WHERE id=?1').bind(line.subscription_id,at).run();
+    await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+    await env.DB.prepare("UPDATE subscriptions SET deleted_at=NULL,start_date='2026-02-01' WHERE id=?1").bind(line.subscription_id).run();
+    await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+  });
+  it.each(['actor','subscription','family'] as const)('rechecks %s at commit after successful initial checks',async(target)=>{
+    const {f,body}=await fixture(),other=(await createCard('+12125550181')).family.id,real=env.DB,proxy=Object.create(real) as D1Database;
+    proxy.prepare=real.prepare.bind(real);let raced=false;
+    const before=await snapshot();
+    proxy.batch=async statements=>{
+      raced=true;
+      if(target==='actor')await real.prepare("UPDATE users SET active=0 WHERE id='u_admin'").run();
+      else if(target==='subscription')await real.prepare("UPDATE subscriptions SET currency='EGP' WHERE id=?1").bind(body.lines[0]!.subscription_id).run();
+      else await real.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(f,other,at).run();
+      return real.batch(statements);
+    };
+    await expect(issueInvoice(ctx(admin,proxy),body)).rejects.toMatchObject({code:'conflict'});
+    expect(raced).toBe(true);expect(await snapshot()).toEqual(before);
+  });
+  it.each(['actor','family'] as const)('lost same-key race must not replay after %s is closed',async(target)=>{
+    const {f,body}=await fixture(),other=(await createCard('+12125550181')).family.id,real=env.DB,proxy=Object.create(real) as D1Database;
+    proxy.prepare=real.prepare.bind(real);let winner:{invoice_id:string}|undefined,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async statements=>{
+      winner=await issueInvoice(ctx(),body);
+      if(target==='actor')await real.prepare("UPDATE users SET active=0 WHERE id='u_admin'").run();
+      else await real.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(f,other,at).run();
+      settled=await snapshot();return real.batch(statements);
+    };
+    await expect(issueInvoice(ctx(admin,proxy),body)).rejects.toMatchObject({code:'conflict'});
+    expect(winner).toBeDefined();expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+    expect(await rows('invoices')).toHaveLength(1);expect(await rows('invoice_issuances')).toHaveLength(1);
+    expect((await rows('events')).filter(e=>e.name==='invoice.issued')).toHaveLength(1);
   });
 });

@@ -261,16 +261,16 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
 });
 
 describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
-  it('rejects SQLite-accepted noncanonical timestamps with a domain conflict, not a JS date error',async()=>{
+  it('rejects noncanonical timestamps through source validity before JS date conversion',async()=>{
     const f=await fixture();await enable('invoice');
-    for(const instant of ['2026-01-15T24:00:00.000Z','2026-01-15T24:01:00.000Z']){
-      await run('UPDATE invoices SET created_at=?2 WHERE id=?1',f.invoice,instant);
-      // SQLite's strftime round trip accepts hour 24; JS normalizes 24:00 and rejects 24:01.
-      expect(await env.DB.prepare("SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1").bind(f.invoice).first()).toEqual({valid:1});
-      const before=await snapshot();
-      await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'invalid legacy accounting timestamp'});
-      expect(await snapshot()).toEqual(before);
-    }
+    expect(await env.DB.prepare('SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1').bind(f.invoice).first()).toEqual({valid:1});
+    await run('UPDATE invoices SET created_at=?2 WHERE id=?1',f.invoice,'2026-01-15T24:00:00.000Z');
+    // Actual D1 runtime rejects hour 24 in the source view's strftime round trip.
+    expect(await env.DB.prepare('SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1').bind(f.invoice).first()).toEqual({valid:0});
+    expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:f.invoice,issue:'invalid_source'});
+    const before=await snapshot();
+    await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'legacy source facts invalid'});
+    expect(await snapshot()).toEqual(before);expect(await journal('invoice',f.invoice)).toBeNull();
   });
   it('rejects wrong-currency payment events even when the amount and source ID match',async()=>{
     const f=await fixture();await enable('payment');

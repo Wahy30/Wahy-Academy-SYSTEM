@@ -194,3 +194,73 @@ describe('N2 real D1 staging and cancellation (hook not wired)',()=>{
     expect(await stageTrialReminderBatch(ctx,[],'whatsapp')).toEqual({rows:[],skipped:[],cancelled:0});expect(ctx.tx.pending).toBe(0);expect(await snapshot()).toEqual(before);
   });
 });
+
+describe('N2 mutation hardening: independent quiet-hour bounds',()=>{
+  it('non-wrapping local 01:00–05:00 includes start, excludes end and leaves 00:59 unchanged',()=>{
+    const settings={...defaults,'notifications.quiet_hours_start':1,'notifications.quiet_hours_end':5},f=family({timezone:'Africa/Cairo'});
+    // January Cairo is UTC+02:00; all dates are fixed, with a 24-hour lead.
+    const before='2026-01-14T22:59:00.000Z',begin='2026-01-14T23:00:00.000Z',end='2026-01-15T03:00:00.000Z';
+    const atDue=(due:string)=>trial({starts_at:iso(Date.parse(due)+24*H)});
+    expect(row24(plan(atDue(before),f,new Date(before),settings))?.scheduled_at).toBe(before);
+    expect(row24(plan(atDue(begin),f,new Date(begin),settings))).toBeUndefined();
+    expect(row24(plan(atDue(begin),f,new Date(end),settings))?.scheduled_at).toBe(end);
+    expect(row24(plan(atDue(end),f,new Date(end),settings))?.scheduled_at).toBe(end);
+  });
+  it('a repeated two-hour DST interval can resolve quiet end before nominal; fail closed',()=>{
+    const settings={...defaults,'notifications.quiet_hours_start':1,'notifications.quiet_hours_end':2},f=family({timezone:'Antarctica/Troll'});
+    // On 2026-10-25 Troll falls back from UTC+02 to UTC+00. Local 01:30 (second occurrence)
+    // is 01:30Z; local 02:00 (first occurrence, shared compatible conversion) is 00:00Z.
+    // At 00:00Z the mutant without adjusted>nominal would enqueue the too-early intent.
+    const nominal='2026-10-25T01:30:00.000Z',firstEnd='2026-10-25T00:00:00.000Z';
+    const t=trial({starts_at:iso(Date.parse(nominal)+24*H)}),r=plan(t,f,new Date(firstEnd),settings);
+    expect(r.rows).toEqual([]);skip(r,'invalid_quiet_end','trial_reminder_24h');
+  });
+  it('a nonexistent DST quiet end may resolve into quiet hours again; fail closed',()=>{
+    const settings={...defaults,'notifications.quiet_hours_start':1,'notifications.quiet_hours_end':0},f=family({timezone:'Africa/Cairo'});
+    // Midnight 2026-04-24 is skipped in Cairo. Compatible conversion of 00:00
+    // resolves to local 01:00 (22:00Z), inside the next quiet interval.
+    const nominal='2026-04-23T20:00:00.000Z',shifted='2026-04-23T22:00:00.000Z';
+    const t=trial({starts_at:iso(Date.parse(nominal)+24*H)}),r=plan(t,f,new Date(shifted),settings);
+    expect(r.rows).toEqual([]);skip(r,'invalid_quiet_end','trial_reminder_24h');
+  });
+});
+describe('N2 mutation hardening: real D1 reconciliation and predecessor race',()=>{
+  beforeEach(async()=>{await clean();await resetFamilies();});afterEach(clean);
+  it('cancels a pending intent once its still-booked trial start is past; replay does not write',async()=>{
+    const x=await fixture();await stage([x.t]);const old=await get(x.t),now=new Date(Date.parse(trial().starts_at)+1);
+    expect(old).toMatchObject({status:'pending',expires_at:trial().starts_at});
+    expect(await env.DB.prepare('SELECT status,starts_at FROM trials WHERE id=?1').bind(x.t).first()).toEqual({status:'booked',starts_at:trial().starts_at});
+    const before=await snapshot(),r=await stage([x.t],now);expect(r.cancelled).toBe(1);expect(r.rows).toEqual([]);skip(r,'trial_expired');
+    expect(await get(x.t)).toEqual({...old,status:'cancelled',updated_at:now.toISOString()});
+    const settled=await snapshot();expect(settled[1]).toHaveLength(before[1]!.length+1);expect(settled.slice(2)).toEqual(before.slice(2));
+    expect((await stage([x.t],now)).cancelled).toBe(0);expect(await snapshot()).toEqual(settled);
+  });
+  it('cancels a pending intent whose immutable expiry now exceeds an earlier future trial start',async()=>{
+    const x=await fixture();await stage([x.t]);const old=await get(x.t),moved=iso(Date.parse(trial().starts_at)-H);
+    expect(old).toMatchObject({status:'pending',expires_at:trial().starts_at});
+    // The N1 insert guard was satisfied originally. A subsequent change to the trial
+    // itself can invalidate that relationship; no queue trigger is disabled.
+    await run('UPDATE trials SET starts_at=?2 WHERE id=?1',x.t,moved);
+    expect(await env.DB.prepare('SELECT status,starts_at FROM trials WHERE id=?1').bind(x.t).first()).toEqual({status:'booked',starts_at:moved});
+    expect(moved>base).toBe(true);expect(String(old!.expires_at)>moved).toBe(true);
+    expect(await get(x.t)).toEqual(old);
+    const before=await snapshot(),r=await stage([x.t]);expect(r.cancelled).toBe(1);expect(r.rows).toEqual([]);
+    expect(await get(x.t)).toEqual({...old,status:'cancelled',updated_at:base});
+    const settled=await snapshot();expect(settled[1]).toHaveLength(before[1]!.length+1);expect(settled.slice(2)).toEqual(before.slice(2));
+    expect((await stage([x.t])).cancelled).toBe(0);expect(await snapshot()).toEqual(settled);
+  });
+  it('predecessor start changes after staging replacement: conflict rolls back old cancellation and new intent',async()=>{
+    const x=await fixture();await stage([x.t]);const old=await get(x.t),start=iso(Date.parse(trial().starts_at)+H),newId=await rebook(x,start),now=new Date(clock.getTime()+H),ctx=context(now);
+    const staged=await stageTrialReminderBatch(ctx,[newId],'whatsapp');
+    expect(staged.cancelled).toBe(1);expect(staged.rows.map(r=>r.dedupe_key)).toEqual([newId+':trial_reminder_24h:whatsapp']);expect(ctx.tx.pending).toBe(2);
+    const successor=await env.DB.prepare('SELECT * FROM trials WHERE id=?1').bind(newId).first(),predecessor=await env.DB.prepare('SELECT * FROM trials WHERE id=?1').bind(x.t).first();
+    // Change only the predecessor start, making this a same-start rebooking.
+    await run('UPDATE trials SET starts_at=?2 WHERE id=?1',x.t,start);
+    expect(await env.DB.prepare('SELECT * FROM trials WHERE id=?1').bind(newId).first()).toEqual(successor);
+    expect(await env.DB.prepare('SELECT * FROM trials WHERE id=?1').bind(x.t).first()).toEqual({...predecessor,starts_at:start});
+    const settled=await snapshot();await expect(ctx.tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:'record changed since you loaded it; reload'});
+    expect(await snapshot()).toEqual(settled);expect(await get(x.t)).toEqual(old);expect(await get(newId)).toBeNull();
+    const replay=await stage([newId],now);expect(replay.cancelled).toBe(1);expect(replay.rows).toEqual([]);skip(replay,'same_start_rebook');
+    expect(await get(x.t)).toMatchObject({status:'cancelled'});expect(await get(newId)).toBeNull();
+  });
+});

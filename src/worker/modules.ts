@@ -9,4 +9,6 @@ import { module as tasks } from '../modules/tasks/module';
 import { module as subscriptions } from '../modules/subscriptions/module';
 import { module as reports } from '../modules/reports/module';
 
-export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports];
+import { module as meta } from '../modules/meta/module';
+
+export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta];

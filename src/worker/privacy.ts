@@ -36,6 +36,7 @@ const N: PersonalColumn = { cleared: 'null', guarded: true };
 const R: PersonalColumn = { cleared: 'redacted', guarded: true };
 
 export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
+  ad_spend_daily: { owner: 'meta', personal: {}, other: [...BASE, 'date', 'account', 'campaign_id', 'adset_id', 'ad_id', 'spend', 'spend_charged', 'currency', 'egp_per_usd', 'impressions', 'conversations', 'leads'] },
   import_teacher_rows: { owner: 'teachers', subject: 'teacher', personal: { name: { cleared: 'null', guarded: false } }, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'teacher_id', 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active'] },
   import_family_rows: { owner: 'families', personal: { parent_name: N, email: N, next_step: N, phone_e164: N, phone2_e164: N, phone3_e164: N, phone4_e164: N, phone5_e164: N }, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'family_id', 'assignee_id', 'source_key', 'next_step_at', 'timezone'] },
   import_child_rows: { owner: 'families', personal: { name: N }, other: [...BASE, 'import_id', 'row_number', 'job_id', 'status', 'reason_key', 'family_id', 'child_id', 'family_row_number', 'birth_year', 'level_key', 'goal_key', 'teacher_gender_pref'] },

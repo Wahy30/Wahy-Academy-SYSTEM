@@ -1,0 +1,41 @@
+// UNAPPROVED DRAFT: test-environment defaults and technical bounds only.
+// Read-only metadata. Core owns settings writes; no permission or security invariant is configurable here.
+export const CONFIG_GROUPS=['general','crm_sales','subscription','academic','finance','payment','marketing','notifications','users_permissions','integrations','system_security'] as const;
+export type ConfigGroup=(typeof CONFIG_GROUPS)[number];
+type Common={readonly key: `${ConfigGroup}.${string}`;readonly group:ConfigGroup;readonly sensitive:boolean;readonly approval:boolean;readonly class:1|2|3|4;readonly decision:`Q${number}`};
+export type ConfigDefinition=Common&(
+  |{readonly type:'int';readonly min:number;readonly max:number;readonly default:number}
+  |{readonly type:'bool';readonly default:boolean}
+  |{readonly type:'enum';readonly options:readonly string[];readonly default:string}
+  |{readonly type:'string_list';readonly default:readonly string[]}
+);
+// sensitive = reason required for future audited writes, not a secret or a runtime authorization grant.
+// approval = owner approval of the policy/value before production, as recorded in DECISIONS.md.
+export const CONFIG_REGISTRY=[
+  {key:'finance.overdue_grace_days',group:'finance',type:'int',min:0,max:30,default:7,sensitive:true,approval:true,class:2,decision:'Q3'},
+  {key:'finance.future_skew_minutes',group:'finance',type:'int',min:0,max:5,default:5,sensitive:true,approval:true,class:2,decision:'Q10'},
+  {key:'finance.backdate_days_sales',group:'finance',type:'int',min:0,max:30,default:7,sensitive:true,approval:true,class:2,decision:'Q10'},
+  {key:'finance.max_allocations',group:'finance',type:'int',min:1,max:50,default:10,sensitive:true,approval:false,class:2,decision:'Q31'},
+  {key:'payment.request_reminder_hours',group:'payment',type:'int',min:1,max:168,default:24,sensitive:true,approval:true,class:2,decision:'Q15'},
+  {key:'payment.request_escalation_days',group:'payment',type:'int',min:1,max:30,default:3,sensitive:true,approval:true,class:2,decision:'Q15'},
+  {key:'payment.request_late_review_days',group:'payment',type:'int',min:1,max:90,default:7,sensitive:true,approval:true,class:2,decision:'Q15'},
+  {key:'academic.capacity_block_percent',group:'academic',type:'int',min:1,max:100,default:100,sensitive:true,approval:false,class:2,decision:'Q28'},
+  {key:'subscription.retry_key_retention_hours',group:'subscription',type:'int',min:1,max:168,default:24,sensitive:false,approval:false,class:2,decision:'Q30'}
+] as const satisfies readonly ConfigDefinition[];
+export type ConfigKey=(typeof CONFIG_REGISTRY)[number]['key'];
+export type DefinitionFor<K extends ConfigKey>=Extract<(typeof CONFIG_REGISTRY)[number],{key:K}>;
+export type ValueFor<D extends ConfigDefinition>=D extends {type:'int'}?number:D extends {type:'bool'}?boolean:D extends {type:'enum';options:readonly (infer E extends string)[]}?E:string[];
+export type ConfigValue<K extends ConfigKey>=ValueFor<DefinitionFor<K>>;
+export function configDefinition<K extends ConfigKey>(key:K):DefinitionFor<K>{
+  const definition=CONFIG_REGISTRY.find(d=>d.key===key);
+  if(!definition)throw new Error('Unknown config key');
+  return definition as DefinitionFor<K>;
+}
+export function isConfigValue<D extends ConfigDefinition>(definition:D,value:unknown):value is ValueFor<D>{
+  switch(definition.type){
+    case 'int':return typeof value==='number'&&Number.isSafeInteger(value)&&value>=definition.min&&value<=definition.max;
+    case 'bool':return typeof value==='boolean';
+    case 'enum':return typeof value==='string'&&definition.options.includes(value);
+    case 'string_list':return Array.isArray(value)&&value.every(v=>typeof v==='string');
+  }
+}

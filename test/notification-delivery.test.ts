@@ -142,12 +142,25 @@ describe('N3 delivery state machine with fake adapter only',()=>{
     ["UPDATE family_contacts SET has_whatsapp=0 WHERE family_id=?1",'family','channel_unavailable'],
     ["UPDATE families SET timezone=NULL WHERE id=?1",'family','timezone_unavailable'],
     ["UPDATE families SET language='ar' WHERE id=?1",'family','language_unavailable'],
-    ["UPDATE families SET anonymized_at='2026-01-15T14:00:00.000Z' WHERE id=?1",'family','family_unavailable']
+    // Match the anonymized family invariant in 0010: marking alone leaves personal fields
+    // that make resetFamilies' UPDATE merged_into_id fail, even when it sets the same value.
+    ["UPDATE families SET anonymized_at='2026-01-15T14:00:00.000Z',parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL WHERE id=?1",'family','family_unavailable']
   ])('dispatch cancels ineligible intent: %s',async(sql,target,code)=>{
-    const x=await seed(),fake=new Fake();await run(sql,target==='family'?x.f:x.t);
-    expect(await drain(context(),fake)).toEqual({...noWork,cancelled:1});
-    expect(await item(x.id)).toMatchObject({status:'cancelled',attempts:0,last_error_code:code,lease_token:null,lease_until:null});
-    expect(fake.calls).toEqual([]);expect(await alerts()).toEqual([]);
+    const x=await seed(),fake=new Fake();
+    try{
+      await run(sql,target==='family'?x.f:x.t);
+      expect(await drain(context(),fake)).toEqual({...noWork,cancelled:1});
+      expect(await item(x.id)).toMatchObject({status:'cancelled',attempts:0,last_error_code:code,lease_token:null,lease_until:null});
+      expect(fake.calls).toEqual([]);expect(await alerts()).toEqual([]);
+    }finally{
+      if(code==='family_unavailable'){
+        const guard=await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='families_anonymized_guard'").first<{sql:string}>();
+        expect(guard?.sql).toBeTruthy();
+        await clean();await resetFamilies();
+        expect(await env.DB.prepare('SELECT id FROM families WHERE id=?1').bind(x.f).first()).toBeNull();
+        expect(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='families_anonymized_guard'").first()).toEqual(guard);
+      }
+    }
   });
   it('quiet hours entered after planning and expiry both cancel before sending',async()=>{
     const x=await seed(),fake=new Fake(),quietAt=Date.parse('2026-01-16T02:00:00.000Z');

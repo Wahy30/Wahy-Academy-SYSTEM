@@ -41,6 +41,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount'] },
   payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash'] },
+  refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor'] },
+  refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id'] },
   payment_allocations: { owner: 'billing', personal: {}, other: [...BASE, 'payment_id', 'invoice_id', 'currency', 'amount', 'invoice_status_after'] },
   payment_requests: { owner: 'billing', personal: { reason_note: N }, other: [...BASE, 'family_id', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'status', 'decided_by', 'decided_at', 'reason_code', 'confirmed_payment_id'] },
   ad_spend_daily: { owner: 'meta', personal: {}, other: [...BASE, 'date', 'account', 'campaign_id', 'adset_id', 'ad_id', 'spend', 'spend_charged', 'currency', 'egp_per_usd', 'impressions', 'conversations', 'leads'] },

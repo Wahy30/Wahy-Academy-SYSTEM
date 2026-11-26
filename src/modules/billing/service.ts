@@ -1,0 +1,64 @@
+// Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. No invoice issuing, refunds or automatic charging.
+import { ApiError, type Authorization } from '../../contracts/api';
+import type { Tx } from '../../contracts/module';
+import { ulid } from '../../shared/ulid';
+import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
+import { conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256 } from './validation';
+export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
+function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
+  if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
+}
+async function replay(db:D1Database,key:string,fingerprint:string):Promise<PaymentView|null>{
+  const p=await byKey(db,key);if(!p)return null;
+  if(p.deleted_at!==null||p.request_hash!==fingerprint)return conflict('idempotency key already used for a different payment');
+  return paymentView(db,p);
+}
+export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
+  requireScope(ctx.auth,'billing.recordPayment');
+  const v=normalize(input);
+  const key=await sha256('billing:key:'+v.idempotency_key),ref=v.txn_ref===null?null:await sha256('billing:ref:'+v.txn_ref);
+  const fingerprint=await sha256(JSON.stringify([v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]));
+  const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
+  const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
+  if(!live)return conflict('family unavailable');
+  const rows=await invoiceRows(ctx.db,v.allocations.map(a=>a.invoice_id)),byId=new Map(rows.map(r=>[r.id,r]));
+  const allocations:AllocationView[]=v.allocations.map(a=>{
+    const i=byId.get(a.invoice_id);
+    // Uniform error: sales cannot use this route to read another family's invoice details or balance.
+    if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||i.allocated<0
+      ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0))||a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation');
+    return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial'};
+  });
+  ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
+  for(const a of allocations){const i=byId.get(a.invoice_id)!;ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);}
+  const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
+  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10)",
+    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor],
+    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at}});
+  for(const a of allocations){
+    const allocationId=ulid(),old=byId.get(a.invoice_id)!;
+    ctx.tx.run('INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)',
+      [allocationId,paymentId,a.invoice_id,v.currency,a.amount,a.status,at,actor],
+      {entity:'payment_allocations',entityId:allocationId,action:'create',after:{payment_id:paymentId,invoice_id:a.invoice_id,amount:a.amount,currency:v.currency,invoice_status_after:a.status}});
+    ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND deleted_at IS NULL AND status=?4',
+      [a.invoice_id,a.status,at,old.status],{entity:'invoices',entityId:a.invoice_id,action:'update',before:{status:old.status},after:{status:a.status}});
+  }
+  // Commit B will subscribe pipeline; do not record real payments or deploy A independently.
+  ctx.tx.emit('payment.recorded',{paymentId,familyId:v.family_id,amountMinor:v.amount,currency:v.currency});
+  try{await ctx.tx.commit();}
+  catch(e){
+    if(!(e instanceof ApiError&&e.code==='conflict')&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict/i.test(String(e)))throw e;
+    const winner=await replay(ctx.db,key,fingerprint);if(winner)return winner;
+    return conflict('payment conflicts with existing records');
+  }
+  return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations};
+}
+export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,string[]|undefined>){
+  requireScope(ctx.auth,'billing.read');
+  if(Object.keys(q).some(k=>!['family_id','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
+  const family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
+  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
+  const rows=await listRows(ctx.db,kind,family,cursor,limit+1),page=rows.slice(0,limit);
+  return {rows:page,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+}

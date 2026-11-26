@@ -1,0 +1,25 @@
+import type { Currency } from '../../contracts/types';
+import { CANONICAL_FAMILY_SQL } from '../families/queries';
+export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
+export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number}
+export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null}
+export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid'}
+export interface PaymentView{payment_id:string;amount:number;currency:Currency;allocations:AllocationView[]}
+const ALLOCATED="COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL),0)";
+export async function invoiceRows(db:D1Database,ids:string[]){
+  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
+}
+// Check the actual balance and family/status at commit time, not only a possibly same-millisecond timestamp.
+export const ASSERT_INVOICE=`SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.currency=?3 AND i.total=?4 AND i.status=?5 AND i.deleted_at IS NULL AND ${ALLOCATED}=?6`;
+export async function byKey(db:D1Database,hash:string){
+  return db.prepare('SELECT id,family_id,amount,currency,request_hash,deleted_at FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
+}
+export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
+  const allocations=(await db.prepare('SELECT invoice_id,amount,invoice_status_after AS status FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY invoice_id').bind(p.id).all<AllocationView>()).results;
+  return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations};
+}
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number){
+  const cols=kind==='invoices'?'id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status':'id,family_id,kind,amount,currency,paid_at';
+  const sql='SELECT '+cols+' FROM '+kind+' WHERE deleted_at IS NULL AND id>?1'+(family===null?'':' AND family_id=?3')+' ORDER BY id LIMIT ?2';
+  return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family])).all<{id:string}>()).results;
+}

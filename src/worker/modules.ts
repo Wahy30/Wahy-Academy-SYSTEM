@@ -11,4 +11,6 @@ import { module as reports } from '../modules/reports/module';
 
 import { module as meta } from '../modules/meta/module';
 
-export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta];
+import { module as billing } from '../modules/billing/module';
+
+export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta, billing];

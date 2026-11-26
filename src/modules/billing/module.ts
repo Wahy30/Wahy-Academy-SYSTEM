@@ -1,0 +1,16 @@
+// Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. No live deployment before B and owner review.
+import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import * as api from './api';
+import { onFamilyMerged, onFamilyAnonymized } from './handlers';
+export const def: ModuleDef = {
+  name: 'billing',
+  routes: [
+    { method:'POST', path:'/billing/payments', handler:'record', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
+    { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },
+  ],
+  tables:['price_list','invoices','invoice_lines','payments','payment_allocations'],
+  emits:['payment.recorded'],
+  handles:{'family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized'},
+};
+export const module:ModuleImpl={def,api,handlers:{onFamilyMerged,onFamilyAnonymized}};

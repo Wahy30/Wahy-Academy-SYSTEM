@@ -46,3 +46,27 @@ All 100 families answer seven qualification questions, move to qualified, book t
 | SIM-F-021 | Unexpected harness error |
 | SIM-F-022 / 023 | Missing paths, explicitly recorded separately |
 Duplicate checks assert state-level idempotence for identical requests, not a claim of general Idempotency-Key support. JSON output records observed metrics and evidence, fails on any implemented invariant violation; no source fixes. No actual F2 runtime results available until reviewer runs npm run test:sim.
+
+## F3 — fixed-clock time advancement (draft)
+Base: pilot/simulation-f @ 1fe29c59. Reviewer confirmed F2 typecheck 0, sim passed, CI #139 green; SIM-F-022/023 remain missing paths. F3 Typecheck / Full Suite / Mutations / Simulation: NOT RUN by ChatGPT. No F4. Separate isolated test, unchanged F1/F2/config; fictional seed academy reused from scratch (targeted families, not all 100 in every time scenario).
+- Use the real HTTP endpoints, actual D1 transactions and event handlers. Drive N2 stageTrialReminderBatch with explicit trial IDs and WhatsApp eligibility set through family/contact APIs; use N3 drain with only an injected fake adapter selected by N3.5 registry. No provider, no message text, no network, no real delivery. Clock starts Jan 15 and advances monotonically through Nov 1 with selected checkpoints, not every intervening cron tick. The production hook is unwired (SIM-F-035); explicit planner reconciliation is required after trial cancellation; no automatic scheduler coverage claimed.
+- Real pending payment requests against two fixed fictional invoice fixtures (existing issuance API absent, SIM-F-023). Q15 reads actual registry settings and request rows at 24h/3d/7d boundaries; fixture keeps advisory marker history in memory only (SIM-F-036, no durable marker storage or scheduler). Catch-up emits only late; repeat produces no marker, no auto-reject, no financial/audit changes. At day 8 admin confirms first request through real API, original paid_at preserved, invoice due Jan 14, one payment/one allocation/one paid stage. No price, discount or total calculation. Duplicate decision rejected; exact create replay returns confirmed; same payment event replay skips. Refund still missing (SIM-F-022). Automatic late-fee/collection/overdue workflow not implemented. No financial review or owner-policy approval implied.
+- Queue opt-out and cancellation: planned before due, opt-out uses real family.updated handler; trial cancellation uses real event plus explicit planner reconciliation. Compare queue/tasks/audit/event snapshots on replay. Retry at Cairo 20:58 + default 5 minutes hits 21:03 quiet hours, cancels without a second fake adapter call. Eligible control delivers 24h and 1h once each; suppressed candidates never call adapter.
+- Real subscriptions for Sunday/Tuesday in New York at 10:00 and Cairo at 16:00 (same fictional m30_w2 price fixture as F2, no price-write API). Initial generation plus real daily subscription hook and job dispatcher in April/October; repeat completed job ID. Check exact UTC and local times on Mar 1/8, Apr 19/26, Oct 25/Nov 1. Separate real trials in both zones at local 09:00 NY / 16:00 Cairo, one-hour reminder at local 08:00 NY / 15:00 Cairo, exact UTC and fake call timestamps. Independent expected UTC literals and Intl local display. Covers spring/autumn transitions, not every hour or skipped/repeated wall-time slot. No lessons or reminders backfilled during deliberate clock jumps.
+| ID | Scenario / evidence on failure |
+|---|---|
+| SIM-F-024 | Pending request creation through real API, no payment |
+| SIM-F-025 | Q15 exact boundaries, highest-only catch-up, repeat suppression, unchanged financial snapshot and no auto-reject |
+| SIM-F-026 | Late payment confirmation, invoice paid, paid stage, immutable original paid_at, request and event replay |
+| SIM-F-027 | Actual queue planning, early drain no-op, repeated planning unchanged |
+| SIM-F-028 | Opt-out cancels queued reminder and open reminder tasks |
+| SIM-F-029 | Trial cancellation, queue reconciliation, repeated event dispatch |
+| SIM-F-030 | Fake delivery once, cancelled/opt-out candidates never sent |
+| SIM-F-031 | Retry crosses quiet hours and cancels with one adapter attempt |
+| SIM-F-032 | Next-day 1h reminder planning only for eligible family |
+| SIM-F-033 | Exact UTC/local recurring lessons across DST and real generation job replay |
+| SIM-F-034 | Exact UTC/local one-hour reminder timing across DST |
+| SIM-F-037 | Final idempotence, no open lesson conflicts, no unfinished events |
+| SIM-F-038 | Unexpected harness error |
+| SIM-F-022/023/035/036 | Missing paths separately reported, not passed invariants |
+Expected (not measured): 2 requests (1 remains pending, 1 confirmed), 1 payment, 12 DST lesson observations, 12 DST reminder observations, 15 fake adapter calls total (2 control deliveries + 1 retryable + 12 DST deliveries), no suppressed-family sends. JSON output includes observed metrics and failure evidence. No source fixes. Money logic reviewed by ChatGPT only, not an independent human review.

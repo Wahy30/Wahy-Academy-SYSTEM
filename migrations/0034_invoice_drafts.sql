@@ -35,24 +35,55 @@ CREATE TABLE invoice_draft_history (
 CREATE VIEW invoice_draft_state AS SELECT h.* FROM invoice_draft_history h WHERE h.version=(SELECT MAX(x.version) FROM invoice_draft_history x WHERE x.draft_id=h.draft_id);
 CREATE TRIGGER billing_draft_insert_guard BEFORE INSERT ON invoice_drafts
 WHEN NOT EXISTS(SELECT 1 FROM families f WHERE f.id=NEW.family_id AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL)
- OR (NEW.parent_id IS NULL AND NEW.root_id<>NEW.id)
- OR (NEW.parent_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM invoice_drafts p JOIN invoice_draft_state h ON h.draft_id=p.id WHERE p.id=NEW.parent_id AND p.root_id=NEW.root_id AND p.family_id=NEW.family_id AND p.currency=NEW.currency AND p.period_start=NEW.period_start AND p.period_end=NEW.period_end AND h.status IN ('superseded','returned')))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_insert_guard_2 BEFORE INSERT ON invoice_drafts
+WHEN (NEW.parent_id IS NULL AND NEW.root_id<>NEW.id)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_insert_guard_3 BEFORE INSERT ON invoice_drafts
+WHEN (NEW.parent_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM invoice_drafts p JOIN invoice_draft_state h ON h.draft_id=p.id WHERE p.id=NEW.parent_id AND p.root_id=NEW.root_id AND p.family_id=NEW.family_id AND p.currency=NEW.currency AND p.period_start=NEW.period_start AND p.period_end=NEW.period_end AND h.status IN ('superseded','returned')))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_no_replace BEFORE INSERT ON invoice_drafts
 WHEN EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.id OR d.parent_id=NEW.parent_id)
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_no_delete BEFORE DELETE ON invoice_drafts BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
 CREATE TRIGGER billing_draft_only_merge BEFORE UPDATE ON invoice_drafts
-WHEN NEW.id IS NOT OLD.id OR NEW.root_id IS NOT OLD.root_id OR NEW.parent_id IS NOT OLD.parent_id OR NEW.period_start IS NOT OLD.period_start OR NEW.period_end IS NOT OLD.period_end OR NEW.due_date IS NOT OLD.due_date OR NEW.currency IS NOT OLD.currency OR NEW.subtotal IS NOT OLD.subtotal OR NEW.discount_mode IS NOT OLD.discount_mode OR NEW.discount_value IS NOT OLD.discount_value OR NEW.invoice_discount IS NOT OLD.invoice_discount OR NEW.discount_total IS NOT OLD.discount_total OR NEW.total IS NOT OLD.total OR NEW.cap_bps IS NOT OLD.cap_bps OR NEW.created_at IS NOT OLD.created_at OR NEW.created_by IS NOT OLD.created_by
- OR NOT EXISTS(SELECT 1 FROM families f WHERE f.id=NEW.family_id AND f.deleted_at IS NULL AND f.merged_into_id IS NULL)
+WHEN NEW.id IS NOT OLD.id
+ OR NEW.root_id IS NOT OLD.root_id
+ OR NEW.parent_id IS NOT OLD.parent_id
+ OR NEW.period_start IS NOT OLD.period_start
+BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
+CREATE TRIGGER billing_draft_only_merge_2 BEFORE UPDATE ON invoice_drafts
+WHEN NEW.period_end IS NOT OLD.period_end
+ OR NEW.due_date IS NOT OLD.due_date
+ OR NEW.currency IS NOT OLD.currency
+ OR NEW.subtotal IS NOT OLD.subtotal
+BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
+CREATE TRIGGER billing_draft_only_merge_3 BEFORE UPDATE ON invoice_drafts
+WHEN NEW.discount_mode IS NOT OLD.discount_mode
+ OR NEW.discount_value IS NOT OLD.discount_value
+ OR NEW.invoice_discount IS NOT OLD.invoice_discount
+ OR NEW.discount_total IS NOT OLD.discount_total
+BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
+CREATE TRIGGER billing_draft_only_merge_4 BEFORE UPDATE ON invoice_drafts
+WHEN NEW.total IS NOT OLD.total
+ OR NEW.cap_bps IS NOT OLD.cap_bps
+ OR NEW.created_at IS NOT OLD.created_at
+ OR NEW.created_by IS NOT OLD.created_by
+BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
+CREATE TRIGGER billing_draft_only_merge_5 BEFORE UPDATE ON invoice_drafts
+WHEN NOT EXISTS(SELECT 1 FROM families f WHERE f.id=NEW.family_id AND f.deleted_at IS NULL AND f.merged_into_id IS NULL)
  OR (NEW.family_id<>OLD.family_id AND NOT EXISTS(
  WITH RECURSIVE ancestors(id) AS (SELECT id FROM families WHERE merged_into_id=NEW.family_id UNION SELECT f.id FROM families f JOIN ancestors a ON f.merged_into_id=a.id)
  SELECT 1 FROM ancestors WHERE id=OLD.family_id))
 BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
 CREATE TRIGGER billing_draft_line_insert_guard BEFORE INSERT ON invoice_draft_lines
 WHEN EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.draft_id=NEW.draft_id)
- OR (SELECT COUNT(*) FROM invoice_draft_lines l WHERE l.draft_id=NEW.draft_id)>=20
- OR NOT EXISTS(SELECT 1 FROM invoice_drafts d JOIN subscriptions s ON s.id=NEW.subscription_id WHERE d.id=NEW.draft_id AND d.currency=NEW.currency AND s.family_id=d.family_id AND s.currency=d.currency AND s.deleted_at IS NULL AND s.start_date<d.period_end AND (s.end_date IS NULL OR (s.end_date>d.period_start AND s.end_date>s.start_date)))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_line_insert_guard_2 BEFORE INSERT ON invoice_draft_lines
+WHEN (SELECT COUNT(*) FROM invoice_draft_lines l WHERE l.draft_id=NEW.draft_id)>=20
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_line_insert_guard_3 BEFORE INSERT ON invoice_draft_lines
+WHEN NOT EXISTS(SELECT 1 FROM invoice_drafts d JOIN subscriptions s ON s.id=NEW.subscription_id WHERE d.id=NEW.draft_id AND d.currency=NEW.currency AND s.family_id=d.family_id AND s.currency=d.currency AND s.deleted_at IS NULL AND s.start_date<d.period_end AND (s.end_date IS NULL OR (s.end_date>d.period_start AND s.end_date>s.start_date)))
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
 CREATE TRIGGER billing_draft_lines_no_replace BEFORE INSERT ON invoice_draft_lines
 WHEN EXISTS(SELECT 1 FROM invoice_draft_lines l WHERE l.id=NEW.id OR (l.draft_id=NEW.draft_id AND l.subscription_id=NEW.subscription_id))
@@ -66,11 +97,37 @@ CREATE TRIGGER billing_draft_history_no_update BEFORE UPDATE ON invoice_draft_hi
 CREATE TRIGGER billing_draft_history_no_delete BEFORE DELETE ON invoice_draft_history BEGIN SELECT RAISE(ABORT,'billing_draft_immutable'); END;
 CREATE TRIGGER billing_draft_history_guard BEFORE INSERT ON invoice_draft_history
 WHEN NOT EXISTS(SELECT 1 FROM users u WHERE 'user:'||u.id=NEW.created_by AND u.active=1 AND u.deleted_at IS NULL AND u.role IN ('owner','admin'))
- OR NOT EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.draft_id)
- OR NOT ((NEW.version=1 AND NEW.status='draft' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.draft_id=NEW.draft_id)
- AND EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.draft_id AND d.subtotal=(SELECT SUM(l.amount) FROM invoice_draft_lines l WHERE l.draft_id=d.id)
- AND d.invoice_discount=(SELECT SUM(l.invoice_discount) FROM invoice_draft_lines l WHERE l.draft_id=d.id)
- AND d.discount_total=(SELECT SUM(l.line_discount+l.invoice_discount) FROM invoice_draft_lines l WHERE l.draft_id=d.id)))
- OR (NEW.version=2 AND NEW.status IN ('confirmed','cancelled','superseded') AND EXISTS(SELECT 1 FROM invoice_draft_state h WHERE h.draft_id=NEW.draft_id AND h.status='draft'))
- OR (NEW.version=3 AND NEW.status IN ('voided','returned') AND EXISTS(SELECT 1 FROM invoice_draft_state h WHERE h.draft_id=NEW.draft_id AND h.status='confirmed')))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_parent_guard BEFORE INSERT ON invoice_draft_history
+WHEN NOT EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.draft_id)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_version_guard BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version NOT IN (1,2,3)
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v1_1 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=1 AND (NEW.status='draft') IS NOT TRUE
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v1_2 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=1 AND (NOT EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.draft_id=NEW.draft_id)) IS NOT TRUE
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v1_total_1 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=1 AND NOT EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.draft_id AND d.subtotal=(SELECT SUM(l.amount) FROM invoice_draft_lines l WHERE l.draft_id=d.id))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v1_total_2 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=1 AND NOT EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.draft_id AND d.invoice_discount=(SELECT SUM(l.invoice_discount) FROM invoice_draft_lines l WHERE l.draft_id=d.id))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v1_total_3 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=1 AND NOT EXISTS(SELECT 1 FROM invoice_drafts d WHERE d.id=NEW.draft_id AND d.discount_total=(SELECT SUM(l.line_discount+l.invoice_discount) FROM invoice_draft_lines l WHERE l.draft_id=d.id))
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v2_1 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=2 AND (NEW.status IN ('confirmed','cancelled','superseded')) IS NOT TRUE
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v2_2 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=2 AND (EXISTS(SELECT 1 FROM invoice_draft_state h WHERE h.draft_id=NEW.draft_id AND h.status='draft')) IS NOT TRUE
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v3_1 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=3 AND (NEW.status IN ('voided','returned')) IS NOT TRUE
+BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;
+CREATE TRIGGER billing_draft_history_v3_2 BEFORE INSERT ON invoice_draft_history
+WHEN NEW.version=3 AND (EXISTS(SELECT 1 FROM invoice_draft_state h WHERE h.draft_id=NEW.draft_id AND h.status='confirmed')) IS NOT TRUE
 BEGIN SELECT RAISE(ABORT,'billing_draft_conflict'); END;

@@ -16,7 +16,7 @@ export async function readConfigs<K extends ConfigKey>(db:D1Database,keys:readon
   // json_each uses one bind for the bounded registered key set. Deleted rows are absent.
   const rows=(await db.prepare('SELECT key,value_json FROM settings WHERE deleted_at IS NULL AND key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(unique)).all<{key:string;value_json:string}>()).results;
   const stored=new Map(rows.map(row=>[row.key,row.value_json]));
-  return Object.fromEntries(definitions.map(definition=>[definition.key,resolveConfigValue(definition,stored.get(definition.key))])) as ConfigValues<K>;
+  return Object.fromEntries(definitions.map(definition=>[definition.key,resolveConfigValue(definition,stored.get(definition.key))])) as unknown as ConfigValues<K>;
 }
 export async function readConfig<K extends ConfigKey>(db:D1Database,key:K):Promise<ConfigValue<K>>{
   return (await readConfigs(db,[key]))[key];

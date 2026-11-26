@@ -12,6 +12,13 @@ beforeEach(async () => {
   await env.DB.batch(['import_child_rows','import_family_rows','import_teacher_rows'].map(table=>env.DB.prepare('DELETE FROM '+table)));
   await env.DB.prepare("DELETE FROM imports WHERE id='import_fx'").run();
 });
+// 3A fixture cleanup, before the family FK reset; drop/delete/restore atomically in one test-only batch.
+beforeEach(async () => {
+  const names=['billing_request_allocation_no_delete','billing_request_no_delete'];
+  const trgs=await Promise.all(names.map(name=>env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
+  if(trgs.some(t=>!t?.sql))throw new Error('missing billing request delete guard');
+  await env.DB.batch([...names.map(name=>env.DB.prepare('DROP TRIGGER '+name)),env.DB.prepare('DELETE FROM payment_request_allocations'),env.DB.prepare('DELETE FROM payment_requests'),...trgs.map(t=>env.DB.prepare(t!.sql))]);
+});
 beforeEach(resetFamilies);
 // مهمة ٦: fixture التجارب محتاج مدرس (FK) — بيتعمل بعد resetFamilies.
 beforeEach(async () => {

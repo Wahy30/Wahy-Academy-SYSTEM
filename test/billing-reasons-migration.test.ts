@@ -1,6 +1,6 @@
 // 3A: exercise the real migration on populated 0023 and the final D1 schema; fictional fixtures only.
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
@@ -35,8 +35,37 @@ async function confirmOld(id:string,i:string){
   await run("UPDATE payment_requests SET status='confirmed',confirmed_payment_id=?2,decided_by='user:u_admin',decided_at=?3,updated_at=?3 WHERE id=?1",id,p,later);
   return p;
 }
+// Fixture-only cleanup: D1 batch is atomic; any failed deletion or restoration rolls back the dropped triggers.
+const appendOnlyNames=['billing_request_no_delete','billing_request_no_rewrite','billing_request_allocation_no_delete','billing_request_allocation_no_update'] as const;
+async function appendOnlyTriggers(){
+  const rows=await Promise.all(appendOnlyNames.map(name=>env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{name:string;sql:string}>()));
+  for(const row of rows){expect(row).not.toBeNull();expect(row!.sql).toMatch(/^CREATE TRIGGER/i);}
+  return rows.map(row=>row!);
+}
+async function clearBillingFixtures(){
+  const original=await appendOnlyTriggers(),deletes=original.filter(row=>row.name==='billing_request_allocation_no_delete'||row.name==='billing_request_no_delete');
+  await env.DB.batch([...deletes.map(row=>env.DB.prepare('DROP TRIGGER '+row.name)),...['payment_request_allocations','payment_requests','payment_allocations','invoice_lines','payments','invoices'].map(table=>env.DB.prepare('DELETE FROM '+table)),...deletes.map(row=>env.DB.prepare(row.sql))]);
+}
+beforeEach(clearBillingFixtures);
 beforeEach(resetFamilies);
+afterEach(clearBillingFixtures);
 describe('0024 populated migration, constraints and historical data',()=>{
+  it('fixture cleanup restores the exact four append-only triggers and their protections',async()=>{
+    const f=await family(),i=await invoice(f),id=await pending(f,1,i);
+    const original=await appendOnlyTriggers();
+    expect(original.map(row=>row.name)).toEqual([...appendOnlyNames]);
+    expect(await rows('payment_requests')).toHaveLength(1);expect(await rows('payment_request_allocations')).toHaveLength(1);
+    await clearBillingFixtures();
+    expect(await rows('payment_request_allocations')).toEqual([]);expect(await rows('payment_requests')).toEqual([]);
+    expect(await appendOnlyTriggers()).toEqual(original);
+    const j=await invoice(f),fresh=await pending(f,2,j);
+    await expect(run("UPDATE payment_requests SET amount=101 WHERE id=?1",fresh)).rejects.toThrow(/append_only/);
+    await expect(run("UPDATE payment_request_allocations SET amount=1 WHERE request_id=?1",fresh)).rejects.toThrow(/append_only/);
+    await expect(run("DELETE FROM payment_request_allocations WHERE request_id=?1",fresh)).rejects.toThrow(/append_only/);
+    await expect(run("DELETE FROM payment_requests WHERE id=?1",fresh)).rejects.toThrow(/append_only/);
+    expect(await request(fresh)).toMatchObject({amount:100,status:'pending'});
+    expect(await rows('payment_request_allocations')).toMatchObject([{request_id:fresh,amount:100}]);await fkCheck();
+  });
   it('upgrades actual 0023 pending, confirmed and rejected rows, preserving all facts and DB objects',async()=>{
     // Test storage starts at latest schema. Drop only the empty fixture tables to replay real 0023.
     expect(await rows('payment_requests')).toEqual([]);expect(await rows('payment_request_allocations')).toEqual([]);

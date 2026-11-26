@@ -64,9 +64,10 @@ function fakeOnly(fake:FakeAdapter):NotificationAdapter{
   return selected.adapter;
 }
 const queue=(t:string,kind='trial_reminder_24h')=>one<Queue>('SELECT * FROM notification_queue WHERE trial_id=? AND kind=? AND channel=\'whatsapp\'',t,kind);
-async function snapshot(tables:readonly string[]){
-  return Promise.all(tables.map(t=>all('SELECT * FROM '+t+' ORDER BY '+(t==='event_handlers_done'?'event_id,handler':'id'))));
+async function snapshot(tables:readonly string[],excludeRequestAudit=false){
+  return Promise.all(tables.map(t=>all('SELECT * FROM '+t+(excludeRequestAudit&&t==='audit_log'?" WHERE entity<>'request'":'')+' ORDER BY '+(t==='event_handlers_done'?'event_id,handler':'id'))));
 }
+const requestAudits=()=>all<{id:string;action:string}>("SELECT * FROM audit_log WHERE entity='request' ORDER BY id");
 const notificationTables=['notification_queue','tasks','audit_log','events','event_handlers_done'] as const;
 const financialTables=['payment_requests','payment_request_allocations','payments','payment_allocations','invoices','stage_history','audit_log','events'] as const;
 const missingPaths=[
@@ -129,8 +130,13 @@ it('F3: time advancement, fake delivery, Q15, late recording and DST',async()=>{
       const stageKey=await one<{stage_key:string}>('SELECT stage_key FROM families WHERE id=?',f.id);
       const event=await one<{id:string;status:string}>("SELECT id,status FROM events WHERE name='payment.recorded' AND json_extract(payload_json,'$.paymentId')=?",confirmed.confirmed_payment_id);
       const totals={payments:await count('SELECT COUNT(*) AS n FROM payments'),allocations:await count('SELECT COUNT(*) AS n FROM payment_allocations'),paidStages:await count("SELECT COUNT(*) AS n FROM stage_history WHERE family_id=? AND to_stage_key='paid'",f.id)};
-      const settled=await snapshot([...financialTables,'event_handlers_done','families']);
+      const settled=await snapshot([...financialTables,'event_handlers_done','families'],true),requestBefore=await requestAudits();
       const exactReplay=await apiCall<{request_id:string;status:string}>(api,f.salesId,'/billing/payment-requests',200,body);
+      // Successful HTTP replay gets its own request audit, but must not repeat any domain audit or effect.
+      const requestAfter=await requestAudits(),priorIds=new Set(requestBefore.map(r=>r.id)),added=requestAfter.filter(r=>!priorIds.has(r.id));
+      expect(requestAfter.filter(r=>priorIds.has(r.id))).toEqual(requestBefore);
+      expect(added).toHaveLength(1);expect(added[0]?.action).toBe('POST /api/billing/payment-requests');
+      metrics.replay_request_audits=added.length;
       const retry=await api('POST',`/billing/payment-requests/${id}/confirm`,academy.admin,{});
       const eventReplay=await dispatchEvent(env,runtime,event.id,clock.now());
       const review=planReviewMarkers([{id,created_at:INITIAL_CLOCK,status:confirmed.status,recorded_markers:history.get(id)??[]}],clock.now(),await readReviewMarkerSettings(db()));
@@ -139,7 +145,8 @@ it('F3: time advancement, fake delivery, Q15, late recording and DST',async()=>{
       expect(invoice.status).toBe('paid');expect(payment.paid_at.slice(0,10)>invoice.due_date).toBe(true);expect(stageKey.stage_key).toBe('paid');
       expect(event.status).toBe('done');expect(eventReplay).toBe('skipped');expect(totals).toEqual({payments:1,allocations:1,paidStages:1});
       expect(exactReplay).toEqual({request_id:id,status:'confirmed'});expect(retry.status).toBe(409);expect(review.markers).toEqual([]);
-      expect(await snapshot([...financialTables,'event_handlers_done','families'])).toEqual(settled);
+      expect(await snapshot([...financialTables,'event_handlers_done','families'],true)).toEqual(settled);
+      expect(await requestAudits()).toEqual(requestAfter);
     });
     const trials:Trial[]=[];
     await check('SIM-F-027','book real reminder candidates and plan without early delivery or duplicate writes',async()=>{

@@ -37,6 +37,13 @@ const R: PersonalColumn = { cleared: 'redacted', guarded: true };
 
 export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // Billing A: no free text or raw payment references; retain financial facts on erasure.
+  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at'] },
+  financial_categories: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'code', 'category_type', 'created_at', 'created_by'] },
+  financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
+  financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },
+  period_locks: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'created_at', 'created_by'] },
+  journal_entries: { owner: 'billing', personal: {}, other: ['id', 'source_type', 'source_id', 'posting_kind', 'posting_date', 'currency', 'reversal_of', 'status', 'posted_at', 'created_at', 'created_by', 'updated_at'] },
+  journal_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'entry_id', 'currency', 'account_id', 'category_version_id', 'debit', 'credit', 'reverses_line_id', 'created_at', 'created_by'] },
   invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status'] },
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount'] },

@@ -1,0 +1,31 @@
+// Phase A pilot: service-only, unconfirmed, owner to confirm. Reviewed by ChatGPT only.
+import { ApiError } from '../../contracts/api';
+import { isIsoDate } from '../../shared/time';
+import { invalid,conflict,isId } from './validation';
+import { requireScope,type Ctx } from './service';
+
+export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/ledger_(duplicate|immutable|mapping_conflict|post_conflict|line_conflict|finalize_conflict|unposted)|UNIQUE constraint failed: (journal_|ledger_|financial_|period_locks)/i.test(String(e));
+export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k))||keys.some(k=>!Object.prototype.hasOwnProperty.call(input,k)))return invalid('invalid ledger fields');
+  return input as Record<string,unknown>;
+}
+export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid('invalid ledger code');return v;}
+export function ref(v:unknown):string{if(typeof v!=='string'||!(isId(v)||/^(la|fc|fv|fs)_[a-z0-9_]{1,100}$/.test(v)))return invalid('invalid ledger reference');return v;}
+export function sourceId(v:unknown):string{if(!isId(v))return invalid('invalid source reference');return v;}
+export function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid posting date');return v;}
+export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid('invalid catalog label');return v;}
+export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid('explicit active flag required');return v?1:0;}
+const ACTOR="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
+export async function ledgerAuth(ctx:Ctx,ownerOnly=false){
+  requireScope(ctx.auth,'billing.recordPayment');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required');
+  if(ctx.tx.pending!==0)return conflict('fresh ledger transaction required');
+  const args=[p.userId,p.role];
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable');
+  return args;
+}
+export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
+export async function commitCatalog(ctx:Ctx){
+  try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('ledger catalog conflict');throw e;}
+}

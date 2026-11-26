@@ -32,7 +32,7 @@ function requestReplay(r:RequestRow,fingerprint:string,createdBy:string):Request
   return view(r);
 }
 function isConflict(e:unknown){
-  return e instanceof ApiError&&e.code==='conflict'||/UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict)/i.test(String(e));
+  return e instanceof ApiError&&e.code==='conflict'||/UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict|rejection_conflict)/i.test(String(e));
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),v=normalize(input),{key,ref,fingerprint}=await paymentIdentity(v);
@@ -79,7 +79,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   }
   ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,updated_at=?4 WHERE id=?1 AND status='pending'",
     [id,status,decidedBy,at,reason,paymentId],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId}});
-  try{await ctx.tx.commit();}catch(e){if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
+  try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict('payment request rejection reason unavailable or requires a note');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
   return {request_id:id,status,confirmed_payment_id:paymentId};
 }
 

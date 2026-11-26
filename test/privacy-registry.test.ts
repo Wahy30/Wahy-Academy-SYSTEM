@@ -61,6 +61,10 @@ async function columns(table: string): Promise<string[]> {
  * `k` بيفرّق بين الكروت (الأرقام UNIQUE).
  */
 const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown[]]> = {
+  payment_requests: (f, k) => [
+    "INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,100,'USD',?3,?4,?5,'pending',?3,'user:u_sales',?3)",
+    ['pr_fx_'+k,f,nowIso(),k.toString(16).padStart(64,'0'),(k+100).toString(16).padStart(64,'0')],
+  ],
   import_family_rows: (f,k) => [
     "INSERT INTO import_family_rows (id,import_id,row_number,family_id,parent_name,email,next_step,phone_e164,phone2_e164,phone3_e164,phone4_e164,phone5_e164,created_at,updated_at) VALUES (?1,'import_fx',?2,?3,'Fake Parent','fake@example.test','Fake step',?4,?5,?6,?7,?8,?9,?9)",
     ['if_fx_'+k,k+1,f,...Array.from({length:5},(_,i)=>'+12125550'+String(100+k*5+i).slice(-3)),nowIso()],
@@ -127,6 +131,12 @@ const DEPENDENTS = Object.keys(PRIVACY_REGISTRY).filter((t) => t !== 'families' 
 
 const insert = (table: string, familyId: string, k: number) => {
   const [sql, p] = FIXTURES[table]!(familyId, k);
+  if (table === 'payment_requests') {
+    return db().batch([
+      db().prepare(sql).bind(...p),
+      db().prepare("UPDATE payment_requests SET status='rejected',decided_by='user:u_admin',decided_at=?2,reason_code='other',reason_note='Fake rejection note',updated_at=?2 WHERE id=?1").bind(p[0],p[2]),
+    ]);
+  }
   return db().prepare(sql).bind(...p).run();
 };
 const markMerged = (src: string, tgt: string) =>

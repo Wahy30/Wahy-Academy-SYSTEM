@@ -14,7 +14,7 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/payment-requests', handler:'listRequests', permission:'billing.read' },
     { method:'GET', path:'/billing/payment-requests/mine', handler:'listMyRequests', permission:'billing.recordPayment' },
   ],
-  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations'],
+  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons'],
   emits:['payment.recorded'],
   handles:{'family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized'},
 };

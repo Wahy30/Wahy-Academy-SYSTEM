@@ -225,3 +225,88 @@ describe('versioned catalog and exact reversal',()=>{
     await rawLine(id,{reverses_line_id:l.id,debit:0,credit:1000});await expect(rawFinalize(id)).rejects.toThrow(/ledger_finalize_conflict/);
   });
 });
+
+describe('ledger mutation hardening',()=>{
+  it('rejects balanced oversized sets, negative opposite sides and inconsistent reversal line references before staging',async()=>{
+    await enable();const v=body(),a=v.lines[0]!,b=v.lines[1]!;
+    const cases=[
+      {...v,lines:[...Array.from({length:20},()=>({...a,debit:1})),{...b,credit:20}]},
+      {...v,lines:[{...a,credit:-1},{...b,debit:-1}]},
+      {...v,lines:[{...a,reverses_line_id:ulid()},b]},
+      {...v,reversal_of:ulid()},
+    ];
+    for(const input of cases)await unchanged(()=>postJournal(ctx(),input),'validation');
+    const max={...v,lines:[...Array.from({length:19},()=>({...a,debit:1})),{...b,credit:19}]};
+    const r=await postJournal(ctx(),max);
+    expect((await rows('journal_lines')).filter(l=>l.entry_id===r.journal_id)).toHaveLength(20);
+  });
+  it('rejects a balanced raw draft replay, and conflicting balanced line amounts on a posted source',async()=>{
+    await enable();const v=body(),id=await rawHeader({source_id:v.source_id});
+    await rawLine(id);await rawCredit(id);
+    await unchanged(()=>postJournal(ctx(),v),'conflict');
+    await rawFinalize(id);
+    expect(await postJournal(ctx(),v)).toEqual({journal_id:id});
+    await unchanged(()=>postJournal(ctx(),{...v,lines:[{...v.lines[0]!,debit:1001},{...v.lines[1]!,credit:1001}]}),'conflict');
+    await unchanged(()=>postJournal(ctx(),{...v,lines:[v.lines[0]!,{...v.lines[1]!,account_id:'la_registration',category_version_id:'fv_registration_1'}]}),'conflict');
+  });
+  it('rejects a changed reversal header even when the replayed inverse lines are identical',async()=>{
+    await enable();await enable('journal_reversal');
+    const original=await postJournal(ctx(),body()),other=await postJournal(ctx(),body());
+    const r=await reverseJournal(ctx(),{journal_id:original.journal_id,posting_date:day});
+    const l=(await rows('journal_lines')).filter(x=>x.entry_id===r.journal_id).map(x=>({account_id:x.account_id,category_version_id:x.category_version_id,currency:x.currency,debit:x.debit,credit:x.credit,reverses_line_id:x.reverses_line_id}));
+    const input={source_type:'journal_reversal',source_id:original.journal_id,posting_kind:'reverse',posting_date:day,currency:'USD',reversal_of:original.journal_id,lines:l};
+    expect(await postJournal(ctx(),input)).toEqual(r);
+    await unchanged(()=>postJournal(ctx(),{...input,reversal_of:other.journal_id}),'conflict');
+  });
+  it('exact early replay leaves the caller transaction uncommitted, not merely free of database writes',async()=>{
+    await enable();const v=body(),r=await postJournal(ctx(),v),c=ctx();
+    const tx=c.tx as TxImpl,before=await snapshot();
+    expect(await postJournal(c,v)).toEqual(r);expect(tx.committed).toBe(false);expect(tx.pending).toBe(0);expect(await snapshot()).toEqual(before);
+  });
+  it('actor demotion after preflight must roll back the posting even though ledger facts remain valid',async()=>{
+    await enable();const v=body(),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let raced=false;const before=await snapshot();
+    proxy.batch=async stmts=>{raced=true;await run("UPDATE users SET role='owner' WHERE id='u_admin'");return real.batch(stmts);};
+    await expect(postJournal(ctx(admin,proxy),v)).rejects.toMatchObject({code:'conflict'});
+    expect(raced).toBe(true);expect(await snapshot()).toEqual(before);
+  });
+  it('same-key race rechecks losing actor authorization before returning winner',async()=>{
+    await enable();const v=body(),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let winner:{journal_id:string}|undefined,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{winner=await postJournal(ctx(owner),v);await run("UPDATE users SET active=0 WHERE id='u_admin'");settled=await snapshot();return real.batch(stmts);};
+    await expect(postJournal(ctx(admin,proxy),v)).rejects.toMatchObject({code:'forbidden'});
+    expect(winner).toBeDefined();expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+  });
+  it('refuses to commit a caller-owned pending transaction and leaves its staged writes intact',async()=>{
+    await enable();const c=ctx(),v=body(),existing=await postJournal(ctx(),body());
+    await stageJournal({db:c.db,tx:c.tx,now},v);expect(c.tx.pending).toBe(4);
+    await unchanged(()=>postJournal(c,body()),'conflict');expect(c.tx.pending).toBe(4);
+    const saved=(await rows('journal_entries')).find(j=>j.id===existing.journal_id)!;
+    const pending=ctx();await stageJournal({db:pending.db,tx:pending.tx,now},body());
+    await unchanged(()=>reverseJournal(pending,{journal_id:saved.id,posting_date:day}),'conflict');expect(pending.tx.pending).toBe(4);
+  });
+  it('requires own keys and non-array objects, including nested lines and catalog objects',async()=>{
+    await enable();const v=body(),a=v.lines[0]!,b=v.lines[1]!;
+    const inherited=Object.assign(Object.create({source_id:v.source_id}),v);delete inherited.source_id;
+    const inheritedLine=Object.assign(Object.create({debit:a.debit}),a);delete inheritedLine.debit;
+    for(const input of [inherited,Object.assign([],v),{...v,lines:[inheritedLine,b]},{...v,lines:[Object.assign([],a),b]}])
+      await unchanged(()=>postJournal(ctx(),input),'validation');
+    const account={code:'fake_catalog',label:'Fake catalog',account_type:'expense',active:true};
+    const inheritedLabel=Object.assign(Object.create({label:account.label}),account);delete inheritedLabel.label;
+    for(const input of [inheritedLabel,Object.assign([],account)])await unchanged(()=>createLedgerAccount(ctx(),input),'validation');
+  });
+  it('rejects untrimmed, interior control-character and overlong labels; accepts exactly 120 characters',async()=>{
+    const v={code:'fake_label',account_type:'expense',active:true};
+    for(const label of [' Fake label','Fake label ','Fake\nlabel','Fake\u007flabel','x'.repeat(121)])
+      await unchanged(()=>createLedgerAccount(ctx(),{...v,label}),'validation');
+    const r=await createLedgerAccount(ctx(),{...v,label:'x'.repeat(120)});
+    expect((await rows('ledger_accounts')).find(x=>x.id===r.account_id)?.label).toBe('x'.repeat(120));
+  });
+  it('rejects reversing an unposted journal before normalizing an empty inverse',async()=>{
+    await enable();await enable('journal_reversal');
+    const id=await rawHeader();
+    await unchanged(()=>reverseJournal(ctx(),{journal_id:id,posting_date:day}),'conflict');
+    await rawLine(id);await rawCredit(id);
+    await unchanged(()=>reverseJournal(ctx(),{journal_id:id,posting_date:day}),'conflict');
+  });
+});

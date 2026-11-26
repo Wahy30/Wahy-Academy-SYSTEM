@@ -9,7 +9,7 @@ export const onFamilyMerged:EventHandler<'family.merged'>=async(event,{env,tx,no
   if(final===source)return;
   // Include earlier merged descendants if their own handler is still pending. Only ownership references move.
   const sql=FAMILY_AND_MERGED_SQL,at=now.toISOString();
-  for(const table of ['invoices','payments','payment_requests'] as const){
+  for(const table of ['invoices','payments','payment_requests','invoice_drafts'] as const){
     const r=await env.DB.prepare('SELECT 1 FROM '+table+' WHERE family_id IN '+sql+' LIMIT 1').bind(source).first();
     if(!r)continue;
     tx.assert(CANONICAL_FAMILY_SQL,[final]);

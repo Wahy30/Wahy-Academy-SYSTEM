@@ -46,11 +46,11 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   }
   if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
   const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
-  const lines=await Promise.all(expectedLines.map(async l=>({...await mapping(ctx.db,l),currency:l.currency,debit:l.debit,credit:l.credit,reverses_line_id:null})));
+
   // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
   ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2 AND issue<>'missing')",[type,id]);
-  const r=await stageJournal(ctx,{source_type:type,source_id:id,posting_kind:d.posting_kind,posting_date:day,currency:d.currency,reversal_of:null,lines});
+  const r=await stageMappedLegacy(ctx,d,day,expectedLines);
   return {...r,inserted:true};
 }
 const handlerCtx=(ctx:HandlerCtx):LedgerStageCtx=>({db:ctx.env.DB,tx:ctx.tx,now:ctx.now});
@@ -75,4 +75,18 @@ export async function onLedgerPaymentRefunded(e:EventEnvelope<'payment.refunded'
   const pending=(await db.prepare("SELECT r.id FROM refunds r WHERE r.payment_id=?1 AND r.amount=?2 AND r.currency=?3 AND EXISTS(SELECT 1 FROM ledger_legacy_issues i WHERE i.source_type='refund' AND i.source_id=r.id) ORDER BY r.id LIMIT 3").bind(payment,amount,currency).all<{id:string}>()).results;
   if(pending.length>2)return conflict('refund event requires bounded historical backfill');
   for(const r of pending)await stageLegacy(handlerCtx(ctx),'refund',r.id,{amount,currency});
+}
+
+// Shared posting primitive for already-persisted sources and new invoices staged by issuance.
+// The confirmation history DB guard verifies new source facts and semantic lines AFTER both sets of writes.
+async function stageMappedLegacy(ctx:LedgerStageCtx,d:LegacyDocument,day:string,expectedLines:ExpectedLine[]){
+  const lines=await Promise.all(expectedLines.map(async l=>({...await mapping(ctx.db,l),currency:l.currency,debit:l.debit,credit:l.credit,reverses_line_id:null})));
+  return stageJournal(ctx,{source_type:d.source_type,source_id:d.source_id,posting_kind:d.posting_kind,posting_date:day,currency:d.currency,reversal_of:null,lines});
+}
+export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;total:number;subtotal:number;discount_total:number}){
+  if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled');
+  const d:LegacyDocument={source_type:'invoice',source_id:id,posting_kind:'issue',currency:v.currency,instant:ctx.now.toISOString(),amount:v.total,gross:v.subtotal,discount:v.discount_total,valid:1};
+  const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,debit,credit,currency:v.currency});
+  const lines=[l('receivable',0,v.total,0),l('tuition',1,0,v.subtotal)];if(v.discount_total>0)lines.push(l('discount',1,v.discount_total,0));
+  return stageMappedLegacy(ctx,d,postingDate(d.instant),lines);
 }

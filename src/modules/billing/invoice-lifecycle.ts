@@ -1,0 +1,64 @@
+// Phase C: confirm and unpaid-only correction. Unconfirmed, owner to confirm; reviewed by ChatGPT only.
+import { cairoToday } from '../../shared/time';
+import type { Ctx } from './service';
+import type { Currency } from '../../contracts/types';
+import { conflict } from './validation';
+import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { LIVE_FAMILY_SQL } from './queries';
+import { stageDraftInvoiceIssuance } from './invoice-issuance';
+import { stageNewInvoiceLedger,sourceIssues } from './ledger-legacy';
+import { stageJournal,isPeriodLocked } from './ledger-posting';
+import { draftRow,draftLines,draftInput,discountCap,enforceCap,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft } from './invoice-drafts';
+
+export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(input,['draft_id']),id=sourceId(v.draft_id),d=await draftRow(ctx.db,id);
+  if(!d||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first())return conflict('draft unavailable');
+  if(d.status==='confirmed'&&d.invoice_id)return {invoice_id:d.invoice_id};
+  if(d.status!=='draft')return conflict('draft unavailable');
+  const lines=await draftLines(ctx.db,id),cap=await discountCap(ctx),facts=normalizeDraft(draftInput(d,lines),cap);
+  enforceCap(d.discount_total,d.subtotal,cap);
+  if(facts.total!==d.total||facts.discount_total!==d.discount_total||facts.subtotal!==d.subtotal||facts.lines.length!==lines.length||facts.lines.some((l,i)=>Object.keys(l).some(k=>l[k as keyof typeof l]!==lines[i]?.[k as keyof typeof l])))return conflict('draft facts differ');
+  guardActor(ctx,actor);guardDraft(ctx,d);
+  const r=await stageDraftInvoiceIssuance(ctx,id,{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,idempotency_key:crypto.randomUUID(),lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_amount:l.line_discount+l.invoice_discount}))});
+  await stageNewInvoiceLedger(ctx,r.invoice_id,d);
+  history(ctx,id,2,'confirmed',r.invoice_id);
+  try{await commitDraft(ctx);}catch(e){
+    if(!ledgerConflict(e)&&!/billing_draft_conflict/i.test(String(e)))throw e;
+    const winner=await draftRow(ctx.db,id);
+    if(winner?.status==='confirmed'&&winner.invoice_id){await ledgerAuth(ctx);if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(winner.family_id).first())return conflict('draft unavailable');return {invoice_id:winner.invoice_id};}
+    return conflict('invoice confirmation conflicts with existing records');
+  }
+  return r;
+}
+interface PostedLine{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}
+const UNPAID="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status='open' AND i.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id)";
+async function correct(ctx:Ctx,input:unknown,copy:boolean){
+  const actor=await ledgerAuth(ctx),v=fields(input,['draft_id','reason_code']),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
+  if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable');
+  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(UNPAID).bind(d.invoice_id,d.family_id).first())return conflict('invoice has a linked payment or is unavailable');
+  if((await sourceIssues(ctx.db,'invoice',d.invoice_id)).length)return conflict('invoice must reconcile before correction');
+  const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
+  if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing');
+  const day=cairoToday(ctx.now);if(await isPeriodLocked(ctx.db,day))return conflict('correction accounting period locked');
+  const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
+  const next=copy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),d.cap_bps):null;
+  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);ctx.tx.assert(UNPAID,[d.invoice_id,d.family_id]);
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_issues WHERE source_id=?1)",[d.invoice_id]);
+  await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
+  history(ctx,id,3,copy?'returned':'voided',null,why);
+  ctx.tx.run("UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:'void',before:{status:'open'},after:{status:'void',reason_code:why}});
+  const replacement=next?await stageDraft(ctx,next,d):null;
+  await commitDraft(ctx);
+  return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};
+}
+export const voidConfirmedInvoice=(ctx:Ctx,input:unknown)=>correct(ctx,input,false);
+export const returnInvoiceToDraft=(ctx:Ctx,input:unknown)=>correct(ctx,input,true);
+export const reissueInvoice=returnInvoiceToDraft; // reissue creates a replacement draft; confirmation is separate explicit action.
+export async function readConfirmedInvoicePayments(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);const id=sourceId(input);
+  const invoice=await ctx.db.prepare('SELECT id,currency,total,status FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first();
+  if(!invoice)return conflict('invoice unavailable');
+  const payments=(await ctx.db.prepare("SELECT p.id AS payment_id,p.amount,p.currency,p.paid_at,a.id AS allocation_id,a.amount AS allocated_amount FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND p.deleted_at IS NULL AND p.kind='payment' ORDER BY a.id").bind(id).all()).results;
+  return {invoice,payments};
+}

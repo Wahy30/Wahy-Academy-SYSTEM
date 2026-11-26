@@ -1,0 +1,90 @@
+// Phase C pilot, explicit amounts only; unconfirmed, owner to confirm; reviewed by ChatGPT only.
+import { CURRENCIES,type Currency } from '../../contracts/types';
+import { ulid } from '../../shared/ulid';
+import { LIVE_FAMILY_SQL } from './queries';
+import type { Ctx } from './service';
+import { conflict,invalid } from './validation';
+import { fields,sourceId,date,ledgerAuth,guardActor } from './ledger-common';
+
+export const DISCOUNT_CAP_KEY='finance.invoice_discount_cap_bps';
+export const UNCONFIRMED_DISCOUNT_CAP_BPS=2000;
+export type DiscountMode='amount'|'bps';
+export type Reason='correction'|'duplicate'|'service_cancelled'|'other';
+export type DraftStatus='draft'|'superseded'|'cancelled'|'confirmed'|'voided'|'returned';
+interface Discount{mode:DiscountMode;value:number}
+export interface DraftLine{subscription_id:string;currency:Currency;amount:number;discount_mode:DiscountMode;discount_value:number;line_discount:number;invoice_discount:number}
+export interface DraftFacts{family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_mode:DiscountMode;discount_value:number;invoice_discount:number;discount_total:number;total:number;cap_bps:number;lines:DraftLine[]}
+export interface DraftRow extends Omit<DraftFacts,'lines'>{id:string;root_id:string;parent_id:string|null;status:DraftStatus;version:number;invoice_id:string|null}
+const CAP_SQL="SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL";
+export async function discountCap(ctx:Ctx){
+  const raw=(await ctx.db.prepare(CAP_SQL).bind(DISCOUNT_CAP_KEY).first<{value_json:string}>())?.value_json??null;
+  let cap:unknown=UNCONFIRMED_DISCOUNT_CAP_BPS;
+  if(raw!==null){try{cap=JSON.parse(raw);}catch{return conflict('invalid invoice discount cap');}}
+  if(typeof cap!=='number'||!Number.isSafeInteger(cap)||cap<0||cap>10000)return conflict('invalid invoice discount cap');
+  ctx.tx.assert("SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2",[DISCOUNT_CAP_KEY,raw]);
+  return cap;
+}
+function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice minor amount');return v;}
+function discount(v:unknown):Discount{
+  const x=fields(v,['mode','value']),value=minor(x.value);
+  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid('invalid invoice discount');
+  return {mode:x.mode,value};
+}
+function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);if(n>base)return invalid('discount exceeds base');return n;}
+export function enforceCap(total:number,subtotal:number,cap:number){if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap))return invalid('invoice discount cap exceeded');}
+export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v!=='service_cancelled'&&v!=='other')return invalid('explicit correction reason required');return v;}
+export function normalizeDraft(input:unknown,cap:number):DraftFacts{
+  const v=fields(input,['family_id','period_start','period_end','due_date','currency','discount','lines']),family_id=sourceId(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date);
+  if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft');
+  const currency=v.currency as Currency,d=discount(v.discount),seen=new Set<string>();
+  let subtotal=0,lineTotal=0;
+  const lines=Array.from(v.lines,(raw:unknown):DraftLine=>{
+    const l=fields(raw,['subscription_id','currency','amount','discount']),id=sourceId(l.subscription_id),amount=minor(l.amount,1),ld=discount(l.discount),line_discount=computed(ld,amount);
+    if(l.currency!==currency||seen.has(id))return invalid('duplicate subscription or mixed currency');seen.add(id);
+    subtotal+=amount;lineTotal+=line_discount;if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(lineTotal))return invalid('invoice total exceeds safe integer');
+    return {subscription_id:id,currency,amount,discount_mode:ld.mode,discount_value:ld.value,line_discount,invoice_discount:0};
+  }).sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
+  const invoice_discount=computed(d,subtotal-lineTotal),discount_total=lineTotal+invoice_discount,total=subtotal-discount_total;
+  if(total<=0)return invalid('invoice total must be positive');enforceCap(discount_total,subtotal,cap);
+  // Allocate the explicit invoice-level discount deterministically against remaining line net, integer only.
+  let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
+  return {family_id,period_start,period_end,due_date,currency,subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount,discount_total,total,cap_bps:cap,lines};
+}
+export const draftRow=(db:D1Database,id:string)=>db.prepare('SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1').bind(id).first<DraftRow>();
+export const draftLines=async(db:D1Database,id:string)=>(await db.prepare('SELECT subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount FROM invoice_draft_lines WHERE draft_id=?1 ORDER BY subscription_id').bind(id).all<DraftLine>()).results;
+export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,currency:d.currency,discount:{mode:d.discount_mode,value:d.discount_value},lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))});
+export function guardDraft(ctx:Ctx,d:DraftRow){
+  ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status]);
+}
+export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null){
+  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why}});
+}
+export async function stageDraft(ctx:Ctx,v:DraftFacts,parent?:DraftRow){
+  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable');
+  ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
+  const id=ulid(),root=parent?.root_id??id,at=ctx.now.toISOString();
+  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?16)',[id,v.family_id,root,parent?.id??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total}});
+  for(const l of v.lines){const lid=ulid();ctx.tx.run('INSERT INTO invoice_draft_lines(id,draft_id,subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',[lid,id,l.subscription_id,l.currency,l.amount,l.discount_mode,l.discount_value,l.line_discount,l.invoice_discount,at,ctx.tx.actor],{entity:'invoice_draft_lines',entityId:lid,action:'create',after:{draft_id:id,...l}});}
+  history(ctx,id,1,'draft');return {draft_id:id};
+}
+export async function commitDraft(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(/billing_draft_(conflict|immutable)|billing_issuance_conflict|ledger_.*conflict|UNIQUE constraint failed: invoice_draft/i.test(String(e)))return conflict('invoice draft conflicts with existing records');throw e;}}
+export async function createInvoiceDraft(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),v=normalizeDraft(input,await discountCap(ctx));guardActor(ctx,actor);
+  const r=await stageDraft(ctx,v);await commitDraft(ctx);return r;
+}
+export async function reviseInvoiceDraft(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code','draft']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
+  if(!d||d.status!=='draft')return conflict('draft unavailable');
+  const v=normalizeDraft(x.draft,await discountCap(ctx));
+  if(v.family_id!==d.family_id||v.currency!==d.currency||v.period_start!==d.period_start||v.period_end!==d.period_end)return invalid('draft revision cannot change family, currency or period');
+  guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'superseded',null,why);
+  const r=await stageDraft(ctx,v,d);await commitDraft(ctx);return r;
+}
+export async function cancelInvoiceDraft(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
+  if(!d||d.status!=='draft')return conflict('draft unavailable');
+  guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'cancelled',null,why);await commitDraft(ctx);return {draft_id:id};
+}
+export async function readInvoiceDraft(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);const id=sourceId(input),d=await draftRow(ctx.db,id);if(!d)return conflict('draft unavailable');return {...d,lines:await draftLines(ctx.db,id)};
+}

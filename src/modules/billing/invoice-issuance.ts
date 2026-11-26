@@ -62,13 +62,30 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   const key=await sha256('invoice:key:'+v.idempotency_key);
   const hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
   const existing=await byKey(ctx.db,key);if(existing)return replay(existing,hash,actor,family);
-  // Conservative pilot: no overlapping family invoice, including another currency, void/deleted invoice or a merged predecessor.
-  // Calendar-month vs anniversary billing, split currencies, void/reissue and eligibility policy remain owner decisions.
-  const periodArgs=[family,v.period_start,v.period_end];
-  if(!await ctx.db.prepare(NO_OVERLAP_SQL).bind(...periodArgs).first())return conflict('invoice period already issued');
+  const {invoice_id:invoiceId}=await stageInvoiceRows(ctx,v,key,hash,actorArgs);
+  try{await ctx.tx.commit();}catch(e){
+    if(!(e instanceof ApiError&&e.code==='conflict')&&!/billing_issuance_conflict|billing_family_closed|UNIQUE constraint failed: invoice_issuances\./i.test(String(e)))throw e;
+    const winner=await byKey(ctx.db,key);
+    if(winner){
+      if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable');
+      return replay(winner,hash,actor,family);
+    }
+    return conflict('invoice issuance conflicts with existing records');
+  }
+  return {invoice_id:invoiceId};
+}
+
+// Controlled replacement exception: only exact-period void ancestors in this draft's immutable lineage.
+// Ordinary issueInvoice retains its original all-status overlap rule.
+const DRAFT_NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.period_start<?3 AND i.period_end>?2 AND NOT EXISTS(SELECT 1 FROM invoice_drafts current JOIN invoice_drafts prior ON prior.root_id=current.root_id JOIN invoice_draft_history issued ON issued.draft_id=prior.id AND issued.status='confirmed' JOIN invoice_draft_state terminal ON terminal.draft_id=prior.id AND terminal.status='returned' WHERE current.id=?4 AND prior.id<>current.id AND issued.invoice_id=i.id AND i.status='void' AND i.deleted_at IS NULL AND i.period_start=?2 AND i.period_end=?3 AND i.currency=current.currency AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id) AND NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_issues x WHERE x.source_id=i.id)))";
+async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs:string[],draftId?:string):Promise<Receipt>{
+  const family=v.family_id,actor=ctx.tx.actor;
+  const periodArgs=[family,v.period_start,v.period_end,...(draftId===undefined?[]:[draftId])];
+  const overlapSql=draftId===undefined?NO_OVERLAP_SQL:DRAFT_NO_OVERLAP_SQL;
+  if(!await ctx.db.prepare(overlapSql).bind(...periodArgs).first())return conflict('invoice period already issued');
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
   for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch');
-  ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(NO_OVERLAP_SQL,periodArgs);
+  ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
   for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
   ctx.tx.run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10)",
@@ -80,14 +97,16 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   }
   ctx.tx.run('INSERT INTO invoice_issuances(id,invoice_id,idempotency_key_hash,request_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6)',[receiptId,invoiceId,key,hash,at,actor],{entity:'invoice_issuances',entityId:receiptId,action:'create',after:{invoice_id:invoiceId}});
   ctx.tx.emit('invoice.issued',{invoiceId,familyId:family});
-  try{await ctx.tx.commit();}catch(e){
-    if(!(e instanceof ApiError&&e.code==='conflict')&&!/billing_issuance_conflict|billing_family_closed|UNIQUE constraint failed: invoice_issuances\./i.test(String(e)))throw e;
-    const winner=await byKey(ctx.db,key);
-    if(winner){
-      if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable');
-      return replay(winner,hash,actor,family);
-    }
-    return conflict('invoice issuance conflicts with existing records');
-  }
   return {invoice_id:invoiceId};
+}
+/** Trusted billing draft orchestration only. No commit: confirmation adds ledger and immutable history in the same Tx. */
+export async function stageDraftInvoiceIssuance(ctx:Ctx,draftId:string,input:unknown):Promise<Receipt>{
+  requireScope(ctx.auth,'billing.recordPayment');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','invoice issuance requires human administration');
+  const actorArgs=[p.userId,p.role],v=normalize(input),family=v.family_id;
+  if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable');
+  ctx.tx.assert("SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND d.currency=?3 AND d.period_start=?4 AND d.period_end=?5 AND d.due_date=?6 AND d.subtotal=?7 AND d.discount_total=?8 AND d.total=?9 AND h.status='draft'",[id(draftId),family,v.currency,v.period_start,v.period_end,v.due_date,v.subtotal,v.discount_total,v.total]);
+  const key=await sha256('invoice:draft:'+draftId),hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
+  return stageInvoiceRows(ctx,v,key,hash,actorArgs,draftId);
 }

@@ -64,3 +64,12 @@ describe('N3.5 adapter registry and live gate',()=>{
     expect(calls).toBe(0);
   });
 });
+
+it('pins adapter key length including the required initial letter (63/64 valid, 65 invalid)',()=>{
+  const key63='a'.repeat(63),key64='a'.repeat(64),key65='a'.repeat(65);
+  const local=createNotificationAdapterRegistry(fake,[[key63,other],[key64,other]]);
+  for(const key of [key63,key64])expect(liveSendingGate(local,{...approved,adapter_key:key})).toEqual({allowed:true,key});
+  expect(()=>createNotificationAdapterRegistry(fake,[[key65,other]])).toThrow('invalid notification adapter registration');
+  // An injected lookup knows the key: the syntax guard itself must reject it, not adapter_unknown.
+  expect(liveSendingGate({get:()=>other},{...approved,adapter_key:key65})).toEqual({allowed:false,reason:'adapter_key_invalid'});
+});

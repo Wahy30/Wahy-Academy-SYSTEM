@@ -70,3 +70,25 @@ Base: pilot/simulation-f @ 1fe29c59. Reviewer confirmed F2 typecheck 0, sim pass
 | SIM-F-038 | Unexpected harness error |
 | SIM-F-022/023/035/036 | Missing paths separately reported, not passed invariants |
 Expected (not measured): 2 requests (1 remains pending, 1 confirmed), 1 payment, 12 DST lesson observations, 12 DST reminder observations, 15 fake adapter calls total (2 control deliveries + 1 retryable + 12 DST deliveries), no suppressed-family sends. JSON output includes observed metrics and failure evidence. No source fixes. Money logic reviewed by ChatGPT only, not an independent human review.
+
+## F4 — concurrent operations, atomic rollback and failure recovery (draft)
+Base: pilot/simulation-f @ 1110e18. Typecheck / Full Suite / Mutations / Simulation: NOT RUN by ChatGPT. F1–F3 unchanged. Separate isolated test `test/simulation/concurrency.sim.ts`, actual HTTP authorization and local D1, same fictional academy seed and fixed clock. Parallel requests start via Promise.all; precise internal interleaving is not forced or guaranteed. No live calls, source fixes, deployment, new owner policies or change to billing logic.
+- Competing bookings (teacher, child, trial versus recurring subscription), stale card edits and stage predecessors, and duplicate enrollments require a single successful mutation and a 409/conflict loser. A fixed fictional 4000 USD-cent price fixture is used as in F2/F3. No general subscription idempotency-key guarantee claimed.
+- Fixed fictional invoice (issuance still missing, SIM-F-023); identical payment request replays must both return the same pending request, two distinct pending requests competing for one invoice must allow only one confirmation. Check payment/allocation/invoice, request status, paid stage, audit/event counts and rejected retry snapshot. No direct payment path, refund or price computation. Money logic reviewed by ChatGPT only, not an independent human review.
+- Explicit TxImpl D1 batch failure after a staged family update, audit and event uses a deliberately invalid contact INSERT with a fresh ID. Compare full table snapshots. For outbox, the real task handler runs in a test-local runtime wrapper, then an impossible commit guard is added; real pipeline handler is not replaced. First recovery races two dispatcher calls; terminal failure deliberately remains after five attempts, with exactly one system alert and audit. For the real daily lesson generation job, inject a constraint failure after real writes are staged using a deliberately incomplete lesson INSERT with a fresh ID. Check unchanged business/audit/event snapshots and cursor/progress, then retry using unwrapped runtime, concurrent claim and replay. These are controlled faults in test only, not actual provider failures or proven crash/lease-expiry recovery.
+- No changes to F1–F3, shared harness, configuration, production modules or handoff/decisions. F4 covers a selected set of races, not exhaustive race scheduling, CPU, Cloudflare quota, auth login/2FA or provider exactly-once delivery. Existing missing paths SIM-F-022/023/035/036 remain open. Report actual mismatches as findings; never relax an invariant just to pass. No runtime findings claimed yet.
+| ID | Expected check (not measured) |
+|---|---|
+| SIM-F-039 | Overlapping teacher booking: one trial, event, audit and winning family stage |
+| SIM-F-040 | Same child, different teachers: one booking/event |
+| SIM-F-041 | Stale family edit: winner preserved, one audit/event and no replay effect |
+| SIM-F-042 | Concurrent stage predecessor: one chain link, audit, events and cache |
+| SIM-F-043 | Duplicate enrollment: one subscription, two schedules, four initial lessons |
+| SIM-F-044 | Trial versus subscription overlap: exactly one booking path commits |
+| SIM-F-045 | Identical payment request replay, competing full allocation confirmations, one payment/paid stage; loser pending |
+| SIM-F-046 | Actual D1 constraint failure rolls back business, audit and outbox writes |
+| SIM-F-047 | Real task handler staged failure, concurrent retry, completed handler not repeated, terminal alert once |
+| SIM-F-048 | Real generation job failed batch, unchanged cursor/progress/effects, concurrent recovery and replay |
+| SIM-F-049 | Only deliberate terminal event remains, all jobs done |
+| SIM-F-050 | Unexpected F4 harness failure |
+Expected metrics are printed as JSON with actual response/row evidence on assertion failures. Reviewer to run `npm run typecheck`, `npm run test:sim` and unchanged normal suite; record actual results separately. New SQL uses short bounded statements, no generated OR chains or compound SELECT lists; runtime limits still require verification. No F5/F6 implementation here.

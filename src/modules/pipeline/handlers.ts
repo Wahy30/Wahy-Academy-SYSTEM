@@ -3,7 +3,7 @@ import type { EventHandler } from '../../contracts/module';
 import type { StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { redactAudit } from '../../worker/audit-redaction';
-import { FUNNEL_ORDER } from './keys';
+import { FINAL_CONVERSION_STAGES, FUNNEL_ORDER } from './keys';
 import { computeStage } from './queries';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
 
@@ -131,3 +131,30 @@ export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx
  * نفس قواعد advanceTo: أسرة مدفوعة/مستمرة مبترجعش لورا، وكارت اتقفل `lost` بعد الاشتراك مبيتفتحش من حدث متأخر.
  */
 export const onSubscriptionCreated: EventHandler<'subscription.created'> = async (event, ctx) => advanceTo('subscribed_unpaid', event.payload.familyId, event.at, ctx);
+
+// Partial Task 9 — Billing Slice 1 (B), UNREVIEWED. Conversion belongs to pipeline, not billing.
+// Include both transferred history and history still on any merged descendant (outbox can arrive out of order).
+// A previous paid/active transition remains a conversion even if the card subsequently became lost/disqualified.
+const LIVE_PAYMENT_FAMILY_SQL = CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL';
+const NO_PREVIOUS_CONVERSION_SQL = `SELECT 1 WHERE NOT EXISTS (
+  SELECT 1 FROM stage_history WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND deleted_at IS NULL
+    AND to_stage_key IN (SELECT value FROM json_each(?2))
+)`;
+export const onPaymentRecorded: EventHandler<'payment.recorded'> = async (event, { env, tx, now }) => {
+  const { DB: db } = env, path = await mergePath(db, event.payload.familyId), fam = path[path.length - 1]!;
+  if (!await db.prepare(LIVE_PAYMENT_FAMILY_SQL).bind(fam).first()) return;
+  const params = [fam, JSON.stringify(FINAL_CONVERSION_STAGES)];
+  const cur = await computeStage(db, fam);
+  if (!await db.prepare(NO_PREVIOUS_CONVERSION_SQL).bind(...params).first()) return;
+  // Recheck the entire merge lineage inside the commit. The existing unique chain index also rejects a concurrent move.
+  tx.assert(LIVE_PAYMENT_FAMILY_SQL, [fam]);
+  tx.assert(NO_PREVIOUS_CONVERSION_SQL, params);
+  const id = ulid(), at = now.toISOString();
+  tx.run(
+    `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, reason_key, at, by_user_id, actor, note, prev_id, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, 'paid', NULL, ?4, NULL, ?5, NULL, ?6, ?4, ?5, ?4)`,
+    [id, fam, cur.stage_key, at, tx.actor, cur.last_history_id],
+    { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: fam, from_stage_key: cur.stage_key, to_stage_key: 'paid', prev_id: cur.last_history_id } },
+  );
+  tx.emit('family.stageChanged', { familyId: fam, from: cur.stage_key, to: 'paid', at });
+};

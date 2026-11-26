@@ -50,7 +50,10 @@ describe('billing permissions and minimal response',()=>{
   it('one payment across three invoices, exact sales response and event, no stage change in A',async()=>{
     const {f,i}=await fixture(),j=await invoice(f,500),k=await invoice(f,2000),other=await invoice(f,700),before=await audits();
     const allocations=[{invoice_id:i,amount:1000},{invoice_id:j,amount:500},{invoice_id:k,amount:250}],body=pay(f,allocations);
-    const r=await post(body);expect(r.status).toBe(200);const p=await r.json<any>();
+    // Keep the A-only assertion: isolate just the B consumer, not the payment route or outbox.
+    const rt={...frt,handlersByEvent:new Map(frt.handlersByEvent)};
+    rt.handlersByEvent.set('payment.recorded',(rt.handlersByEvent.get('payment.recorded')??[]).filter(h=>h.key!=='pipeline.onPaymentRecorded'));
+    const r=await call(rt,'POST',path,{role:'sales',body});expect(r.status).toBe(200);const p=await r.json<any>();
     expect(p).toEqual({payment_id:expect.any(String),amount:1750,currency:'USD',allocations:allocations.map(a=>({...a,status:a.invoice_id===k?'partial':'paid'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id))});
     const inv=await rows('invoices');expect(inv.find(x=>x.id===k)!.status).toBe('partial');expect(inv.find(x=>x.id===other)!.status).toBe('open');
     expect(await audits()-before).toBe(7);expect(await events()).toBe(1);

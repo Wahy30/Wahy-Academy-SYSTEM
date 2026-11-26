@@ -3,7 +3,7 @@
 // (مزامنة respond.io Lifecycle مرحلة ٢ — Claude.)
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
-import { onFamilyAnonymized, onFamilyMerged, onSubscriptionCreated, onTrialAttended, onTrialBooked } from './handlers';
+import { onFamilyAnonymized, onFamilyMerged, onPaymentRecorded, onSubscriptionCreated, onTrialAttended, onTrialBooked } from './handlers';
 
 export const def: ModuleDef = {
   name: 'pipeline',
@@ -25,7 +25,8 @@ export const def: ModuleDef = {
     'trial.attended': 'onTrialAttended',
     // مهمة ٧ (L-01): الاشتراك بيقدّم المرحلة لـ subscribed_unpaid (مش تحويل — الدفع هو التحويل).
     'subscription.created': 'onSubscriptionCreated',
+    'payment.recorded': 'onPaymentRecorded',
   },
 };
 
-export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended, onSubscriptionCreated } };
+export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended, onSubscriptionCreated, onPaymentRecorded } };

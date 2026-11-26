@@ -179,20 +179,17 @@ WHERE CASE issue.value
  WHEN 'unsupported_source' THEN j.posted_count>0 AND j.source_type NOT IN ('invoice','payment','refund','credit_note') AND NOT (j.source_type='journal_reversal' AND j.posted_count=1 AND EXISTS(SELECT 1 FROM journal_entries r JOIN journal_entries original ON original.id=r.reversal_of JOIN invoices i ON i.id=original.source_id JOIN invoice_draft_history h ON h.invoice_id=i.id AND h.status='confirmed' JOIN invoice_draft_state t ON t.draft_id=h.draft_id WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND original.source_type='invoice' AND original.posting_kind='issue' AND original.status='posted' AND i.status='void' AND i.deleted_at IS NULL AND t.status IN ('voided','returned') AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id)))
  ELSE 0 END;
 
-DROP VIEW ledger_legacy_issues;
-CREATE VIEW ledger_legacy_issues AS
-SELECT * FROM ledger_legacy_invoice_issues
-UNION ALL SELECT * FROM ledger_legacy_payment_issues
-UNION ALL SELECT * FROM ledger_legacy_refund_issues
-UNION ALL SELECT * FROM ledger_legacy_journal_issues
-UNION ALL SELECT 'allocation',a.id,'invalid_source' FROM payment_allocations a
- WHERE NOT EXISTS(SELECT 1 FROM payments p WHERE p.id=a.payment_id) OR NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=a.invoice_id)
-UNION ALL SELECT 'credit_note',n.id,issue.value FROM credit_notes n CROSS JOIN json_each('["invalid_source","missing","amount_mismatch"]') issue
+-- Keep the proven five-branch legacy view unchanged. New issue views are read separately.
+CREATE VIEW ledger_credit_note_issues AS
+SELECT 'credit_note' AS source_type,n.id AS source_id,issue.value AS issue FROM credit_notes n CROSS JOIN json_each('["invalid_source","missing","amount_mismatch"]') issue
 WHERE CASE issue.value
  WHEN 'invalid_source' THEN EXISTS(SELECT 1 FROM credit_ledger l WHERE l.source_type='credit_note' AND l.source_id=n.id AND NOT EXISTS(SELECT 1 FROM credit_note_history h WHERE h.note_id=n.id AND h.status='confirmed' AND h.credit_amount=l.amount))
  WHEN 'missing' THEN EXISTS(SELECT 1 FROM credit_note_history h WHERE h.note_id=n.id AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id=h.journal_id AND j.status='posted'))
  WHEN 'amount_mismatch' THEN EXISTS(SELECT 1 FROM credit_note_history h WHERE h.note_id=n.id AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id=h.journal_id AND j.source_type='credit_note' AND j.source_id=n.id AND j.currency=n.currency AND j.posting_kind='confirm'))
  ELSE 0 END;
+CREATE TRIGGER ledger_period_credit_note_reconciled BEFORE INSERT ON period_lock_actions
+WHEN NEW.action='close' AND EXISTS(SELECT 1 FROM ledger_credit_note_issues)
+BEGIN SELECT RAISE(ABORT,'ledger_reconciliation_conflict'); END;
 -- Once a note confirms, its original allocation facts must not be silently removed.
 CREATE TRIGGER billing_credit_allocation_no_update BEFORE UPDATE ON payment_allocations
 WHEN EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=OLD.invoice_id AND h.status='confirmed')

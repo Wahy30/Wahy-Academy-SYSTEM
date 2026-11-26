@@ -4,6 +4,8 @@ import type { Ctx } from './service';
 import { invalid,conflict } from './validation';
 import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 
+import { RECONCILIATION_VIEWS } from './ledger-reconciliation';
+
 function month(v:unknown):string{
   if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))return invalid('invalid accounting period');
   date(v+'-01');return v;
@@ -23,7 +25,7 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   if((action!=='close'&&action!=='reopen')||typeof v.expected_version!=='number'||!Number.isSafeInteger(v.expected_version)||v.expected_version<0||typeof v.expected_locked!=='boolean')return invalid('invalid period action');
   const old=await ctx.db.prepare(STATE_SQL).bind(period).first<{version:number;locked:number}>();
   if(!old||old.version!==v.expected_version||(old.locked===1)!==v.expected_locked)return conflict('period changed');
-  if(action==='close'&&await ctx.db.prepare("SELECT 1 FROM ledger_legacy_issues LIMIT 1").first())return conflict('ledger reconciliation required before close');
+  if(action==='close')for(const view of RECONCILIATION_VIEWS){if(await ctx.db.prepare('SELECT 1 FROM '+view+' LIMIT 1').first())return conflict('ledger reconciliation required before close');}
   if(action==='close'&&await ctx.db.prepare("SELECT 1 FROM journal_entries WHERE status='draft' LIMIT 1").first())return conflict('unposted journals prevent close');
   const locked=action==='close';
   if((old.locked===1)===locked)return {period,version:old.version,locked};

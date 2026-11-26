@@ -112,7 +112,15 @@ describe('billing privacy and reads',()=>{
   });
   it('closed family cannot receive payment, including race at commit',async()=>{
     const {f,i}=await fixture(),real=env.DB,proxy=Object.create(real) as D1Database,before=await snapshot();proxy.prepare=real.prepare.bind(real);
-    let raced=false;proxy.batch=async stmts=>{if(!raced){raced=true;await real.prepare('UPDATE families SET anonymized_at=?2 WHERE id=?1').bind(f,at).run();}return real.batch(stmts);};
+    let raced=false;proxy.batch=async stmts=>{
+      if(!raced){
+        raced=true;
+        // Simulate the valid family-row anonymization state, not just the timestamp.
+        // Otherwise families_anonymized_guard rejects the next resetFamilies() UPDATE.
+        await real.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?2),updated_at=?2 WHERE id=?1").bind(f,at).run();
+      }
+      return real.batch(stmts);
+    };
     expect((await post(pay(f,[{invoice_id:i,amount:100}]),'sales',proxy)).status).toBe(409);expect(raced).toBe(true);expect(await snapshot()).toEqual(before);
   });
   it('read list bounded, family filter, no hashes or actor fields',async()=>{

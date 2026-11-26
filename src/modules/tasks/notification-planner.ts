@@ -12,10 +12,10 @@ export interface ReminderFamily{id:string;contact_opt_out:number;deleted_at:stri
 export interface ReminderIntent{family_id:string;trial_id:string;kind:ReminderKind;channel:ReminderChannel;template_key:ReminderKind;language:'ar'|'en';dedupe_key:string;scheduled_at:string;expires_at:string;status:'pending';attempts:0;next_attempt_at:string}
 export type SkipReason='invalid_settings'|'trial_unavailable'|'trial_expired'|'same_start_rebook'|'unknown_predecessor'|'family_unavailable'|'opt_out'|'missing_timezone'|'unsupported_language'|'no_channel'|'duplicate'|'late'|'quiet_hours_after_trial'|'invalid_quiet_end';
 export interface ReminderSkip{trial_id:string;kind?:ReminderKind;channel?:ReminderChannel;reason:SkipReason}
-export const PLANNING_WINDOW_MS=5*60_000; // half-open lookahead matches the existing five-minute cron; no lateness grace.
+export const PLANNING_WINDOW_MS=15*60_000; // overlap three five-minute ticks; no lateness grace.
 export const reminderKey=(trialId:string,kind:ReminderKind,channel:ReminderChannel)=>trialId+':'+kind+':'+channel;
 const instant=(s:string)=>{const n=Date.parse(s);return Number.isFinite(n)&&new Date(n).toISOString()===s?n:NaN;};
-const quiet=(hour:number,start:number,end:number)=>start<end?hour>=start&&hour<end:hour>=start||hour<end;
+export const quiet=(hour:number,start:number,end:number)=>start<end?hour>=start&&hour<end:hour>=start||hour<end;
 export function validReminderSettings(s:ReminderSettings){
   return REMINDER_SETTING_KEYS.every(k=>isConfigValue(configDefinition(k),s[k]))
     &&s['notifications.trial_reminder_24h_lead_hours']>s['notifications.trial_reminder_1h_lead_hours']

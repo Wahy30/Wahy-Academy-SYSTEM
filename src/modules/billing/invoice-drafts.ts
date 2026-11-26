@@ -50,7 +50,7 @@ export function normalizeDraft(input:unknown,cap:number):DraftFacts{
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
   return {family_id,period_start,period_end,due_date,currency,subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount,discount_total,total,cap_bps:cap,lines};
 }
-export const draftRow=(db:D1Database,id:string)=>db.prepare('SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1').bind(id).first<DraftRow>();
+export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1").bind(id).first<DraftRow>();
 export const draftLines=async(db:D1Database,id:string)=>(await db.prepare('SELECT subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount FROM invoice_draft_lines WHERE draft_id=?1 ORDER BY subscription_id').bind(id).all<DraftLine>()).results;
 export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,currency:d.currency,discount:{mode:d.discount_mode,value:d.discount_value},lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))});
 export function guardDraft(ctx:Ctx,d:DraftRow){

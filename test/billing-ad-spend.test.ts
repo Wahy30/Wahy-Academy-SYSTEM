@@ -15,7 +15,7 @@ import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { resetFamilies } from './support/families-harness';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14',early='2026-01-15T09:00:00.000Z',later='2026-01-15T10:00:00.000Z',latest='2026-01-15T11:00:00.000Z';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
-function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?'user:'+p.userId:'service:'+p.tokenId,now:()=>clock})};}
+function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
 const run=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args).run();
 const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results;
 const tables=['ad_spend_postings','ad_spend_entries','ad_spend_observations','ad_spend_account_history','ad_spend_accounts'];

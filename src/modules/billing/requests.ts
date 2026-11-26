@@ -5,13 +5,21 @@ import { ulid } from '../../shared/ulid';
 import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
 import { conflict, invalid, isId, MAX_ALLOCATIONS, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
-// unconfirmed, owner to confirm. No free text.
-export const REASON_CODES=['amount_mismatch','no_proof','wrong_account','duplicate','other'] as const;
-type ReasonCode=(typeof REASON_CODES)[number];
+// Codes are stable catalog identifiers, not labels or arbitrary text.
+const REJECTION_CONFLICT='payment request rejection reason unavailable or requires a note';
+const ACTIVE_REASON_SQL='SELECT requires_note FROM payment_rejection_reasons WHERE code=?1 AND active=1 AND deleted_at IS NULL';
+function isReasonCode(value:unknown):value is string{
+  return typeof value==='string'&&value.length<=64&&value.trim()===value&&/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(value);
+}
+function normalizeReasonNote(value:unknown):string|null{
+  if(value===undefined)return null;
+  if(typeof value!=='string'||Array.from(value).length>200||value.includes('\0')||/[\uD800-\uDFFF]/u.test(value))return invalid('invalid payment request reason note');
+  return value.trim()||null;
+}
 type Status='pending'|'confirmed'|'rejected';
 interface RequestRow {
   id:string;family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key_hash:string;request_hash:string;txn_ref_hash:string|null;
-  status:Status;created_by:string;decided_by:string|null;decided_at:string|null;reason_code:ReasonCode|null;confirmed_payment_id:string|null;
+  status:Status;created_by:string;decided_by:string|null;decided_at:string|null;reason_code:string|null;confirmed_payment_id:string|null;
 }
 interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null}
 const view=(r:RequestRow):RequestView=>({request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id});
@@ -59,16 +67,17 @@ export function requireDecisionAdmin(ctx:Ctx){
 }
 export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestView>{
   const decidedBy=actor(ctx);requireDecisionAdmin(ctx);
-  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code'].includes(k)))return invalid('invalid payment request decision');
-  const {decision,reason_code}=input as Record<string,unknown>;
+  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code','reason_note'].includes(k)))return invalid('invalid payment request decision');
+  const {decision,reason_code,reason_note}=input as Record<string,unknown>;
   if(decision!=='confirm'&&decision!=='reject')return invalid('invalid payment request decision');
-  if(decision==='confirm'&&reason_code!==undefined||decision==='reject'&&!REASON_CODES.includes(reason_code as ReasonCode))return invalid('invalid payment request reason');
+  if(decision==='confirm'&&(reason_code!==undefined||reason_note!==undefined)||decision==='reject'&&!isReasonCode(reason_code))return invalid('invalid payment request reason');
+  const note=decision==='reject'?normalizeReasonNote(reason_note):null;
   const r=await ctx.db.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first<RequestRow>();
   if(!r)throw new ApiError('not_found','payment request not found');
   if(r.status!=='pending')return conflict('payment request already decided');
   if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request');
   ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
-  let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as ReasonCode:null,at=ctx.now.toISOString();
+  let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as string:null,at=ctx.now.toISOString();
   if(decision==='confirm'){
     const allocations=(await ctx.db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 ORDER BY invoice_id').bind(id).all<AllocationInput>()).results;
     if(allocations.length<1||allocations.length>MAX_ALLOCATIONS||allocations.some(a=>!isId(a.invoice_id)||!Number.isSafeInteger(a.amount)||a.amount<=0)||allocations.reduce((sum,a)=>sum+a.amount,0)!==r.amount)return conflict('payment request allocations do not match amount');
@@ -76,10 +85,15 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     // Direct route remains unchanged; a payment already recorded with this key/ref cannot be adopted or duplicated.
     await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);
     paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash})).payment_id;
+  }else{
+    const catalog=await ctx.db.prepare(ACTIVE_REASON_SQL).bind(reason).first<{requires_note:number}>();
+    if(!catalog||catalog.requires_note===1&&note===null)return conflict(REJECTION_CONFLICT);
+    // Re-check active status and the observed note policy in the same atomic batch.
+    ctx.tx.assert(ACTIVE_REASON_SQL+' AND requires_note=?2',[reason,catalog.requires_note]);
   }
-  ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,updated_at=?4 WHERE id=?1 AND status='pending'",
-    [id,status,decidedBy,at,reason,paymentId],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId}});
-  try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict('payment request rejection reason unavailable or requires a note');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
+  ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,reason_note=?7,updated_at=?4 WHERE id=?1 AND status='pending'",
+    [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId,...(decision==='reject'?{has_reason_note:note!==null}:{})}});
+  try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict(REJECTION_CONFLICT);if(note!==null&&/family_anonymized/i.test(String(e)))return conflict('payment request conflicts with existing records');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
   return {request_id:id,status,confirmed_payment_id:paymentId};
 }
 

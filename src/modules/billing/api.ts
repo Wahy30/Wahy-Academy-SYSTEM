@@ -16,7 +16,7 @@ export const createRequest:RouteHandler=async c=>{
 async function decide(c:C,decision:'confirm'|'reject'){
   const context=ctx(c);requests.requireDecisionAdmin(context);
   const body=await readJson(c.req.raw);
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>decision!=='reject'||k!=='reason_code'))return invalid('invalid payment request decision');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>decision!=='reject'||!['reason_code','reason_note'].includes(k)))return invalid('invalid payment request decision');
   return c.json(await requests.decide(context,c.req.param('id')!,{decision,...body}));
 }
 export const confirmRequest:RouteHandler=c=>decide(c,'confirm');

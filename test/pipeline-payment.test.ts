@@ -85,6 +85,30 @@ describe('first recorded payment: real route, outbox, cache and funnel',()=>{
     expect(await paidRows(f)).toEqual([h]);expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     const settled=await snapshot();expect(await dispatchEvent(env,frt,event!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
   });
+  it.each(['paid','active'] as const)('ignores a soft-deleted %s transition when recording a real payment',async stage=>{
+    const f=await family(),i=await invoice(f);await move(f,'lost');
+    const old=await computeStage(env.DB,f),deleted=ulid();
+    // Insert an already-deleted historical fixture: append-only guards stay enabled.
+    await env.DB.prepare("INSERT INTO stage_history(id,family_id,from_stage_key,to_stage_key,at,actor,prev_id,created_at,updated_at,deleted_at) VALUES(?1,?2,'lost',?3,?4,?5,?6,?4,?4,?4)").bind(deleted,f,stage,at,actor,old.last_history_id).run();
+    const history=async()=>(await env.DB.prepare('SELECT * FROM stage_history WHERE family_id=?1 ORDER BY id').bind(f).all()).results;
+    const before=await history(),auditBefore=await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND action='create'");
+    expect(before).toHaveLength(2);expect(before.find(h=>h.id===deleted)).toMatchObject({to_stage_key:stage,deleted_at:at,prev_id:old.last_history_id});
+    expect(await computeStage(env.DB,f)).toEqual(old);
+    expect(await eventRows()).toEqual([]);expect((await funnelCounts(env.DB,from,to)).converted).toBe(0);
+    expect((await post(f,i)).status).toBe(200);
+    const after=await history(),live=after.filter(h=>h.to_stage_key==='paid'&&h.deleted_at===null);
+    expect(live).toHaveLength(1);const h=live[0]!;
+    expect(h).toMatchObject({family_id:f,from_stage_key:'lost',to_stage_key:'paid',prev_id:old.last_history_id,actor,reason_key:null,by_user_id:null,note:null,merged_from_family_id:null,deleted_at:null});
+    expect(after).toHaveLength(3);expect(after.filter(r=>r.id!==h.id)).toEqual(before);
+    expect(await computeStage(env.DB,f)).toMatchObject({stage_key:'paid',last_history_id:h.id});
+    expect(await cache(f)).toMatchObject({stage_key:'paid',lost_reason_key:null,disqualify_reason_key:null});
+    const events=await eventRows();expect(events).toHaveLength(1);
+    expect(JSON.parse(events[0]!.payload_json)).toEqual({familyId:f,from:'lost',to:'paid',at:h.at});
+    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND action='create'")).toBe(auditBefore+1);
+    expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
+    expect((await post(f,i,2)).status).toBe(200);
+    expect(await history()).toEqual(after);expect(await eventRows()).toEqual(events);
+  });
   it('a second payment after a later lost/disqualified stage cannot create another conversion',async()=>{
     for(const [index,stage] of (['lost','disqualified'] as const).entries()){
       const f=await family(index+1),i=await invoice(f);expect((await post(f,i,index*2+1)).status).toBe(200);

@@ -5,7 +5,7 @@ import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-c
 import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
-export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_credit_application_issues","ledger_credit_ledger_issues"] as const;
+export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_credit_application_issues","ledger_credit_ledger_issues","ledger_ad_spend_issues","ledger_ad_spend_observation_issues"] as const;
 const ISSUE_CODES=['invalid_source','missing','duplicate','orphan','amount_mismatch','unposted_draft','unsupported_source'] as const;
 const encoder=new TextEncoder();
 function binaryCompare(a:string,b:string){

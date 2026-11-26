@@ -52,6 +52,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   payment_allocation_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_id','allocation_id','amount','currency','created_at','created_by'] },
   payment_reversal_receipts: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','created_at','created_by'] },
   credit_applications: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','origin_id','invoice_id','amount','currency','journal_id','idempotency_key_hash','created_at','created_by'] },
+  ad_spend_postings: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','journal_id','posting_date','category_version_id','reason_code','created_at','created_by'] },
   ad_spend_accounts: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','platform','platform_account_id','currency','created_at','created_by'] },
   ad_spend_account_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','account_id','version','sync_start_date','active','created_at','created_by'] },
   ad_spend_observations: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','account_id','account_version','day','campaign_key','currency','amount','delta','previous_id','observed_at','idempotency_key_hash','created_at','created_by'] },

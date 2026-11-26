@@ -5,26 +5,13 @@ import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor } from './ledger-common';
 import { conflict } from './validation';
 import { enabledSource } from './correction-common';
+import { deferralDay } from './ledger-deferral';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { adSpendConflict,type AdSpendEntry } from './ad-spend';
 export const AD_SPEND_CATEGORY_KEY='finance.ad_spend_category_code';
 const ENTRY='SELECT * FROM ad_spend_entries WHERE id=?1';
 interface Receipt{id:string;journal_id:string;posting_date:string;category_version_id:string;reason_code:string|null}
 const receipt=(db:D1Database,id:string)=>db.prepare('SELECT * FROM ad_spend_postings WHERE id=?1').bind(id).first<Receipt>();
-const nextMonth=(d:string)=>{const y=Number(d.slice(0,4)),m=Number(d.slice(5,7));return String(y+(m===12?1:0)).padStart(4,'0')+'-'+String(m===12?1:m+1).padStart(2,'0')+'-01';};
-async function deferralDay(ctx:Ctx,day:string){
-  const first=day.slice(0,7),today=cairoToday(ctx.now);
-  const locks=(await ctx.db.prepare('SELECT period FROM ledger_effective_period_locks WHERE period>=?1 AND period<=?2 ORDER BY period LIMIT 121').bind(first,today.slice(0,7)).all<{period:string}>()).results;
-  const closed=new Set(locks.map(x=>x.period));
-  if(!closed.has(first))return conflict('original ad spend period is open');
-  for(let d=nextMonth(day),n=1;d<=today&&n<=120;d=nextMonth(d),n++){
-    if(!closed.has(d.slice(0,7))){
-      ctx.tx.assert('SELECT 1 WHERE (SELECT COUNT(*) FROM ledger_effective_period_locks WHERE period>=?1 AND period<?2)=?3',[first,d.slice(0,7),n]);
-      return d;
-    }
-  }
-  return conflict('no eligible next open period within review limit');
-}
 async function mapping(ctx:Ctx){
   const raw=(await ctx.db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(AD_SPEND_CATEGORY_KEY).first<{value_json:string}>())?.value_json??null;
   let key:unknown='ads';if(raw!==null){try{key=JSON.parse(raw);}catch{return conflict('invalid advertising category setting');}}

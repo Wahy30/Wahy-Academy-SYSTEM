@@ -12,6 +12,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/payment-requests', handler:'listRequests', permission:'billing.read' },
+    { method:'GET', path:'/billing/payment-requests/mine', handler:'listMyRequests', permission:'billing.recordPayment' },
   ],
   tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations'],
   emits:['payment.recorded'],

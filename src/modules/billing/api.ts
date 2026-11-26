@@ -22,3 +22,4 @@ async function decide(c:C,decision:'confirm'|'reject'){
 export const confirmRequest:RouteHandler=c=>decide(c,'confirm');
 export const rejectRequest:RouteHandler=c=>decide(c,'reject');
 export const listRequests:RouteHandler=async c=>c.json(await requests.listRequests(ctx(c),c.req.queries()));
+export const listMyRequests:RouteHandler=async c=>c.json(await requests.listMyRequests(ctx(c),c.req.queries()));

@@ -89,13 +89,24 @@ export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request list requires administration');
+  return readRequestPage(ctx,q,null);
+}
+// The mine scope comes only from authenticated identity, never from a query parameter.
+export async function listMyRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
+  requireScope(ctx.auth,'billing.recordPayment');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||!['owner','admin','sales'].includes(p.role))throw new ApiError('forbidden','payment request mine requires a staff user');
+  return readRequestPage(ctx,q,'user:'+p.userId);
+}
+async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creator:string|null){
   if(Object.keys(q).some(k=>!['family_id','status','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
   const family=q.family_id?.[0]??null,status=q.status?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
-  const sql='SELECT id,family_id,amount,currency,paid_at,status,created_at,created_by,decided_by,decided_at,reason_code,confirmed_payment_id FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR family_id=?3) AND (?4 IS NULL OR status=?4) ORDER BY id LIMIT ?2';
-  const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status).all<ListRow>()).results,page=rows.slice(0,limit);
+  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id';
+  const sql='SELECT '+columns+' FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR family_id=?3) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
+  const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator])).all<ListRow|Omit<ListRow,'decided_by'>>()).results,page=rows.slice(0,limit);
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const allocations=page.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(page.map(r=>r.id))).all<AllocationInput&{request_id:string}>()).results:[];
   const byRequest=new Map<string,AllocationInput[]>();

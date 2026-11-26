@@ -218,3 +218,18 @@ describe('meta CSV grammar and headers',()=>{
     expect((await records())[0]).toMatchObject({spend:10000,campaign_id:'123'});
   });
 });
+
+describe('meta remaining non-equivalent mutation regressions',()=>{
+  it.each([
+    ['campaign / adset',line('01','10000','123'),line('01','10000','123','456')],
+    ['adset / ad',line('01','10000','123','456'),line('01','10000','123','456','789')],
+  ])('rejects same-day same-account %s ancestor overlap before attempting inserts',async(_level,ancestor,descendant)=>{
+    // Shared nonempty dimensions must match; a database-trigger fallback alone is not sufficient.
+    await clash(()=>raw(csv(line('02'),ancestor,descendant)),'conflicting rows: 3, 4');
+  });
+  it('rejects duplicate spend header even when all required columns and valid values are present',async()=>{
+    const text=header+',spend\n'+line()+',10001';
+    // Without the duplicate-header guard, Object.fromEntries silently takes the last spend.
+    await bad(()=>raw(text),'invalid CSV header or empty CSV');
+  });
+});

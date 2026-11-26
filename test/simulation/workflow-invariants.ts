@@ -3,7 +3,7 @@ import type { WorkflowResult } from './workflow';
 const STAGES = ['new_conversation','qualified','trial_booked','trial_attended','offer_sent','subscribed_unpaid'] as const;
 type StageRow = { id:string; family_id:string; from_stage_key:string; to_stage_key:string; prev_id:string|null; at:string; actor:string };
 type Interval = { source:string; id:string; teacher_id:string; starts_at:string; duration_min:number };
-export async function workflowMetrics(db:D1Database) {
+export async function workflowMetrics(db:D1Database):Promise<{counts:Record<string,number>;current:Record<string,number>;reached:Record<string,number>}> {
   const current=(await db.prepare('SELECT stage_key AS stage, COUNT(*) AS n FROM families WHERE deleted_at IS NULL GROUP BY stage_key ORDER BY stage_key').all<{stage:string;n:number}>()).results;
   const reached=(await db.prepare('SELECT to_stage_key AS stage, COUNT(DISTINCT family_id) AS n FROM stage_history WHERE deleted_at IS NULL AND merged_from_family_id IS NULL GROUP BY to_stage_key ORDER BY to_stage_key').all<{stage:string;n:number}>()).results;
   const counts=await db.prepare(`SELECT

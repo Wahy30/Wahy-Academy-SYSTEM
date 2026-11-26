@@ -13,7 +13,7 @@ import {
 export const def: ModuleDef = {
   name: 'tasks',
   routes: [],
-  tables: ['tasks'],
+  tables: ['tasks', 'notification_queue'],
   emits: [],
   handles: {
     'trial.booked': 'onTrialBooked',

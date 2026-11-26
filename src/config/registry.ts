@@ -20,7 +20,13 @@ export const CONFIG_REGISTRY=[
   {key:'payment.request_escalation_days',group:'payment',type:'int',min:1,max:30,default:3,sensitive:true,approval:true,class:2,decision:'Q15'},
   {key:'payment.request_late_review_days',group:'payment',type:'int',min:1,max:90,default:7,sensitive:true,approval:true,class:2,decision:'Q15'},
   {key:'academic.capacity_block_percent',group:'academic',type:'int',min:1,max:100,default:100,sensitive:true,approval:false,class:2,decision:'Q28'},
-  {key:'subscription.retry_key_retention_hours',group:'subscription',type:'int',min:1,max:168,default:24,sensitive:false,approval:false,class:2,decision:'Q30'}
+  {key:'subscription.retry_key_retention_hours',group:'subscription',type:'int',min:1,max:168,default:24,sensitive:false,approval:false,class:2,decision:'Q30'},
+  {key:'notifications.quiet_hours_start',group:'notifications',type:'int',min:0,max:23,default:21,sensitive:true,approval:true,class:2,decision:'Q33'},
+  {key:'notifications.quiet_hours_end',group:'notifications',type:'int',min:0,max:23,default:8,sensitive:true,approval:true,class:2,decision:'Q33'},
+  {key:'notifications.max_send_attempts',group:'notifications',type:'int',min:1,max:5,default:5,sensitive:true,approval:true,class:2,decision:'Q34'},
+  {key:'notifications.retry_backoff_base_minutes',group:'notifications',type:'int',min:1,max:60,default:5,sensitive:true,approval:true,class:2,decision:'Q35'},
+  {key:'notifications.trial_reminder_24h_lead_hours',group:'notifications',type:'int',min:1,max:168,default:24,sensitive:true,approval:true,class:2,decision:'Q36'},
+  {key:'notifications.trial_reminder_1h_lead_hours',group:'notifications',type:'int',min:1,max:168,default:1,sensitive:true,approval:true,class:2,decision:'Q36'}
 ] as const satisfies readonly ConfigDefinition[];
 export type ConfigKey=(typeof CONFIG_REGISTRY)[number]['key'];
 export type DefinitionFor<K extends ConfigKey>=Extract<(typeof CONFIG_REGISTRY)[number],{key:K}>;

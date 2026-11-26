@@ -19,12 +19,12 @@ The adapter must authenticate the callback before processing, resolve the intern
 
 Deduplicate the provider's stable event and transaction identities before creating a request. Preserve a stable mapping to the current opaque UUID v4 idempotency key and transaction reference; never generate a new payment key per retry or put raw provider identifiers or card data into billing. The mapping, storage and reconciliation details are for Claude Code to design. Duplicate deliveries return the existing result or conflict on changed facts; concurrent deliveries must not create duplicate money. Distinct pending requests may currently share a transaction reference, but the same non-null reference cannot be recorded twice as a payment.
 
-**Pending owner question — Q16 extension (class 4):** How should a verified gateway request be decided?
+**Pending owner question — Q16 extension / Q32 (class 4):** How should a verified gateway request be decided for production? Ahmed selected option A as a temporary test-environment default only; this is not an owner decision or production approval.
 
 - **Option A — human review:** a human owner/admin confirms or rejects using the current review workflow. This preserves the current confirmation authorization and is the only behavior permitted by today's code.
 - **Option B — automated confirmation:** a separately authorized gateway-specific decision path, only after explicit owner approval and Claude Code's contract/security review. It must still create a request first and use the same atomic confirmation checks, with attributable audit, reconciliation and duplicate protection. It must not weaken human self-decision rules or open the direct path.
 
-Neither option is selected here. Until approval, automated confirmation stays disabled; changing a setting must not enable it.
+Option A is the temporary test-environment default (Q32 in DECISIONS.md). Option B remains disabled. Until owner approval and Claude Code's review, no automated confirmation or live integration is authorized; changing a setting must not enable it.
 
 ## 3. Claude Code ownership / prerequisites
 

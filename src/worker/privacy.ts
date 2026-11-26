@@ -102,6 +102,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     personal: { title: R },
     other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key'],
   },
+  notification_queue: { owner: 'tasks', personal: {}, other: [...BASE, 'family_id', 'trial_id', 'kind', 'channel', 'template_key', 'language', 'dedupe_key', 'scheduled_at', 'expires_at', 'status', 'attempts', 'next_attempt_at', 'lease_until', 'lease_token', 'external_id', 'last_error_code'] },
   trials: {
     // مهمة ٦. فيه family_id و teacher_id: subject = family (خطة المدرس النص الحر بتتمسح بإخفاء الأسرة — trigger 0014).
     // TODO(backlog: registry بأكتر من subject): يبان في إخفاء المدرس لما يتبني (المواعيد والحالات بتفضل للأجور والتقارير).

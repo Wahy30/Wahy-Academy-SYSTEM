@@ -7,7 +7,7 @@ import { readConfig, readConfigs, resolveConfigValue } from '../src/config/read'
 import { ulid } from '../src/shared/ulid';
 
 const keys=CONFIG_REGISTRY.map(d=>d.key),at='2026-01-15T12:00:00.000Z';
-const defaults={'finance.overdue_grace_days':7,'finance.future_skew_minutes':5,'finance.backdate_days_sales':7,'finance.max_allocations':10,'payment.request_reminder_hours':24,'payment.request_escalation_days':3,'payment.request_late_review_days':7,'academic.capacity_block_percent':100,'subscription.retry_key_retention_hours':24} as const;
+const defaults={'finance.overdue_grace_days':7,'finance.future_skew_minutes':5,'finance.backdate_days_sales':7,'finance.max_allocations':10,'payment.request_reminder_hours':24,'payment.request_escalation_days':3,'payment.request_late_review_days':7,'academic.capacity_block_percent':100,'subscription.retry_key_retention_hours':24,'notifications.quiet_hours_start':21,'notifications.quiet_hours_end':8,'notifications.max_send_attempts':5,'notifications.retry_backoff_base_minutes':5,'notifications.trial_reminder_24h_lead_hours':24,'notifications.trial_reminder_1h_lead_hours':1} as const;
 async function clean(){await env.DB.prepare('DELETE FROM settings WHERE key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(keys)).run();}
 beforeEach(clean);afterEach(clean);
 async function seed(key:ConfigKey,raw:string,deleted:string|null=null){

@@ -18,6 +18,15 @@ import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, has
 
 const REDACTED = '[REDACTED]';
 
+// N1 privacy lifecycle only; no scheduling or sending. Keep terminal history intact.
+async function cancelFamilyNotifications(db:D1Database,tx:HandlerCtx['tx'],id:string,now:Date,action:'anonymize'|'opt_out'){
+  const where=`family_id IN ${FAMILY_AND_MERGED_SQL} AND status IN ('pending','leased')`;
+  const n=await db.prepare(`SELECT COUNT(*) AS n FROM notification_queue WHERE ${where}`).bind(id).first<{n:number}>();
+  if(!n?.n)return;
+  if(action==='opt_out')tx.assert('SELECT 1 FROM families WHERE id=?1 AND contact_opt_out=1',[id]);
+  tx.run(`UPDATE notification_queue SET status='cancelled',lease_until=NULL,lease_token=NULL,updated_at=?2 WHERE ${where}`,[id,now.toISOString()],{entity:'notification_queue',entityId:id,action,after:{cancelled_open:true}});
+}
+
 async function groupRule(db: D1Database) {
   const [hours, lead] = await Promise.all([
     settingNumber(db, GROUP_LINK_DEADLINE_HOURS_SETTING, GROUP_LINK_DEADLINE_HOURS_DEFAULT),
@@ -163,14 +172,20 @@ export const groupLinkCheck: PeriodicHook = async (ctx) => {
 export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env, tx, now }) => {
   const S = event.payload.sourceFamilyId;
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1').bind(S).first<{ n: number }>();
-  if (!n?.n) return;
+  const queued = await env.DB.prepare('SELECT COUNT(*) AS n FROM notification_queue WHERE family_id = ?1').bind(S).first<{ n: number }>();
+  if (!n?.n && !queued?.n) return;
   const path = await mergePath(env.DB, S);
   const final = path[path.length - 1]!;
   if (final === S) return;
   tx.assert(CANONICAL_FAMILY_SQL, [final]);
-  tx.run(`UPDATE tasks SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, final, now.toISOString()], {
+  if (n?.n) tx.run(`UPDATE tasks SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, final, now.toISOString()], {
     entity: 'tasks', entityId: final, action: 'merge', after: { source_family_id: S, rows: n.n },
   });
+  if (queued?.n) {
+    // Resolve eligibility in the same SQL write (not a stale preflight). Terminal delivery facts remain unchanged.
+    const cancel = "status IN ('pending','leased') AND EXISTS (SELECT 1 FROM families WHERE id=?2 AND (anonymized_at IS NOT NULL OR contact_opt_out=1))";
+    tx.run(`UPDATE notification_queue SET family_id=?2,updated_at=?3,status=CASE WHEN ${cancel} THEN 'cancelled' ELSE status END,lease_until=CASE WHEN ${cancel} THEN NULL ELSE lease_until END,lease_token=CASE WHEN ${cancel} THEN NULL ELSE lease_token END WHERE family_id=?1`,[S,final,now.toISOString()],{entity:'notification_queue',entityId:final,action:'merge',after:{source_family_id:S,rows:queued.n}});
+  }
 };
 
 /**
@@ -178,13 +193,14 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
  * (مراجعة ChatGPT M-05 — مفيش شغل مفتوح على أسرة اتمسحت). trigger 0015 بيمنع عنوان حقيقي أو مهمة جديدة عليها.
  * (families بتمسح العنوان كمان inline في redactRelated قبل مسح الأرقام — بيفضل احتياط.)
  */
-export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { tx, now }) => {
+export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
   tx.run(
     `UPDATE tasks SET title = '${REDACTED}', status = CASE WHEN status = 'open' THEN 'cancelled' ELSE status END, updated_at = ?2
      WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND (title <> '${REDACTED}' OR status = 'open')`,
     [event.payload.familyId, now.toISOString()],
     { entity: 'tasks', entityId: event.payload.familyId, action: 'anonymize', after: { cleared: ['title'], cancelled_open: true } },
   );
+  await cancelFamilyNotifications(env.DB,tx,event.payload.familyId,now,'anonymize');
 };
 
 /**
@@ -196,6 +212,8 @@ export const onFamilyUpdated: EventHandler<'family.updated'> = async (event, { e
   const id = await canonicalFamilyId(env.DB, event.payload.familyId);
   if (!(await isOptedOut(env.DB, id))) return;
   cancelContactTasks(tx, id, now);
+  // Recheck opt-out in the same batch (an opt-in may race a delayed event).
+  await cancelFamilyNotifications(env.DB,tx,id,now,'opt_out');
 };
 
 /**

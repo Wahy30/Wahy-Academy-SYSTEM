@@ -1,0 +1,12 @@
+import { ApiError } from '../../contracts/api';
+import type { RouteHandler } from '../../contracts/module';
+import * as s from './service';
+
+type C = Parameters<RouteHandler>[0];
+const ctx = (c: C): s.Ctx => {
+  if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
+  return { db: c.env.DB, auth: c.var.auth };
+};
+export const funnel: RouteHandler = async (c) => c.json(await s.funnel(ctx(c), c.req.queries()));
+export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.queries()));
+export const stopReasons: RouteHandler = async (c) => c.json(await s.stopReasons(ctx(c), c.req.queries()));

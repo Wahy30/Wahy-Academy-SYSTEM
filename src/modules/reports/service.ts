@@ -1,0 +1,102 @@
+// Partial Task 10 — UNREVIEWED. Reuse only the owning modules' read-only queries.
+import { ApiError, type Authorization } from '../../contracts/api';
+import { STAGE_KEYS } from '../../contracts/types';
+import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
+import { funnelCounts } from '../pipeline/queries';
+import { hoursReport } from '../subscriptions/queries';
+
+export interface Ctx { db: D1Database; auth: Authorization }
+type Params = Record<string, string[] | undefined>;
+const MAX_RANGE_DAYS = 31;
+const meta = { source: 'system', timezone: CAIRO_TZ, status: 'Partial Task 10 — UNREVIEWED' } as const;
+const sample = (count: number) => ({ count, small_sample: count < 20 });
+const fail = (message: string): never => { throw new ApiError('validation', message); };
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The existing queries are global. TODO(owner): define sales team scope; never treat it as all or own. */
+function requireAll(auth: Authorization) {
+  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
+}
+function exactParams(q: Params, keys: readonly string[]) {
+  if (Object.keys(q).some((key) => !keys.includes(key)) || keys.some((key) => q[key]?.length !== 1)) fail('invalid report query parameters');
+}
+function dateParam(value: string | undefined): string {
+  if (!isIsoDate(value)) throw new ApiError('validation', 'dates must be valid YYYY-MM-DD (Cairo)');
+  return value;
+}
+function monthParam(q: Params): string {
+  exactParams(q, ['month']);
+  const value = q.month?.[0];
+  // Keep previous/next month and the owning query's date arithmetic within four-digit years.
+  if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value < '1001-01' || value > '9998-12') fail('month must be valid YYYY-MM (Cairo)');
+  return value!;
+}
+function previousMonth(month: string): string {
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(5));
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+export async function funnel(ctx: Ctx, q: Params) {
+  requireAll(ctx.auth);
+  exactParams(q, ['from', 'to']);
+  const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
+  const result = await funnelCounts(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString());
+  return {
+    ...meta, basis: 'event_date', from, to, to_exclusive: true,
+    entered: result.entered, converted: result.converted,
+    samples: { entered: Object.fromEntries(STAGE_KEYS.map((key) => [key, sample(result.entered[key] ?? 0)])), converted: sample(result.converted) },
+    // TODO(owner): distinguish first payment from renewal; do not silently redefine funnelCounts.
+    converted_note: 'Distinct families entering paid or active during the period; a family can count again in a later period. Payment data is incomplete until billing.',
+    entered_note: 'Stage history transitions only; initial card creation without a transition is not included. Samples count observed families, not a conversion-rate denominator.',
+  };
+}
+type Hours = Awaited<ReturnType<typeof hoursReport>>;
+type Reason = Hours['stopped_by_reason'][number];
+const reasonView = (row: Reason) => ({ stop_reason_key: row.stop_reason_key, count: row.count, hours: row.hours, small_sample: row.count < 20 });
+const reasonSample = (rows: Reason[]) => sample(rows.reduce((n, row) => n + row.count, 0));
+
+export async function hours(ctx: Ctx, q: Params) {
+  requireAll(ctx.auth);
+  const month = monthParam(q), h = await hoursReport(ctx.db, month);
+  // Explicit allowlist; no billing, prices, payroll, notes, or identifiers.
+  const opening = sample(h.students_active_start), stopped = sample(h.students_stopped);
+  return {
+    ...meta, month: h.month, opening_hours: h.opening_hours, closing_hours: h.closing_hours,
+    added_hours: h.added_hours, new_hours: h.new_hours, upgrade_hours: h.upgrade_hours,
+    stopped_hours: h.stopped_hours, lost_hours: h.lost_hours, reduction_hours: h.reduction_hours, erased_hours: h.erased_hours,
+    hours_churn_percent: h.hours_churn_percent, students_active_start: h.students_active_start, students_stopped: h.students_stopped,
+    student_churn_percent: h.student_churn_percent, reserved_hours: h.reserved_hours, taught_hours: h.taught_hours,
+    active_hours_start: h.active_hours_start, active_hours_end: h.active_hours_end,
+    small_sample: h.small_sample, stopped_by_reason: h.stopped_by_reason.map(reasonView),
+    samples: {
+      opening_students: opening, stopped_students: stopped, hours_churn: opening, student_churn: opening,
+      stop_reasons: reasonSample(h.stopped_by_reason),
+      // The source does not expose contributing case counts for these volumes.
+      opening_hours: null, closing_hours: null, added_hours: null, new_hours: null, upgrade_hours: null,
+      stopped_hours: null, lost_hours: null, reduction_hours: null, erased_hours: null, reserved_hours: null, taught_hours: null,
+    },
+    sample_note: 'Churn sample is the opening student cohort; null means the source does not expose an indicator-specific case count.',
+  };
+}
+export async function stopReasons(ctx: Ctx, q: Params) {
+  requireAll(ctx.auth);
+  const month = monthParam(q), previous_month = previousMonth(month);
+  const current = await hoursReport(ctx.db, month), previous = await hoursReport(ctx.db, previous_month);
+  const now = current.stopped_by_reason, before = previous.stopped_by_reason;
+  const prevByKey = new Map(before.map((r) => [r.stop_reason_key, r]));
+  const nowKeys = new Set(now.map((r) => r.stop_reason_key));
+  const compare = (key: string, currentCount: number, currentHours: number) => {
+    const p = prevByKey.get(key), previousCount = p?.count ?? 0, previousHours = p?.hours ?? 0;
+    return {
+      stop_reason_key: key, count: currentCount, hours: currentHours, small_sample: currentCount < 20,
+      previous_count: previousCount, previous_hours: previousHours, previous_small_sample: previousCount < 20,
+      count_delta: currentCount - previousCount, hours_delta: round2(currentHours - previousHours),
+    };
+  };
+  return {
+    ...meta, month, previous_month, samples: { current: reasonSample(now), previous: reasonSample(before) },
+    // Preserve source ordering; reasons seen only last month remain visible after current reasons.
+    reasons: [...now.map((r) => compare(r.stop_reason_key, r.count, r.hours)), ...before.filter((r) => !nowKeys.has(r.stop_reason_key)).map((r) => compare(r.stop_reason_key, 0, 0))],
+  };
+}

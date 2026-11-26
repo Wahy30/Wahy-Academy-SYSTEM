@@ -19,6 +19,8 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const key=await sha256('billing:key:'+v.idempotency_key),ref=v.txn_ref===null?null:await sha256('billing:ref:'+v.txn_ref);
   const fingerprint=await sha256(JSON.stringify([v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]));
   const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
+  // Five-minute clock skew and missing past limit: unconfirmed, owner to confirm. Exact replays bypass this check.
+  if(Date.parse(v.paid_at)>ctx.now.getTime()+5*60*1000)return invalid('paid_at must not be more than 5 minutes in the future');
   const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
   if(!live)return conflict('family unavailable');
   const rows=await invoiceRows(ctx.db,v.allocations.map(a=>a.invoice_id)),byId=new Map(rows.map(r=>[r.id,r]));

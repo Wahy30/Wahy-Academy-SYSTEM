@@ -140,9 +140,22 @@ const NO_PREVIOUS_CONVERSION_SQL = `SELECT 1 WHERE NOT EXISTS (
   SELECT 1 FROM stage_history WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND deleted_at IS NULL
     AND to_stage_key IN (SELECT value FROM json_each(?2))
 )`;
+// Resolve again if the apparent final family merged between mergePath and the live-row read.
+// Only a continuing merge exhausts this local retry budget; the outbox then retries the event.
+async function paymentFamily(db: D1Database, familyId: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const path = await mergePath(db, familyId), fam = path[path.length - 1]!;
+    const row = await db.prepare('SELECT merged_into_id, deleted_at, anonymized_at FROM families WHERE id = ?1')
+      .bind(fam).first<{ merged_into_id: string | null; deleted_at: string | null; anonymized_at: string | null }>();
+    if (!row || row.anonymized_at !== null) return null;
+    if (row.merged_into_id !== null) continue;
+    return row.deleted_at === null ? fam : null;
+  }
+  throw new Error('payment family merge in progress; retry');
+}
 export const onPaymentRecorded: EventHandler<'payment.recorded'> = async (event, { env, tx, now }) => {
-  const { DB: db } = env, path = await mergePath(db, event.payload.familyId), fam = path[path.length - 1]!;
-  if (!await db.prepare(LIVE_PAYMENT_FAMILY_SQL).bind(fam).first()) return;
+  const { DB: db } = env, fam = await paymentFamily(db, event.payload.familyId);
+  if (fam === null) return;
   const params = [fam, JSON.stringify(FINAL_CONVERSION_STAGES)];
   const cur = await computeStage(db, fam);
   if (!await db.prepare(NO_PREVIOUS_CONVERSION_SQL).bind(...params).first()) return;

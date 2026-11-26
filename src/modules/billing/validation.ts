@@ -41,6 +41,37 @@ export async function sha256(v:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
+// JSON.parse checks grammar; inspect the original lexemes before returning any parsed value.
+// Iterative stack: bounded by the already enforced byte limit, not the JS call stack.
+function strictPaymentJson(text:string):unknown{
+  const parsed:unknown=JSON.parse(text),stack:(Set<string>|null)[]=[];
+  for(let i=0;i<text.length;){
+    const ch=text[i]!;
+    if(ch==='"'){
+      const start=i++;
+      while(text[i]!=='"'){if(text[i]==='\\')i++;i++;}
+      i++;
+      let next=i;while(next<text.length&&/[ \t\r\n]/.test(text[next]!))next++;
+      if(text[next]===':'){
+        const keys=stack[stack.length-1]!,key=JSON.parse(text.slice(start,i)) as string;
+        if(keys.has(key))return invalid('invalid JSON or UTF-8');
+        keys.add(key);
+      }
+      continue;
+    }
+    if(ch==='{'||ch==='['){stack.push(ch==='{'?new Set<string>():null);i++;continue;}
+    if(ch==='}'||ch===']'){stack.pop();i++;continue;}
+    if(ch==='-'||/[0-9]/.test(ch)){
+      const start=i++;
+      while(i<text.length&&/[0-9.eE+-]/.test(text[i]!))i++;
+      const token=text.slice(start,i);
+      if(token==='-0'||!(/^-?(0|[1-9][0-9]*)$/).test(token))return invalid('amount must be a positive integer in minor units');
+      continue;
+    }
+    i++;
+  }
+  return parsed;
+}
 export async function readJson(req:Request):Promise<unknown>{
   if(req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')return invalid('expected application/json');
   const length=req.headers.get('content-length');
@@ -51,6 +82,6 @@ export async function readJson(req:Request):Promise<unknown>{
     for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
       if(size>MAX_BODY_BYTES){await reader.cancel().catch(()=>{});return invalid('body too large');}
       text+=decoder.decode(value,{stream:true});}
-    return JSON.parse(text+decoder.decode());
+    return strictPaymentJson(text+decoder.decode());
   }catch(e){if(e instanceof ApiError)throw e;return invalid('invalid JSON or UTF-8');}finally{reader.releaseLock();}
 }

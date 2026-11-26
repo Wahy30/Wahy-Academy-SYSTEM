@@ -73,7 +73,7 @@ export async function reverseJournal(ctx:Ctx,input:unknown){
   const lines=(await linesFor(ctx.db,id)).map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}));
   return postJournal(ctx,{source_type:'journal_reversal',source_id:id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:id,lines});
 }
-/** Read-only. Actual close/reopen requires reconciliation from Phase B/H; deliberately no lock-write service. */
+/** Read-only effective lock state, including versioned Phase B close/reopen actions. */
 export async function isPeriodLocked(db:D1Database,day:unknown):Promise<boolean>{
-  return !!await db.prepare('SELECT 1 FROM period_locks WHERE period=?1').bind(date(day).slice(0,7)).first();
+  return !!await db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(date(day).slice(0,7)).first();
 }

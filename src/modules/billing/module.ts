@@ -2,6 +2,7 @@
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { onFamilyMerged, onFamilyAnonymized } from './handlers';
+import { onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded } from './ledger-legacy';
 export const def: ModuleDef = {
   name: 'billing',
   routes: [
@@ -17,8 +18,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/rejection-reasons', handler:'createRejectionReason', permission:'settings.manage' },
     { method:'PATCH', path:'/billing/rejection-reasons/:code', handler:'patchRejectionReason', permission:'settings.manage' },
   ],
-  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','journal_entries','journal_lines'],
+  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines'],
   emits:['payment.recorded','invoice.issued','payment.refunded'],
-  handles:{'family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized'},
+  handles:{'family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded'},
 };
-export const module:ModuleImpl={def,api,handlers:{onFamilyMerged,onFamilyAnonymized}};
+export const module:ModuleImpl={def,api,handlers:{onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded}};

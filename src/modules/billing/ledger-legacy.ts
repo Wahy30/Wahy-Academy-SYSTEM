@@ -1,0 +1,78 @@
+// Phase B: provisional legacy adapter mapping. Owner to confirm; money logic reviewed by ChatGPT only.
+import { cairoToday,isIsoDate } from '../../shared/time';
+import type { EventEnvelope } from '../../contracts/events';
+import type { HandlerCtx } from '../../contracts/module';
+import type { Currency } from '../../contracts/types';
+import { conflict,invalid } from './validation';
+import { sourceId } from './ledger-common';
+import { stageJournal,type LedgerStageCtx } from './ledger-posting';
+
+export const LEGACY_TYPES=['invoice','payment','refund'] as const;
+export type LegacyType=(typeof LEGACY_TYPES)[number];
+export interface LegacyDocument{source_type:LegacyType;source_id:string;posting_kind:string;currency:Currency;instant:string;amount:number;gross:number;discount:number;valid:number}
+export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'}
+interface ExpectedLine{role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
+interface Mapping{account_id:string;category_version_id:string|null}
+export function legacyType(v:unknown):LegacyType{if(!LEGACY_TYPES.includes(v as LegacyType))return invalid('unsupported legacy source type');return v as LegacyType;}
+export async function sourceEnabled(db:D1Database,type:LegacyType){
+  const s=await db.prepare('SELECT active FROM financial_source_types WHERE code=?1').bind(type).first<{active:number}>();
+  if(!s||(s.active!==0&&s.active!==1))return conflict('legacy source registry unavailable');
+  return s.active===1;
+}
+export const document=(db:D1Database,type:LegacyType,id:string)=>db.prepare('SELECT * FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2').bind(type,id).first<LegacyDocument>();
+export const sourceIssues=async(db:D1Database,type:LegacyType,id:string)=>(await db.prepare('SELECT issue FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2').bind(type,id).all<{issue:LegacyIssue['issue']}>()).results.map(r=>r.issue);
+function postingDate(instant:string){
+  const d=new Date(instant);
+  if(!Number.isFinite(d.getTime())||d.toISOString()!==instant)return conflict('invalid legacy accounting timestamp');
+  const day=cairoToday(d);if(!isIsoDate(day))return conflict('invalid legacy posting day');return day;
+}
+async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
+  const sql=line.is_category===1?"SELECT a.id AS account_id,h.id AS category_version_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND h.active=1 AND a.active=1 AND h.version=(SELECT MAX(h2.version) FROM financial_category_history h2 WHERE h2.category_id=c.id) AND a.account_type=c.category_type"
+    :"SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE code=?1 AND active=1 AND account_type='asset'";
+  const result=await db.prepare(sql).bind(line.role_code).first<Mapping>();
+  if(!result)return conflict('legacy accounting mapping unavailable');return result;
+}
+export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,expected?:{amount:number;currency:string}){
+  sourceId(id);
+  const d=await document(ctx.db,type,id);
+  if(!d||d.valid!==1||(expected&&(d.amount!==expected.amount||d.currency!==expected.currency)))return conflict('legacy source facts invalid');
+  const issues=await sourceIssues(ctx.db,type,id);
+  if(issues.some(i=>i!=='missing'))return conflict('legacy source has reconciliation differences');
+  const day=postingDate(d.instant);
+  if(!issues.includes('missing')){
+    const saved=await ctx.db.prepare("SELECT id,posting_date FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND status='posted'").bind(type,id,d.posting_kind).first<{id:string;posting_date:string}>();
+    if(!saved||saved.posting_date!==day)return conflict('legacy posting date differs');
+    return {journal_id:saved.id,inserted:false};
+  }
+  if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
+  const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
+  const lines=await Promise.all(expectedLines.map(async l=>({...await mapping(ctx.db,l),currency:l.currency,debit:l.debit,credit:l.credit,reverses_line_id:null})));
+  // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
+  ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2 AND issue<>'missing')",[type,id]);
+  const r=await stageJournal(ctx,{source_type:type,source_id:id,posting_kind:d.posting_kind,posting_date:day,currency:d.currency,reversal_of:null,lines});
+  return {...r,inserted:true};
+}
+const handlerCtx=(ctx:HandlerCtx):LedgerStageCtx=>({db:ctx.env.DB,tx:ctx.tx,now:ctx.now});
+// emittedBy is an ActorRef, not a module name. Authoritative source rows, not the envelope actor, supply posting facts.
+export async function onLedgerInvoiceIssued(e:EventEnvelope<'invoice.issued'>,ctx:HandlerCtx){
+  if(!await sourceEnabled(ctx.env.DB,'invoice'))return;
+  await stageLegacy(handlerCtx(ctx),'invoice',e.payload.invoiceId);
+}
+export async function onLedgerPaymentRecorded(e:EventEnvelope<'payment.recorded'>,ctx:HandlerCtx){
+  if(!await sourceEnabled(ctx.env.DB,'payment'))return;
+  await stageLegacy(handlerCtx(ctx),'payment',e.payload.paymentId,{amount:e.payload.amountMinor,currency:e.payload.currency});
+}
+/** Event does not identify a refund. Treat as wake-up only. Never infer a single refund by order or time.
+ * Stage up to two unreconciled actual matching rows atomically; larger sets fail and need bounded backfill.
+ */
+export async function onLedgerPaymentRefunded(e:EventEnvelope<'payment.refunded'>,ctx:HandlerCtx){
+  const db=ctx.env.DB;if(!await sourceEnabled(db,'refund'))return;
+  const payment=sourceId(e.payload.paymentId),amount=e.payload.amountMinor,currency=e.payload.currency;
+  if(!Number.isSafeInteger(amount)||amount<=0||(currency!=='USD'&&currency!=='EGP'))return conflict('refund event facts invalid');
+  const match=await db.prepare('SELECT 1 FROM refunds WHERE payment_id=?1 AND amount=?2 AND currency=?3 LIMIT 1').bind(payment,amount,currency).first();
+  if(!match)return conflict('refund event has no matching recorded refund');
+  const pending=(await db.prepare("SELECT r.id FROM refunds r WHERE r.payment_id=?1 AND r.amount=?2 AND r.currency=?3 AND EXISTS(SELECT 1 FROM ledger_legacy_issues i WHERE i.source_type='refund' AND i.source_id=r.id) ORDER BY r.id LIMIT 3").bind(payment,amount,currency).all<{id:string}>()).results;
+  if(pending.length>2)return conflict('refund event requires bounded historical backfill');
+  for(const r of pending)await stageLegacy(handlerCtx(ctx),'refund',r.id,{amount,currency});
+}

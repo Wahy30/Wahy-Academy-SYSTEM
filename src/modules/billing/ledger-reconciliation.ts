@@ -1,0 +1,43 @@
+// Phase B: read-only reconciliation and one-document bounded backfill. Unconfirmed, owner to confirm.
+import type { Ctx } from './service';
+import { invalid,conflict } from './validation';
+import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
+
+const ISSUE_CODES=['invalid_source','missing','duplicate','orphan','amount_mismatch','unposted_draft','unsupported_source'] as const;
+function cursor(v:unknown):LegacyIssue{
+  const c=fields(v,['source_type','source_id','issue']);
+  if(typeof c.source_type!=='string'||!/^[a-z0-9_]{1,64}$/.test(c.source_type)||typeof c.source_id!=='string'||c.source_id.length>256||!ISSUE_CODES.includes(c.issue as LegacyIssue['issue']))return invalid('invalid reconciliation cursor');
+  return {source_type:c.source_type,source_id:c.source_id,issue:c.issue as LegacyIssue['issue']};
+}
+/** All documents, even disabled/historical/done events; no mutation and no data outside opaque IDs/reason codes.
+ * Cursor is a live view, not a stable snapshot across requests. Re-run from start before closure.
+ */
+export async function reconcileLedger(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);const v=fields(input,['limit','after']),limit=v.limit,after=v.after===null?null:cursor(v.after);
+  if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('reconciliation limit must be 1–100');
+  const page=(await ctx.db.prepare(`SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ledger_legacy_issues
+    WHERE (?1 IS NULL OR (source_type,COALESCE(source_id,''),issue)>(?1,?2,?3)) ORDER BY source_type,COALESCE(source_id,''),issue LIMIT ?4`).bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1).all<LegacyIssue>()).results;
+  const issues=page.slice(0,limit);
+  return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};
+}
+/** Retry one exact authoritative document, not arbitrary journal facts. No auto-repair of drift,
+ * duplicates, orphans, unsupported legacy refund payments or closed periods. Caller loops missing IDs.
+ */
+export async function backfillLedgerSource(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(input,['source_type','source_id']),type=legacyType(v.source_type),id=sourceId(v.source_id);
+  if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
+  guardActor(ctx,actor);
+  const result=await stageLegacy(ctx,type,id);
+  if(ctx.tx.pending===0)return result;
+  try{await ctx.tx.commit();}catch(e){
+    if(!ledgerConflict(e))throw e;
+    if((await sourceIssues(ctx.db,type,id)).length===0){
+      await ledgerAuth(ctx);if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
+      // A concurrent exact posting won. The immutable posted row is validated by stageLegacy's read-only replay path.
+      return stageLegacy(ctx,type,id);
+    }
+    return conflict('legacy backfill conflicts with existing records');
+  }
+  return result;
+}

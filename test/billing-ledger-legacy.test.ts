@@ -1,0 +1,257 @@
+// Phase B pilot. Fictional source rows, real D1/Tx and outbox; no external calls.
+import { env } from 'cloudflare:test';
+import { afterEach,beforeAll,beforeEach,describe,expect,it } from 'vitest';
+import type { Principal } from '../src/contracts/api';
+import type { EventName,EventPayloads } from '../src/contracts/events';
+import { authorize } from '../src/worker/rbac';
+import { TxImpl } from '../src/worker/tx';
+import { buildRuntime } from '../src/worker/registry';
+import { dispatchEvent } from '../src/worker/outbox';
+import { def,module } from '../src/modules/billing/module';
+import { issueInvoice } from '../src/modules/billing/invoice-issuance';
+import { record,type Ctx } from '../src/modules/billing/service';
+import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
+import { isPeriodLocked } from '../src/modules/billing/ledger-posting';
+import { ulid } from '../src/shared/ulid';
+import { createCard,resetFamilies } from './support/families-harness';
+
+const rt=buildRuntime([module]),at='2026-01-15T22:30:00.000Z',now=new Date(at),day='2026-01-16';
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
+const TYPES=['invoice','payment','refund'] as const;
+type Source=(typeof TYPES)[number];
+function ctx(p:Principal=owner,db=env.DB):Ctx{
+  return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
+}
+const run=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args).run();
+const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results;
+const ledger=()=>Promise.all(['journal_entries','journal_lines','audit_log','period_lock_actions'].map(rows));
+const facts=()=>Promise.all(['invoices','invoice_lines','invoice_issuances','payments','payment_allocations','refund_approvals','refunds'].map(rows));
+const snapshot=async()=>Promise.all([ledger(),facts(),rows('events'),(await env.DB.prepare('SELECT * FROM event_handlers_done ORDER BY event_id,handler').all()).results]);
+const reconcile=(after:unknown=null,limit=100,p:Principal=owner)=>reconcileLedger(ctx(p),{limit,after});
+const backfill=(source_type:Source,source_id:string,p:Principal=owner)=>backfillLedgerSource(ctx(p),{source_type,source_id});
+const key=()=>crypto.randomUUID();
+const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
+const deleteOrder=['journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
+const guardNames=['ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
+let baseline:Awaited<ReturnType<typeof rows>>[]=[];
+beforeAll(async()=>{baseline=await Promise.all(catalogTables.map(rows));});
+async function cleanup(){
+  const db=env.DB,guards=await Promise.all(guardNames.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
+  if(guards.some(g=>!g?.sql)||baseline.length!==catalogTables.length)throw Error('missing isolated test baseline or guard');
+  const restore=catalogTables.flatMap((table,i)=>baseline[i]!.map(row=>{
+    const keys=Object.keys(row);return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
+  }));
+  await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);
+}
+beforeEach(async()=>{await cleanup();await resetFamilies();});
+afterEach(cleanup);
+async function enable(type:Source){
+  const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
+  await setFinancialSourceActive(ctx(),{source_type:type,active:true,expected_updated_at:s!.updated_at});
+}
+async function gateRefunds(){await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);}
+async function eventId(name:EventName){
+  const e=await env.DB.prepare('SELECT id FROM events WHERE name=?1 ORDER BY id DESC LIMIT 1').bind(name).first<{id:string}>();
+  if(!e)throw Error('event missing');return e.id;
+}
+async function duplicateEvent<N extends EventName>(name:N,payload:EventPayloads[N]){
+  const c=ctx(),id=c.tx.emit(name,payload);await c.tx.commit();return id;
+}
+const dispatch=(id:string)=>dispatchEvent(env,rt,id,now);
+const eventName={invoice:'invoice.issued',payment:'payment.recorded',refund:'payment.refunded'} as const;
+const handlerKey={invoice:'billing.onLedgerInvoiceIssued',payment:'billing.onLedgerPaymentRecorded',refund:'billing.onLedgerPaymentRefunded'} as const;
+const kind={invoice:'issue',payment:'record',refund:'refund'} as const;
+async function fixture(currency:'USD'|'EGP'='USD'){
+  const f=(await createCard('+12125550180')).family.id,t=ulid(),child=ulid(),sub=ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)",t,at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",child,f,at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01','Africa/Cairo',?6,?6)",sub,child,f,t,currency,at);
+  const invoice=(await issueInvoice(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency,subtotal:1000,discount_total:100,total:900,idempotency_key:key(),lines:[{subscription_id:sub,currency,amount:1000,discount_amount:100}]})).invoice_id;
+  const payment=(await record(ctx(admin),{family_id:f,amount:600,currency,paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoice,amount:600}]})).payment_id;
+  const allocation=(await env.DB.prepare('SELECT id FROM payment_allocations WHERE payment_id=?1').bind(payment).first<{id:string}>())!.id;
+  await gateRefunds();
+  const addRefund=async(amount=100)=>{
+    const uuid=key(),a=await createRefundApproval(ctx(owner),{payment_id:payment,amount,currency,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:uuid,allocations:[{allocation_id:allocation,amount}]});
+    return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id;
+  };
+  const refund=await addRefund();
+  return {f,invoice,payment,refund,allocation,currency,addRefund};
+}
+async function journal(type:Source,id:string){
+  return env.DB.prepare("SELECT id,posting_date,currency,status,posting_kind FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3").bind(type,id,kind[type]).first<{id:string;posting_date:string;currency:string;status:string;posting_kind:string}>();
+}
+async function semanticLines(id:string){
+  return (await env.DB.prepare('SELECT role_code,is_category,debit,credit,currency FROM ledger_legacy_actual_lines WHERE entry_id=?1 ORDER BY role_code').bind(id).all()).results;
+}
+function expected(type:Source,currency:string){
+  const line=(role_code:string,is_category:number,debit:number,credit:number)=>({role_code,is_category,debit,credit,currency});
+  return type==='invoice'?[line('discount',1,100,0),line('receivable',0,900,0),line('tuition',1,0,1000)]:type==='payment'?[line('cash',0,600,0),line('receivable',0,0,600)]:[line('cash',0,0,100),line('returns',1,100,0)];
+}
+async function repeat(type:Source,f:Awaited<ReturnType<typeof fixture>>){
+  if(type==='invoice')return duplicateEvent('invoice.issued',{invoiceId:f.invoice,familyId:f.f});
+  if(type==='payment')return duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:600,currency:f.currency});
+  return duplicateEvent('payment.refunded',{paymentId:f.payment,familyId:f.f,amountMinor:100,currency:f.currency});
+}
+const handled=async(id:string,type:Source)=>!!await env.DB.prepare('SELECT 1 FROM event_handlers_done WHERE event_id=?1 AND handler=?2').bind(id,handlerKey[type]).first();
+const lockRaw=()=>run('INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,?2,?3,?4)',ulid(),'2026-01',at,'user:u_owner');
+const close=(version=0,locked=false,db=env.DB,p:Principal=owner)=>changePeriodLock(ctx(p,db),{period:'2026-01',action:'close',expected_version:version,expected_locked:locked});
+const reopen=(version=0)=>changePeriodLock(ctx(),{period:'2026-01',action:'reopen',expected_version:version,expected_locked:true});
+
+describe('legacy outbox posting adapters',()=>{
+  it.each(TYPES)('%s posts correct semantic lines, Cairo date and one source journal on duplicate events',async(type)=>{
+    const f=await fixture(type==='payment'?'EGP':'USD');await enable(type);const id=await eventId(eventName[type]),before=await facts();
+    expect((await env.DB.prepare('SELECT emitted_by FROM events WHERE id=?1').bind(id).first<{emitted_by:string}>())?.emitted_by).toMatch(/^user:/);
+    expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);
+    const j=await journal(type,f[type]);expect(j).toMatchObject({posting_date:day,currency:f.currency,status:'posted',posting_kind:kind[type]});
+    expect(await semanticLines(j!.id)).toEqual(expected(type,f.currency));expect(await facts()).toEqual(before);
+    const beforeReplay=await ledger(),duplicate=await repeat(type,f);
+    expect(await dispatch(duplicate)).toBe('done');expect(await handled(duplicate,type)).toBe(true);
+    expect(await dispatch(id)).toBe('skipped');expect(await ledger()).toEqual(beforeReplay);
+    expect((await rows('journal_entries')).filter(x=>x.source_type===type)).toHaveLength(1);
+  });
+  it.each(TYPES)('%s disabled is marked handled, historical done event is reconciled/backfilled only after enablement',async(type)=>{
+    const f=await fixture(),id=await eventId(eventName[type]);
+    expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await rows('journal_entries')).toEqual([]);
+    expect((await reconcile()).issues).toContainEqual({source_type:type,source_id:f[type],issue:'missing'});
+    const before=await snapshot();await expect(backfill(type,f[type])).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
+    await enable(type);const r=await backfill(type,f[type]);expect(r.inserted).toBe(true);
+    const settled=await snapshot();expect(await backfill(type,f[type],admin)).toEqual({journal_id:r.journal_id,inserted:false});expect(await snapshot()).toEqual(settled);
+    expect(await dispatch(id)).toBe('skipped');expect((await reconcile()).issues).not.toContainEqual({source_type:type,source_id:f[type],issue:'missing'});
+  });
+  it.each(TYPES)('%s locked period retries without completing; audited reopen permits exact retry',async(type)=>{
+    const f=await fixture();await enable(type);await lockRaw();const id=await eventId(eventName[type]),before=await ledger();
+    expect(await dispatch(id)).toBe('retry');expect(await handled(id,type)).toBe(false);expect(await ledger()).toEqual(before);
+    expect(await reopen()).toEqual({period:'2026-01',version:1,locked:false});expect(await isPeriodLocked(env.DB,day)).toBe(false);
+    expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await journal(type,f[type])).toBeTruthy();
+  });
+  it.each(TYPES)('%s finalization failure rolls back lines, journal and audit, not handler completion; retry works',async(type)=>{
+    const f=await fixture();await enable(type);const id=await eventId(eventName[type]),before=await ledger(),source=await facts();
+    await run("CREATE TRIGGER test_legacy_fail BEFORE UPDATE ON journal_entries WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT,'test legacy rollback'); END");
+    try{expect(await dispatch(id)).toBe('retry');expect(await handled(id,type)).toBe(false);expect(await ledger()).toEqual(before);expect(await facts()).toEqual(source);}
+    finally{await run('DROP TRIGGER test_legacy_fail');}
+    expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await journal(type,f[type])).toBeTruthy();
+  });
+  it('same-amount partial refunds use distinct refund IDs, not payment ID or event ordering',async()=>{
+    const f=await fixture(),second=await f.addRefund();await enable('refund');
+    const events=(await rows('events')).filter(e=>e.name==='payment.refunded');
+    expect(events).toHaveLength(2);expect(events[0]!.payload_json).toBe(events[1]!.payload_json);
+    expect(await dispatch(String(events[1]!.id))).toBe('done');expect(await dispatch(String(events[0]!.id))).toBe('done');
+    const r=await rows('journal_entries');expect(r.map(j=>j.source_id).sort()).toEqual([f.refund,second].sort());
+    for(const j of r)expect(await semanticLines(String(j.id))).toEqual(expected('refund',f.currency));
+    expect(await journal('refund',f.payment)).toBeNull();
+  });
+  it('ambiguous refund fanout above bound fails closed until historical backfill resolves it',async()=>{
+    const f=await fixture(),second=await f.addRefund(),third=await f.addRefund();await enable('refund');const id=await eventId('payment.refunded'),before=await ledger();
+    expect(await dispatch(id)).toBe('retry');expect(await handled(id,'refund')).toBe(false);expect(await ledger()).toEqual(before);
+    await backfill('refund',f.refund);expect(await dispatch(id)).toBe('done');
+    expect((await rows('journal_entries')).map(x=>x.source_id).sort()).toEqual([f.refund,second,third].sort());
+  });
+  it('enabled event with mismatching payload fails rather than posting fabricated facts',async()=>{
+    const f=await fixture();await enable('payment');await enable('refund');
+    const p=await duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:601,currency:'USD'});
+    const r=await duplicateEvent('payment.refunded',{paymentId:f.payment,familyId:f.f,amountMinor:101,currency:'USD'});
+    const before=await ledger();
+    expect(await dispatch(p)).toBe('retry');expect(await dispatch(r)).toBe('retry');expect(await ledger()).toEqual(before);
+  });
+});
+
+async function rawJournal(type:Source,id:string,posting_kind:string,amount:number,posted=true){
+  const j=ulid(),lines=type==='invoice'?[['la_receivable',null,amount,0],['la_tuition','fv_tuition_1',0,amount]]:type==='payment'?[['la_cash',null,amount,0],['la_receivable',null,0,amount]]:[['la_returns','fv_returns_1',amount,0],['la_cash',null,0,amount]];
+  const db=env.DB,stmts=[db.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,'USD','draft',?6,'user:u_owner',?6)").bind(j,type,id,posting_kind,day,at)];
+  for(const [account,version,debit,credit] of lines)stmts.push(db.prepare("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,created_at,created_by) VALUES(?1,?2,'USD',?3,?4,?5,?6,?7,'user:u_owner')").bind(ulid(),j,account,version,debit,credit,at));
+  if(posted)stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
+  await db.batch(stmts);return j;
+}
+async function enableAll(){for(const type of TYPES)await enable(type);}
+async function fill(f:Awaited<ReturnType<typeof fixture>>){for(const type of TYPES)await backfill(type,f[type]);}
+
+describe('legacy reconciliation and bounded backfill',()=>{
+  it('missing, duplicate, amount mismatch, orphan and unfinished draft detected; stable cursor/read-only',async()=>{
+    const f=await fixture();await enableAll();await backfill('invoice',f.invoice);
+    await rawJournal('invoice',f.invoice,'second_issue',900);
+    await rawJournal('payment',f.payment,'record',599);
+    const orphan=ulid(),draft=ulid();await rawJournal('payment',orphan,'record',100);await rawJournal('invoice',draft,'issue',100,false);
+    const before=await snapshot(),full=await reconcile(),issues=full.issues;
+    expect(issues).toEqual(expect.arrayContaining([
+      {source_type:'invoice',source_id:f.invoice,issue:'duplicate'},
+      {source_type:'invoice',source_id:f.invoice,issue:'amount_mismatch'},
+      {source_type:'payment',source_id:f.payment,issue:'amount_mismatch'},
+      {source_type:'payment',source_id:orphan,issue:'orphan'},
+      {source_type:'refund',source_id:f.refund,issue:'missing'},
+      {source_type:'invoice',source_id:draft,issue:'unposted_draft'},
+    ]));
+    const collected:typeof issues=[];let cursor:unknown=null;
+    for(let n=0;n<=issues.length;n++){const p=await reconcile(cursor,1);collected.push(...p.issues);cursor=p.next_cursor;if(!cursor)break;}
+    expect(collected).toEqual(issues);expect(await snapshot()).toEqual(before);
+    for(const type of ['invoice','payment'] as const)await expect(backfill(type,f[type])).rejects.toMatchObject({code:'conflict'});
+    expect(await snapshot()).toEqual(before);
+  });
+  it('reconciles historical documents by real source facts; detects allocation drift without changing source data',async()=>{
+    const f=await fixture();await enableAll();const source=await facts();await fill(f);
+    expect(await reconcile()).toEqual({issues:[],next_cursor:null});expect(await facts()).toEqual(source);
+    const before=await snapshot();for(const type of TYPES)expect((await backfill(type,f[type])).inserted).toBe(false);
+    expect(await snapshot()).toEqual(before);
+    await run('UPDATE payment_allocations SET amount=599 WHERE id=?1',f.allocation);
+    expect((await reconcile()).issues).toEqual(expect.arrayContaining([{source_type:'payment',source_id:f.payment,issue:'invalid_source'},{source_type:'refund',source_id:f.refund,issue:'invalid_source'}]));
+    await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict'});
+  });
+  it('replays a posting after owner category remap; historical version does not drift',async()=>{
+    const f=await fixture();await enableAll();await fill(f);
+    // Historical accounting category remains stable; raw new version is a legitimate owner-mapping fact fixture.
+    await run("INSERT INTO financial_category_history(id,category_id,version,label,account_id,active,created_at,created_by) VALUES(?1,'fc_tuition',2,'Renamed tuition','la_tuition',1,?2,'user:u_owner')",ulid(),at);
+    const before=await snapshot();expect(await reconcile()).toEqual({issues:[],next_cursor:null});expect((await backfill('invoice',f.invoice)).inserted).toBe(false);expect(await snapshot()).toEqual(before);
+  });
+  it('backfill and reconciliation deny sales; invalid sources and concurrent winner handled safely',async()=>{
+    const f=await fixture();await enable('invoice');const before=await snapshot();
+    await expect(backfill('invoice',f.invoice,sales)).rejects.toMatchObject({code:'forbidden'});
+    await expect(reconcile(null,100,sales)).rejects.toMatchObject({code:'forbidden'});
+    await expect(backfill('invoice',ulid())).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let winner:{journal_id:string;inserted:boolean}|undefined,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{winner=await backfill('invoice',f.invoice);settled=await snapshot();return real.batch(stmts);};
+    const result=await backfillLedgerSource(ctx(admin,proxy),{source_type:'invoice',source_id:f.invoice});
+    expect(winner).toBeDefined();expect(result).toEqual({journal_id:winner!.journal_id,inserted:false});expect(await snapshot()).toEqual(settled);
+  });
+});
+
+describe('owner close/reopen and atomic reconciliation guard',()=>{
+  it('refuses closure for missing documents, then closes/reopens/recloses after backfill with immutable audit history',async()=>{
+    const f=await fixture(),before=await snapshot();
+    await expect(close()).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
+    await enableAll();await fill(f);const clean=await snapshot();
+    await expect(close(0,false,env.DB,admin)).rejects.toMatchObject({code:'forbidden'});expect(await snapshot()).toEqual(clean);
+    expect(await close()).toEqual({period:'2026-01',version:1,locked:true});expect(await isPeriodLocked(env.DB,day)).toBe(true);
+    expect(await readPeriodState(ctx(admin),'2026-01')).toEqual({period:'2026-01',version:1,locked:true});
+    await expect(rawJournal('invoice',ulid(),'issue',100)).rejects.toThrow(/ledger_post_conflict/);
+    await expect(close()).rejects.toMatchObject({code:'conflict'});
+    expect(await reopen(1)).toEqual({period:'2026-01',version:2,locked:false});
+    await expect(lockRaw()).rejects.toThrow(/ledger_period_conflict/);
+    expect(await close(2)).toEqual({period:'2026-01',version:3,locked:true});
+    const actions=(await rows('period_lock_actions')).sort((a,b)=>Number(a.version)-Number(b.version));
+    expect(actions.map(a=>[a.version,a.action,a.created_by])).toEqual([[1,'close','user:u_owner'],[2,'reopen','user:u_owner'],[3,'close','user:u_owner']]);
+    expect((await rows('audit_log')).filter(a=>a.entity==='period_lock_actions').map(a=>a.action).sort()).toEqual(['close','close','reopen']);
+    const stable=await snapshot();
+    for(const sql of ["UPDATE period_lock_actions SET action='reopen'","DELETE FROM period_lock_actions","INSERT OR REPLACE INTO period_lock_actions SELECT * FROM period_lock_actions"])await expect(run(sql)).rejects.toThrow(/ledger_(immutable|duplicate|period_conflict|reconciliation_conflict)/);
+    expect(await snapshot()).toEqual(stable);
+  });
+  it('refuses close on raw draft and rejects direct versioned close when differences exist',async()=>{
+    await enable('invoice');const id=ulid();await rawJournal('invoice',id,'issue',100,false);
+    const before=await snapshot();await expect(close()).rejects.toMatchObject({code:'conflict'});
+    await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);
+    expect(await snapshot()).toEqual(before);
+  });
+  it('new missing legacy source appearing after preflight blocks close at commit',async()=>{
+    const f=await fixture();await enableAll();await fill(f);expect((await reconcile()).issues).toEqual([]);
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    const id=ulid();let raced=false,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{
+      raced=true;await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-02-01','2026-03-01','2026-02-05','USD',100,0,100,'open',?3,?3)",id,f.f,at);
+      settled=await snapshot();return real.batch(stmts);
+    };
+    await expect(close(0,false,proxy)).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);
+    expect(await snapshot()).toEqual(settled);expect(await isPeriodLocked(env.DB,day)).toBe(false);
+    expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:id,issue:'missing'});
+  });
+});

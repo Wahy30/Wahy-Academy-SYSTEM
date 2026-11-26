@@ -41,6 +41,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   financial_categories: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'code', 'category_type', 'created_at', 'created_by'] },
   financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
   financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },
+  period_lock_actions: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'version', 'action', 'created_at', 'created_by'] },
   period_locks: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'created_at', 'created_by'] },
   journal_entries: { owner: 'billing', personal: {}, other: ['id', 'source_type', 'source_id', 'posting_kind', 'posting_date', 'currency', 'reversal_of', 'status', 'posted_at', 'created_at', 'created_by', 'updated_at'] },
   journal_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'entry_id', 'currency', 'account_id', 'category_version_id', 'debit', 'credit', 'reverses_line_id', 'created_at', 'created_by'] },

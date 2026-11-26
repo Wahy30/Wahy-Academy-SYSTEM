@@ -10,6 +10,9 @@ import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../s
 import { confirmInvoiceDraft,voidConfirmedInvoice,returnInvoiceToDraft,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { issueInvoice } from '../src/modules/billing/invoice-issuance';
+import { postJournal } from '../src/modules/billing/ledger-posting';
+import { amount as correctionAmount,enabledSource,openDay } from '../src/modules/billing/correction-common';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { ulid } from '../src/shared/ulid';
 import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,readCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
@@ -40,8 +43,8 @@ async function enable(type='invoice'){
 async function cap(value:unknown,key=DISCOUNT_CAP_KEY){
   await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),key,JSON.stringify(value),at);
 }
-async function fixture(currency:'USD'|'EGP'='USD'){
-  const f=(await createCard('+12125550180')).family.id,t=ulid(),child=ulid(),sub=ulid();
+async function fixture(currency:'USD'|'EGP'='USD',phone='+12125550180'){
+  const f=(await createCard(phone)).family.id,t=ulid(),child=ulid(),sub=ulid();
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)",t,at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",child,f,at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01','Africa/Cairo',?6,?6)",sub,child,f,t,currency,at);
@@ -218,5 +221,177 @@ describe('Phase D2 settlement and credit consumption',()=>{
     proxy.batch=async stmts=>{winner=await reversePayment(ctx(admin),v);settled=await snapshot();return real.batch(stmts);};
     expect(await reversePayment(ctx(admin,proxy),v)).toEqual(winner);expect(winner).toBeDefined();expect(await snapshot()).toEqual(settled);
     expect(await balance(f.f)).toMatchObject({balance:600});expect(await issues()).toEqual([]);
+  });
+});
+
+async function rejectedMessage(f:()=>Promise<unknown>,message:string,code='conflict'){
+  const before=await snapshot();await expect(f()).rejects.toMatchObject({code,message});expect(await snapshot()).toEqual(before);
+}
+const invoiceAudits=async(id:string,action:string)=>(await rows('audit_log')).filter(a=>a.entity==='invoices'&&a.entity_id===id&&a.action===action);
+async function extraPosting(type:'invoice'|'payment',id:string,n:number){
+  const lines=type==='invoice'?[{account_id:'la_receivable',category_version_id:null,debit:n,credit:0},{account_id:'la_tuition',category_version_id:'fv_tuition_1',debit:0,credit:n}]:[{account_id:'la_cash',category_version_id:null,debit:n,credit:0},{account_id:'la_receivable',category_version_id:null,debit:0,credit:n}];
+  return postJournal(ctx(),{source_type:type,source_id:id,posting_kind:'extra_posting',posting_date:'2026-01-15',currency:'USD',reversal_of:null,lines:lines.map(l=>({...l,currency:'USD',reverses_line_id:null}))});
+}
+async function legacyTarget(f:Awaited<ReturnType<typeof confirmed>>){
+  return (await issueInvoice(ctx(),{family_id:f.f,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',currency:'USD',subtotal:1001,discount_total:145,total:856,idempotency_key:crypto.randomUUID(),lines:[{subscription_id:f.body.lines[0]!.subscription_id,currency:'USD',amount:1001,discount_amount:145}]})).invoice_id;
+}
+describe('Phase D mutation coverage — independent fictional fixtures',()=>{
+  it('validates all correction amount boundaries and the exact disabled-source and locked-day checks',async()=>{
+    for(const v of [0,-1,-0,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'1'])expect(()=>correctionAmount(v)).toThrow('positive integer minor units required');
+    expect(correctionAmount(1)).toBe(1);expect(correctionAmount(Number.MAX_SAFE_INTEGER)).toBe(Number.MAX_SAFE_INTEGER);
+    await expect(enabledSource(ctx(),'credit_note')).rejects.toMatchObject({code:'conflict',message:'correction ledger source disabled'});
+    await enable('credit_note');await enabledSource(ctx(),'credit_note');expect(await openDay(ctx())).toBe('2026-01-15');
+    await close();await expect(openDay(ctx())).rejects.toMatchObject({code:'conflict',message:'correction accounting period locked'});
+  });
+  it('rejects malformed reason settings and rechecks the selected reason at confirmation',async()=>{
+    const f=await confirmed(),id=await note(f.i,100),v=noteInput(f.i,100);
+    await cap([],CREDIT_REASON_KEY);
+    for(const codes of [[],Array.from({length:21},(_,i)=>i===0?'correction':'reason_'+i),['correction','correction'],['correction','Bad-Code'],['correction',12],{correction:true}]){
+      await run('UPDATE settings SET value_json=?2 WHERE key=?1',CREDIT_REASON_KEY,JSON.stringify(codes));
+      await rejectedMessage(()=>createCreditNote(ctx(admin),v),'invalid credit reason setting');
+    }
+    await run('UPDATE settings SET value_json=?2 WHERE key=?1',CREDIT_REASON_KEY,JSON.stringify(['other']));
+    await rejectedMessage(()=>confirmCreditNote(ctx(),id),'credit note reason unavailable','validation');
+    await run('UPDATE settings SET value_json=?2 WHERE key=?1',CREDIT_REASON_KEY,JSON.stringify(['correction']));
+    await confirmCreditNote(ctx(),id);expect(await issues()).toEqual([]);
+  });
+  it('rejects wrong currency, unmanaged or void invoice and distinguishes original versus remaining note limit',async()=>{
+    const f=await confirmed(),legacy=await legacyTarget(f);
+    await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(f.i,1,'EGP')),'confirmed invoice unavailable');
+    await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(legacy,1)),'confirmed invoice unavailable');
+    await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(f.i,857)),'credit note exceeds invoice total','validation');
+    const id=await note(f.i,600),pending=await note(f.i,257);await confirmCreditNote(ctx(),id);
+    await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(f.i,257)),'creditable balance exceeded');
+    await rejectedMessage(()=>confirmCreditNote(ctx(),pending),'creditable balance exceeded');
+    const target=await draft({...f.body,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'}),invoice=await confirm(target);
+    await enable('journal_reversal');await voidConfirmedInvoice(ctx(),correction(target));
+    await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(invoice.invoice_id,1)),'confirmed invoice unavailable');
+  });
+  it('credit note replays bind reason and creator; cancellation replay is read-only and confirmed notes cannot be cancelled',async()=>{
+    const f=await confirmed(),v=noteInput(f.i,100),r=await createCreditNote(ctx(admin),v);
+    await rejectedMessage(()=>createCreditNote(ctx(admin),{...v,reason_code:'other'}),'credit note replay differs');
+    await rejectedMessage(()=>createCreditNote(ctx(owner),v),'credit note replay differs');
+    const cancelled=await cancelCreditNote(ctx(),r.credit_note_id),stable=await snapshot();
+    expect(await cancelCreditNote(ctx(),r.credit_note_id)).toEqual(cancelled);expect(await snapshot()).toEqual(stable);
+    await rejectedMessage(()=>confirmCreditNote(ctx(),r.credit_note_id),'credit note unavailable');
+    const id=await note(f.i,100),posted=await confirmCreditNote(ctx(),id),before=await snapshot();
+    expect(await confirmCreditNote(ctx(admin),id)).toEqual(posted);expect(await snapshot()).toEqual(before);
+    await rejectedMessage(()=>cancelCreditNote(ctx(),id),'credit note unavailable');
+  });
+  it('credit note and application refuse a target with duplicate invoice journals before writing',async()=>{
+    const f=await surplus(),target=await secondInvoice(f),id=await note(target.i,100);await enable('credit_application');
+    await extraPosting('invoice',target.i,856);
+    await rejectedMessage(()=>confirmCreditNote(ctx(),id),'invoice must reconcile before correction');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,100)),'invoice must reconcile before correction');
+  });
+  it('surplus requires reconciled cash both before and during commit',async()=>{
+    const f=await confirmed(),p=await pay(f.f,f.i,856),id=await note(f.i,100);
+    await rejectedMessage(()=>confirmCreditNote(ctx(),id),'payment must reconcile before credit');
+    await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await extraPosting('payment',p.payment_id,856);settled=await snapshot();return real.batch(stmts);};
+    await expect(confirmCreditNote(ctx(admin,proxy),id)).rejects.toMatchObject({code:'conflict'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readCreditNote(ctx(),id)).toMatchObject({status:'draft'});
+  });
+  it('rejects surplus on more than twenty contributing payments before attempting any posting',async()=>{
+    const f=await confirmed();for(let i=0;i<21;i++)await pay(f.f,f.i,40);
+    const id=await note(f.i,20);await rejectedMessage(()=>confirmCreditNote(ctx(),id),'credit payment reconciliation requires bounded review');
+  },15000);
+  it('competing surplus notes preserve the credited snapshot even when both amounts fit the remaining cap',async()=>{
+    const f=await confirmed();await postedPayment(f.f,f.i,856);
+    const a=await note(f.i,100),b=await note(f.i,100),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    const audits=await invoiceAudits(f.i,'credit_note');let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await confirmCreditNote(ctx(),a);settled=await snapshot();return real.batch(stmts);};
+    await expect(confirmCreditNote(ctx(admin,proxy),b)).rejects.toMatchObject({code:'conflict'});
+    expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await balance(f.f)).toMatchObject({balance:100});
+    await confirmCreditNote(ctx(),b);expect(await balance(f.f)).toMatchObject({balance:200});
+    expect(await invoiceAudits(f.i,'credit_note')).toEqual(audits);expect(await issues()).toEqual([]);
+  });
+  it('credit application rejects another family, non-managed invoice, excess origin balance and excess outstanding separately',async()=>{
+    const f=await surplus(),legacy=await legacyTarget(f),other=await fixture('USD','+12125550181'),foreign=(await confirm(await draft(other.body))).invoice_id;
+    const target=await draft({...f.body,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'}),i=(await confirm(target)).invoice_id;await enable('credit_application');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,foreign,1)),'credit or invoice unavailable');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,legacy,1)),'credit or invoice unavailable');
+    await rejectedMessage(()=>applyCredit(ctx(),{...applicationInput(f.lot,i,1),currency:'EGP'}),'credit or invoice unavailable');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,301)),'credit or invoice balance exceeded');
+    await postedPayment(f.f,i,600);
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,257)),'credit or invoice balance exceeded');
+    const v=applicationInput(f.lot,i,100),audits=await invoiceAudits(i,'credit_application');await applyCredit(ctx(admin),v);
+    expect(await invoiceAudits(i,'credit_application')).toEqual(audits);
+    await rejectedMessage(()=>applyCredit(ctx(admin),{...v,invoice_id:f.i}),'credit application replay differs');
+    await rejectedMessage(()=>applyCredit(ctx(owner),v),'credit application replay differs');
+    await applyCredit(ctx(admin),applicationInput(f.lot,i,156));
+    expect(await invoiceAudits(i,'credit_application')).toHaveLength(audits.length+1);
+    expect(await readConfirmedInvoicePayments(ctx(),i)).toMatchObject({invoice:{status:'paid'}});
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,1)),'credit or invoice balance exceeded');
+  });
+  it('financial credit reads reject a closed family instead of returning a zero balance or stale data',async()=>{
+    const f=await surplus();await run('UPDATE families SET deleted_at=?2 WHERE id=?1',f.f,at);
+    await rejectedMessage(()=>balance(f.f),'family unavailable');
+    await rejectedMessage(()=>readCreditOrigin(ctx(),f.lot),'credit origin unavailable');
+    await rejectedMessage(()=>readInvoiceCredit(ctx(),f.i),'invoice unavailable');
+  });
+  it('payment reversal rejects unknown reason, wrong Cairo posting date, unreconciled cash, and different replay facts',async()=>{
+    const f=await confirmed(),p=await pay(f.f,f.i,200),v=reversalInput(p.payment_id);await enable('payment_reversal');
+    await rejectedMessage(()=>reversePayment(ctx(admin),{...v,reason_code:'unknown'}),'explicit reversal mode and reason required','validation');
+    await rejectedMessage(()=>reversePayment(ctx(admin),v),'original payment period locked or unavailable');
+    await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
+    await run('UPDATE payments SET paid_at=?2 WHERE id=?1',p.payment_id,'2026-01-16T12:00:00.000Z');
+    await rejectedMessage(()=>reversePayment(ctx(admin),v),'original payment period locked or unavailable');
+    await run('UPDATE payments SET paid_at=?2 WHERE id=?1',p.payment_id,at);
+    const other=await postedPayment(f.f,f.i,200),audits=await invoiceAudits(f.i,'payment_reversal');
+    const r=await reversePayment(ctx(admin),v);
+    expect(await readConfirmedInvoicePayments(ctx(),f.i)).toMatchObject({invoice:{status:'partial'}});
+    expect(await readInvoiceCredit(ctx(),f.i)).toMatchObject({outstanding:656});expect(await invoiceAudits(f.i,'payment_reversal')).toEqual(audits);
+    await rejectedMessage(()=>reversePayment(ctx(owner),v),'payment reversal replay differs');
+    await rejectedMessage(()=>reversePayment(ctx(admin),{...v,reason_code:'other'}),'payment reversal replay differs');
+    await rejectedMessage(()=>reversePayment(ctx(admin),{...v,mode:'cash_correction'}),'payment reversal replay differs');
+    await extraPosting('payment',other.payment_id,200);
+    await rejectedMessage(()=>reversePayment(ctx(admin),reversalInput(other.payment_id)),'payment must reconcile before reversal');
+    expect(await readPaymentReversal(ctx(),r.payment_reversal_id)).toMatchObject({mode:'to_credit'});
+  });
+  it('payment reversal blocks a confirmed credit note or application on any affected invoice',async()=>{
+    const f=await surplus(),target=await secondInvoice(f);await enable('payment_reversal');await enable('credit_application');
+    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)),'payment allocation requires reviewed correction');
+    const p=await postedPayment(f.f,target.i,200);await applyCredit(ctx(admin),applicationInput(f.lot,target.i,100));
+    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(p.payment_id)),'payment allocation requires reviewed correction');
+  });
+  it('payment reversal rejects an actual linked refund before considering any allocation change',async()=>{
+    const f=await surplus();await enable('refund');await enable('payment_reversal');await cap(true,REFUND_ENABLE_KEY);
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
+    const v=refundInput(f.p.payment_id,String(a.id),100,f.lot),approved=await createRefundApproval(ctx(owner),v);
+    await recordRefund(ctx(admin),{approval_id:approved.approval_id,idempotency_key:v.idempotency_key});
+    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)),'refunded payment cannot be reversed');
+    expect(await balance(f.f)).toMatchObject({balance:200});expect(await issues()).toEqual([]);
+  });
+  it('bounds reversal of a historical payment with fifty-one allocations even if its cash journal reconciles',async()=>{
+    const f=await fixture(),p=ulid(),key=crypto.randomUUID().replace(/-/g,'').repeat(2),db=env.DB;
+    await enable('payment');await enable('payment_reversal');
+    await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',51,'USD',?3,?4,?4,?3,?3,'user:u_admin')",p,f.f,at,key);
+    // Legacy import fixture: the current payment service itself never accepts >50 allocations.
+    for(let batch=0;batch<3;batch++){
+      const statements:D1PreparedStatement[]=[];
+      for(let j=0;j<17;j++){
+        const i=ulid();
+        statements.push(db.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1,0,1,'open',?3,?3,'user:u_admin')").bind(i,f.f,at));
+        statements.push(db.prepare("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',1,'paid',?4,?4,'user:u_admin')").bind(ulid(),p,i,at));
+        statements.push(db.prepare("UPDATE invoices SET status='paid' WHERE id=?1").bind(i));
+      }
+      await db.batch(statements);
+    }
+    await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p});
+    expect((await rows('payment_allocations')).filter(a=>a.payment_id===p)).toHaveLength(51);
+    await rejectedMessage(()=>reversePayment(ctx(admin),reversalInput(p)),'payment allocation facts invalid');
+  },15000);
+  it('unsealed reversal cannot replay or be read as completed',async()=>{
+    const f=await confirmed(),p=await postedPayment(f.f,f.i,200),v=reversalInput(p.payment_id);await enable('payment_reversal');
+    const r=await reversePayment(ctx(admin),v),name='billing_payment_reversal_receipts_no_delete',db=env.DB;
+    const guard=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>();
+    // Simulate a broken historical import; restore the immutable guard in the same batch.
+    await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('DELETE FROM payment_reversal_receipts WHERE id=?1').bind(r.payment_reversal_id),db.prepare(guard!.sql)]);
+    await rejectedMessage(()=>reversePayment(ctx(admin),v),'payment reversal incomplete');
+    await rejectedMessage(()=>readPaymentReversal(ctx(),r.payment_reversal_id),'payment reversal incomplete');
+    expect(await issues()).toContainEqual({source_type:'payment_reversal',source_id:r.payment_reversal_id,issue:'invalid_source'});
   });
 });

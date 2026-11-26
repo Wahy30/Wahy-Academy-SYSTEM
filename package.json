@@ -15,7 +15,8 @@
     "deploy:api:production": "wrangler deploy --env production",
     "test": "vitest run && npm run test:web",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
-    "test:web": "vitest run --config vitest.web.config.ts"
+    "test:web": "vitest run --config vitest.web.config.ts",
+    "test:sim": "vitest run --config vitest.simulation.config.ts"
   },
   "dependencies": {
     "hono": "^4.13.21",

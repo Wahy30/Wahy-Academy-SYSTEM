@@ -201,3 +201,137 @@ describe('Phase E2 expense accounting',()=>{
     await confirmExpense(ctx(admin,env.DB,mar),v);expect(await readExpense(ctx(),id)).toMatchObject({expense:{posting_date:'2026-02-01'}});expect(await issues()).toEqual([]);
   });
 });
+
+async function rejectedMessage(f:()=>Promise<unknown>,message:string,code='conflict'){
+  const before=await snapshot();await expect(f()).rejects.toMatchObject({code,message});expect(await snapshot()).toEqual(before);
+}
+async function corrupt(name:string,sql:string,...args:unknown[]){
+  const db=env.DB,guard=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>();
+  if(!guard?.sql)throw Error('missing fixture guard');
+  await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare(sql).bind(...args),db.prepare(guard.sql)]);
+}
+describe('Phase E guard hardening — fictional fixtures',()=>{
+  it('confirm and cancel reject stale versions and confirmation rechecks the future date',async()=>{
+    const id=await draft();await enable();
+    await reviseExpense(ctx(),{expense_id:id,expected_version:1,expense:facts('software','USD',1100)});
+    await rejectedMessage(()=>confirmExpense(ctx(),confirmInput(id)),'expense draft changed');
+    await rejectedMessage(()=>cancelExpense(ctx(),{expense_id:id,expected_version:1,reason_code:'correction'}),'expense draft changed');
+    const earlier=new Date('2026-01-13T12:00:00.000Z');
+    await rejectedMessage(()=>confirmExpense(ctx(admin,env.DB,earlier),confirmInput(id,2)),'expense date is in the future');
+    await confirmExpense(ctx(),confirmInput(id,2));await enable('journal_reversal');
+    await rejectedMessage(()=>voidExpense(ctx(),voidInput(id,2)),'confirmed expense unavailable for void');
+  });
+  it('rejects missing explicit deferral, payment into a closed period, and void into a closed or earlier day',async()=>{
+    const id=await draft(),pending=await draft();await enable();await enable('expense_payment');await enable('journal_reversal');await confirm(id);
+    await rejectedMessage(()=>voidExpense(ctx(admin,env.DB,new Date('2026-01-13T12:00:00.000Z')),voidInput(id)),'expense void period locked or unavailable');
+    await close('2026-01');
+    await rejectedMessage(()=>confirm(pending),'expense period locked; explicit deferral required');
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,100)),'expense payment period locked');
+    await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'expense void period locked or unavailable');
+    await confirmExpense(ctx(admin,env.DB,feb),confirmInput(pending,1,'late_expense'));
+    await voidExpense(ctx(admin,env.DB,feb),voidInput(id));
+    expect(await issues()).toEqual([]);
+  });
+  it('checks currency and pre-posting payment date separately, remaining balance, and paid-void rejection',async()=>{
+    const id=await draft();await enable();await enable('expense_payment');await enable('journal_reversal');await confirm(id);
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1,'EGP')),'confirmed expense unavailable for payment');
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1,'USD','2026-01-13')),'confirmed expense unavailable for payment');
+    const p=payInput(id,400);await recordExpensePayment(ctx(),p);
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,601)),'expense payment exceeds outstanding');
+    await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'paid expense cannot be voided');
+    const another=await draft();
+    for(const changed of [{amount:401},{currency:'EGP'},{payment_date:'2026-01-15'},{expense_id:another}])
+      await rejectedMessage(()=>recordExpensePayment(ctx(),{...p,...changed}),'expense payment replay differs');
+    await rejectedMessage(()=>recordExpensePayment(ctx(owner),p),'expense payment replay differs');
+    await recordExpensePayment(ctx(),payInput(id,600));
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1)),'expense payment exceeds outstanding');
+    await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'paid expense cannot be voided');
+  });
+  it('an unsealed existing reversal blocks confirmation replay, payment and void; it is not silently adopted',async()=>{
+    const id=await draft();await enable();await enable('expense_payment');await enable('journal_reversal');const r=await confirm(id);
+    await reverseJournal(ctx(),{journal_id:r.journal_id,posting_date:day});
+    expect(await issues()).toContainEqual({source_type:'expense',source_id:id,issue:'amount_mismatch'});
+    await rejectedMessage(()=>confirm(id),'expense does not reconcile');
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1)),'expense does not reconcile');
+    await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'expense does not reconcile');
+    await rejected(()=>close('2026-01'));
+  });
+  it('invalid payment receipt fails exact replay, and invalid original posting facts block settlement',async()=>{
+    const id=await draft();await enable();await enable('expense_payment');await confirm(id);const p=payInput(id,100),r=await recordExpensePayment(ctx(),p);
+    await corrupt('billing_expense_payments_no_update','UPDATE expense_payments SET payment_date=?2 WHERE id=?1',r.expense_payment_id,'2026-01-15');
+    expect(await issues()).toContainEqual({source_type:'expense_payment',source_id:r.expense_payment_id,issue:'amount_mismatch'});
+    await rejectedMessage(()=>recordExpensePayment(ctx(),{...p,payment_date:'2026-01-15'}),'expense payment does not reconcile');
+    await corrupt('billing_expense_history_no_update',"UPDATE expense_history SET posting_date=?2 WHERE expense_id=?1 AND status='confirmed'",id,'2026-01-13');
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1)),'expense does not reconcile');
+  });
+  it('void rejects a damaged original journal shape before creating a reversal',async()=>{
+    const id=await draft();await enable();await enable('journal_reversal');const r=await confirm(id);
+    const l=(await rows('journal_lines')).find(x=>x.entry_id===r.journal_id)!;
+    await corrupt('ledger_journal_lines_no_delete','DELETE FROM journal_lines WHERE id=?1',l.id);
+    await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'expense journal shape unavailable');
+  });
+  it('unavailable active account mapping fails closed; category version race aborts even when mapping stays active',async()=>{
+    const id=await draft();await enable();
+    const old=await env.DB.prepare("SELECT active FROM ledger_accounts WHERE code='expense_payable'").first<{active:number}>();
+    await run("UPDATE ledger_accounts SET active=0 WHERE code='expense_payable'");
+    try{await rejectedMessage(()=>confirm(id),'expense accounting mapping unavailable');}finally{await run("UPDATE ledger_accounts SET active=?1 WHERE code='expense_payable'",old!.active);}
+    const c=await custom(),target=await draft(facts(c.code)),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await reviseFinancialCategory(ctx(owner),{category_id:c.category_id,expected_version:1,label:'Fictional changed label',account_id:'la_software',active:true});stable=await snapshot();return real.batch(stmts);};
+    const revision={expense_id:target,expected_version:1,expense:facts(c.code,'USD',1200)};
+    await expect(reviseExpense(ctx(admin,proxy),revision)).rejects.toMatchObject({code:'conflict',message:'expense changed; retry exact request'});
+    expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);expect(await readExpenseDraft(ctx(),target)).toMatchObject({version:1,amount:1000});
+    await reviseExpense(ctx(),revision);await confirmExpense(ctx(),confirmInput(target,2));
+    await rejectedMessage(()=>createExpense(ctx(),input(facts('not_a_category'))),'expense category unavailable');
+  });
+  it('payment snapshot assertion rejects a concurrent payment even when both would fit',async()=>{
+    const id=await draft();await enable();await enable('expense_payment');await confirm(id);
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await recordExpensePayment(ctx(),payInput(id,200));stable=await snapshot();return real.batch(stmts);};
+    await expect(recordExpensePayment(ctx(admin,proxy),payInput(id,300))).rejects.toMatchObject({code:'conflict',message:'expense payment changed'});
+    expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);expect(await readExpense(ctx(),id)).toMatchObject({paid_amount:200,outstanding:800});
+    await recordExpensePayment(ctx(),payInput(id,300));expect(await readExpense(ctx(),id)).toMatchObject({paid_amount:500,outstanding:500});
+  });
+  it('rejects invalid balances and unsafe summed settlements even when individual stored amounts are safe',async()=>{
+    const id=await draft();await enable();await enable('expense_payment');await confirm(id);
+    const p=await recordExpensePayment(ctx(),payInput(id,400));await recordExpensePayment(ctx(),payInput(id,600));
+    await corrupt('billing_expense_payments_no_update','UPDATE expense_payments SET amount=?2 WHERE id=?1',p.expense_payment_id,1001);
+    await rejectedMessage(()=>readExpense(ctx(),id),'expense balance invalid');
+    await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1)),'expense payment exceeds outstanding');
+    await corrupt('billing_expense_payments_no_update','UPDATE expense_payments SET amount=?2 WHERE id=?1',p.expense_payment_id,Number.MAX_SAFE_INTEGER);
+    await rejectedMessage(()=>readExpense(ctx(),id),'invalid expense payment total');
+  });
+  it('rejects unknown expenses, reversed report periods and unsafe aggregate recognition totals',async()=>{
+    const missing=ulid();await rejectedMessage(()=>readExpenseDraft(ctx(),missing),'expense unavailable');await rejectedMessage(()=>readExpense(ctx(),missing),'expense unavailable');
+    await rejectedMessage(()=>report('2026-01-31','2026-01-01'),'invalid expense report period','validation');
+    await enable();await confirm(await draft(facts('software','USD',Number.MAX_SAFE_INTEGER)));await confirm(await draft(facts('software','USD',1)));
+    await rejectedMessage(()=>report(),'expense period total exceeds safe integer');
+  });
+  it('enforces actual history boundary of 500 versions without silent truncation',async()=>{
+    const id=await draft(),db=env.DB;
+    for(let start=2;start<=501;start+=50){
+      const stmts:D1PreparedStatement[]=[];
+      for(let version=start;version<=Math.min(start+49,501);version++)stmts.push(db.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,receipt_ref,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',1000,?4,'Fictional vendor','Fictional version',NULL,?5,'user:u_admin')").bind(ulid(),id,version,day,at));
+      await db.batch(stmts);
+    }
+    expect(await readExpenseDraft(ctx(),id)).toMatchObject({version:501});await expect(readExpense(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'expense drill-down requires reviewed export'});
+  },15000);
+  it('bounds real payment drill-down and posting-date report separately at 500 movements',async()=>{
+    const id=await draft(),db=env.DB;await enable();await enable('expense_payment');await confirm(id);
+    // Valid fictional historical settlement rows: exact two-line posted journal per one-minor-unit payment.
+    for(let start=0;start<501;start+=10){
+      const stmts:D1PreparedStatement[]=[];
+      for(let i=start;i<Math.min(start+10,501);i++){
+        const p=ulid(),j=ulid(),key=crypto.randomUUID().replace(/-/g,'').repeat(2);
+        stmts.push(db.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,'expense_payment',?2,'pay',?3,'USD','draft',?4,'user:u_admin',?4)").bind(j,p,day,at));
+        for(const [account,debit,credit] of [['la_expense_payable',1,0],['la_cash',0,1]] as const)stmts.push(db.prepare("INSERT INTO journal_lines(id,entry_id,currency,account_id,debit,credit,created_at,created_by) VALUES(?1,?2,'USD',?3,?4,?5,?6,'user:u_admin')").bind(ulid(),j,account,debit,credit,at));
+        stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
+        stmts.push(db.prepare("INSERT INTO expense_payments(id,expense_id,currency,amount,payment_date,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,'USD',1,?3,?4,?5,?6,'user:u_admin')").bind(p,id,day,j,key,at));
+      }
+      await db.batch(stmts);
+      if(start===490){expect(await readExpense(ctx(),id)).toMatchObject({paid_amount:500,outstanding:500});await expect(report()).rejects.toMatchObject({code:'conflict',message:'expense period requires a narrower selection'});}
+    }
+    await expect(readExpense(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'expense drill-down requires reviewed export'});
+    expect(await report('2026-01-01','2026-01-13')).toMatchObject({recognized_amount:0,paid_amount:0});
+  },30000);
+});

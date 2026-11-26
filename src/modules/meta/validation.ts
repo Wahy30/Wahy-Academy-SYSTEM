@@ -67,7 +67,7 @@ export async function readBody(req: Request, media: string): Promise<string> {
   const declared = req.headers.get('content-length');
   if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) return invalid('body exceeds 32 KiB or invalid Content-Length');
   if (!req.body) return invalid('empty body');
-  const reader = req.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true});
+  const reader = req.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});
   let size=0, out='';
   try {
     for (;;) {

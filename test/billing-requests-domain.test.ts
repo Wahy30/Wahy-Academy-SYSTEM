@@ -38,7 +38,7 @@ async function fixture(){
 }
 const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results;
 const audit=async()=>rows('audit_log');
-const financial=async()=>({payments:await rows('payments'),allocations:await rows('payment_allocations'),invoices:await rows('invoices'),events:await rows('events'),history:await rows('stage_history'),revenue:await env.DB.prepare("SELECT currency,SUM(CASE WHEN kind='payment' THEN amount ELSE -amount END) AS amount FROM payments WHERE deleted_at IS NULL GROUP BY currency ORDER BY currency").all()});
+const financial=async()=>({payments:await rows('payments'),allocations:await rows('payment_allocations'),invoices:await rows('invoices'),events:await rows('events'),history:await rows('stage_history'),revenue:(await env.DB.prepare("SELECT currency,SUM(CASE WHEN kind='payment' THEN amount ELSE -amount END) AS amount FROM payments WHERE deleted_at IS NULL GROUP BY currency ORDER BY currency").all<{currency:string;amount:number}>()).results});
 const snapshot=async()=>({financial:await financial(),requests:await rows('payment_requests'),requested:await rows('payment_request_allocations'),audit:await audit()});
 const requestRow=(id:string)=>env.DB.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first();
 const confirm=(id:string,p:Principal=admin,db=env.DB)=>decide(ctx(p,db),id,{decision:'confirm'});

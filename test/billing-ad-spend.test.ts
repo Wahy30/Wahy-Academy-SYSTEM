@@ -170,3 +170,152 @@ describe('Phase G2 accounting adapter',()=>{
     expect(await reconcile()).toEqual([]);
   });
 });
+
+async function rejectedMessage(f:()=>Promise<unknown>,message:string,code='conflict'){
+  const before=await snapshot();await expect(f()).rejects.toMatchObject({code,message});expect(await snapshot()).toEqual(before);
+}
+const mar=new Date('2026-03-15T12:00:00.000Z'),apr=new Date('2026-04-15T12:00:00.000Z');
+const defer=(id:string,clock:Date,reason_code='late_restatement',db=env.DB)=>postDeferredAdSpend(ctx(admin,db,clock),{entry_id:id,reason_code});
+const reopen=(period:string,clock:Date)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'reopen',expected_version:1,expected_locked:true});
+describe('Phase G mutation coverage — independent fictional fixtures',()=>{
+  it('rejects invalid references, negative zero, noncanonical or future instants and future spend days',async()=>{
+    const a=await account(),v=api(a,100);
+    for(const platform_account_id of ['', 'fake account','x'.repeat(129),123])await rejectedMessage(()=>createAdSpendAccount(ctx(),{...accountInput(),platform_account_id}),'invalid opaque advertising reference','validation');
+    for(const campaign_key of ['', 'fake/campaign','x'.repeat(129),123])await rejectedMessage(()=>ingestAdSpend(ctx(),[{...v,campaign_key}]),'invalid opaque advertising reference','validation');
+    await rejectedMessage(()=>pull({...v,amount:-0}),'invalid spend minor units','validation');
+    for(const observed_at of ['not-a-date','2026-01-15T09:00:00Z','2026-01-15T09:00:00.000+00:00','2026-01-15T12:00:00.001Z'])await rejectedMessage(()=>pull({...v,observed_at}),'invalid spend observation instant','validation');
+    await rejectedMessage(()=>pull({...v,day:'2026-01-16'}),'spend day is in the future','validation');
+    const m=await account(null);await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(m,-0)),'invalid spend minor units','validation');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(m,1,'base',null,'2026-01-16')),'spend day is in the future','validation');
+  });
+  it('configuration no-op is read-only; stale version, cutover overlap, fixed cutover, inactive account and wrong currency are distinct',async()=>{
+    const a=await account(null),config={account_id:a,expected_version:1,sync_start_date:null,active:true},stable=await snapshot();
+    expect(await configureAdSpendAccount(ctx(),config)).toEqual({account_id:a,version:1});expect(await snapshot()).toEqual(stable);
+    await rejectedMessage(()=>pull(api(a,100)),'ad day is manual only');
+    await enterManualAdSpend(ctx(),manual(a,100,'base',null,'2026-01-09'));
+    await rejectedMessage(()=>configureAdSpendAccount(ctx(),{...config,sync_start_date:'2026-01-09'}),'cutover overlaps manual base');
+    const linked={...config,sync_start_date:'2026-01-10'};await configureAdSpendAccount(ctx(),linked);
+    await rejectedMessage(()=>configureAdSpendAccount(ctx(),linked),'ad account version changed');
+    await rejectedMessage(()=>configureAdSpendAccount(ctx(),{...linked,expected_version:2,sync_start_date:'2026-01-11'}),'ad account cutover is fixed');
+    await rejectedMessage(()=>pull(api(a,100,early,'fake_campaign',day,'EGP')),'ad spend account unavailable');
+    await configureAdSpendAccount(ctx(),{...linked,expected_version:2,active:false});
+    await rejectedMessage(()=>pull(api(a,100)),'ad spend account unavailable');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,1,'base',null,'2026-01-08')),'ad spend account unavailable');
+  });
+  it('validates batch limits, duplicate logical keys and duplicate idempotency keys before writing',async()=>{
+    const a=await account(),v=api(a,100);
+    for(const input of [null,[],Array.from({length:5},(_,i)=>api(a,100,early,'campaign_'+i))])await rejectedMessage(()=>ingestAdSpend(ctx(),input),'expected 1–4 spend observations','validation');
+    await rejectedMessage(()=>ingestAdSpend(ctx(),[v,api(a,101,later)]),'duplicate spend observation in batch','validation');
+    await rejectedMessage(()=>ingestAdSpend(ctx(),[v,{...api(a,200,early,'campaign_2'),idempotency_key:v.idempotency_key}]),'duplicate spend observation in batch','validation');
+    await rejectedMessage(()=>ingestAdSpend(ctx(),[v,api(a,100,early,'account')]),'account and campaign totals cannot mix');
+    const result=await ingestAdSpend(ctx(),Array.from({length:4},(_,i)=>api(a,100,early,'campaign_'+i)));
+    expect(result).toHaveLength(4);expect(result.every(r=>r.status==='recorded')).toBe(true);
+    await rejectedMessage(()=>pull(api(a,100,later,'account')),'account and campaign totals cannot mix');
+  });
+  it('manual adjustments require explicit kind, nonzero amount and reason; base, level and replay checks remain independent',async()=>{
+    const a=await account(null),v=manual(a,100);
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),{...v,kind:'unknown'}),'explicit spend entry kind required','validation');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,10,'adjustment')),'nonzero adjustment and reason required','validation');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,0,'adjustment','correction')),'nonzero adjustment and reason required','validation');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,10,'adjustment','correction')),'adjustment requires existing base');
+    await enterManualAdSpend(ctx(),v);
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100)),'manual base not permitted');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100,'base',null,day,'account')),'account and campaign totals cannot mix');
+    const adj=manual(a,20,'adjustment','correction'),r=await enterManualAdSpend(ctx(),adj);
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),{...adj,reason_code:'other'}),'manual spend replay differs');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(owner),adj),'manual spend replay differs');
+    const stable=await snapshot();expect(await enterManualAdSpend(ctx(),adj)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    const b=await account(),linked=api(b,100);await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(b,100)),'manual base not permitted');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(b,10,'adjustment','correction')),'adjustment requires existing base');
+    const observed=await pull(linked),adjustment=await enterManualAdSpend(ctx(),{...manual(b,10,'adjustment','correction'),idempotency_key:linked.idempotency_key});
+    expect(adjustment.entry_id).not.toBe(observed[0]!.entry_id);
+    expect((await rows('ad_spend_entries')).filter(e=>e.account_id===b)).toEqual(expect.arrayContaining([expect.objectContaining({source:'api',amount:100}),expect.objectContaining({source:'manual',amount:10})]));
+  });
+  it('account version race and competing manual bases reject atomically without changing the winning snapshot',async()=>{
+    const a=await account(),b=await account(null),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await configureAdSpendAccount(ctx(),{account_id:a,expected_version:1,sync_start_date:'2026-01-10',active:false});stable=await snapshot();return real.batch(stmts);};
+    await expect(ingestAdSpend(ctx(admin,proxy),[api(a,100)])).rejects.toMatchObject({code:'conflict'});
+    expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
+    proxy.batch=async stmts=>{await enterManualAdSpend(ctx(),manual(b,80));stable=await snapshot();return real.batch(stmts);};
+    await expect(enterManualAdSpend(ctx(admin,proxy),manual(b,100))).rejects.toMatchObject({code:'conflict'});
+    expect(await snapshot()).toEqual(stable);expect((await rows('ad_spend_entries')).filter(e=>e.account_id===b)).toMatchObject([{amount:80,kind:'base'}]);
+  });
+  it('zero is read-only even with source enabled; disabled source and open-period deferral reject specifically',async()=>{
+    const a=await account(),z=await entry(a,0),id=await entry(await account(),100);
+    await rejectedMessage(()=>backfillAdSpend(ctx(),id),'correction ledger source disabled');
+    await rejectedMessage(()=>defer(z,now),'zero spend needs no deferral');
+    await enableSpend();await rejectedMessage(()=>defer(id,feb),'original ad spend period is open');
+    const stable=await snapshot();expect(await backfillAdSpend(ctx(),z)).toEqual({journal_id:null,inserted:false});expect(await snapshot()).toEqual(stable);
+    await backfillAdSpend(ctx(),id);expect(await reconcile()).toEqual([]);
+  });
+  it('deferral skips closed months, waits for an eligible month and rejects concurrent earlier reopen',async()=>{
+    const a=await account(),b=await account();await enableSpend();
+    await close('2026-01');await close('2026-02',feb);await close('2026-03',mar);
+    const id=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(a,100)]))[0]!.entry_id!,other=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(b,200)]))[0]!.entry_id!;
+    await rejectedMessage(()=>backfillAdSpend(ctx(admin,env.DB,mar),id),'ad spend period locked; explicit deferral required');
+    await rejectedMessage(()=>defer(id,mar),'no eligible next open period within review limit');
+    await defer(id,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===id)).toMatchObject({posting_date:'2026-04-01',reason_code:'late_restatement'});
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await reopen('2026-02',apr);stable=await snapshot();return real.batch(stmts);};
+    await expect(defer(other,apr,'late_restatement',proxy)).rejects.toMatchObject({code:'conflict'});
+    expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
+    await defer(other,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===other)).toMatchObject({posting_date:'2026-02-01'});
+    expect(await reconcile()).toEqual([]);
+  });
+  it('a concurrent deferral with different reason or different posting date is not an exact replay',async()=>{
+    const a=await account(),b=await account();await enableSpend();await close('2026-01');await close('2026-02',feb);
+    const id=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(a,100)]))[0]!.entry_id!,other=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(b,200)]))[0]!.entry_id!;
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
+    proxy.batch=async stmts=>{await defer(id,mar,'other');stable=await snapshot();return real.batch(stmts);};
+    await expect(defer(id,mar,'late_restatement',proxy)).rejects.toMatchObject({code:'conflict',message:'ad spend posting changed'});
+    expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
+    await rejectedMessage(()=>defer(id,mar),'deferred spend replay differs');
+    proxy.batch=async stmts=>{await reopen('2026-02',mar);await defer(other,mar);stable=await snapshot();return real.batch(stmts);};
+    await expect(defer(other,mar,'late_restatement',proxy)).rejects.toMatchObject({code:'conflict',message:'ad spend posting changed'});
+    expect(await snapshot()).toEqual(stable);
+    expect((await rows('ad_spend_postings')).find(p=>p.id===other)).toMatchObject({posting_date:'2026-02-01',reason_code:'late_restatement'});
+    expect(await reconcile()).toEqual([]);
+  });
+  it('malformed category setting fails closed and a mismatched historical receipt cannot replay',async()=>{
+    const a=await account(),id=await entry(a,100);await enableSpend();
+    await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),AD_SPEND_CATEGORY_KEY,JSON.stringify('ads'),at);
+    for(const key of [123,'Ads!','', 'a'.repeat(65),null]){
+      await run('UPDATE settings SET value_json=?2 WHERE key=?1',AD_SPEND_CATEGORY_KEY,JSON.stringify(key));
+      await rejectedMessage(()=>backfillAdSpend(ctx(),id),'invalid advertising category setting');
+    }
+    await run('UPDATE settings SET value_json=?2 WHERE key=?1',AD_SPEND_CATEGORY_KEY,JSON.stringify('ads'));
+    await backfillAdSpend(ctx(),id);
+    const name='billing_ad_spend_postings_no_update',db=env.DB,guard=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>();
+    // Deliberately inconsistent historical receipt, with the immutability trigger restored atomically.
+    await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('UPDATE ad_spend_postings SET posting_date=?2 WHERE id=?1').bind(id,'2026-01-13'),db.prepare(guard!.sql)]);
+    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'amount_mismatch'});
+    await rejectedMessage(()=>backfillAdSpend(ctx(),id),'advertising posting does not reconcile');
+  });
+  it('day reads reject missing accounts and invalid campaign references',async()=>{
+    const a=await account();await rejectedMessage(()=>readDay(ulid()),'ad account unavailable');
+    for(const campaign_key of ['', 'fake campaign', 'x'.repeat(129),123])await rejectedMessage(()=>readAdSpendDay(ctx(),{account_id:a,day,campaign_key}),'invalid campaign reference');
+  });
+  it('limits drill-down to 500 financial entries and permits a narrower campaign read',async()=>{
+    const a=await account(null),db=env.DB;
+    for(let start=0;start<501;start+=50){
+      const stmts:D1PreparedStatement[]=[];
+      for(let i=start;i<Math.min(start+50,501);i++)stmts.push(db.prepare("INSERT INTO ad_spend_entries(id,account_id,account_version,day,campaign_key,currency,amount,kind,source,reason_code,observation_id,observed_at,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,1,?3,?4,'USD',1,'base','manual',NULL,NULL,?5,?6,?5,'user:u_admin')").bind(ulid(),a,day,'campaign_'+i,at,crypto.randomUUID().replace(/-/g,'').repeat(2)));
+      await db.batch(stmts);
+    }
+    await expect(readDay(a)).rejects.toMatchObject({code:'conflict',message:'spend drill-down requires a narrower selection'});
+    expect(await readDay(a,day,'campaign_0')).toMatchObject({manual_total:1,spend_total:1,ledger_total:0,campaigns:[{campaign_key:'campaign_0'}]});
+  },15000);
+  it('limits latest observations independently of the entry limit for incomplete historical imports',async()=>{
+    const a=await account(),db=env.DB;
+    // Deliberately incomplete observations, permitted as raw source rows but flagged by reconciliation.
+    for(let start=0;start<501;start+=50){
+      const stmts:D1PreparedStatement[]=[];
+      for(let i=start;i<Math.min(start+50,501);i++)stmts.push(db.prepare("INSERT INTO ad_spend_observations(id,account_id,account_version,day,campaign_key,currency,amount,delta,previous_id,observed_at,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,1,?3,?4,'USD',1,1,NULL,?5,?6,?5,'user:u_admin')").bind(ulid(),a,day,'campaign_'+i,at,crypto.randomUUID().replace(/-/g,'').repeat(2)));
+      await db.batch(stmts);
+    }
+    expect((await rows('ad_spend_entries')).filter(e=>e.account_id===a)).toHaveLength(0);
+    await expect(readDay(a)).rejects.toMatchObject({code:'conflict',message:'spend drill-down requires a narrower selection'});
+    expect(await readDay(a,day,'campaign_0')).toMatchObject({platform_total:1,api_entry_total:0,platform_entry_difference:1});
+  },15000);
+});

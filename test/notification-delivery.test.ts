@@ -241,3 +241,179 @@ describe('N3 delivery state machine with fake adapter only',()=>{
     expect(await drain(context(),fake,1)).toEqual({...noWork,sent:1});expect(fake.calls).toHaveLength(2);
   });
 });
+
+// Observe real D1 reads at phase boundaries; all writes/races use the actual database and Tx.
+type ReadPhase='detail'|'policy'|'expired';
+function observeReads(ctx:DrainContext,after:(phase:ReadPhase,count:number)=>Promise<void>){
+  const counts:Record<ReadPhase,number>={detail:0,policy:0,expired:0},db=ctx.db;
+  ctx.db=new Proxy(db,{get(target,key){
+    if(key!=='prepare'){const v=Reflect.get(target,key);return typeof v==='function'?v.bind(target):v;}
+    return (sql:string)=>{
+      const phase:ReadPhase|null=sql.startsWith('SELECT q.*,')?'detail':sql.startsWith('SELECT key,value_json FROM settings')?'policy':sql.startsWith("SELECT id FROM notification_queue WHERE status='leased'")?'expired':null;
+      const stmt=target.prepare(sql);
+      if(!phase)return stmt;
+      const wrap=(s:D1PreparedStatement):D1PreparedStatement=>new Proxy(s,{get(t,k){
+        if(k==='bind')return (...args:unknown[])=>wrap(t.bind(...args));
+        const v=Reflect.get(t,k);
+        if(k==='first'||k==='all')return async (...args:unknown[])=>{
+          const result=await Reflect.apply(v,t,args);await after(phase,++counts[phase]);return result;
+        };
+        return typeof v==='function'?v.bind(t):v;
+      }});
+      return wrap(stmt);
+    };
+  }});
+  return counts;
+}
+const expectAudit=async(id:string,action:string,from:string,to:string,attempts:number,reason:string|null)=>{
+  const records=(await audit(id)).filter(a=>a.action===action&&a.before_json!==null&&JSON.parse(a.before_json).status===from&&a.after_json!==null&&JSON.parse(a.after_json).status===to);
+  expect(records).toHaveLength(1);expect(JSON.parse(records[0]!.after_json!)).toEqual({status:to,attempts,reason_code:reason});
+};
+async function pendingWithAttempts(id:string,attempts:number){
+  await lease(id,attempts);
+  await run("UPDATE notification_queue SET status='pending',lease_token=NULL,lease_until=NULL WHERE id=?1",id);
+}
+describe('N3 mutation hardening: independent eligibility, lease fences and audit',()=>{
+  beforeEach(async()=>{await clean();await resetFamilies();});afterEach(clean);
+  it('an independently expired intent cancels even though its booked trial is still future',async()=>{
+    const x=await fixture(),id=ulid(),expiry=iso(ms+minute),fake=new Fake();
+    // N1 permits an expiry earlier than starts_at. Insert it validly, not by changing immutable intent columns.
+    await run("INSERT INTO notification_queue(id,family_id,trial_id,kind,channel,template_key,language,dedupe_key,scheduled_at,expires_at,next_attempt_at,created_at,updated_at) VALUES(?1,?2,?3,'trial_reminder_24h','whatsapp','trial_reminder_24h','en',?4,?5,?6,?5,?5,?5)",id,x.f,x.t,x.t+':trial_reminder_24h:whatsapp',base,expiry);
+    expect(await item(id)).toMatchObject({status:'pending',attempts:0,expires_at:expiry});
+    expect(await env.DB.prepare('SELECT status,starts_at FROM trials WHERE id=?1').bind(x.t).first()).toEqual({status:'booked',starts_at:start});
+    expect(start>expiry).toBe(true);expect(await drain(context(ms+minute),fake)).toEqual({...noWork,cancelled:1});
+    expect(await item(id)).toMatchObject({status:'cancelled',attempts:0,last_error_code:'expired'});expect(fake.calls).toEqual([]);
+    await expectAudit(id,'cancelled','pending','cancelled',0,'expired');
+  });
+  it('equal quiet-hour endpoints are individually valid registry values but fail closed at dispatch',async()=>{
+    const x=await seed(),fake=new Fake();await set('notifications.quiet_hours_start',8);await set('notifications.quiet_hours_end',8);
+    expect(await drain(context(),fake)).toEqual({...noWork,cancelled:1});
+    expect(await item(x.id)).toMatchObject({status:'cancelled',attempts:0,last_error_code:'invalid_quiet_hours'});expect(fake.calls).toEqual([]);
+    await expectAudit(x.id,'cancelled','pending','cancelled',0,'invalid_quiet_hours');
+  });
+  it('third and fourth failed attempts use uncapped exponential 12 and 24 minute delays for base 3',async()=>{
+    const x=await seed(),fake=new Fake('retryable','retryable','retryable','retryable','accepted');await set('notifications.retry_backoff_base_minutes',3);
+    const delays=[3,6,12,24];let now=ms;
+    for(const [index,delay] of delays.entries()){
+      expect(await drain(context(now),fake)).toEqual({...noWork,retry:1});
+      now+=delay*minute;expect(await item(x.id)).toMatchObject({status:'pending',attempts:index+1,next_attempt_at:iso(now)});
+      expect(await drain(context(now-1),fake)).toEqual(noWork);expect(fake.calls).toHaveLength(index+1);
+    }
+    expect(await drain(context(now),fake)).toEqual({...noWork,sent:1});expect(await item(x.id)).toMatchObject({status:'sent',attempts:5});
+    expect(fake.calls).toHaveLength(5);expect(await alerts()).toEqual([]);
+    const actions=(await audit(x.id)).map(a=>a.action);
+    expect(actions.filter(a=>a==='lease')).toHaveLength(5);expect(actions.filter(a=>a==='requeue')).toHaveLength(4);expect(actions.filter(a=>a==='sent')).toHaveLength(1);
+    expect(actions).toHaveLength(11);
+  });
+  it('first lease reload detects a stolen token and stops before reading fresh settings',async()=>{
+    const x=await seed(),fake=new Fake(),ctx=context(),commit=ctx.transact,stolen=ulid();let changed=false;
+    const reads=observeReads(ctx,async()=>{});
+    ctx.transact=async(at,stage)=>{await commit(at,stage);if(!changed){changed=true;await run('UPDATE notification_queue SET lease_token=?2 WHERE id=?1',x.id,stolen);}};
+    expect(await drain(ctx,fake)).toEqual({...noWork,lost:1});expect(fake.calls).toEqual([]);
+    expect(reads).toEqual({detail:2,policy:1,expired:1});
+    expect(await item(x.id)).toMatchObject({status:'leased',attempts:1,lease_token:stolen,external_id:null});
+    expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['create','lease']);
+  });
+  it('second lease fence detects expiry during the fresh settings read and avoids final reload',async()=>{
+    const x=await seed(),fake=new Fake(),ctx=context();let now=ms;ctx.now=()=>clock(now);
+    const reads=observeReads(ctx,async(phase,count)=>{if(phase==='policy'&&count===2)now=ms+LEASE_MS;});
+    expect(await drain(ctx,fake)).toEqual({...noWork,lost:1});expect(fake.calls).toEqual([]);
+    expect(reads).toEqual({detail:2,policy:2,expired:1});
+    expect(await item(x.id)).toMatchObject({status:'leased',attempts:1,lease_until:iso(now),external_id:null});
+    expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['create','lease']);
+  });
+  it('final lease reload detects a different owner after settings read, even when earlier snapshot is live',async()=>{
+    const x=await seed(),fake=new Fake(),ctx=context(),stolen=ulid();
+    const reads=observeReads(ctx,async(phase,count)=>{if(phase==='policy'&&count===2)await run('UPDATE notification_queue SET lease_token=?2 WHERE id=?1',x.id,stolen);});
+    expect(await drain(ctx,fake)).toEqual({...noWork,lost:1});expect(fake.calls).toEqual([]);
+    expect(reads).toEqual({detail:3,policy:2,expired:1});
+    expect(await item(x.id)).toMatchObject({status:'leased',attempts:1,lease_token:stolen,external_id:null});
+    expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['create','lease']);
+  });
+  it('a lower attempt limit after durable claim dead-letters without calling adapter',async()=>{
+    const x=await seed(),fake=new Fake(),ctx=context(),commit=ctx.transact;await pendingWithAttempts(x.id,2);let changed=false;
+    ctx.transact=async(at,stage)=>{await commit(at,stage);if(!changed){changed=true;await set('notifications.max_send_attempts',2);}};
+    expect(await drain(ctx,fake)).toEqual({...noWork,dead_letter:1});expect(fake.calls).toEqual([]);
+    expect(await item(x.id)).toMatchObject({status:'dead_letter',attempts:3,last_error_code:'attempts_exhausted',lease_token:null});
+    expect(await alerts()).toHaveLength(1);await expectAudit(x.id,'lease','pending','leased',3,null);await expectAudit(x.id,'dead_letter','leased','dead_letter',3,'attempts_exhausted');
+  });
+  it('accepted while family opts out during adapter call: cancels with acceptance_unrecorded, never marks sent',async()=>{
+    const x=await seed(),fake=new Fake(),adapter:NotificationAdapter={send:async intent=>{
+      const result=await fake.send(intent);await run('UPDATE families SET contact_opt_out=1 WHERE id=?1',x.f);return result;
+    }};
+    expect(await drain(context(),adapter)).toEqual({...noWork,cancelled:1});expect(fake.calls).toHaveLength(1);expect(fake.accepted.size).toBe(1);
+    expect(await item(x.id)).toMatchObject({status:'cancelled',attempts:1,last_error_code:'acceptance_unrecorded',external_id:null,lease_token:null});
+    await expectAudit(x.id,'cancelled','leased','cancelled',1,'acceptance_unrecorded');
+    const settled=await snapshot();expect(await drain(context(),adapter)).toEqual(noWork);expect(await snapshot()).toEqual(settled);expect(fake.calls).toHaveLength(1);
+  });
+  it('retryable failure after trial is rescheduled during adapter call cancels instead of requeueing',async()=>{
+    const x=await seed(),fake=new Fake('retryable'),adapter:NotificationAdapter={send:async intent=>{
+      const result=await fake.send(intent);await run("UPDATE trials SET status='rescheduled' WHERE id=?1",x.t);return result;
+    }};
+    expect(await drain(context(),adapter)).toEqual({...noWork,cancelled:1});expect(fake.calls).toHaveLength(1);
+    expect(await item(x.id)).toMatchObject({status:'cancelled',attempts:1,last_error_code:'trial_unavailable',next_attempt_at:base,lease_token:null});
+    await expectAudit(x.id,'cancelled','leased','cancelled',1,'trial_unavailable');
+    expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['cancelled','create','lease']);expect(await alerts()).toEqual([]);
+  });
+  it('pins exact audit actions and before/after status facts for retry then sent',async()=>{
+    const x=await seed(),fake=new Fake('retryable','accepted');
+    expect(await drain(context(),fake)).toEqual({...noWork,retry:1});await expectAudit(x.id,'lease','pending','leased',1,null);await expectAudit(x.id,'requeue','leased','pending',1,'adapter_retryable');
+    expect(await drain(context(ms+5*minute),fake)).toEqual({...noWork,sent:1});await expectAudit(x.id,'sent','leased','sent',2,null);
+    expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['create','lease','lease','requeue','sent']);
+  });
+  it('expired candidate re-leased by another worker before recovery read is not recovered',async()=>{
+    const x=await seed(),fake=new Fake(),ctx=context(ms+LEASE_MS),newToken=ulid(),until=iso(ms+2*LEASE_MS);await lease(x.id);
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    const reads=observeReads(ctx,async(phase,count)=>{
+      if(phase==='expired'&&count===1){
+        // Another owner has recovered and claimed this row after the expired SELECT snapshot.
+        await run("UPDATE notification_queue SET status='pending',lease_token=NULL,lease_until=NULL WHERE id=?1",x.id);
+        await run("UPDATE notification_queue SET status='leased',attempts=2,lease_token=?2,lease_until=?3 WHERE id=?1",x.id,newToken,until);
+        settled=await snapshot();
+      }
+    });
+    expect(await drain(ctx,fake)).toEqual({...noWork,lost:1});expect(reads.expired).toBe(1);expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+    expect(await item(x.id)).toMatchObject({status:'leased',attempts:2,lease_token:newToken,lease_until:until});expect(fake.calls).toEqual([]);
+  });
+  it.each(['deleted','family','shortened'] as const)('cancels on changed trial facts after a valid insert: %s',async change=>{
+    const x=await seed(),fake=new Fake();
+    if(change==='deleted')await run('UPDATE trials SET deleted_at=?2 WHERE id=?1',x.t,base);
+    else if(change==='family'){
+      const other=(await createCard('+12125550181')).family.id;
+      // Models the trial-side move before the queue-side handler; queue family stays open.
+      await run('UPDATE trials SET family_id=?2 WHERE id=?1',x.t,other);
+      expect(await item(x.id)).toMatchObject({family_id:x.f});
+    }else await run('UPDATE trials SET starts_at=?2 WHERE id=?1',x.t,iso(Date.parse(start)-minute));
+    expect(await drain(context(),fake)).toEqual({...noWork,cancelled:1});expect(fake.calls).toEqual([]);
+    expect(await item(x.id)).toMatchObject({status:'cancelled',attempts:0,last_error_code:'trial_unavailable'});
+    await expectAudit(x.id,'cancelled','pending','cancelled',0,'trial_unavailable');
+  });
+});
+
+describe('N3 dead-letter alert guards: uniqueness alone does not preserve conflict/replay semantics',()=>{
+  beforeEach(async()=>{await clean();await resetFamilies();});afterEach(clean);
+  const existingAlert=async(id:string)=>{
+    const key='notification_dead_letter:'+id;
+    await run("INSERT INTO tasks(id,scope,type_key,title,due_at,assignee_id,status,dedupe_key,created_at,created_by,updated_at) VALUES(?1,'system','system_alert',?2,?3,'role:admin','open',?2,?3,'cron:notification_test',?3)",ulid(),key,base);
+  };
+  it('an existing alert is preserved while dead-letter transition succeeds',async()=>{
+    const x=await seed(),fake=new Fake('permanent');await existingAlert(x.id);const before=await alerts();
+    expect(await drain(context(),fake)).toEqual({...noWork,dead_letter:1});
+    expect(await alerts()).toEqual(before);expect(await item(x.id)).toMatchObject({status:'dead_letter',last_error_code:'adapter_permanent'});
+    await expectAudit(x.id,'dead_letter','leased','dead_letter',1,'adapter_permanent');
+  });
+  it('concurrent alert insertion after the pre-check causes a controlled lost claim, not a raw UNIQUE error',async()=>{
+    const x=await seed(),fake=new Fake('permanent'),ctx=context();let commits=0;
+    let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+    ctx.transact=async(at,stage)=>{
+      const tx=new TxImpl({db:env.DB,module:tasks,actor:'cron:notification_test',now:()=>at,runtimeCommitOnly:true});
+      await stage(tx);
+      if(++commits===2){expect(tx.pending).toBe(2);await existingAlert(x.id);settled=await snapshot();}
+      await tx.commitByRuntime();
+    };
+    expect(await drain(ctx,fake)).toEqual({...noWork,lost:1});
+    expect(commits).toBe(2);expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+    expect(await item(x.id)).toMatchObject({status:'leased',attempts:1});expect(await alerts()).toHaveLength(1);
+    expect(fake.calls).toHaveLength(1);expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['create','lease']);
+  });
+});

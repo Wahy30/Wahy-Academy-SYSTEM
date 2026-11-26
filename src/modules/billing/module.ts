@@ -17,8 +17,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/rejection-reasons', handler:'createRejectionReason', permission:'settings.manage' },
     { method:'PATCH', path:'/billing/rejection-reasons/:code', handler:'patchRejectionReason', permission:'settings.manage' },
   ],
-  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons'],
-  emits:['payment.recorded'],
+  tables:['price_list','invoices','invoice_lines','payments','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances'],
+  emits:['payment.recorded','invoice.issued'],
   handles:{'family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized'},
 };
 export const module:ModuleImpl={def,api,handlers:{onFamilyMerged,onFamilyAnonymized}};

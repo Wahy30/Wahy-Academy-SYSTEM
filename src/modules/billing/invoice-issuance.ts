@@ -1,0 +1,93 @@
+// Service-only pilot, no HTTP or commercial price calculation. Unconfirmed, owner to confirm; reviewed by ChatGPT only.
+import { ApiError } from '../../contracts/api';
+import { CURRENCIES, type Currency } from '../../contracts/types';
+import { isIsoDate } from '../../shared/time';
+import { ulid } from '../../shared/ulid';
+import { FAMILY_AND_MERGED_SQL } from '../families/queries';
+import { LIVE_FAMILY_SQL } from './queries';
+import { invalid, conflict, isId, sha256 } from './validation';
+import { requireScope, type Ctx } from './service';
+
+const MAX_LINES=50; // Bounded pilot transaction; not a commercial rule.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+interface Line{subscription_id:string;currency:Currency;amount:number;discount_amount:number}
+interface Input{family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;idempotency_key:string;lines:Line[]}
+interface Receipt{invoice_id:string}
+interface Saved extends Receipt{request_hash:string;created_by:string;family_id:string;deleted_at:string|null}
+function obj(v:unknown,keys:readonly string[]):Record<string,unknown>{
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))return invalid('invalid invoice fields');
+  return v as Record<string,unknown>;
+}
+function id(v:unknown):string{if(!isId(v))return invalid('invalid invoice reference');return v;}
+function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid invoice date');return v;}
+function money(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice amount in minor units');return v;}
+function normalize(input:unknown):Input{
+  const v=obj(input,['family_id','period_start','period_end','due_date','currency','subtotal','discount_total','total','idempotency_key','lines']);
+  const family_id=id(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date);
+  if(period_end<=period_start)return invalid('invalid invoice period');
+  if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required');
+  const currency=v.currency as Currency,subtotal=money(v.subtotal,1),discount_total=money(v.discount_total),total=money(v.total,1);
+  if(discount_total>subtotal||total!==subtotal-discount_total)return invalid('invoice totals mismatch');
+  if(typeof v.idempotency_key!=='string'||!UUID.test(v.idempotency_key))return invalid('invoice idempotency key must be UUID v4');
+  if(!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>MAX_LINES)return invalid('expected 1–50 invoice lines');
+  let remainingSubtotal=subtotal,remainingDiscount=discount_total;const seen=new Set<string>();
+  const lines=Array.from(v.lines,(raw:unknown):Line=>{
+    const l=obj(raw,['subscription_id','currency','amount','discount_amount']),subscription_id=id(l.subscription_id),amount=money(l.amount,1),discount_amount=money(l.discount_amount);
+    if(l.currency!==currency||seen.has(subscription_id)||discount_amount>amount||amount>remainingSubtotal||discount_amount>remainingDiscount)return invalid('invoice line currency, reference or totals mismatch');
+    seen.add(subscription_id);remainingSubtotal-=amount;remainingDiscount-=discount_amount;return {subscription_id,currency,amount,discount_amount};
+  }).sort((a,b)=>a.subscription_id.localeCompare(b.subscription_id));
+  if(remainingSubtotal!==0||remainingDiscount!==0)return invalid('invoice line totals mismatch');
+  return {family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,idempotency_key:v.idempotency_key.toLowerCase(),lines};
+}
+const ACTOR_SQL="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
+const NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE family_id IN "+FAMILY_AND_MERGED_SQL+" AND period_start<?3 AND period_end>?2)";
+const LINE_SQL="SELECT 1 FROM subscriptions WHERE id=?1 AND family_id=?2 AND currency=?3 AND deleted_at IS NULL AND start_date<?5 AND (end_date IS NULL OR end_date>?4) AND (end_date IS NULL OR end_date>start_date)";
+const byKey=(db:D1Database,key:string)=>db.prepare('SELECT r.invoice_id,r.request_hash,r.created_by,i.family_id,i.deleted_at FROM invoice_issuances r JOIN invoices i ON i.id=r.invoice_id WHERE r.idempotency_key_hash=?1').bind(key).first<Saved>();
+function replay(row:Saved,hash:string,actor:string,family:string):Receipt{
+  if(row.request_hash!==hash||row.created_by!==actor||row.family_id!==family||row.deleted_at!==null)return conflict('invoice issuance conflicts with existing records');
+  return {invoice_id:row.invoice_id};
+}
+/** Caller supplies all facts explicitly. Same actor + key + normalized input returns the original ID, even after payment status changes.
+ * No approval flag from input, no new permission grant, no HTTP route. The trusted context must carry existing billing authorization.
+ */
+export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
+  requireScope(ctx.auth,'billing.recordPayment');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','invoice issuance requires human administration');
+  if(ctx.tx.pending!==0)throw new ApiError('conflict','invoice issuance requires a fresh transaction');
+  const actor=ctx.tx.actor,actorArgs=[p.userId,p.role];
+  if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first())throw new ApiError('forbidden','invoice issuer unavailable');
+  const v=normalize(input),family=v.family_id;
+  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('family unavailable');
+  const key=await sha256('invoice:key:'+v.idempotency_key);
+  const hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
+  const existing=await byKey(ctx.db,key);if(existing)return replay(existing,hash,actor,family);
+  // Conservative pilot: no overlapping family invoice, including another currency, void/deleted invoice or a merged predecessor.
+  // Calendar-month vs anniversary billing, split currencies, void/reissue and eligibility policy remain owner decisions.
+  const periodArgs=[family,v.period_start,v.period_end];
+  if(!await ctx.db.prepare(NO_OVERLAP_SQL).bind(...periodArgs).first())return conflict('invoice period already issued');
+  const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
+  for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch');
+  ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(NO_OVERLAP_SQL,periodArgs);
+  for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
+  const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
+  ctx.tx.run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10)",
+    [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
+  for(const l of v.lines){
+    const lineId=ulid();
+    ctx.tx.run('INSERT INTO invoice_lines(id,invoice_id,subscription_id,currency,amount,discount_amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?7)',
+      [lineId,invoiceId,l.subscription_id,l.currency,l.amount,l.discount_amount,at,actor],{entity:'invoice_lines',entityId:lineId,action:'create',after:{invoice_id:invoiceId,...l}});
+  }
+  ctx.tx.run('INSERT INTO invoice_issuances(id,invoice_id,idempotency_key_hash,request_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6)',[receiptId,invoiceId,key,hash,at,actor],{entity:'invoice_issuances',entityId:receiptId,action:'create',after:{invoice_id:invoiceId}});
+  ctx.tx.emit('invoice.issued',{invoiceId,familyId:family});
+  try{await ctx.tx.commit();}catch(e){
+    if(!(e instanceof ApiError&&e.code==='conflict')&&!/billing_issuance_conflict|billing_family_closed|UNIQUE constraint failed: invoice_issuances\./i.test(String(e)))throw e;
+    const winner=await byKey(ctx.db,key);
+    if(winner){
+      if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable');
+      return replay(winner,hash,actor,family);
+    }
+    return conflict('invoice issuance conflicts with existing records');
+  }
+  return {invoice_id:invoiceId};
+}

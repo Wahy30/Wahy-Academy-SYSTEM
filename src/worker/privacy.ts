@@ -38,6 +38,7 @@ const R: PersonalColumn = { cleared: 'redacted', guarded: true };
 export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // Billing A: no free text or raw payment references; retain financial facts on erasure.
   invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status'] },
+  invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount'] },
   payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash'] },
   payment_allocations: { owner: 'billing', personal: {}, other: [...BASE, 'payment_id', 'invoice_id', 'currency', 'amount', 'invoice_status_after'] },

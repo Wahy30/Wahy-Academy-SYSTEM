@@ -37,20 +37,39 @@ SELECT r.id AS source_id,r.currency,r.created_at AS instant,r.amount,r.amount AS
  AND a.amount>=(SELECT SUM(json_extract(x.value,'$.amount')) FROM refunds rr,json_each(rr.allocations_json) x WHERE rr.payment_id=r.payment_id AND json_extract(x.value,'$.allocation_id')=a.id)))
  THEN 1 ELSE 0 END AS valid
 FROM refunds r;
+-- Keep each fact, expected-line and issue branch non-compound. Only the public
+-- compatibility views concatenate independent branches; none is read by another
+-- compound view. JSON slot rows avoid compound-select expansion in SQLite/D1.
 CREATE VIEW ledger_legacy_documents AS
 SELECT 'invoice' AS source_type,'issue' AS posting_kind,* FROM ledger_legacy_invoice_facts
-UNION ALL SELECT 'payment','record',* FROM ledger_legacy_payment_facts
-UNION ALL SELECT 'refund','refund',* FROM ledger_legacy_refund_facts;
--- Stable semantic categories; historical mapping versions remain valid after owner remaps.
+UNION ALL SELECT 'payment' AS source_type,'record' AS posting_kind,* FROM ledger_legacy_payment_facts
+UNION ALL SELECT 'refund' AS source_type,'refund' AS posting_kind,* FROM ledger_legacy_refund_facts;
+CREATE VIEW ledger_legacy_invoice_expected_lines AS
+SELECT 'invoice' AS source_type,d.source_id,'issue' AS posting_kind,d.currency,
+ CASE slot.value WHEN 1 THEN 'receivable' WHEN 2 THEN 'tuition' ELSE 'discount' END AS role_code,
+ CASE WHEN slot.value IN (2,3) THEN 1 ELSE 0 END AS is_category,
+ CASE WHEN slot.value=1 THEN d.amount WHEN slot.value=3 THEN d.discount ELSE 0 END AS debit,
+ CASE WHEN slot.value=2 THEN d.gross ELSE 0 END AS credit
+FROM ledger_legacy_invoice_facts d CROSS JOIN json_each('[1,2,3]') slot
+WHERE slot.value<=2 OR d.discount>0;
+CREATE VIEW ledger_legacy_payment_expected_lines AS
+SELECT 'payment' AS source_type,d.source_id,'record' AS posting_kind,d.currency,
+ CASE slot.value WHEN 1 THEN 'cash' WHEN 2 THEN 'receivable' END AS role_code,
+ 0 AS is_category,
+ CASE WHEN slot.value=1 THEN d.amount ELSE 0 END AS debit,
+ CASE WHEN slot.value=2 THEN d.gross ELSE 0 END AS credit
+FROM ledger_legacy_payment_facts d CROSS JOIN json_each('[1,2]') slot;
+CREATE VIEW ledger_legacy_refund_expected_lines AS
+SELECT 'refund' AS source_type,d.source_id,'refund' AS posting_kind,d.currency,
+ CASE slot.value WHEN 1 THEN 'returns' WHEN 2 THEN 'cash' END AS role_code,
+ CASE WHEN slot.value=1 THEN 1 ELSE 0 END AS is_category,
+ CASE WHEN slot.value=1 THEN d.amount ELSE 0 END AS debit,
+ CASE WHEN slot.value=2 THEN d.gross ELSE 0 END AS credit
+FROM ledger_legacy_refund_facts d CROSS JOIN json_each('[1,2]') slot;
 CREATE VIEW ledger_legacy_expected_lines AS
-SELECT d.source_type,d.source_id,d.posting_kind,d.currency,
- CASE slot.n WHEN 1 THEN CASE d.source_type WHEN 'invoice' THEN 'receivable' WHEN 'payment' THEN 'cash' ELSE 'returns' END
- WHEN 2 THEN CASE d.source_type WHEN 'invoice' THEN 'tuition' WHEN 'payment' THEN 'receivable' ELSE 'cash' END ELSE 'discount' END AS role_code,
- CASE WHEN d.source_type='refund' AND slot.n=1 OR d.source_type='invoice' AND slot.n IN (2,3) THEN 1 ELSE 0 END AS is_category,
- CASE WHEN slot.n=1 THEN d.amount WHEN slot.n=3 THEN d.discount ELSE 0 END AS debit,
- CASE WHEN slot.n=2 THEN d.gross ELSE 0 END AS credit
-FROM ledger_legacy_documents d CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) slot
-WHERE slot.n<=2 OR (d.source_type='invoice' AND d.discount>0);
+SELECT * FROM ledger_legacy_invoice_expected_lines
+UNION ALL SELECT * FROM ledger_legacy_payment_expected_lines
+UNION ALL SELECT * FROM ledger_legacy_refund_expected_lines;
 CREATE VIEW ledger_legacy_actual_lines AS
 SELECT l.entry_id,l.currency,l.debit,l.credit,l.reverses_line_id,
  CASE WHEN l.category_version_id IS NULL THEN a.code ELSE c.code END AS role_code,
@@ -59,23 +78,69 @@ SELECT l.entry_id,l.currency,l.debit,l.credit,l.reverses_line_id,
  ELSE h.id IS NOT NULL AND h.account_id=l.account_id AND c.category_type=a.account_type END AS mapping_valid
 FROM journal_lines l LEFT JOIN ledger_accounts a ON a.id=l.account_id
 LEFT JOIN financial_category_history h ON h.id=l.category_version_id LEFT JOIN financial_categories c ON c.id=h.category_id;
--- A single row per source/issue. Disabled sources are intentionally NOT excluded.
-CREATE VIEW ledger_legacy_issues AS
-SELECT source_type,source_id,'invalid_source' AS issue FROM ledger_legacy_documents WHERE valid<>1
-UNION ALL SELECT d.source_type,d.source_id,'missing' FROM ledger_legacy_documents d
- WHERE NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.source_type=d.source_type AND j.source_id=d.source_id AND j.posting_kind=d.posting_kind AND j.status='posted')
-UNION ALL SELECT j.source_type,j.source_id,'duplicate' FROM journal_entries j WHERE j.status='posted' AND j.source_type IN ('invoice','payment','refund')
- GROUP BY j.source_type,j.source_id HAVING COUNT(*)>1
-UNION ALL SELECT j.source_type,j.source_id,'orphan' FROM journal_entries j WHERE j.status='posted' AND j.source_type IN ('invoice','payment','refund')
- AND NOT EXISTS(SELECT 1 FROM ledger_legacy_documents d WHERE d.source_type=j.source_type AND d.source_id=j.source_id) GROUP BY j.source_type,j.source_id
-UNION ALL SELECT j.source_type,j.source_id,'amount_mismatch' FROM journal_entries j JOIN ledger_legacy_documents d ON d.source_type=j.source_type AND d.source_id=j.source_id
- WHERE j.status='posted' AND (j.posting_kind<>d.posting_kind OR j.currency<>d.currency OR j.reversal_of IS NOT NULL
+CREATE VIEW ledger_legacy_invoice_issues AS
+SELECT 'invoice' AS source_type,d.source_id,issue.value AS issue
+FROM ledger_legacy_invoice_facts d CROSS JOIN json_each('["invalid_source","missing","amount_mismatch"]') issue
+WHERE CASE issue.value
+ WHEN 'invalid_source' THEN d.valid<>1
+ WHEN 'missing' THEN NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=d.source_id AND j.posting_kind='issue' AND j.status='posted')
+ WHEN 'amount_mismatch' THEN EXISTS(SELECT 1 FROM journal_entries j
+ WHERE j.source_type='invoice' AND j.source_id=d.source_id AND j.status='posted'
+ AND (j.posting_kind<>'issue' OR j.currency<>d.currency OR j.reversal_of IS NOT NULL
  OR j.posting_date NOT IN (date(d.instant,'+2 hours'),date(d.instant,'+3 hours'))
- OR (SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM ledger_legacy_expected_lines e WHERE e.source_type=d.source_type AND e.source_id=d.source_id)
- OR EXISTS(SELECT 1 FROM ledger_legacy_expected_lines e WHERE e.source_type=d.source_type AND e.source_id=d.source_id AND NOT EXISTS(
- SELECT 1 FROM ledger_legacy_actual_lines l WHERE l.entry_id=j.id AND l.currency=e.currency AND l.role_code=e.role_code AND l.is_category=e.is_category AND l.debit=e.debit AND l.credit=e.credit AND l.mapping_valid=1 AND l.reverses_line_id IS NULL)))
- GROUP BY j.source_type,j.source_id
-UNION ALL SELECT j.source_type,j.source_id,'unposted_draft' FROM journal_entries j WHERE j.status='draft' GROUP BY j.source_type,j.source_id
-UNION ALL SELECT j.source_type,j.source_id,'unsupported_source' FROM journal_entries j WHERE j.status='posted' AND j.source_type NOT IN ('invoice','payment','refund') GROUP BY j.source_type,j.source_id
+ OR (SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM ledger_legacy_invoice_expected_lines e WHERE e.source_id=d.source_id)
+ OR EXISTS(SELECT 1 FROM ledger_legacy_invoice_expected_lines e WHERE e.source_id=d.source_id AND NOT EXISTS(
+ SELECT 1 FROM ledger_legacy_actual_lines l WHERE l.entry_id=j.id AND l.currency=e.currency AND l.role_code=e.role_code AND l.is_category=e.is_category AND l.debit=e.debit AND l.credit=e.credit AND l.mapping_valid=1 AND l.reverses_line_id IS NULL))))
+ ELSE 0 END;
+CREATE VIEW ledger_legacy_payment_issues AS
+SELECT 'payment' AS source_type,d.source_id,issue.value AS issue
+FROM ledger_legacy_payment_facts d CROSS JOIN json_each('["invalid_source","missing","amount_mismatch"]') issue
+WHERE CASE issue.value
+ WHEN 'invalid_source' THEN d.valid<>1
+ WHEN 'missing' THEN NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.source_type='payment' AND j.source_id=d.source_id AND j.posting_kind='record' AND j.status='posted')
+ WHEN 'amount_mismatch' THEN EXISTS(SELECT 1 FROM journal_entries j
+ WHERE j.source_type='payment' AND j.source_id=d.source_id AND j.status='posted'
+ AND (j.posting_kind<>'record' OR j.currency<>d.currency OR j.reversal_of IS NOT NULL
+ OR j.posting_date NOT IN (date(d.instant,'+2 hours'),date(d.instant,'+3 hours'))
+ OR (SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM ledger_legacy_payment_expected_lines e WHERE e.source_id=d.source_id)
+ OR EXISTS(SELECT 1 FROM ledger_legacy_payment_expected_lines e WHERE e.source_id=d.source_id AND NOT EXISTS(
+ SELECT 1 FROM ledger_legacy_actual_lines l WHERE l.entry_id=j.id AND l.currency=e.currency AND l.role_code=e.role_code AND l.is_category=e.is_category AND l.debit=e.debit AND l.credit=e.credit AND l.mapping_valid=1 AND l.reverses_line_id IS NULL))))
+ ELSE 0 END;
+CREATE VIEW ledger_legacy_refund_issues AS
+SELECT 'refund' AS source_type,d.source_id,issue.value AS issue
+FROM ledger_legacy_refund_facts d CROSS JOIN json_each('["invalid_source","missing","amount_mismatch"]') issue
+WHERE CASE issue.value
+ WHEN 'invalid_source' THEN d.valid<>1
+ WHEN 'missing' THEN NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.source_type='refund' AND j.source_id=d.source_id AND j.posting_kind='refund' AND j.status='posted')
+ WHEN 'amount_mismatch' THEN EXISTS(SELECT 1 FROM journal_entries j
+ WHERE j.source_type='refund' AND j.source_id=d.source_id AND j.status='posted'
+ AND (j.posting_kind<>'refund' OR j.currency<>d.currency OR j.reversal_of IS NOT NULL
+ OR j.posting_date NOT IN (date(d.instant,'+2 hours'),date(d.instant,'+3 hours'))
+ OR (SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM ledger_legacy_refund_expected_lines e WHERE e.source_id=d.source_id)
+ OR EXISTS(SELECT 1 FROM ledger_legacy_refund_expected_lines e WHERE e.source_id=d.source_id AND NOT EXISTS(
+ SELECT 1 FROM ledger_legacy_actual_lines l WHERE l.entry_id=j.id AND l.currency=e.currency AND l.role_code=e.role_code AND l.is_category=e.is_category AND l.debit=e.debit AND l.credit=e.credit AND l.mapping_valid=1 AND l.reverses_line_id IS NULL))))
+ ELSE 0 END;
+CREATE VIEW ledger_legacy_journal_counts AS
+SELECT j.source_type,j.source_id,SUM(j.status='posted') AS posted_count,SUM(j.status='draft') AS draft_count
+FROM journal_entries j GROUP BY j.source_type,j.source_id;
+CREATE VIEW ledger_legacy_journal_issues AS
+SELECT j.source_type,j.source_id,issue.value AS issue
+FROM ledger_legacy_journal_counts j CROSS JOIN json_each('["duplicate","orphan","unposted_draft","unsupported_source"]') issue
+WHERE CASE issue.value
+ WHEN 'duplicate' THEN j.source_type IN ('invoice','payment','refund') AND j.posted_count>1
+ WHEN 'orphan' THEN j.posted_count>0 AND CASE j.source_type
+  WHEN 'invoice' THEN NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=j.source_id)
+  WHEN 'payment' THEN NOT EXISTS(SELECT 1 FROM payments p WHERE p.id=j.source_id)
+  WHEN 'refund' THEN NOT EXISTS(SELECT 1 FROM refunds r WHERE r.id=j.source_id)
+  ELSE 0 END
+ WHEN 'unposted_draft' THEN j.draft_count>0
+ WHEN 'unsupported_source' THEN j.posted_count>0 AND j.source_type NOT IN ('invoice','payment','refund')
+ ELSE 0 END;
+-- Flat five-branch result; disabled sources are intentionally NOT excluded.
+CREATE VIEW ledger_legacy_issues AS
+SELECT * FROM ledger_legacy_invoice_issues
+UNION ALL SELECT * FROM ledger_legacy_payment_issues
+UNION ALL SELECT * FROM ledger_legacy_refund_issues
+UNION ALL SELECT * FROM ledger_legacy_journal_issues
 UNION ALL SELECT 'allocation',a.id,'invalid_source' FROM payment_allocations a
  WHERE NOT EXISTS(SELECT 1 FROM payments p WHERE p.id=a.payment_id) OR NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=a.invoice_id);

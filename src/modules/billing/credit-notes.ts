@@ -14,7 +14,7 @@ const SELECT_NOTE="SELECT n.*,h.status,h.version,h.debt_reduction,h.credit_amoun
 const byId=(db:D1Database,id:string)=>db.prepare(SELECT_NOTE+' WHERE n.id=?1').bind(id).first<Note>();
 const byKey=(db:D1Database,key:string)=>db.prepare(SELECT_NOTE+' WHERE n.idempotency_key_hash=?1').bind(key).first<Note>();
 const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
-const REFUNDED="SELECT 1 FROM refunds r JOIN json_each(r.allocations_json) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.invoice_id=?1 LIMIT 1";
+const REFUNDED="SELECT 1 FROM refunds r JOIN json_each(r.allocations_json) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.invoice_id=?1 AND r.credit_lot_id IS NULL LIMIT 1";
 async function reason(ctx:Ctx,v:unknown){
   const raw=(await ctx.db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(CREDIT_REASON_KEY).first<{value_json:string}>())?.value_json??null;
   let codes:unknown=DEFAULT_REASONS;if(raw!==null){try{codes=JSON.parse(raw);}catch{return conflict('invalid credit reason setting');}}
@@ -66,7 +66,7 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   if(!Number.isSafeInteger(prior)||n.amount>i.total-prior||!Number.isSafeInteger(i.allocated)||i.allocated<0||i.allocated>i.total)return conflict('creditable balance exceeded');
   const debt=Math.min(n.amount,i.total-i.allocated),credit=n.amount-debt;
   // Paid surplus requires reconciled original cash allocations, not merely a paid status flag.
-  if(credit>0){const ids=(await ctx.db.prepare('SELECT DISTINCT payment_id FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL LIMIT 21').bind(i.id).all<{payment_id:string}>()).results;
+  if(credit>0){const ids=(await ctx.db.prepare('SELECT DISTINCT payment_id FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=payment_allocations.payment_id) LIMIT 21').bind(i.id).all<{payment_id:string}>()).results;
     if(ids.length>20)return conflict('credit payment reconciliation requires bounded review');
     for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id]);}}
   guardActor(ctx,actor);guardInvoice(ctx,i);

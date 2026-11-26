@@ -4,14 +4,15 @@ import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { invalid,conflict,isId,sha256 } from './validation';
 import { requireScope,type Ctx } from './service';
+import { creditLot,stageCreditEntry,stageCorrection,correctionConflict } from './correction-common';
 
 export const REFUND_ENABLE_KEY='finance.refunds_enabled'; // Pilot gate only, NOT a registered config or exposed write API.
 export const REFUND_REASON_CODES=['duplicate_payment','service_cancelled','other'] as const;
 type Reason=(typeof REFUND_REASON_CODES)[number];
 interface Allocation{allocation_id:string;amount:number}
-interface ApprovalFacts{payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;requester_actor:string}
+interface ApprovalFacts{payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;requester_actor:string;credit_lot_id:string|null}
 interface Approval extends ApprovalFacts{id:string;created_by:string;created_at:string}
-interface RefundRow{id:string;approval_id:string;payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;created_by:string}
+interface RefundRow{id:string;approval_id:string;payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;created_by:string;credit_lot_id:string|null}
 interface Payment{id:string;family_id:string;currency:Currency;amount:number}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GATE="SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL AND value_json='true'";
@@ -19,7 +20,7 @@ const ACTOR="SELECT 1 FROM users WHERE 'user:'||id=?1 AND active=1 AND deleted_a
 const EXACT_ACTOR=ACTOR+" AND role=?2";
 const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount FROM payments p JOIN families f ON f.id=p.family_id WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL";
 const PAYMENT_GUARD=PAYMENT+" AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4";
-const knownConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/billing_refund_conflict|UNIQUE constraint failed: (refunds|refund_approvals)\./i.test(String(e));
+const knownConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||correctionConflict(e)||/billing_refund_conflict|UNIQUE constraint failed: (refunds|refund_approvals)\./i.test(String(e));
 function obj(input:unknown,keys:readonly string[]):Record<string,unknown>{
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k))||keys.some(k=>!Object.prototype.hasOwnProperty.call(input,k)))return invalid('invalid refund fields');
   return input as Record<string,unknown>;
@@ -28,7 +29,9 @@ function id(v:unknown):string{if(!isId(v))return invalid('invalid refund referen
 function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('positive integer minor units required');return v;}
 async function keyHash(v:unknown):Promise<string>{if(typeof v!=='string'||!UUID.test(v))return invalid('UUID v4 required');return sha256('refund:key:'+v.toLowerCase());}
 async function normalizeApproval(input:unknown):Promise<ApprovalFacts>{
-  const v=obj(input,['payment_id','amount','currency','reason_code','allocations','idempotency_key','requester_user_id']);
+  const keys=['payment_id','amount','currency','reason_code','allocations','idempotency_key','requester_user_id'];
+  if(input&&typeof input==='object'&&Object.prototype.hasOwnProperty.call(input,'credit_lot_id'))keys.push('credit_lot_id');
+  const v=obj(input,keys),credit_lot_id=v.credit_lot_id===undefined||v.credit_lot_id===null?null:id(v.credit_lot_id);
   const payment_id=id(v.payment_id),total=amount(v.amount);
   if(!CURRENCIES.includes(v.currency as Currency)||!REFUND_REASON_CODES.includes(v.reason_code as Reason))return invalid('explicit currency and refund reason required');
   // User IDs are opaque internal references, not free text. The active-user lookup is mandatory.
@@ -41,7 +44,7 @@ async function normalizeApproval(input:unknown):Promise<ApprovalFacts>{
     seen.add(allocation_id);remaining-=n;return {allocation_id,amount:n};
   }).sort((a,b)=>a.allocation_id.localeCompare(b.allocation_id));
   if(remaining!==0)return invalid('refund allocations must equal amount');
-  return {payment_id,amount:total,currency:v.currency as Currency,reason_code:v.reason_code as Reason,allocations_json:JSON.stringify(allocations),idempotency_key_hash:await keyHash(v.idempotency_key),requester_actor:'user:'+v.requester_user_id};
+  return {payment_id,amount:total,currency:v.currency as Currency,reason_code:v.reason_code as Reason,allocations_json:JSON.stringify(allocations),idempotency_key_hash:await keyHash(v.idempotency_key),requester_actor:'user:'+v.requester_user_id,credit_lot_id};
 }
 async function authorizeRefund(ctx:Ctx){
   requireScope(ctx.auth,'billing.recordPayment');
@@ -61,7 +64,7 @@ const approvalByKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM refund
 const approvalById=(db:D1Database,id:string)=>db.prepare('SELECT * FROM refund_approvals WHERE id=?1').bind(id).first<Approval>();
 const refundByKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM refunds WHERE idempotency_key_hash=?1').bind(key).first<RefundRow>();
 function sameApproval(a:Approval,v:ApprovalFacts,actor:string){
-  if(a.created_by!==actor||a.requester_actor!==v.requester_actor||a.payment_id!==v.payment_id||a.amount!==v.amount||a.currency!==v.currency||a.reason_code!==v.reason_code||a.allocations_json!==v.allocations_json)return conflict('refund approval conflicts with existing records');
+  if(a.created_by!==actor||a.requester_actor!==v.requester_actor||a.payment_id!==v.payment_id||a.amount!==v.amount||a.currency!==v.currency||a.reason_code!==v.reason_code||a.allocations_json!==v.allocations_json||a.credit_lot_id!==v.credit_lot_id)return conflict('refund approval conflicts with existing records');
   return {approval_id:a.id};
 }
 function guard(ctx:Ctx,role:string,p:Payment,otherActor:string){
@@ -71,7 +74,16 @@ function guard(ctx:Ctx,role:string,p:Payment,otherActor:string){
 async function requireOther(ctx:Ctx,actor:string){
   if(actor===ctx.tx.actor||!await ctx.db.prepare(ACTOR).bind(actor).first())throw new ApiError('forbidden','distinct active owner/admin required');
 }
-function auditFacts(v:ApprovalFacts){return {payment_id:v.payment_id,amount:v.amount,currency:v.currency,reason_code:v.reason_code,allocations:JSON.parse(v.allocations_json) as Allocation[]};}
+function auditFacts(v:ApprovalFacts){return {payment_id:v.payment_id,amount:v.amount,currency:v.currency,reason_code:v.reason_code,allocations:JSON.parse(v.allocations_json) as Allocation[],...(v.credit_lot_id===null?{}:{credit_lot_id:v.credit_lot_id})};}
+async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment){
+  if(v.credit_lot_id===null)return;
+  const l=await creditLot(ctx.db,v.credit_lot_id),a=JSON.parse(v.allocations_json) as Allocation[];
+  if(!l||l.family_id!==p.family_id||l.currency!==p.currency||l.source_type!=='credit_note'||!Number.isSafeInteger(l.balance)||l.balance<v.amount||a.length!==1)return conflict('refund credit unavailable');
+  const q="SELECT 1 FROM credit_notes n JOIN payment_allocations a ON a.invoice_id=n.invoice_id WHERE n.id=?1 AND a.id=?2 AND a.payment_id=?3 AND a.deleted_at IS NULL";
+  if(!await ctx.db.prepare(q).bind(l.source_id,a[0]!.allocation_id,p.id).first())return conflict('refund credit does not match allocation');
+  ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id]);
+  ctx.tx.assert('SELECT 1 FROM credit_balance_lots WHERE id=?1 AND family_id=?2 AND currency=?3 AND balance>=?4',[l.id,p.family_id,p.currency,v.amount]);
+}
 /** Approver authorizes exact refund facts for a distinct, mandatory requester. Approval never reserves a balance.
  * Only that requester can execute using the same UUID; consumed approvals stay immutable.
  */
@@ -79,10 +91,10 @@ export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   const role=await authorizeRefund(ctx),v=await normalizeApproval(input);await requireOther(ctx,v.requester_actor);
   const p=await livePayment(ctx,v.payment_id,v.currency),existing=await approvalByKey(ctx.db,v.idempotency_key_hash);
   if(existing)return sameApproval(existing,v,ctx.tx.actor);
-  guard(ctx,role,p,v.requester_actor);
+  await checkCreditRefund(ctx,v,p);guard(ctx,role,p,v.requester_actor);
   const approvalId=ulid(),at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)',
-    [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor}});
+  ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
+    [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor,v.credit_lot_id],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor}});
   try{await ctx.tx.commit();}catch(e){
     if(!knownConflict(e))throw e;
     const winner=await approvalByKey(ctx.db,v.idempotency_key_hash);
@@ -92,7 +104,7 @@ export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   return {approval_id:approvalId};
 }
 function replay(r:RefundRow,a:Approval,actor:string){
-  if(r.approval_id!==a.id||r.created_by!==actor||r.payment_id!==a.payment_id||r.amount!==a.amount||r.currency!==a.currency||r.reason_code!==a.reason_code||r.allocations_json!==a.allocations_json)return conflict('refund replay conflicts with existing records');
+  if(r.approval_id!==a.id||r.created_by!==actor||r.payment_id!==a.payment_id||r.amount!==a.amount||r.currency!==a.currency||r.reason_code!==a.reason_code||r.allocations_json!==a.allocations_json||r.credit_lot_id!==a.credit_lot_id)return conflict('refund replay conflicts with existing records');
   return {refund_id:r.id};
 }
 /** Records an externally completed fictional refund; never transfers funds or changes original financial rows. */
@@ -103,10 +115,11 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   await requireOther(ctx,a.created_by);
   const p=await livePayment(ctx,a.payment_id,a.currency),existing=await refundByKey(ctx.db,key);
   if(existing)return replay(existing,a,ctx.tx.actor);
-  guard(ctx,role,p,a.created_by);
+  await checkCreditRefund(ctx,a,p);guard(ctx,role,p,a.created_by);
   const refundId=ulid(),at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)',
-    [refundId,a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.allocations_json,key,at,ctx.tx.actor],{entity:'refunds',entityId:refundId,action:'create',after:{approval_id:a.id,...auditFacts(a)}});
+  if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}
+  ctx.tx.run('INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
+    [refundId,a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.allocations_json,key,at,ctx.tx.actor,a.credit_lot_id],{entity:'refunds',entityId:refundId,action:'create',after:{approval_id:a.id,...auditFacts(a)}});
   ctx.tx.emit('payment.refunded',{paymentId:p.id,familyId:p.family_id,amountMinor:a.amount,currency:a.currency});
   try{await ctx.tx.commit();}catch(e){
     if(!knownConflict(e))throw e;

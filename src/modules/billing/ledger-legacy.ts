@@ -28,7 +28,7 @@ function postingDate(instant:string){
 }
 async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
   const sql=line.is_category===1?"SELECT a.id AS account_id,h.id AS category_version_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND h.active=1 AND a.active=1 AND h.version=(SELECT MAX(h2.version) FROM financial_category_history h2 WHERE h2.category_id=c.id) AND a.account_type=c.category_type"
-    :"SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE code=?1 AND active=1 AND account_type='asset'";
+    :"SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE code=?1 AND active=1 AND account_type=CASE WHEN ?1='family_credit' THEN 'liability' ELSE 'asset' END";
   const result=await db.prepare(sql).bind(line.role_code).first<Mapping>();
   if(!result)return conflict('legacy accounting mapping unavailable');return result;
 }

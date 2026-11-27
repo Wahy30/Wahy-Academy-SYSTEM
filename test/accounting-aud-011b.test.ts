@@ -16,7 +16,7 @@ const at='2026-01-15T12:00:00.000Z',now=new Date(at),timeout=120000,entity='paym
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const request=(id:string)=>({targets:[{entity,entityId:id}],fields:['reason_note'],reason:'erasure_request',actor:'user:u_admin' as const,userId:'u_admin',now});
 type AuditRow={id:string;actor:string;user_id:string|null;entity:string;entity_id:string;action:string;at:string;request_id:string|null;before_json:string|null;after_json:string|null;redaction_id:string|null;redacted_at:string|null};
-type Read={sql:string;size:number};
+type Read={sql:string;size:number;args:unknown[];keys:{at:string;id:string}[]};
 const auditRows=async(id:string)=>(await stmt('SELECT id,actor,user_id,entity,entity_id,action,at,request_id,before_json,after_json,redaction_id,redacted_at FROM audit_log WHERE entity=?1 AND entity_id=?2 ORDER BY at,id',entity,id).all<AuditRow>()).results;
 const permits=async(id:string)=>(await stmt('SELECT status,rows_redacted FROM audit_redactions WHERE EXISTS(SELECT 1 FROM json_each(targets_json) WHERE value=?1) ORDER BY id',entity+':'+id).all<{status:string;rows_redacted:number}>()).results;
 beforeAll(async()=>{await resetFamilies();},timeout);
@@ -31,10 +31,10 @@ async function seed(id:string,n:number,stamp=at){
 }
 function observe(failBatch=0){
   const real=env.DB,reads:Read[]=[];let batches=0;
-  function watch(s:D1PreparedStatement,sql:string):D1PreparedStatement{
+  function watch(s:D1PreparedStatement,sql:string,args:unknown[]=[]):D1PreparedStatement{
     return new Proxy(s,{get(target,k){
-      if(k==='bind')return (...args:unknown[])=>watch(target.bind(...args),sql);
-      if(k==='all')return async()=>{const r=await target.all();reads.push({sql,size:r.results.length});return r;};
+      if(k==='bind')return (...values:unknown[])=>watch(target.bind(...values),sql,values);
+      if(k==='all')return async()=>{const r=await target.all<{at:string;id:string}>();reads.push({sql,size:r.results.length,args,keys:r.results.map(x=>({at:x.at,id:x.id}))});return r;};
       const v=Reflect.get(target,k,target);return typeof v==='function'?v.bind(target):v;
     }});
   }
@@ -74,19 +74,27 @@ for(const n of [0,1,100,101,500,501,1001])describe('AUD-011b B1 — '+n+' audit 
     expect(observed.reads.map(r=>r.size),'unbounded audit-row read at baseline').not.toContain(n);
     expect(Math.max(...observed.reads.map(r=>r.size))).toBeLessThanOrEqual(100);
     expect(observed.reads.every(r=>/\bLIMIT\b/i.test(r.sql)&&!/\bOFFSET\b/i.test(r.sql))).toBe(true);
-    expect(observed.reads.some(r=>/\bat\b/i.test(r.sql)&&/\bid\b/i.test(r.sql)&&/>/.test(r.sql))).toBe(true);
+    // A real composite WHERE predicate, not ORDER BY plus a stray greater-than token.
+    const keyset=/\bWHERE\b[\s\S]*\(\s*(?:\w+\.)?at\s*,\s*(?:\w+\.)?id\s*\)\s*>\s*\(\s*\?2\s*,\s*\?3\s*\)/i;
+    expect(observed.reads.every(r=>keyset.test(r.sql))).toBe(true);
+    expect(observed.reads[0]!.args.slice(1,3)).toEqual([null,null]);
+    for(let k=1;k<observed.reads.length;k++){
+      const previous=observed.reads[k-1]!.keys.at(-1)!;
+      expect(observed.reads[k]!.args.slice(1,3)).toEqual([previous.at,previous.id]);
+    }
+    expect(observed.reads.flatMap(r=>r.keys)).toEqual(before.map(r=>({at:r.at,id:r.id})));
   });
 });
 describe('AUD-011b B2 — interruption after two committed pages',()=>{
   let id:string,before:AuditRow[],partial:AuditRow[],after:AuditRow[],initialPermits:Awaited<ReturnType<typeof permits>>,finalPermits:Awaited<ReturnType<typeof permits>>,other:string,unrelated:AuditRow[];
-  const n=501,committed=200;
+  const n=501,committed=200;let resumedRows:number;
   beforeAll(async()=>{
     id=ulid();other=ulid();await seed(id,n);await seed(other,1);
     before=await auditRows(id);unrelated=await auditRows(other);
     await expect(redactAudit(observe(3).db,request(id))).rejects.toThrow(/fictional AUD-011b interruption/);
     partial=await auditRows(id);initialPermits=await permits(id);
     // Fresh wrapper/request objects simulate restarting the call; no test-maintained cursor.
-    await redactAudit(observe().db,request(id));after=await auditRows(id);finalPermits=await permits(id);
+    resumedRows=(await redactAudit(observe().db,request(id))).rows;after=await auditRows(id);finalPermits=await permits(id);
   },timeout);
   it('retains exactly 200 committed rows, 301 untouched on interruption, then erases all 501',async()=>{
     expect(partial).toHaveLength(n);exactErasure(before.slice(0,committed),partial.slice(0,committed),committed);
@@ -94,8 +102,12 @@ describe('AUD-011b B2 — interruption after two committed pages',()=>{
     expect(initialPermits.reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(committed);
     exactErasure(before,after,n);expect(finalPermits.every(p=>p.status==='closed')).toBe(true);expect(await auditRows(other)).toEqual(unrelated);
   },timeout);
-  it('AUD-011b-B2: retry does not rewrite committed pages or count progress twice',()=>{
-    expect({committedPermits:after.slice(0,committed).map(r=>r.redaction_id),totalProcessed:finalPermits.reduce((sum,p)=>sum+p.rows_redacted,0)},'retry must resume from committed progress').toEqual({committedPermits:partial.slice(0,committed).map(r=>r.redaction_id),totalProcessed:n});
+  it('AUD-011b-B2: retry preserves every previously committed permit',()=>{
+    expect(after.slice(0,committed).map(r=>r.redaction_id),'retry must retain committed permits').toEqual(partial.slice(0,committed).map(r=>r.redaction_id));
+  });
+  it('AUD-011b-B2: retry counts only the remaining 301 rows and lifetime progress is 501',()=>{
+    expect(resumedRows,'newly processed rows').toBe(n-committed);
+    expect(finalPermits.reduce((sum,p)=>sum+p.rows_redacted,0),'no double-counted committed progress').toBe(n);
   });
 });
 it('AUD-011b B2: a late row behind the durable cursor is not skipped on retry',async()=>{
@@ -189,3 +201,41 @@ it('AUD-011b B4 merge lineage changes between audit pages; stale clear rejects a
   expect(scopedPermits.reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(102);
   expect((await permits(lateId)).reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(1);
 },timeout);
+
+// Completion cost and index acceptance: a fully completed, same-field replay must not
+// materialize the whole scope's snapshots merely to check completion. A field-aware
+// completion proof is required; redacted_at alone does not prove coverage of other fields.
+// Finding AUD-011b-B7a: audit-redaction.ts:132-151 always runs scan(null) on replay.
+describe('AUD-011b B7 — completion verification and target lookup',()=>{
+  let id:string,other:string,observed:ReturnType<typeof observe>,initial:ReturnType<typeof observe>,before:AuditRow[],result:Awaited<ReturnType<typeof redactAudit>>,actualPlan:string[];
+  beforeAll(async()=>{
+    id=ulid();other=ulid();await seed(id,201);await seed(other,1);
+    initial=observe();await redactAudit(initial.db,request(id));before=await auditRows(id);
+    observed=observe();result=await redactAudit(observed.db,request(id));
+    const read=initial.reads[0]!;
+    actualPlan=(await stmt('EXPLAIN QUERY PLAN '+read.sql,...read.args).all<{detail:string}>()).results.map(x=>x.detail);
+  },timeout);
+  it('completed same-scope replay leaves all existing permits and rows untouched',async()=>{
+    expect(result.rows).toBe(0);expect(await auditRows(id)).toEqual(before);
+    expect((await permits(id)).reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(201);
+  });
+  it.fails('AUD-011b-B7a: completed replay does not fetch already verified JSON snapshots',()=>{
+    expect(observed.reads.reduce((sum,r)=>sum+r.size,0),'full JSON replay verification').toBe(0);
+  });
+  // Finding AUD-011b-B7b: current concatenated expression cannot seek idx_audit_entity by both columns.
+  it.fails('AUD-011b-B7b: actual helper lookup seeks the entity/entity_id index',()=>{
+    expect(actualPlan.some(x=>/SEARCH\b.*\bidx_audit_entity\b.*entity=\?.*entity_id=\?/i.test(x)),actualPlan.join(' | ')).toBe(true);
+  });
+  it('D1 candidate row-value IN preserves exact pairs and uses the existing entity index',async()=>{
+    // Cross-pair decoy: matching entity_id alone must not include another entity.
+    await auditStatement(env.DB,{actor:'user:u_admin',userId:'u_admin',requestId:null,at,entity:'families',entityId:id,action:'update',after:{notes:'Fake unrelated note'}}).run();
+    const candidate="SELECT a.id,a.at FROM audit_log a WHERE (a.entity,a.entity_id) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?1)) AND (?2 IS NULL OR (a.at,a.id)>(?2,?3)) ORDER BY a.at,a.id LIMIT 100";
+    const pairs=JSON.stringify([[entity,id],[entity,other]]);
+    const expected=[...before,...await auditRows(other)].sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:a.id<b.id?-1:a.id>b.id?1:0).map(x=>({id:x.id,at:x.at}));
+    const plan=(await stmt('EXPLAIN QUERY PLAN '+candidate,pairs,null,null).all<{detail:string}>()).results.map(x=>x.detail);
+    expect(plan.some(x=>/SEARCH\b.*\bidx_audit_entity\b.*entity=\?.*entity_id=\?/i.test(x)),plan.join(' | ')).toBe(true);
+    const first=(await stmt(candidate,pairs,null,null).all<{id:string;at:string}>()).results,last=first.at(-1)!;
+    expect(first).toEqual(expected.slice(0,100));
+    expect((await stmt(candidate,pairs,last.at,last.id).all<{id:string;at:string}>()).results).toEqual(expected.slice(100,200));
+  },timeout);
+});

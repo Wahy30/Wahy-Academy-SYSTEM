@@ -697,3 +697,11 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .decision-screen :is(button,bdi) { white-space:normal; overflow-wrap:anywhere; }
 .reports-panel:has(>.decision-screen) { min-width:0; max-width:100%; box-sizing:border-box; }
 @media(max-width:640px){.decision-section-heading label,.decision-section-heading h3 { flex:1 1 100%; }.decision-facts>div { flex-direction:column; align-items:stretch; gap:.2rem; }.decision-rate { width:100%; }.decision-screen .decision-controls>button { flex:1 1 100%; }.reports-panel:has(>.decision-screen) { padding:.75rem; }}
+
+/* Finance screen polish 1 — visual states and long card headings only. */
+:is(.invoice-screen,.expense-screen,.payroll-screen) p[role="status"]:not(.invoice-state p) { margin:0; padding:.75rem; border:1px solid var(--border); border-radius:12px; background:var(--neutral-soft); color:var(--ink); }
+.invoice-screen :is(.invoice-state:not([role="alert"]),.invoice-unavailable),.correction-state.correction-unavailable { background:var(--neutral-soft); border-color:var(--border); }
+.invoice-screen .invoice-state[role="alert"]:not(.invoice-unavailable),.correction-state.correction-error { border-inline-start:4px solid var(--danger); }
+@media(max-width:640px){
+  .invoice-screen .invoice-line>strong,.payroll-screen .payroll-card-heading>strong,.correction-screen .correction-card>strong { min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
+}

@@ -43,15 +43,30 @@ describe('local fictional ad analytics reports',()=>{
   expect((await read({month:'2026-02',account:'egp'})).analytics_suppressed).toBe(false);
  });
  it('ADA-008 live threshold, invalid setting fails closed, complement smaller than floor suppresses',async()=>{
-  const atom=fixtureAcademy(CATALOG[0]!,'2026-01');expect(academicLeafSafe(atom,20)).toBe(true);
+  const atom=fixtureAcademy(CATALOG[0]!,'2026-01');expect(academicLeafSafe(atom,20,[])).toBe(true);
   // Each published count is >=20, but the dropout/complement would reveal one family by subtraction.
-  expect(academicLeafSafe({...atom,analytics_trial_booked:atom.analytics_qualified-1},20)).toBe(false);
-  expect(academicLeafSafe({...atom,analytics_price_objection:atom.analytics_academy_families-atom.analytics_empty-atom.analytics_out_of_market-1},20)).toBe(false);
+  expect(academicLeafSafe({...atom,analytics_trial_booked:atom.analytics_qualified-1},20,[])).toBe(false);
+  expect(academicLeafSafe({...atom,analytics_price_objection:atom.analytics_academy_families-atom.analytics_empty-atom.analytics_out_of_market-1},20,[])).toBe(false);
   await seed();await daily();expect((await read()).analytics_suppressed).toBe(false);
   await setting(ANALYTICS_MIN_SETTING,21);expect((await read()).analytics_suppressed).toBe(true);
   await setting(ANALYTICS_MIN_SETTING,19);await expect(read()).rejects.toMatchObject({code:'conflict'});
   await setting(ANALYTICS_MIN_SETTING,'20');await expect(read()).rejects.toMatchObject({code:'conflict'});
   await setting(ANALYTICS_MIN_SETTING,20);expect((await read()).analytics_suppressed).toBe(false);
+ });
+ it('ADA-014 conversation gap below floor suppresses academic output across rollups; exact floor releases',async()=>{
+  await seed();const usd=CATALOG.filter(x=>x.analytics_account==='usd'),target=usd[0]!;
+  await spend(target,'2026-01-01',120000,10000,200,150);await spend(target,'2026-01-02',120000,10000,219,150);
+  for(const d of usd.slice(1))await spend(d);
+  for(const group_by of GROUPS){const r=await read({group_by});expect(r.analytics_suppressed).toBe(true);for(const row of r.rows){expect(row).not.toHaveProperty('analytics_conversation_gap');expect(row).not.toHaveProperty('analytics_academy_families');expect(row.analytics_platform_conversations).not.toBeNull();}}
+  await env.DB.prepare("UPDATE ad_spend_daily SET conversations=220 WHERE ad_id=?1 AND date='2026-01-02'").bind(target.analytics_ad_key).run();
+  const r=await read({group_by:'ad'});expect(r.analytics_suppressed).toBe(false);expect(r.rows.find(x=>x.analytics_group_key===target.analytics_ad_key)).toHaveProperty('analytics_conversation_gap',20);
+ });
+ it('ADA-015 lead gap below floor suppresses academic output; negative exact floor releases',async()=>{
+  await seed();const usd=CATALOG.filter(x=>x.analytics_account==='usd'),target=usd[0]!;
+  await spend(target,'2026-01-01',120000,10000,600,261);for(const d of usd.slice(1))await spend(d);
+  for(const group_by of GROUPS){const r=await read({group_by});expect(r.analytics_suppressed).toBe(true);for(const row of r.rows){expect(row).not.toHaveProperty('analytics_lead_gap');expect(row).not.toHaveProperty('analytics_qualified');expect(row.analytics_platform_leads).not.toBeNull();}}
+  await env.DB.prepare("UPDATE ad_spend_daily SET leads=260 WHERE ad_id=?1").bind(target.analytics_ad_key).run();
+  const r=await read({group_by:'ad'});expect(r.analytics_suppressed).toBe(false);expect(r.rows.find(x=>x.analytics_group_key===target.analytics_ad_key)).toHaveProperty('analytics_lead_gap',-20);
  });
  it('ADA-009 observed zero is distinct from missing spend; zero denominator null, unmatched rows never used',async()=>{
   await seed();

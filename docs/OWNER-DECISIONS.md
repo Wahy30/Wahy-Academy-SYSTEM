@@ -1325,6 +1325,17 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 - Some operational settings are service-local, not in the 15-key central registry. The catalog, discount, credit-note, refund and ad-spend keys need an audited settings path before production. Current code checks are not proof that a live setting is approved. For planned features without a key or policy, the file/roadmap reference is given instead.
 - This is a source-grounded checklist, not a claim that every runtime branch or future integration has been inspected. New settings, live database overrides, final external provider terms, actual accounts/rates, legal retention periods and independent reviews must be reconciled before production. Where a value is unknown, it remains open. No live service was used or approved.
 
+## Approved technical decisions (2026-11-27)
+
+These explicit owner decisions concern pilot implementation only; they do not approve open commercial/privacy policies, live data, deployment or production readiness.
+
+| Finding | Decision / status | Reason and scope | Acceptance reference |
+|---|---|---|---|
+| AUD-011 | Owner-approved technical decision: retain keyset pagination in pages of 100 IDs with a stable cursor, rather than a terminal size conflict. | Privacy erasure must complete even when more than 500 targets exist. Process every page; retries must be safe, and source erasure must not clear targets before their audit redaction. Concurrency conflicts remain retryable; never treat partial erasure as complete. Current billing handler restarts on retry, with range/tail guards. AUD-011b remains open: shared audit-row pagination and durable job continuation for extreme volumes require separate integration work. | `test/accounting-aud-011.test.ts` (501 targets, retry, late merge, unchanged financial facts); no new runtime change in this decision entry. |
+| AUD-010 | Technical clarification: the aggregate ancestor reconciliation guard is applicable only to returned/replacement draft issuance with allowed overlapping ancestors. | Ordinary direct issuance retains its existing no-overlap check. Ordinary new drafts cannot use the ancestor exception; no aggregate reconciliation of unrelated invoices is implied. The bounded overlap preflight and commit-time overlap predicates are unchanged. | `test/accounting-aud-010.test.ts` (500/501, legitimate replacement, late overlap race); no new runtime change. |
+
+Recorded from the owner's explicit instruction in the accounting-fixes continuation, 2026-11-27. Money logic reviewed by ChatGPT only, not an independent human review.
+
 ## Owner sign-off record (blank)
 
 Record one decision at a time: ID; approved exact value or rejected alternative; environment/scope; owner/date; accountant or lawyer evidence where applicable; implementation and verification reference. Until recorded, the item retains the label **unconfirmed, owner to confirm**.

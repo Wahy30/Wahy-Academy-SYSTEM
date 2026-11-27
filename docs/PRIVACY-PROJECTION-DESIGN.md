@@ -62,9 +62,9 @@ Route keys: families.read (list/detail/lost/pipeline)، families.phones.read (lo
 
 **Finance review boundary:** 011 أفاد أن الـ GETs المالية التي فحصها ترجع 403 للأدوار M/S/C/T. قائمة المسارات التي شملها الفحص غير مرفقة، لذلك لا نعمّم على كل GET مالي. المصدر على 6ffdd116 يؤكد حراس الإدارة (billing/finance-auth.ts:16–51 وfinance-api.ts:11–44) مع استثناءات مشروعة في التنفيذ الحالي: S يقرأ /billing/payment-requests/mine ضمن الطلبات التي أنشأها (requests.ts:119–138)، T المرتبط النشط غير المعلق يقرأ /billing/payroll/mine ضمن نفسه (finance-auth.ts:58–68؛ finance-api.ts:31)، T لديه payroll.read=own لمسار /teachers/:id/rates ضمن نطاقه، وM/S لديهما adSpend.read لمسار /meta/spend. لا استنتاج أن كل مالية محجوبة ولا تغيير grant؛ يجب تثبيت حالات النجاح والنطاق أيضًا في الاختبارات. الملاحظة السابقة حول reward_value/reward_currency داخل family detail باقية.
 
-### 1.3 Open — query-parameter field-level review (011-P07)
+### 1.3 Query-parameter field-level review (011-P07; partially observed, remaining open)
 
-011 لم يفحص الحقول على مستوى response لكل صيغة query في المسارات التالية. ما سبق من قراءة source/scope ليس نتيجة HTTP verified؛ حالة كل صف OPEN. نحتاج مراجعة ببيانات وهمية على exact integration SHA واختبارات كل role × route × query class، ثم اعتماد السياسة.
+المراجعة الأولى 011 لم تفحص كل صيغة query على مستوى الحقول. ملحق §1.4 يسجل نتائج التشغيل اللاحقة المبلّغ عنها؛ باقي الـ variants لا تزال OPEN. ما سبق من قراءة source/scope ليس نتيجة HTTP verified. نحتاج exact execution SHA ونتائج كل role × route × query class ثم اعتماد السياسة.
 
 | GET route | Query classes / expected current access to verify |
 |---|---|
@@ -81,6 +81,23 @@ Route keys: families.read (list/detail/lost/pipeline)، families.phones.read (lo
 | /billing/payment-requests/mine و/billing/payroll/mine | filters/pagination حسب العقد؛ اختبار الاستثناءات أعلاه، لا تعميم 403 |
 
 مسارات reports/module.ts:8–10؛ meta/module.ts:7؛ subscriptions/module.ts:20–26؛ teachers/module.ts:15–24؛ trials/module.ts:14–17؛ billing/module.ts:16,36 على SHA المراجعة. أضف filters/family_id/pagination الموجودة في مصفوفة §4 كذلك إلى مراجعة الاستجابات، لا تفترض أن كل query route قد تم فحصه. راجع الإحصائيات الصغيرة وإمكانية الربط بين النتائج دون اعتماد threshold أو تغيير calculation هنا.
+
+### 1.4 ملحق نتائج تشغيل query probes — 011
+
+النتائج أدناه نقلًا عن المستخدم من المراجع المستقل 011 ببيانات وهمية؛ exact execution SHA والتقرير الخام غير مرفقين. مرجع المصدر السابق 6ffdd116، وليس إثباتًا أن التشغيل الجديد عليه. لا تغيير في السلوك. جميع الخيارات التالية **unconfirmed by owner, owner decision needed**؛ لا تعتبر اعتماد خصوصية. التفاصيل ومعرفات الاختبارات في [PRIVACY-QUERY-ROUTES-PROBE-LIST.md](PRIVACY-QUERY-ROUTES-PROBE-LIST.md) §6.1.
+
+| Route ID | نتيجة التشغيل المبلّغ عنها | خيار صاحب القرار |
+|---|---|---|
+| Q11 GET /families/lookup | S لرقم موجود خارج نطاق أسرته: exists=true,family_id=null؛ C يرى family_id. وجود الرقم قابل للاستدلال رغم حجب ID. | تضييق وجود الرقم لنطاق own للمبيعات (مقترح) أو قبول disclosure للغرض التشغيلي، وتحديد ضرورة وصول C. |
+| Q10 GET /families وQ12 GET /pipeline/board | M يرى parent_name وnext_step النصي؛ Q10 phone filter=403 لـM. | إخفاء الاسم والنص أو DTO تشغيلي أضيق أو قبول مبرر. |
+| Q14 GET /subscriptions | C يرى stop_note,pause_note. | إخفاء أو تضييق/قبول النصين للدور. |
+| Q15 GET /lessons وQ16 GET /lesson-conflicts | S/C/T own يرون note؛ S يرى حصص وتعارضات أسر موظف مبيعات آخر، لأن subscriptions.read=all. | تحديد نطاق own للمبيعات أو قبول all، وقرار منفصل لحجب/قبول note لكل دور. |
+| Q17 GET /trials | report.plan ظاهر لـM/S/C/T own بعد submitted_at. | إخفاء الخطة للتسويق أو قبول مبرر؛ تضييق النص للأدوار التشغيلية بحسب الضرورة. |
+| Q04 GET /meta/spend | USD: spend_charged وegp_per_usd موجودان null. | قبول null كعقد صريح (مقترح)، لا حذف/صفر ولا دمج عملات. |
+| Q08 GET /trials/slots وQ07 GET /teachers/:id/availability | duration_min مطلوب في Q08 (400 عند غيابه)، slot نافذة حرة كاملة؛ duplicate client_tz=200؛ max days 14/31. 011 وصف timezone parameter كمطلوب، لكن trials/service.ts:218–229 يسمح بعدم إرسالهما معًا (null)؛ أعد اختبار teacher_id+from+duration_min بلا timezone على exact execution SHA. إرسال الاثنين معًا ممنوع. | قبول العقد الحالي أو اعتماد تحقق أشد لاحقًا؛ لا تعميم 400 للمفاتيح المكررة خارج validators المثبتة. |
+| Q18–Q22 /billing/invoices، /billing/payments، /billing/payment-requests، /billing/payment-requests/mine، /imports/:importId/report؛ FQ01–FQ04 /billing/payroll، /billing/payroll/mine، /billing/correction-invoices، /billing/correction-invoices/:id/preview | لم تُبذر بيانات مناسبة؛ status-only، لم يثبت حجب الحقول على ردود populated؛ FQ04 BLOCKED لا PASS. | استكمال fixtures وضوابط نجاح مأذونة قبل اعتماد التغطية. |
+
+أضف في مرحلة A اختبارات characterization لكل ملاحظة بالمسار نفسه، ومرحلة B تستهدف absent keys والنطاق المعتمد بعد القرار فقط. Q11 presence vs ID قرار scope مستقل عن إخفاء phone_e164؛ Q15/Q16 scope مستقل عن note. لا تضع توقع اختفاء حقل مؤكد ظهوره حاليًا كاختبار BASE ناجح. لا يوجد إثبات لنصوص أو أرقام حقيقية.
 
 ## 2. Allowlist مقترحة — ليست عقدًا معتمدًا
 

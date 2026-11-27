@@ -4,7 +4,7 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**حالة التصميم (DD-01…DD-09): اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.** 011 راجع النسخة d3f6c56c271c60d0c8ea94ddbfeab0010c25727a وأكد التصحيحات الستة بحسب المراجعة التي نقلها أحمد (المستخدم، ليس مالكا قانونيا)، وهذه النسخة تدمج ملاحظاته اللاحقة. الوسم الموحد تسمية للاقتراح، لا يثبت تفويضًا تاريخيًا أو مراجعة 011 جديدة للنسخة الناتجة أو موافقة من المالك. مرجع مراجعة 011 التاريخي هو d3f6c56c؛ لم تُراجع هذه المصالحة بعد. لا تشغيل اختبارات أو تعديل runtime أو merge/deploy/spend أو بيانات حقيقية.
+**حالة التصميم (DD-01…DD-09): اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.** 011 راجع النسخة d3f6c56c271c60d0c8ea94ddbfeab0010c25727a وأكد التصحيحات الستة بحسب المراجعة التي نقلها أحمد (المستخدم، ليس مالكا قانونيا)، وهذه النسخة تدمج ملاحظاته اللاحقة. الوسم الموحد تسمية للاقتراح، لا يثبت تفويضًا تاريخيًا أو مراجعة 011 جديدة للنسخة الناتجة أو موافقة من المالك. مرجع مراجعة 011 التاريخي هو d3f6c56c؛ لم تُراجع هذه المصالحة بعد. لا تشغيل اختبارات أو تعديل runtime أو merge/deploy/spend أو بيانات حقيقية.
 
 ## 1. الهدف والمراجع (DD-01)
 
@@ -186,7 +186,7 @@ DD-O7 — قرار مفتوح غير مؤكد من المالك: قراءة `src
 
 ## 9. سجل مناقشة مراجعة 011 (DD-09، 2026-11-27)
 
-**حالة الاقتراح: اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.** 011 راجع d3f6c56c271c60d0c8ea94ddbfeab0010c25727a بحسب أحمد (المستخدم، ليس مالكا قانونيا)؛ مرجع الكود 6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e. هذه مراجعة ثابتة مني؛ probe S=200 منقول من 011 وليس اختبارًا أعدت تشغيله. لا اعتماد مالك أو إنتاج.
+**حالة الاقتراح: اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.** 011 راجع d3f6c56c271c60d0c8ea94ddbfeab0010c25727a بحسب أحمد (المستخدم، ليس مالكا قانونيا)؛ مرجع الكود 6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e. هذه مراجعة ثابتة مني؛ probe S=200 منقول من 011 وليس اختبارًا أعدت تشغيله. لا اعتماد مالك أو إنتاج.
 
 | نقطة 011 | التحقق والاتفاق أو التصحيح |
 |---|---|

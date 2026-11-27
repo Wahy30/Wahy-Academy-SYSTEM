@@ -6,7 +6,7 @@
 
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.**
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported reviewer agent run scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
+**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported reviewer agent run scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
 
 **Imported document:** copied from `pilot/docs-privacy-3` at `d51dec224a30a60fb56e50e77887e50fb992f2bc` (absent from dashboard-all-1), preserving source expectations and updating only evidence/status and cross-references. Companion [PRIVACY-PROJECTION-DESIGN.md](PRIVACY-PROJECTION-DESIGN.md) is imported from the same pin. No tests or checklist copied.
 
@@ -229,7 +229,7 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 tree/worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data only, status codes and field names, not personal values or credentials. The labels 59a/b, 60a/b, 61a, 62a/b, 63a/b, 64a/b, 65a/b, 66, 67, 68a/b, 69a/b, 70a/b and 71a/b are chat relay labels in S2, not separately assigned reviewer report numbers. Grouped references below refer to those relays only. No independent rerun or raw logs supplied here. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or review authorship.
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Every observation and proposed expectation below is provisional; DD-O7 and all associated product decisions remain OPEN, unconfirmed by owner. Status-only results do not establish persistence or authorization unless separately observed; no code, grants, money logic or production state changed.
+**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** Every observation and proposed expectation below is provisional; DD-O7 and all associated product decisions remain OPEN, unconfirmed by owner. Status-only results do not establish persistence or authorization unless separately observed; no code, grants, money logic or production state changed.
 
 ### 6.8.1 Write controls — S2 relay labels 59a/b, 60a/b, 61a
 
@@ -305,7 +305,7 @@ Not tested: interruption mid-job and retry; concurrent execution (separate suite
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 tree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional data only. Relays 72a/72b, 73a/73b, 75, 76, 79, 80, 81, 82, 83 (first installment), 83b/84 are transport labels, not separately assigned reviewer report numbers. Reported runs, source-derived explanations and inferences are distinguished below. Raw logs not supplied; no rerun by this editor. No credentials, real personal data or operational bypass instructions recorded. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Every row and candidate is provisional and unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no code, grants, workflow or money logic change, no release approval.
+**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** Every row and candidate is provisional and unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no code, grants, workflow or money logic change, no release approval.
 
 ### 6.9.1 MFA administration, audit and rate-limit policy — S2 relays 72a/b, 75, 76, 82
 
@@ -380,7 +380,7 @@ Scoped conclusion: phone/email present on family resources in the tested set; li
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; base test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data, synthetic clocks and isolated test DB only. Labels 85, 86, 87, 88, 88b are S2 chat relay labels, not independently assigned reviewer report numbers. The MFA candidate was temporarily tested on scratch and reverted, not committed or applied here. Candidate-run tree is not the unmodified baseline. Exact candidate commit and raw logs not supplied. No rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All results, proposed policies and severity judgments below are provisional, unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no production approval, no code, grants, workflow or money logic change.
+**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** All results, proposed policies and severity judgments below are provisional, unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no production approval, no code, grants, workflow or money logic change.
 
 ### 6.10.1 MFA candidate validation — S2 relays 85 and 86
 
@@ -613,9 +613,9 @@ Not independently exercised in these relays: credit-lot refunds and concurrent r
 | B — Git integration caveat | [run]+[read] Git counts reproduced in 119a; numbering/source observation; no merge. Numbering lines 0028–0061 and 0100–0110 coexist; actual Git integration not attempted. 390 files differ between scripts-2 and review-11 (two-sided diff); 141 changed on the review-11 side since merge-base `109ef32824321c3cee243db9acf149300dfa782c` (114 on the accounting-fixes side since that same merge-base). Relay 119a [run] reproduced all three counts and confirmed these are different measurement scopes. Git numbers of the reviewer agent run agree; editor's own GitHub check not visible to it. No local merge by this editor. |
 | C — migrations 0054–0061 | [read] Earlier schema inventory; not re-run by the reviewer agent run (119a). 20 triggers and one new table reported. |
 | D — destructive statements | [read] Earlier source inspection; not re-run by the reviewer agent run (119a). Only DROP TRIGGER billing_expense_history_facts (recreated in 0055) and DROP VIEW ledger_legacy_refund_issues / ledger_legacy_payment_issues (recreated). No DROP TABLE, row DELETE or row UPDATE reported in 0054–0061. Atomicity of drop/recreate per file on D1 not verified. |
-| E — untested | [read] Coverage boundary, no execution. Actual wrangler d1 migrate, data-bearing upgrade, rollback, and D1 per-file atomicity. No actual deployment or migration execution against D1. |
+| E — untested | [read] Coverage boundary, no execution. Actual wrangler d1 migrate, data-bearing upgrade (127 later covers SQLite only), rollback, and D1 per-file atomicity. No actual deployment or migration execution against D1. |
 
-Release prerequisites remain: exercise actual D1 migration in authorized fictional staging, data-bearing upgrade with representative data and integrity/reconciliation checks, rollback/recovery and true Git integration review before any real deployment. Empty SQLite compatibility is not a D1 pass or a release sign-off.
+Release prerequisites remain: exercise actual D1 migration in authorized fictional staging, data-bearing D1 upgrade with representative data and integrity/reconciliation checks (127 later provides small SQLite-only evidence), rollback/recovery and true Git integration review before any real deployment. Empty SQLite compatibility is not a D1 pass or a release sign-off.
 
 ## 6.14 S2 — two-currency accounting, period locks and overdue planner (relay labels 109–111b)
 
@@ -820,6 +820,52 @@ Open DD-O7: whether admin may close/reopen periods, ingest Meta ad-spend or issu
 Reported review of docs-final-17 through docs-final-19: matches reported runs; no claim of a passing lint run, no named executor identity, no decision marked approved in reviewed items. Corrections applied to the 118 table's attribution (منسوب لأحمد، غير محقق), remove stale decision-register count in that introduction, placeholder D1 wording, distinguish teacher rates from payroll documents, and label the 11+1=12 source seed count as [read]. 125b reference corrected to Part 109b item 3. 124c replaces all preliminary group counts with the exact 71 tested total. No approval, new execution or independent human review.
 
 **Evidence for 124–126b:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Accounting pin `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; transport labels, no raw logs or rerun by this editor. DD-O7 unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
+
+### 6.14.21 Data-bearing SQLite migration path — S2 relays 127/127b
+
+**Evidence boundary:** reviewer agent run relayed via the 010 account, scratch, fake data, read-only repository review; no repository change in the reported work. Upgrade baseline merge-base `109ef32824321c3cee243db9acf149300dfa782c`, migrations 0001–0027 [run]; main `6ab5cc808ad95ea92063d8247ff1fc330405f6b7` has no migrations directory [run], not a valid upgrade baseline. Target accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, migrations 0001–0061; 34 additional migrations 0028–0061. Method: ordinary SQLite (Python sqlite3 3.37.2 and CLI), not D1, no Wrangler migration runner or d1_migrations ledger. Earlier reported 3310 tests apply all 61 migrations from empty D1 on workerd; this is a distinct data-bearing SQLite path, not that D1 run.
+
+| Check | Reported evidence |
+|---|---|
+| Seed [run] | Four users, one teacher, three families (one anonymized, one soft-deleted), three children, three subscriptions, six invoices (open/partial/paid/void, USD/EGP, one discounted), four payments including refund-kind, three allocations and one payment request. |
+| Migration and integrity [run] | All 34 applied without error including foreign_keys=ON; integrity_check ok, foreign_key_check empty. Full old-row column comparison across 11 seeded tables identical; no old table shape changed; every old object name retained. Before 48 tables/81 triggers, after 82 tables/497 triggers/36 views. One old trigger changed (billing_allocation_guard recreated in 0037); excess allocation still rejected. |
+| Empty ledger after upgrade [run] | Zero journal entries, credit notes, issuances and period locks; 12 seeded source types active=0, 28 ledger accounts. Legacy financial facts are not posted merely by upgrading. Reconciliation issues persist pending approved activation/backfill; close guard see 129c. |
+| Legacy integrity [run] | Existing erasure, negative-amount and over-allocation protections still reject invalid writes. Residual direct-storage immutability gaps on legacy invoice/payment/allocation facts and family-period uniqueness were observed in isolated tests. [read/inferred] New immutability guards depend on confirmed/issuance facts absent in old rows; not an application correction path. Defensive review required; no direct-write recipe documented. |
+| Dirty variants [run] | Duplicate legacy family-period invoices across currencies and soft-deleted payment/allocation fixture: all 34 apply, integrity ok. |
+
+**upgrade path tested schema-only on sqlite** (schema/constraint and preservation verification with a small seeded database; no application runtime on the actually migrated database). No production dataset, timing/volume, D1 statement-size/atomicity or Wrangler migration runner verification. No rollback run; no down migrations reported [read]. Real D1 data-bearing migration, recovery rehearsal and integrated application verification remain release prerequisites. Ledger starts empty; owner decides backfill. DD-O7: source activation/backfill before close/go-live and legacy-row immutability, unconfirmed.
+
+### 6.14.22 Legacy-shaped application smoke and reconciliation — S2 relays 128/128b
+
+[run] Distinct harness: D1 workerd cannot load the SQLite file; same 32 seed statements replayed on a fresh 0001–0061 schema at `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, zero errors, valid ULIDs. This is legacy-shaped rows on fresh 0061, NOT a true 0027→0061 D1 upgrade; equivalence to migrated rows is inferred only. Corrected initial issue counts for this seed: invoice/missing 7, invoice/invalid_source 1, payment/missing 4 (8 after four application receipts), payment/invalid_source 1. No count extrapolation to production.
+
+| Check | Reported evidence |
+|---|---|
+| Existing list and receipts [run] | Invoice list 7, payments include legacy refund. Old open invoice: payment 400 then 600 -> partial then paid; old partial invoice 900 with 500 paid: 400 -> paid. Sources inactive, zero journal posting. |
+| Legacy payment request [run] | Sales-created request confirmed by admin, allocation correct. Missing allocation rows cannot confirm ("payment request allocations do not match amount"). |
+| Family erasure [run] | Admin anonymize 200; name/email null, financial rows retained, audit redacted; new receipt denied "family unavailable". Paid/void invoice and unavailable family receipt cases rejected. |
+| Release gaps [run] | Each new receipt with inactive sources adds payment/missing; reconciliation gap grows until approved activation/backfill and blocks close. Invoice lists still include invoices of anonymized or soft-deleted families (existing privacy decision). |
+
+No break observed in the exercised legacy-shaped application flows, not proof of all migrated application behavior. Open rollout decision: whether and when to activate sources before go-live and backfill; do not let an unapproved ledger appear complete. See §6.14.23–24.
+
+### 6.14.23 Legacy backfill and residual reconciliation — S2 relays 129/129b
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, local D1 harness, legacy-shaped rows on fresh 0061, synthetic small seed. Before backfill 13 issues for this seed only: 7 invoice/missing, 4 payment/missing, 1 invoice/invalid_source (void), 1 payment/invalid_source (legacy refund). Disabled sources reject backfill "legacy source disabled". In authorized scratch configuration with invoice/payment/refund sources enabled, six invoices and three payments posted; legacy void invoice and refund without approval rejected "legacy source facts invalid". Nine issues resolved, four remain. Second pass same 9 journals, 19 lines, reported totals 106200 = 106200; repeat of one returns same journal_id, inserted:false.
+
+| Currency | Reported ledger compared to reviewer's manual model (not independent accounting evidence) |
+|---|---|
+| USD | Revenue 4600; gross credit 4700; discount debit 100; cash in 1500; receivables 3100; balanced trial balance. |
+| EGP | Revenue 50000, cash 50000, receivables 0; balanced. |
+
+No currency mixing. [read] No supported waiver function found for remaining legacy issues. [inferred] Unposted historical refund 200 could overstate net cash (1500 vs 1300 if refund occurred); not independent bank reconciliation. [run] Old invoices of anonymized/soft-deleted families still post and count in reports. Prior 129/129b inferred closing risk is confirmed by 129c below. Backfill inside a closed period not tested in these relays; no account-by-account mapping review, small data only, no production proof. Open decisions: treatment of legacy void/refund facts and inclusion of closed/anonymized/deleted-family historical invoices in reports.
+
+### 6.14.24 RELEASE-BLOCKER — global period-close rejection after legacy backfill (S2 relay 129c)
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, isolated legacy-shaped scratch after backfill with four residual ledger_legacy_issues. Owner close attempts for 2026-01, 2026-02 and 2026-05 all rejected "ledger reconciliation required before close"; issue_count 4, period_locks remains 0. Close guard is global, not scoped to selected month. In this fixture legacy void/refund issues block every tested period; presence in actual production data unknown.
+
+[read] No supported waive/accept/exempt operation found in ledger-reconciliation.ts, ledger-legacy.ts or docs; source facts must meet approved invariants. [read]+[inferred] Legacy void lacks the required managed document history/posted issue and reversal evidence; old refund-kind payment fails legacy-source eligibility. Current backfill cannot complete those histories through its supported path, leaving unresolved reconciliation. Owner/engineer must choose and review a code-level legacy treatment (for example explicitly recognizing a verified void with no financial effects as non-posting, or an audited net-zero issuance/reversal treatment; no fabricated facts or bypass). No option selected or implemented. Require end-to-end tests covering old void/refund facts, completeness of journals/cash and global close after authorized remediation before release. Do not waive issues, alter historical money directly, activate sources or deploy based on these notes.
+
+**Evidence for 127–129c:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
 ## 7. Reviewer output and acceptance
 

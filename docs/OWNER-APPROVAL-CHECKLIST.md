@@ -10,6 +10,15 @@
 
 **اختصار المراجع في الجدول:** OD = `docs/OWNER-DECISIONS.md`؛ IH = `docs/INTEGRATION-HANDOFF.md`. كل مرجع بصيغة ملف:سطر أو نطاق أسطر.
 
+## مانع إصدار مفتوح — S2 129c
+
+**RELEASE-BLOCKER — S2 129c (open, unconfirmed by owner):** reviewer agent run relayed via the 010 account, scratch, fake data, accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. After legacy-shaped backfill four residual ledger_legacy_issues remain; owner close attempts for 2026-01, 02 and 05 rejected "ledger reconciliation required before close", period_locks=0. Global close guard; no supported waiver found. Legacy void/refund treatment needs reviewed code/policy and an end-to-end regression before release; actual data prevalence unknown. [Evidence §6.14.24](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61424-release-blocker--global-period-close-rejection-after-legacy-backfill-s2-relay-129c). No direct database correction, source activation or release authorization.
+
+- [ ] تحديد معالجة الفواتير void وصفوف refund القديمة ومراجعتها واختبار الإقفال الشامل بعد المعالجة؛ الأربع مشاكل المتبقية من بذرة وهمية لا تعمم على الإنتاج.
+- [ ] الدفتر يبدأ فارغًا؛ المالك يقرر الـbackfill وتوقيت تفعيل المصادر قبل go-live أو بعده، مع منع عرض دفتر ناقص على أنه مكتمل. كل دفعة أثناء تعطيل المصادر تزيد missing.
+- [ ] تحديد حماية الصفوف المالية القديمة من التعديل وظهور/احتساب فواتير الأسر المجهولة أو المحذوفة في القوائم والتقارير.
+- [ ] upgrade path tested schema-only on sqlite؛ اختبار ترقية D1 ببيانات ومراجعة runner والذرية والاسترداد والتطبيق بعد الترقية لا يزال مطلوبًا. بيانات حقيقية غير معروفة؛ لا نشر أو تفعيل.
+
 ## 1. قرار تجاري / مالي ملزم
 
 هذه قرارات تحتاج قيمة أو قاعدة واضحة من المالك، ومراجعة محاسب فيما يؤثر على الدفاتر والضرائب والالتزامات. لا تُفعّل المعاملات المالية الحقيقية لمجرد أن الكود يعمل.

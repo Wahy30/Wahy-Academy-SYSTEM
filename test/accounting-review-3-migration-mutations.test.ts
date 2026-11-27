@@ -411,3 +411,56 @@ it('M59g 0059:51-54 posting-date evidence CASE, journal identity and historical 
   await check(drop(raw,'period_locks'),swap("EXISTS(SELECT 1 FROM period_locks l WHERE l.period=substr(d.original_date,1,7))",'1'));
   await check(replaceRows(edit(raw,'refund_posting_deferrals',{period_lock_action_id:'wrong'}),'period_lock_actions',[]),rm('d.period_lock_action_id IS NULL AND '));
 },120000);
+
+// Actual trigger bodies on a disposable three-column fixture. Unlike the production
+// table, this copy only models the identity uniqueness needed for these three guards.
+it('M59h 0059:15-21 no-op UPDATE, DELETE and REPLACE on isolated trigger copies',async()=>{
+  const table='r3_mutation_refund_deferrals',trigger='r3_mutation_refund_guard';
+  const run=(q:string)=>env.DB.prepare(q).run();
+  for(const [name,operation,error] of [
+    ['billing_refund_deferral_no_update',"UPDATE "+table+" SET id=id",/billing_refund_deferral_immutable/],
+    ['billing_refund_deferral_no_delete',"DELETE FROM "+table,/billing_refund_deferral_immutable/],
+    ['billing_refund_deferral_no_replace',"INSERT OR REPLACE INTO "+table+" VALUES('d','r','j')",/billing_refund_deferral_conflict/]
+  ] as const){
+    const ddl=(await sql(name)).replace(name,trigger).replace(/\brefund_posting_deferrals\b/g,table);
+    await run('CREATE TABLE '+table+'(id TEXT PRIMARY KEY,refund_id TEXT UNIQUE,journal_id TEXT UNIQUE)');
+    try{
+      await run("INSERT INTO "+table+" VALUES('d','r','j')");await run(ddl);
+      await expect(run(operation)).rejects.toThrow(error);
+      expect((await env.DB.prepare('SELECT * FROM '+table).all()).results).toEqual([{id:'d',refund_id:'r',journal_id:'j'}]);
+      await run('DROP TRIGGER '+trigger);await run(operation);
+      if(name.endsWith('no_delete'))await run("INSERT INTO "+table+" VALUES('d','r','j')");
+      await run(ddl);await expect(run(operation)).rejects.toThrow(error);
+      expect((await env.DB.prepare('SELECT * FROM '+table).all()).results).toEqual([{id:'d',refund_id:'r',journal_id:'j'}]);
+    }finally{await run('DROP TABLE '+table);}
+  }
+});
+it('M60c 0060:7-14 each audit evidence selector ignores decoys independently',async()=>{
+  const p=await view('ledger_payment_allocation_audit_issues'),f=auditFixture(),[payment,allocation]=f.audit_log!.rows as [Row,Row];
+  const paymentOnly=replaceRows(f,'audit_log',[payment]);
+  for(const [col,val,anchor] of [['entity','families',"a.entity='payments' AND "],['entity_id','other','a.entity_id=p.id AND '],['action','update'," AND a.action='create'"]] as const){
+    const rows=replaceRows(paymentOnly,'audit_log',[{...payment,[col]:val}]);
+    await auditProbe(p,rows,rm(anchor,col==='action'?0:undefined),false);
+  }
+  const jsonPayment="json_extract(CASE WHEN json_valid(a.after_json) THEN a.after_json ELSE '{}' END,'$.payment_id')=p.id";
+  for(const [col,val,anchor] of [['entity','families',"a.entity='payment_allocations' AND "],['action','update',"a.action='create' AND "],['after_json',JSON.stringify({...JSON.parse(String(allocation.after_json)),payment_id:'other'}),jsonPayment]] as const){
+    const wrong={...allocation,[col]:val};
+    // For scope only, a decoy is the sole purported allocation evidence.
+    const scope=replaceRows(f,'audit_log',[wrong]);
+    const mutation=col==='after_json'?swap(anchor,'1',0):rm(anchor,col==='action'?0:0);
+    await auditProbe(p,scope,mutation,false);
+    // For count and matching filters, valid original evidence exists plus a decoy.
+    const decoy={...wrong,entity_id:'extra'},withDecoy=replaceRows(f,'audit_log',[payment,allocation,decoy]);
+    const countMutation=col==='after_json'?swap(anchor,'1',1):rm(anchor,1);
+    const matchMutation=col==='after_json'?swap(anchor,'1',2):rm(anchor,2);
+    await auditProbe(p,withDecoy,countMutation,false);
+    await auditProbe(p,withDecoy,matchMutation,false);
+  }
+  const invalidJson=replaceRows(f,'audit_log',[payment,allocation,{...allocation,entity_id:'malformed',after_json:'not json'}]);
+  expect(await issueRows(p,invalidJson)).toEqual([]);
+  // A valid audit row precedes the malformed decoy; count and matching scans
+  // must still handle it. The scope EXISTS may short circuit on the payment row.
+  const safe="CASE WHEN json_valid(a.after_json) THEN a.after_json ELSE '{}' END";
+  for(const index of [1,2])await expect(issueRows(mutated(p,swap(safe,'a.after_json',index)),invalidJson)).rejects.toThrow(/malformed JSON/i);
+  expect(await issueRows(p,invalidJson)).toEqual([]);
+},120000);

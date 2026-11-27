@@ -682,3 +682,18 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .decision-metric footer { display:grid; gap:.35rem; color:#574b39; font-size:.85rem; line-height:1.5; }
 .decision-warning { color:#89321f; background:#fff3e4; border-radius:6px; padding:.2rem .45rem; display:inline-block; }
 @media(max-width:640px){.decision-grid { grid-template-columns:minmax(0,1fr); }.decision-filters label,.decision-filters button,.decision-controls label { flex-basis:100%; }.decision-metric { padding:.75rem; }}
+
+/* Dashboard section status and informational rate footer; no overflow hiding. */
+.decision-section-heading { display:flex; align-items:end; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+.decision-section-heading label { flex:0 1 12rem; font-size:.85rem; color:#574b39; }
+.decision-section-state,.decision-rate { background:#fff; border:1px solid #8a7b65; border-radius:12px; padding:.85rem; display:grid; gap:.5rem; line-height:1.65; }
+.decision-section-state .screen-error { margin:0; padding:.5rem; }
+.decision-section-state :is(p,strong),.decision-rate :is(p,strong,bdi) { white-space:normal; overflow-wrap:anywhere; }
+.decision-rate { background:#fbf6ea; color:#574b39; width:fit-content; max-inline-size:100%; }
+.decision-rate strong { color:#11634f; }
+.decision-footer { border-block-start:1px solid #e5d8bf; padding-block-start:.85rem; }
+.decision-screen,.decision-section,.decision-metric,.decision-section-state,.decision-footer { grid-template-columns:minmax(0,1fr); }
+.decision-screen :is(input,select) { width:100%; min-width:0; }
+.decision-screen :is(button,bdi) { white-space:normal; overflow-wrap:anywhere; }
+.reports-panel:has(>.decision-screen) { min-width:0; max-width:100%; box-sizing:border-box; }
+@media(max-width:640px){.decision-section-heading label,.decision-section-heading h3 { flex:1 1 100%; }.decision-facts>div { flex-direction:column; align-items:stretch; gap:.2rem; }.decision-rate { width:100%; }.decision-screen .decision-controls>button { flex:1 1 100%; }.reports-panel:has(>.decision-screen) { padding:.75rem; }}

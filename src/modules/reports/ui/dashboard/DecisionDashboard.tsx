@@ -1,11 +1,12 @@
-import { useState,type FormEvent } from 'react';
+import { useId,useState,type FormEvent } from 'react';
 import type { Me } from '../../../../web/api';
 import { accessKey } from '../../../../web/access';
 import { EmptyState,ErrorState,LoadingState,PageHeader } from '../../../../web/components';
-import { useResource } from '../../../../web/useResource';
+import { useResource,type Resource } from '../../../../web/useResource';
+import { isIsoDate } from '../../../../shared/time';
 import { moneyText } from '../../../billing/ui/money';
 import { canDashboard,canMetric,DEFAULT_FILTERS,loadDashboardDemo,validFilters,type DashboardLoader } from './demo';
-import type { Metric,MetricKey,Reason,Scenario,Source } from './types';
+import type { Filters,Metric,MetricKey,Reason,Scenario,Source } from './types';
 export const DESIGN_NOTICE='اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك';
 const names:Record<MetricKey,{title:string;definition:string;basis:string}>={
  meta_cost_per_conversation:{title:'تكلفة محادثة Meta',definition:'الصرف المختار ÷ محادثات Meta المسجلة، في نفس العملة والفترة.',basis:'تاريخ الصرف والتسجيل'},
@@ -41,7 +42,8 @@ function values(r:Metric):{main:string;details:Pair[]}{
  case 'overdue_receivables':return {main:m(r.overdue_amount_minor),details:[['الفواتير المتأخرة',n(r.overdue_invoice_count)],['أيام المهلة',n(r.grace_days)]]};
  }
 }
-const groups:readonly {title:string;keys:readonly MetricKey[]}[]=[{title:'الإعلان والاستحواذ',keys:['meta_cost_per_conversation','meta_cost_per_lead','attribution_coverage']},{title:'الاحتفاظ والساعات',keys:['hours_churn','student_churn']},{title:'التجارب والحضور',keys:['trial_outcomes','trial_no_show_rate']},{title:'التحصيل والذمم',keys:['cash_collections','invoice_collection_rate','overdue_receivables']}];
+type Group={title:string;keys:readonly MetricKey[]};
+const groups:readonly Group[]=[{title:'الإعلان والاستحواذ',keys:['meta_cost_per_conversation','meta_cost_per_lead','attribution_coverage']},{title:'الاحتفاظ والساعات',keys:['hours_churn','student_churn']},{title:'التجارب والحضور',keys:['trial_outcomes','trial_no_show_rate']},{title:'التحصيل والذمم',keys:['cash_collections','invoice_collection_rate','overdue_receivables']}];
 function MetricCard({row:r}:{row:Metric}){
  const d=names[r.metric_key],v=values(r),unavailable=r.availability==='unavailable',sample=number(r.n,true);
  return <article className="decision-metric" data-metric={r.metric_key} data-currency={r.currency??'none'} aria-label={d.title+' — '+(r.currency??'لا ينطبق')}>
@@ -53,20 +55,39 @@ function MetricCard({row:r}:{row:Metric}){
    <footer><div>الفترة: <bdi dir="ltr">{r.period.from} — {r.period.to}</bdi> (النهاية غير شاملة)</div><div>الرصد: <bdi dir="ltr">{r.as_of}</bdi></div><div>المصدر: {sources[r.source]} · {d.basis}</div><div>العينة (n): <bdi>{sample}</bdi> · {units[r.n_unit]} {r.small_sample===true&&<span className="decision-warning">عينة صغيرة</span>}</div>{r.small_sample===null&&<div>حجم العينة غير متاح</div>}</footer>
  </article>;
 }
-export function DecisionDashboard({me,load=loadDashboardDemo}:{me:Me;load?:DashboardLoader}){
- if(!canDashboard(me))return <p role="alert">لوحة القرارات غير متاحة لحسابك.</p>;
- return <DashboardScreen key={JSON.stringify([me.user.id,accessKey(me)])} me={me} load={load}/>;
+// Display-only UI input. Not a DTO field, configuration write, rate provider or arithmetic operand.
+export type OwnerRate={egpPerUsd:string;enteredOn:string};
+function ExchangeRateFooter({rate}:{rate:OwnerRate|null}){
+ const valid=rate!==null&&typeof rate.egpPerUsd==='string'&&/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,6})?$/.test(rate.egpPerUsd)&&/[1-9]/.test(rate.egpPerUsd)&&isIsoDate(rate.enteredOn);
+ return <footer className="decision-footer"><aside className="decision-rate" aria-label="سعر الصرف الإرشادي"><strong>{valid?<>سعر إرشادي: <bdi dir="ltr">{rate.egpPerUsd}</bdi> جنيه للدولار، المصدر: إدخال المالك، تاريخ الإدخال: <bdi dir="ltr">{rate.enteredOn}</bdi>، غير محاسبي</>:'سعر الصرف غير متاح'}</strong><p>للعرض المعلوماتي فقط، لا يدخل في أي حساب أو تحويل عملات.</p></aside></footer>;
 }
-function DashboardScreen({me,load}:{me:Me;load:DashboardLoader}){
- const [draft,setDraft]=useState(DEFAULT_FILTERS),[filters,setFilters]=useState(DEFAULT_FILTERS),[scenario,setScenario]=useState<Scenario>('sample'),[error,setError]=useState(false);
+type SectionScenario=Scenario|'loading';
+function DecisionSection({group,me,filters,scenario,load,shared}:{group:Group;me:Me;filters:Filters;scenario:Scenario;load:DashboardLoader;shared:Resource<readonly Metric[]>}){
+ const titleId=useId(),[override,setOverride]=useState<SectionScenario|null>(null);
+ const local=useResource(override===null||override==='loading'?null:JSON.stringify([filters,override]),s=>load(me,filters,override as Scenario,s));
+ const resource:Resource<readonly Metric[]>=override==='loading'?{status:'loading'}:override===null?shared:local.resource;
+ const rows=resource.status==='ready'?group.keys.flatMap(key=>canMetric(me,key)?resource.data.filter(r=>r.metric_key===key):[]):[];
+ const denied=resource.status==='error'&&['forbidden','not_found','unauthorized','csrf'].includes(resource.code);
+ const status=resource.status==='idle'||resource.status==='loading'?'loading':resource.status==='error'?denied?'unavailable':'error':!rows.length?'empty':rows.every(r=>r.availability==='unavailable')?'unavailable':'ready';
+ const retry=()=>{if(override===null)setOverride(scenario);else if(override==='loading')setOverride('sample');else local.reload();};
+ return <section className="decision-section" aria-labelledby={titleId} aria-busy={status==='loading'} data-section={group.keys[0]} data-state={status}><header className="decision-section-heading"><h3 id={titleId}>{group.title}</h3><label>حالة القسم<select aria-label={'حالة المعاينة — '+group.title} value={override??'shared'} onChange={e=>setOverride(e.target.value==='shared'?null:e.target.value as SectionScenario)}><option value="shared">الحالة العامة</option><option value="sample">بيانات نموذجية</option><option value="loading">جارٍ التحميل</option><option value="empty">لا سجلات</option><option value="unavailable">غير متاح</option><option value="error">خطأ تحميل</option></select></label></header>
+ {status==='loading'?<div className="decision-section-state"><LoadingState/></div>:status==='error'||denied?<div className="decision-section-state"><ErrorState message={denied?'بيانات القسم غير متاحة حاليًا.':'تعذر تحميل معاينة لوحة القرارات — '+group.title+'.'} retry={retry}/></div>:status==='empty'?<div className="decision-section-state"><EmptyState message="لا توجد سجلات وهمية لهذه الفترة في المعاينة."/></div>:<>{status==='unavailable'&&<div className="decision-section-state" role="status"><strong>غير متاح</strong><p>المؤشرات غير متاحة في هذا القسم.</p><button type="button" className="link" onClick={retry}>إعادة تحميل القسم</button></div>}<div className="decision-grid">{rows.map(r=><MetricCard key={r.metric_key+':'+r.currency} row={r}/>)}</div></>}
+ </section>;
+}
+export function DecisionDashboard({me,load=loadDashboardDemo,exchangeRate=null}:{me:Me;load?:DashboardLoader;exchangeRate?:OwnerRate|null}){
+ if(!canDashboard(me))return <p role="alert">لوحة القرارات غير متاحة لحسابك.</p>;
+ return <DashboardScreen key={JSON.stringify([me.user.id,accessKey(me)])} me={me} load={load} exchangeRate={canMetric(me,'cash_collections')?exchangeRate:null}/>;
+}
+function DashboardScreen({me,load,exchangeRate}:{me:Me;load:DashboardLoader;exchangeRate:OwnerRate|null}){
+ const [draft,setDraft]=useState(DEFAULT_FILTERS),[filters,setFilters]=useState(DEFAULT_FILTERS),[scenario,setScenario]=useState<Scenario>('sample'),[error,setError]=useState(false),[revision,setRevision]=useState(0);
  const {resource,reload}=useResource(JSON.stringify([filters,scenario]),s=>load(me,filters,scenario,s));
  function apply(e:FormEvent){e.preventDefault();if(!validFilters(draft)){setError(true);return;}setError(false);setFilters({...draft});}
- const rows=resource.status==='ready'?resource.data.filter(r=>canMetric(me,r.metric_key)):[];
  return <section className="decision-screen" dir="rtl"><PageHeader title="لوحة القرارات" action={<span className="decision-demo">معاينة تصميم · بيانات وهمية</span>}><p>المرحلة الأولى — المؤشرات الأساسية</p></PageHeader>
  <p className="decision-notice">{DESIGN_NOTICE}. لا اتصال بمصادر التقارير أو الدفتر، ولا أرقام تشغيلية فعلية.</p>
  <form className="decision-filters" onSubmit={apply} noValidate><label>من (القاهرة)<input type="date" dir="ltr" value={draft.from} onChange={e=>setDraft(v=>({...v,from:e.target.value}))}/></label><label>إلى (غير شامل)<input type="date" dir="ltr" value={draft.to} onChange={e=>setDraft(v=>({...v,to:e.target.value}))}/></label><label>شهر الساعات والطلاب<input type="month" dir="ltr" value={draft.month} onChange={e=>setDraft(v=>({...v,month:e.target.value}))}/></label><button className="primary-action" type="submit">تطبيق الفترة</button></form>
  <p className="hint">الفترة من 1 إلى 31 يومًا للتجارب والمؤشرات التدفقية؛ الساعات والطلاب شهر تقويمي مستقل. مثال وهمي: أكتوبر 2026.</p>{error&&<p role="alert" className="decision-warning">اختر فترة صحيحة من يوم إلى 31 يومًا وشهرًا صالحًا.</p>}
- <div className="decision-controls"><label>حالة المعاينة<select value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="sample">بيانات نموذجية</option><option value="empty">لا سجلات</option><option value="unavailable">غير متاح</option><option value="error">خطأ تحميل</option></select></label><button type="button" className="link" onClick={reload}>إعادة تحميل البيانات</button></div>
- {resource.status==='loading'||resource.status==='idle'?<LoadingState/>:resource.status==='error'?<ErrorState message={resource.code==='forbidden'||resource.code==='not_found'?'لوحة القرارات غير متاحة حاليًا.':'تعذر تحميل معاينة لوحة القرارات.'} retry={reload}/>:!rows.length?<EmptyState message="لا توجد سجلات وهمية لهذه الفترة في المعاينة."/>:<>{groups.map(g=>{const selected=g.keys.flatMap(key=>rows.filter(r=>r.metric_key===key));return selected.length?<section className="decision-section" key={g.title}><h3>{g.title}</h3><div className="decision-grid">{selected.map(r=><MetricCard key={r.metric_key+':'+r.currency} row={r}/>)}</div></section>:null;})}</>}
+ <div className="decision-controls"><label>حالة المعاينة<select value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="sample">بيانات نموذجية</option><option value="empty">لا سجلات</option><option value="unavailable">غير متاح</option><option value="error">خطأ تحميل</option></select></label><button type="button" className="link" onClick={()=>{setRevision(v=>v+1);reload();}}>إعادة تحميل البيانات</button></div>
+ {groups.filter(g=>g.keys.some(key=>canMetric(me,key))).map(g=><DecisionSection key={JSON.stringify([g.title,filters,scenario,revision])} group={g} me={me} filters={filters} scenario={scenario} load={load} shared={resource}/>)}
+ <ExchangeRateFooter rate={exchangeRate}/>
  </section>;
 }

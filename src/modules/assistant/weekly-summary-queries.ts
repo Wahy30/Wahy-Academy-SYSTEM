@@ -21,7 +21,7 @@ export async function weeklySnapshot(ctx:WeeklyCtx,actor:WeeklyActor,f:WeekFixtu
  if(day<f.end)return weeklyConflict();
  const [live,settings,fixture,release,latest,first,usage,overlap]=await ctx.db.batch([
   ctx.db.prepare(WEEKLY_ACTOR_SQL).bind(actor.userId,actor.role),
-  ctx.db.prepare('SELECT '+settingsKeys.map((k,i)=>'(SELECT value_json FROM settings WHERE key=?'+(i+1)+' AND deleted_at IS NULL) AS '+k).join(',')).bind(...settingsKeys.map(k=>WEEKLY_SETTINGS[k])),
+  ctx.db.prepare('SELECT '+settingsKeys.map((k,i)=>'(SELECT value_json FROM settings WHERE key=?'+(i+1)+' AND deleted_at IS NULL) AS "'+k+'"').join(',')).bind(...settingsKeys.map(k=>WEEKLY_SETTINGS[k])),
   ctx.db.prepare('SELECT id,weekly_start,weekly_end,weekly_catalog_key FROM '+F+' WHERE weekly_start=?1').bind(f.start),
   ctx.db.prepare('SELECT id,weekly_start,weekly_floor,'+COUNT_KEYS.join(',')+' FROM '+L+' WHERE weekly_start=?1').bind(f.start),
   ctx.db.prepare('SELECT '+historyCols+' FROM '+H+' WHERE weekly_start=?1 ORDER BY weekly_revision DESC LIMIT 1').bind(f.start),

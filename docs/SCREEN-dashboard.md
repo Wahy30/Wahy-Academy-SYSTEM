@@ -1,0 +1,24 @@
+# شاشة لوحة القرارات — المرحلة الأولى (معاينة تصميم)
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك.** عبارة مراجعة 011 تشير لمراجعة التصميم المرجعي، وليست ادعاء أن الكود الجديد راجعه 011 أو اعتمده المالك. لا بيانات حقيقية أو إطلاق أو backend.
+
+المصادر: docs/DASHBOARD-PHASE1-DTO-SPEC.md @ 724efd0d (pilot/docs-dashboard-dto-1)؛ docs/DECISION-DASHBOARD-DESIGN.md @ d3f6c56c (pilot/decision-dashboard-1). Parent: pilot/screen-credit-note-7 @ 428ab71bba8a2613f2ca1eab9529d3a9b12864eb. CLAUDE.md/TASKS.md يحكمان القواعد والترتيب. هذه معاينة محلية للمرحلة الأولى فقط؛ ليست تقريرًا جاهزًا للإنتاج.
+
+## 1. التخطيط
+تظهر في وضع Vite development داخل التقارير كتَبويب «لوحة القرارات (معاينة)»؛ لا يظهر التبويب في build الإنتاج. لافتة ثابتة «معاينة تصميم · بيانات وهمية» والنص أعلاه، لا بيانات حية أو قرارات AI. أقسام:
+| القسم | البطاقات |
+|---|---|
+| الإعلان والاستحواذ | meta_cost_per_conversation, meta_cost_per_lead, attribution_coverage |
+| الاحتفاظ والساعات | hours_churn, student_churn |
+| التجارب والحضور | trial_outcomes, trial_no_show_rate (محاولات موعد؛ ليست أسرًا ولا funnel تحويل دفع) |
+| التحصيل والذمم | cash_collections, invoice_collection_rate, overdue_receivables |
+كل بطاقة تعرض القيمة، العملة الصريحة أو «لا ينطبق»، n ووحدة العينة، تعريف المؤشر، فترة [from,to) القاهرة، as_of وقت الرصد، المصدر وأساس التاريخ، والتفاصيل العددية المسموح بها فقط. عينة أقل من 20 عليها «عينة صغيرة» حتى n=0 إذا معلوم؛ n null غير متاح. لا delta لغياب عقد المقارنة، لا ranking أو إشارات قرار تلقائي أو CAC/LTV/ROI/payback (مراحل لاحقة). الذمم snapshot تشمل ما قبل from؛ لا نعيد تفسيرها تدفقًا. كل USD/EGP بطاقة مستقلة، ترتيب ثابت USD ثم EGP لكل مقياس، لا عنصر «إجمالي» مشترك ولا تحويل. لا سعر إرشادي حاليًا لعدم وجوده في DTO؛ إذا أضيف لاحقًا بعقد معتمد، chip تذييل مستقل فقط: «سعر إرشادي: X جنيه للدولار، المصدر، تاريخ، غير محاسبي»، لا داخل خلية أو حساب، لا اختراع حقل أو قيمة.
+
+## 2. الفلاتر والحالات
+من/إلى (النهاية حصرية) 1–31 يومًا Cairo للتجارب (trial funnel) والتدفقات؛ شهر تقويمي مستقل YYYY-MM للساعات والطلاب. F الموجود /reports/funnel (مرحلة الحدث) يبقى في تبويبه الحالي وحده بفترة ≤31 يومًا؛ لا نضيف metric_key جديد له في Phase1 DTO. الافتراضي الثابت أكتوبر 2026 كعينة وهمية فقط؛ لا ادعاء تاريخ اليوم أو snapshot حقيقي. تغيير التاريخ لا يعيد استخدام نفس البيانات على فترة أخرى؛ تظهر فقط الصفوف المطابقة للعينة. لا فلاتر أشخاص/حملات أو تصدير. اختيار حالة المعاينة محلي لا يرسل query. Loading: مؤشر حي بلا أرقام قديمة؛ Empty: لا سجلات وهمية مطابقة (ليس دليلًا على صفر فعلي)؛ Error: نص ثابت + إعادة تحميل، لا raw detail؛ Unavailable: السبب المعتمد، القيمة null «غير متاح»، معلومات داعمة فقط إذا مستقلة؛ small_sample ظاهر وليس anonymization. صفر حقيقي يظهر فقط من fixture صريح (USD overdue=0)، لا null→0، لا حساب نسب أو صرف في UI. الأموال integer minor units، فحص safe integer و-0، negative net ممكن، لا تحويل أو جمع؛ نسبة churn للساعات قد تتجاوز 100 ولا clamp. تاريخ الرصد ظاهر بوضوح.
+
+## 3. العقد والصلاحيات
+types.ts في UI فقط: discriminated union يطابق أسماء common keys وعشرة specific allowlists من DTO spec §§1–6. لا envelope HTTP أو route مفترض، DashboardLoader دالة محلية تقبل filters/scenario/AbortSignal وتعيد صفوف DTO الوهمية. لا fetch أو قراءة قوائم حقيقية. فحص role/grants في loader وعند العرض وإعادة mount على تغير accessKey. المالك والإدارة والتسويق مع reports.read all للعمليات غير المالية؛ التجارب تحتاج trials.read all؛ المبيعات team والتنسيق والمدرس ممنوعون. attribution_coverage للمالك والإدارة مع billing.read all فقط؛ لا marketing إلى أن يعتمد gate aggregate/suppression. المال owner/admin + reports.read all + billing.read all؛ للإعلان adSpend.read all. **تفسير محافظ لطلب أحمد:** تكلفة المحادثة وCPL بطاقات بعملة، لذلك في هذه المعاينة أيضًا owner/admin فقط، رغم أن DTO يقترح السماح للتسويق بها مع adSpend.read all. TODO صاحب القرار: هل يقصد قصر التحصيل والذمم فقط أم جميع البطاقات النقدية؟ لا توسعة تلقائية. لا financial rows للممنوعين حتى null. ledgerAuth مطلوب فقط لمسار ledger-protected فعلي مستقبلي وفق DTO، غير موجود في mock؛ ليس بديلًا لحماية السيرفر. لا تعديلات grants أو contracts. لا موافقة إنتاج.
+
+## 4. الملفات ومعيار القبول
+dashboard/{types,demo,DecisionDashboard}.tsx/ts، Reports.tsx (dev-only tab)، styles.css scoped، decision-dashboard.test.tsx. RTL native controls، labels، focus visible، BDI للتواريخ والعملات، CSS minmax(0,1fr) وsingle-column ≤640px، wrapping وعدم جدول scroll. اختبار 390 DOM بنيوي فقط، قبول browser فعلي 390px و1280px و200% zoom: scrollWidth <= clientWidth، لا قص، tab order طبيعي. اختبارات fictional: عشرة keys، 15 rows، عملتان بلا إجمالي مختلط أو FX، n=0/19/20/null، unavailable/empty/loading/error، role matrix وتغيير الدور/نقص grant ومصدر مبالغ فيه، فترة 31 يومًا ورفض invalid، no network. لا اختبارات HTTP حقيقية لعدم وجود route؛ Claude يملك عقد التكامل واختبارات server بعد اعتماد المالك. Typecheck/tests/build تحتاج تحقق فعلي؛ لا merge/deploy/spend. لا src/worker أو contracts أو routes.

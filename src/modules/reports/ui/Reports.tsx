@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
@@ -7,8 +8,9 @@ import { FunnelReport } from './FunnelReport';
 import { HoursReport } from './HoursReport';
 import { StopReasonsReport } from './StopReasonsReport';
 import { GapPanel } from './ReportComponents';
+import { DecisionDashboard } from './dashboard/DecisionDashboard';
 const tabs=[['funnel','مراحل التحويل'],['hours','الساعات والنمو'],['stops','أسباب التوقف']] as const;
-type Tab=typeof tabs[number][0];
+type Tab=typeof tabs[number][0]|'dashboard';
 export function Reports({me}:{me:Me}){
   if(!canReadReports(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me}/>;
@@ -16,8 +18,8 @@ export function Reports({me}:{me:Me}){
 function Screen({me}:{me:Me}){
   const [tab,setTab]=useState<Tab>('funnel');
   return <section className="reports-screen" dir="rtl"><PageHeader title="التقارير" action={<span className="reports-preview"><StatusBadge>نسخة تجريبية · قيد المراجعة</StatusBadge></span>}><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
-    <nav className="reports-tabs" aria-label="أقسام التقارير">{tabs.map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</nav>
-    <section className="reports-panel">{tab==='funnel'?<FunnelReport me={me}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</section>
+    <nav className="reports-tabs" aria-label="أقسام التقارير">{(import.meta.env.DEV?[...tabs,['dashboard','لوحة القرارات (معاينة)'] as const]:tabs).map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</nav>
+    <section className="reports-panel">{tab==='dashboard'&&import.meta.env.DEV?<DecisionDashboard me={me}/>:tab==='funnel'?<FunnelReport me={me}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</section>
     <GapPanel items={[{label:'اكتمال البيانات',value:reportGaps.dataCompleteness,why:'مؤشر الاكتمال غير متاح في الـ API.'},{label:'التقرير الأسبوعي',value:reportGaps.weeklyReport,why:'لا يوجد route معتمد لهذا التقرير.'},{label:'تقرير المالك الشهري',value:reportGaps.ownerReport,why:'لا يوجد route معتمد لهذا التقرير.'}]}/>
   </section>;
 }

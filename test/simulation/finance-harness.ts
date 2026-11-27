@@ -26,7 +26,7 @@ export const instant=():string=>day+'T12:00:00.000Z';
 export function key():string{return 'f1000000-0000-4000-8000-'+String(++serial).padStart(12,'0');}
 export function ctx(role:'owner'|'admin'='admin'):Ctx{
   const userId=role==='owner'?'u_owner':'u_admin',p:Principal={kind:'user',userId,role},now=new Date(instant());
-  return {db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:'user:'+userId,now:()=>now})};
+  return {db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:`user:${userId}`,now:()=>now})};
 }
 export async function seed():Promise<Fixture[]>{
   if(env.APP_ENV!=='local')throw Error('finance simulation requires local test D1');

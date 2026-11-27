@@ -72,6 +72,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       if (guard && csrfExempt) await guard(c);
       if (!csrfExempt) assertSameOrigin(c.req.raw, principal);
       const auth = authorize(principal, route.permission);
+      // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+      const readOnlyHealthCheck = module.def.name === 'core' && route.method === 'POST' && route.path === '/system/health-check';
 
       const tx = new TxImpl({
         db: c.env.DB,
@@ -80,7 +82,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         userId: principal?.kind === 'user' ? principal.userId : null,
         requestId,
         now,
-        readOnly: route.method === 'GET',
+        readOnly: route.method === 'GET' || readOnlyHealthCheck,
         onCommitted: (ids) => {
           // بعد الرد: ممنوع أي اتصال خارجي جوه طلب المستخدم — الـ handlers بتشتغل هنا أو من الـ Cron.
           const work = (async () => {
@@ -108,7 +110,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       if (tx.pending > 0) throw new Error(`[${module.def.name}] ${route.method} ${route.path}: uncommitted writes`);
 
       // audit middleware: أي طلب كتابة نجح من غير ما يسجل audit عن طريق tx بيتسجل على مستوى الطلب.
-      if (route.method !== 'GET' && res.status < 400 && tx.auditCount === 0) {
+      if (route.method !== 'GET' && !readOnlyHealthCheck && res.status < 400 && tx.auditCount === 0) {
         await auditStatement(c.env.DB, {
           actor: actorOf(principal),
           userId: principal?.kind === 'user' ? principal.userId : null,

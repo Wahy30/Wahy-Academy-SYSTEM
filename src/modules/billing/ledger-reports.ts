@@ -6,6 +6,8 @@ import { currency } from './correction-common';
 import { invalid,conflict } from './validation';
 import { adEntryReason,historyReason,visibleAccountingReason } from './accounting-reasons';
 const MAX_LINES=500,MAX_HISTORY=500;
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+const TOO_MANY_ROWS='النتيجة كبيرة، اختار فترة أضيق';
 const KINDS=['trial_balance','income_statement','cash_movements','balances','source_totals'] as const;
 type Kind=typeof KINDS[number];
 interface LedgerLine {line_id:string;journal_id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;account_id:string;account_code:string;account_type:string;category_code:string|null;category_version_id:string|null;debit:number;credit:number;reversal_of:string|null;original_source_type:string|null;original_source_id:string|null;reverses_line_id:string|null;receipt_paid_at:string|null;receipt_created_at:string|null;payment_deferral_reason:string|null;refund_created_at:string|null;refund_deferral_reason:string|null}
@@ -46,14 +48,14 @@ function normalBalance(accountType:string|null,debitBalance:number):number{
 interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;source_type:string|null;lines:LedgerLine[]}
 /** All totals cover the full bounded selection, never just the current row page.
  * Posted movements only; balances are cumulative through as_of (period_end), not current subledger status.
- * Cursor is live, not a durable snapshot across requests. Narrow selection/export above the hard cap.
+ * Cursor is live, not a durable snapshot across requests. Narrow selection above the hard cap.
  */
 export async function readLedgerReport(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
   if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('invalid ledger report period or kind');
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100||after!==null&&(typeof after!=='string'||after.length>512))return invalid('invalid ledger report page');
   const lines=(await ctx.db.prepare(SELECT+" AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3 ORDER BY j.posting_date,j.id,l.id LIMIT 501").bind(cur,start,end).all<LedgerLine>()).results;
-  if(lines.length>MAX_LINES)return conflict('ledger report requires a narrower selection');
+  if(lines.length>MAX_LINES)return conflict(TOO_MANY_ROWS);
   const groups=new Map<string,ReportRow>(),total=totals(),all=totals();
   for(const l of lines){
     accumulate(all,l);const key=groupKey(kind,l);if(key===null)continue;
@@ -91,7 +93,7 @@ export async function readLedgerJournal(ctx:Ctx,input:unknown){
   let document=spec?await ctx.db.prepare(spec.document).bind(target.source_id).first():null;
   let history=spec?.history?(await ctx.db.prepare(spec.history).bind(target.source_id).all()).results:[];
   const related=spec?.related?(await ctx.db.prepare(spec.related).bind(target.source_id).all()).results:[];
-  if(history.length>MAX_HISTORY||related.length>MAX_HISTORY)return conflict('journal source requires a narrower selection');
+  if(history.length>MAX_HISTORY||related.length>MAX_HISTORY)return conflict(TOO_MANY_ROWS);
   if(target.source_type==='expense'||target.source_type==='expense_payment')history=history.map(h=>({...h,reason_code:historyReason('expense',h.status,h.reason_code)}));
   if(target.source_type==='payroll_accrual'||target.source_type==='payroll_payment')history=history.map(h=>({...h,reason_code:historyReason('payroll',h.status,h.reason_code)}));
   if(target.source_type==='ad_spend'){if(document)document={...document,reason_code:adEntryReason(document.kind,document.source,document.reason_code)};history=history.map(h=>({...h,reason_code:visibleAccountingReason('ad_defer',h.reason_code)}));}

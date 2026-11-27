@@ -53,19 +53,17 @@ export async function dispatchEvent(env: Env, rt: Runtime, eventId: Ulid, now: D
   const doneRows = await db.prepare('SELECT handler FROM event_handlers_done WHERE event_id = ?1').bind(ev.id).all<{ handler: string }>();
   const done = new Set(doneRows.results.map((r) => r.handler));
 
-  const envelope: EventEnvelope = {
-    id: ev.id,
-    name: ev.name as EventName,
-    payload: JSON.parse(ev.payload_json),
-    emittedBy: ev.emitted_by,
-    at: ev.at,
-    attempts: ev.attempts,
-  };
-
   const errors: string[] = [];
   const chained: Ulid[] = [];
+  let envelope: EventEnvelope | undefined;
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  try {
+    envelope = { id: ev.id, name: ev.name as EventName, payload: JSON.parse(ev.payload_json), emittedBy: ev.emitted_by, at: ev.at, attempts: ev.attempts };
+  } catch {
+    errors.push('invalid event payload JSON');
+  }
   for (const b of bindings) {
-    if (done.has(b.key)) continue;
+    if (!envelope || done.has(b.key)) continue;
     const tx = new TxImpl({ db, module: b.module.def, actor: `handler:${b.key}`, now: () => now, runtimeCommitOnly: true });
     try {
       await b.fn(envelope, { env, tx, now });

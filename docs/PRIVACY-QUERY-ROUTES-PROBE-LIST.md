@@ -552,12 +552,52 @@ Open DD-O7: retain financial facts after erasure (owner/legal confirmation); dis
 | Integer rounding / currency | Per-line nearest minor-unit discount deterministic: 1001@500bps→50, 999@333→33, 1005@1250→126, 1@500→0. USD and EGP separate, no conversion; journals balanced per currency, zero imbalance reported. |
 | Credit notes | Zero/negative 400, other currency 409, sales denied, above creditable balance 409. After partial payment, larger note split into debt_reduction and family credit. Repeat confirm same result. |
 | Payment reversal | Sales denied. cash_correction retains receipt, invoice returns open, replay same result, audit rows. Before ledger posting, fails "requires reviewed correction". |
-| Refunds (partial verification) | finance.refunds_enabled='true' required, default off, distinct second owner/admin approver. Invalid cases rejected; reviewer could not create valid approval (409 billing_refund_approval_guard, migration 0029; cause not isolated). Success path not independently verified; existing billing-refunds.test.ts reported passing. Do not claim independent refund success. |
+| Refunds (99c historical observation, corrected by 101/101b) | finance.refunds_enabled='true' required, default off, distinct second owner/admin approver. The earlier 409 billing_refund_approval_guard (migration 0029) occurred with an inconsistent reviewer-created fixture containing a legacy refund fact in the same family chain. Follow-up isolated the cause and reported successful service approval and recording on a clean family. This 409 is a designed guard, not a product defect; see §6.13.1–6.13.2. No HTTP route or production approval. |
 | Expenses/payroll | Validation/idempotency, partial payments, above remaining 409, void after paid 409, overlapping payroll confirmation rejected. |
 | Storage integrity | 497 triggers reported. UPDATE/DELETE blocked on confirmed invoices, payments, allocations, credit notes, credit ledger, journal lines/entries, expense/payroll history and settlements, audit_log. Reviewer observed residual direct-storage insertion integrity gaps for invoice and refund facts; services and reconciliation detect/control these, not a complete DB enforcement guarantee. Reconciliation identifies invoice:missing/invalid_source and returned four issues after isolated inconsistent fixtures, versus [] after normal flows. No insertion procedure or SQL recorded. |
 | Ledger and audit | All 12 source flags default off; no ledger posting until activated (do not infer approval or activation). Audit at each step. Read services owner/admin only. |
 
-Open DD-O7: keep source flags off until explicit owner authorization and reviewed mapping; DB-level defense-in-depth for invoice/refund insertion invariants; draft idempotency; service-only accounting vs required HTTP integration; unresolved refund approval/success verification before use. Historical runbook wording "Money logic reviewed by ChatGPT only" is not verified independent review evidence; preserve required disclaimer without treating it as sign-off. No accounting policy, source activation or correction selected.
+Open DD-O7: keep source flags off until explicit owner authorization and reviewed mapping; DB-level defense-in-depth for invoice/refund insertion invariants; draft idempotency; service-only accounting vs required HTTP integration; refund activation governance and invoice refund visibility; service success now reported in 101/101b, with credit-lot and concurrency coverage still limited. Historical runbook wording "Money logic reviewed by ChatGPT only" is not verified independent review evidence; preserve required disclaimer without treating it as sign-off. No accounting policy, source activation or correction selected.
+
+## 6.13 S2 — refund and migration follow-ups (relay labels 101–102)
+
+**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fictional temporary databases, read-only repository review. 101, 101b and 102 are S2 transport labels, not independently assigned report numbers. The reported tests and source observations are not new executions by this editor. Raw logs not supplied. Money logic: reviewed by ChatGPT only, not an independent human review; this label is not a verified sign-off. أحمد (المستخدم، ليس مالكا قانونيا).
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All results and options are provisional, unconfirmed by owner. DD-O7 remains OPEN; no choice, code, permissions, migrations, workflow, financial policy or activation changed.
+
+### 6.13.1 Refund approval guard correction — S2 relay 101
+
+This supersedes the partial-verification wording in 99c (§6.12.5). The reviewer reports the refund service success path works. The earlier 409 arose from an inconsistent scratch fixture introduced by the reviewer, with a legacy payment of refund kind in the same family chain. A clean family passed; the fixture containing the legacy refund fact was rejected by billing_refund_approval_guard (migration 0029). This is a designed guard, not a product defect. The residual direct-storage integrity gap noted in 99c can also prevent subsequent legitimate refund approvals for that family; do not treat direct storage modification as a correction workflow.
+
+Service-only createRefundApproval and recordRefund in billing/refunds.ts, no HTTP route at this pin. Reported prerequisites: finance.refunds_enabled exact true (default off; no supported settings-write API reported; authorized activation mechanism remains an owner/engineer decision); human owner/admin approver with billing.recordPayment; required distinct active owner/admin requester, only that requester may record the approved refund using its idempotency UUID (approver recording returns 409). Eligible original payment kind=payment, not deleted; live, unmerged family, matching currency; amount equals sum of live allocations, 1–50 rows. Total refund cannot exceed payment net of previous refunds, and each allocation is capped by its own remaining amount. Exact allocation sum required. These are reported service invariants, not permission to activate or record real refunds.
+
+### 6.13.2 Refund execution and accounting effects — S2 relay 101b
+
+| Check | Reported result (unconfirmed by owner) |
+|---|---|
+| Clean service success | Fictional invoice total 1000 USD minor units, payment 400, gate enabled in scratch; owner approval for 100, admin recording as requester, reason service_cancelled, successful. Same approval replay returns same approval_id; changed amount under same key 409; exact recording replay returns same refund_id without new rows. |
+| Invoice and original receipt | Original payment, allocation and invoice unchanged; invoice remains partial, total 1000. Refund neither reopens nor reduces invoice. Separate refund record; invoice-only view does not show refund. |
+| Ledger | Same-transaction journal: credit cash 100, debit returns 100; reconcile []. This is the reported enabled-source test, not evidence of actual bank settlement or source activation approval. |
+| Audit and event | refund_approvals/create and refunds/create audit rows; key stored as hash; payment.refunded event. No secret or key value recorded. |
+| Limits and validation | Refund 401 against 400 -> 409; after refund of 100, request 301 -> 409, 300 succeeds, further 1 -> 409. EGP against USD payment 409; invalid reason 400. |
+| Immutability | Raw UPDATE on refunds and DELETE on refund_approvals blocked in reported scratch tests (append-only). Existing refund tests reported passing; no new count supplied. |
+
+Not independently exercised in these relays: credit-lot refunds and concurrent refund execution (existing repository concurrency test only). Open DD-O7: display separate refund facts on the invoice without changing invoice amounts/status; design an authorized, audited activation mechanism for finance.refunds_enabled instead of relying on direct settings storage changes. No actual activation or correction authorized.
+
+### 6.13.3 Migration syntax and schema compatibility — S2 relay 102
+
+**Method and limit:** reviewer used ordinary sqlite3 3.37, foreign_keys ON, files in filename order; not Cloudflare D1. This checks SQL syntax, ordering and constraints in the tested empty/schema fixtures, not a production data upgrade, true Git integration, D1 behavior or rollback.
+
+| Case | Reported result (unconfirmed by owner) |
+|---|---|
+| A — accounting fresh schema | All 61 migrations: 0 errors; 82 tables, 497 triggers, 316 indexes, 36 views, integrity ok, foreign-key check clean. |
+| B — cross-line schema compatibility | test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` has 38 files (0001–0027 and 0100–0110, same first 27 filenames). Applying the 34 accounting-only files 0028–0061 on top of that schema: 0 errors; triggers 121 to 537. Opposite order also 0 errors. No schema conflict observed in these tested orders. |
+| B — Git integration caveat | Numbering lines 0028–0061 and 0100–0110 coexist; actual Git integration not attempted. Reviewer reported 390 files in integration scope; GitHub compare by this editor confirms divergent ancestry, common base `109ef32824321c3cee243db9acf149300dfa782c`. File count 390 is reviewer-reported, not verified by this comparison or a local merge. |
+| C — migrations 0054–0061 | 20 triggers and one new table reported. |
+| D — destructive statements | Only DROP TRIGGER billing_expense_history_facts (recreated in 0055) and DROP VIEW ledger_legacy_refund_issues / ledger_legacy_payment_issues (recreated). No DROP TABLE, row DELETE or row UPDATE reported in 0054–0061. Atomicity of drop/recreate per file on D1 not verified. |
+| E — untested | Actual wrangler d1 migrate, data-bearing upgrade, rollback, and D1 per-file atomicity. No actual deployment or migration execution against D1. |
+
+Release prerequisites remain: exercise actual D1 migration in authorized fictional staging, data-bearing upgrade with representative data and integrity/reconciliation checks, rollback/recovery and true Git integration review before any real deployment. Empty SQLite compatibility is not a D1 pass or a release sign-off.
 
 ## 7. Reviewer output and acceptance
 

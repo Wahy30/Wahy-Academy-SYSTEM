@@ -56,6 +56,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   payroll_history: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','category_code','currency','amount','period_end','teacher_id','period_start','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   payroll_payments: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },
   expenses: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
+  // Non-personal operational labels only, not PII detection; immutable and not family-linked. See DECISIONS.md before production.
   expense_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','expense_id','version','status','category_code','currency','amount','expense_date','payee_label','description','receipt_ref','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   expense_payments: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','expense_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },
   ad_spend_postings: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','journal_id','posting_date','category_version_id','reason_code','created_at','created_by'] },

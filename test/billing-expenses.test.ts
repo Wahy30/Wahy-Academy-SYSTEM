@@ -14,6 +14,7 @@ import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
+import { PRIVACY_REGISTRY } from '../src/worker/privacy';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -33,6 +34,10 @@ const input=(expense=facts())=>({expense,idempotency_key:crypto.randomUUID()});
 const draft=async(expense=facts())=>(await createExpense(ctx(),input(expense))).expense_id;
 const custom=async()=>{const code='fake_expense_'+ulid().toLowerCase(),r=await createFinancialCategory(ctx(owner),{code,category_type:'expense',label:'Fictional expense',account_id:'la_software',active:true});return {...r,code};};
 describe('Phase E1 expense documents',()=>{
+  it('registers immutable expense labels as non-personal by policy, not family erasure fields',()=>{
+    const entry=PRIVACY_REGISTRY.expense_history!;expect(entry.owner).toBe('billing');expect(entry.appendOnly).toBe(true);
+    expect(entry.other).toEqual(expect.arrayContaining(['payee_label','description']));expect(entry.personal).toEqual({});expect(entry.other).not.toContain('family_id');
+  });
   it('creates and revises immutable snapshots, exact create replay and cancel replay are read-only',async()=>{
     const v=input(),r=await createExpense(ctx(),v),before=await snapshot();
     expect(await createExpense(ctx(),v)).toEqual(r);expect(await snapshot()).toEqual(before);

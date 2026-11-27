@@ -1383,9 +1383,24 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 
 | Open item | Reported evidence and choices | Status |
 |---|---|---|
-| Background event recovery (Q4) | 165: five failures, one alert, no supported manual retry/backoff; decide recovery policy. | Unconfirmed by owner |
-| Credit note status/overdue (Q12/Q13) | 166: paid/partial may mean noncash settlement; decide display and amount-based eligibility. | Unconfirmed by owner |
+| Background event recovery (Q4) | 165/212/212b/218 [run]: five failures, one alert per dead event, no reset/backoff; one poison does not stop others; 50+ older failures delay about five cron runs; expired lease may dispatch twice. No supported manual retry [read]; decide recovery and non-DB idempotency. | Unconfirmed by owner |
+| Credit note status/overdue (Q12/Q13) | 166/208 [run]: paid with zero payments and no overdue marker; partial with remaining 600 still flagged by status/date; tested credit view has no reason field, other list not run. Decide display and amount-based eligibility. | Unconfirmed by owner |
 | Credit application message (Q15) | 167: same conflict for three limit cases; decide whether scope-safe distinction is needed. | Unconfirmed by owner |
 | Managed refund and payment corrections (Q19) | 168 intended route and generic message; duplicate-request similarity is a relayed claim, no comparison run. 169/186b exact four reversal blockers: legacy invoice leg, confirmed credit note, applied credit, refunded payment. 192/192b [read+run]: any recorded refund, even one minor unit, permanently blocks reversal in the current app; approval alone does not, full-amount refund not run. Decide correction lifecycle and message, no choice. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. [Evidence §6.14.55](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61455-part-192192b--a-refunded-payment-cannot-be-reversed-readrun). | Unconfirmed by owner |
 | Closed periods and subsequent cumulative reports (Q14) | 170/174/185/186 [run]: legacy refund defers only via backfill after source-OFF recording; source-ON direct legacy and credit-kind in closed month refuse. First open month first day <= clock day required, else same error as payment. 174 br2 and 186 CA-1 replay with original/intervening/deferral-month reopen/close unchanged (18 calls in 186). 172/182/185/186 CA-2 [run]: cumulative balances moved in 55 steps (71 month-moves) in first 720-step campaign, 35 steps in second; own closed-month windows unchanged. SQLite only. Decide later-period guard, first-open-day rule or closing snapshot policy; no choice. [inferred] posting month <= moved closed month per reviewer parse. [Parts 182/183](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61448-part-182--richer-randomized-closed-month-run-run). 193/193b [run]: in-between February reopen, one posting family and three unchanged bystanders per currency; refund deferral stays Mar 1, March window unchanged. Per-family numbers are reviewer SQL, not a product view; no family axis in readLedgerReport [read]. Decide whether a per-family ledger view is needed; no choice. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. | Unconfirmed by owner |
 | Stale credit-note draft after reversal | 173: confirm-time split changes; decide review/refresh or keep current behavior. | Unconfirmed by owner |
+
+## Owner decision follow-up — Parts 194–218 (unconfirmed by owner)
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+| Item | Evidence / open decision |
+|---|---|
+| 1/6 invalid legacy sources | 207 [run] USD/EGP invalid_source, global close blocked; same-family refund refusal, other family succeeds; no remediation chosen. |
+| 2 overdue | 210 [read+run] planner works, not wired; grace default 7/range 0..30 repository label is not owner approval; 208 partial status/date rule; decide before wiring. |
+| 4/5 mixed operations and outbox | 194 and 205 [run] samples, no closed-window drift; one alert per dead event 212/212b; one poison does not stall, 50+ older failures delay about five cron runs. 218 lease may rerun body; non-DB effects require idempotency. No policy selected. |
+| 8 credit expiry | 209 [run] 300→200→100→0 over ten simulated years; [read] no expiry column; decide expiry/unapply. |
+| 12/13 credit note / overdue | 208 [run] paid no payment/no overdue marker; reason explanation not confirmed (no reason field in tested view); partial flagged by status/date, not amount; choose policy. |
+| 14 periods | 193/203/204 [run] family SQL check, deferral replay, invoice back-dating; 194/205 smoke; 213 shared refusal includes expense/payroll confirm with late_expense/late_salary (15+18 in 194), payments in locked month refused separately. No closing snapshot or reopen policy chosen. |
+| Catalog / privacy | 191 equal 9/12; 206 [run] 17 isolated CANCELLED cases only, other 22 triggers removed; actual migration and confirmed/voided not proven. |
+| Concurrency | 217 [run] modelled stale-read SQLite interleaving, not D1 or real parallel; no general guarantee. |

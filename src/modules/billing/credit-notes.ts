@@ -1,7 +1,7 @@
 // Phase D1: explicit net credit notes, no cash refund or payment mutation.
 import { ulid } from '../../shared/ulid';
 import type { Currency } from '../../contracts/types';
-import { fields,sourceId,ledgerAuth,guardActor } from './ledger-common';
+import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
@@ -30,9 +30,9 @@ async function liveInvoice(ctx:Ctx,id:string,cur:Currency){
 function guardInvoice(ctx:Ctx,i:Awaited<ReturnType<typeof liveInvoice>>){
   ctx.tx.assert(LIVE_FAMILY_SQL,[i.family_id]);ctx.tx.assert(MANAGED,[i.id]);ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);
 }
-function history(ctx:Ctx,id:string,status:Note['status'],debt=0,credit=0,journal:string|null=null){
+function history(ctx:Ctx,id:string,status:Note['status'],debt=0,credit=0,journal:string|null=null,soleOwner=false){
   const h=ulid(),version=status==='draft'?1:2;
-  ctx.tx.run('INSERT INTO credit_note_history(id,note_id,version,status,debt_reduction,credit_amount,journal_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',[h,id,version,status,debt,credit,journal,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_note_history',entityId:h,action:status,after:{note_id:id,version,status,debt_reduction:debt,credit_amount:credit,journal_id:journal}});
+  ctx.tx.run('INSERT INTO credit_note_history(id,note_id,version,status,debt_reduction,credit_amount,journal_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',[h,id,version,status,debt,credit,journal,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_note_history',entityId:h,action:status,after:{note_id:id,version,status,debt_reduction:debt,credit_amount:credit,journal_id:journal,...(soleOwner?{confirmation_exception:'sole owner exception'}:{})}});
 }
 function same(n:Note,id:string,a:number,cur:Currency,r:string,actor:string){if(n.invoice_id!==id||n.amount!==a||n.currency!==cur||n.reason_code!==r||n.created_by!==actor)return conflict('credit note replay differs');return {credit_note_id:n.id};}
 const CREDITED="SELECT COALESCE(SUM(n.amount),0) AS amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'";
@@ -60,6 +60,8 @@ const result=(n:Note)=>({credit_note_id:n.id,debt_reduction:n.debt_reduction,cre
 export async function confirmCreditNote(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable');
   const i=await liveInvoice(ctx,n.invoice_id,n.currency);if(n.status==='confirmed')return result(n);if(n.status!=='draft')return conflict('credit note unavailable');
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  const soleOwner=await guardDistinctConfirmer(ctx,n.created_by);
   await reason(ctx,n.reason_code);await guardReconciledInvoice(ctx,i.id,true);
   if(await ctx.db.prepare(REFUNDED).bind(i.id).first())return conflict('invoice already refunded');
   const prior=(await ctx.db.prepare(CREDITED).bind(i.id).first<{amount:number}>())?.amount??0;
@@ -74,7 +76,7 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id]);
   const j=await stageCorrection(ctx,'credit_note',id,'confirm',n.currency,[{role:'returns',debit:n.amount,credit:0},{role:'receivable',debit:0,credit:debt},{role:'family_credit',debit:0,credit}]);
   if(credit>0){const lot=ulid();ctx.tx.run("INSERT INTO credit_ledger(id,source_type,source_id,origin_id,currency,amount,created_at,created_by) VALUES(?1,'credit_note',?2,NULL,?3,?4,?5,?6)",[lot,id,n.currency,credit,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_ledger',entityId:lot,action:'create',after:{source_type:'credit_note',source_id:id,currency:n.currency,amount:credit}});}
-  history(ctx,id,'confirmed',debt,credit,j.journal_id);
+  history(ctx,id,'confirmed',debt,credit,j.journal_id,soleOwner);
   const status=i.allocated+debt===i.total?'paid':'partial';
   if(status!==i.status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,ctx.now.toISOString(),i.status],{entity:'invoices',entityId:i.id,action:'credit_note',before:{status:i.status},after:{status,credit_note_id:id}});
   try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byId(ctx.db,id);if(winner?.status==='confirmed'){await ledgerAuth(ctx);await liveInvoice(ctx,n.invoice_id,n.currency);return result(winner);}return conflict('credit confirmation changed');}

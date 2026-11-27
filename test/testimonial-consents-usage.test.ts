@@ -14,7 +14,7 @@ const list=(scope='ads')=>listEligibleTestimonials(mk(),{scope});
 const use=(id:string,adapter:FakeTestimonialAdapter,scope='ads',expected_revision=1)=>simulateTestimonialUse(local(),mk(),id,{scope,expected_revision},adapter);
 const snapshot=()=>Promise.all(['testimonial_consents','audit_log','events','families','family_contacts','referral_asks','referral_contact_preferences'].map(t=>rows('SELECT * FROM '+t+' ORDER BY id')));
 describe('testimonial eligibility (fictional, fake only)',()=>{
-  beforeEach(resetTestimonials);
+  beforeEach(resetTestimonials,60000);
   it('TST-007 scope isolation, active-only pagination and no evidence or identity in eligible list',async()=>{
     const a=(await createCard('+12125550101')).family.id,b=(await createCard('+12125550102')).family.id;
     const x=await grant(a),y=await grant(b),z=await grant(a,{scope:'website'});
@@ -31,6 +31,7 @@ describe('testimonial eligibility (fictional, fake only)',()=>{
   });
   it('TST-008 fake retry and replay never publish, store payload or authorize the wrong scope',async()=>{
     const f=(await createCard('+12125550101')).family.id,r=await grant(f),d=new FakeTestimonialAdapter(async()=>{},1),before=await snapshot();
+    await expect(use(r.id,d,'ads',0)).rejects.toMatchObject({code:'validation'});
     await expect(use(r.id,d,'social')).rejects.toMatchObject({code:'not_found'});
     await expect(use(r.id,d,'ads',2)).rejects.toMatchObject({code:'not_found'});
     expect(d.attempts).toBe(0);

@@ -22,7 +22,8 @@ export async function simulateTestimonialUse(env:Pick<Env,'APP_ENV'|'DB'>,ctx:Ct
   if(env.APP_ENV!=='local'||env.DB!==ctx.db||!(adapter instanceof FakeTestimonialAdapter))return forbidden();
   await testimonialActor(ctx);
   const v=fields(input,['scope','expected_revision']),key=id(consentId),s=scope(v.scope),rev=revision(v.expected_revision),at=ctx.now.toISOString();
-  if(!rev||!await eligibleUse(ctx.db,ctx.auth,key,s,rev,at))return missing();
+  if(rev===0)return invalid('invalid revision');
+  if(!await eligibleUse(ctx.db,ctx.auth,key,s,rev,at))return missing();
   await adapter.prepare();
   // Fresh authorization and final scoped SELECT after preflight. No await between this read's continuation and in-memory receipt.
   await testimonialActor(ctx);

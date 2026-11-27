@@ -8,7 +8,7 @@ import { createCard,req } from './support/families-harness';
 import { ctx,resetTestimonials,payload,rows,setting,token,NOW } from './support/testimonial-consents-harness';
 const grant=(f:string,over:Record<string,unknown>={})=>recordTestimonialConsent(ctx(),f,{...payload,...over});
 describe('testimonial foundation (fictional only)',()=>{
-  beforeEach(resetTestimonials);
+  beforeEach(resetTestimonials,60000);
   it('TST-001 consent requires exact text, date, scope, method and evidence; event only IDs and scope',async()=>{
     const f=(await createCard('+12125550101')).family.id;
     expect(await readTestimonialHead(ctx('sales',false),f,'ads')).toEqual({previous_id:null,previous_revision:0,state:'unknown'});
@@ -44,6 +44,7 @@ describe('testimonial foundation (fictional only)',()=>{
     expect(await readTestimonialHead(ctx('sales',false),f,'ads')).toMatchObject({previous_id:next.id,previous_revision:1,state:'granted'});
     await expect(env.DB.prepare("UPDATE testimonial_consents SET testimonial_quote_text='Edited',revision=revision+1 WHERE id=?1").bind(next.id).run()).rejects.toThrow(/testimonial_conflict/);
     await expect(env.DB.prepare('INSERT OR REPLACE INTO testimonial_consents SELECT * FROM testimonial_consents WHERE id=?1').bind(next.id).run()).rejects.toThrow(/testimonial_conflict/);
+    await expect(env.DB.prepare('DELETE FROM testimonial_consents WHERE id=?1').bind(next.id).run()).rejects.toThrow(/testimonial append-only/);
     expect(await rows("SELECT id FROM audit_log WHERE entity='testimonial_consents' AND action='grant'")).toHaveLength(2);
   });
   it('TST-004 concurrent first grant only one winner; sales own, marketing active only, no evidence returned',async()=>{

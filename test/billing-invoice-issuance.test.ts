@@ -158,9 +158,16 @@ describe('invoice issuance mutation hardening',()=>{
   });
   it('does not replay a receipt if the invoice was reassigned or soft-deleted',async()=>{
     const {f,body}=await fixture(),other=(await createCard('+12125550181')).family.id,issued=await issueInvoice(ctx(),body);
-    await env.DB.prepare('UPDATE invoices SET family_id=?2 WHERE id=?1').bind(issued.invoice_id,other).run();
+    // Simulate a pre-0056 historical attribution drift; isolate the synthetic fixture to one batch.
+    const guard='billing_issued_invoice_attribution_immutable',saved=await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(guard).first<{sql:string}>();
+    if(!saved?.sql)throw Error('missing 0056 fixture guard');
+    const historical=async(write:D1PreparedStatement)=>{
+      try{await env.DB.batch([env.DB.prepare('DROP TRIGGER '+guard),write,env.DB.prepare(saved.sql)]);}
+      finally{if(!await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name=?1").bind(guard).first())await env.DB.prepare(saved.sql).run();}
+    };
+    await historical(env.DB.prepare('UPDATE invoices SET family_id=?2 WHERE id=?1').bind(issued.invoice_id,other));
     await unchanged(()=>issueInvoice(ctx(),body),'conflict');
-    await env.DB.prepare('UPDATE invoices SET family_id=?2,deleted_at=?3 WHERE id=?1').bind(issued.invoice_id,f,at).run();
+    await historical(env.DB.prepare('UPDATE invoices SET family_id=?2,deleted_at=?3 WHERE id=?1').bind(issued.invoice_id,f,at));
     await unchanged(()=>issueInvoice(ctx(),body),'conflict');
   });
   it('rejects real foreign, soft-deleted and future subscriptions despite matching currency and amounts',async()=>{

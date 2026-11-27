@@ -6,7 +6,7 @@ import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/billing/module';
 import type { Ctx } from '../src/modules/billing/service';
-import { createExpense,cancelExpense } from '../src/modules/billing/expenses';
+import { createExpense,cancelExpense,readExpenseDraft } from '../src/modules/billing/expenses';
 import { confirmExpense,voidExpense } from '../src/modules/billing/expense-ledger';
 import { createPayroll,cancelPayroll } from '../src/modules/billing/payroll';
 import { confirmPayroll,voidPayroll } from '../src/modules/billing/payroll-ledger';
@@ -33,9 +33,26 @@ it('A20 DB guards reject cross-operation, numeric and null reasons without parti
  const expense=async()=>(await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:crypto.randomUUID()})).expense_id;
  const payroll=async()=>(await createPayroll(ctx(),{payroll:{category_code:'teacher_pay',currency:'USD',amount:100,period_start:'2026-01-01',period_end:day,teacher_id:t},idempotency_key:crypto.randomUUID()})).payroll_id;
  const e=await expense(),p=await payroll(),ec={expense_id:e,expected_version:1,reason_code:'retired_category'},pc={payroll_id:p,expected_version:1,reason_code:'incorrect_calculation'};
+ const stable=await snap();
+ await expect(cancelExpense(ctx(),{...ec,reason_code:'other'})).rejects.toMatchObject({code:'validation'});
+ await expect(cancelPayroll(ctx(),{...pc,reason_code:'late_expense'})).rejects.toMatchObject({code:'validation'});
+ expect(await snap()).toEqual(stable);
  for(const bad of [null,'2025550199','late_expense','other'])await reject('expense_history',14,bad,c=>cancelExpense(c,ec));
  for(const bad of [null,'2025550199','expense_cancelled','other'])await reject('payroll_history',13,bad,c=>cancelPayroll(c,pc));
  await cancelExpense(ctx(),ec);await cancelPayroll(ctx(),pc);
+ // Simulate a pre-0054 row using one isolated batch with the new guard restored.
+ const legacy=await expense(),guard='billing_expense_reason_allowed',saved=await stmt("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1",guard).first<{sql:string}>();
+ if(!saved?.sql)throw Error('missing A20 guard');
+ const oldInput={expense_id:legacy,expected_version:1,reason_code:'2025550199'};
+ const db=env.DB,proxy=Object.create(db) as D1Database;proxy.prepare=db.prepare.bind(db);
+ proxy.batch=async <R=unknown>(stmts:D1PreparedStatement[]):Promise<D1Result<R>[]>=>{const rows=await db.batch<R>([db.prepare('DROP TRIGGER '+guard),...stmts,db.prepare(saved.sql)]);return rows.slice(1,-1);};
+ const h:Ctx={...ctx(),db:proxy,tx:new TxImpl({db:proxy,module:def,actor:'user:u_admin',now:()=>now})},hw=h.tx.run.bind(h.tx);
+ h.tx.run=(sql,params,audit)=>{if(sql.startsWith('INSERT INTO expense_history(')){const a=[...params];a[14]=oldInput.reason_code;return hw(sql,a,audit);}return hw(sql,params,audit);};
+ try{await cancelExpense(h,{...oldInput,reason_code:'correction'});}finally{if(!await stmt("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name=?1",guard).first())await run(saved.sql);}
+ const historicalStable=await snap();expect(await cancelExpense(ctx(),oldInput)).toEqual({expense_id:legacy,version:2});expect(await snap()).toEqual(historicalStable);
+ expect(await stmt('SELECT reason_code FROM expense_history WHERE expense_id=?1 AND version=2',legacy).first()).toEqual({reason_code:oldInput.reason_code});
+ expect((await readExpenseDraft(ctx(),legacy)).reason_code).toBe('legacy_reason');
+
  await run("INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,'2026-01',?2,'user:u_owner')",ulid(),at);
  const e2=await expense(),p2=await payroll(),ed={expense_id:e2,expected_version:1,deferral_reason:'late_expense'},pd={payroll_id:p2,expected_version:1,deferral_reason:'late_salary'};
  await reject('expense_history',14,'late_salary',c=>confirmExpense(c,ed));await reject('payroll_history',13,'late_expense',c=>confirmPayroll(c,pd));

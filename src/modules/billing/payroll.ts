@@ -4,6 +4,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
 import { expenseCategory } from './expenses';
 import { TEACHER_EXISTS_SQL } from '../teachers/queries';
@@ -53,6 +54,7 @@ export async function revisePayroll(ctx:Ctx,input:unknown){
 export async function cancelPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),why=code(v.reason_code),e=await payrollState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {payroll_id:id,version:e.version};
+  requireAccountingReason('payroll_cancel',why);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
   guardActor(ctx,actor);guardPayroll(ctx,e);stagePayrollHistory(ctx,id,version+1,'cancelled',e,null,null,null,why);await commitPayroll(ctx);return {payroll_id:id,version:version+1};
 }
@@ -65,6 +67,7 @@ export function payrollPaymentInput(ctx:Ctx,input:unknown){
   const v=fields(input,['payroll_id','currency','amount','payment_date','idempotency_key']);
   return {payroll_id:sourceId(v.payroll_id),currency:currency(v.currency),amount:amount(v.amount),payment_date:payrollDay(ctx,v.payment_date),idempotency_key:v.idempotency_key};
 }
+export function visiblePayrollState(e:PayrollState):PayrollState{return {...e,reason_code:historyReason('payroll',e.status,e.reason_code)};}
 export async function readPayrollDraft(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const e=await payrollState(ctx.db,sourceId(input));if(!e)return conflict('payroll unavailable');return e;
+  await ledgerAuth(ctx);const e=await payrollState(ctx.db,sourceId(input));if(!e)return conflict('payroll unavailable');return visiblePayrollState(e);
 }

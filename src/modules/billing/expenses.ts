@@ -4,6 +4,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,label,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
 import { amount,currency,correctionKey } from './correction-common';
 export interface ExpenseFacts{category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string;receipt_ref:string|null}
@@ -53,6 +54,7 @@ export async function reviseExpense(ctx:Ctx,input:unknown){
 export async function cancelExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {expense_id:id,version:e.version};
+  requireAccountingReason('expense_cancel',why);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed');
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'cancelled',e,null,null,null,why);await commitExpense(ctx);return {expense_id:id,version:version+1};
 }
@@ -65,6 +67,7 @@ export function expensePaymentInput(ctx:Ctx,input:unknown){
   const v=fields(input,['expense_id','currency','amount','payment_date','idempotency_key']);
   return {expense_id:sourceId(v.expense_id),currency:currency(v.currency),amount:amount(v.amount),payment_date:expenseDay(ctx,v.payment_date),idempotency_key:v.idempotency_key};
 }
+export function visibleExpenseState(e:ExpenseState):ExpenseState{return {...e,reason_code:historyReason('expense',e.status,e.reason_code)};}
 export async function readExpenseDraft(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const e=await expenseState(ctx.db,sourceId(input));if(!e)return conflict('expense unavailable');return e;
+  await ledgerAuth(ctx);const e=await expenseState(ctx.db,sourceId(input));if(!e)return conflict('expense unavailable');return visibleExpenseState(e);
 }

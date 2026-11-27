@@ -8,6 +8,7 @@ import { enabledSource } from './correction-common';
 import { deferralDay } from './ledger-deferral';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { adSpendConflict,type AdSpendEntry } from './ad-spend';
+import { requireAccountingReason,adEntryReason,visibleAccountingReason } from './accounting-reasons';
 export const AD_SPEND_CATEGORY_KEY='finance.ad_spend_category_code';
 const ENTRY='SELECT * FROM ad_spend_entries WHERE id=?1';
 interface Receipt{id:string;journal_id:string;posting_date:string;category_version_id:string;reason_code:string|null}
@@ -31,6 +32,7 @@ async function post(ctx:Ctx,id:string,reason:string|null){
   if(!e||!Number.isSafeInteger(e.amount))return conflict('ad spend entry unavailable');
   const old=await receipt(ctx.db,id);
   if(old){if(reason!==null&&old.reason_code!==reason)return conflict('deferred spend replay differs');return checkReceipt(ctx,e,old);}
+  if(reason!==null)requireAccountingReason('ad_defer',reason);
   if(e.amount===0){if(reason!==null)return conflict('zero spend needs no deferral');return {journal_id:null,inserted:false};}
   await enabledSource(ctx,'ad_spend');
   if(reason===null&&await isPeriodLocked(ctx.db,e.day))return conflict('ad spend period locked; explicit deferral required');
@@ -77,7 +79,7 @@ export async function readAdSpendDay(ctx:Ctx,input:unknown){
   for(const e of entries){
     const g=group(e.campaign_key);
     if(e.source==='api'){g.api_entry_total=safeAdd(g.api_entry_total,e.amount);apiTotal=safeAdd(apiTotal,e.amount);}else{g.manual_total=safeAdd(g.manual_total,e.amount);manual=safeAdd(manual,e.amount);if(e.kind==='adjustment')g.manual_adjustment_count++;}
-    g.spend_total=safeAdd(g.spend_total,e.amount);g.ledger_total=safeAdd(g.ledger_total,e.ledger_amount);g.entries.push(e);
+    g.spend_total=safeAdd(g.spend_total,e.amount);g.ledger_total=safeAdd(g.ledger_total,e.ledger_amount);g.entries.push({...e,reason_code:adEntryReason(e.kind,e.source,e.reason_code),posting_reason:visibleAccountingReason('ad_defer',e.posting_reason)});
     spend=safeAdd(spend,e.amount);ledger=safeAdd(ledger,e.ledger_amount);if(e.amount!==e.ledger_amount||(e.amount!==0&&!e.journal_id)||e.posted_count!==(e.amount===0?0:1))pending++;
   }
   const hasApi=observations.length>0,expected=safeAdd(platform,manual);

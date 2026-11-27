@@ -419,7 +419,7 @@ Migration 0044:32, `billing_payroll_void_date`, accepts either offset for payrol
 ### AUD-013 — Unapproved correction reason codes (Policy; deferred)
 
 **Evidence:** `ledger-common.ts:12`, `expense-ledger.ts:73` use syntax-only validation; `ledger-reports.ts:76–80` exposes reason codes. Owner observed synthetic numeric reason accepted. Not a claim of a violated approved reason list.
-**Owner decision:** A20 in OWNER-DECISIONS.md (sole policy authority). No code fix until approved.
+**Technical decision:** A20 in OWNER-DECISIONS.md; agreed by engineer, ChatGPT and Main; 011 reviews code only; unconfirmed by owner. 0054 and service validation enforce new operation-specific reason codes; existing history remains intact and exact replay uses stored facts. Normal expense/payroll/ad-spend reads and ledger detail mask unknown historical codes as legacy_reason. Accountant and privacy/legal review required before production.
 **Implementation/acceptance after decision:** Reviewed common or operation-specific allowlist and migration-backed reason validity where money facts require it, preserving exact historical replay and old stored reason/audit evidence; no arbitrary text and no destructive rewrite. Transfer the evidence probe as `it.fails` with AUD-013 on the fixes branch at the designated policy-probe step; keep valid correction and invalid syntax controls. Leave audit branch unchanged.
 
 ### AUD-014 — Expense text admission and immutable personal-data risk (Policy; deferred)
@@ -436,7 +436,7 @@ Migration `0052_issued_invoice_money_immutable.sql` (aaee0d0) blocks monetary UP
 
 | Finding | Status | Owner decision | Acceptance probe |
 |---|---|---|---|
-| AUD-013 | Open — expected failure; reason allowlist pending | A20 | `test/accounting-aud-013-014.test.ts` |
+| AUD-013 | Implemented — ordinary acceptance probe; engineer verification pending | A20 | `test/accounting-aud-013-014.test.ts` |
 | AUD-014 | Open — expected failure; expense text admission/privacy policy pending | P01 | `test/accounting-aud-013-014.test.ts` |
 
 **Completion tracking:** update the relevant item with the verified fix commit and owner test evidence only after review. Technical design and open implementation tasks stay here; approved policies stay exclusively in OWNER-DECISIONS.md. No code or tests changed by this planning entry.

@@ -39,7 +39,7 @@ it('AUD-013 and AUD-014 controls: valid correction, invalid syntax, authorized d
   await expect(readExpenseDraft(ctx(sales),id)).rejects.toMatchObject({code:'forbidden'});
   const ledger=await readLedgerJournal(ctx(),c.journal_id);expect(JSON.stringify(ledger)).not.toContain(expenseFacts.description);expect(JSON.stringify(ledger)).not.toContain(expenseFacts.receipt_ref);
 },timeout);
-it.fails('AUD-013 A20 policy gate: rejects a synthetic phone-like reason code',async()=>{
+it('AUD-013 A20 policy gate: rejects a synthetic phone-like reason code',async()=>{
   const fake='2025550199',err=await capture(()=>voidExpense(ctx(),{expense_id:reasonExpense,expected_version:2,reason_code:fake}));
   expect.soft(safeRefusal(err),'unapproved numeric reason').toBe(true);
   expect(await count('SELECT COUNT(*) AS n FROM expense_history WHERE expense_id=?1 AND reason_code=?2',reasonExpense,fake),'AUD-013 numeric reason persisted').toBe(0);

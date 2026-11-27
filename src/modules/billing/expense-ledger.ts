@@ -4,11 +4,12 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor } from './ledger-common';
+import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { deferralDay } from './ledger-deferral';
-import { expenseState,expenseVersion,expenseCategory,expensePaid,guardExpense,guardExpensePaid,stageExpenseHistory,expenseConflict,expensePaymentInput,type ExpenseState,type ExpensePayment } from './expenses';
+import { visibleExpenseState,expenseState,expenseVersion,expenseCategory,expensePaid,guardExpense,guardExpensePaid,stageExpenseHistory,expenseConflict,expensePaymentInput,type ExpenseState,type ExpensePayment } from './expenses';
 interface ExpenseAccount{id:string}
 export async function expenseAccount(ctx:Ctx,role:'expense_payable'|'salary_payable'|'cash'){
   const a=await ctx.db.prepare('SELECT id FROM ledger_accounts WHERE code=?1 AND account_type=?2 AND active=1').bind(role,role==='cash'?'asset':'liability').first<ExpenseAccount>();
@@ -34,6 +35,7 @@ async function readReplay(ctx:Ctx,e:ExpenseState){if(!await ctx.db.prepare(VALID
 export async function confirmExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','deferral_reason']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await expenseState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
+  if(reason!==null)requireAccountingReason('expense_defer',reason);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed');
   await enabledSource(ctx,'expense');const today=cairoToday(ctx.now);
   if(e.expense_date>today)return conflict('expense date is in the future');
@@ -72,6 +74,7 @@ interface OriginalLine{id:string;account_id:string;category_version_id:string|nu
 export async function voidExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),reason=code(v.reason_code),e=await expenseState(ctx.db,id);
   if(e?.status==='voided'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
+  requireAccountingReason('expense_void',reason);
   if(!e||e.status!=='confirmed'||e.version!==version||!e.journal_id||!e.category_version_id||!e.posting_date)return conflict('confirmed expense unavailable for void');
   if(await expensePaid(ctx.db,id)!==0)return conflict('paid expense cannot be voided');
   await guardOriginal(ctx,e);await enabledSource(ctx,'journal_reversal');
@@ -99,7 +102,7 @@ export async function readExpense(ctx:Ctx,input:unknown){
   const lines=(await ctx.db.prepare(`SELECT l.id,l.entry_id,l.account_id,l.category_version_id,l.currency,l.debit,l.credit,l.reverses_line_id FROM journal_lines l
     WHERE l.entry_id IN (SELECT h.journal_id FROM expense_history h WHERE h.expense_id=?1) OR l.entry_id IN (SELECT p.journal_id FROM expense_payments p WHERE p.expense_id=?1) ORDER BY l.entry_id,l.id LIMIT 2001`).bind(id).all()).results;
   if(journals.length>1000||lines.length>2000)return conflict('expense drill-down requires reviewed export');
-  return {expense:e,...balance(e,await expensePaid(ctx.db,id)),history,payments,journals,lines};
+  return {expense:visibleExpenseState(e),...balance(e,await expensePaid(ctx.db,id)),history:history.map(visibleExpenseState),payments,journals,lines};
 }
 interface Movement{journal_id:string;expense_id:string;source_type:string;source_id:string;posting_date:string;currency:Currency;category_code:string;category_version_id:string;category_label:string;expense_date:string;recognized_amount:number;paid_amount:number}
 function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('expense period total exceeds safe integer');return n;}

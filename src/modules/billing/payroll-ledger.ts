@@ -4,12 +4,13 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor } from './ledger-common';
+import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { deferralDay } from './ledger-deferral';
 import { expenseCategory } from './expenses';
-import { guardPayrollTeacher,payrollState,payrollVersion,payrollPaid,guardPayroll,guardPayrollPaid,stagePayrollHistory,payrollConflict,payrollPaymentInput,type PayrollState,type PayrollPayment } from './payroll';
+import { visiblePayrollState,guardPayrollTeacher,payrollState,payrollVersion,payrollPaid,guardPayroll,guardPayrollPaid,stagePayrollHistory,payrollConflict,payrollPaymentInput,type PayrollState,type PayrollPayment } from './payroll';
 import { stageExpenseAccrual,expenseAccount } from './expense-ledger';
 const payrollResult=(e:PayrollState)=>({payroll_id:e.payroll_id,version:e.version,journal_id:e.journal_id});
 const VALID="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_payroll_accrual_issues WHERE source_id=?1)";
@@ -26,6 +27,7 @@ async function readReplay(ctx:Ctx,e:PayrollState){if(!await ctx.db.prepare(VALID
 export async function confirmPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','deferral_reason']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await payrollState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
+  if(reason!==null)requireAccountingReason('payroll_defer',reason);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');
@@ -69,6 +71,7 @@ interface OriginalLine{id:string;account_id:string;category_version_id:string|nu
 export async function voidPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=code(v.reason_code),e=await payrollState(ctx.db,id);
   if(e?.status==='voided'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
+  requireAccountingReason('payroll_void',reason);
   if(!e||e.status!=='confirmed'||e.version!==version||!e.journal_id||!e.category_version_id||!e.posting_date)return conflict('confirmed payroll unavailable for void');
   if(await payrollPaid(ctx.db,id)!==0)return conflict('paid payroll cannot be voided');
   await guardOriginal(ctx,e);await enabledSource(ctx,'journal_reversal');
@@ -96,7 +99,7 @@ export async function readPayroll(ctx:Ctx,input:unknown){
   const lines=(await ctx.db.prepare(`SELECT l.id,l.entry_id,l.account_id,l.category_version_id,l.currency,l.debit,l.credit,l.reverses_line_id FROM journal_lines l
     WHERE l.entry_id IN (SELECT h.journal_id FROM payroll_history h WHERE h.payroll_id=?1) OR l.entry_id IN (SELECT p.journal_id FROM payroll_payments p WHERE p.payroll_id=?1) ORDER BY l.entry_id,l.id LIMIT 2001`).bind(id).all()).results;
   if(journals.length>1000||lines.length>2000)return conflict('payroll drill-down requires reviewed export');
-  return {payroll:e,...balance(e,await payrollPaid(ctx.db,id)),history,payments,journals,lines};
+  return {payroll:visiblePayrollState(e),...balance(e,await payrollPaid(ctx.db,id)),history:history.map(visiblePayrollState),payments,journals,lines};
 }
 interface Movement{journal_id:string;payroll_id:string;source_type:string;source_id:string;posting_date:string;currency:Currency;category_code:string;category_version_id:string;category_label:string;period_start:string;period_end:string;teacher_id:string;recognized_amount:number;paid_amount:number}
 function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('payroll period total exceeds safe integer');return n;}

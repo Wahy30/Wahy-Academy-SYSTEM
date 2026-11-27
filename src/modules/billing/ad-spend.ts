@@ -9,6 +9,7 @@ import { currency,correctionKey } from './correction-common';
 export interface AdAccount{id:string;platform:string;platform_account_id:string;currency:Currency;version:number;sync_start_date:string|null;active:number}
 interface SpendKey{account_id:string;day:string;campaign_key:string;currency:Currency}
 interface Observation extends SpendKey{id:string;account_version:number;amount:number;delta:number;previous_id:string|null;observed_at:string;idempotency_key_hash:string}
+import { requireAccountingReason } from './accounting-reasons';
 export interface AdSpendEntry extends SpendKey{id:string;account_version:number;amount:number;kind:'base'|'adjustment';source:'api'|'manual';reason_code:string|null;observation_id:string|null;observed_at:string;idempotency_key_hash:string;created_by:string}
 const ACCOUNT='SELECT * FROM ad_spend_account_state WHERE id=?1';
 const LATEST='SELECT * FROM ad_spend_observations WHERE account_id=?1 AND day=?2 AND campaign_key=?3 ORDER BY observed_at DESC LIMIT 1';
@@ -93,6 +94,7 @@ export async function enterManualAdSpend(ctx:Ctx,input:unknown){
   if(kind==='adjustment'&&(n===0||reason===null))return invalid('nonzero adjustment and reason required');
   const old=await ctx.db.prepare('SELECT * FROM ad_spend_entries WHERE idempotency_key_hash=?1').bind(hash).first<AdSpendEntry>();
   if(old){if(!sameKey(old,k)||old.amount!==n||old.kind!==kind||old.source!=='manual'||old.reason_code!==reason||old.created_by!==ctx.tx.actor)return conflict('manual spend replay differs');return {entry_id:old.id};}
+  if(kind==='base'){if(reason!==null)return invalid('base spend must not have a reason');}else requireAccountingReason('ad_manual',reason);
   const base=await ctx.db.prepare(BASE).bind(...KEY_ARGS(k)).first<AdSpendEntry>();
   if(kind==='base'&&(base||apiDay(a,k.day)))return conflict('manual base not permitted');
   if(kind==='adjustment'&&(!base||(apiDay(a,k.day)&&base.source!=='api')))return conflict('adjustment requires existing base');

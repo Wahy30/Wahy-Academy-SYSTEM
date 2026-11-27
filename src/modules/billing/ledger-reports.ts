@@ -4,6 +4,7 @@ import type { Ctx } from './service';
 import { fields,date,sourceId,ledgerAuth } from './ledger-common';
 import { currency } from './correction-common';
 import { invalid,conflict } from './validation';
+import { adEntryReason,historyReason,visibleAccountingReason } from './accounting-reasons';
 const MAX_LINES=500,MAX_HISTORY=500;
 const KINDS=['trial_balance','income_statement','cash_movements','balances','source_totals'] as const;
 type Kind=typeof KINDS[number];
@@ -87,9 +88,12 @@ export async function readLedgerJournal(ctx:Ctx,input:unknown){
   if(lines.length<2||lines.length>20||total.debit!==total.credit)return conflict('journal lines do not reconcile');
   const original=j.reversal_of===null?null:await ctx.db.prepare(HEADER).bind(j.reversal_of).first<JournalHeader>();
   const target=original??j,spec=Object.prototype.hasOwnProperty.call(SOURCES,target.source_type)?SOURCES[target.source_type]:undefined;
-  const document=spec?await ctx.db.prepare(spec.document).bind(target.source_id).first():null;
-  const history=spec?.history?(await ctx.db.prepare(spec.history).bind(target.source_id).all()).results:[];
+  let document=spec?await ctx.db.prepare(spec.document).bind(target.source_id).first():null;
+  let history=spec?.history?(await ctx.db.prepare(spec.history).bind(target.source_id).all()).results:[];
   const related=spec?.related?(await ctx.db.prepare(spec.related).bind(target.source_id).all()).results:[];
   if(history.length>MAX_HISTORY||related.length>MAX_HISTORY)return conflict('journal source requires a narrower selection');
+  if(target.source_type==='expense'||target.source_type==='expense_payment')history=history.map(h=>({...h,reason_code:historyReason('expense',h.status,h.reason_code)}));
+  if(target.source_type==='payroll_accrual'||target.source_type==='payroll_payment')history=history.map(h=>({...h,reason_code:historyReason('payroll',h.status,h.reason_code)}));
+  if(target.source_type==='ad_spend'){if(document)document={...document,reason_code:adEntryReason(document.kind,document.source,document.reason_code)};history=history.map(h=>({...h,reason_code:visibleAccountingReason('ad_defer',h.reason_code)}));}
   return {journal:j,original,lines,total,source:{source_type:target.source_type,source_id:target.source_id,available:document!==null,document,history,related}};
 }

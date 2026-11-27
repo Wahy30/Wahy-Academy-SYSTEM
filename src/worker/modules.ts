@@ -15,4 +15,6 @@ import { module as billing } from '../modules/billing/module';
 
 import { module as conversations } from '../modules/conversations/module';
 
-export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta, billing, conversations];
+import { module as assistant } from '../modules/assistant/module';
+
+export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta, billing, conversations, assistant];

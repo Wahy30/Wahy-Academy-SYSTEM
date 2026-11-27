@@ -1,11 +1,14 @@
-# CI تجريبي (pilot): بيشغّل typecheck والاختبارات وبناء الواجهة على كل push لفروع pilot/** وعلى أي PR.
+# لتوفير دقائق GitHub Actions بعد نفاد الحصة، أوقفنا تشغيل CI مع كل push لفروع pilot؛ التشغيل على PR أو يدويًا، مع إلغاء التشغيل الأقدم لنفس workflow والـ ref.
 # صلاحيات قراءة بس، من غير أي secrets أو deploy. الاختبارات شغالة على D1 محلي (Miniflare/workerd) من غير حساب Cloudflare.
 name: CI
 
 on:
-  push:
-    branches: ['pilot/**']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

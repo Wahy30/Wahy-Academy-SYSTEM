@@ -9,10 +9,10 @@ const NOTE_SCOPE=' FROM payment_requests WHERE family_id IN '+FAMILY_AND_MERGED_
 async function redactNotes(db:D1Database,tx:HandlerTx,now:Date,familyId:string){
   let cursor:string|null=null,found=false;
   for(;;){
-    const page=(await db.prepare('SELECT id'+NOTE_SCOPE+' ORDER BY id LIMIT 100').bind(familyId,cursor).all<{id:string}>()).results;
+    const page:{id:string}[]=(await db.prepare('SELECT id'+NOTE_SCOPE+' ORDER BY id LIMIT 100').bind(familyId,cursor).all<{id:string}>()).results;
     if(!page.length){tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1'+NOTE_SCOPE+')',[familyId,cursor]);return found;}
-    const last=page[page.length-1]!.id,ids=page.map(r=>r.id);
-    await redactAudit(db,{targets:ids.map(entityId=>({entity:'payment_requests',entityId})),fields:['reason_note'],reason:'erasure_request',actor:tx.actor,userId:null,now});
+    const last:string=page[page.length-1]!.id,ids:string[]=page.map((r:{id:string})=>r.id);
+    await redactAudit(db,{targets:ids.map((entityId:string)=>({entity:'payment_requests',entityId})),fields:['reason_note'],reason:'erasure_request',actor:tx.actor,userId:null,now});
     // A late merged descendant may introduce notes even behind the cursor. Fail the source write
     // rather than clear a note whose audit was not redacted; retry from the beginning.
     tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1'+NOTE_SCOPE+' AND id<=?3 AND id NOT IN (SELECT value FROM json_each(?4)))',[familyId,cursor,last,JSON.stringify(ids)]);

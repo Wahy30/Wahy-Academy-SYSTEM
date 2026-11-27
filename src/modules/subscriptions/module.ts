@@ -4,7 +4,8 @@
 // ملاحظة الحصة شخصية). price_list: الجدول اتعمل هنا (migration 0016 + seed) والكاتب بتاعه billing (مهمة ٩) — هنا قراءة بس.
 // Progress report pointer and immutable versions (service-only pilot).
 // الدمج والإخفاء: handlers.ts. المهام (حد الساعات) في وحدة tasks من الحدث. مفيش مهام تواصل من هنا.
-// الصلاحيات (CLAUDE.md §١١): الإدارة والتنسيق كامل · المبيعات قراءة · التسويق أرقام مجمعة · المدرس طلابه بس + تسجيل الحضور.
+// الصلاحيات (CLAUDE.md §١١): الاشتراكات — الإدارة والتنسيق كامل · المبيعات قراءة · التسويق أرقام مجمعة · المدرس طلابه بس + تسجيل الحضور.
+// تقارير التقدم — المبيعات والتنسيق progressReports.read/review (all)، المدرس read/write (own)، والتسويق ممنوع؛ ربط الـ routes لسه مؤجل.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { stageSubscription, subscriptionImportStatus, importSubscription } from './import-service';

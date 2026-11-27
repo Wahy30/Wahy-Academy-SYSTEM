@@ -12,8 +12,9 @@ describe('referral foundation (fictional)',()=>{
   beforeEach(resetReferralFixtures);
   it('REF-001 scoped consent revision, role and input checks; no generic consent or reward field',async()=>{
     const f=await createCard('+447700900100'),id=f.family.id;
-    expect((await readReferralConsent(referralCtx('sales',false),id)).effective).toBe('unknown');
-    expect(await consent(id)).toMatchObject({consent:{referral_consent_state:'granted',revision:1,recorded_by:'u_sales'}});
+    expect(await readReferralConsent(referralCtx('sales',false),id)).toEqual({consent:null,effective:'unknown'});
+    const granted=await consent(id);expect(granted).toMatchObject({consent:{referral_consent_state:'granted',revision:1,recorded_by:'u_sales'},effective:'granted'});
+    expect(granted).toEqual(await readReferralConsent(referralCtx('sales',false),id));
     const before=await snapshot();
     await expect(consent(id,'withdrawn',0)).rejects.toMatchObject({code:'conflict'});
     await expect(recordReferralConsent(referralCtx(),id,{expected_revision:1,referral_consent_state:'granted',referral_consent_method:'call',reward_value:null})).rejects.toMatchObject({code:'validation'});
@@ -33,9 +34,10 @@ describe('referral foundation (fictional)',()=>{
   it('REF-003 withdrawn consent cancels suggestion; closed outcomes require an asked record',async()=>{
     const f=await reportFixture(),ask=await seedAsk(f.familyId,f.reportId);await consent(f.familyId);
     await expect(recordReferralOutcome(referralCtx(),ask,{expected_revision:1,referral_outcome:'referred'})).rejects.toMatchObject({code:'conflict'});
-    await consent(f.familyId,'withdrawn',1);
+    const withdrawn=await consent(f.familyId,'withdrawn',1);
+    expect(withdrawn).toMatchObject({consent:{referral_consent_state:'withdrawn',revision:2},effective:'withdrawn'});
+    expect(withdrawn).toEqual(await readReferralConsent(referralCtx('sales',false),f.familyId));
     expect(await readReferralAsk(referralCtx('sales',false),ask)).toMatchObject({status:'cancelled',revision:2});
-    expect((await readReferralConsent(referralCtx('sales',false),f.familyId)).effective).toBe('withdrawn');
   });
   it('REF-004 real merge preserves restrictive consent and history, cancels open work; erasure clears every private field',async()=>{
     const a=await reportFixture('+447700900100'),b=await reportFixture('+447700900101');

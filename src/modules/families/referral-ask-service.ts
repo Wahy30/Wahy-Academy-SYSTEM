@@ -40,7 +40,7 @@ export async function recordReferralConsent(ctx:Ctx,familyId:unknown,input:unkno
     ctx.tx.run('INSERT INTO referral_contact_preferences(id,family_id,referral_consent_state,referral_consent_method,recorded_at,recorded_by,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?5,?7,?5)',[key,f,state,method,at,actor.userId,ctx.tx.actor],{entity:'referral_contact_preferences',entityId:key,action:'record',after:{revision:1,referral_consent_state:state,referral_consent_method:method}});
   }
   if(state==='withdrawn'||state==='declined')ctx.tx.run("UPDATE referral_asks SET status='cancelled',revision=revision+1,updated_at=?2 WHERE family_id IN "+FAMILY_AND_MERGED_SQL+" AND status='suggested' AND deleted_at IS NULL",[f,at],{entity:'referral_asks',entityId:f,action:'cancel_on_consent'});
-  await commitReferral(ctx);const saved=await scopedConsent(ctx.db,ctx.auth,f);if(!saved)return missing();return {consent:saved.consent};
+  await commitReferral(ctx);const saved=await scopedConsent(ctx.db,ctx.auth,f);if(!saved)return missing();return saved;
 }
 export async function readReferralConsent(ctx:Ctx,familyId:unknown){await referralActor(ctx);const f=id(familyId);const saved=await scopedConsent(ctx.db,ctx.auth,f);if(!saved)return missing();return saved;}
 export async function readReferralAsk(ctx:Ctx,askId:unknown){await referralActor(ctx);return referralAsk(ctx,askId);}

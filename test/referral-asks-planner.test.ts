@@ -48,12 +48,14 @@ describe('referral eligibility and local fake delivery',()=>{
   });
   it('REF-008 duplicate events and concurrent create across children yield exactly one family suggestion',async()=>{
     const a=await reportFixture(),b=await reportFixture('+447700900101');await combine(a,b);const adapter=billing();adapter.set(a.familyId,'clear');
+    const auditBefore=await rows<{id:string}>("SELECT id FROM audit_log WHERE entity='referral_asks' AND action='suggest' ORDER BY id");
     const second={familyId:a.familyId,reportId:b.reportId},r=await Promise.all([fire(a,adapter),fire(second,adapter)]);
     expect(r.filter(x=>x.status==='suggested')).toHaveLength(1);expect(r.filter(x=>x.status==='skipped')).toHaveLength(1);
     const saved=await rows<{id:string;referral_trigger_ref_id:string}>('SELECT id,referral_trigger_ref_id FROM referral_asks');expect(saved).toHaveLength(1);const before=await snapshot();
     const same={familyId:a.familyId,reportId:saved[0]!.referral_trigger_ref_id};
     expect(await fire(same,adapter)).toEqual({status:'existing',askId:saved[0]!.id});expect(await fire(same,adapter)).toEqual({status:'existing',askId:saved[0]!.id});
-    expect(await snapshot()).toEqual(before);expect(await rows("SELECT id FROM audit_log WHERE entity='referral_asks' AND action='suggest'")).toHaveLength(1);
+    expect(await snapshot()).toEqual(before);const auditAfter=await rows<{id:string;entity_id:string}>("SELECT id,entity_id FROM audit_log WHERE entity='referral_asks' AND action='suggest' ORDER BY id");
+    expect(auditAfter.filter(x=>!auditBefore.some(old=>old.id===x.id))).toEqual([expect.objectContaining({entity_id:saved[0]!.id})]);
   });
   it('REF-009 unknown consent permits internal suggestion only; task intent dedupes and fake retry/receipt is exact',async()=>{
     const f=await reportFixture(),b=billing(),key=await suggested(f,b),d=new FakeReferralDeliveryAdapter(1);
@@ -69,12 +71,13 @@ describe('referral eligibility and local fake delivery',()=>{
   });
   it('REF-010 withdrawal between suggestion and ask, including commit race, prevents DB ask',async()=>{
     const f=await reportFixture(),b=billing(),key=await suggested(f,b),d=new FakeReferralDeliveryAdapter();await grant(f.familyId);
+    const auditBefore=await rows("SELECT id FROM audit_log WHERE entity='referral_asks' AND action='fake_ask' ORDER BY id");
     const ctx=referralCtx(),commit=ctx.tx.commit.bind(ctx.tx);
     ctx.tx.commit=async()=>{await grant(f.familyId,1,'withdrawn');return commit();};
     await expect(simulateReferralAsk(local(),ctx,key,{expected_revision:1},b,d)).rejects.toMatchObject({code:'conflict'});
     expect(await readReferralAsk(referralCtx('sales',false),key)).toMatchObject({status:'cancelled',asked_at:null,referral_delivery_kind:null});
     const attempts=d.attempts;await expect(ask(key,2,b,d)).rejects.toMatchObject({code:'conflict'});expect(d.attempts).toBe(attempts);
-    expect(await rows("SELECT id FROM audit_log WHERE entity='referral_asks' AND action='fake_ask'")).toEqual([]);
+    expect(await rows("SELECT id FROM audit_log WHERE entity='referral_asks' AND action='fake_ask' ORDER BY id")).toEqual(auditBefore);
   });
   it('REF-011 report correction, fresh overdue and opt-out block a formerly eligible suggestion',async()=>{
     const f=await reportFixture(),b=billing(),key=await suggested(f,b),d=new FakeReferralDeliveryAdapter();await grant(f.familyId);

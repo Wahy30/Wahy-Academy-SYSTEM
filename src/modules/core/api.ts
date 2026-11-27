@@ -1,6 +1,6 @@
 // routes وحدة core → service (مفيش منطق هنا).
 import type { RouteHandler } from '../../contracts/module';
-import { recordHealthCheck } from './service';
+import { readHealthCheck } from './service';
 import { ApiError } from '../../contracts/api';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, listUsers, resetPassword, resetTwoFactor, updateUser } from './users';
@@ -13,10 +13,10 @@ export const health: RouteHandler = async (c) => {
   return c.json({ ok: row?.ok === 1, env: c.env.APP_ENV });
 };
 
-/** POST /api/system/health-check — المالك والإدارة: الـ API بيكتب ويقرا في D1 (ومتسجل في audit). */
+/** POST /api/system/health-check — المالك والإدارة: قراءة فقط. */
 export const healthCheck: RouteHandler = async (c) => {
-  const db = await recordHealthCheck(c.env.DB, c.var.tx, new Date());
-  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db });
+  const db = await readHealthCheck(c.env.DB);
+  return c.json({ ok: db.read, env: c.env.APP_ENV, db });
 };
 
 // ---------- الدخول و2FA (مهمة ٢) ----------

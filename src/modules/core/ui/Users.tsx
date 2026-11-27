@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { api, errorText, ROLE_LABELS, type Role } from '../../../web/api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 
 interface User {
   id: string;
@@ -21,17 +21,24 @@ export function Users({ meId }: { meId: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', username: '', role: 'sales' as Role, password: '' });
 
-  const load = () => api<{ users: User[] }>('GET', '/users').then((r) => setUsers(r.users), (e) => setMsg(errorText(e)));
+  const [patching, setPatching] = useState(false), [needsReload, setNeedsReload] = useState(false);
+  const patchLock = useRef(false);
+  const conflictMessage = 'اتغيّر من حد تاني، حدّثنا القائمة، راجع وجرّب تاني';
+  const load = () => api<{ users: User[] }>('GET', '/users').then((r) => { setUsers(r.users); setNeedsReload(false); return true; }, (e) => { setMsg(errorText(e)); return false; });
   useEffect(() => void load(), []);
 
-  const act = async (fn: () => Promise<unknown>, ok: string) => {
+  const act = async (fn: () => Promise<unknown>, ok: string, reloadOnConflict = false) => {
     setMsg(null);
     try {
       await fn();
       setMsg(ok);
       await load();
     } catch (e) {
-      setMsg(errorText(e));
+      // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+      if (reloadOnConflict && e instanceof HttpError && e.status === 409) {
+        setNeedsReload(true);
+        if (await load()) setMsg(conflictMessage);
+      } else setMsg(errorText(e));
     }
   };
 
@@ -41,7 +48,16 @@ export function Users({ meId }: { meId: string }) {
     setForm({ name: '', username: '', role: 'sales', password: '' });
   }
 
-  const patch = (u: User, body: Partial<User>) => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }), 'اتحفظ.');
+  const withPatchLock = async (fn: () => Promise<void>) => {
+    if (patchLock.current) return;
+    patchLock.current = true; setPatching(true);
+    try { await fn(); } finally { patchLock.current = false; setPatching(false); }
+  };
+  const patch = (u: User, body: Partial<User>) => {
+    if (needsReload) return;
+    return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }), 'اتحفظ.', true));
+  };
+  const reloadAfterConflict = () => withPatchLock(async () => { if (await load()) setMsg(conflictMessage); });
   const resetPw = (u: User) => {
     const password = window.prompt(`كلمة سر مؤقتة جديدة لـ ${u.name} (١٠ حروف على الأقل):`);
     if (password) void act(() => api('POST', `/users/${u.id}/password`, { password }), 'اتغيرت كلمة السر واتقفلت جلساته.');
@@ -55,6 +71,7 @@ export function Users({ meId }: { meId: string }) {
       <h2>المستخدمين</h2>
       <p className="hint">حساب لكل فرد — مفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة.</p>
       {msg && <p className="note">{msg}</p>}
+      {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>إعادة تحميل القائمة</button>}
       <table>
         <thead>
           <tr>
@@ -73,7 +90,7 @@ export function Users({ meId }: { meId: string }) {
               <td>{u.name}</td>
               <td dir="ltr">{u.username}</td>
               <td>
-                <select value={u.role} disabled={u.id === meId} onChange={(e) => void patch(u, { role: e.target.value as Role })}>
+                <select value={u.role} disabled={u.id === meId || patching || needsReload} onChange={(e) => void patch(u, { role: e.target.value as Role })}>
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
                       {ROLE_LABELS[r]}
@@ -84,7 +101,7 @@ export function Users({ meId }: { meId: string }) {
               <td>{u.totp_enabled ? 'مفعل' : u.mfa_required ? 'مطلوب أول دخول' : '—'}</td>
               <td>{fmt(u.last_login_at)}</td>
               <td>
-                <button type="button" className="link" disabled={u.id === meId} onClick={() => void patch(u, { active: !u.active })}>
+                <button type="button" className="link" disabled={u.id === meId || patching || needsReload} onClick={() => void patch(u, { active: !u.active })}>
                   {u.active ? 'فعال (تعطيل)' : 'متعطل (تفعيل)'}
                 </button>
               </td>

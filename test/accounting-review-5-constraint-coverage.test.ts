@@ -78,10 +78,10 @@ for(const name of ['billing_draft_confirm_journal_date','billing_credit_history_
     const tests:Case[]=[['exact day',f,false],['UTC day is wrong',wrong,true],['no coverage',drop(f,'ledger_cairo_utc_offsets_v1'),true]];
     if(!name.includes('void'))tests.push(['no journal',drop(f,'journal_entries'),true]);
     if(name==='billing_draft_confirm_journal_date'||name==='billing_credit_history_journal_date'||name.includes('void'))tests.push(['outside transition',edit(wrong,'candidate',{status:'draft'}),false]);
-    if(name==='billing_draft_confirm_journal_date')for(const x of [{source_type:'payment'},{posting_kind:'other'},{status:'draft'},{source_id:'other'}])tests.push(['wrong source '+JSON.stringify(x),edit(f,'journal_entries',x),true]);
+    if(name==='billing_draft_confirm_journal_date')for(const x of [{source_type:'payment'},{posting_kind:'other'},{status:'draft'},{source_id:'other'}] as Row[])tests.push(['wrong source '+JSON.stringify(x),edit(f,'journal_entries',x),true]);
     if(name==='billing_credit_refunds_journal'){
       tests.push(['unlinked scope',edit(wrong,'candidate',{credit_lot_id:null}),false]);
-      for(const x of [{currency:'EGP'},{reversal_of:'old'},{source_type:'payment'},{source_id:'other'},{posting_kind:'other'},{status:'draft'}])tests.push(['wrong refund header '+JSON.stringify(x),edit(f,'journal_entries',x),true]);
+      for(const x of [{currency:'EGP'},{reversal_of:'old'},{source_type:'payment'},{source_id:'other'},{posting_kind:'other'},{status:'draft'}] as Row[])tests.push(['wrong refund header '+JSON.stringify(x),edit(f,'journal_entries',x),true]);
     }
     await cases(name,tests);
   });
@@ -119,7 +119,7 @@ function deferral():Fixture{
 }
 it('R3-17g 0053 deferral source validates each receipt and journal fact',async()=>{
   const f=deferral(),name='billing_payment_deferral_source',tests:Case[]=[['exact',f,false]];
-  for(const [t,changes] of [['payments',[{id:'other'},{kind:'refund'},{deleted_at:at},{paid_at:'2026-03-16T12:00:00.000Z'},{paid_at:'2026-01-16T12:00:00.000Z'},{currency:'EGP'}]],['journal_entries',[{id:'other'},{source_type:'refund'},{source_id:'other'},{posting_kind:'other'},{status:'draft'},{currency:'EGP'},{reversal_of:'old'},{posting_date:'2026-03-02'},{created_at:'2026-03-15T12:00:01.000Z'},{created_by:'user:other'}]],['users',[{id:'other'},{active:0},{deleted_at:at},{role:'sales'}]]] as const){
+  for(const [t,changes] of [['payments',[{id:'other'},{kind:'refund'},{deleted_at:at},{paid_at:'2026-03-16T12:00:00.000Z'},{paid_at:'2026-01-16T12:00:00.000Z'},{currency:'EGP'}]],['journal_entries',[{id:'other'},{source_type:'refund'},{source_id:'other'},{posting_kind:'other'},{status:'draft'},{currency:'EGP'},{reversal_of:'old'},{posting_date:'2026-03-02'},{created_at:'2026-03-15T12:00:01.000Z'},{created_by:'user:other'}]],['users',[{id:'other'},{active:0},{deleted_at:at},{role:'sales'}]]] as [string,Row[]][]){
     for(const x of changes)tests.push([t+' '+JSON.stringify(x),edit(f,t,x),true]);
   }
   tests.push(['no calendar',drop(f,'ledger_cairo_utc_offsets_v1'),true],['owner allowed',edit(f,'users',{role:'owner'}),false]);
@@ -135,7 +135,7 @@ it('R3-17h 0053 deferral period uses first eligible open month and lock evidence
 });
 it('R3-17i 0053 deferral lines require exact integer amount, currency and unreversed accounts',async()=>{
   const f=deferral(),name='billing_payment_deferral_lines',tests:Case[]=[['valid',f,false],['one line', {...f,journal_lines:rel(f.journal_lines!.rows[0]!)},true],['extra line',append(f,'journal_lines',{...f.journal_lines!.rows[0]!,account_id:'other'}),true]];
-  for(const [n,changes] of [[0,[{debit:99},{credit:1},{currency:'EGP'},{category_version_id:'other'},{reverses_line_id:'old'},{account_id:'recv'},{entry_id:'other'}]],[1,[{credit:99},{debit:1},{currency:'EGP'},{category_version_id:'other'},{reverses_line_id:'old'},{account_id:'cash'},{entry_id:'other'}]]] as const)for(const x of changes)tests.push(['line '+n+' '+JSON.stringify(x),edit(f,'journal_lines',x,n),true]);
+  for(const [n,changes] of [[0,[{debit:99},{credit:1},{currency:'EGP'},{category_version_id:'other'},{reverses_line_id:'old'},{account_id:'recv'},{entry_id:'other'}]],[1,[{credit:99},{debit:1},{currency:'EGP'},{category_version_id:'other'},{reverses_line_id:'old'},{account_id:'cash'},{entry_id:'other'}]]] as [number,Row[]][])for(const x of changes)tests.push(['line '+n+' '+JSON.stringify(x),edit(f,'journal_lines',x,n),true]);
   tests.push(['cash role',edit(f,'ledger_accounts',{code:'other'}),true],['receivable role',edit(f,'ledger_accounts',{code:'other'},1),true],['cash account type',edit(f,'ledger_accounts',{account_type:'liability'}),true],['receivable account type',edit(f,'ledger_accounts',{account_type:'liability'},1),true]);
   await cases(name,tests);
   await variant(name,edit(f,'journal_lines',{debit:99}),' AND l.debit=p.amount','');
@@ -161,7 +161,7 @@ for(const kind of ['payment','refund'] as const){
     const source=kind+'_posting_deferrals',table='r3_17_'+kind+'_ddl',sourceCol=kind+'_id',ddl=(await sql(source,'table')).replace(/\bREFERENCES\s+\w+\s*\(\w+\)/gi,'').replace('CREATE TABLE '+source,'CREATE TABLE '+table);
     const insert=(r:Row)=>run('INSERT INTO '+table+' (id,'+sourceCol+',journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',r.id,r[sourceCol],r.journal_id,r.original_date,r.posting_date,r.reason_code,r.period_lock_action_id,r.created_at,r.created_by);
     const good:Row={id:'d',[sourceCol]:'s',journal_id:'j',original_date:original,posting_date:posting,reason_code:'closed_period_late_'+(kind==='payment'?'receipt':'refund'),period_lock_action_id:null,created_at:at,created_by:'user:u'};
-    const bad=[{original_date:'2026-02-30'},{posting_date:'2026-04-31'},{posting_date:'2026-03-02'},{posting_date:'2026-01-01'},{reason_code:'other'},{created_at:'2026-03-15 12:00:00.000Z'},{created_by:'user:'}];
+    const bad:Row[]=[{original_date:'2026-02-30'},{posting_date:'2026-04-31'},{posting_date:'2026-03-02'},{posting_date:'2026-01-01'},{reason_code:'other'},{created_at:'2026-03-15 12:00:00.000Z'},{created_by:'user:'}];
     await run(ddl);
     try{
       for(const x of bad)await expect(insert({...good,...x}),JSON.stringify(x)).rejects.toThrow(/CHECK constraint failed/i);
@@ -214,7 +214,7 @@ it('R3-17m 0054 operation-specific reason lists reject cross-operation and NULL 
 it('R3-17n 0055 expense transition preserves category, currency, amount and source date independently',async()=>{
   const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',row={expense_id:id,version:1,status:'draft',category_code:'marketing',currency:'USD',amount:100,expense_date:original,payee_label:'software_provider',description:'hosting_service',receipt_ref:'receipt_'+id},f:Fixture={candidate:rel({...row,version:2,status:'confirmed'}),expense_history:rel(row)};
   const name='billing_expense_history_facts',tests:Case[]=[['same facts',f,false]];
-  for(const x of [{category_code:'ads'},{currency:'EGP'},{amount:101},{expense_date:'2026-01-16'},{payee_label:'advertising_platform'},{description:'advertising_cost'},{receipt_ref:null},{version:3},{expense_id:'other'}])tests.push(['changed '+JSON.stringify(x),edit(f,'candidate',x),true]);
+  for(const x of [{category_code:'ads'},{currency:'EGP'},{amount:101},{expense_date:'2026-01-16'},{payee_label:'advertising_platform'},{description:'advertising_cost'},{receipt_ref:null},{version:3},{expense_id:'other'}] as Row[])tests.push(['changed '+JSON.stringify(x),edit(f,'candidate',x),true]);
   const old=edit(f,'expense_history',{payee_label:'unknown_old',description:'unknown_old',receipt_ref:'unknown_old'}),suppressed=edit(old,'candidate',{payee_label:'legacy_payee',description:'legacy_description',receipt_ref:null});
   tests.push(['old metadata suppressed',suppressed,false],['old payee kept',edit(suppressed,'candidate',{payee_label:'unknown_old'}),true],['old description kept',edit(suppressed,'candidate',{description:'unknown_old'}),true],['old reference kept',edit(suppressed,'candidate',{receipt_ref:'unknown_old'}),true],['draft outside transition',edit(f,'candidate',{status:'draft',amount:101}),false]);
   await cases(name,tests);

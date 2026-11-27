@@ -1347,6 +1347,17 @@ These recorded technical decisions concern pilot implementation only (technical 
 
 Recorded in the accounting-fixes continuation, 2026-11-27; technical decision, owner unconfirmed. Money logic reviewed by ChatGPT only, not an independent human review.
 
+### Round 2 — finance screen integration decisions (technical only)
+
+Technical decision, owner unconfirmed. Source: the engineer's reported decisions supplied by Ahmed (the user, not a legal owner); recorded for integration, not legal-owner sign-off. Money logic reviewed by ChatGPT only, not an independent human review. See [INTEGRATION-HANDOFF.md](INTEGRATION-HANDOFF.md), الجولة 2, and the pinned API requests at 48719200f28b8a22e767dfe928b3b89e9c2290a8. No new permission, policy approval, production authorization or deployed route is implied.
+
+| Technical item | Decision | Status |
+|---|---|---|
+| General expense routes | EXP-01..06 use the existing billing.recordPayment route key and live human owner/admin ledgerAuth. payroll.manage is reserved for payroll; no new permission key or sales/marketing expansion. | agreed by engineer, ChatGPT and Main; unconfirmed by owner |
+| Manual ad spend | Owner-role only under the current effective intersection of adSpend.read, adSpend.manage, billing.recordPayment and ledgerAuth. Do not alter the separate Meta route grant or treat the system role as a legal owner approval. | agreed by engineer, ChatGPT and Main; unconfirmed by owner |
+| Teacher-own payroll | GET /billing/payroll/mine requires a dedicated narrow service with payroll.read own; resolve the authenticated linked teacher and filter teacher_id plus allowed states in SQL before cursor selection/pagination. No reuse of administrative readPayroll or client-side filtering as authorization. | agreed by engineer, ChatGPT and Main; unconfirmed by owner |
+| Finance handler authorization | Enforce ledgerAuth inside every administrative finance handler (including reads), with real route grants, role, active human actor, transaction identity and service guards. The dedicated teacher-own service uses its separate scoped authorization; do not force it through administrative ledgerAuth or invent an admin principal. | agreed by engineer, ChatGPT and Main; unconfirmed by owner |
+
 ## Owner sign-off record (blank)
 
 Record one decision at a time: ID; approved exact value or rejected alternative; environment/scope; owner/date; accountant or lawyer evidence where applicable; implementation and verification reference. Until recorded, the item retains the label **unconfirmed, owner to confirm**.

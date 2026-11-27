@@ -1,5 +1,5 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; typecheck 0
+// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; typecheck 0; 2 new proposals NOT executed (15 tests total; no new red/green count claimed).
 // Probes 5-9 represent OPEN owner decisions, not permission or production policy changes.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
@@ -18,6 +18,8 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
+import { readLedgerReport } from '../src/modules/billing/ledger-reports';
+import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 const timeout=120000,at=jan.toISOString(),day='2026-01-14',proposal='PROPOSAL / OPEN (owner unconfirmed)';
 const c=()=>ctx(admin,env.DB,jan),family=async(phone:string)=>(await createCard(phone)).family.id;
 const key=()=>crypto.randomUUID(),pay=(f:string,id:string,amount:number)=>record(c(),{...receipt(f,id,amount),paid_at:at});
@@ -76,6 +78,75 @@ const posted=async(type:string,id:string)=>(await stmt("SELECT id,currency,statu
 // Once per isolated Workers test file, as in the accounting-review harness. Unique
 // fixtures per probe; no disabling integrity triggers, remote DB, or production seed.
 beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','credit_application','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal','payment_reversal','refund');await refundGate();expect(await close('2025-12',mar)).toMatchObject({locked:true});},timeout);
+// Run before the existing orphan-producing probes: closing checks global reconciliation.
+// differs from proposal = open policy, not a data problem
+it.sequential('AC-08 '+proposal+': Part 172 — closed February cumulative balances remain stable after January reopens',async()=>{
+ const f=await family('+12025550172'),source=(await invoice(f)).id,target=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id,p=await pay(f,source,1000);
+ const n=await note(source,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
+ const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);
+ const lot=credit.lots[0]!,a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1 AND invoice_id=?2',p.payment_id,source).first<{id:string}>();
+ if(!a)throw Error('missing fictional allocation');
+ const jan25=new Date('2026-01-25T12:00:00.000Z'),jan28=new Date('2026-01-28T12:00:00.000Z'),refundKey=key();
+ const balances=async()=>{
+  const r=await readLedgerReport(ctx(owner),{kind:'balances',currency:'USD',period_start:null,period_end:'2026-02-28',limit:100,after:null});
+  expect(r.as_of).toBe('2026-02-28');expect(r.balanced).toBe(true);expect(r.next_cursor).toBeNull();
+  const balance=(code:string)=>{const row=r.rows.find(x=>x.account_code===code);expect(row,'missing report account '+code).toBeDefined();return row!.debit_balance;};
+  return {family_credit:balance('family_credit'),receivable:balance('receivable')};
+ };
+ const lock=(period:string)=>readPeriodState(ctx(owner),period);
+ try{
+  expect(await close('2026-01')).toMatchObject({locked:true});expect(await close('2026-02')).toMatchObject({locked:true});
+  const baseline=await balances();expect(baseline).toEqual({family_credit:-200,receivable:1000});
+  expect(await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true})).toMatchObject({locked:false});
+  expect(await lock('2026-02')).toMatchObject({locked:true});
+  // Proposed invariant only: late postings must not change the already closed
+  // February cumulative report. Controlled atomic refusal also preserves it;
+  // no particular blocking, deferral or snapshot mechanism is prescribed.
+  const beforeRefund=await financial(),refund=await attempt(async()=>{
+   const approval=await createRefundApproval(ctx(owner,env.DB,jan25),{payment_id:p.payment_id,amount:20,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:20}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot.id});
+   const afterApproval=await financial(),result=await attempt(()=>recordRefund(ctx(admin,env.DB,jan25),{approval_id:approval.approval_id,idempotency_key:refundKey}));
+   if(!result.ok){expect(result.error.code).toBe('conflict');expect(await financial()).toEqual(afterApproval);return null;}
+   expect(await posted('refund',result.value.refund_id)).toHaveLength(1);return result.value;
+  });
+  if(!refund.ok){expect(refund.error.code).toBe('conflict');expect(await financial()).toEqual(beforeRefund);}
+  const afterRefund=await balances(),beforePayment=await financial();
+  const payment=await attempt(()=>record(ctx(admin,env.DB,jan28),{...receipt(f,target,500),paid_at:jan28.toISOString()}));
+  if(payment.ok)expect(await posted('payment',payment.value.payment_id)).toHaveLength(1);
+  else{expect(payment.error.code).toBe('conflict');expect(await financial()).toEqual(beforePayment);}
+  expect(await lock('2026-01')).toMatchObject({locked:false});expect(await lock('2026-02')).toMatchObject({locked:true});
+  const afterPayment=await balances();
+  expect([afterRefund,afterPayment],'Part 172 proposed stability of closed February live cumulative balances').toEqual([baseline,baseline]);
+ }finally{
+  // Restore open periods for unrelated existing probes, after checking February
+  // stayed closed throughout this scenario. Never disable database guards.
+  for(const period of ['2026-01','2026-02']){const state=await lock(period);if(state.locked)await changePeriodLock(ctx(owner),{period,action:'reopen',expected_version:state.version,expected_locked:true});}
+ }
+},timeout);
+// differs from proposal = open policy, not a data problem
+it.sequential('AC-09 '+proposal+': Part 173 S2 — confirmed draft credit note after to_credit reversal does not strand credit on a paid invoice',async()=>{
+ const f=await family('+12025550173'),id=(await invoice(f)).id,p=await pay(f,id,1000);
+ expect(await stmt('SELECT status,total FROM invoices WHERE id=?1',id).first()).toEqual({status:'paid',total:1000});
+ const draft=await createCreditNote(c(),{invoice_id:id,amount:1000,currency:'USD',reason_code:'correction',idempotency_key:key()});
+ expect(await stmt('SELECT status FROM credit_note_history WHERE note_id=?1 ORDER BY version DESC LIMIT 1',draft.credit_note_id).first()).toEqual({status:'draft'});
+ const reversal=await reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:key()});
+ expect(await posted('payment_reversal',reversal.payment_reversal_id)).toHaveLength(1);
+ expect(reversal.credit_lot_id).toBeTruthy();
+ const lotId=reversal.credit_lot_id!;
+ expect(await readCreditOrigin(c(),lotId)).toMatchObject({lot:{balance:1000}});
+ const confirmed=await confirmCreditNote(c(),draft.credit_note_id);expect(await posted('credit_note',confirmed.credit_note_id)).toHaveLength(1);
+ const invoiceState=await stmt('SELECT status,total FROM invoices WHERE id=?1',id).first<{status:string;total:number}>();
+ expect(invoiceState).not.toBeNull();
+ const familyCredit=await readFamilyCredit(c(),{family_id:f,currency:'USD'}),remaining=familyCredit.lots.find(l=>l.id===lotId)?.balance??0;
+ // Proposed conjunction only, not a chosen invoice status or correction
+ // algorithm. If the paid invoice still has the full reversal credit, test
+ // whether that specific lot can actually be applied.
+ if(invoiceState?.status==='paid'&&familyCredit.balance>=1000&&remaining>=1000){
+  const before=await financial(),application=await attempt(()=>app(lotId,id,1000));
+  if(!application.ok){expect(application.error.code).toBe('conflict');expect(await financial()).toEqual(before);}
+  else{expect(await posted('credit_application',application.value.credit_application_id)).toHaveLength(1);expect(await readCreditOrigin(c(),lotId)).toMatchObject({lot:{balance:0}});}
+  expect(application.ok,'Part 173 S2 proposed: paid invoice must not strand its 1000 reversal credit; '+(application.ok?'applied':application.error.message)).toBe(true);
+ }
+},timeout);
 // differs from proposal = open policy, not a data problem
 it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from excess credit lot balance',async()=>{
  const {f,lot}=await creditFixture('+12025550101'),id=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;

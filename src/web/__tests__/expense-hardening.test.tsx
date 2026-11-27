@@ -2,10 +2,10 @@ import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Expenses } from '../../modules/billing/ui/Expenses';
-import { createExpenseWriter,execute,categories,accounts,load,parseSpendMinor,type ExpenseFacts,type ManualSpend } from '../../modules/billing/ui/expense-client';
+import { createExpenseWriter,execute,categories,accounts,readExpense,load,parseSpendMinor,type ExpenseFacts,type ManualSpend } from '../../modules/billing/ui/expense-client';
 import { moneyText,parseMinor } from '../../modules/billing/ui/money';
 import { Navigation } from '../Navigation';
-import { canOpenPage,ledgerUiGrant } from '../access';
+import { canOpenPage,ledgerUiGrant,expenseUiGrant,manualAdUiGrant } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me,Role } from '../api';
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',account='01ARZ3NDEKTSV4RRFFQ69G5FAX',entry='01ARZ3NDEKTSV4RRFFQ69G5FAY',otherAccount='01ARZ3NDEKTSV4RRFFQ69G5FAZ',key='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',key2='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',day='2020-01-01';
@@ -37,11 +37,30 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  });
  it('rejects non-ledger roles and missing grants before every write or catalog request',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
-  for(const me of [actor('sales'),actor('marketing'),{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:['billing.recordPayment']}]){
+  for(const me of [actor('sales'),actor('marketing'),{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:[]}]){
    await expect(categories(me,signal())).rejects.toMatchObject({status:403});await expect(execute(me,{kind:'create',facts,key},signal())).rejects.toMatchObject({status:403});
   }
   for(const me of [actor('admin'),actor('marketing'),actor('sales'),{...actor('owner'),permissions:['adSpend.manage','adSpend.read']}]){await expect(accounts(me,signal())).rejects.toMatchObject({status:403});await expect(execute(me,{kind:'ad',spend},signal())).rejects.toMatchObject({status:403});}
   expect(fetch).not.toHaveBeenCalled();
+ });
+ it.each(['owner','admin'] as const)('allows general expense routes for %s without payroll.manage and preserves separate ad grants',async role=>{
+  const me={...actor(role),permissions:['billing.recordPayment']},fetch=vi.fn(async(url:string,init?:RequestInit)=>{
+   if(url.endsWith('/expense-categories'))return response(catalog);
+   if(init?.method==='GET')return response({expense:draft,payment_status:null,paid_amount:null,outstanding:null});
+   if(url.endsWith('/confirm'))return response({expense_id:id,version:2,journal_id:entry});
+   if(url.endsWith('/cancel')||init?.method==='PATCH')return response({expense_id:id,version:2});
+   return response({expense_id:id,version:1});
+  });vi.stubGlobal('fetch',fetch);
+  expect(ledgerUiGrant(me)).toBe(true);expect(expenseUiGrant(me)).toBe(true);expect(canOpenPage(me,'expenses')).toBe(true);expect(manualAdUiGrant(me)).toBe(false);
+  await act(async()=>root.render(<Navigation me={me} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));expect(button('المصروفات والصرف الإعلاني')).toBeDefined();expect(fetch).not.toHaveBeenCalled();
+  await render(me);expect(host.querySelector('form')).not.toBeNull();await click('الصرف الإعلاني');expect(host.textContent).toContain('غير متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
+  await expect(categories(me,signal())).resolves.toEqual(catalog.rows);const row=await readExpense(me,id,1,signal());
+  await execute(me,{kind:'create',facts,key},signal());await execute(me,{kind:'revise',id,version:1,facts:{...facts,amount:4802}},signal());
+  await execute(me,{kind:'confirm',row},signal());await execute(me,{kind:'cancel',row,reason:'correction'},signal());
+  await expect(accounts(me,signal())).rejects.toMatchObject({status:403});await expect(execute(me,{kind:'ad',spend},signal())).rejects.toMatchObject({status:403});
+  expect(fetch.mock.calls.filter(([,init])=>init?.method!=='GET').map(([url])=>url)).toEqual(['/api/billing/expenses','/api/billing/expenses/'+id,'/api/billing/expenses/'+id+'/confirm','/api/billing/expenses/'+id+'/cancel']);
+  expect(fetch.mock.calls.some(([url])=>url.includes('/ad-spend/')||url.includes('/meta/'))).toBe(false);
+  const withAd={...me,permissions:[...me.permissions,'adSpend.read','adSpend.manage']};expect(manualAdUiGrant(withAd)).toBe(role==='owner');
  });
  it('requires explicit server capability, not a local role or a populated catalog',async()=>{
   const me=actor('owner'),fetch=vi.fn(async(url:string)=>response(url.endsWith('/accounts')?{rows:adCatalog.rows}:{can_manage:false,rows:catalog.rows}));vi.stubGlobal('fetch',fetch);

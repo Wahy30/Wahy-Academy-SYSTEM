@@ -35,9 +35,9 @@ describe('expense screen, proposed endpoints only',()=>{
   if(!expenseGrant(me)){await render(me);await expect(categories(me,signal())).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();}
   if(role!=='owner'){await expect(accounts(me,signal())).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();}
  });
- it('rejects missing payroll or payment grant and the marketing grant alone',async()=>{
+ it('rejects missing payment grant and the marketing grant alone',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
-  for(const me of [{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:['billing.recordPayment']},{...actor('marketing'),permissions:['adSpend.manage','adSpend.read','billing.recordPayment','payroll.manage']}]){expect(canOpenPage(me,'expenses')).toBe(false);await expect(execute(me,{kind:'create',facts,key},signal())).rejects.toMatchObject({status:403});}
+  for(const me of [{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:['payroll.manage']},{...actor('marketing'),permissions:['adSpend.manage','adSpend.read','billing.recordPayment','payroll.manage']}]){expect(canOpenPage(me,'expenses')).toBe(false);await expect(execute(me,{kind:'create',facts,key},signal())).rejects.toMatchObject({status:403});}
   expect(fetch).not.toHaveBeenCalled();
  });
  it.each([403,404,'network'] as const)('shows unavailable, not an empty or editable form (%s)',async status=>{

@@ -12,13 +12,14 @@ import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui
 import { moneyText } from '../../modules/billing/ui/money';
 const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0';
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
+const uuid1='12345678-1234-4234-8234-123456789abc',uuid2='12345678-1234-4234-8234-123456789abd';
 const capPolicy:Policy={actor_role:'admin',cap_bps:1250,standard_cap_bps:1250};
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number}={}){
-  let facts:Facts|null=null,confirmed=false,policyCalls=0;
+function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean}={}){
+  let facts:Facts|null=null,confirmed=false,policyCalls=0,saveCalls=0;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response({},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:capPolicy);}
@@ -26,8 +27,9 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
     if(u.pathname==='/api/families/'+family)return response(detail);
     if(u.pathname==='/api/subscriptions')return response({subscriptions:rows});
     if(u.pathname==='/api/billing/invoice-drafts'&&method==='POST'){
-      if(options.holdSave)await options.holdSave;if(options.writeStatus)return response({},options.writeStatus);
-      const p=preview(JSON.parse(String(init?.body)) as DraftInput,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);facts=p.facts;return response({draft_id:draft});
+      if(options.holdSave)await options.holdSave;if(options.writeStatus)return response({error:{code:options.writeStatus===409?'conflict':'validation',message:'invoice draft replay differs'}},options.writeStatus);
+      const {idempotency_key,...input}=JSON.parse(String(init?.body));if(typeof idempotency_key!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotency_key))return response({error:{code:'validation'}},400);
+      const p=preview(input as DraftInput,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);facts=p.facts;if(options.uncertainSave&&++saveCalls===1)throw new Error('FICTIONAL_PRIVATE');return response({draft_id:draft});
     }
     if(u.pathname==='/api/billing/invoice-drafts/'+draft&&method==='GET')return response(facts?{...facts,...(options.badDraft?{total:facts.total+1}:{}),id:draft,status:confirmed?'confirmed':'draft',version:confirmed?2:1,invoice_id:confirmed?invoice:null,standard_cap_bps:1250,owner_override:options.ownerOverride?1:0}:null);
     if(u.pathname==='/api/billing/invoice-drafts/'+draft+'/confirm'&&method==='POST'){
@@ -38,7 +40,7 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
 }
 describe('sales invoice pilot',()=>{
   let host:HTMLDivElement,root:Root;
-  beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
+  beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
@@ -55,7 +57,7 @@ describe('sales invoice pilot',()=>{
   it.each(['billing.read','billing.recordPayment'])('denies missing %s before any HTTP operation',async key=>{
     const me=actor('admin');me.permissions=me.permissions.filter(p=>p!==key);const fetch=fake();vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<IssueInvoice me={me}/>));expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(canOpenPage(me,'issueInvoice')).toBe(false);
-    await expect(policy(me,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(saveDraft(me,{} as DraftInput,capPolicy,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
+    await expect(policy(me,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(saveDraft(me,{} as DraftInput,capPolicy,uuid1,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
   });
   it.each([403,404,0])('shows unavailable and no invoice form when policy fails (%s)',async status=>{
     const fetch=fake({policyStatus:status});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
@@ -74,6 +76,22 @@ describe('sales invoice pilot',()=>{
     await act(async()=>release());expect(button('تأكيد وإصدار')).toBeTruthy();expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain(moneyText(0,'USD'));expect(host.textContent).toContain('تاريخ الاستحقاق');expect(host.textContent).toContain('لا يمكن تعديلها');expect(host.textContent).toContain('صافي البند');expect(posts(fetch)).toHaveLength(1);
     await act(async()=>{button('تأكيد وإصدار').click();button('تأكيد وإصدار').click();});expect(posts(fetch)).toHaveLength(2);expect(host.querySelector('.invoice-receipt')).not.toBeNull();expect(host.querySelector('input')).toBeNull();expect(button('تأكيد وإصدار')).toBeUndefined();expect(host.textContent).toContain('ليس إيصال سداد');
   });
+  it('retries a lost create acknowledgement with exactly the same UUID and facts, without an automatic retry',async()=>{
+    const fetch=await prepared(fake({uncertainSave:true}));await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(1);expect(button('حفظ كمسودة').disabled).toBe(true);expect(button('رجوع للتعديل').disabled).toBe(true);expect(button('تأكيد وإصدار')).toBeUndefined();
+    const firstBody=JSON.parse(String(posts(fetch)[0]?.[1]?.body));expect(firstBody.idempotency_key).toBe(uuid1);expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');
+    await act(async()=>{button('إعادة نفس محاولة الحفظ').click();button('إعادة نفس محاولة الحفظ').click();});expect(posts(fetch)).toHaveLength(2);expect(JSON.parse(String(posts(fetch)[1]?.[1]?.body))).toEqual(firstBody);expect(crypto.randomUUID).toHaveBeenCalledTimes(1);expect(button('تأكيد وإصدار')).toBeTruthy();expect(button('إعادة نفس محاولة الحفظ')).toBeUndefined();
+  });
+  it('uses a fresh UUID for a separate new draft after a successful save',async()=>{
+    const fetch=await prepared();await click('حفظ كمسودة');expect(JSON.parse(String(posts(fetch)[0]?.[1]?.body)).idempotency_key).toBe(uuid1);
+    await act(async()=>root.render(null));await prepared(fetch);await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(2);expect(JSON.parse(String(posts(fetch)[1]?.[1]?.body)).idempotency_key).toBe(uuid2);expect(crypto.randomUUID).toHaveBeenCalledTimes(2);
+  });
+  it('maps create 409 to replay conflict without generating a replacement key or permitting another save',async()=>{
+    const fetch=await prepared(fake({writeStatus:409}));await click('حفظ كمسودة');expect(host.textContent).toContain('replay differs');expect(host.textContent).not.toContain('فترة متداخلة');expect(button('حفظ كمسودة').disabled).toBe(true);expect(button('رجوع للتعديل').disabled).toBe(true);expect(button('إعادة نفس محاولة الحفظ')).toBeUndefined();await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(1);expect(crypto.randomUUID).toHaveBeenCalledTimes(1);
+  });
+  it('rejects a malformed UUID before any create HTTP request',async()=>{
+    const fetch=fake(),p:DraftInput={family_id:family,period_start:'2026-11-01',period_end:'2026-12-01',due_date:'2026-12-01',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};vi.stubGlobal('fetch',fetch);
+    await expect(saveDraft(actor('admin'),p,capPolicy,'bad',new AbortController().signal)).rejects.toMatchObject({status:400});expect(fetch).not.toHaveBeenCalled();
+  });
   it('does not issue on inconsistent server draft facts',async()=>{
     const fetch=await prepared(fake({badDraft:true}));await click('حفظ كمسودة');expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(button('تأكيد وإصدار')).toBeUndefined();expect(posts(fetch)).toHaveLength(1);
   });
@@ -90,7 +108,7 @@ describe('sales invoice pilot',()=>{
     const me=actor('sales'),fetch=fake();expect(me.permissions).toContain('billing.recordPayment');me.permissions.push('billing.read');vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Navigation me={me} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));expect(button('إصدار فاتورة')).toBeUndefined();
     await act(async()=>root.render(<IssueInvoice me={me}/>));expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(button('حفظ كمسودة')).toBeUndefined();expect(button('تأكيد وإصدار')).toBeUndefined();
-    const signal=new AbortController().signal;await expect(saveDraft(me,{} as DraftInput,capPolicy,signal)).rejects.toMatchObject({status:403});await expect(confirmDraft(me,{} as DraftView,signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
+    const signal=new AbortController().signal;await expect(saveDraft(me,{} as DraftInput,capPolicy,uuid1,signal)).rejects.toMatchObject({status:403});await expect(confirmDraft(me,{} as DraftView,signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
   });
   it('requires due date and rejects equal or reversed period before preview',async()=>{
     const fetch=await start();await choose(0);const due=input('تاريخ الاستحقاق');expect(due.required).toBe(true);expect(due.value).toBe('');await click('معاينة الفاتورة');expect(host.textContent).toContain('تاريخ الاستحقاق إجباري');expect(button('حفظ كمسودة')).toBeUndefined();

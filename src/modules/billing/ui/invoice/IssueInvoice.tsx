@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef,useState } from 'react';
 import { accessKey,canOpenPage } from '../../../../web/access';
 import type { Me } from '../../../../web/api';
 import { EmptyState,LoadingState,PageHeader } from '../../../../web/components';
@@ -36,9 +36,10 @@ type Review={input:DraftInput;facts:Facts};
 type Saved={id:string;facts:Facts};
 function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;back:()=>void}){
   const [period,setPeriod]=useState(()=>currentPeriod()),[due,setDue]=useState(''),[edits,setEdits]=useState<Record<string,LineEdit>>({}),[mode,setMode]=useState<Discount['mode']>('amount'),[discount,setDiscount]=useState('0'),[reason,setReason]=useState<Reason|''>(''),[review,setReview]=useState<Review|null>(null),[saved,setSaved]=useState<Saved|null>(null),[editing,setEditing]=useState(true),[receipt,setReceipt]=useState<string|null>(null),[cancelled,setCancelled]=useState(false),[message,setMessage]=useState<string|null>(null),[unavailable,setUnavailable]=useState(false);
+  const attempt=useRef<{key:string;review:Review}|null>(null),[createConflict,setCreateConflict]=useState(false);
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain,read=useResource(saved?.id??null,s=>readDraft(me,saved!.id,s)),remote=read.resource.status==='ready'?read.resource.data:null,matched=!!(saved&&remote&&sameFacts(saved.facts,remote)),issued=receipt??(matched&&remote?.status==='confirmed'?remote.invoice_id:null);
   const confirmProblem=remote?.status==='draft'?confirmationProblem(remote,p):null;
-  const chosen=data.subscriptions.filter(s=>Object.hasOwn(edits,s.id)),currency=chosen[0]?.currency??null,eligible=(s:InvoiceSubscription)=>overlaps(s.start,s.end,period.start,period.end),locked=busy||unavailable;
+  const chosen=data.subscriptions.filter(s=>Object.hasOwn(edits,s.id)),currency=chosen[0]?.currency??null,eligible=(s:InvoiceSubscription)=>overlaps(s.start,s.end,period.start,period.end),locked=busy||unavailable||createConflict;
   function toggle(s:InvoiceSubscription){
     if(locked)return;setMessage(null);
     if(Object.hasOwn(edits,s.id)){setEdits(old=>{const next={...old};delete next[s.id];return next;});return;}
@@ -62,9 +63,21 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
       setMessage(result.code==='conflict'?'تعذر إكمال العملية بسبب تعارض: قد توجد فاتورة للأسرة في فترة متداخلة، أو تغيّرت المسودة أو السياسة أو حالة الفترة المحاسبية. راجع البيانات قبل أي محاولة جديدة.':result.code==='validation'&&validationMessage?validationMessage:result.message);}
     if(result.status==='uncertain'){setUnavailable(true);setMessage('نتيجة العملية غير مؤكدة. لا تعد إرسالها؛ راجع السجل المحاسبي أولًا.');}
   }
-  async function persist(){if(!review||locked||!editing||(saved&&!reason))return;setMessage(null);
-    const snapshot=review,previous=saved,result=await mutation.run(s=>previous?reviseDraft(me,previous.id,snapshot.input,p,reason as Reason,s):saveDraft(me,snapshot.input,p,s));
-    if(result.status==='success'){setSaved({id:result.data,facts:snapshot.facts});setEditing(false);setReview(null);setReason('');}else outcome(result);
+  async function persist(retry=false){
+    if(!review||!editing||(saved&&!reason)||(!retry&&locked)||(retry&&(!mutation.uncertain||mutation.pending||saved||!attempt.current||createConflict||unavailable)))return;
+    if(retry)mutation.resetAfterReview();setMessage(null);
+    const snapshot=retry?attempt.current!.review:review,previous=saved;
+    const result=await mutation.run(s=>{
+      if(previous)return reviseDraft(me,previous.id,snapshot.input,p,reason as Reason,s);
+      if(!attempt.current)attempt.current={key:crypto.randomUUID(),review:snapshot};
+      if(attempt.current.review!==snapshot)throw new Error('invoice attempt facts changed');
+      return saveDraft(me,attempt.current.review.input,p,attempt.current.key,s);
+    });
+    if(result.status==='success'){attempt.current=null;setSaved({id:result.data,facts:snapshot.facts});setEditing(false);setReview(null);setReason('');return;}
+    if(!previous&&result.status==='uncertain'&&attempt.current){setMessage('نتيجة حفظ المسودة غير مؤكدة. يمكنك إعادة نفس محاولة الحفظ بنفس المفتاح والبيانات دون تغييرها.');return;}
+    if(!previous&&result.status==='error'&&result.code==='conflict'){setCreateConflict(true);setMessage('تعارض في حفظ المسودة (409): قد تختلف بيانات إعادة المحاولة أو صاحبها عن الطلب الأصلي (replay differs)، أو يوجد تعارض آخر. راجع السجل المحاسبي؛ لن نولّد مفتاحًا بديلًا تلقائيًا.');return;}
+    if(!previous&&result.status==='error'){if(retry){setCreateConflict(true);setMessage('تعذر استرداد نتيجة محاولة الحفظ السابقة. راجع السجل المحاسبي قبل إنشاء مسودة أخرى.');if(['forbidden','not_found','csrf'].includes(result.code))setUnavailable(true);return;}attempt.current=null;}
+    outcome(result);
   }
   async function issue(){if(!saved||!matched||remote?.status!=='draft'||editing||locked||issued||confirmProblem)return;setMessage(null);
     let validationMessage:string|undefined;
@@ -78,7 +91,7 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
   if(cancelled)return <section className="invoice-state"><h3 role="status">تم إلغاء المسودة</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
   return <><div className="invoice-steps" aria-label="خطوات إصدار الفاتورة"><span>١ الأسرة</span><span aria-current={editing?'step':undefined}>٢ إعداد ومعاينة</span><span aria-current={!editing?'step':undefined}>٣ تأكيد وإصدار</span></div>
     <section className="invoice-panel"><h3>{data.family.name??'غير متاح'}</h3><p className="invoice-note">الحد الحالي للخصم: <bdi dir="ltr">{percent(p.cap_bps)}</bdi> · الحد العادي: <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>. توجد سياسة حد منفصل للمالك. خصم الأخوات يُدخل يدويًا؛ لا توجد قاعدة تلقائية حاليًا. سعر الاشتراك قد يتضمن خصمًا سابقًا فلا تكرره.</p>
-      {message&&<div className="invoice-state" role="alert">{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من الخادم</button><p className="invoice-note">لن تُعاد أي كتابة تلقائيًا.</p></div>}
+      {message&&<div className="invoice-state" role="alert">{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&!saved&&attempt.current&&!createConflict&&!unavailable&&<div className="invoice-state"><p>سيُرسل الطلب نفسه بالمفتاح نفسه فقط. لا تعدّل البيانات أو تغادر الشاشة قبل استرداد النتيجة.</p><button type="button" className="invoice-secondary" disabled={mutation.pending} onClick={()=>void persist(true)}>إعادة نفس محاولة الحفظ</button></div>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من الخادم</button><p className="invoice-note">لن تُعاد أي كتابة تلقائيًا.</p></div>}
       {editing&&!review?<fieldset disabled={locked}>
         {!saved&&<button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button>}
         <div className="invoice-grid"><label>بداية الفترة<input type="date" required value={period.start} disabled={!!saved} onChange={e=>setPeriod(old=>({...old,start:e.target.value}))}/></label><label>نهاية الفترة (غير شاملة)<input type="date" required value={period.end} disabled={!!saved} onChange={e=>setPeriod(old=>({...old,end:e.target.value}))}/></label><label>تاريخ الاستحقاق<input type="date" required value={due} onChange={e=>setDue(e.target.value)}/></label></div>

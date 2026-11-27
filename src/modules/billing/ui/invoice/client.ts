@@ -36,7 +36,7 @@ export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<Fam
   return {family:{id,name:text(card.family.parent_name)},subscriptions,limitReached:r.subscriptions.length===LIST_LIMIT_MAX};
 }
 function ack(r:unknown,key:'draft_id'|'invoice_id'){const o=object(r),id=o?.[key];if(!validId(id))throw bad();return id;}
-export async function saveDraft(me:Me,input:DraftInput,p:Policy,signal:AbortSignal){guard(me);if(!preview(input,p).ok)throw new HttpError(400,'validation');return ack(await request<unknown>('POST','/billing/invoice-drafts',input,signal),'draft_id');}
+export async function saveDraft(me:Me,input:DraftInput,p:Policy,key:string,signal:AbortSignal){guard(me);if(!preview(input,p).ok||typeof key!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))throw new HttpError(400,'validation');return ack(await request<unknown>('POST','/billing/invoice-drafts',{...input,idempotency_key:key.toLowerCase()},signal),'draft_id');}
 export async function reviseDraft(me:Me,id:string,input:DraftInput,p:Policy,reason:Reason,signal:AbortSignal){guard(me);if(!preview(input,p).ok)throw new HttpError(400,'validation');return ack(await request<unknown>('POST',path(id)+'/revise',{reason_code:reason,draft:input},signal),'draft_id');}
 export async function cancelDraft(me:Me,id:string,reason:Reason,signal:AbortSignal){guard(me);const result=ack(await request<unknown>('POST',path(id)+'/cancel',{reason_code:reason},signal),'draft_id');if(result!==id)throw bad();return result;}
 // Only fixed local messages, never arbitrary server error text.

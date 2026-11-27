@@ -9,6 +9,9 @@ export const MAX_RANGE_DAYS = 31;
 export const MAX_PAGE_SIZE = 100;
 export const FIELDS = ['date','account','campaign_id','adset_id','ad_id','spend','spend_charged','currency','egp_per_usd','impressions','conversations','leads'] as const;
 const REQUIRED = ['date','account','spend','currency','impressions','conversations','leads'] as const;
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+// Per-row sanity limits in minor units, not account budgets.
+const MAX_SPEND_MINOR = { USD: 1_000_000, EGP: 50_000_000 } as const;
 export interface Spend {
   date: string; account: 'usd' | 'egp'; campaign_id: string; adset_id: string; ad_id: string;
   spend: number; spend_charged: number | null; currency: 'USD' | 'EGP'; egp_per_usd: string | null;
@@ -50,6 +53,8 @@ export function normalize(input: unknown, row: number, csv = false): InputRow {
     if (account === 'usd' && (!absent(v.spend_charged) || !absent(v.egp_per_usd))) return invalid('USD rows cannot include charged spend or exchange rate');
     const spend = integer(v.spend,'spend',csv);
     const spend_charged = account === 'egp' ? integer(v.spend_charged,'spend_charged',csv) : null;
+    // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+    if (spend > MAX_SPEND_MINOR[currency] || (spend_charged !== null && spend_charged > MAX_SPEND_MINOR[currency])) return invalid('مبلغ الإنفاق أكبر من الحد المسموح');
     // Direction and monthly consistency unconfirmed, owner to confirm. Store verbatim, no conversion.
     const egp_per_usd = account === 'egp' ? rate(v.egp_per_usd) : null;
     // Require observed integer metrics rather than silently treating missing data as zero.

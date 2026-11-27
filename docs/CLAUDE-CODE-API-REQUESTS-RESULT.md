@@ -114,6 +114,12 @@ Each guard was removed one at a time and the suite was re-run; all 10 removals (
 - **One non-test change:** `ownTeacher(c, lookup = scopeFor)` now takes an optional grant lookup, with the default unchanged. Without it the role check (2) cannot be isolated: with the real grants it is masked by `scopeFor` and by the users-row role.
 - **Read stubs:** the DB already enforces no `posting_date` on drafts (CHECK) and a single teacher per user (`teachers.user_id` UNIQUE). Tests (3, two links), (8) and (9) use a read stub to isolate the adapter's own defense-in-depth layer.
 
+Message 4 follow-up (`test/finance-routes-payroll-review-2.test.ts`) closes the two remaining group C survivors:
+- **ConfirmBlock non-draft guard:** confirmed and cancelled documents in a closed period report `confirmation_block: null`, and confirming them again → 409. Without the guard the lock (and the overlap) would produce a block.
+- **Own-scope layer alone:** a valid teacher principal is denied when the `ownTeacher` lookup seam reports a non-own scope.
+
+Both mutants are now caught.
+
 ## Group D review tests (message 3)
 
 `test/finance-routes-credit-review.test.ts`:

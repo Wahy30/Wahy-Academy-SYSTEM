@@ -646,3 +646,13 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .payroll-unavailable p { color:var(--muted); }
 .payroll-screen .screen-actions { flex-wrap:wrap; }
 @media(max-width:600px){.payroll-fields { grid-template-columns:minmax(0,1fr); }.payroll-grid { grid-template-columns:minmax(0,1fr); }.payroll-screen .screen-actions>button { flex:1 1 100%; }.payroll-facts>div { grid-template-columns:minmax(0,1fr); gap:.15rem; }}
+
+/* Finance accessibility — scoped to this screen. */
+.payroll-screen :focus-visible,.payroll-screen :is(h2,h3,h4)[tabindex="-1"]:focus { outline:2px solid #11634F; outline-offset:3px; box-shadow:0 0 0 3px #FFFFFF; }
+.payroll-screen :is(input:not([type=checkbox]),select,textarea) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; border-color:#8A7B65; min-height:44px; }
+.payroll-screen :is(button,summary) { min-height:44px; min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
+.payroll-screen :is(fieldset,section,article,header,div,dl,dt,dd,label,details,bdi,h2,h3,h4,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
+.payroll-screen :is(bdi,summary) { white-space:normal; }
+@media(max-width:640px){.payroll-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .payroll-screen .screen-actions>button { flex:1 1 100%; }}
+.payroll-screen :is(.payroll-grid,.payroll-card,.payroll-review,.payroll-form fieldset) { box-sizing:border-box; } .payroll-screen .billing-row-details summary { padding-block:.55rem; }
+@media(max-width:640px){.payroll-screen :is(.payroll-grid,.payroll-fields,.payroll-facts>div) { grid-template-columns:minmax(0,1fr); } .payroll-screen .billing-list-heading { flex-wrap:wrap; }}

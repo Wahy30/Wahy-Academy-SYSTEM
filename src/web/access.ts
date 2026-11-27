@@ -15,6 +15,9 @@ export const PAGES = [
   { key: 'subscriptions', label: 'الاشتراكات' },
   { key: 'lessons', label: 'الحصص' },
   { key: 'billing', label: 'الفواتير والمدفوعات' },
+  { key: 'payroll', label: 'مرتبات المدرسين' },
+  { key: 'payrollRead', label: 'استحقاقات المدرسين' },
+  { key: 'payrollOwn', label: 'مرتباتي' },
   { key: 'reports', label: 'التقارير' },
   { key: 'users', label: 'المستخدمين' },
   { key: 'settings', label: 'الإعدادات' },
@@ -33,6 +36,9 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'students': { const scope=permissionScope(me,'subscriptions.read'); return scope==='all'||scope==='own'; }
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
+    case 'payroll': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all';
+    case 'payrollRead': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');
+    case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';
     case 'users': return can(me, 'users.manage');
     // Preserve the authenticated-shell entry points; the API still enforces account.self.

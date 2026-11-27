@@ -626,3 +626,23 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 }
 
 .billing-desktop-rows .billing-truncated-id,.followup-desktop .followup-truncated-id { max-inline-size:min(100%,11rem); }
+
+/* Payroll pilot — uses billing tokens and responsive cards; no fixed-width mobile table. */
+.payroll-screen { min-width:0; overflow-wrap:anywhere; }
+.payroll-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:.85rem; align-items:start; }
+.payroll-card { display:block; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1rem; }
+.payroll-card-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; color:var(--ink); }
+.payroll-facts { display:grid; gap:.5rem; margin:.8rem 0; }
+.payroll-facts>div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:.5rem; align-items:baseline; }
+.payroll-facts dt { color:var(--muted); font-size:14px; }
+.payroll-facts dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+.payroll-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.9rem; margin-block:1rem; }
+.payroll-form fieldset { border:0; padding:0; margin:0 0 1rem; min-width:0; }
+.payroll-fields label { display:grid; gap:.3rem; min-width:0; }
+.payroll-fields input,.payroll-fields select,.payroll-review select { width:100%; min-width:0; max-width:100%; box-sizing:border-box; min-height:44px; }
+.payroll-review { background:var(--neutral-soft); border:1px solid var(--border); border-radius:12px; padding:1rem; margin-block:1rem; }
+.payroll-review h4 { margin-block:0 .75rem; color:var(--primary); }
+.payroll-unavailable { border:1px solid var(--border); border-radius:12px; padding:1rem; background:var(--neutral-soft); margin-block:.75rem; }
+.payroll-unavailable p { color:var(--muted); }
+.payroll-screen .screen-actions { flex-wrap:wrap; }
+@media(max-width:600px){.payroll-fields { grid-template-columns:minmax(0,1fr); }.payroll-grid { grid-template-columns:minmax(0,1fr); }.payroll-screen .screen-actions>button { flex:1 1 100%; }.payroll-facts>div { grid-template-columns:minmax(0,1fr); gap:.15rem; }}

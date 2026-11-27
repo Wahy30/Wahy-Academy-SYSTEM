@@ -674,7 +674,7 @@ Reported test-open-decisions-2 `c7c7bd8f6cb4e86a23231709517ef215b414f415`, targe
 
 ### 6.14.7 Compilation and build evidence — S2 relay 113
 
-Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: tsc worker, tsc web and Vite build all exit 0; index JS 452 kB, gzip 125 kB (reported sizes). Verification gap: repository has no lint script or ESLint/Biome/Prettier tooling per the report; no lint execution or passing lint claim. Wrangler dry-run pending (relay 115). Compile/build success is not deployment, D1 migration or full runtime verification.
+Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: tsc worker, tsc web and Vite build all exit 0; index JS 452 kB, gzip 125 kB (reported sizes). Verification gap: repository has no lint script or ESLint/Biome/Prettier tooling per the report; no lint execution or passing lint claim. Wrangler dry-run was pending at relay 113; subsequently completed as reported in relay 116 (§6.14.10), not a real deployment. Compile/build success is not deployment, D1 migration or full runtime verification.
 
 ### 6.14.8 Expense categories, labels and corrections — S2 relay 114a
 
@@ -698,6 +698,38 @@ Open owner/engineer decisions: real payees require code/list changes under curre
 Open owner decisions: keep manual payroll or approve a rate/hour formula; define purpose and use of teacher_rates (values remain TODO); decide whether teachers may view their own payroll through a scoped endpoint. No salary amount, rate, formula, permission or integration approved.
 
 **Evidence for 111c, 112d, 113, 114a/b:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Labels are transport labels; separate source/test pins above, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
+
+### 6.14.10 Wrangler offline dry-run — S2 relay 116 (follow-up to 113)
+
+[run] Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: wrangler deploy --dry-run, no login or network, nothing deployed. Default, -e staging and -e production each exit 0; Total Upload 575.60 KiB, gzip 138.39 KiB. Bindings use fictional D1 identifiers from wrangler.toml. This demonstrates bundle construction only, not actual deployment, valid live bindings, D1 migration or runtime readiness. Lint remains a verification gap.
+
+### 6.14.11 Credit lots and applications — S2 relays 115 and 117
+
+Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fictional minor units, service-level probes.
+
+| Check | Reported evidence (unconfirmed by owner) |
+|---|---|
+| Lot origin | Credit note 600 against fully paid invoice 1000 creates credit lot 600. Cumulative credit notes cannot exceed invoice total. |
+| Partial application [run] | Apply 250 from lot 600 to open invoice B; status partial. Apply another 400 from another lot; settled 650, remaining 350. |
+| Lot exhaustion [run] | Exact exhaustion to zero succeeds; one additional unit and amounts exceeding lot balance rejected "credit or invoice balance exceeded". |
+| Invoice cap (115 [read], subsequently 117 [run]) | credit-applications.ts line 28 source observation confirmed in later run: lot 600, invoice B remaining 350, application 400 rejected "credit or invoice balance exceeded", no row changes; exact 350 succeeds, invoice paid, lot remaining 250. Same message as lot-cap failure, does not distinguish which bound failed. |
+| Replay | Same idempotency key and same facts returns same identifier; changed amount rejected "replay differs". |
+| Eligibility | Different currency (lot cannot cross currencies), legacy unmanaged invoice or other-family invoice rejected "credit or invoice unavailable"; paid invoice rejected with general balance-exceeded message. Zero/fractional amount rejected. |
+| Settlement | paid only when allocated + applied equals total. |
+
+Part 117 closes the earlier source-only invoice-cap check; preserve the distinction between the original 115 read and later execution. Open owner decision: whether to distinguish invoice remaining balance from lot remaining balance in user-facing errors without disclosing out-of-scope facts.
+
+### 6.14.12 Lot lifetime and application correction — S2 relay 115b
+
+[read] No lot expiration mechanism (117 confirms source search: no expiry/ttl for lots in src or migrations); no function to reverse a credit application. [run] UPDATE/DELETE on credit application facts rejected by billing_credit_immutable; original payment reversal after credit exists rejected "payment allocation requires reviewed correction". [read] migration 0038 guards general journal reversal and invoice void when applications exist. Incorrect credit application is permanent within current application paths. [inferred only] lot refund concerns unspent credit and does not undo applied credit; not an executed corrective alternative. Read services owner/admin only. DD-O7 open: whether lots expire and whether a reviewed unapply/correction lifecycle is required. No implementation or policy selected.
+
+### 6.14.13 Consolidated owner/engineer behaviours and integration boundary — S2 relays 118a/b/c/c2
+
+The 19 numbered behaviours with their exact reported evidence tags are recorded separately in [OWNER-DECISIONS-AR.md](OWNER-DECISIONS-AR.md#سلوكيات-118a118b--19-بندا-للمالك-والمهندس). They overlap the existing decision register; not 19 distinct newly discovered defects or owner decisions. Relay 118a row 1 refers to 11 source flags seeded inactive in migration 0031, not the full final schema count. Editor's separate source read on `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` confirms 0031_ledger_seed.sql contains those 11 inactive rows and 0042_expense_posting.sql adds expense_payment inactive, so the earlier 12 total remains consistent; no seed execution by this editor.
+
+[read] Relay 118c/118c2: billing/module.ts has 11 routes only, no /ledger, /expenses or /payroll; reports /funnel, /hours, /stop-reasons; teachers GET/POST /teachers/:id/rates; no billing screens in src/web at this pin. All new accounting stages A–F are service-only, need ledgerAuth integration and explicit endpoint inventory/contracts. The accounting business probes in 109–117 were through service layer, not HTTP; the separate 112d route-absence gates and 113/116 compilation/build/dry-run checks are not service business probes. No UI integration pass inferred. 118a/b tags record that relay's scope; earlier reported runs remain historical, not fresh execution by 118. All policy choices remain open.
+
+**Evidence for 115/115b/116/117/118a/b/c/c2:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Accounting base `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; transport labels, no raw logs or rerun by this editor. DD-O7 unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## 7. Reviewer output and acceptance
 

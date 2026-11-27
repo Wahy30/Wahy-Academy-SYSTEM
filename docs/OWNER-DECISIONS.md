@@ -549,6 +549,20 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 **Reference:** D status, phases E–H; H §§5–7, phases A–H; T9; C §13.
 
 
+### A19 (SIM-FIN-009) — Choose how to record a cash receipt dated in an already closed accounting period.
+
+**Today:** The legacy payment path can accept a valid payment against an open invoice even when its receipt date falls in a locked month. Recording the payment, allocations and event commits before the separate ledger posting. The ledger derives its posting date from the Cairo date of the recorded receipt (paid_at); a locked month rejects that posting, including ordinary backfill. The resulting missing-posting reconciliation issue blocks the next close globally until resolved through an authorized procedure. Backfill alone cannot resolve a locked date; reopening is owner-only. Neither atomic rejection of the original payment nor automatic next-open-period deferral is implemented. The finance simulation report describes the strict atomic-rejection probe as a static finding pending verification; the owner reported the finding for this decision, not an approved policy.
+
+**Why it matters:** Money actually received must not disappear from the record, but a receipt without its journal understates ledger cash and can misstate receivables and prevent period closure.
+
+**If changed:** (a) Reject payments dated in a closed period: protects the lock, but requires a separate controlled way to capture money already received; (b) accept the actual receipt and defer ledger posting to the next eligible open period with an explicit authorized reason, retaining the original receipt date and immutable audit trail (analogous to ad spend, expenses and payroll); (c) retain today's behavior with a documented admin procedure for monitoring and resolving missing postings, escalating any reopening to the owner. No silent date change, fabricated receipt date or automatic reopening in any option.
+
+**Recommendation:** Option (b), subject to independent accountant review and owner approval. It preserves evidence of real cash received while protecting closed statements, but shifts ledger recognition to a later period and requires explicit reconciliation/deferral semantics and atomic or otherwise durable, guarded handling of payment recording, confirmation, retry and period-close races. Until implemented and verified, do not assume any receipt deferral exists.
+
+**Risk / status:** Critical (money); unconfirmed, owner to confirm.
+
+**Reference:** [Finance simulation SIM-FIN-009](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/pilot/finance-sim/docs/FINANCE-SIMULATION-REPORT.md); billing/service.ts (checkPayment, record and payment staging), billing/ledger-legacy.ts (postingDate, stageLegacy), billing/ledger-reconciliation.ts (backfillLedgerSource), billing/ledger-periods.ts, migration 0033. Related A04/A07/A08/A09, B12/B14. Implementation: Claude Code or later accounting phase; H SIM-FIN-009 handoff.
+
 ## 3. Privacy, legal, security and access
 
 ### P01 (phase E) — Approve what may be entered in expense payee and description fields.

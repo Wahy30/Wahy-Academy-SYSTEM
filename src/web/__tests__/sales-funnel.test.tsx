@@ -29,7 +29,7 @@ describe('read-only sales funnel',()=>{
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
   it.each(['owner','admin','marketing','sales','coordinator','teacher'] as const)('enforces %s nav, scope and read-only projection',async role=>{
     const me=actor(role),fetch=vi.fn(async(url:string,init?:RequestInit)=>backend(url,me));vi.stubGlobal('fetch',fetch);
-    await act(async()=>root.render(<App/>));const nav=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='توزيع مراحل المبيعات');
+    await act(async()=>root.render(<App/>));const nav=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='توزيع العملاء حسب المرحلة');
     expect(canOpenPage(me,'funnel')).toBe(role!=='teacher');expect(Boolean(nav)).toBe(role!=='teacher');
     if(role==='teacher'){await act(async()=>root.render(<SalesFunnel me={me}/>));expect(host.textContent).toContain('الصفحة مش متاحة');await expect(loadFunnelBoard(me,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch.mock.calls.map(c=>c[0])).toEqual(['/api/auth/me']);return;}
     await click(nav);expect(host.textContent).toContain(row.parent_name);expect(host.textContent?.includes(foreign.parent_name)).toBe(role!=='sales');expect(host.textContent?.includes(row.next_step)).toBe(role!=='marketing');expect(host.textContent?.includes(foreign.next_step)).toBe(role!=='marketing'&&role!=='sales');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');

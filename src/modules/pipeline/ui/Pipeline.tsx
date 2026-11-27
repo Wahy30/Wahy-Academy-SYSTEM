@@ -50,7 +50,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
 export function Pipeline({me,onOpenFamily}:{me:Me;onOpenFamily:(id:string)=>void}){
   const {resource,reload}=useResource(readFamilies(me)?'board':null,s=>getBoard(me,s)),[notice,setNotice]=useState<string|null>(null);
   const refresh=(message?:string)=>{setNotice(message??null);reload();};
-  return <section><PageHeader title="مراحل المبيعات" action={resource.status!=='ready'?<button type="button" className="link" onClick={()=>refresh()}>تحديث اللوحة</button>:undefined}><p className="hint">المرحلة الفعلية من سجل الانتقالات. أعداد الكاش قد تتأخر. التحويل النهائي هو الدفع، مش الاشتراك.</p></PageHeader>
+  return <section><PageHeader title="إدارة المبيعات" action={resource.status!=='ready'?<button type="button" className="link" onClick={()=>refresh()}>تحديث اللوحة</button>:undefined}><p className="hint">المرحلة الفعلية من سجل الانتقالات. أعداد الكاش قد تتأخر. التحويل النهائي هو الدفع، مش الاشتراك.</p></PageHeader>
     {notice&&<p className="note" role="status">{notice}</p>}
     {resource.status==='idle'&&<EmptyState message="الصفحة غير متاحة."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<BoardContent me={me} board={resource.data} onOpenFamily={onOpenFamily} onRefresh={refresh}/>}

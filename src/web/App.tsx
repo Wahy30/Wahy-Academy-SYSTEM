@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { advanceApiSession, api, onSessionExpired, ROLE_LABELS, type Me } from './api';
-import { accessKey, can, canOpenPage, PAGES, type Page } from './access';
+import { advanceApiSession, api, onSessionExpired, type Me } from './api';
+import { accessKey, can, canOpenPage, type Page } from './access';
 import { Login } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
@@ -16,6 +16,7 @@ import { Lessons } from '../modules/subscriptions/ui/Lessons';
 import { Billing } from '../modules/billing/ui/Billing';
 import { Reports } from '../modules/reports/ui/Reports';
 import { FollowUp } from '../modules/tasks/ui/FollowUp';
+import { Navigation } from './Navigation';
 
 function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
   switch (page) {
@@ -41,12 +42,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const navigate = (next: Page) => { setFamilyId(undefined); setPage(next); };
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) { setFamilyId(id); setPage('families'); } };
   return <div className="shell">
-    <header className="topbar">
-      <img src="/logo.jpg" alt="" className="logo-sm" />
-      <nav aria-label="القائمة الرئيسية">{PAGES.filter(p => canOpenPage(me, p.key)).map(p => <button type="button" key={p.key} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => navigate(p.key)}>{p.label}</button>)}</nav>
-      <span className="who">{me.user.name} · {ROLE_LABELS[me.user.role]}</span>
-      <button type="button" className="link" onClick={logout}>خروج</button>
-    </header>
+    <Navigation key={accessKey(me)} me={me} page={page} onNavigate={navigate} onLogout={logout}/>
     <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
   </div>;
 }

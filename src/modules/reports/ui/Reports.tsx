@@ -15,7 +15,7 @@ export function Reports({me}:{me:Me}){
 }
 function Screen({me}:{me:Me}){
   const [tab,setTab]=useState<Tab>('funnel');
-  return <section className="reports-screen" dir="rtl"><PageHeader title="التقارير والإحصائيات" action={<span className="reports-preview"><StatusBadge>نسخة تجريبية · قيد المراجعة</StatusBadge></span>}><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
+  return <section className="reports-screen" dir="rtl"><PageHeader title="التقارير" action={<span className="reports-preview"><StatusBadge>نسخة تجريبية · قيد المراجعة</StatusBadge></span>}><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
     <nav className="reports-tabs" aria-label="أقسام التقارير">{tabs.map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</nav>
     <section className="reports-panel">{tab==='funnel'?<FunnelReport me={me}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</section>
     <GapPanel items={[{label:'اكتمال البيانات',value:reportGaps.dataCompleteness,why:'مؤشر الاكتمال غير متاح في الـ API.'},{label:'التقرير الأسبوعي',value:reportGaps.weeklyReport,why:'لا يوجد route معتمد لهذا التقرير.'},{label:'تقرير المالك الشهري',value:reportGaps.ownerReport,why:'لا يوجد route معتمد لهذا التقرير.'}]}/>

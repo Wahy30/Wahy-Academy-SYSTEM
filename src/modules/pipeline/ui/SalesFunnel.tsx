@@ -17,7 +17,7 @@ export function SalesFunnel({me}:{me:Me}){
 }
 function Screen({me}:{me:Me}){
   const {resource,reload}=useResource('sales-funnel',s=>loadFunnelBoard(me,s));
-  return <section className="funnel-screen" dir="rtl"><PageHeader title="توزيع مراحل المبيعات" action={<span className="funnel-preview"><StatusBadge>قراءة فقط</StatusBadge></span>}><p className="funnel-intro">التوزيع الحالي للأسر على مراحل المبيعات، حسب نطاق حسابك.</p></PageHeader>
+  return <section className="funnel-screen" dir="rtl"><PageHeader title="توزيع العملاء حسب المرحلة" action={<span className="funnel-preview"><StatusBadge>قراءة فقط</StatusBadge></span>}><p className="funnel-intro">التوزيع الحالي للأسر على مراحل المبيعات، حسب نطاق حسابك.</p></PageHeader>
     <section className="funnel-panel"><header className="funnel-panel-head"><div><h3>أعداد المراحل الحالية</h3><p className="funnel-intro">أعداد السيرفر من الكاش، مش نسب تحويل تاريخية.</p></div><button type="button" className="funnel-secondary" onClick={reload}>تحديث البيانات</button></header>
       {resource.status==='error'?<div className="funnel-state funnel-error"><h3>تعذر تحميل المراحل</h3><ErrorState message={resource.message} retry={reload}/></div>:resource.status==='ready'?<BoardView me={me} board={resource.data}/>:<Skeleton/>}
     </section><Gaps/>

@@ -33,7 +33,7 @@ describe('App permission and session boundaries', () => {
     for (const role of ['owner', 'admin', 'marketing', 'sales', 'coordinator', 'teacher'] as const) {
       me = fakeMe(role); await focus();
       expect(Boolean(button('الأسر والعملاء'))).toBe(role !== 'teacher');
-      expect(Boolean(button('مراحل المبيعات'))).toBe(role !== 'teacher');
+      expect(Boolean(button('إدارة المبيعات'))).toBe(role !== 'teacher');
       expect(Boolean(button('المستخدمين'))).toBe(role === 'owner');
       expect(Boolean(button('الاستيراد'))).toBe(role === 'owner' || role === 'admin');
     }
@@ -42,7 +42,7 @@ describe('App permission and session boundaries', () => {
     await render(); await click('الأسر والعملاء'); expect(host.querySelector('main h2')?.textContent).toBe('الأسر والعملاء');
     me = fakeMe('teacher'); await focus();
     expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main [role="alert"]')).not.toBeNull();
-    me = fakeMe('owner'); await focus(); await click('مراحل المبيعات');
+    me = fakeMe('owner'); await focus(); await click('إدارة المبيعات');
     me = fakeMe('teacher'); await focus(); expect(host.querySelector('main h2')).toBeNull();
   });
   it('protects_existing_users_page_and_does_not_fetch_after_revocation', async () => {

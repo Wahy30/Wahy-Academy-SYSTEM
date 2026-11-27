@@ -225,6 +225,78 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 
 **Open product decisions:** confirm trial write scope, sales read/write asymmetry, ad-spend write audience, coordinator/teacher notes and family destructive-operation boundaries. No policy selected, no grants or routes changed, no production approval.
 
+## 6.8 S2 — additional reviewer observations (relay labels 59–71)
+
+**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; reported test-release-scripts-2 tree/worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data only, status codes and field names, not personal values or credentials. The labels 59a/b, 60a/b, 61a, 62a/b, 63a/b, 64a/b, 65a/b, 66, 67, 68a/b, 69a/b, 70a/b and 71a/b are chat relay labels in S2, not separately assigned reviewer report numbers. Grouped references below refer to those relays only. No independent rerun or raw logs supplied here. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or review authorship.
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Every observation and proposed expectation below is provisional; DD-O7 and all associated product decisions remain OPEN, unconfirmed by owner. Status-only results do not establish persistence or authorization unless separately observed; no code, grants, money logic or production state changed.
+
+### 6.8.1 Write controls — S2 relay labels 59a/b, 60a/b, 61a
+
+Principal order: owner / admin / marketing / sales_own / sales_other / coordinator / teacher_own / teacher_other (8 principals). Clean reported outcomes after appropriate fictional seeding:
+
+| Operation | Reported outcome (unconfirmed by owner) |
+|---|---|
+| POST /subscriptions | Owner/admin/coordinator 201; all other principals 403. |
+| Subscription change; lesson-conflicts resolve | Same role allow/deny pattern; successful permitted operations, remaining roles 403. |
+| Availability POST/PATCH/DELETE | Owner/admin/coordinator/teacher_own succeed; teacher_other 404 (only row-level split in this set); sales and marketing 403. |
+| Preapproved messages PATCH and POST; referral reward; imports.manage | Owner/admin only. |
+| Import lifecycle | Families/teachers/subscriptions 202, rejections 201, seal/complete 200, children 202 after successful family rows. Earlier 409 was due to absent seeded family row in succeeded state. |
+
+Sales writes none of these fourteen audited routes; referral creation is a separate finding below, not included in that conclusion.
+
+### 6.8.2 Referral integrity — S2 relay labels 60b, 66
+
+Reported confirmed cross-family authorization gap in referral creation: the current source checks scope of the referred family but only existence of the referring family (createReferral, families/service.ts, approximately lines 446–462 at the reported pin). Fictional evidence: unauthorized cross-assignment referring-family linkage was persisted (row count 0 to 1); the other tested sales case returned 404. Three proposed regression expectations: case 1 fails on the existing baseline, cases 2 and 3 pass. A candidate change to enforce scoped access for both family references was considered only in reviewer scratch, not applied to the repository; the missing-referrer response would change from 400 to 404. DD-O7 owner decision remains open; no implementation or approved policy.
+
+Remaining projection observation: a referral row on family B contains family A's ID, not names or phone numbers. No standalone referral GET route was reported; referral rows appear within family details with keys id, referrer_family_id, referred_family_id, reward_status, reward_value, reward_currency, approved_by, approved_at, created_at, created_by, updated_at, deleted_at. Open: should sales see reward_value and approved_by for its assigned family's referrals? No change or policy selected.
+
+### 6.8.3 Field projections and read scope — S2 relay labels 62a/b, 67
+
+| Area | Reported current behavior (unconfirmed by owner) |
+|---|---|
+| Families | Marketing reads any family detail with the same 28 keys, including parent_name, email, notes, next_step, assignee_id, children and their notes, referrals and attribution; no phone_e164 and no primary_phone in list. Sales reads assigned families only. |
+| Pipeline board / families lost | All non-teacher roles can read, with own scope for sales. Relay 67 corrects board counts: owner/admin/marketing/coordinator 3 cards each; s_own 1; s_oth 2. Card keys have no phone, email or notes. |
+| Subscriptions | Marketing 403; owner/admin see agreed_amount, price_list_id, currency and stop/pause notes. Coordinator sees notes without financial fields; sales sees all subscriptions without financial fields. |
+| Lessons | Marketing 403; owner/admin/sales/coordinator see all including note, no role-based note masking in the reported checks; teachers see their own lessons only, including note. |
+| Teachers and rates | Marketing 403 on teachers; rates restricted to owner/admin/teacher own. |
+| Trials | All roles read the same 20 keys in their permitted rows, including report and group_link even for marketing. /trials/slots: permitted for all tested roles except teacher_other (404). |
+| Reports and hours | /reports/funnel, stop-reasons and /reports/hours: owner/admin/marketing. Coordinator /subscriptions/hours 200 but /reports/hours 403 for the same data (two gates). |
+| Advertising, packages, labels | /meta/spend read: owner/admin/marketing/sales 200. /subscriptions/packages: marketing 403, prices owner/admin only. Stage and package labels available to all roles. |
+
+Open: marketing access to notes, referrals and trial reports; lesson/trial note projection by role; consistent hours read gates; sales referral financial/approval fields. Keep scoped family/pipeline reads distinct from broader operational rows.
+
+### 6.8.4 Authentication controls — S2 relay labels 63a/b, 69a/b
+
+Reported synthetic authentication matrix: 111 routes x 15 variants = 1665 calls, plus 70 writes without Origin. Protected routes returned 401 for invalid variants; all 70/70 writes without Origin returned 403. These controls were clean for the reported set, not blanket security approval. MFA enrollment reads its session cookie directly: already enrolled 409 without mutation; eligible non-MFA sales/coordinator/teacher/marketing sessions 200 with enrollment secret returned once (no secret value recorded); MFA mandatory for owner/admin. Low-severity open decision: require stronger proof of session possession before enrollment for existing accounts without MFA. No compromise or real credentials claimed.
+
+### 6.8.5 Retry, concurrency guards and duplicate policy — S2 relay labels 64a/b, 70a/b
+
+Reported initial 15 clean operations: stale 409, missing guard 400, valid 200/201, repeat 409/404 or no-op. Follow-up clean: lesson reschedule, subscription resume, trial cancel/rebook/offer/report, pipeline move (expected_last_history_id), POST /families and POST /teachers.
+
+Open exceptions: owner-only user update lacks a mandatory expected_updated_at guard and changed the row (low severity). Duplicate child name, duplicate preapproved message and repeated objection creation each accepted 201 twice; objection rows increased 0 to 2. Product decisions remain open; no new uniqueness or concurrency policy selected. Teacher active=false returned 409 with affected_trials/lessons/schedules as designed; no confirmation field, not a failed control.
+
+### 6.8.6 Import lifecycle — S2 relay labels 65a/b, 71a/b
+
+Reported real runJobBatch on fictional temporary data (not executed by this editor):
+
+| Stage | Reported observation (unconfirmed by owner) |
+|---|---|
+| Dependency and identity | Child row before family success 409. After jobs, teacher and first family succeeded. Second family with same phone succeeded with existing_family_differs: linked to existing family, no merge or column mutation, not counted in duplicates_rejected. Relay 71a corrects event attribution: no family.updated from this row; one family.updated only after child job, fields ["children"]. |
+| Child | Successful with child_id; rerun skips. Name differing only by case fails duplicate_or_ambiguous_child. |
+| Subscription without list price | Succeeded with no_list_price, price_list_id NULL, agreed_amount and currency non-null, source=import, active; two schedules and four future lessons. Reported counted in active student and reserved hours (opening/closing/reserved/active_hours_start/end/students_active_start), not added/new. Not counted as taught or billable hours is an inference, not a measured assertion. Source of agreed_amount without list price not yet documented; open question, no financial interpretation chosen. |
+| Imported teacher | Without linked user_id, subscription rejected as teacher_not_bookable. |
+| Seal and completion | Mismatched counters 409 with same generic message as race condition; matching counters 200; complete 200; additions after completion 404. |
+| Report and integrity | Keys status,total,succeeded,failed,pending,duplicates_rejected,no_list_price,by_kind,rows,next; total 8, succeeded 5, failed 3, pending 0, duplicates_rejected 2, no_list_price 1. No payment.* or invoice.* events; foreign_key_check empty. |
+| Creator-only read | Creator admin 200 and owner 404 on all five import read routes. If creator is disabled, nobody can see that report under current reported policy; open owner decision. |
+| Phone lookup | Existing out-of-scope family contact can disclose existence without family ID (exists=true, family_id null); no real phone or identifier recorded. Open owner decision. |
+
+Open questions: agreed_amount provenance when list price absent; report access continuity for disabled creator; lookup existence projection; preserve financial facts and explicitly distinguish reserved, taught and billable hours.
+
+### 6.8.7 Coverage limits and decisions — S2 relay set 59–71
+
+Not tested: interruption mid-job and retry; concurrent execution (separate suite exists, not rerun here); large batches; 16 additional label catalogs; cache-check with actual drift; service-token expiry (no column reported). Labels 68a/b are included in the received relay set; no distinct additional observation is attributed to them. No global pass or release sign-off inferred. All table rows are reported observations, unconfirmed by owner; DD-O7 remains open, no decision chosen, no source, tests, workflows, grants, money logic or runtime state changed.
+
 ## 7. Reviewer output and acceptance
 
 Produce a report with one record per checkout SHA × probe ID × role × query variant: expected/actual HTTP status, scoped row IDs/count (synthetic identifiers only), expected/actual sorted nested key paths, unexpected keys and absent-key verdict, positive-control evidence, BASE PASS/FAIL/BLOCKED/N/A, separate TARGET pending/owner decision. Record exact failing assertion without exposing stored text or token. For aggregate small samples report observation, not an approved privacy threshold. A source-only conclusion is not executed evidence; avoid claiming coverage if a fixture/route was absent or all requests denied. Verify no new writes from reads; no live network/integrations, no financial actions. No merge, deploy or approval from this documentation. Independent reviewer to execute; no tests run by ChatGPT.

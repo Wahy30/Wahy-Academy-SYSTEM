@@ -14,6 +14,16 @@ async function sales2(path:string,body:unknown){
   await waitOnExecutionContext(ctx);
   return {status:res.status,json:await res.json()};
 }
+describe('login lock isolation',()=>{
+  beforeEach(resetAuth);
+  it('keeps same-IP lockout without locking the account at another IP',async()=>{
+    const u=await seedUser('sales'),body={username:u.username,password:PW},x='192.0.2.20',y='192.0.2.21';
+    for(let i=0;i<5;i++)expect((await send('POST','/auth/login',{body:{...body,password:'wrong-fake-password'},ip:x})).status).toBe(401);
+    expect((await send('POST','/auth/login',{body,ip:x})).status).toBe(429);
+    expect((await send('POST','/auth/login',{body,ip:y})).status).toBe(200);
+    expect((await send('POST','/auth/login',{body,ip:x})).status).toBe(429);
+  });
+});
 describe('strict limits and assigned-family writes',()=>{
   beforeEach(resetFamilies);
   it('accepts plain integer limits and rejects noncanonical input',async()=>{
@@ -40,15 +50,5 @@ describe('strict limits and assigned-family writes',()=>{
     const payment={family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:invoice,amount:100}]};
     expect(await sales2('/billing/payment-requests',payment)).toMatchObject({status:404,json:{error:{code:'not_found'}}});
     expect(await req('POST','/billing/payment-requests','sales',payment)).toMatchObject({status:200,json:{status:'pending'}});
-  });
-});
-describe('login lock isolation',()=>{
-  beforeEach(resetAuth);
-  it('keeps same-IP lockout without locking the account at another IP',async()=>{
-    const u=await seedUser('sales'),body={username:u.username,password:PW},x='192.0.2.20',y='192.0.2.21';
-    for(let i=0;i<5;i++)expect((await send('POST','/auth/login',{body:{...body,password:'wrong-fake-password'},ip:x})).status).toBe(401);
-    expect((await send('POST','/auth/login',{body,ip:x})).status).toBe(429);
-    expect((await send('POST','/auth/login',{body,ip:y})).status).toBe(200);
-    expect((await send('POST','/auth/login',{body,ip:x})).status).toBe(429);
   });
 });

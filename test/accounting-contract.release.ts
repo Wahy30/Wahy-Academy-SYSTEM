@@ -1,5 +1,5 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded").
+// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded").; AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT.
 // Probes 5-9 represent OPEN owner decisions, not permission or production policy changes.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
@@ -122,6 +122,93 @@ it.sequential('AC-10 '+proposal+': Part 172 — closed February cumulative balan
   for(const period of ['2026-01','2026-02']){const state=await lock(period);if(state.locked)await changePeriodLock(ctx(owner),{period,action:'reopen',expected_version:state.version,expected_locked:true});}
  }
 },timeout);
+// Run these observed controls after AC-10 (its report needs a clean cohort)
+// and before the existing probes that can leave global reconciliation issues.
+// AC-10 already used Jan/Feb lock versions: always read the current version.
+async function observedPeriod(period:string,locked:boolean){
+ const state=await readPeriodState(ctx(owner),period);
+ expect(await changePeriodLock(ctx(owner),{period,action:locked?'close':'reopen',expected_version:state.version,expected_locked:state.locked})).toMatchObject({locked});
+}
+async function observedClosedJan(action:()=>Promise<void>){
+ const period='2026-01';expect(await readPeriodState(ctx(owner),period)).toMatchObject({locked:false});
+ try{await observedPeriod(period,true);await action();}
+ finally{if((await readPeriodState(ctx(owner),period)).locked)await observedPeriod(period,false);}
+}
+async function observedRefundFixture(phone:string,managed:boolean){
+ const f=await family(phone),id=(await invoice(f,'USD',managed)).id,p=await pay(f,id,1000);
+ expect(await posted('invoice',id)).toHaveLength(1);expect(await posted('payment',p.payment_id)).toHaveLength(1);
+ const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1 AND invoice_id=?2',p.payment_id,id).first<{id:string}>();
+ if(!a)throw Error('missing fictional allocation');
+ const base={payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:100}],idempotency_key:key(),requester_user_id:'u_admin'};
+ let credit_lot_id:string|null=null;
+ if(managed){
+  const n=await note(id,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
+  const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);credit_lot_id=credit.lots[0]!.id;
+ }
+ const input=credit_lot_id?{...base,credit_lot_id}:base,approval=await createRefundApproval(ctx(owner,env.DB,jan),input);
+ return {f,id,payment_id:p.payment_id,credit_lot_id,execute:{approval_id:approval.approval_id,idempotency_key:input.idempotency_key}};
+}
+const observedJan25=new Date('2026-01-25T12:00:00.000Z');
+// OBSERVED [run by reviewer], not executed by ChatGPT
+it.sequential('AC-12 OBSERVED control: payment reversal after managed credit-lot refund is refused',async()=>{
+ const v=await observedRefundFixture('+12025550182',true),r=await recordRefund(ctx(admin,env.DB,observedJan25),v.execute);
+ expect(await posted('refund',r.refund_id)).toHaveLength(1);expect(await readFamilyCredit(c(),{family_id:v.f,currency:'USD'})).toMatchObject({balance:100});
+ expect(v.credit_lot_id).toBeTruthy();expect(await stmt('SELECT payment_id,credit_lot_id,amount FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({payment_id:v.payment_id,credit_lot_id:v.credit_lot_id,amount:100});
+ const err=await rejection(()=>reversePayment(ctx(admin,env.DB,observedJan25),{payment_id:v.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()}));
+ expect(err.message).toContain('refunded payment cannot be reversed');
+},timeout);
+// OBSERVED [run by reviewer], not executed by ChatGPT
+it.sequential('AC-13 OBSERVED control: closed January rejects direct legacy and credit-kind refunds',async()=>{
+ const legacy=await observedRefundFixture('+12025550183',false),credit=await observedRefundFixture('+12025550184',true);
+ expect(legacy.credit_lot_id).toBeNull();expect(credit.credit_lot_id).toBeTruthy();
+ expect(await stmt("SELECT active FROM financial_source_types WHERE code='refund'").first()).toEqual({active:1});
+ await observedClosedJan(async()=>{
+  const direct=await rejection(()=>recordRefund(ctx(admin,env.DB,observedJan25),legacy.execute));expect(direct.message).toContain('closed refund period requires authorized legacy deferral');
+  const linked=await rejection(()=>recordRefund(ctx(admin,env.DB,observedJan25),credit.execute));expect(linked.message).toContain('correction accounting period locked');
+ });
+},timeout);
+// OBSERVED [run by reviewer], not executed by ChatGPT
+it.sequential('AC-14 OBSERVED control: receipt without a later eligible open period is refused',async()=>{
+ const f=await family('+12025550185'),id=(await invoice(f)).id;
+ expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000});
+ await observedClosedJan(async()=>{
+  // The next-open-period search is bounded by the simulated clock, not by
+  // future unlocked calendar months. Both receipt and clock are in January.
+  const err=await rejection(()=>record(ctx(admin,env.DB,observedJan25),{...receipt(f,id,100),paid_at:observedJan25.toISOString()}));
+  expect(err.message).toContain('no eligible next open period within review limit');
+ });
+},timeout);
+// OBSERVED [run by reviewer], not executed by ChatGPT
+it.sequential('AC-15 OBSERVED control: expense and payroll payments reject closed dates but accept open dates',async()=>{
+ const e=await expense(),p=await payroll(await teacher()),expenseInput={expense_id:e,amount:100,currency:'USD'},payrollInput={payroll_id:p,amount:100,currency:'USD'};
+ expect(await readExpense(c(),e)).toMatchObject({paid_amount:0,expense:{status:'confirmed'}});
+ expect(await readPayroll(c(),p)).toMatchObject({paid_amount:0,payroll:{status:'confirmed'}});
+ expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false});
+ await observedClosedJan(async()=>{
+  const ee=await rejection(()=>recordExpensePayment(ctx(),{...expenseInput,payment_date:'2026-01-25',idempotency_key:key()}));expect(ee.message).toContain('expense payment period locked');
+  const pe=await rejection(()=>recordPayrollPayment(ctx(),{...payrollInput,payment_date:'2026-01-25',idempotency_key:key()}));expect(pe.message).toContain('payroll payment period locked');
+  const ep=await recordExpensePayment(ctx(),{...expenseInput,payment_date:'2026-03-02',idempotency_key:key()}),pp=await recordPayrollPayment(ctx(),{...payrollInput,payment_date:'2026-03-02',idempotency_key:key()});
+  expect(await posted('expense_payment',ep.expense_payment_id)).toHaveLength(1);expect(await posted('payroll_payment',pp.payroll_payment_id)).toHaveLength(1);
+  expect(await readExpense(ctx(),e)).toMatchObject({paid_amount:100,payment_status:'partial'});expect(await readPayroll(ctx(),p)).toMatchObject({paid_amount:100,payment_status:'partial'});
+  expect(await readPeriodState(ctx(owner),'2026-01')).toMatchObject({locked:true});
+ });
+},timeout);
+// OBSERVED [run by reviewer], not executed by ChatGPT
+it.sequential('AC-16 OBSERVED control: unpaid confirmed expense cannot be voided before its posting day even with no locked periods',async()=>{
+ const e=await expense(),early=new Date('2026-01-01T12:00:00.000Z'),period='2025-12';
+ expect(await readExpense(c(),e)).toMatchObject({paid_amount:0,expense:{status:'confirmed'}});
+ const j=await stmt("SELECT posting_date FROM journal_entries WHERE source_type='expense' AND source_id=?1 AND status='posted'",e).first<{posting_date:string}>();
+ expect(j?.posting_date).toBeTruthy();expect(j!.posting_date>'2026-01-01').toBe(true);
+ // Temporarily reopen the unrelated December lock installed by beforeAll;
+ // restore it for the unchanged AC-07 historical issuance probe.
+ expect(await readPeriodState(ctx(owner),period)).toMatchObject({locked:true});
+ try{
+  await observedPeriod(period,false);expect((await stmt('SELECT period FROM ledger_effective_period_locks').all()).results).toEqual([]);
+  const err=await rejection(()=>voidExpense(ctx(admin,env.DB,early),{expense_id:e,expected_version:2,reason_code:'correction'}));
+  expect(err.message).toContain('expense void period locked or unavailable');
+ }finally{if(!(await readPeriodState(ctx(owner),period)).locked)await observedPeriod(period,true);}
+},timeout);
+// These observations are regression evidence only, not owner-approved policy.
 // differs from proposal = open policy, not a data problem
 it.sequential('AC-11 '+proposal+': Part 173 S2 — confirmed draft credit note after to_credit reversal does not strand credit on a paid invoice',async()=>{
  const f=await family('+12025550173'),id=(await invoice(f)).id,p=await pay(f,id,1000);

@@ -12,7 +12,7 @@ export type Student={id:string;familyId:string|null;plans:StudentPlan[]};
 export type StudentList={students:Student[];limitReached:boolean;scopeMismatch:boolean};
 export type StudentNames=Pick<Child,'id'>&{name:string|null;familyName:string|null;level:string|null;goal:string|null};
 export type NamesResult={names:Record<string,StudentNames>;partial:boolean};
-export const canReadStudents=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||(s==='own'&&me.user.role==='teacher');};
+export const canReadStudents=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
 export const canReadStudentNames=(me:Me)=>{const s=permissionScope(me,'families.read');return canReadStudents(me)&&(s==='all'||s==='own');};
 const obj=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 const id=(v:unknown):string|null=>typeof v==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(v)?v:null;
@@ -21,7 +21,7 @@ const positive=(v:unknown):number|null=>typeof v==='number'&&Number.isSafeIntege
 const bad=()=>new HttpError(500,'internal'),denied=()=>new HttpError(403,'forbidden');
 export function validStudentFilter(q:StudentFilter){return Object.values(q).every(v=>v===''||id(v)!==null);}
 async function ownTeacher(me:Me,signal:AbortSignal):Promise<string>{
-  if(permissionScope(me,'teachers.read')!=='own')throw denied();
+  const scope=permissionScope(me,'teachers.read');if(scope!=='own'&&scope!=='all')throw denied();
   const p=obj(await api<unknown>('GET','/teachers/me',undefined,signal)),t=obj(p?.teacher),key=id(t?.id);
   if(!key||t?.user_id!==me.user.id||t.active!==true)throw denied();
   return key;

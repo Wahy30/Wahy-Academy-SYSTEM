@@ -49,6 +49,31 @@ describe('read-only students list',()=>{
     await expect(loadStudents(me,emptyFilter,signal)).rejects.toMatchObject({status:403});expect(fetch.mock.calls.map(c=>c[0])).toEqual(['/api/teachers/me']);
     const valid=vi.fn(async(url:string)=>backend(url,me));vi.stubGlobal('fetch',valid);await expect(loadStudents(me,{...emptyFilter,teacher_id:second.teacher_id},signal)).rejects.toMatchObject({status:403});expect(valid.mock.calls.map(c=>c[0])).toEqual(['/api/teachers/me']);await expect(loadStudentNames(me,[],signal)).rejects.toMatchObject({status:403});
   });
+  it('applies own subscription scope to a synthetic non-teacher grant without widening rows',async()=>{
+    // Test-only hypothetical grant; the production matrix and server scope policy remain unchanged.
+    const original=ROLE_GRANTS.sales['subscriptions.read'];ROLE_GRANTS.sales['subscriptions.read']='own';
+    try{
+      const me=actor('sales'),signal=new AbortController().signal,fetch=vi.fn(async(url:string)=>backend(url,me));vi.stubGlobal('fetch',fetch);
+      expect(canOpenPage(me,'students')).toBe(true);
+      const data=await loadStudents(me,emptyFilter,signal);expect(data.students.map(s=>s.id)).toEqual([row.child_id]);expect(data.scopeMismatch).toBe(true);
+      const sub=fetch.mock.calls.find(c=>c[0].startsWith('/api/subscriptions?'));expect(new URL(sub![0],'https://fictional.invalid').searchParams.get('teacher_id')).toBe(row.teacher_id);
+      await expect(loadStudents(me,{...emptyFilter,teacher_id:second.teacher_id},signal)).rejects.toMatchObject({status:403});
+      await act(async()=>root.render(<Students me={me}/>));expect(host.querySelectorAll('.students-card')).toHaveLength(1);expect(host.textContent).not.toContain(second.child_id);expect(host.textContent).not.toContain('طالب تجريبي ثان');expect(host.textContent).toContain('طالب تجريبي أول');
+      expect(Array.from(host.querySelectorAll('.screen-filters label')).some(l=>l.textContent==='معرّف المدرس')).toBe(false);expect(fetch.mock.calls.some(c=>c[0]==='/api/families/'+second.family_id)).toBe(false);
+      const missing=vi.fn(async(url:string)=>url==='/api/teachers/me'?response({error:{code:'not_found'}},404):backend(url,me));vi.stubGlobal('fetch',missing);
+      await expect(loadStudents(me,emptyFilter,signal)).rejects.toMatchObject({status:404});expect(missing.mock.calls.map(c=>c[0])).toEqual(['/api/teachers/me']);
+    }finally{if(original===undefined)delete ROLE_GRANTS.sales['subscriptions.read'];else ROLE_GRANTS.sales['subscriptions.read']=original;}
+  });
+  it('shows unavailable, never zero, for null or absent lesson duration and weekly count',async()=>{
+    const me=actor('admin'),rows=[{...row,package:{key:null,lesson_minutes:null,lessons_per_week:null}},{...second,package:{key:null}}];
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url,me,rows)));
+    const data=await loadStudents(me,emptyFilter,new AbortController().signal);expect(data.students.map(s=>s.plans[0]?.package)).toEqual([{key:null,lesson_minutes:null,lessons_per_week:null},{key:null,lesson_minutes:null,lessons_per_week:null}]);
+    await act(async()=>root.render(<Students me={me}/>));
+    const headings=Array.from(host.querySelectorAll('.students-desktop thead th')).map(el=>el.textContent),index=headings.indexOf('المدة والحصص أسبوعيًا');
+    expect(index).toBeGreaterThanOrEqual(0);const cells=Array.from(host.querySelectorAll('.students-desktop tbody tr')).map(tr=>tr.children[index]?.textContent);expect(cells).toEqual(['غير متاح دقيقة · غير متاح حصة','غير متاح دقيقة · غير متاح حصة']);
+    for(const card of Array.from(host.querySelectorAll('.students-mobile .students-card'))){const details=card.querySelector('details')!;await act(async()=>{details.open=true;});const fields=Array.from(details.querySelectorAll('dt')).filter(dt=>['مدة الحصة (دقيقة)','الحصص أسبوعيًا'].includes(dt.textContent??''));expect(fields).toHaveLength(2);for(const field of fields){expect(field.nextElementSibling?.textContent).toBe('غير متاح');}}
+    expect(host.querySelector('.students-count strong')?.textContent).toBe((2).toLocaleString('ar-EG'));
+  });
   it('groups active plans without merging values and retains unknown fields',async()=>{
     const me=actor('admin'),fetch=vi.fn(async(url:string)=>backend(url,me,[row,duplicate,{...second,status:'paused'},{...second,id:'fake-stopped',status:'stopped'},{...second,id:'fake-missing',package:null,start_date:null}]));vi.stubGlobal('fetch',fetch);
     const result=await loadStudents(me,emptyFilter,new AbortController().signal);expect(result.students).toHaveLength(2);expect(result.students[0]?.plans.map(p=>p.id)).toEqual([row.id,duplicate.id]);expect(result.students[1]?.plans[0]?.package).toBeNull();expect(JSON.stringify(result)).not.toContain('FICTIONAL_PRIVATE');expect(JSON.stringify(result)).not.toContain('agreed_amount');

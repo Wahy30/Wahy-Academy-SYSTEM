@@ -295,7 +295,7 @@ Open questions at this stage: agreed_amount provenance when list price absent (a
 
 ### 6.8.7 Coverage limits and decisions — S2 relay set 59–71
 
-Not tested: interruption mid-job and retry; concurrent execution (separate suite exists, not rerun here); large batches; label catalog coverage was incomplete at that stage (relay 79 corrects the LABEL_CATALOGS total to 20 and reports full API catalog coverage; see §6.9.3); cache-check with actual drift; service-token expiry (no column reported). Labels 68a/b are relay labels; the catalog count correction for 68b is recorded in §6.9.3. The unsupported count 23 is not evidence. No global pass or release sign-off inferred. All table rows are reported observations, unconfirmed by owner; DD-O7 remains open, no decision chosen, no source, tests, workflows, grants, money logic or runtime state changed.
+Not tested: interruption mid-job and retry; concurrent execution (separate suite exists, not rerun here); large batches; label catalog coverage was incomplete at that stage (relay 79 corrects the LABEL_CATALOGS total to 20 and reports full API catalog coverage; see §6.9.3); cache-check with actual drift (subsequently covered by relays 88/88b, §6.10.3); service-token expiry (no column reported). Labels 68a/b are relay labels; the catalog count correction for 68b is recorded in §6.9.3. The unsupported count 23 is not evidence. No global pass or release sign-off inferred. All table rows are reported observations, unconfirmed by owner; DD-O7 remains open, no decision chosen, no source, tests, workflows, grants, money logic or runtime state changed.
 
 ## 6.9 S2 — follow-up reviewer observations (relay labels 72–84)
 
@@ -310,7 +310,7 @@ Not tested: interruption mid-job and retry; concurrent execution (separate suite
 | MFA reset (72a) | POST /users/:id/2fa/reset: owner 200; admin/marketing/sales/coordinator/teachers 403; unknown id 404. Reset clears the stored TOTP secret and last step and revokes target sessions. Sales can subsequently sign in without MFA until re-enrollment; admin is directed to enroll. Owner can reset another owner or self (200); self-reset signs the actor out. Admin cannot reset owner (403). Open policy: mandatory re-enrollment for non-admin roles and peer-owner resets. |
 | Reset audit (75; answers 72a) | Three audit rows in the same transaction, each with user_id = actor, actor = "user:<owner id>" and request_id: users/totp_reset (entity_id target, after_json totp_enabled=false, before_json empty), users/auth_version_bump, user_sessions/revoke_all. No secret value in any row. Denied 403 attempts created no audit rows (24 to 24). audit_log append-only, UPDATE/DELETE blocked by triggers. Low-severity open decisions: record denied attempts and capture prior enrollment state without secret material. |
 | MFA throttling (72b/76) | Reported baseline negative regression: the per-account TOTP retry budget is not consistently retained across authentication stages; the independent IP-based control still operates. A synthetic regression failed on the baseline. Source-derived cause is loss of the account failure budget before MFA is complete. Inference: medium security risk; do not treat the current per-account ceiling as assured. Candidate defensive policy, reviewer scratch only: preserve account-level failure state until successful completion of all required authentication factors. Not applied or approved. |
-| Candidate validation (76) | Reviewer reports the isolated candidate corrected the account-ceiling regression; auth.test.ts 23/23, auth-version 8/8, users-settings 11/11, teacher-suspend-auth 6/6. Full suite not run. Candidate trade-off: a stricter account lock can temporarily deny legitimate owner/admin access; decide account recovery, lock policy and acceptable denial-of-service risk. No implementation in this docs line. |
+| Candidate validation (76) | Reviewer reports the isolated candidate corrected the account-ceiling regression; auth.test.ts 23/23, auth-version 8/8, users-settings 11/11, teacher-suspend-auth 6/6. Full suite not run at relay 76; subsequent relays 85/86 report the full default worker suite on the isolated candidate (101 files, 1575 passing tests, §6.10.1). Candidate trade-off: a stricter account lock can temporarily deny legitimate owner/admin access; decide account recovery, lock policy and acceptable denial-of-service risk. No implementation in this docs line. |
 | Pending enrollment reset (82a; closes 72b coverage question) | Owner reset of pending enrollment for sales and admin 200; pending state, secret and last step cleared, sessions revoked (0). Old pending confirmation rejected (401); after fresh login, new enrollment and confirmation 200. Clean cancellation for reported cases. |
 | Password lock expiry (82b) | Reported synthetic clock checks confirmed denial during the 15-minute lock window and successful login after expiry. Account counter cleared after success; expired IP counter remained but first subsequent failure started a fresh count. Shared-IP lock also expired as expected. Open trade-off: staff behind one public IP may be temporarily denied due to other failed attempts; confirm deployment/network policy. Exact +15m00s boundary and expiry of the TOTP-stage lock remain untested. |
 
@@ -367,6 +367,57 @@ Eight principals on fictional fixtures. Field presence and role scope only; no p
 | Remaining routes | No standalone GET referrals or GET /contacts. /meta/spend with ?month= returned 400; valid parameter variant not established, so field projection there not tested in this run. |
 
 Scoped conclusion: phone/email present on family resources in the tested set; list has primary_phone only, not for marketing. Marketing sees full family.email for any family even though phone fields are withheld. Open DD-O7: email visibility for marketing; lookup existence disclosure and phone projection for sales; cross-admin/owner import read continuity. No policy or grant selected.
+
+## 6.10 S2 — follow-up reviewer observations (relay labels 85–88b)
+
+**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; base test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data, synthetic clocks and isolated test DB only. Labels 85, 86, 87, 88, 88b are S2 chat relay labels, not independently assigned reviewer report numbers. The MFA candidate was temporarily tested on scratch and reverted, not committed or applied here. Candidate-run tree is not the unmodified baseline. Exact candidate commit and raw logs not supplied. No rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All results, proposed policies and severity judgments below are provisional, unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no production approval, no code, grants, workflow or money logic change.
+
+### 6.10.1 MFA candidate validation — S2 relays 85 and 86
+
+The reported one-line defensive candidate in auth.ts (account failure-state handling) retains the account failure budget until all required factors succeed, rather than clearing it at the intermediate password step for MFA users. Candidate tested only in reviewer scratch and reverted afterwards. It is not a committed fix. See §6.9.1 for the baseline failure and earlier four focused suites. No existing test was reported to cover the relevant cross-IP MFA regression; the reported candidate result is additional evidence, not an existing automated coverage claim.
+
+| Validation | Reported result (unconfirmed by owner) |
+|---|---|
+| Default worker suite, isolated candidate | 101 files, 1575 tests passed, 0 failures, executed in five batches. Earlier count 1556 was a partial test/ inventory, omitting 19 tests in src/shared (phone, time, totp, ulid). Do not add the counts together. |
+| Web suite | Not run for this server-only candidate. |
+| Account ceiling and successful completion | Synthetic clock tests on owner MFA: below-threshold failed codes were followed by successful MFA and counter reset; at the threshold, account-level throttling persisted and expired according to the reported 15-minute policy. Reported status families: 401 for rejected codes, 429 while locked, 200 on successful authentication after expiry. |
+| Aging and combined failure budget | Old failures aged out after 15 minutes. Password failures remain in the MFA account budget until successful code verification; reaching the combined threshold causes the temporary account lock. This affects owner accounts as well. |
+| Other paths | Non-MFA roles unchanged in the reported tests. Enrollment confirmation already clears the failure state on success. |
+
+Open DD-O7 (medium security): whether to adopt the defensive account-ceiling candidate, with recovery and temporary account-denial trade-off. Full default worker regression evidence is now reported, but no web run, no independent raw-log verification, no merge, no policy approval. This summary intentionally does not include executable bypass sequences or source patch text.
+
+### 6.10.2 Cairo month boundaries and hours metrics — S2 relay 87
+
+Reported synthetic Date tests, GET /reports/hours?month= and manual subscription operations. Month parsing accepts exactly YYYY-MM; 1001-01 through 9998-12 returned 200. Rejected 400: 2026-13, 2026-00, 2026-1, 2026-11-01, empty, 0999-12, 9999-01, trailing space, duplicated or extra parameters, and absent parameter.
+
+| Boundary | Reported result (unconfirmed by owner) |
+|---|---|
+| Manual start_date at Cairo midnight (EET) | 2026-10-31 21:59Z -> October 31; 22:00Z -> November 1. 2026-12-31 22:00Z -> 2027-01-01. No UTC-date leakage observed. |
+| Cairo DST boundary (EEST) | 2027-04-30 20:59Z -> April 30; 21:00Z -> May 1. |
+| End date | Exclusive. |
+| Subscription change | October 31 23:59 Cairo: upgrade in October; November 1 00:00 Cairo: upgrade in November. |
+| Stop | October 31 23:59 Cairo: lost in October; November 1 00:00 Cairo: lost in November (students_stopped 1 in reported case). |
+| Taught hours | UTC-edge checks at October 31, November 30 and April 30: all six cases attributed to the correct Cairo month. |
+| Calendar | Month boundaries and 2028-02-29 behaved correctly; approximate monthly hours sometimes +4.34 rather than +4.33. No boundary defect observed. |
+
+Open DD-O7: same-month start and stop contributes lost_hours but not students_stopped; decide whether that is the intended metric definition. Parser's very broad accepted year range (1001–9998) was considered harmless in this report, not an approved constraint. Not tested: pause/resume month edges, non-Cairo subscription timezone, other DST years. No metric or money logic change.
+
+### 6.10.3 Pipeline cache integrity and read consistency — S2 relays 88 and 88b
+
+GET /pipeline/cache-check (system.health), reported source inspection pipeline/service.ts approximately 216–230. Owner/admin 200; marketing/sales/coordinator/teacher 403. Isolated fictional drift fixtures were prepared by the reviewer, not by this editor. The check compares cached stage_key, lost_reason_key and disqualify_reason_key to the latest stage_history-derived state.
+
+| Check | Reported result (unconfirmed by owner) |
+|---|---|
+| Clean / drift | Five families: clean checked=5, drift=0. Four deliberately inconsistent fixtures (stage mismatch, unexpected lost reason, unexpected disqualify reason, missing lost reason on a genuinely lost family): checked=5, drift=4. |
+| Projection | One drift entry per affected family, family_id, cached and computed each with stage_key, lost_reason_key, disqualify_reason_key; top-level checked, drift, next_after. Codes only, no personal values. |
+| Pagination | Default limit 100; 0/201/1.5/abc -> 400; 1 and 200 accepted; unknown after -> 200, checked=0; extra query parameter ignored (200). Full page emits next_after even if no rows remain. Ordered by family ID. Soft-deleted families skipped, including their drift. |
+| Family detail / board during drift (88b) | Family detail exposes cached stage_key. Board card exposes computed stage and cache_pending=true for a stage mismatch, but column placement follows cached stage. Reasons-only drift does not set cache_pending. An invalid cached stage can cause the card to be absent from every board column while cache-check still reports drift. |
+| Source-derived inference | Invalid cached stage was induced in isolated fixtures; reviewer infers normal application writes derive cache from events and did not establish a normal application path producing that invalid stage. |
+| Recovery behavior | A normal board move and event drain recalculated cache from stage_history in the reported run (drift 3 to 2). Handler recalculates, is replay-safe and skips soft-deleted rows. No dedicated repair route reported; untouched drift persists until a relevant event. |
+
+Open DD-O7: automatic reconciliation or alert-only workflow; consistent detail/board projection and visibility for drift, including reasons-only discrepancies. Not tested: concurrent moves, very large pages, merged/anonymized families, lost/funnel/list projections during drift. This closes the earlier untested actual-drift check in §6.8.7 for the specific reported fixtures only, not blanket cache integrity assurance.
 
 ## 7. Reviewer output and acceptance
 

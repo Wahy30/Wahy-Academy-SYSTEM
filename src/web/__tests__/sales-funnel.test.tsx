@@ -33,8 +33,8 @@ describe('read-only sales funnel',()=>{
     expect(canOpenPage(me,'funnel')).toBe(role!=='teacher');expect(Boolean(nav)).toBe(role!=='teacher');
     if(role==='teacher'){await act(async()=>root.render(<SalesFunnel me={me}/>));expect(host.textContent).toContain('الصفحة مش متاحة');await expect(loadFunnelBoard(me,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch.mock.calls.map(c=>c[0])).toEqual(['/api/auth/me']);return;}
     await click(nav);expect(host.textContent).toContain(row.parent_name);expect(host.textContent?.includes(foreign.parent_name)).toBe(role!=='sales');expect(host.textContent?.includes(row.next_step)).toBe(role!=='marketing');expect(host.textContent?.includes(foreign.next_step)).toBe(role!=='marketing'&&role!=='sales');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');
-    expect(host.querySelector('.funnel-desktop table')).not.toBeNull();expect(host.querySelectorAll('.funnel-mobile .funnel-card')).toHaveLength(role==='sales'?1:2);
-    expect(host.querySelectorAll('.funnel-stage')).toHaveLength(10);expect(host.textContent).toContain('مشترك (مستني الدفع)');
+    expect(host.querySelector('.funnel-desktop table')).not.toBeNull();expect(Array.from(host.querySelectorAll('th')).some(th=>th.textContent==='الأولوية')).toBe(true);expect(host.querySelectorAll('.funnel-mobile .funnel-card')).toHaveLength(role==='sales'?1:2);
+    expect(host.querySelectorAll('.funnel-stage-grid .funnel-stage')).toHaveLength(8);expect(host.querySelectorAll('.funnel-exits .funnel-stage')).toHaveLength(2);expect(host.textContent).toContain('مشترك (مستني الدفع)');
     expect(fetch.mock.calls.every(([url,init])=>init?.method==='GET'&&(url==='/api/auth/me'||url.startsWith('/api/pipeline/board?')))).toBe(true);
   });
   it('refuses missing or forged grants, withholds suspect counts and foreign or ownerless rows',async()=>{
@@ -54,7 +54,7 @@ describe('read-only sales funnel',()=>{
   it('shows missing numbers and fields as unavailable, preserves explicit zero and canonical fallback labels',async()=>{
     const me=actor('admin'),fetch=vi.fn(async(url:string)=>backend(url,me,[column([{...row,parent_name:null,stage_key:null,stage_since:null,priority:null,next_step:null,next_step_at:null,assignee_id:null,cache_pending:null}],null),{stage_key:'active',count:0,cards:[],next_cursor:null}]));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<SalesFunnel me={me}/>));const counts=Array.from(host.querySelectorAll('.funnel-stage strong')).map(el=>el.textContent);expect(counts[1]).toBe('غير متاح');expect(counts[7]).toBe((0).toLocaleString('ar-EG'));expect(counts[0]).toBe('غير متاح');expect(host.querySelector('.funnel-card')?.textContent).toContain('غير متاح');expect(host.querySelector('.funnel-card')?.textContent).not.toContain('—');
-    expect(host.textContent).toContain('محادثة جديدة');expect(host.textContent).toContain('مستمر');
+    expect(host.textContent).toContain('محادثة جديدة');expect(host.textContent).toContain('مستمر');expect(Array.from(host.querySelectorAll('th')).some(th=>th.textContent==='الأولوية')).toBe(false);expect(host.querySelector<HTMLDetailsElement>('.funnel-gaps')?.open).toBe(false);expect(host.querySelector<HTMLDetailsElement>('.funnel-card details')?.open).toBe(false);expect(host.querySelector('.funnel-gaps summary')?.textContent).toBe('مؤشرات غير متاحة (٣)');
   });
   it('shows loading, safe error and explicit empty state',async()=>{
     let finish:(r:Response)=>void=()=>{};const pending=new Promise<Response>(r=>{finish=r;});vi.stubGlobal('fetch',vi.fn(async()=>pending));

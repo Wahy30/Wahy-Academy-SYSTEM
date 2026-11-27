@@ -2,8 +2,8 @@
 // Base 75a3723e. FQ01–04 require finance-route integration (e.g. 6ffdd116).
 // Cursor strings are positions, NOT actor-bound capabilities. Unauthorized
 // routes must deny; authorized mine routes must reapply scope on every page.
-import { env } from 'cloudflare:test';
-import { expect,it,type TestContext } from 'vitest';
+import { applyD1Migrations,env,reset } from 'cloudflare:test';
+import { afterEach,expect,it,type TestContext } from 'vitest';
 import type { Role } from '../src/contracts/types';
 import { MODULES } from '../src/worker/modules';
 import { cairoToday } from '../src/shared/time';
@@ -16,28 +16,51 @@ type Row=Record<string,unknown>;
 const roles=['marketing','sales','coordinator','teacher'] as const;
 const staff:[string,Role][]=[['u_owner','owner'],['u_admin','admin'],['u_sales','sales'],['u_sales2','sales'],['u_marketing','marketing'],['u_coordinator','coordinator'],['u_teacher','teacher'],['u_teacher2','teacher']];
 const hasGet=(path:string)=>MODULES.some(m=>m.def.routes.some(r=>r.method==='GET'&&r.path===path));
-const skip=(t:TestContext,why:string):never=>{console.info('privacy pagination SKIP: '+why);t.skip();throw Error('skip did not terminate');};
+// Vitest 4 Workers storage isolation is per file, not per it(). Reset only
+// the disposable, migrated local storage claimed after all preflight checks.
+// https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/
+// https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/#durable-objects
+let ownsFixture=false;
+const fail=(why:string):never=>{throw Error('privacy pagination setup FAILED: '+why);};
+const financeRoutes=['/billing/payroll','/billing/payroll/mine','/billing/correction-invoices','/billing/correction-invoices/:id/preview'];
+const skipUnregisteredFinance=(t:TestContext,path:string):never=>{console.info('privacy pagination N/A (base registry only): '+path);t.skip();throw Error('skip did not terminate');};
+afterEach(async()=>{
+ if(!ownsFixture)return;
+ // Never reset a non-local binding or a DB rejected by preflight. Even a
+ // partially failed seed is owned by this test and must be discarded.
+ if(env.APP_ENV!=='local')fail('refusing reset of non-local bindings');
+ ownsFixture=false;
+ await reset();
+ await applyD1Migrations(env.DB,env.TEST_MIGRATIONS);
+},120000);
 const occupied=async(table:string)=>!!await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 1').first();
 async function setup(t:TestContext,registryPath:string):Promise<Seed>{
- if(env.APP_ENV!=='local')return skip(t,'APP_ENV is not local; no fixture access');
- if(!hasGet(registryPath))return skip(t,registryPath+' not registered on this checkout');
+ if(env.APP_ENV!=='local')return fail('APP_ENV is not local; no fixture access');
+ if(ownsFixture)return fail('previous fixture was not released');
+ if(!hasGet(registryPath)){
+  // All four FQ routes are deliberately absent on the pre-integration base.
+  // Only that registry-level N/A is a skip; a partial integration is a failure.
+  if(financeRoutes.includes(registryPath)&&!financeRoutes.some(hasGet))return skipUnregisteredFinance(t,registryPath);
+  return fail(registryPath+' missing from expected registry');
+ }
  const tables=new Set((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>()).results.map(r=>r.name));
  // Do not delete data or reset existing fixtures. Seeded catalog/config tables
  // are intentionally excluded; require empty transactional and subject tables.
  const required=['users','families','teachers','children','subscriptions','imports','invoices','payments','payment_requests','invoice_drafts','credit_notes','payroll_documents'];
  const transactional=['invoice_lines','invoice_issuances','invoice_draft_lines','invoice_draft_history','invoice_draft_requests','invoice_draft_void_requests','payment_allocations','payment_request_allocations','payment_posting_deferrals','refund_posting_deferrals','refund_approvals','refunds','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_note_history','credit_ledger','credit_applications','payroll_history','payroll_payments','expenses','expense_history','expense_payments','ad_spend_daily','ad_spend_entries','ad_spend_observations','ad_spend_postings','journal_entries','journal_lines','period_lock_actions','family_contacts','trials','lessons','import_teacher_rows','import_family_rows','import_child_rows','import_subscription_rows','import_rejections'];
- for(const name of required)if(!tables.has(name))return skip(t,'seed prerequisite table missing: '+name);
- for(const name of [...required,...transactional])if(tables.has(name)&&await occupied(name))return skip(t,'nonempty local table: '+name+'; no cleanup or reseed');
+ for(const name of required)if(!tables.has(name))return fail('seed prerequisite table missing: '+name);
+ for(const name of [...required,...transactional])if(tables.has(name)&&await occupied(name))return fail('nonempty local table: '+name+'; no cleanup or reseed');
  const month=cairoToday(new Date()).slice(0,7);
- if(await env.DB.prepare("SELECT 1 FROM ledger_effective_period_locks WHERE period IN ('2026-01','2026-02','2026-03',?1) LIMIT 1").bind(month).first())return skip(t,'seed or preview period locked');
- if(!await env.DB.prepare("SELECT 1 FROM payment_rejection_reasons WHERE code='other' AND active=1 AND requires_note=1 AND deleted_at IS NULL").first())return skip(t,'seed rejection reason prerequisite unavailable');
- if(registryPath.endsWith('/preview')&&!env.TOTP_ENC_KEY)return skip(t,'FQ04 local preview signing binding missing');
+ if(await env.DB.prepare("SELECT 1 FROM ledger_effective_period_locks WHERE period IN ('2026-01','2026-02','2026-03',?1) LIMIT 1").bind(month).first())return fail('seed or preview period locked');
+ if(!await env.DB.prepare("SELECT 1 FROM payment_rejection_reasons WHERE code='other' AND active=1 AND requires_note=1 AND deleted_at IS NULL").first())return fail('seed rejection reason prerequisite unavailable');
+ if(registryPath.endsWith('/preview')&&!env.TOTP_ENC_KEY)return fail('FQ04 local preview signing binding missing');
  // Same fictional staff shape as resetFamilies, but insert only on fresh
  // storage, without calling its destructive cleanup or dropping any trigger.
+ ownsFixture=true;
  const at=new Date().toISOString();
  await env.DB.batch(staff.map(([id,role])=>env.DB.prepare("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES(?1,?2,?1,'x',?3,1,?4,?4)").bind(id,'Fake '+role,role,at)));
  // A failure from the unchanged seed is a real setup failure, not a PASS or
- // an automatic skip. Per-test isolated storage supplies the rollback.
+ // an automatic skip. The afterEach reset + migrations supplies isolation.
  return seedPrivacyQueryFixtures();
 }
 function query(path:string,patch:Record<string,string|undefined>){
@@ -101,7 +124,7 @@ function ownScope(rows:Row[],s:Seed,p:Spec){
  if(p.id==='Q21')for(const r of rows){expect(r.created_by).toBe('user:u_sales');expect(r.id).not.toBe(s.requests.foreignCreator);}
  if(p.id==='FQ02')for(const r of rows){expect(r.teacher_id).toBe(s.T1);expect(['confirmed','voided']).toContain(r.status);expect(r.payroll_id).not.toBe(s.payroll.ownDraft);}
 }
-for(const p of specs)it(p.id+' pagination: second-page keys, role scope and safe invalid-query rejection',async t=>{
+for(const p of specs)it.sequential(p.id+' pagination: second-page keys, role scope and safe invalid-query rejection',async t=>{
  const s=await setup(t,p.route),path=s.paths[p.id],all=page(await get(query(path,{limit:'100'}),p.role),p);
  expect(ids(all.rows,p).sort()).toEqual(expectedIds(s,p).sort());expect(all.cursor).toBeNull();ownScope(all.rows,s,p);
  const first=page(await get(path,p.role),p);expect(first.rows).toHaveLength(1);expect(typeof first.cursor).toBe('string');
@@ -144,7 +167,7 @@ function report(r:Reply,s:Seed){
  if(r.json.next!==null){exact(r.json.next,['after_kind','after_row']);const last=r.json.rows[r.json.rows.length-1];expect(r.json.next).toEqual({after_kind:last.kind,after_row:last.row_number});}
  return r.json;
 }
-it('Q22 import report: real compound cursor, creator boundary, exact second page and native invalid parameters',async t=>{
+it.sequential('Q22 import report: real compound cursor, creator boundary, exact second page and native invalid parameters',async t=>{
  const s=await setup(t,'/imports/:importId/report'),path='/imports/'+s.I1+'/report',a=report(await get(path,'admin'),s);
  expect(a.rows).toHaveLength(100);expect(a.next).not.toBeNull();
  const next=query(path,{after_kind:String(a.next.after_kind),after_row:String(a.next.after_row)}),b=report(await get(next,'admin'),s);
@@ -166,7 +189,7 @@ it('Q22 import report: real compound cursor, creator boundary, exact second page
 
 const previewKeys=['operation','invoice_id','draft_id','currency','amount','reason_code','note_id','posting_date','debt_reduction','credit_amount','lines','preview_token'];
 const lineKeys=['account_id','account_label','category_version_id','reverses_line_id','role','currency','debit','credit'];
-it('FQ04 correction preview: eligible controls, denied roles, strict invalid queries without token or financial payload',async t=>{
+it.sequential('FQ04 correction preview: eligible controls, denied roles, strict invalid queries without token or financial payload',async t=>{
  const s=await setup(t,'/billing/correction-invoices/:id/preview');
  // No cursor/page 2 on preview. Use each eligible seeded operation as an
  // authorized control; check shape without printing or reusing a token.

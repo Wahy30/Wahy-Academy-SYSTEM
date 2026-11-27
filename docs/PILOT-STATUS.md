@@ -218,6 +218,18 @@ The simulation content at `c2368ac6593665fadde88ef8d32951b524f375e0` was already
 - No independent render check exists for any screen; only engineer-reported renders.
 - Known screen-tasks-1 integration item: GET /families/lost returns next_step to every families.read user within the existing authorized row scope. Field gating is UI-side only; review server-side projection for real integration. proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.
 
+## متابعة الأمان — إصلاح S1/S2 مقترح، مش مدموج
+
+اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. تشغيل مراجع منقول، مش متحقق منه بشكل مستقل من المهندس. مراجعة شات جي بي تي فقط، مش مراجعة بشرية مستقلة.
+
+**النتيجة قبل الإصلاح:** في الاختبار المحلي لطلبات تعديل المستخدم المتزامنة حصل فقد كل المالكين النشطين في 10 من 10 جولات، وقيمة نشاط غير صحيحة عطلت حسابًا؛ تحديث متعارض رجع 409 رغم كتابة سجل مراجعة وزيادة نسخة المصادقة وإلغاء جلسات. مُنمذج، مش D1.
+
+**الإصلاح المقترح (proposed fix, not merged):** `pilot/fix-s1-s2-1` عند `1d25f355d69f1a1e1eb8f9a353390fb2edb5d3b5` (الفرع والـSHA ونتائج التشغيل ادعاءات من البلاغ، مش فحص جديد هنا). حسب البلاغ: تعديل 5 سطور في `users.ts` وإضافة اختبارين. الفحص المحلي: typecheck صفر أخطاء؛ worker: 132 ملفًا / 1757 اختبار ناجح (+1 فشل متوقع)؛ web: 48 ملفًا / 1554 اختبار ناجح. اختبار محلي دائري لثلاثة مالكين خلّى مالكًا واحدًا في 10 من 10 جولات؛ مُنمذج، مش D1.
+
+**3 تنبيهات للتوافق:** العميل اللي بيبعت 1/0 أو نص بدل قيمة منطقية لحالة النشاط هيرجع له 400؛ أي تعديل مستخدم بنسخة قديمة حتى لو الاسم بس هيرجع 409 ويحتاج إعادة تحميل؛ إعادة تفعيل حساب معطّل من غير `expected_updated_at` لسه خارج حماية النسخة. الإصلاح مش قرار من المالك. أحمد (المستخدم، مش مالك قانوني) هو اللي يقرر الإذن الفني بالدمج، ومفيش إذن ضمن التوثيق ده.
+
+**قبل أي دمج:** اختبار D1 تجريبي ببيانات وهمية فقط بعد إذن أحمد (المستخدم، مش مالك قانوني)، 50+ جولة قبل وبعد الإصلاح، ومراجعة التوافق. باقي حدود التحقق في [قرارات التشغيل بالعربي](OWNER-DECISIONS-ACCOUNTING-GO-LIVE-AR.md). قرار المالك، لسه ما اتحسمش. المالك لم يقرر
+
 ## Historical documentation
 
 The requested accounting-review-11 base does not contain these status/proposal files. This snapshot supersedes the head-status table in [the historical PILOT-STATUS](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/b61c2e50b937be9f4e4ca48dd5aefa19c3ca52d0/docs/PILOT-STATUS.md). Historical decision registers, migration analysis, evidence and open integration gates remain available through those pinned documents; they are not refreshed or revalidated by this snapshot.

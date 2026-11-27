@@ -511,3 +511,48 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .funnel-card dt,.funnel-card dd { font-size:14px; }
 @media(max-width:900px){ .funnel-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media(max-width:640px){ .funnel-screen .screen-heading h2{font-size:24px;} .funnel-exits{display:grid;} .funnel-exits>div{width:100%;} .funnel-screen .funnel-stage{min-height:5.8rem;} .funnel-exits .funnel-stage{min-height:44px;} }
+
+/* Shared CSS-only alignment for existing billing, reports and follow-up views. */
+.billing-screen,.billing-form,.reports-screen,.followup-screen { color:var(--ink); line-height:1.67; }
+.billing-screen .screen-heading h2,.billing-form .screen-heading h2,.reports-screen .screen-heading h2,.followup-screen .screen-heading h2 { font-size:29px; color:var(--ink); line-height:1.35; }
+.billing-panel h3,.reports-screen h3,.followup-screen h3 { color:var(--ink); }
+.billing-panel,.billing-summary>div,.billing-row-card,.billing-form fieldset,.reports-panel,.reports-gaps,.reports-metric,.reports-bars,.reports-compare-period>div,.reports-reason-card,.reports-gap-grid>div,.followup-panel,.followup-gaps,.followup-metric,.followup-card,.followup-gap-grid>div { background:var(--surface); border-color:var(--border); }
+.billing-detail,.billing-gap,.billing-notice,.reports-period,.reports-state,.followup-state { background:var(--neutral-soft); border-color:var(--border); }
+.reports-state-error,.followup-error { background:var(--danger-soft); border-color:#E5BCAD; }
+.billing-intro,.billing-panel-heading p,.billing-form header p,.billing-id,.billing-unavailable,.billing-unavailable-inline,.billing-table-note,.billing-pager,.billing-summary span,.billing-row-card dt,.reports-intro,.reports-panel-heading p,.reports-note,.reports-period,.reports-sample,.reports-unavailable,.reports-number small,.reports-gap-grid p,.reports-reason-card dt,.followup-intro,.followup-note,.followup-id,.followup-unavailable,.followup-gap-grid p,.followup-card dt { color:var(--muted); font-size:13px; }
+.billing-screen small,.billing-form small,.billing-dialog small,.reports-screen small,.followup-screen small { font-size:13px; }
+.billing-unavailable { background:var(--neutral-soft); border-color:var(--border); }
+.billing-unavailable-title,.billing-money,.billing-row-card-heading,.billing-summary strong,.reports-metric-value,.followup-metric strong { color:var(--ink); }
+.billing-summary strong,.reports-metric-value,.followup-metric strong { line-height:1.2; font-variant-numeric:tabular-nums; }
+.reports-tone-positive .reports-metric-value { color:var(--primary); }
+.reports-tone-warning .reports-metric-value,.followup-tone-warning strong { color:var(--danger); }
+.billing-tabs,.reports-tabs { border-color:var(--border); }
+.billing-tabs button,.reports-tabs button { color:var(--muted); }
+.billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:#BDD6CB; box-shadow:none; }
+.billing-secondary,.billing-screen button.billing-secondary,.followup-screen button.followup-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
+.billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
+.billing-screen button,.billing-form button,.billing-dialog button,.sales-column button,.sales-row button,.sales-form button { min-height:44px; }
+.billing-screen .screen-badge,.reports-screen .screen-badge,.followup-screen .screen-badge { font-size:13px; white-space:normal; overflow-wrap:anywhere; }
+.billing-status-paid .screen-badge,.billing-status-confirmed .screen-badge { background:var(--success-soft); color:var(--primary); }
+.billing-status-partial .screen-badge,.billing-status-pending .screen-badge,.followup-next_step_overdue .screen-badge,.reports-small .screen-badge { background:var(--warning-soft); color:#73531B; }
+.billing-status-open .screen-badge { background:var(--info-soft); color:#354D69; }
+.billing-status-void .screen-badge,.billing-status-rejected .screen-badge,.followup-assignee_inactive .screen-badge { background:var(--danger-soft); color:#833828; }
+.reports-bar-track>span { background:var(--gold); } .reports-bar-track>span.positive { background:var(--primary); }
+.reports-notice { border-inline-start-color:var(--gold); }
+.billing-scroll,.reports-desktop-reasons .screen-table-scroll,.followup-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border); }
+.billing-scroll .screen-table-scroll { overflow:visible; }
+.billing-scroll table,.reports-desktop-reasons table,.followup-desktop table { border-collapse:separate; border-spacing:0; overflow:visible; }
+.billing-scroll th,.reports-desktop-reasons thead th,.followup-desktop th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
+.billing-scroll td,.billing-scroll th,.reports-desktop-reasons td,.reports-desktop-reasons th,.followup-desktop td,.followup-desktop th { font-size:14px; line-height:1.5; padding:.55rem .65rem; white-space:normal; overflow-wrap:anywhere; vertical-align:middle; }
+.billing-scroll tbody tr,.reports-desktop-reasons tbody tr,.followup-desktop tbody tr { height:60px; }
+.billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within,.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within,.followup-desktop tbody tr:hover,.followup-desktop tbody tr:focus-within { background:#F0F6F3; }
+.reports-desktop-reasons tbody th { position:static; background:transparent; }
+.billing-money,.billing-unavailable-inline { white-space:normal; overflow-wrap:anywhere; }
+.billing-row-card dd,.reports-reason-card dd,.followup-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+.billing-row-card dl>div,.reports-reason-card dl>div,.followup-card dl>div { align-items:baseline; }
+.nav-group:not([open]) .nav-submenu { display:none; }
+@media(max-width:640px){
+  .billing-screen .screen-heading h2,.billing-form .screen-heading h2,.reports-screen .screen-heading h2,.followup-screen .screen-heading h2 { font-size:24px; }
+  .billing-row-card,.reports-reason-card,.followup-card { min-width:0; overflow-wrap:anywhere; }
+  .billing-summary strong,.reports-metric-value,.followup-metric strong { line-height:1.2; }
+}

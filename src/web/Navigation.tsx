@@ -6,7 +6,7 @@ export function Navigation({me,page,onNavigate,onLogout}:{me:Me;page:Page;onNavi
   const [drawer,setDrawer]=useState(false),header=useRef<HTMLElement>(null),menu=useRef<HTMLButtonElement>(null),nav=useRef<HTMLElement>(null);
   const closeGroups=()=>nav.current?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(d=>{d.open=false;});
   function closeDrawer(){setDrawer(false);closeGroups();menu.current?.focus();}
-  function navigate(next:Page){if(!canOpenPage(me,next))return;closeGroups();setDrawer(false);onNavigate(next);if(drawer)menu.current?.focus();}
+  function navigate(next:Page){if(!canOpenPage(me,next))return;const group=(document.activeElement as HTMLElement|null)?.closest<HTMLDetailsElement>('details[open]');closeGroups();setDrawer(false);onNavigate(next);if(drawer)menu.current?.focus();else group?.querySelector('summary')?.focus();}
   function escape(e:KeyboardEvent<HTMLElement>){if(e.key!=='Escape')return;const group=(e.target as HTMLElement).closest<HTMLDetailsElement>('details[open]');if(group){group.open=false;group.querySelector('summary')?.focus();e.preventDefault();}else if(drawer){closeDrawer();e.preventDefault();}}
   useEffect(()=>{if(!drawer)return;nav.current?.querySelector<HTMLButtonElement>('.nav-close')?.focus();const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!header.current?.contains(e.target)){setDrawer(false);closeGroups();}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[drawer]);
   const item=(p:typeof PAGES[number])=><button type="button" key={p.key} className={page===p.key?'active':''} aria-current={page===p.key?'page':undefined} onClick={()=>navigate(p.key)}>{p.label}</button>;

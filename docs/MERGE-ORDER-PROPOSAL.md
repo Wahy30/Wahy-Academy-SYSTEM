@@ -1,6 +1,8 @@
 # Wahy Academy — merge order proposal
 
-**27 November 2026 — docs-refresh-3.** Proposal only; technical decision, owner unconfirmed. Nothing was merged, nothing deployed, and there is no owner approval. Money logic reviewed by ChatGPT only, not an independent human review.
+Status wording is the unified proposal label requested for this document, not evidence of a new 011 review, an exact-SHA sign-off, historical delegation, legal ownership or production approval. Existing review scopes, unverified attributions, pending decisions and verification evidence remain unchanged.
+
+**27 November 2026 — docs-refresh-3.** Proposal only; proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner. Nothing was merged, nothing deployed, and there is no owner approval. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## Current verified heads
 

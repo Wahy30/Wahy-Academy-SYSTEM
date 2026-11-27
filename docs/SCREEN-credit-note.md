@@ -40,3 +40,6 @@ Natural DOM tab order; focus on correction edit, preview, note-preview, terminal
 
 ## Review 011 follow-up — credit-note-6
 Narrowed creditable-balance and credit-dependency messages to the named server conflicts, without inferring unverifiable balance or a specific credit use. Independent literal source tests updated; added rendered unknown-409 exact neutral-copy/no-raw-detail regression. Existing preview/confirmation guards unchanged. In credit-note-2, src/web/api.ts was the only shared non-screen production file touched (+12 lines per review 011, optional parameters for safe exact conflict mapping); this is a web transport helper, not backend. Accessibility helper/CSS and tests are UI infrastructure. No api.ts change in credit-note-6, no src/worker, contracts or routes changes. Tests authored, not executed locally.
+
+## Review 011 accessibility follow-up — credit-note-7
+Added a regression for focus stability during ordinary input edits: focus the amount field explicitly once, dispatch two controlled edits without refocusing, check document.activeElement and DOM node identity after each edit, then verify the updated amount reaches the read-only preview without a write. Production UI, shared focus helper, API, backend and contracts unchanged. Tests authored, not executed locally; no mutation run claimed.

@@ -90,6 +90,12 @@ describe('invoice correction pilot',()=>{
   it('renders missing numeric facts unavailable and never enables correction',async()=>{
     const fetch=fake({rows:[{...row,total:null,currency:null,creditable_amount:null}]});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));expect(host.textContent).toContain('غير متاح');expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(button('اختيار الفاتورة')?.disabled).toBe(true);expect(posts(fetch)).toHaveLength(0);
   });
+  it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
+    const fetch=await start(fake(),1);await select('سبب التصحيح','correction');
+    const el=host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;expect(el).toBeTruthy();await act(async()=>el.focus());expect(document.activeElement).toBe(el);
+    for(const v of ['5','50.00']){await amount(v);expect(el.value).toBe(v);expect(document.activeElement).toBe(el);expect(host.querySelector('input[inputmode=decimal]')).toBe(el);}
+    await click('معاينة القيد');expect(host.querySelector('.correction-preview')?.textContent).toContain(moneyText(5000,'USD'));expect(posts(fetch)).toHaveLength(0);
+  });
   it('focuses edit, preview, return and credit receipt with named required amount and limit description',async()=>{
     const fetch=fake();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));
     expect(host.querySelector('.correction-screen')?.getAttribute('dir')).toBe('rtl');expect(button('اختيار الفاتورة')?.getAttribute('aria-label')).toContain('اختيار الفاتورة — ');await click('اختيار الفاتورة',1);

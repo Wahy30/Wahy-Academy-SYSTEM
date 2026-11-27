@@ -7,6 +7,7 @@ import { PERSONAL_FIELDS } from '../src/worker/personal-fields';
 import { MODULES } from '../src/worker/modules';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
 import { clearProgressReportFixtures } from './support/progress-reports-harness';
+beforeEach(async()=>{await env.DB.batch(['referral_asks','referral_contact_preferences'].map(t=>env.DB.prepare('DELETE FROM '+t)));});
 beforeEach(clearProgressReportFixtures);
 
 // Task 8a fixture cleanup (before existing family FK reset).
@@ -127,6 +128,14 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
   progress_report_versions: (f,k) => [
     "INSERT INTO progress_report_versions(id,report_id,subscription_id,family_id,month,version,memorized_from,memorized_to,report_level_key,rating,surah_completed,teacher_notes,created_at,updated_at) VALUES(?1,?2,?3,?4,'2030-01',1,'surah:2:1','surah:2:5','beginner',4,0,'Fake report note',?5,?5)",
     ['progress_version_fx_'+k,'progress_report_fx_'+k,'sub_fx_'+k,f,nowIso()],
+  ],
+  referral_asks: (f,k) => [
+    "INSERT INTO referral_asks(id,family_id,referral_trigger_key,referral_trigger_ref_id,referral_report_version,referral_outcome,status,created_at,updated_at) VALUES(?1,?2,'good_progress',?3,1,'pending','suggested',?4,?4)",
+    ['ra_fx_'+k,f,'progress_report_fx_'+k,nowIso()],
+  ],
+  referral_contact_preferences: (f,k) => [
+    "INSERT INTO referral_contact_preferences(id,family_id,referral_consent_state,referral_consent_method,recorded_at,recorded_by,created_at,updated_at) VALUES(?1,?2,'granted','call',?3,'u_admin',?3,?3)",
+    ['rcp_fx_'+k,f,nowIso()],
   ],
   lesson_conflicts: (f, k) => [
     `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, opened_at, note, created_at, updated_at)

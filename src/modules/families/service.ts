@@ -9,6 +9,7 @@ import { phoneDefaults } from '../../shared/phone';
 import { assignee, bool, childFields, contactsInput, email, expected, fail, me, nextStepAt, oneOf, phone, queueChild, queueFamily, text, timeZone } from './create-ops';
 export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
+import { mergeReferralAsks,eraseReferralAsks } from './referral-ask-privacy';
 import { ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
 import { getUserRef } from '../core/queries';
@@ -642,6 +643,7 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   tx.run(`UPDATE referrals SET referred_family_id = ?2, updated_at = ?3 WHERE referred_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referred'));
   tx.run(`UPDATE referrals SET referrer_family_id = ?2, updated_at = ?3 WHERE referrer_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referrer', { ids: moved.referrals }));
   mergeImportRows(tx, S, T, at);
+  mergeReferralAsks(tx, S, T, at);
   tx.emit('family.merged', { targetFamilyId: T, sourceFamilyId: S });
   tx.emit('family.updated', { familyId: T, fields: ['merge'] });
   await commit(tx);
@@ -706,6 +708,7 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
       { entity: 'families', entityId: id, action: first ? 'anonymize' : 'anonymize_again', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
     );
     eraseImportRows(tx, id, at);
+    eraseReferralAsks(tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,
       [id, at],
@@ -737,6 +740,8 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   await child('qualification_answers');
   await child('family_objections');
   await child('ads_attribution');
+  await child('referral_asks');
+  await child('referral_contact_preferences');
   (await ids(db, `SELECT id FROM referrals WHERE referrer_family_id IN ${family} OR referred_family_id IN ${family}`, id)).forEach((x) =>
     targets.push({ entity: 'referrals', entityId: x }),
   );

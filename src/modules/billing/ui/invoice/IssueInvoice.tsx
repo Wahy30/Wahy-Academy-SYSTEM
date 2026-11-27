@@ -4,7 +4,7 @@ import type { Me } from '../../../../web/api';
 import { EmptyState,LoadingState,PageHeader } from '../../../../web/components';
 import { useResource } from '../../../../web/useResource';
 import { useMutation,type MutationResult } from '../../../../web/useMutation';
-import { policy,families,familyData,saveDraft,readDraft,reviseDraft,cancelDraft,confirmDraft,InvoiceConfirmValidation } from './client';
+import { policy,families,familyData,saveDraft,readDraft,reviseDraft,cancelDraft,confirmDraft,InvoiceConfirmValidation,invoiceConflictMessage,CREATE_CONFLICT,RECORD_CONFLICT } from './client';
 import { currentPeriod,decimalMinor,decimalText,overlaps,percent,preview,sameFacts,dateProblem,confirmationProblem } from './validation';
 import { InvoicePreview } from './InvoicePreview';
 import { InvoiceReceipt } from './InvoiceReceipt';
@@ -58,31 +58,31 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
     const input:DraftInput={family_id:data.family.id,period_start:period.start,period_end:period.end,due_date:due,currency,discount:{mode,value},lines:lines.map(l=>({...l,amount:l.amount!,discount:{...l.discount,value:l.discount.value!}}))};
     const result=preview(input,p);if(!result.ok){setMessage(result.message);return;}setReview({input,facts:result.facts});
   }
-  function outcome(result:MutationResult<string>,validationMessage?:string){
+  function outcome(result:MutationResult<string>,validationMessage?:string,conflictMessage?:string){
     if(result.status==='error'){if(result.code==='forbidden'||result.code==='not_found'||result.code==='csrf'){setUnavailable(true);return;}
-      setMessage(result.code==='conflict'?'تعذر إكمال العملية بسبب تعارض: قد توجد فاتورة للأسرة في فترة متداخلة، أو تغيّرت المسودة أو السياسة أو حالة الفترة المحاسبية. راجع البيانات قبل أي محاولة جديدة.':result.code==='validation'&&validationMessage?validationMessage:result.message);}
+      setMessage(result.code==='conflict'?(conflictMessage??RECORD_CONFLICT):result.code==='validation'&&validationMessage?validationMessage:result.message);}
     if(result.status==='uncertain'){setUnavailable(true);setMessage('نتيجة العملية غير مؤكدة. لا تعد إرسالها؛ راجع السجل المحاسبي أولًا.');}
   }
   async function persist(retry=false){
     if(!review||!editing||(saved&&!reason)||(!retry&&locked)||(retry&&(!mutation.uncertain||mutation.pending||saved||!attempt.current||createConflict||unavailable)))return;
     if(retry)mutation.resetAfterReview();setMessage(null);
-    const snapshot=retry?attempt.current!.review:review,previous=saved;
-    const result=await mutation.run(s=>{
-      if(previous)return reviseDraft(me,previous.id,snapshot.input,p,reason as Reason,s);
+    const snapshot=retry?attempt.current!.review:review,previous=saved;let conflictMessage:string|undefined;
+    const result=await mutation.run(async s=>{try{
+      if(previous)return await reviseDraft(me,previous.id,snapshot.input,p,reason as Reason,s);
       if(!attempt.current)attempt.current={key:crypto.randomUUID(),review:snapshot};
       if(attempt.current.review!==snapshot)throw new Error('invoice attempt facts changed');
-      return saveDraft(me,attempt.current.review.input,p,attempt.current.key,s);
-    });
+      return await saveDraft(me,attempt.current.review.input,p,attempt.current.key,s);
+    }catch(e){conflictMessage=invoiceConflictMessage(e);throw e;}});
     if(result.status==='success'){attempt.current=null;setSaved({id:result.data,facts:snapshot.facts});setEditing(false);setReview(null);setReason('');return;}
     if(!previous&&result.status==='uncertain'&&attempt.current){setMessage('نتيجة حفظ المسودة غير مؤكدة. يمكنك إعادة نفس محاولة الحفظ بنفس المفتاح والبيانات دون تغييرها.');return;}
-    if(!previous&&result.status==='error'&&result.code==='conflict'){setCreateConflict(true);setMessage('تعارض في حفظ المسودة (409): قد تختلف بيانات إعادة المحاولة أو صاحبها عن الطلب الأصلي (replay differs)، أو يوجد تعارض آخر. راجع السجل المحاسبي؛ لن نولّد مفتاحًا بديلًا تلقائيًا.');return;}
+    if(!previous&&result.status==='error'&&result.code==='conflict'){setCreateConflict(true);setMessage(conflictMessage??CREATE_CONFLICT);return;}
     if(!previous&&result.status==='error'){if(retry){setCreateConflict(true);setMessage('تعذر استرداد نتيجة محاولة الحفظ السابقة. راجع السجل المحاسبي قبل إنشاء مسودة أخرى.');if(['forbidden','not_found','csrf'].includes(result.code))setUnavailable(true);return;}attempt.current=null;}
-    outcome(result);
+    outcome(result,undefined,conflictMessage);
   }
   async function issue(){if(!saved||!matched||remote?.status!=='draft'||editing||locked||issued||confirmProblem)return;setMessage(null);
-    let validationMessage:string|undefined;
-    const result=await mutation.run(async s=>{try{return await confirmDraft(me,remote,s);}catch(e){if(e instanceof InvoiceConfirmValidation)validationMessage=e.safeMessage;throw e;}});
-    if(result.status==='success')setReceipt(result.data);else outcome(result,validationMessage);
+    let validationMessage:string|undefined,conflictMessage:string|undefined;
+    const result=await mutation.run(async s=>{try{return await confirmDraft(me,remote,s);}catch(e){if(e instanceof InvoiceConfirmValidation)validationMessage=e.safeMessage;conflictMessage=invoiceConflictMessage(e);throw e;}});
+    if(result.status==='success')setReceipt(result.data);else outcome(result,validationMessage,conflictMessage);
   }
   async function cancel(){if(!saved||remote?.status!=='draft'||editing||locked||!reason)return;setMessage(null);
     const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success')setCancelled(true);else outcome(result);

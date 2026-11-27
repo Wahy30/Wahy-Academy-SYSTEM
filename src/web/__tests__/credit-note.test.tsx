@@ -131,6 +131,9 @@ describe('invoice correction pilot',()=>{
   it('rejects an old single-segment preview token',()=>{
     const i=intent('void');expect(previewValid({...fixture(i),preview_token:'fictional_preview_token_123'},i,null)).toBe(false);expect(previewValid(fixture(i),i,null)).toBe(true);
   });
+  it('renders exact neutral Arabic for unknown 409 without leaking raw server detail',async()=>{
+    const raw='FICTIONAL_PRIVATE_UNKNOWN_409',fetch=await prepared(fake({writeStatus:409,conflictDetail:raw}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain('تعذر إكمال العملية بسبب تعارض في السجل. راجع الحالة وأعد المعاينة قبل المحاولة.');expect(host.textContent).not.toContain(raw);expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(host.querySelector('.correction-receipt')).toBeNull();expect(posts(fetch)).toHaveLength(2);
+  });
   it('shows safe conflict and requires a fresh preview before retry',async()=>{
     const fetch=await prepared(fake({writeStatus:409}));await click('تأكيد إلغاء الفاتورة');expect(host.querySelector('.correction-error')).not.toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(button('تأكيد إلغاء الفاتورة')?.disabled).toBe(true);expect(host.querySelector('.correction-receipt')).toBeNull();await click('إعادة المعاينة');expect(button('تأكيد إلغاء الفاتورة')?.disabled).toBe(false);expect(posts(fetch)).toHaveLength(1);
   });

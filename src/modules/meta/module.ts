@@ -8,6 +8,6 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/meta/spend', handler: 'manual', permission: 'adSpend.manage' },
     { method: 'POST', path: '/meta/spend/import', handler: 'importCsv', permission: 'adSpend.manage' },
   ],
-  tables: ['ad_spend_daily'], emits: [], handles: {},
+  tables: ['ad_spend_daily','ad_analytics_dimensions','ad_analytics_fixture_monthly'], emits: [], handles: {},
 };
 export const module: ModuleImpl = { def, api };

@@ -1,5 +1,9 @@
 # لوحة القرارات — مواصفات API والصلاحيات والخصوصية (المرحلة 1)
 
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** مراجعات 011 السابقة تُسجل كأدلة منفصلة على نطاقها، لا مراجعة لهذا التجميع ولا اعتماد المالك. أحمد (المستخدم، ليس مالكا قانونيا). هذه وثيقة تصميم فقط، جميع أسماء المسارات الجديدة والعقود والـmigration أدناه مقترحات وليست تنفيذًا.
@@ -8,7 +12,7 @@
 
 لوحة واحدة، aggregate server-side، بدون قوائم أسر أو أسماء أطفال أو أي بيانات شخصية، بدون صلاحيات جديدة ضمنية. المرحلة 1 أرقام تشغيلية وتسويقية آمنة والتحصيل/المتأخرات للمالك والإدارة بعد استيفاء البوابات. CAC/CPA المدفوع وROAS/ROI مرحلة 2، وLTV/Payback مرحلة 3؛ إن ظهرت placeholders محلية ثابتة لها في المرحلة 1 تكون owner/admin فقط وقيمة null دون استدعاء metric-readiness، لا حساب فعلي ولا DTO جديد. لا تغيير ترتيب TASKS.md ولا تعريفات المال.
 
-- مرجع التصميم الوحيد: `pilot/docs-dashboard-all-1` عند `24e1dcdf9a5060c5d873364c41336a223b80028f`؛ [تصميم اللوحة](DECISION-DASHBOARD-DESIGN.md) في نفس commit (Git blob `2f75ecaea2fa89c7592a0411beac34cc30cd4131`) بتعديلات الاتساق الحالية فقط. مصدر استيراد هذه المواصفة `pilot/docs-dashboard-api-1` عند `5381e6df4802770b2bc0851bf78f3d935560c4ea`؛ ليس مرجع تصميم بديلًا. [مواصفة DTO](DASHBOARD-PHASE1-DTO-SPEC.md) هي عقد المرحلة 1 الوحيد ومثبت المجموعة؛ [ملحق CAC/LTV](DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md) و[ملحق FX](FX-RATE-DECISION.md) في نفس commit. CLAUDE.md وTASKS.md وB26 تبقى المرجع الحاكم.
+- مرجع التصميم الوحيد: `pilot/docs-dashboard-all-1` عند `24e1dcdf9a5060c5d873364c41336a223b80028f`؛ [تصميم اللوحة](DECISION-DASHBOARD-DESIGN.md) في نفس commit (Git blob `db6eb14034d22f12cf43e625a430ddabe2ec72c2`) بتعديلات الاتساق الحالية فقط. مصدر استيراد هذه المواصفة `pilot/docs-dashboard-api-1` عند `5381e6df4802770b2bc0851bf78f3d935560c4ea`؛ ليس مرجع تصميم بديلًا. [مواصفة DTO](DASHBOARD-PHASE1-DTO-SPEC.md) هي عقد المرحلة 1 الوحيد ومثبت المجموعة؛ [ملحق CAC/LTV](DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md) و[ملحق FX](FX-RATE-DECISION.md) في نفس commit. CLAUDE.md وTASKS.md وB26 تبقى المرجع الحاكم.
 - مرجع الكود الثابت `pilot/claude-finance-routes-1` = `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e`؛ ليس ادعاء دمجه بالفرع الحالي. DTO المرحلة الأولى يحدد المفاتيح العشرة لا غير؛ لا استرجاع تصميم من فرع سابق. التثبيتات النهائية للملفات المرافقة في مواصفة DTO؛ لا hash دائري.
 - الستة فقط من `src/contracts/types.ts::ROLES`: owner, admin, marketing, sales, coordinator, teacher؛ لا accountant role ولا alias له. المحاسب إن استشير في سياسة مالية لا يكتسب دورًا أو grant تلقائيًا.
 

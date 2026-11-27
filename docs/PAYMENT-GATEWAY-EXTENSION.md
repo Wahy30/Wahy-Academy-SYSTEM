@@ -1,5 +1,7 @@
 # Payment gateway extension — future option
 
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review; no recorded 011 review of this proposal.

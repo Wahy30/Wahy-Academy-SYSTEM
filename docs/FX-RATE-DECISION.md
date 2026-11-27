@@ -1,5 +1,9 @@
 # FX rate decision — USD / EGP (B26 design addendum)
 
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
 
 الوسم الموحد للاقتراحات؛ أحمد (المستخدم، ليس مالكا قانونيا). مراجعة 011 للنسخة السابقة لا تعني مراجعة هذا التجميع أو اعتماد المالك. هذا النص يحل محل اختيار auto-authoritative feed والإجمالي المحول الاختياري في النسخة السابقة. لا تغيير B26 في سجل المالك، لا runtime أو merge/deploy/spend أو بيانات حقيقية.

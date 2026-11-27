@@ -1,5 +1,9 @@
 # لوحة القرارات — قائمة قبول المرحلة 1
 
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**
 
 اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك. وسم الاقتراح لا يعني وجود مراجعة؛ تُسجَّل المراجعة فقط حيث توجد، مع الجزء والنطاق والـSHA الكامل أو التصريح بعدم معرفته. تبقى المراجعات السابقة والقرارات المعلقة ونسب التفويض غير المتحقق منها محفوظة. أحمد (المستخدم، ليس مالكا قانونيا). لا ادعاء جاهزية إنتاج أو اجتياز اختبار. كل fixtures أدناه وهمية، وكل اختبارات اللوحة الجديدة مقترحة ولم تُشغّل.
@@ -120,7 +124,7 @@ A09–A13 وA14–A16 ليست إذنًا بزيادة scope؛ عند عدم ا�
 
 ## 8. قرار التمام والتسليم
 
-**بوابة إصدار منفصلة — `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73`:** web: `npx vitest run --config vitest.web.release.config.ts`؛ worker: `npx vitest run --config vitest.release.config.ts`. قُرئت ملفات config مباشرة، والحزم الافتراضية خضراء بحسب البلاغ، والبوابتان متوقع فشلهما حاليًا لأن الخادم المقترح غير منفذ. لا تشغيل هنا، لا PASS ولا skip ولا جاهزية إنتاج. سجل SHA التنفيذ والنتيجة الفعلية لكل بوابة لاحقًا. قرار عرض as_of على بطاقات المال مفتوح؛ المصدر وas_of مطويان افتراضيًا بحسب 011 Parts 33/34، والتوصية إبقاء as_of ظاهرًا مع حفظ حجب العينات، لا تغيير كود.
+**بوابة إصدار منفصلة — `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73`:** web: `npx vitest run --config vitest.web.release.config.ts`؛ worker: `npx vitest run --config vitest.release.config.ts`. قُرئت ملفات config مباشرة، وتوضيح Parts 40a–c: reviewer agent run شغّل ملف عقد الويب المتغير فقط ونجح 16/16 بحسب البلاغ؛ لم يشغّل الحزمتين الافتراضيتين كاملتين في تلك المراجعة. البوابتان متوقع فشلهما حاليًا لأن الخادم المقترح غير منفذ. لا تشغيل هنا، لا PASS ولا skip ولا جاهزية إنتاج. سجل SHA التنفيذ والنتيجة الفعلية لكل بوابة لاحقًا. قرار عرض as_of على بطاقات المال مفتوح؛ المصدر وas_of مطويان افتراضيًا بحسب reviewer agent run (Parts 33/34، وصف مبلّغ عنه)، والتوصية إبقاء as_of ظاهرًا مع حفظ حجب العينات، لا تغيير كود.
 
 هذه قائمة قبول تصميمية وليست release sign-off؛ جميع الأحكام القديمة في فقرة اختلافات الوثائق أدناه تاريخية، وتحسم حدود العقد الحالي في §9. أولًا Claude يثبت العقد والأدوار والـowning queries والسياسات مع المالك، يكتب الاختبارات المقترحة ويشغّل regression للمصادر دون تغيير semantics، ثم يسجل نتائج G وD/A/X، وC يظل deferred مع نجاح اختبار null/omission فقط. لا PASS عام للوحة قبل نجاح الأمان والخصوصية والفصل، وإثبات التغطية والمصالحة لكل قيمة متاحة، ومراجعة 011 على SHA التنفيذ؛ لا ادعاء جاهزية إنتاج حتى مع نجاح الاختبارات دون شروط TASKS/قرار المالك. الملف الوحيد في التسليم الأصلي كان docs/DASHBOARD-PHASE1-ACCEPTANCE.md؛ التجميع الحالي يضيف المقارنة ويحدّث الوثائق المرافقة؛ لا تغيير contracts/dispatcher/module.ts أو src/migrations/permissions/privacy، لا merge/deploy/spend ولا commits وسيطة. Claude يملك التنفيذ بتكليف منفصل.
 

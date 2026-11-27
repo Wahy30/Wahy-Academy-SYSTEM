@@ -1,5 +1,9 @@
 # مواصفات المرحلة 1 للوحة القرارات — CAC / LTV / Payback
 
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** التسمية تعكس مراجعات 011 السابقة للتصميم؛ لا ادعاء أن 011 راجع هذا التجميع أو نفذ اختباراته. أحمد (المستخدم، ليس مالكا قانونيا).

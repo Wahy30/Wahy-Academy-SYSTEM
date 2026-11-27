@@ -1,5 +1,9 @@
 # Privacy query routes — independent reviewer probe list
 
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported 011 scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.

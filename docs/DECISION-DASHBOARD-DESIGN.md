@@ -1,5 +1,9 @@
 # لوحة القرارات — Wahy Decision Dashboard
 
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 **حالة التصميم (DD-01…DD-09): اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** 011 راجع النسخة d3f6c56c271c60d0c8ea94ddbfeab0010c25727a وأكد التصحيحات الستة بحسب المراجعة التي نقلها أحمد (المستخدم، ليس مالكا قانونيا)، وهذه النسخة تدمج ملاحظاته اللاحقة. الوسم الموحد تسمية للاقتراح، لا يثبت تفويضًا تاريخيًا أو مراجعة 011 جديدة للنسخة الناتجة أو موافقة من المالك. مرجع مراجعة 011 التاريخي هو d3f6c56c؛ لم تُراجع هذه المصالحة بعد. لا تشغيل اختبارات أو تعديل runtime أو merge/deploy/spend أو بيانات حقيقية.
 
 ## 1. الهدف والمراجع (DD-01)
@@ -135,7 +139,7 @@ RTL أولًا؛ شاشة واحدة داخل النظام الحالي باسم
 
 ## 6. الصلاحيات، حدود التنفيذ ومراحل البناء (DD-05 / DD-06)
 
-[قائمة القبول](DASHBOARD-PHASE1-ACCEPTANCE.md) جزء من المجموعة الحالية؛ الحالات المقترحة ليست نتائج تشغيل. قرار عرض as_of على بطاقات المال غير مؤكد من المالك: بحسب 011 Parts 33/34، المصدر وas_of مطويان افتراضيًا في «تفاصيل المؤشر»، وحجم العينة وتحذير العينة الصغيرة يظلان ظاهرين. الافتراض المقترح إبقاء as_of ظاهرًا على بطاقات المال، والمصدر داخل التفاصيل؛ لا كشف عينة محجوبة ولا تغيير كود. 
+[قائمة القبول](DASHBOARD-PHASE1-ACCEPTANCE.md) جزء من المجموعة الحالية؛ الحالات المقترحة ليست نتائج تشغيل. قرار عرض as_of على بطاقات المال غير مؤكد من المالك: بحسب reviewer agent run (Parts 33/34، وصف مبلّغ عنه)، المصدر وas_of مطويان افتراضيًا في «تفاصيل المؤشر»، وحجم العينة وتحذير العينة الصغيرة يظلان ظاهرين. الافتراض المقترح إبقاء as_of ظاهرًا على بطاقات المال، والمصدر داخل التفاصيل؛ لا كشف عينة محجوبة ولا تغيير كود. 
 
 DD-O7 — قرار مفتوح غير مؤكد من المالك: قراءة `src/modules/reports/ui/dashboard/demo.ts::canMetric` و`DecisionDashboard.tsx` عند `968df8fd268e8678f862fb0084f3ca18aab6e47f` تثبت أن الشاشة الحالية تحصر `meta_cost_per_conversation` و`meta_cost_per_lead` في owner/admin مع adSpend.read=all، و`attribution_coverage` في owner/admin مع billing.read=all. بينما API-PERMISSIONS يقترح ad-spend وattribution للأدوار owner/admin/marketing مع grants المحددة. الشاشة أضيق (آمنة من جهة العرض)، وليس ذلك إثباتًا لأمان API غير المنفذ أو إذنًا بتوسيع الشاشة. هل يستمر القيد الأضيق أم يُعتمد العقد التشغيلي المقترح؟ يحتاج قرار المالك ومراجعة مستقلة؛ لا تعديل كود أو صلاحية أو DTO. ملاحظة قراءة مستقلة: الـdemo الحالي يسمي تغطية الأسر الدافعة `eligible_paid_families`، بينما DTO §3 يحدد acquisition-family `eligible_families` (paid-family مؤجل)، فلا يُعامل demo كعقد المرحلة 1.
 

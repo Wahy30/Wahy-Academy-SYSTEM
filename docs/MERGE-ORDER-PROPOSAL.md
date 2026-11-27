@@ -1,5 +1,7 @@
 # Wahy Academy — merge order proposal
 
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
 **27 November 2026 — docs-011-gaps-1 (imported detailed proposal).** **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
@@ -24,6 +26,8 @@ Base `60c632955310d0f514c9ef2972fa52fdb2a361ab`. Step 1: actual two-parent Git m
 | PILOT-STATUS.md | 2 | Keep rewritten header, historical verdicts, refresh-5 pins, full sim section with Part 34 attribution/dirty tree and explicit release gates; do not restore refresh-4 or erase sim. |
 
 Before publication, exact-text scan across all 25 docs found zero old full proposal labels (English/Arabic), zero occurrences of the old review wording and zero conflict-marker lines. No review is implied by the new proposal label; record evidence only by actual part/scope and SHA or explicitly unknown SHA. Findings §6.3 remains intact, as do the five current dashboard content pins. This is genuine Git merge ancestry via two-parent commit objects on an isolated unpublished construction line; local Git CLI could not reach GitHub (DNS), and Git was unavailable on the connected machine. No local conflict index or reviewer scratch replay is claimed. Only the final new branch ref is published. No merge to main, runtime, test or billing change. No test/CI run or owner approval. Release scripts `test:release:web` and `test:release:worker` are pending Reports-side work; use the current npx commands recorded in PILOT-STATUS and acceptance §8 until those scripts are verified.
+
+**Parts 40a–c evidence correction:** simulation and the financial-card display observation are attributed to the reviewer agent run, not a blanket 011 verification. The changed web contract test file alone was reported 16/16; neither full default worker nor full default web suite was run in that review. Only Q1 and Q10 of the 11 owner questions were checked against code according to the supplied review summary. No new execution or broad sign-off. The original source report was not available beyond the supplied findings.
 
 ## Evidence and scope
 

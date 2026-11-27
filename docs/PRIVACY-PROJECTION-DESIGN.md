@@ -1,5 +1,9 @@
 # Privacy projection design — الأسر والاشتراكات والتجارب والحصص
 
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
+**تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
+
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك**
 
 **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review. لا تغيير للكود أو الـ permissions أو الـ scopes أو البيانات، ولا موافقة على استعمال بيانات حقيقية. الهدف تثبيت عقد HTTP الحالي أولًا، ثم اقتراح allowlists موحدة لا تُنفّذ إلا بعد اعتماد السياسة ومراجعة Claude Code.

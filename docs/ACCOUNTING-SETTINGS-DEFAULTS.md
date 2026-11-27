@@ -1,5 +1,7 @@
 # Accounting settings — defaults and test coverage (R3-16)
 
+**Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
+
 Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
 Every default in the table is a **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**. This is an inventory of the accounting lane, not a setting change, new policy, production approval, or qualified accounting/legal review. Money logic reviewed by ChatGPT only, not an independent human review.

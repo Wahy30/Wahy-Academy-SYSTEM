@@ -534,10 +534,11 @@ At baseline, `migrations/0027_notification_foundation.sql:4–6` excludes assist
 | `f.weekly_end>n.weekly_start` → `f.weekly_end>=n.weekly_start` | RM-WB-02 adjacent candidate after existing (strict end vs start) | Nov 02–09 / Nov 09–16 |
 | Remove `f.weekly_start<n.weekly_end AND` | RM-WB-03 gapped candidate before existing (start vs end required) | Nov 16–23 / Nov 02–09 |
 | Remove `AND f.weekly_end>n.weekly_start` | RM-WB-04 gapped candidate after existing (end vs start required) | Nov 02–09 / Nov 16–23 |
+| Invert either strict comparison (`<` to `>` or `>` to `<`) | RM-WB-05 and RM-WB-06 reject lost overlap protection; RM-WB-03 / RM-WB-04 also reject the corresponding false positive on gapped periods | Overlap in either direction; gapped witnesses above |
 
 RM-WB-05 and RM-WB-06 require the exact overlap rejection for candidates Nov 08–15 and Nov 15–22 against Nov 09–16, and assert the ledger remains unchanged. All dates are fictional catalog weeks in November 2026. The gapped witnesses distinguish comparison removal from inclusive-boundary mutation; adjacency also kills removal of the corresponding comparison, so these are designated witnesses, not exclusive kills.
 
-Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-weekly-release-boundaries.test.ts`; then apply each of the four mutations independently to the real migration, rerun, and restore. Expected kills only; execution not performed in this review.
+Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-weekly-release-boundaries.test.ts`; then apply each of the six concrete mutations (five mutation kinds, including either comparison inversion) independently to the real migration, rerun, and restore. Expected kills only; execution not performed in this review.
 
 ## Reports-17 — priority review transition operands
 
@@ -557,3 +558,27 @@ Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/re
 The ninth conjunct, `NEW.priority_outcome=p.priority_outcome`, is masked by the fixture-key match at line 42 and the exhaustive fixture/outcome CHECKs at lines 25–26: every valid key fixes the outcome, so changing it alone is impossible under the installed schema. Do not count it as a real single-mutant kill. RM-PR-05 uses a manual-review fixture to change the reason independently of outcome; RM-PR-01 uses a same-version, unchanged-policy, unexpired regeneration to isolate the decision-action predicate from the regeneration alternative; RM-PR-02 first approves, then attempts rejection at the next revision (no UNIQUE collision), with a valid regeneration as the positive control. The remaining witnesses change exactly one allowed snapshot field.
 
 Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-priority-review-operands.test.ts`; remove each listed conjunct independently in the real migration and restore after each run. Expected kills only; execution not performed in this review.
+
+## Reports-18 — reschedule and absence warning insert/transition operands
+
+Direct installed-D1 tests in `test/reports-warning-operands.test.ts`. Each test resets local migrations and fictional families/staff, requires the named guard error and unchanged warning rows for invalid operations, and exercises a legal operation. RM-RW refers to `migrations/0108_reschedule_warnings.sql`; RM-AW to `migrations/0109_absence_warnings.sql`. The old RM-W probes at test/reports-mutation-triggers.test.ts:64–79 only evaluate whole CASE WHEN predicates.
+
+| SQL lines (0108 / 0109) | Removed operand / mutation | Designated tests (expected) |
+|---|---|---|
+| 20 / 25 | family deleted, anonymized, opted out filters; family id match | RM-RW/AW-01, -02, -03; -01 also kills id removal |
+| 22 / 27 | initial status; equal creation/update timestamps | RM-RW/AW-04, -05 |
+| 22 / 27 | creator id, role, active, not deleted | RM-RW/AW-06 through -09 |
+| — / 27 | conflict must initially be NULL | RM-AW-10 |
+| 32 / 39 | same-state status, review time, reviewer | RM-RW/AW-11 through -13 |
+| 33 / 40 | erasure status, preserved review time, reviewer | RM-RW/AW-14 through -16 |
+| 34 / 41 | pending predecessor for cancellation | RM-RW/AW-17 |
+| 35 / 42 | review predecessor, same family, review time equals updated_at | RM-RW/AW-18 through -20 |
+| 35 / 42 | reviewer id, role, active, not deleted | RM-RW/AW-21 through -24 |
+| 35 / 42 | family deleted / opt-out filters, family id | RM-RW/AW-25, -26; -25 also kills id removal |
+| 23 / — | cycle blocked status, ancestor mismatch, future predecessor, reviewed_at non-null, invalid cooldown, strict cooldown, lineage filter | RM-RW-27 through -33 respectively |
+| — / 28 | cycle family mismatch, streak <= review (including equality), creation before previous update, subscription-key filter | RM-AW-27 through -30 |
+| — / 29 | ancestor history, same-family exclusion, lineage filter | RM-AW-31 through -33 |
+
+Masking: merged-family filters are redundant with deleted_at (0007 families CHECK); reschedule creation reviewed_at and cancellation reviewed_at NULL tests are redundant with status/review CHECKs. In the cycle predicates, a reschedule pending predecessor on the same family is independently blocked by UNIQUE; cancelled is the witness for its status group. An erased reschedule ancestor independently fails the family mismatch branch. Absence pending/cancelled necessarily have NULL review, and a non-erased matching-key row with NULL review is pending/cancelled (erased has NULL key): those two operands at 0109:28 mask each other. Review-family anonymization is independently blocked by the earlier family_anonymized guard (0108:28 / 0109:34). Cancellation target-status membership and review target-status membership are constrained by the row's status/review CHECKs and the other valid alternatives; not claimed as single-operand kills. Reviewer identity and role share a witness, as do unchanged-status and erasure-status branches; the table names designated kills, not exclusive kills. The reschedule invalid-date witness uses valid year-9999 timestamps with a cooldown overflowing SQLite's date range.
+
+Scope: this section covers the listed insert/cycle and state-transition predicates; identity/evidence immutability, merge-update and absence conflict-update (0109:37) are not expanded here beyond existing whole-WHEN probes. No application changes. Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-warning-operands.test.ts`; remove each mapped operand independently in real migrations, rerun and restore. Expected kills only; execution not performed in this review.

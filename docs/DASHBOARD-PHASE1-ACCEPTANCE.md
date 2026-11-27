@@ -4,9 +4,9 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner**
+**proposal by engineer and ChatGPT, unconfirmed by owner**
 
-اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك. وسم الاقتراح لا يعني وجود مراجعة؛ تُسجَّل المراجعة فقط حيث توجد، مع الجزء والنطاق والـSHA الكامل أو التصريح بعدم معرفته. تبقى المراجعات السابقة والقرارات المعلقة ونسب التفويض غير المتحقق منها محفوظة. أحمد (المستخدم، ليس مالكا قانونيا). لا ادعاء جاهزية إنتاج أو اجتياز اختبار. كل fixtures أدناه وهمية، وكل اختبارات اللوحة الجديدة مقترحة ولم تُشغّل.
+اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك. وسم الاقتراح لا يعني وجود مراجعة؛ تُسجَّل المراجعة فقط حيث توجد، مع الجزء والنطاق والـSHA الكامل أو التصريح بعدم معرفته. تبقى المراجعات السابقة والقرارات المعلقة ونسب التفويض غير المتحقق منها محفوظة. المستخدم (ملكيته القانونية غير مثبتة). لا ادعاء جاهزية إنتاج أو اجتياز اختبار. كل fixtures أدناه وهمية، وكل اختبارات اللوحة الجديدة مقترحة ولم تُشغّل.
 
 ## 1. المراجع وطريقة تسجيل القبول
 

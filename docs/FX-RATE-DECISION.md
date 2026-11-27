@@ -4,9 +4,9 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.**
+**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT, unconfirmed by owner.**
 
-الوسم الموحد للاقتراحات؛ أحمد (المستخدم، ليس مالكا قانونيا). مراجعة 011 للنسخة السابقة لا تعني مراجعة هذا التجميع أو اعتماد المالك. هذا النص يحل محل اختيار auto-authoritative feed والإجمالي المحول الاختياري في النسخة السابقة. لا تغيير B26 في سجل المالك، لا runtime أو merge/deploy/spend أو بيانات حقيقية.
+الوسم الموحد للاقتراحات؛ المستخدم (ملكيته القانونية غير مثبتة). مراجعة 011 للنسخة السابقة لا تعني مراجعة هذا التجميع أو اعتماد المالك. هذا النص يحل محل اختيار auto-authoritative feed والإجمالي المحول الاختياري في النسخة السابقة. لا تغيير B26 في سجل المالك، لا runtime أو merge/deploy/spend أو بيانات حقيقية.
 
 مرجع التصميم الوحيد هو [DECISION-DASHBOARD-DESIGN.md](DECISION-DASHBOARD-DESIGN.md) من `pilot/docs-dashboard-all-1` عند `24e1dcdf9a5060c5d873364c41336a223b80028f`، مع تعديلات الاتساق الحالية فقط. الروابط النسبية تشير إلى الملفات الخمسة في نفس commit؛ [DASHBOARD-PHASE1-DTO-SPEC.md](DASHBOARD-PHASE1-DTO-SPEC.md) هو manifest تثبيت محتواها، و[DASHBOARD-PHASE1-API-PERMISSIONS.md](DASHBOARD-PHASE1-API-PERMISSIONS.md) يحدد نطاق API المقترح. لا مرجع تصميم بديل.
 
@@ -79,7 +79,7 @@
 
 نبدأ manual-only بعد تكليف؛ الاقتراح المجاني عند الطلب من نموذج owner هو التوصية الأبسط الآن بدل الجلب المجدول السابق الذي كان يهدف لتحديث السعر تلقائيًا. جلب مجدول لاحقًا إن أُقرّ لتحسين الاقتراح فقط يحتاج مراجعة تكامل Claude؛ لا حفظ سعر أو draft تلقائي حتى عند Cron. لا Cron ثالث؛ موجود */5 و0 3 UTC (wrangler.toml). حد أولي مقترح للطلب الخارجي 4 محاولات/يوم/بيئة، durable quota metadata بلا قيمة سعر، backoff على 429، لا retries غير محدودة. لا poll خارجي لكل مستخدم. لا D1 write لكل قراءة chip. راجع [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) و[D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) و[D1 limits](https://developers.cloudflare.com/d1/platform/limits/) قبل التنفيذ؛ صفوف يومية قليلة وindexed، free tier فقط؛ قياس CPU والصفوف الفعلية، لا ضمان قبل الاختبار، لا ترقية مدفوعة.
 
-Claude Code يملك عقود module.ts، jobs runner الفعلي src/worker/jobs.ts، scheduler/RBAC وsrc/integrations/؛ src/contracts/jobs.ts غير موجود في المرجع. أي migration/service/DTO/route جديد مهمة مستقلة بإذن أحمد (المستخدم، ليس مالكا قانونيا)، مع ownership للوحدة، audit وguards وPII-free. لا تغيير src أو contracts أو jobs أو migrations هنا. لا اعتماد تنفيذ.
+Claude Code يملك عقود module.ts، jobs runner الفعلي src/worker/jobs.ts، scheduler/RBAC وsrc/integrations/؛ src/contracts/jobs.ts غير موجود في المرجع. أي migration/service/DTO/route جديد مهمة مستقلة بإذن المستخدم (ملكيته القانونية غير مثبتة)، مع ownership للوحدة، audit وguards وPII-free. لا تغيير src أو contracts أو jobs أو migrations هنا. لا اعتماد تنفيذ.
 
 ## 8. قرارات المالك المفتوحة (B26)
 

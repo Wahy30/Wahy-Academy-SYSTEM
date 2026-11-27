@@ -4,9 +4,9 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner**
+**proposal by engineer and ChatGPT, unconfirmed by owner**
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك.** التسمية تعكس مراجعات 011 السابقة للتصميم؛ لا ادعاء أن 011 راجع هذا التجميع أو نفذ اختباراته. أحمد (المستخدم، ليس مالكا قانونيا).
+**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك.** التسمية تعكس مراجعات 011 السابقة للتصميم؛ لا ادعاء أن 011 راجع هذا التجميع أو نفذ اختباراته. المستخدم (ملكيته القانونية غير مثبتة).
 
 ## 1. الهدف والنطاق
 
@@ -92,4 +92,4 @@ DD-O1 (أول دفع مؤهل/استرداد/دمج/عملة الأسرة)، DD-
 
 ## 8. التنفيذ والملفات
 
-التسليم الأصلي docs-only كان هذا الملف وحده؛ التجميع الحالي يضيفه إلى مجموعة الوثائق الخمس مع تحديث المراجع فقط وتوضيح اتساق الحجب. المرحلة التالية بعد إذن أحمد (المستخدم، ليس مالكا قانونيا) وقرار المالك: Claude Code يراجع عقود reports/billing وRBAC وملكية البيانات، يضيف aggregate queries محدودة indexed ومختبرة على free D1/Workers، دون raw row dumps أو cron إضافي أو خدمات مدفوعة، ويحافظ على عقود المال والدفتر. أسماء DTO/fields هنا تصميم وليست تنفيذًا. لا اختبار runtime أو DB أو بيانات حقيقية؛ لا تعديل src/contracts/routes، لا merge/deploy/spend أو push إلى main. 011 يراجع هذا الـcommit الجديد قبل أي اعتماد.
+التسليم الأصلي docs-only كان هذا الملف وحده؛ التجميع الحالي يضيفه إلى مجموعة الوثائق الخمس مع تحديث المراجع فقط وتوضيح اتساق الحجب. المرحلة التالية بعد إذن المستخدم (ملكيته القانونية غير مثبتة) وقرار المالك: Claude Code يراجع عقود reports/billing وRBAC وملكية البيانات، يضيف aggregate queries محدودة indexed ومختبرة على free D1/Workers، دون raw row dumps أو cron إضافي أو خدمات مدفوعة، ويحافظ على عقود المال والدفتر. أسماء DTO/fields هنا تصميم وليست تنفيذًا. لا اختبار runtime أو DB أو بيانات حقيقية؛ لا تعديل src/contracts/routes، لا merge/deploy/spend أو push إلى main. 011 يراجع هذا الـcommit الجديد قبل أي اعتماد.

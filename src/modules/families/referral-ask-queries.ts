@@ -22,3 +22,11 @@ export async function scopedAsk(db:D1Database,auth:Authorization,id:string){
   return db.prepare('SELECT '+ASK_COLS+' FROM referral_asks a JOIN families f ON f.id=a.family_id WHERE a.id=? AND a.deleted_at IS NULL AND '+LIVE_FAMILY+' AND '+s.sql).bind(id,...s.params).first<AskRow>();
 }
 export const ASK_REVISION_SQL='SELECT 1 FROM referral_asks WHERE id=?1 AND family_id=?2 AND revision=?3 AND status=?4 AND deleted_at IS NULL';
+
+// Scope consent and effective state in the same read; no private projection after a separate unchecked family lookup.
+export async function scopedConsent(db:D1Database,auth:Authorization,familyId:string){
+  const s=scopeWhere(auth,'f.assignee_id'),cols=CONSENT_COLS.split(',').map(k=>'p.'+k).join(',');
+  const sql='SELECT '+cols+',COALESCE((SELECT referral_consent_state FROM referral_contact_preferences WHERE family_id IN '+FAMILY_AND_MERGED_SQL+' AND deleted_at IS NULL ORDER BY '+CONSENT_ORDER+" LIMIT 1),'unknown') AS effective FROM families f LEFT JOIN referral_contact_preferences p ON p.family_id=f.id AND p.deleted_at IS NULL WHERE f.id=?1 AND "+LIVE_FAMILY+' AND '+s.sql;
+  const r=await db.prepare(sql).bind(familyId,...s.params).first<ConsentRow&{effective:ConsentState}>();
+  if(!r)return null;const {effective,...consent}=r;return {consent:consent.id===null?null:consent,effective};
+}

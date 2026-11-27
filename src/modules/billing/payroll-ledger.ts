@@ -3,7 +3,7 @@ import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,ledgerAuth,guardActor } from './ledger-common';
+import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
@@ -28,6 +28,10 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','deferral_reason']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await payrollState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  const document=await ctx.db.prepare('SELECT created_by FROM payroll_documents WHERE id=?1').bind(id).first<{created_by:string}>();
+  if(!document)return conflict('payroll draft changed');
+  const soleOwner=await guardDistinctConfirmer(ctx,document.created_by);
   if(reason!==null)requireAccountingReason('payroll_defer',reason);
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');
@@ -40,7 +44,7 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+overlap+')',args);
   guardActor(ctx,actor);guardPayroll(ctx,e);
   const j=await stageExpenseAccrual(ctx,'payroll_accrual',id,'confirm',day,e.currency,e.amount,category,'salary_payable');
-  stagePayrollHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason);
+  stagePayrollHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason,soleOwner);
   try{await ctx.tx.commit();}catch(err){if(!payrollConflict(err))throw err;const winner=await payrollState(ctx.db,id);if(winner?.status==='confirmed'&&winner.version===version+1&&winner.posting_date===day&&winner.reason_code===reason){await ledgerAuth(ctx);return readReplay(ctx,winner);}return conflict('payroll confirmation changed');}
   return {payroll_id:id,version:version+1,journal_id:j.journal_id};
 }

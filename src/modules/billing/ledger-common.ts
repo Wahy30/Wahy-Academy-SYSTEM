@@ -26,6 +26,14 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false){
   return args;
 }
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";
+export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string):Promise<boolean>{
+  if(createdBy!==ctx.tx.actor)return false;
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
+  ctx.tx.assert(SOLE_OWNER,[p.userId]);return true;
+}
 export async function commitCatalog(ctx:Ctx){
   try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('ledger catalog conflict');throw e;}
 }

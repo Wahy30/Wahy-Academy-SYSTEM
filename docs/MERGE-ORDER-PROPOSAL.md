@@ -8,38 +8,40 @@
 
 The dashboard-all-1 base carried the older 16-line status-only proposal (blob `28a35c093285e691485326b11818dcafc5a89229`), without §2.1. This file imports the detailed proposal from `pilot/docs-merge-order-1` at `04f9c27e418e1c7d387105f8408d5320e77c28b5` to preserve the actual order and predicates, and adds the 011 gap notes below. Earlier scratch evidence is historical and not newly executed; the unified label is not a new review verdict.
 
-The independent scratch-only dry-run results supplied for this task are the basis of the conflict matrix below. ChatGPT checked the selected GitHub refs and relevant source files and CSS patches; it did not replay the merge or execute tests. The reported common integration ancestor is `pilot/accounting-review-11` at `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. These branches descend through different intermediate commits, not all as direct children of that SHA. Treat the conflict matrix as sequence- and pin-specific, not a guarantee for later heads. Check ancestry and refs again before a separately authorized scratch replay. No scratch or integration branch was merged in this documentation task.
+The historical independent scratch-only dry-run results, attributed to reviewer 011 (accounting-review-3) as reported by the user, are the basis of the conflict matrix below. This is reviewer attribution, not a claim that accounting-review-3 is the integration checkout or exact scratch execution SHA. No committed scratch execution or raw log was supplied; the dry-run was the reviewer's, not the engineer's or ChatGPT's. ChatGPT checked the selected GitHub refs and relevant source files and CSS patches; it did not replay the merge or execute tests. The reported common integration ancestor is `pilot/accounting-review-11` at `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. These branches descend through different intermediate commits, not all as direct children of that SHA. Treat the conflict matrix as sequence- and pin-specific, not a guarantee for later heads. Check ancestry and refs again before a separately authorized scratch replay. No scratch or integration branch was merged in this documentation task.
 
 The authoritative head inventory at the time of this proposal is [PILOT-STATUS.md at docs-refresh-6](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/37d83086d77a62fc3eae8c375ee5879ea4105033/docs/PILOT-STATUS.md). Earlier [merge-order proposal](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/b61c2e50b937be9f4e4ca48dd5aefa19c3ca52d0/docs/MERGE-ORDER-PROPOSAL.md) and [handoff summary](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/b61c2e50b937be9f4e4ca48dd5aefa19c3ca52d0/docs/INTEGRATION-HANDOFF-SUMMARY.md) remain historical dependency evidence, not current selections. Verify with `git ls-remote --heads origin`. Do not treat an engineer verification or 011 no-blocker verdict as approval of the combined tree.
 
 ## 1. Proposed integration sequence (future scratch only)
 
-Start from the common base, never main or a live deployment. Replay in the order below, stop and resolve each conflict before proceeding. The exact SHA pins intentionally reproduce the reported dry-run set, rather than silently substitute newer screen revisions. For a final integration candidate, separately evaluate the later -6 revisions and documentation follow-ups listed in the status register; rerun scratch conflict and test checks for changed selections. Merge descendants using Git ancestry, not a second cherry-pick of an already inherited commit.
+Start from the common base, never main or a live deployment. Replay in the order below, stop and resolve each conflict before proceeding. The historical entries preserve the exact reported dry-run set, rather than silently substitute newer screen revisions. Two previously omitted migration-test branches are now explicit proposed steps 1–2; they were not documented in the original dry-run and no new conflict-free result is claimed for them. Renumbered table 0–19 retains all original steps in relative order (old steps 1–17 are now 3–19). For a final integration candidate, separately evaluate the later -6 revisions and documentation follow-ups listed in the status register; rerun scratch conflict and test checks for changed selections. Merge descendants using Git ancestry, not a second cherry-pick of an already inherited commit.
 
 | Step | Branch (pilot/) | Full pinned SHA | Reported dry-run result / handling |
 |---|---|---|---|
 | 0 | accounting-review-11 | `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` | common starting tree |
-| 1 | claude-b3f-1 | `8abde7d49ce87b81c18772fedf68b07499f8b75e` | clean; lease-token migration 0062 and fencing |
-| 2 | b3f-tests-1 | `190852002ddd610a023d0cd79a2260d9a7801263` | clean; descendant of step 1, preserve original and added probes |
-| 3 | claude-finance-routes-1 | `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e` | clean; backend contracts before screens |
-| 4 | reports-25 | `b84e1517e9d1e930a94c9fdec4c60478b8b888a9` | clean; includes reports-24; preserve HTTP projection tests |
-| 5 | docs-owner-decisions-1 | `094126ca5373b258bb295abebc5b3d90f2a7669f` | clean; guide only, includes its historical documentation ancestry |
-| 6 | docs-privacy-1-reports25 | `31371d592e796e4867b9cd38635d181225ef9984` | clean; includes reports-25, not an independent docs-only integration branch |
-| 7 | screen-invoice-4 | `ff37d958c3f4a9bb6de7def392696a4615022303` | docs/DECISIONS.md, docs/INTEGRATION-HANDOFF.md; reconcile both |
-| 8 | screen-expense-3 | `e42bde1b2241c7b738f8cbf6001b008c2c1203ab` | four shared web files; union, keep gates |
-| 9 | screen-payroll-3 | `d31a843da7d717fcc1843878ddcbf2a317945547` | same four files; retain payrollOwn in operations group |
-| 10 | screen-credit-note-2 | `c8c89984a4bd36c55dd7746b36b85a64de2a262d` | same four files; union all screens |
-| 11 | screen-invoice-5 | `b6bc86757a6a08e5d14bc775b209a46c94df4661` | styles.css only (add/add); append invoice accessibility block |
-| 12 | screen-expense-5 | `ffbabe5b736aae4919d1b954916185a05ac1d747` | styles.css only (add/add); append expense accessibility block |
-| 13 | screen-payroll-5 | `2d1b48242dfbb94bb86d456019dd30c9bc116188` | styles.css only (add/add); append payroll accessibility block |
-| 14 | screen-credit-note-5 | `ccb3e7806646352e65405e3c917f46f237258b39` | styles.css only (add/add); append correction accessibility block |
-| 15 | docs-refresh-5 | `025b1839d11583a3051f2cb8a1fc7efcbb788071` | docs/MERGE-ORDER-PROPOSAL.md, docs/PILOT-STATUS.md; no blanket ours |
-| 16 | docs-refresh-6 | `37d83086d77a62fc3eae8c375ee5879ea4105033` | proposed documentation follow-up, not a new dry-run result; exact status snapshot wins |
-| 17 | docs-merge-order-1 | final HEAD of this proposal branch | retain this proposal (inherits refresh-6); confirm ref and replay documentation delta; not dry-run verified |
+| 1 | mig-pins-1 | `af934eb352efa7ebb19c8c0ab8efa413825ab8e8` | proposed addition; test-only, adds migration-pins-0045-0056.test.ts; parent step 0; not dry-run verified |
+| 2 | mig-pins-2 | `56bd53bec469111be8b34a400e56b2332a992039` | proposed addition; test-only, adds migration-pins-0045-0056-extra.test.ts; direct descendant of step 1; not dry-run verified |
+| 3 | claude-b3f-1 | `8abde7d49ce87b81c18772fedf68b07499f8b75e` | clean; lease-token migration 0062 and fencing |
+| 4 | b3f-tests-1 | `190852002ddd610a023d0cd79a2260d9a7801263` | clean; descendant of step 3, preserve original and added probes |
+| 5 | claude-finance-routes-1 | `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e` | clean; backend contracts before screens |
+| 6 | reports-25 | `b84e1517e9d1e930a94c9fdec4c60478b8b888a9` | clean; includes reports-24; preserve HTTP projection tests |
+| 7 | docs-owner-decisions-1 | `094126ca5373b258bb295abebc5b3d90f2a7669f` | clean; guide only, includes its historical documentation ancestry |
+| 8 | docs-privacy-1-reports25 | `31371d592e796e4867b9cd38635d181225ef9984` | clean; includes reports-25, not an independent docs-only integration branch |
+| 9 | screen-invoice-4 | `ff37d958c3f4a9bb6de7def392696a4615022303` | docs/DECISIONS.md, docs/INTEGRATION-HANDOFF.md; reconcile both |
+| 10 | screen-expense-3 | `e42bde1b2241c7b738f8cbf6001b008c2c1203ab` | four shared web files; union, keep gates |
+| 11 | screen-payroll-3 | `d31a843da7d717fcc1843878ddcbf2a317945547` | same four files; retain payrollOwn in operations group |
+| 12 | screen-credit-note-2 | `c8c89984a4bd36c55dd7746b36b85a64de2a262d` | same four files; union all screens |
+| 13 | screen-invoice-5 | `b6bc86757a6a08e5d14bc775b209a46c94df4661` | styles.css only (add/add); append invoice accessibility block |
+| 14 | screen-expense-5 | `ffbabe5b736aae4919d1b954916185a05ac1d747` | styles.css only (add/add); append expense accessibility block |
+| 15 | screen-payroll-5 | `2d1b48242dfbb94bb86d456019dd30c9bc116188` | styles.css only (add/add); append payroll accessibility block |
+| 16 | screen-credit-note-5 | `ccb3e7806646352e65405e3c917f46f237258b39` | styles.css only (add/add); append correction accessibility block |
+| 17 | docs-refresh-5 | `025b1839d11583a3051f2cb8a1fc7efcbb788071` | docs/MERGE-ORDER-PROPOSAL.md, docs/PILOT-STATUS.md; no blanket ours |
+| 18 | docs-refresh-6 | `37d83086d77a62fc3eae8c375ee5879ea4105033` | proposed documentation follow-up, not a new dry-run result; exact status snapshot wins |
+| 19 | docs-merge-order-1 | `04f9c27e418e1c7d387105f8408d5320e77c28b5` | retain this proposal (inherits refresh-6); confirm ref and replay documentation delta; not dry-run verified |
 
-Migration test omission: `pilot/mig-pins-1` at `af934eb352efa7ebb19c8c0ab8efa413825ab8e8` adds only `test/migration-pins-0045-0056.test.ts`; `pilot/mig-pins-2` at `56bd53bec469111be8b34a400e56b2332a992039` adds only `test/migration-pins-0045-0056-extra.test.ts`. Direct parents are respectively `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` and mig-pins-1; both are test-only branches in sequence above the common base. Their omission from the original order has no documented reason; do not claim it was intentional. Both file additions and parent SHAs were directly checked; no tests executed and no conflict-free result asserted. Consider the latest descendant with the other migration test pins in a separately authorized replay.
+Migration test steps 1–2 (previous omission): `pilot/mig-pins-1` at `af934eb352efa7ebb19c8c0ab8efa413825ab8e8` adds only `test/migration-pins-0045-0056.test.ts`; `pilot/mig-pins-2` at `56bd53bec469111be8b34a400e56b2332a992039` adds only `test/migration-pins-0045-0056-extra.test.ts`. Direct parents are respectively `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` and mig-pins-1; both are test-only branches in sequence above the common base. Their omission from the original order has no documented reason; do not claim it was intentional. Both file additions and parent SHAs were directly checked; no tests executed and no conflict-free result asserted. Consider the latest descendant with the other migration test pins in a separately authorized replay.
 
-Steps 1–6 were reported conflict-free, not certified logically correct. Steps 7–15 are the reported conflicting sequence. Steps 16–17 are proposed additions to preserve the latest status and plan. A later authorized selection may integrate the descendant directly where its ancestor is already present; do not count inherited work twice. The four shared web files in steps 8–10 are `src/web/App.tsx`, `src/web/Navigation.tsx`, `src/web/access.ts`, and `src/web/styles.css`.
+Steps 3–8 (old 1–6) were reported conflict-free by 011, not certified logically correct. Steps 9–17 (old 7–15) are the reported conflicting sequence. Steps 1–2 and 18–19 are proposed additions, not part of the original reported dry-run. A later authorized selection may integrate the descendant directly where its ancestor is already present; do not count inherited work twice. The four shared web files in steps 10–12 are `src/web/App.tsx`, `src/web/Navigation.tsx`, `src/web/access.ts`, and `src/web/styles.css`.
 
 ## 2. Conflict-resolution instructions
 
@@ -59,7 +61,7 @@ Additional expected documentation conflicts (not replayed): `docs/OWNER-DECISION
 
 ### 2.1 Exact navigation and page lists
 
-Critical trap: Navigation.tsx defines groups on one long line. payroll-3 adds `payrollOwn` to operations while the other screens add finance entries. Choosing either complete side loses part of the union; dropping payrollOwn removes the teacher's own-payroll entry even when access and routing are correct. The scratch report identified two failing tests (navigation-polish and payroll.test) in that bad resolution; no fresh test result is claimed here.
+Critical trap: Navigation.tsx defines groups on one long line. payroll-3 adds `payrollOwn` to operations while the other screens add finance entries. Choosing either complete side loses part of the union; dropping payrollOwn removes the teacher's own-payroll entry even when access and routing are correct. The scratch report attributed to reviewer 011 (accounting-review-3) identified two failing tests (navigation-polish and payroll.test) in that bad resolution; no fresh test result is claimed here.
 
 Expected group declaration (the base groups and each branch's contribution were read directly):
 
@@ -109,4 +111,4 @@ Each includes visible focus, min 44px inputs/buttons, wrapping/min-inline-size a
 
 ## 4. Later heads and limits
 
-The reported dry-run only covers the named pins above. Later screen -6 revisions, docs-owner-decisions-2/3, docs-privacy-2, docs-refresh-7, CAC/LTV and decision-dashboard proposals need selection and fresh scratch review; no conflict-free assertion extends to them. A descendant may incorporate earlier pins but does not inherit a review verdict. This document itself does not run commands, merge branches, modify runtime code, tests or migrations, or authorize integration.
+The historical dry-run reported by reviewer 011 (accounting-review-3) covers only the original steps explicitly marked as reported dry-run evidence; it does not cover the newly numbered migration-test steps or proposed documentation follow-ups. Later screen -6 revisions, docs-owner-decisions-2/3, docs-privacy-2, docs-refresh-7, CAC/LTV and decision-dashboard proposals need selection and fresh scratch review; no conflict-free assertion extends to them. A descendant may incorporate earlier pins but does not inherit a review verdict. This document itself does not run commands, merge branches, modify runtime code, tests or migrations, or authorize integration.

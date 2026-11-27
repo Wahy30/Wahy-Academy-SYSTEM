@@ -7,9 +7,11 @@
 import { env } from 'cloudflare:test';
 import { beforeAll,describe,expect,it } from 'vitest';
 import { redactAudit } from '../src/worker/audit-redaction';
-import { auditStatement } from '../src/worker/tx';
+import { auditStatement,TxImpl } from '../src/worker/tx';
+import { def } from '../src/modules/billing/module';
+import { onFamilyAnonymized } from '../src/modules/billing/handlers';
 import { ulid } from '../src/shared/ulid';
-import { resetFamilies } from './support/families-harness';
+import { createCard,resetFamilies } from './support/families-harness';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),timeout=120000,entity='payment_requests';
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const request=(id:string)=>({targets:[{entity,entityId:id}],fields:['reason_note'],reason:'erasure_request',actor:'user:u_admin' as const,userId:'u_admin',now});
@@ -111,3 +113,76 @@ it('AUD-011b B2: a late row behind the durable cursor is not skipped on retry',a
   expect((await permits(id)).reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(102);
 },timeout);
 // B6: retain test/accounting-review-3-invariants.test.ts R3-04 unchanged; run it alongside this suite.
+
+// B3 acceptance (audit-redaction.ts:90-120, 132-151): two overlapping identical requests
+// may produce a retryable stale-page conflict, but exactly N rows are changed/count once,
+// every original audit row survives, and a fresh retry does not rewrite a committed permit.
+it('AUD-011b B3 concurrent same-target redactors preserve all 201 rows and count each once',async()=>{
+  const id=ulid(),other=ulid(),n=201;await seed(id,n);await seed(other,1);
+  const original=await auditRows(id),unrelated=await auditRows(other);
+  const real=env.DB,stale=Object.create(real) as D1Database;stale.prepare=real.prepare.bind(real);
+  let winner:Awaited<ReturnType<typeof redactAudit>>|undefined,committed:AuditRow[]|undefined,ran=false;
+  stale.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
+    if(!ran){ran=true;winner=await redactAudit(real,request(id));committed=await auditRows(id);}
+    return real.batch<T>(statements);
+  };
+  // First invocation is still in flight, with a page already read, when the second commits.
+  await expect(redactAudit(stale,request(id))).rejects.toThrow(/NOT NULL constraint failed: tx_guards/);
+  expect(ran).toBe(true);expect(winner?.rows).toBe(n);expect(await auditRows(id)).toEqual(committed);
+  const resumed=await redactAudit(real,request(id)),after=await auditRows(id);
+  expect(resumed.rows).toBe(0);exactErasure(original,after,n);expect(after).toEqual(committed);
+  const ps=await permits(id);expect(ps.every(x=>x.status==='closed')).toBe(true);expect(ps.reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(n);
+  expect(await auditRows(other)).toEqual(unrelated);
+},timeout);
+
+// B4 acceptance (billing/handlers.ts:8-20,46-52): a delayed merge lineage change behind
+// the outer target cursor during inner audit paging must invalidate the source-write batch.
+// Until retry, no source note is cleared. Retry covers all descendants, retains prior
+// permits without rewriting rows, and preserves financial/decision facts.
+// The raw lineage mutation below is a fictional delayed-merge fixture, matching AUD-011;
+// it does not assert that the public merge route permits merging an anonymized card.
+it('AUD-011b B4 merge lineage changes between audit pages; stale clear rejects and retry erases both families',async()=>{
+  const f=(await createCard('+12025550179')).family.id,g=(await createCard('+12025550180')).family.id;
+  const [lateId,currentId]=[ulid(),ulid()].sort();const hash=()=>crypto.randomUUID().replace(/-/g,'').repeat(2);
+  async function note(familyId:string,id:string,n:number){
+    const i=ulid();
+    await stmt("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-01','USD',1000,0,1000,'open',?3,?3,'user:u_admin')",i,familyId,at).run();
+    await env.DB.batch([
+      stmt("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,1,'USD',?3,?4,?4,'pending',?3,'user:u_sales',?3)",id,familyId,at,hash()),
+      stmt("INSERT INTO payment_request_allocations(id,request_id,invoice_id,currency,amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,'USD',1,?4,'user:u_sales',?4)",ulid(),id,i,at),
+      stmt("UPDATE payment_requests SET status='rejected',decided_by='user:u_admin',decided_at=?2,reason_code='other',reason_note='Fake source note',updated_at=?2 WHERE id=?1",id,at),
+    ]);await seed(id,n);
+  }
+  await note(f,currentId,101);await note(g,lateId,1);
+  await stmt("UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=?2,anonymized_at=?2,updated_at=?2 WHERE id=?1",f,at).run();
+  const current=await auditRows(currentId),late=await auditRows(lateId);
+  const notes=()=>stmt('SELECT id,reason_note FROM payment_requests WHERE id IN (?1,?2) ORDER BY id',currentId,lateId).all().then(r=>r.results);
+  const facts=()=>Promise.all([
+    stmt('SELECT id,family_id,amount,currency,paid_at,status,decided_at,decided_by,reason_code,confirmed_payment_id FROM payment_requests WHERE id IN (?1,?2) ORDER BY id',currentId,lateId).all().then(r=>r.results),
+    stmt('SELECT * FROM payment_request_allocations WHERE request_id IN (?1,?2) ORDER BY id',currentId,lateId).all().then(r=>r.results),
+    stmt('SELECT * FROM invoices WHERE family_id IN (?1,?2) ORDER BY id',f,g).all().then(r=>r.results),
+  ]);
+  const originalFacts=await facts(),originalNotes=await notes(),event={id:ulid(),name:'family.anonymized' as const,payload:{familyId:f},emittedBy:'user:u_owner' as const,at,attempts:0};
+  async function plan(db:D1Database){
+    const tx=new TxImpl({db,module:def,actor:'handler:billing.onFamilyAnonymized',now:()=>now,runtimeCommitOnly:true});
+    await onFamilyAnonymized(event,{env:{...env,DB:db},tx,now});return tx;
+  }
+  const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let pages=0;
+  proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
+    const result=await real.batch<T>(statements);
+    if(++pages===1){
+      const partial=await auditRows(currentId);exactErasure(current.slice(0,100),partial.slice(0,100),100);expect(partial.slice(100)).toEqual(current.slice(100));
+      await stmt('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1',g,f,at).run();
+    }
+    return result;
+  };
+  const stale=await plan(proxy);expect(pages).toBe(2);
+  const committed=await auditRows(currentId);exactErasure(current,committed,101);expect(await auditRows(lateId)).toEqual(late);
+  await expect(stale.commitByRuntime()).rejects.toMatchObject({code:'conflict'});
+  expect(await notes()).toEqual(originalNotes);expect(await facts()).toEqual(originalFacts);
+  await (await plan(real)).commitByRuntime();
+  expect(await notes()).toEqual([{id:lateId,reason_note:null},{id:currentId,reason_note:null}]);expect(await facts()).toEqual(originalFacts);
+  expect(await auditRows(currentId)).toEqual(committed);exactErasure(late,await auditRows(lateId),1);
+  expect((await permits(currentId)).reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(101);
+  expect((await permits(lateId)).reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(1);
+},timeout);

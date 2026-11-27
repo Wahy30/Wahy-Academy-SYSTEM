@@ -1,0 +1,21 @@
+import { it } from 'vitest';
+import { env,expect,resetFamilies,ctx,admin,owner,active,invoice,receipt,close,apr,snapshot,competingBatch,journal,stmt,issues,refundGate,rejected } from './support/accounting-review-2';
+import { record } from '../src/modules/billing/service';
+import { createCreditNote,confirmCreditNote,readFamilyCredit } from '../src/modules/billing/credit-notes';
+import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
+import { readLedgerReport } from '../src/modules/billing/ledger-reports';
+it('R2-04 linked refund after deferred payment is atomic across close and Cairo month boundary',async()=>{
+ await resetFamilies();await active('invoice','payment','credit_note','refund');await refundGate();const {f,id}=await invoice();await close('2026-01');
+ const p=await record(ctx(),receipt(f,id,1000));await close('2026-02');const n=await createCreditNote(ctx(),{invoice_id:id,amount:300,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(),n.credit_note_id);
+ const credit=await readFamilyCredit(ctx(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(300);const lot=credit.lots[0]!.id,allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();
+ if(!allocation)throw Error('missing allocation');const body={payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin',credit_lot_id:lot};
+ const a=await createRefundApproval(ctx(owner),body),v={approval_id:a.approval_id,idempotency_key:body.idempotency_key};let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+ const proxy=competingBatch(async()=>{await close('2026-03');settled=await snapshot();});
+ await expect(recordRefund(ctx(admin,proxy),v)).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(settled);expect((await readFamilyCredit(ctx(),{family_id:f,currency:'USD'})).balance).toBe(300);
+ const original=await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',p.payment_id).first(),r=await recordRefund(ctx(admin,env.DB,apr),v);
+ expect(await journal('refund',r.refund_id)).toMatchObject({posting_date:'2026-04-01',currency:'USD'});expect(await journal('payment',p.payment_id)).toMatchObject({posting_date:'2026-02-01'});expect(await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',p.payment_id).first()).toEqual(original);
+ expect((await readFamilyCredit(ctx(),{family_id:f,currency:'USD'})).balance).toBe(200);expect((await readFamilyCredit(ctx(),{family_id:f,currency:'EGP'})).balance).toBe(0);
+ await close('2026-04',apr);const stable=await snapshot();expect(await recordRefund(ctx(admin,env.DB,apr),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
+ const cash=(currency:string,start:string,end:string)=>readLedgerReport(ctx(),{kind:'cash_movements',currency,period_start:start,period_end:end,limit:100,after:null});
+ expect((await cash('USD','2026-02-01','2026-02-28')).total.cash_in).toBe(1000);expect((await cash('USD','2026-04-01','2026-04-30')).total.cash_out).toBe(100);expect((await cash('EGP','2026-01-01','2026-04-30')).total.cash_net).toBe(0);expect(await issues()).toEqual([]);
+},120000);

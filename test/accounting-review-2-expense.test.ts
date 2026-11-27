@@ -1,0 +1,25 @@
+import { it } from 'vitest';
+import { env,expect,resetFamilies,ctx,admin,active,close,snapshot,competingBatch,apr,journal,stmt,issues,rejected } from './support/accounting-review-2';
+import { createExpense } from '../src/modules/billing/expenses';
+import { confirmExpense,recordExpensePayment,voidExpense,readExpense,readExpensesByPeriod } from '../src/modules/billing/expense-ledger';
+import { readLedgerReport } from '../src/modules/billing/ledger-reports';
+it('R2-02 expenses in USD and EGP retain independent balances, historical mappings and replay over close',async()=>{
+ await resetFamilies();await active('expense','expense_payment','journal_reversal');await close('2026-01');
+ const facts={category_code:'software',currency:'USD',amount:900,expense_date:'2026-01-15',payee_label:'software_provider',description:'software_subscription',receipt_ref:'internal_receipt'},v={expense:facts,idempotency_key:crypto.randomUUID()};
+ const usd=await createExpense(ctx(),v);await rejected(()=>createExpense(ctx(),{...v,expense:{...facts,currency:'EGP'}}));
+ const egp=await createExpense(ctx(),{expense:{...facts,currency:'EGP',amount:2300},idempotency_key:crypto.randomUUID()});
+ const confirm=(expense_id:string)=>({expense_id,expected_version:1,deferral_reason:'late_expense'});
+ const u=await confirmExpense(ctx(),confirm(usd.expense_id));expect(await journal('expense',usd.expense_id)).toMatchObject({posting_date:'2026-02-01',currency:'USD'});
+ let settled:Awaited<ReturnType<typeof snapshot>>|undefined;const proxy=competingBatch(async()=>{await close('2026-02');settled=await snapshot();});
+ await expect(confirmExpense(ctx(admin,proxy),confirm(egp.expense_id))).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(settled);
+ await confirmExpense(ctx(),confirm(egp.expense_id));expect(await journal('expense',egp.expense_id)).toMatchObject({posting_date:'2026-03-01',currency:'EGP'});
+ const pay={expense_id:usd.expense_id,amount:400,currency:'USD',payment_date:'2026-03-10',idempotency_key:crypto.randomUUID()},p=await recordExpensePayment(ctx(),pay);
+ await rejected(()=>recordExpensePayment(ctx(),{...pay,expense_id:egp.expense_id,currency:'EGP'}));await rejected(()=>recordExpensePayment(ctx(),{...pay,expense_id:egp.expense_id,idempotency_key:crypto.randomUUID()}));
+ expect(await readExpense(ctx(),usd.expense_id)).toMatchObject({paid_amount:400,outstanding:500});expect(await readExpense(ctx(),egp.expense_id)).toMatchObject({paid_amount:0,outstanding:2300});
+ await close('2026-03');const stable=await snapshot();expect(await confirmExpense(ctx(),confirm(usd.expense_id))).toEqual(u);expect(await recordExpensePayment(ctx(),pay)).toEqual(p);expect(await snapshot()).toEqual(stable);
+ await voidExpense(ctx(admin,env.DB,apr),{expense_id:egp.expense_id,expected_version:2,reason_code:'correction'});
+ const report=(currency:string,start:string,end:string)=>readExpensesByPeriod(ctx(),{period_start:start,period_end:end,currency,category_code:null});
+ expect(await report('USD','2026-02-01','2026-04-30')).toMatchObject({recognized_amount:900,paid_amount:400});expect(await report('EGP','2026-03-01','2026-03-31')).toMatchObject({recognized_amount:2300,paid_amount:0});expect(await report('EGP','2026-04-01','2026-04-30')).toMatchObject({recognized_amount:-2300,paid_amount:0});
+ const cash=(currency:string)=>readLedgerReport(ctx(),{kind:'cash_movements',period_start:'2026-01-01',period_end:'2026-04-30',currency,limit:100,after:null});
+ expect((await cash('USD')).total).toMatchObject({cash_in:0,cash_out:400});expect((await cash('EGP')).total).toMatchObject({cash_in:0,cash_out:0});expect(await issues()).toEqual([]);
+},120000);

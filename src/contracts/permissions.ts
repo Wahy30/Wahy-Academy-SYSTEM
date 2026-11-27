@@ -121,17 +121,17 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'families.phones.read': 'own',
     // مهمة ٥: المبيعات بتحجز التجارب من إتاحة المدرسين (مهمة ٦) — قراءة بس.
     'teachers.read': 'all',
-    // قرار المالك (مهمة ١): تجارب كل العملاء دلوقتي.
-    // TODO(لما ييجي موظفين مبيعات جداد): تتقفل على عملاءها بس ← 'own' (مكتوبة في TASKS.md مهمة ٦).
     'trials.read': 'all',
-    'trials.write': 'all',
+    // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+    'trials.write': 'own',
     'subscriptions.read': 'all',
     'progressReports.read': 'all',
     'progressReports.review': 'all',
     'consents.read': 'all',
     'consents.record': 'all',
     'broadcasts.draft': 'all',
-    'billing.recordPayment': 'all',
+    // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+    'billing.recordPayment': 'own',
     'adSpend.read': 'all',
     'reports.read': 'team',
   },

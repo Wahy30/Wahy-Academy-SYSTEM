@@ -4,6 +4,7 @@ import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
+import { getFamilyScoped, scopeWhere } from '../families/queries';
 import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
@@ -26,8 +27,14 @@ interface RequestRow {
 }
 interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null}
 const view=(r:RequestRow):RequestView=>({request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id});
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+function requireRequestScope(ctx:Ctx){
+  const a=ctx.auth;
+  if(a.permission==='billing.recordPayment'&&a.scope==='own'&&a.principal.kind==='user'&&a.principal.role==='sales')return;
+  requireScope(a,'billing.recordPayment');
+}
 function actor(ctx:Ctx):ActorRef{
-  requireScope(ctx.auth,'billing.recordPayment');
+  requireRequestScope(ctx);
   const p=ctx.auth.principal,a:ActorRef=p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`;
   if(ctx.tx.actor!==a)throw new ApiError('forbidden','request actor mismatch');
   return a;
@@ -47,6 +54,7 @@ function isConflict(e:unknown){
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
+  if(ctx.auth.scope==='own')await getFamilyScoped(ctx.db,ctx.auth,v.family_id);
   const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
   checkAllocationLimit(v.allocations.length,limit);
   // 3D2: a stricter pilot default for every creator except a human owner/admin; exact replays above stay valid.
@@ -56,6 +64,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
     if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past');
   }
   await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
+  if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params]);}
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",
     [id,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,createdBy],{entity:'payment_requests',entityId:id,action:'create',after:{family_id:v.family_id,amount:v.amount,currency:v.currency,paid_at:v.paid_at,status:'pending'}});
@@ -66,7 +75,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   }
   try{await ctx.tx.commit();}catch(e){
     if(!isConflict(e))throw e;
-    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(winner,fingerprint,createdBy);
+    const winner=await byKey(ctx.db,key);if(winner){if(ctx.auth.scope==='own')await getFamilyScoped(ctx.db,ctx.auth,v.family_id);return requestReplay(winner,fingerprint,createdBy);}
     return conflict('payment request conflicts with existing records');
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};
@@ -117,7 +126,7 @@ export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
 }
 // The mine scope comes only from authenticated identity, never from a query parameter.
 export async function listMyRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
-  requireScope(ctx.auth,'billing.recordPayment');
+  requireRequestScope(ctx);
   const p=ctx.auth.principal;
   if(p.kind!=='user'||!['owner','admin','sales'].includes(p.role))throw new ApiError('forbidden','payment request mine requires a staff user');
   return readRequestPage(ctx,q,'user:'+p.userId);

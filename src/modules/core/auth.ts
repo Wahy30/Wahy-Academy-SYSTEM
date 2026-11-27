@@ -16,7 +16,7 @@ export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
-/** rate limit: ٥ محاولات غلط خلال ١٥ دقيقة ← قفل ١٥ دقيقة (لليوزر وللـ IP كل واحد لوحده). */
+/** rate limit: ٥ محاولات غلط خلال ١٥ دقيقة ← قفل ١٥ دقيقة (لليوزر مع IP، وللـ IP منفردًا). */
 export const RATE_LIMIT = { maxFails: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 } as const;
 
 export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';
@@ -105,7 +105,8 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
 
 // ---------- rate limit ----------
 const keyHash = (k: string) => sha256Hex(`login:${k}`);
-export const usernameKey = (username: string) => keyHash(`u:${username.trim().toLowerCase()}`);
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+export const usernameKey = (username: string, req: Request) => keyHash(`u-ip:${JSON.stringify([username.trim().toLowerCase(),clientIp(req)])}`);
 export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
@@ -121,7 +122,7 @@ export async function assertNotLocked(db: D1Database, keys: string[], now: Date)
  * محاولة غلط: العداد +١ لكل مفتاح، ولو وصل ٥ جوه الفترة يتقفل. ذري في SQL.
  * حد معروف (مراجعة PR #3 نقطة ٤): فحص القفل (الـ guard) بيحصل قبل التحقق من كلمة السر،
  * فدفعة طلبات متوازية جدًا ممكن تعدّي أكتر من ٥ تخمينات قبل ما العداد يلحق. القفل بيتطبق بعدها على طول.
- * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ١٥ دقيقة بـ ٥ محاولات غلط — tradeoff موثق في DEPLOY.md.
+ * القفل مرتبط باليوزر مع الـ IP، وقفل الـ IP المستقل يفضل قائم.
  */
 export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
   const at = now.toISOString();
@@ -174,7 +175,7 @@ async function sessionUser(db: D1Database, s: SessionRow): Promise<UserRow | nul
 }
 
 /**
- * guard الـ public_guarded `login_rate_limit`: بيرفض (429) لو الـ IP أو اليوزر مقفول — قبل أي تحقق من كلمة سر أو كود.
+ * guard الـ public_guarded `login_rate_limit`: بيرفض (429) لو الـ IP أو مفتاح اليوزر مع IP مقفول — قبل أي تحقق من كلمة سر أو كود.
  * اليوزر: من الـ body في /auth/login، ومن جلسة نص الطريق في routes الـ 2FA.
  */
 export const loginRateLimitGuard: RouteGuard = async (c) => {
@@ -182,12 +183,12 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
   const keys = [await ipKey(c.req.raw)];
   if (c.req.path.endsWith('/auth/login')) {
     const body = await c.req.json<{ username?: unknown }>().catch(() => ({}) as { username?: unknown });
-    if (typeof body.username === 'string') keys.push(await usernameKey(body.username));
+    if (typeof body.username === 'string') keys.push(await usernameKey(body.username, c.req.raw));
   } else {
     const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
     if (s) {
       const u = await c.env.DB.prepare('SELECT username FROM users WHERE id = ?1').bind(s.user_id).first<{ username: string }>();
-      if (u) keys.push(await usernameKey(u.username));
+      if (u) keys.push(await usernameKey(u.username, c.req.raw));
     }
   }
   await assertNotLocked(c.env.DB, keys, now);
@@ -259,7 +260,7 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   const user = await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL`).bind(username).first<UserRow>();
   // نفس الوقت ونفس الرسالة سواء اليوزر موجود ولا لأ.
   const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
-  const uKey = await usernameKey(username);
+  const uKey = await usernameKey(username, c.req.raw);
   // H-03: مدرس ملفه متعلق ← نفس رد «بيانات غلط» (مبنقولش السبب).
   const allowed = user && ok && user.active === 1
     ? !!(await db.prepare(`SELECT 1 FROM users u WHERE u.id = ?1 AND ${TEACHER_LOGIN_ALLOWED_SQL}`).bind(user.id).first())
@@ -286,7 +287,7 @@ function markLogin(tx: Tx, userId: string, now: Date) {
 }
 
 async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: string): Promise<never> {
-  recordFailure(c.var.tx, [await usernameKey(user.username), await ipKey(c.req.raw)], now, reason);
+  recordFailure(c.var.tx, [await usernameKey(user.username, c.req.raw), await ipKey(c.req.raw)], now, reason);
   await c.var.tx.commit();
   throw new ApiError('unauthorized', 'invalid code');
 }
@@ -337,7 +338,7 @@ export async function verifySecondFactor(c: Context<AppEnv>, code: unknown, now:
   if (step === null) return failCode(c, user, now, 'bad_totp');
 
   setLastStep(c.var.tx, user.id, step, now);
-  clearFailures(c.var.tx, await usernameKey(user.username), now);
+  clearFailures(c.var.tx, await usernameKey(user.username, c.req.raw), now);
   const out = await upgradeSession(c, s, user, now);
   await commitTotpStep(c);
   return out;
@@ -390,7 +391,7 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
     [user.id, step, at],
     { entity: 'users', entityId: user.id, action: 'totp_enabled', after: { totp_enabled: true } },
   );
-  clearFailures(tx, await usernameKey(user.username), now);
+  clearFailures(tx, await usernameKey(user.username, c.req.raw), now);
   if (s.stage === 'mfa_enroll') {
     const out = await upgradeSession(c, s, user, now);
     await commitTotpStep(c);

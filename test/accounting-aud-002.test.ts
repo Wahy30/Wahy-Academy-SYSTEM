@@ -18,7 +18,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 const at='2026-11-15T12:00:00.000Z',now=new Date(at),timeout=120000;
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
-function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?'user:'+p.userId:'service:'+p.tokenId,now:()=>clock})};}
+function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
 type OffsetRow={start_utc:string;end_utc:string;offset_minutes:number};
@@ -46,6 +46,30 @@ it('AUD-002 every calendar boundary and both sides agree with the runtime IANA d
     }
   }
 },timeout);
+it('AUD-002 pins Egypt tzdata DST transitions for 2026–2030 independently of the generated calendar',async()=>{
+  // Owner-supplied tzdata reference: last Friday in April 00:00 local to last Thursday in October 24:00 local.
+  const expected=[
+    {start_utc:'2026-04-23T22:00:00.000Z',offset_minutes:180},
+    {start_utc:'2026-10-29T21:00:00.000Z',offset_minutes:120},
+    {start_utc:'2027-04-29T22:00:00.000Z',offset_minutes:180},
+    {start_utc:'2027-10-28T21:00:00.000Z',offset_minutes:120},
+    {start_utc:'2028-04-27T22:00:00.000Z',offset_minutes:180},
+    {start_utc:'2028-10-26T21:00:00.000Z',offset_minutes:120},
+    {start_utc:'2029-04-26T22:00:00.000Z',offset_minutes:180},
+    {start_utc:'2029-10-25T21:00:00.000Z',offset_minutes:120},
+    {start_utc:'2030-04-25T22:00:00.000Z',offset_minutes:180},
+    {start_utc:'2030-10-31T21:00:00.000Z',offset_minutes:120}
+  ];
+  const rows=(await stmt("SELECT start_utc,offset_minutes FROM ledger_cairo_utc_offsets_v1 WHERE start_utc>=?1 AND start_utc<?2 ORDER BY start_utc",'2026-01-01T00:00:00.000Z','2031-01-01T00:00:00.000Z').all<{start_utc:string;offset_minutes:number}>()).results;
+  expect(rows).toEqual(expected);
+  for(const {start_utc,offset_minutes} of expected){
+    const ms=Date.parse(start_utc),before=new Date(ms-1000).toISOString();
+    expect(await stmt("SELECT offset_minutes FROM ledger_cairo_utc_offsets_v1 WHERE ?1>=start_utc AND ?1<end_utc",before).first()).toEqual({offset_minutes:offset_minutes===180?120:180});
+    expect(offsetMinutes(ms-1000,'Africa/Cairo')).toBe(offset_minutes===180?120:180);
+    expect(offsetMinutes(ms,'Africa/Cairo')).toBe(offset_minutes);
+    expect(offsetMinutes(ms+1000,'Africa/Cairo')).toBe(offset_minutes);
+  }
+});
 async function enable(...types:LegacyType[]){
   for(const source_type of types){const s=await stmt('SELECT active,updated_at FROM financial_source_types WHERE code=?1',source_type).first<{active:number;updated_at:string}>();if(!s)throw Error('missing source');if(s.active===0)await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s.updated_at});}
 }

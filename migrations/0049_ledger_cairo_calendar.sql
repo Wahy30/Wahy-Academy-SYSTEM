@@ -1,6 +1,7 @@
 -- AUD-002: exact Africa/Cairo calendar, generated from Intl by scripts/generate-cairo-ledger-calendar.mjs.
--- UTC coverage [1970-01-01, 2051-01-01). Read-only data; no source or journal rewrites.
--- Extend by new migration before expiry; missing coverage produces NULL, which IS NOT flags.
+-- UTC coverage [1970-01-01, 2051-01-01): table end year 2050. Read-only; no historical rewrites.
+-- Future intervals assume Egypt's DST law remains unchanged (2023 onward: last Friday of April 00:00 local to last Thursday of October 24:00 local; tzdata has no rule end year).
+-- Review law/tzdata changes promptly; extend by new migration before 2050. Missing coverage produces NULL, which IS NOT flags.
 CREATE VIEW ledger_cairo_utc_offsets_v1 AS
 SELECT json_extract(value,'$[0]') AS start_utc,json_extract(value,'$[1]') AS end_utc,json_extract(value,'$[2]') AS offset_minutes
 FROM json_each('[

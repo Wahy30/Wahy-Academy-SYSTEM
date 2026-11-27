@@ -7,6 +7,7 @@ export const PAGES = [
   { key: 'home', label: 'الرئيسية' },
   { key: 'families', label: 'الأسر والعملاء' },
   { key: 'pipeline', label: 'مراحل المبيعات' },
+  { key: 'followup', label: 'المتابعات اليومية' },
   { key: 'teachers', label: 'المدرسين' },
   { key: 'trials', label: 'التجارب' },
   { key: 'subscriptions', label: 'الاشتراكات' },
@@ -23,6 +24,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
     case 'families': case 'pipeline': return can(me, 'families.read');
+    case 'followup': { const scope=permissionScope(me,'families.read'); return scope==='all'||scope==='own'; }
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');
     case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';

@@ -657,3 +657,36 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 @media(max-width:640px){.correction-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .correction-screen .screen-actions>button { flex:1 1 100%; }}
 .correction-screen .correction-actions>button { min-inline-size:0; max-inline-size:100%; }
 @media(max-width:640px){.correction-screen .correction-grid { grid-template-columns:minmax(0,1fr); }}
+
+/* Credit-note-8: scoped presentation only */
+.correction-screen { font-family:Cairo,Tajawal,Tahoma,"Segoe UI",Arial,sans-serif; line-height:1.65; gap:clamp(1rem,2.4vw,1.75rem); }
+.correction-screen>.screen-heading { background:#124b3d; color:#fff; border-inline-start:4px solid #c49a49; border-radius:18px; padding:clamp(1rem,3vw,1.8rem); }
+.correction-screen>.screen-heading h2 { color:#fff; font-size:clamp(1.5rem,3vw,2.15rem); line-height:1.35; }
+.correction-screen>.screen-heading p { color:#e3eee8; font-size:.9rem; }
+.correction-screen :is(.correction-panel,.correction-card,.correction-state) { border-radius:16px; padding:clamp(.9rem,2vw,1.25rem); box-shadow:0 3px 12px #342a1d08; }
+.correction-screen .correction-panel { gap:1rem; }
+.correction-screen .correction-panel>h3 { color:#124b3d; font-size:1.25rem; line-height:1.45; }
+.correction-screen .correction-panel h4 { color:#124b3d; font-size:1.05rem; line-height:1.5; }
+.correction-screen .correction-grid { gap:1rem; align-items:start; }
+.correction-screen .correction-card { border-block-start:3px solid #b7d2c4; }
+.correction-screen .correction-preview { background:#faf8f3; }
+.correction-screen .correction-note { color:#574b39; font-size:.85rem; }
+.correction-screen .correction-amount { display:grid; grid-template-columns:minmax(0,1fr); gap:.3rem; background:#f3f8f5; border:1px solid #b7d2c4; border-radius:12px; padding:clamp(.85rem,2vw,1.15rem); }
+.correction-screen .correction-amount dt { color:#574b39; font-size:.85rem; font-weight:600; }
+.correction-screen .correction-amount dd { color:#124b3d; font-size:clamp(1.55rem,4vw,2.15rem); line-height:1.35; font-weight:700; }
+.correction-screen .correction-status { justify-self:start; display:inline-block; color:#574b39; background:#fff; border:1px solid #d7c19a; border-radius:8px; padding:.2rem .55rem; font-size:.8rem; font-weight:600; }
+.correction-screen .correction-status[data-status="paid"] { color:#124b3d; background:#e8f3ed; border-color:#86b19e; }
+.correction-screen dl>div:not(.correction-amount) { border-block-end:1px solid #eee7da; padding-block:.4rem; }
+.correction-screen dl:not(.correction-total) dt { color:#574b39; font-size:.85rem; }
+.correction-screen dd { font-weight:600; }
+.correction-screen details { border:1px solid var(--border); border-radius:10px; background:#faf8f3; padding-inline:.7rem; }
+.correction-screen details[open] { padding-block-end:.65rem; }
+.correction-screen details summary { color:#124b3d; font-weight:600; }
+.correction-screen :is(.correction-loading,.correction-empty,.correction-unavailable) { background:#faf8f3; }
+.correction-screen .correction-unavailable { border-inline-start-color:#a59474; }
+.correction-screen .correction-error { border-inline-start-color:#a46236; background:#fff9f3; }
+.correction-screen .correction-warn { background:#faf3e5; color:#574b39; border-inline-start:3px solid #c49a49; }
+.correction-screen :is(input,select,button,summary) { font-family:inherit; }
+.correction-screen button.primary-action { color:#fff; background:#124b3d; border-color:#124b3d; }
+.correction-screen button:disabled { opacity:.65; cursor:not-allowed; }
+@media(max-width:640px){.correction-screen { gap:1rem; }.correction-screen>.screen-heading { padding:1rem; border-radius:14px; }.correction-screen :is(.correction-panel,.correction-card,.correction-state) { padding:.9rem; }.correction-screen .correction-grid { grid-template-columns:minmax(0,1fr); }.correction-screen .correction-actions>button,.correction-screen .correction-state>button { width:100%; }.correction-screen dl>div { flex-direction:column; align-items:stretch; }}

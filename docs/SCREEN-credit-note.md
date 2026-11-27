@@ -43,3 +43,8 @@ Narrowed creditable-balance and credit-dependency messages to the named server c
 
 ## Review 011 accessibility follow-up — credit-note-7
 Added a regression for focus stability during ordinary input edits: focus the amount field explicitly once, dispatch two controlled edits without refocusing, check document.activeElement and DOM node identity after each edit, then verify the updated amount reaches the read-only preview without a write. Production UI, shared focus helper, API, backend and contracts unchanged. Tests authored, not executed locally; no mutation run claimed.
+
+## Credit-note-8 — visual polish (proposal only)
+اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك.
+Reviewed by ChatGPT only, not an independent human review.
+Parent: 428ab71bba8a2613f2ca1eab9529d3a9b12864eb; visual reference dashboard-4 @ a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3. Promoted existing invoice, preview and receipt amount, explicit state from current read, preserved debit/credit, no new arithmetic, no refund implication. Scoped CSS, new isolated fictional tests; no API or developer controls. Browser acceptance pending: 390/1280px and 200% zoom, no clipping/overflow, focus, all states. Typecheck/tests/browser acceptance not run by ChatGPT.

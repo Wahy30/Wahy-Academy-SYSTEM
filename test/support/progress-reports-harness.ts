@@ -7,6 +7,7 @@ import { TxImpl } from '../../src/worker/tx';
 import { def } from '../../src/modules/subscriptions/module';
 import type { Ctx } from '../../src/modules/subscriptions/booking';
 import { ulid } from '../../src/shared/ulid';
+import { PROGRESS_SETTINGS } from '../../src/modules/subscriptions/progress-report-settings';
 import { resetFamilies,createCard } from './families-harness';
 
 export const REPORT_NOW='2026-06-26T10:00:00.000Z',REPORT_MONTH='2026-06';
@@ -16,11 +17,12 @@ export async function clearProgressReportFixtures():Promise<void>{
   if(triggers.some(t=>!t?.sql))throw Error('missing progress report delete guard');
   await env.DB.batch([...names.map(n=>env.DB.prepare('DROP TRIGGER '+n)),env.DB.prepare('DELETE FROM progress_reports'),env.DB.prepare('DELETE FROM progress_report_versions'),...triggers.map(t=>env.DB.prepare(t!.sql))]);
 }
-export async function resetProgressFixtures(){await clearProgressReportFixtures();await resetFamilies();}
+export async function resetProgressFixtures(){await clearProgressReportFixtures();await resetFamilies();await env.DB.prepare('DELETE FROM settings WHERE key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(Object.values(PROGRESS_SETTINGS))).run();}
 export async function fixture(phone='+12125550170',teacherUser='u_teacher'){
-  const family=await createCard(phone),familyId=family.family.id,childId=ulid(),teacherId=ulid(),subscriptionId=ulid(),at=REPORT_NOW;
+  const family=await createCard(phone),familyId=family.family.id,childId=ulid(),subscriptionId=ulid(),at=REPORT_NOW;
+  const existing=await env.DB.prepare('SELECT id FROM teachers WHERE user_id=?1').bind(teacherUser).first<{id:string}>(),teacherId=existing?.id??ulid();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO teachers(id,user_id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,?2,'Fake teacher','male',600,?3,?3)").bind(teacherId,teacherUser,at),
+    ...(!existing?[env.DB.prepare("INSERT INTO teachers(id,user_id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,?2,'Fake teacher','male',600,?3,?3)").bind(teacherId,teacherUser,at)]:[]),
     env.DB.prepare("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake child',?3,?3)").bind(childId,familyId,at),
     env.DB.prepare("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-05-01','Africa/Cairo',?5,?5)").bind(subscriptionId,childId,familyId,teacherId,at)
   ]);
@@ -32,3 +34,8 @@ export function progressCtx(permission:Permission,role:Role='teacher',userId='u_
 }
 export async function progressRows<T=Record<string,unknown>>(sql:string,...params:unknown[]):Promise<T[]>{return (await env.DB.prepare(sql).bind(...params).all<T>()).results;}
 export async function progressSnapshot():Promise<unknown[]>{return Promise.all(['progress_reports','progress_report_versions','events','audit_log'].map(t=>progressRows('SELECT * FROM '+t+' ORDER BY id')));}
+
+export async function setProgressSetting(key:string,value:unknown):Promise<void>{
+  if(!(Object.values(PROGRESS_SETTINGS) as readonly string[]).includes(key))throw Error('not a progress test setting');
+  await env.DB.prepare('INSERT INTO settings(id,key,value_json,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?4) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,deleted_at=NULL').bind(ulid(),key,JSON.stringify(value),REPORT_NOW,'user:u_owner').run();
+}

@@ -135,6 +135,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
      VALUES (?1, 'sub_fx', ?2, 'sc_fx', date('2030-01-01', '+' || ?4 || ' days'), 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'teacher_busy', ?3, 'Fake conflict note', ?3, ?3)`,
     [`lc_fx_${k}`, f, nowIso(), k],
   ],
+  family_reschedule_warnings: (f,k) => [
+    "INSERT INTO family_reschedule_warnings(id,family_id,reschedule_warning_status,reschedule_warning_threshold,reschedule_warning_window_days,reschedule_warning_as_of,created_at,created_by,updated_at) VALUES(?1,?2,'pending',3,30,?3,?3,'user:u_admin',?3)",
+    ['rw_fx_'+k,f,nowIso()],
+  ],
   tasks: (f, k) => [
     `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,
     [`tk_fx_${k}`, f, nowIso()],

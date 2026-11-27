@@ -135,6 +135,8 @@ describe('Phase H unified ledger reports and close',()=>{
     expect((await report('income_statement')).total.expense).toBe(500);expect((await report('income_statement','USD','2026-02-01','2026-02-28')).total.expense).toBe(-500);
     const detail=await readLedgerJournal(ctx(admin),r.journal_id);expect(detail.original).toMatchObject({id:e.journal});expect(detail.source).toMatchObject({source_type:'expense',source_id:e.id,history:expect.arrayContaining([expect.objectContaining({status:'voided'})])});
     const prior=await report('balances','USD',null,'2026-01-31'),later=await report('balances','USD',null,'2026-02-28');expect(prior.rows.find(x=>x.account_code==='expense_payable')?.normal_balance).toBe(500);expect(later.rows.find(x=>x.account_code==='expense_payable')?.normal_balance).toBe(0);
+    const trial=await report('trial_balance','USD','2026-01-01','2026-02-28');expect(trial.rows.find(x=>x.account_code==='expense_payable')?.normal_balance).toBe(0);
+    const income=await report('income_statement','USD','2026-01-01','2026-02-28'),sources=await report('source_totals','USD','2026-01-01','2026-02-28');expect(income.rows.find(x=>x.account_type==='expense')?.normal_balance).toBe(0);expect(sources.rows.find(x=>x.source_type==='expense')?.normal_balance).toBe(0);
   });
   it('keeps draft journals out of totals, reports global blockers and enforces hard selection and safe-integer limits',async()=>{
     await enable('expense_payment');const db=env.DB;

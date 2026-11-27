@@ -49,7 +49,7 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
     accumulate(r,l);accumulate(total,l);r.lines.push(l);
   }
   if(all.debit!==all.credit)return conflict('posted ledger selection is unbalanced');
-  const sorted=[...groups.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0),eligible=sorted.filter(r=>after===null||r.key>(after as string)),rows=eligible.slice(0,limit).map(r=>({...r,journal_ids:[...new Set(r.lines.map(l=>l.journal_id))],normal_balance:r.account_type==='liability'||r.account_type==='equity'||r.account_type==='revenue'?-r.debit_balance:r.debit_balance}));
+  const sorted=[...groups.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0),eligible=sorted.filter(r=>after===null||r.key>(after as string)),rows=eligible.slice(0,limit).map(r=>({...r,journal_ids:[...new Set(r.lines.map(l=>l.journal_id))],normal_balance:r.debit_balance===0?0:r.account_type==='liability'||r.account_type==='equity'||r.account_type==='revenue'?-r.debit_balance:r.debit_balance}));
   return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:lines.length,row_count:sorted.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }
 interface JournalHeader{id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;reversal_of:string|null;status:string}

@@ -96,4 +96,21 @@ describe('assistant trial recovery — closed fictional read-only pilot',()=>{
   expect(await get()).toEqual(first);expect(JSON.stringify(first)).not.toMatch(/demo_|family_id|child_id|starts_at|rescheduled_from_id/);
   expect(await Promise.all(tables.map(t=>rows('SELECT * FROM '+t)))).toEqual(before);
  });
+ it('TR-009 each family exclusion is independent; deleted missed root and attended successor are not counted',async()=>{
+  const root=trial('guard_root',DAY_MS,'no_show'),next=trial('guard_next',2*DAY_MS,'attended',root.id,DAY_MS);
+  const valid=fixture([root,next]);
+  expect((await classify(valid)).get(family.id)).toBe('recovered');
+  // Toggle only one eligibility field per case; no overlapping guards can mask a regression.
+  const guards:Partial<RecoveryFamily>[]=[{deleted_at:RECOVERY_FROM},{anonymized_at:RECOVERY_FROM},{contact_opt_out:1}];
+  for(const guard of guards){
+   const blocked={...valid,families:[{...family,...guard}]};
+   expect((await classify(blocked)).size).toBe(0);
+  }
+  const canonical:RecoveryFamily={...family,id:'demo_canonical'};
+  expect((await classify({...valid,families:[{...family,merged_into_id:canonical.id},canonical]})).size).toBe(0);
+  expect((await classify(fixture([{...root,deleted_at:instant(3*DAY_MS)},next]))).size).toBe(0);
+  expect((await classify(fixture([{...root,deleted_at:instant(3*DAY_MS)}]))).size).toBe(0);
+  expect((await classify(fixture([root,{...next,deleted_at:instant(3*DAY_MS)}]))).get(family.id)).toBe('rebooked_not_recovered');
+  expect((await classify(fixture([root,next]))).get(family.id)).toBe('recovered');
+ });
 });

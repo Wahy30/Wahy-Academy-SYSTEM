@@ -50,3 +50,8 @@ Restored the original Arabic sibling-discount wording (خصم الأخوات); n
 
 ## Review 011 accessibility follow-up — invoice-7
 Added an ordinary-edit regression: explicitly focus the amount field, dispatch two controlled input edits without refocusing, assert the same DOM field is still document.activeElement after each edit, and verify the edited amount reaches the read-only preview without a write. Restored ReasonSelect's original native validity (no required attribute); mandatory reason checks in prepare/persist/cancel and the disabled cancellation button remain unchanged. The saved-draft focus test also checks the restored native validity and blank-reason cancellation guard. No shared focus helper, API, backend or contract changes. Tests authored, not run locally; no mutation run claimed.
+
+## Invoice-8 — visual polish (proposal only)
+اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك.
+Reviewed by ChatGPT only, not an independent human review.
+Parent: b3d4fd1c52a63233c182eab9be2f36fd4fe19fb5. Reference: pilot/screen-dashboard-4 @ a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3. Scoped CSS, prominent existing amount and explicit preview/draft/issued state (not payment status), no new money calculation, no changed API/guards, no developer controls. New isolated presentation test uses fictional data. Browser acceptance: 390px/1280px, no horizontal scroll or clipping, 200% zoom, keyboard focus, states and contrast. Typecheck, tests and browser acceptance not run by ChatGPT.

@@ -422,4 +422,11 @@ Migration 0044:32, `billing_payroll_void_date`, accepts either offset for payrol
 **Owner decision:** P01 (AUD-014) in OWNER-DECISIONS.md (sole policy authority). No code fix until approved.
 **Implementation/acceptance after decision:** Design controlled nonpersonal labels/entry process and accidental-PII remediation with qualified privacy/legal review, not a regex-only detector. Preserve financial evidence and immutable history unless a separately approved narrowly scoped redaction mechanism is required; no blind erasure or data rewrite. Transfer the probe as `it.fails` with AUD-014 at the designated policy-probe step; retain authorized detail and restricted report/role controls. Audit evidence branch remains unchanged.
 
+**Deferred policy finding tracker (fixes branch):** The proposed acceptance gates are intentionally `it.fails`; an unexpected pass requires review and promotion to an ordinary test, not silent removal. Current authorized behavior/invalid syntax controls run as ordinary tests. Neither policy is approved or implemented by adding these probes.
+
+| Finding | Status | Owner decision | Acceptance probe |
+|---|---|---|---|
+| AUD-013 | Open — expected failure; reason allowlist pending | A20 | `test/accounting-aud-013-014.test.ts` |
+| AUD-014 | Open — expected failure; expense text admission/privacy policy pending | P01 | `test/accounting-aud-013-014.test.ts` |
+
 **Completion tracking:** update the relevant item with the verified fix commit and owner test evidence only after review. Technical design and open implementation tasks stay here; approved policies stay exclusively in OWNER-DECISIONS.md. No code or tests changed by this planning entry.

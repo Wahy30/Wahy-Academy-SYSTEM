@@ -879,7 +879,7 @@ No currency mixing. [read] No supported waiver function found for remaining lega
 
 Nine structural invariants held in all 14 runs: balanced journals; no empty posted journal; equal trial balance debits/credits per currency; no negative lot; no over-allocation; no duplicate posted journal; currency consistency; reconcileLedger zero issues; no paid invoice with insufficient funding.
 
-**Smoke test, not proof.** Scope limited to invoices, payments, credit notes, reversals and few applications (weak application coverage); single January period, no closed periods; no expenses, payroll, refunds or races; all sources enabled. Not executed: deterministic replay, duplicate-issue idempotency, ledger receivables equal summed invoice balances per currency, or close/reopen with late entries. No production or integrated-system claim.
+**Smoke/random test: no breaks found in the exercised invariants; not proof.** Scope limited to invoices, payments, credit notes, reversals and few applications (weak application coverage); single January period, no closed periods; no expenses, payroll, refunds or races; all sources enabled. Not executed: deterministic replay, duplicate-issue idempotency, ledger receivables equal summed invoice balances per currency, or close/reopen with late entries. No production or integrated-system claim.
 
 ### 6.14.26 Explicit accounting contract gate — S2 relay 133
 
@@ -904,9 +904,44 @@ No test edits, contract approval or fix in this documentation. Contract failures
 | B — deferred receipt | Payment backfill succeeds, posted 2026-02-01 (first open day), payment_posting_deferrals record closed_period_late_receipt, original 2026-01-22; valid deferral. |
 | B — consequence | Receipt journal without invoice journal leaves negative receivables; February close blocked by global invoice/missing gate. Confirms release sequencing risk and AC-07. |
 
-Not executed: reopening January then backfilling/reclosing ([inferred] potential recovery, not verified), historical refund in this variant, EGP variant. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
+Not executed in 134: reopening January then backfilling/reclosing, historical refund and EGP variants. Subsequent EGP evidence 138/139 below narrows these gaps; it does not retroactively extend the 134 run. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
+
+#### S2 relays 138/139 — EGP legacy posting and owner reopen/backfill/reclose (follow-up to 134)
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data, service-only.
+
+| Case | Reported result |
+|---|---|
+| 138 — January open | Legacy invoice, payment and refund posted with clean reconciliation; invoice 15 January, payment 20 January, refund on application recording day 2026-03-10 rather than original date; EGP trial balance 1620/1620. January close succeeds. |
+| 138 — January locked | Invoice backfill denied as in USD; payment deferred to 2026-02-01 with closed_period_late_receipt; refund posted 2026-03-10. February close denied while invoice remains missing. No EGP-specific difference observed. |
+| 139 — recovery | February close denied while invoice missing. Owner reopens January (v1 → v2); invoice backfill succeeds, posting 15 January; no reconciliation issues. Owner recloses January (v3); trial balance 3110/3110, receivables 1100 = 2000 - 500 - 400. Payment remains deferred to 1 February. |
+
+138 did not exercise a refund dated in a closed month (closed_period_late_refund source-read only), or EGP legacy void/refund-kind invalid-source cases. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
+
+**Recovery rule (observed in 139; business policy not decided): owner reopens, then backfills, then recloses.** Owner-only period lock authority, not admin. [inferred] During reopening other January entries may change, previously captured January reports may become stale; existing payment deferral remains (observed). Require reviewed controls for reopening and renewed reporting/reconciliation. This recovery does not resolve legacy void/refund-kind blockers in 129c/129d, which remain open. No recovery procedure approved for real data.
 
 **Evidence for 129d and 132–134:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+### 6.14.28 Second randomized financial smoke — S2 relays 135/135b
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data, service-only. Separate from 132, not pooled counts.
+
+| Round | Reported workload |
+|---|---|
+| A | 12 files, 300 operations per file. |
+| B | 8 files, 300 operations per file; 24 successful credit applications in B. |
+
+The second campaign covers expenses, payroll, refunds, close/reopen with late entries and credit applications. In every reported file, the nine structural invariants in §6.14.25 and the additional invariants held: receivables equal summed invoice balances per currency, family_credit equals lots, expense_payable and salary_payable. No breaks found in checked invariants. Four seeds each run twice gave identical results and ledger totals (determinism). Every keyed step was replayed with the same key and same result, zero idempotency breaks; note confirmation and draft issuance helper lack a key and were not tested for this replay property. Mixed enabled/disabled sources showed payment/missing only, consistent with 129; strong invariants were not checked in that mixed-source variant. Initial cash difference traced to the reviewer's expected-model formula (to_credit reversal does not touch cash), not a product defect.
+
+**Smoke/random test: no breaks found.** Limits: one isolate, no races (separate Part 123); invoices only in open periods (AC-07 excluded); one payee/category/teacher shape; lot refunds only; EGP/USD; no merged or anonymized families; randomized coverage, not proof. No owner-approved accounting policy or production sign-off. The 132 counts and limitations remain specific to the first campaign.
+
+### 6.14.29 Separate-connection SQLite concurrency smoke — S2 relay 140
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data. Real SQLite on one file with separate connections via node:sqlite and reviewer-written D1 substitute, not D1. Seven named scenarios: apply-vs-apply, refund-vs-apply in both orders, pay-vs-reverse in both orders, reverse-vs-reverse, refund-vs-refund. Reported second operation consistently rejected with generic conflict ("conflict, try again"); no double spend, negative lot or excess allocation observed. Journals balanced, receivables and family_credit matched, reconcile zero issues. Generic user error does not identify specific reason; safe conflict feedback remains a UI consideration.
+
+Limits: Node single-threaded, one interleaving point (read versus commit), no three-way concurrency, no actual parallel execution, D1 behavior not tested. Seven named scenarios, not eight. This complements Part 123's local service checks; it does not establish Cloudflare D1 production concurrency safety. No new test execution by this editor.
+
+**Evidence for 135/135b, 138–140:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## 7. Reviewer output and acceptance
 

@@ -51,7 +51,7 @@ async function stage(ctx:LedgerStageCtx,v:Posting){
  * Same-transaction source creation and journal posting supported; dispatcher commits its own handler Tx.
  */
 export async function stageJournal(ctx:LedgerStageCtx,input:unknown){return stage(ctx,normalize(input));}
-/** Standalone authorized pilot API; sources inactive by default. No claim of source adapter reconciliation. */
+/** Internal service-only pilot primitive; NEVER expose as an HTTP route. Generic posting bypasses stagePaymentLedger and source lifecycle/evidence checks. Use the specific domain service or authorized backfill. */
 export async function postJournal(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=normalize(input),old=await find(ctx.db,v);if(old)return replay(ctx.db,v,old);
   guardActor(ctx,actor);const result=await stage(ctx,v);
@@ -64,7 +64,7 @@ export async function postJournal(ctx:Ctx,input:unknown){
   return result;
 }
 /** Exact full reversal only; historical category/account versions are deliberately preserved.
- * Reversal source is the original journal ID; one reversal per original. No reversal-of-reversal policy yet.
+ * Internal service only: NEVER expose as a route or use for operational payment reversal. Bypasses domain settlement, deferral evidence and correction rules. Use reversePayment for payments. Reversal source is the original journal ID; one reversal per original.
  */
 export async function reverseJournal(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['journal_id','posting_date']),id=sourceId(v.journal_id),day=date(v.posting_date);

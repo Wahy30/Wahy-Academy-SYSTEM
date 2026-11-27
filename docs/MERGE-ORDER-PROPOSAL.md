@@ -35,7 +35,7 @@ Before publication, exact-text scan across all 25 docs found zero old full propo
 
 ## Docs-final-7 — parallel-line reconciliation
 
-First parent/content base: `b5e70282776ed278047cd2c1a347561922f6a855` (docs-final-6-complete). Sibling inspected: `cb462c57e58642a18627c3a361410cea2cddb274` (docs-final-6), common base `97f762169390c25604cfa4159b24353fa33789bb`. Direct recursive tree/blob comparison: exactly four differing files, no removed paths, all other file blobs identical. This is a single-parent docs-only content reconciliation, not a local Git merge or a second-parent ancestry claim. No local Git or tests run.
+First parent/content base: `b5e70282776ed278047cd2c1a347561922f6a855` (docs-final-6-complete). Sibling inspected: `cb462c57e58642a18627c3a361410cea2cddb274` (docs-final-6), common base `97f762169390c25604cfa4159b24353fa33789bb`. Direct recursive tree/blob comparison: exactly four differing files, no removed paths, all other file blobs identical. This is a single-parent docs-only manual content reconciliation via GitHub, not a real Git merge. `pilot/docs-final-6` at `cb462c57e58642a18627c3a361410cea2cddb274` and `pilot/docs-final-6-complete` at `b5e70282776ed278047cd2c1a347561922f6a855` are parallel descendants of the common base. `pilot/docs-final-7` at `a565cd338f0001905b9e87206c76e1b74c260ddd` is not a descendant of docs-final-6: GitHub compare returned diverged, ahead 2, behind 1, common base `97f762169390c25604cfa4159b24353fa33789bb`. Content was reconciled manually, not by merging ancestry. No local Git or tests run.
 
 | Differing file | Resolution of the actual content differences |
 |---|---|

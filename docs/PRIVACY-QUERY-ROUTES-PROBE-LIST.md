@@ -179,7 +179,7 @@ The earlier 403/positive-control findings in §6.2 remain scoped to that run. Th
 |---|---|
 | Worker grants | `adSpend.read`: owner, admin, marketing, sales. `adSpend.manage`: owner, marketing. |
 | Existing GET /api/meta/spend | Same response shape for owner/admin/marketing/sales, including `spend_charged` and `egp_per_usd` for marketing; coordinator/teacher 403. No assumption that all amounts are non-null. |
-| Existing attribution | No registered standalone attribution route. Attribution is exposed through `ads_attribution` rows (including raw `ctwa_clid`) on GET /families/:id for owner/admin/marketing/sales/coordinator; teacher 403. Sales own-scope was not tested in S2 Part 44; S2 Part 51 subsequently reported own-scope working for family detail and list, including the own attribution row. The Part 51 execution SHA was not supplied; do not infer broader access from this observation. |
+| Existing attribution | No registered standalone attribution route. Attribution is exposed through `ads_attribution` rows (including raw `ctwa_clid`) on GET /families/:id for owner/admin/marketing/sales/coordinator; teacher 403. In S2 Part 44 the fixture family had no assignee for the tested sales principal, so it did not establish assigned-family own-scope behavior; S2 Part 51 subsequently reported own-scope working for family detail and list, including the own attribution row, on test-release-scripts-2 scratch worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`. Do not infer broader access from this observation. |
 | Proposed dashboard routes | /attribution, /ad-spend and /collections (under the proposed dashboard prefix) return 404 for all roles in the reported scratch run. This is consistent with the red release gate, not a successful authorization or projection check. |
 | Current dashboard UI | dashboard-3/4 render `meta_cost_*` and `attribution_coverage` for owner/admin only; narrower than the worker's existing marketing grant. Docs propose owner/admin/marketing for ad-spend and attribution. |
 
@@ -189,14 +189,14 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 
 ## 6.5 S2 Part 51 — family, funnel and lesson observations
 
-**Evidence:** reviewer agent run, scratch, relayed via account 010; fictional data. Exact execution SHA and raw logs not supplied; no rerun or policy approval here. This corrects the untested own-scope statement in S2 Part 44.
+**Evidence:** reviewer agent run, scratch, relayed via account 010; fictional data; test-release-scripts-2 scratch worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` (reported execution SHA; raw logs not supplied). No rerun or policy approval here. In S2 Part 44 the fixture family had no assignee for the tested sales principal; this follow-up addresses assigned-family own-scope.
 - Family detail and list: the fictional sales actor `u_s1` sees only the assigned family in the list and its detail, including the own attribution row; other-family detail returns 404.
 - Existing GET /reports/funnel with valid parameters: owner/admin/marketing 200 with no campaign/ad/ctwa/attribution fields; sales/coordinator/teacher 403. This is not the proposed dashboard attribution DTO.
 - GET /lessons: sales saw both fictional lesson notes, including a colleague's family's lesson. Reported source explanation: lessonScopeWhere reuses subscriptionScopeWhere and lesson note has no role gate. Coordinator 200; marketing 403.
 **Open product decisions:** confirm sales family/operational row scope, lesson note visibility and aggregate funnel audience/field projection separately. No policy selected, no code or permissions changed.
 ## 6.6 S2 Part 54 (relayed 54a/54b) — additional role and projection observations
 
-**Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 input `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional fixtures, 112 reported calls in total. Exact scratch tree SHA/raw logs not supplied; not a rerun by this editor and not a report authored by أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 input `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional fixtures, one S2 Part 54 reviewer report with 112 calls in total (54a/54b are relay labels only). Exact scratch tree SHA/raw logs not supplied; not a rerun by this editor and not a report authored by أحمد (المستخدم، ليس مالكا قانونيا).
 
 | Area | Reported current behavior (not approved policy) |
 |---|---|
@@ -211,15 +211,15 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 
 ## 6.7 S2 Part 55 (relayed 55a/55b) — write-scope audit
 
-**Evidence:** reviewer agent run, scratch, relayed via account 010; input test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, temporary fictional database, status codes only. Exact execution SHA and raw logs not supplied. In the reported write probes, HTTP 400/409 mean permission and scope checks were passed but body/state was rejected; neither means a successful write. No claim about persisted values or side effects beyond the status-only report.
+**Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 scratch worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` (reported execution SHA), temporary fictional database, status codes only; one S2 Part 55 reviewer report (55a/55b are relay labels only): 256 calls, 8 principals x 32 routes. Raw logs not supplied. HTTP 400/409 indicate rejected body/state, not successful writes. They establish passed permission/scope only where the check ordering is established; validation can precede scope, as in the cross-teacher trial-report 400. No claim about persisted values or side effects beyond the status-only report.
 
 | Area | Reported current behavior (not approved policy) |
 |---|---|
-| Family and lesson write scope / trials | No tested role writes families or lessons outside its read scope. Trials are the reported exception to family-assignment scope: sales can perform trial actions for families not assigned to that salesperson (attendance and cancel 200; book and offer 409, permission/scope passed but rejected by state/body). Reported design rationale: the comment in permissions.ts states trials are currently all-scope for sales. |
+| Family and lesson write scope / trials | No tested role writes families or lessons outside its read scope. Trials are the reported exception to family-assignment scope: sales can perform trial actions for families not assigned to that salesperson (attendance and cancel 200; book and offer 409, permission/scope passed but rejected by state/body). Reported design rationale: the comment in permissions.ts states trials are currently all-scope for sales. The reported trial report for another teacher returned 400 as well (validation before scope); this does not establish passed scope. |
 | Ad spend | Admin can read but cannot write (403); marketing and owner can write. For the reported /meta/spend write and import checks, owner and marketing 200, remaining roles 403. Do not confuse these write results with existing GET read permissions. |
 | Sales read/write | Sales reads subscriptions and lessons more broadly, including lesson notes, but the audited writes are denied (403). |
 | Coordinator and teacher notes | Coordinator can write lesson notes across lessons and stop/pause across subscriptions; stop is permitted for owner/admin/coordinator. Teacher can write a note only on their own lesson through attendance; another teacher's lesson returns 404. No direct note-edit route reported. |
-| Family merge/anonymize | Only owner/admin are permitted; sales 403 even for assigned families; marketing cannot write families in the reported checks. |
+| Family merge/anonymize | Only owner/admin are permitted; sales 403 even for assigned families; marketing cannot write families in the reported checks. `sales_other` POST /families returned 400; no successful creation or scope verdict is established by this status alone. |
 
 **Not tested in S2 Part 55:** POST /subscriptions, subscription change, lesson-conflicts resolve, availability PATCH/DELETE, referrals, preapproved-messages, imports (except the reported ad-spend import check). Do not infer permission, row scope, persistence or field-level behavior for these untested operations.
 

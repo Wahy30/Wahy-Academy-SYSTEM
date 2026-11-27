@@ -29,7 +29,7 @@ async function cleanup(){
   await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...tables.map(t=>db.prepare('DELETE FROM '+t)),db.prepare("DELETE FROM journal_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE source_type IN ('expense','expense_payment') OR (source_type='journal_reversal' AND reversal_of IN (SELECT id FROM journal_entries WHERE source_type='expense')))"),db.prepare("DELETE FROM journal_entries WHERE source_type IN ('expense','expense_payment') OR (source_type='journal_reversal' AND reversal_of IN (SELECT id FROM journal_entries WHERE source_type='expense'))"),db.prepare('DELETE FROM period_lock_actions'),db.prepare('DELETE FROM period_locks'),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('expense','expense_payment','journal_reversal')"),db.prepare("DELETE FROM financial_category_history WHERE category_id IN (SELECT id FROM financial_categories WHERE code GLOB 'fake_expense_*')"),db.prepare("DELETE FROM financial_categories WHERE code GLOB 'fake_expense_*'"),...defs.map(d=>db.prepare(d!.sql))]);
 }
 beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
-const facts=(category_code='software',currency='USD',amount=1000)=>({category_code,currency,amount,expense_date:day,payee_label:'Fictional vendor',description:'Fictional service',receipt_ref:'fake_'+ulid()});
+const facts=(category_code='software',currency='USD',amount=1000)=>({category_code,currency,amount,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null as string|null});
 const input=(expense=facts())=>({expense,idempotency_key:crypto.randomUUID()});
 const draft=async(expense=facts())=>(await createExpense(ctx(),input(expense))).expense_id;
 const custom=async()=>{const code='fake_expense_'+ulid().toLowerCase(),r=await createFinancialCategory(ctx(owner),{code,category_type:'expense',label:'Fictional expense',account_id:'la_software',active:true});return {...r,code};};
@@ -42,7 +42,7 @@ describe('Phase E1 expense documents',()=>{
     const v=input(),r=await createExpense(ctx(),v),before=await snapshot();
     expect(await createExpense(ctx(),v)).toEqual(r);expect(await snapshot()).toEqual(before);
     await rejected(()=>createExpense(ctx(),{...v,expense:{...v.expense,amount:1001}}));await rejected(()=>createExpense(ctx(owner),v));
-    const revision={expense_id:r.expense_id,expected_version:1,expense:{...v.expense,amount:1200,description:'Fictional revised service'}};
+    const revision={expense_id:r.expense_id,expected_version:1,expense:{...v.expense,amount:1200,description:'hosting_service'}};
     expect(await reviseExpense(ctx(),revision)).toEqual({expense_id:r.expense_id,version:2});
     await rejected(()=>reviseExpense(ctx(),revision));
     const stable=await snapshot();expect(await reviseExpense(ctx(),{...revision,expected_version:2})).toEqual({expense_id:r.expense_id,version:2});expect(await snapshot()).toEqual(stable);
@@ -316,7 +316,7 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
     const id=await draft(),db=env.DB;
     for(let start=2;start<=501;start+=50){
       const stmts:D1PreparedStatement[]=[];
-      for(let version=start;version<=Math.min(start+49,501);version++)stmts.push(db.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,receipt_ref,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',1000,?4,'Fictional vendor','Fictional version',NULL,?5,'user:u_admin')").bind(ulid(),id,version,day,at));
+      for(let version=start;version<=Math.min(start+49,501);version++)stmts.push(db.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,receipt_ref,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',1000,?4,'software_provider','software_subscription',NULL,?5,'user:u_admin')").bind(ulid(),id,version,day,at));
       await db.batch(stmts);
     }
     expect(await readExpenseDraft(ctx(),id)).toMatchObject({version:501});await expect(readExpense(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'expense drill-down requires reviewed export'});

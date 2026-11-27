@@ -18,7 +18,7 @@ const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 async function count(sql:string,...args:unknown[]){const r=await stmt(sql,...args).first<{n:number}>();if(!r||!Number.isSafeInteger(r.n))throw Error('invalid fixture count');return r.n;}
 async function capture(f:()=>Promise<unknown>){try{await f();return null;}catch(e){return e;}}
 function safeRefusal(e:unknown){if(e!==null&&!(e instanceof ApiError))throw e;return e instanceof ApiError&&['conflict','validation'].includes(e.code);}
-const expenseFacts={category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'Fictional supplier',description:'Fictional operational expense',receipt_ref:'fake_receipt'};
+const expenseFacts={category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:'internal_receipt'};
 async function expense(){const e=await createExpense(ctx(),{expense:expenseFacts,idempotency_key:crypto.randomUUID()});return e.expense_id;}
 let reasonExpense:string;
 beforeAll(async()=>{

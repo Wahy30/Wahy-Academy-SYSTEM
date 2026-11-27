@@ -114,11 +114,11 @@ describe('Phase H report hardening',()=>{
   });
   it('accepts exactly 500 expense history rows and rejects 501 without weakening a DB guard',async()=>{
     await enable('expense');await enable('journal_reversal');
-    const e=await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'Fictional vendor',description:'Fictional revision 1',receipt_ref:null},idempotency_key:crypto.randomUUID()});expenseId=e.expense_id;
+    const e=await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:crypto.randomUUID()});expenseId=e.expense_id;
     // Valid sequential draft snapshots. Bounded batches stay below D1 statement limits.
     for(let start=2;start<=499;start+=20){
       const batch:D1PreparedStatement[]=[];
-      for(let version=start;version<=Math.min(start+19,499);version++)batch.push(env.DB.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',100,?4,'Fictional vendor',?5,?6,'user:u_owner')").bind(ulid(),e.expense_id,version,day,'Fictional revision '+version,at));
+      for(let version=start;version<=Math.min(start+19,499);version++)batch.push(env.DB.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',100,?4,'software_provider',?5,?6,'user:u_owner')").bind(ulid(),e.expense_id,version,day,version%2===0?'hosting_service':'software_subscription',at));
       await env.DB.batch(batch);
     }
     const c=await confirmExpense(ctx(),{expense_id:e.expense_id,expected_version:499,deferral_reason:null});

@@ -1,4 +1,4 @@
--- Reports-owned local pilot. Claude Code owns future lesson-event/task integration.
+-- Assistant-owned local pilot. Claude Code owns future lesson-event/task integration.
 CREATE TABLE family_reschedule_warnings(
  id TEXT PRIMARY KEY, family_id TEXT NOT NULL REFERENCES families(id),
  reschedule_warning_status TEXT NOT NULL CHECK(reschedule_warning_status IN ('pending','reviewed','dismissed','cancelled','superseded','erased')),

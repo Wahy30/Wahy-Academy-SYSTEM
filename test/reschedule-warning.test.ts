@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach,describe,expect,it } from 'vitest';
-import { evaluateWarning,warningConfig,WARNING_SETTINGS,type ChangeFact } from '../src/modules/reports/reschedule-warning-policy';
-import { evaluateRescheduleWarning,getRescheduleWarning,reviewRescheduleWarning } from '../src/modules/reports/reschedule-warning-service';
+import { evaluateWarning,warningConfig,WARNING_SETTINGS,type ChangeFact } from '../src/modules/assistant/reschedule-warning-policy';
+import { evaluateRescheduleWarning,getRescheduleWarning,reviewRescheduleWarning } from '../src/modules/assistant/reschedule-warning-service';
 import { PRIVACY_REGISTRY } from '../src/worker/privacy';
 import { ctx,input,local,resetWarnings,rows,setting,time,NOW,markMerge,mergeHandler,eraseHandler } from './support/reschedule-warning-harness';
 const W='family_reschedule_warnings';
@@ -111,6 +111,6 @@ describe('reschedule warning — synthetic local pilot',()=>{
   const c=ctx(),commit=c.tx.commit.bind(c.tx);c.tx.commit=async()=>{await markMerge('rw_demo_b','rw_demo_a');return commit();};
   await expect(evaluate(NOW,'demo_b',c)).rejects.toMatchObject({code:'conflict'});
   const cols=await rows<{name:string}>("SELECT name FROM pragma_table_info('family_reschedule_warnings')"),p=PRIVACY_REGISTRY.family_reschedule_warnings!;
-  expect(p.owner).toBe('reports');expect([...p.other,...Object.keys(p.personal)].sort()).toEqual(cols.map(x=>x.name).sort());expect(await history()).toHaveLength(1);
+  expect(p.owner).toBe('assistant');expect([...p.other,...Object.keys(p.personal)].sort()).toEqual(cols.map(x=>x.name).sort());expect(await history()).toHaveLength(1);
  });
 });

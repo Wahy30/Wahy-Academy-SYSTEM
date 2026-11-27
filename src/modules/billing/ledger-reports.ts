@@ -31,6 +31,16 @@ function accumulate(t:Totals,l:LedgerLine){
   t.debit=add(t.debit,l.debit);t.credit=add(t.credit,l.credit);t.revenue=add(t.revenue,revenue(l));t.expense=add(t.expense,expense(l));t.net_income=add(t.revenue,-t.expense);t.debit_balance=add(t.debit,-t.credit);
   if(cash.has(l.account_code)){t.cash_in=add(t.cash_in,l.debit);t.cash_out=add(t.cash_out,l.credit);t.cash_net=add(t.cash_in,-t.cash_out);}
 }
+// A positive normal balance follows the account's normal side, not its P&L contribution.
+// Source totals have no account type: retain their signed debit balance. Never emit negative zero.
+function normalBalance(accountType:string|null,debitBalance:number):number{
+  if(debitBalance===0)return 0;
+  switch(accountType){
+    case 'asset':case 'expense':case 'contra_revenue':case null:return debitBalance;
+    case 'liability':case 'equity':case 'revenue':return -debitBalance;
+    default:return conflict('unknown ledger account type');
+  }
+}
 interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;source_type:string|null;lines:LedgerLine[]}
 /** All totals cover the full bounded selection, never just the current row page.
  * Posted movements only; balances are cumulative through as_of (period_end), not current subledger status.
@@ -49,7 +59,7 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
     accumulate(r,l);accumulate(total,l);r.lines.push(l);
   }
   if(all.debit!==all.credit)return conflict('posted ledger selection is unbalanced');
-  const sorted=[...groups.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0),eligible=sorted.filter(r=>after===null||r.key>(after as string)),rows=eligible.slice(0,limit).map(r=>({...r,journal_ids:[...new Set(r.lines.map(l=>l.journal_id))],normal_balance:r.debit_balance===0?0:r.account_type==='liability'||r.account_type==='equity'||r.account_type==='revenue'?-r.debit_balance:r.debit_balance}));
+  const sorted=[...groups.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0),eligible=sorted.filter(r=>after===null||r.key>(after as string)),rows=eligible.slice(0,limit).map(r=>({...r,journal_ids:[...new Set(r.lines.map(l=>l.journal_id))],normal_balance:normalBalance(r.account_type,r.debit_balance)}));
   return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:lines.length,row_count:sorted.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }
 interface JournalHeader{id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;reversal_of:string|null;status:string}

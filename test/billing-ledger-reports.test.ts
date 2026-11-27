@@ -10,6 +10,7 @@ import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../s
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
+import { postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
@@ -87,6 +88,41 @@ async function corrupt(table:string,id:string,value:string){
   await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('UPDATE '+table+' SET '+col+'=?2 WHERE id=?1').bind(id,value),db.prepare(guard.sql)]);
 }
 describe('Phase H unified ledger reports and close',()=>{
+  // Trusted pilot journal fixtures use real seeded mappings and both normal/opposite sides.
+  // Source documents are deliberately absent; this tests posted ledger presentation, not reconciliation.
+  it.each([
+    {type:'asset',account:'cash',category:null,debitNormal:true,kind:'cash_movements'},
+    {type:'liability',account:'expense_payable',category:null,debitNormal:false,kind:'balances'},
+    {type:'equity',account:'opening_equity',category:null,debitNormal:false,kind:'trial_balance'},
+    {type:'revenue',account:'tuition',category:'fv_tuition_1',debitNormal:false,kind:'income_statement'},
+    {type:'contra_revenue',account:'discount',category:'fv_discount_1',debitNormal:true,kind:'income_statement'},
+    {type:'contra_revenue',account:'returns',category:'fv_returns_1',debitNormal:true,kind:'income_statement'},
+    {type:'expense',account:'software',category:'fv_software_1',debitNormal:true,kind:'income_statement'}
+  ])('reports $type ($account) normal, opposite and zero balances with correct signs',async ({type,account,category,debitNormal,kind})=>{
+    await enable('invoice');
+    const post=async(normal:boolean,posting_date:string,clock:Date)=>{
+      const debit=normal===debitNormal?100:0,credit=100-debit;
+      await postJournal(ctx(admin,env.DB,clock),{source_type:'invoice',source_id:ulid(),posting_kind:'issue',posting_date,currency:'USD',reversal_of:null,lines:[
+        {account_id:'la_'+account,category_version_id:category,currency:'USD',debit,credit,reverses_line_id:null},
+        {account_id:account==='cash'?'la_opening_equity':'la_cash',category_version_id:null,currency:'USD',debit:credit,credit:debit,reverses_line_id:null}
+      ]});
+    };
+    await post(true,'2026-01-14',now);await post(false,'2026-02-14',feb);
+    const sign=debitNormal?1:-1;
+    const normal=(await report('trial_balance')).rows.find(r=>r.account_code===account);
+    const opposite=(await report('trial_balance','USD','2026-02-01','2026-02-28')).rows.find(r=>r.account_code===account);
+    const zero=(await report('trial_balance','USD','2026-01-01','2026-02-28')).rows.find(r=>r.account_code===account);
+    expect(normal).toMatchObject({account_type:type,debit_balance:sign*100,normal_balance:100});
+    expect(opposite).toMatchObject({account_type:type,debit_balance:-sign*100,normal_balance:-100});
+    expect(zero?.normal_balance).toBe(0);expect(zero?.debit_balance).toBe(0);
+    const start=kind==='balances'?null:'2026-01-01',special=(await report(kind,'USD',start)).rows.find(r=>r.account_code===account);
+    expect(special).toMatchObject({account_type:type,normal_balance:100});
+    expect((await report(kind,'USD',start,'2026-02-28')).rows.find(r=>r.account_code===account)?.normal_balance).toBe(0);
+    if(type==='contra_revenue'){
+      expect(normal?.revenue).toBe(-100);expect(opposite?.revenue).toBe(100);
+      expect(special?.revenue).toBe(-100);
+    }
+  });
   it('empty reports, strict currency/range/page and authorization; missing journal rejects',async()=>{
     const input={kind:'trial_balance',currency:'USD',period_start:'2026-01-01',period_end:'2026-01-31',limit:100,after:null};
     expect(await readLedgerReport(ctx(admin),input)).toMatchObject({balanced:true,total:{debit:0,credit:0},rows:[],next_cursor:null});

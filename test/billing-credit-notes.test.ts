@@ -349,7 +349,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>reversePayment(ctx(owner),v),'payment reversal replay differs');
     await rejectedMessage(()=>reversePayment(ctx(admin),{...v,reason_code:'other'}),'payment reversal replay differs');
     await rejectedMessage(()=>reversePayment(ctx(admin),{...v,mode:'cash_correction'}),'payment reversal replay differs');
-    await extraPosting('payment',other.payment_id,200);
+    await extraPosting('payment',other.payment_id,200,true);
     await rejectedMessage(()=>reversePayment(ctx(admin),reversalInput(other.payment_id)),'payment must reconcile before reversal');
     expect(await readPaymentReversal(ctx(),r.payment_reversal_id)).toMatchObject({mode:'to_credit'});
   });

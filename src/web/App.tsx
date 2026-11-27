@@ -12,6 +12,7 @@ import { Teachers } from '../modules/teachers/ui/Teachers';
 import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
+import { Billing } from '../modules/billing/ui/Billing';
 
 function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
   switch (page) {
@@ -22,6 +23,7 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'trials': return <Trials me={me} />;
     case 'subscriptions': return <Subscriptions me={me} />;
     case 'lessons': return <Lessons me={me} />;
+    case 'billing': return <Billing me={me} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'settings': return <Settings canEdit={can(me, 'settings.manage')} />;
     case 'account': return <Account me={me} onChanged={refresh} />;

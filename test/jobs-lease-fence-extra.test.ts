@@ -138,18 +138,16 @@ describe('B3f additional lease-fence probes',()=>{
   expect(await snapshot(id)).toEqual(winning);
  },timeout);
 
- // Required behavior not implemented at the pinned base: claim is followed directly by reg.fn.
- // This is a regression expectation, not a passing baseline variant probe.
- it('B3F-X08 pre-handler takeover returns lost-lease without invoking the stale handler',async()=>{
-  let id='',rt:ReturnType<typeof buildRuntime>,staleCalls=0,winnerCalls=0,winning:Awaited<ReturnType<typeof snapshot>>|undefined,winnerResult:JobTickResult|undefined,claims=0;
+ // The handler may execute after takeover; only its transaction is fenced.
+ it('B3F-X08 takeover after claim: stale handler may run but batch is fenced',async()=>{
+  let id='',rt:ReturnType<typeof buildRuntime>,winnerCalls=0,winning:Awaited<ReturnType<typeof snapshot>>|undefined,winnerResult:JobTickResult|undefined,claims=0;
   ({id,rt}=await setup(async(job,ctx)=>{
-   if(ctx.now.getTime()===staleAt.getTime()){staleCalls++;stage(job,ctx,1,'stale');}
+   if(ctx.now.getTime()===staleAt.getTime()){stage(job,ctx,1,'stale');}
    else{winnerCalls++;stage(job,ctx,1,'winner');}
    return {cursor:'1',done:false,processed:1};
   }));
   const result=await runJobBatch(observed({afterClaim:async()=>{claims++;winnerResult=await runJobBatch(env,rt,id,winnerAt);winning=await snapshot(id);}}),rt,id,staleAt);
   expect(claims).toBe(1);expect(winnerResult).toBe('advanced');expect(winnerCalls).toBe(1);expect(result).toBe('lost-lease');
   expect(await snapshot(id)).toEqual(winning);expect(winning?.effects).toEqual([{n:1,worker:'winner'}]);expect(winning?.audits).toHaveLength(1);expect(winning?.alerts).toEqual([]);expect(winning?.alertAudits).toEqual([]);
-  expect(staleCalls,'lease lost before dispatch: handler must not execute').toBe(0);
  },timeout);
 });

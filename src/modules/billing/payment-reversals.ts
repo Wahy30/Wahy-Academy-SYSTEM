@@ -38,8 +38,8 @@ export async function reversePayment(ctx:Ctx,input:unknown){
   if(existing){same(existing,id,cur,mode,why,key,ctx.tx.actor);return result(ctx.db,existing);}
   if(!await ctx.db.prepare(NO_REFUNDS).bind(id).first())return conflict('refunded payment cannot be reversed');
   const original=await ctx.db.prepare(ORIGINAL).bind(id).first<{id:string;posting_date:string}>();
-  const instant=new Date(p.paid_at);
-  if(!original||!Number.isFinite(instant.getTime())||original.posting_date!==cairoToday(instant)||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original payment period locked or unavailable');
+  const instant=new Date(p.paid_at),dates=await ctx.db.prepare('SELECT original_date,posting_date,valid,deferred_journal_id FROM ledger_payment_posting_dates WHERE source_id=?1').bind(id).first<{original_date:string|null;posting_date:string|null;valid:number;deferred_journal_id:string|null}>();
+  if(!original||!dates||dates.valid!==1||!Number.isFinite(instant.getTime())||dates.original_date!==cairoToday(instant)||original.posting_date!==dates.posting_date||dates.deferred_journal_id!==null&&original.id!==dates.deferred_journal_id||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original payment period locked or unavailable');
   const checks=["SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)","SELECT 1 WHERE (SELECT COUNT(*) FROM journal_entries WHERE source_type='payment' AND source_id=?1)=1"];
   for(const q of checks){if(!await ctx.db.prepare(q).bind(id).first())return conflict('payment must reconcile before reversal');ctx.tx.assert(q,[id]);}
   const allocations=(await ctx.db.prepare('SELECT id,invoice_id,amount,currency FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY id LIMIT 51').bind(id).all<Allocation>()).results;

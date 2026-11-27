@@ -36,7 +36,7 @@ async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
   const result=await db.prepare(sql).bind(line.role_code).first<Mapping>();
   if(!result)return conflict('legacy accounting mapping unavailable');return result;
 }
-export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,expected?:{amount:number;currency:string}){
+export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,expected?:{amount:number;currency:string},allowPaymentDeferral=false){
   sourceId(id);
   const d=await document(ctx.db,type,id);
   if(!d||d.valid!==1||(expected&&(d.amount!==expected.amount||d.currency!==expected.currency)))return conflict('legacy source facts invalid');
@@ -45,7 +45,10 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   const day=await postingDate(ctx.db,d.instant);
   if(!issues.includes('missing')){
     const saved=await ctx.db.prepare("SELECT id,posting_date FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND status='posted'").bind(type,id,d.posting_kind).first<{id:string;posting_date:string}>();
-    if(!saved||saved.posting_date!==day)return conflict('legacy posting date differs');
+    if(type==='payment'){
+      const dates=await ctx.db.prepare('SELECT original_date,posting_date,valid,deferred_journal_id FROM ledger_payment_posting_dates WHERE source_id=?1').bind(id).first<{original_date:string|null;posting_date:string|null;valid:number;deferred_journal_id:string|null}>();
+      if(!saved||!dates||dates.valid!==1||dates.original_date!==day||saved.posting_date!==dates.posting_date||dates.deferred_journal_id!==null&&saved.id!==dates.deferred_journal_id)return conflict('legacy posting date differs');
+    }else if(!saved||saved.posting_date!==day)return conflict('legacy posting date differs');
     return {journal_id:saved.id,inserted:false};
   }
   if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
@@ -54,7 +57,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
   ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2 AND issue<>'missing')",[type,id]);
-  const r=await stageMappedLegacy(ctx,d,day,expectedLines);
+  const r=type==='payment'?await stagePaymentLedger(ctx,d,expectedLines,allowPaymentDeferral):await stageMappedLegacy(ctx,d,day,expectedLines);
   return {...r,inserted:true};
 }
 const handlerCtx=(ctx:HandlerCtx):LedgerStageCtx=>({db:ctx.env.DB,tx:ctx.tx,now:ctx.now});

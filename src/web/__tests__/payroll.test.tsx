@@ -1,0 +1,98 @@
+import { act } from 'react';
+import { createRoot,type Root } from 'react-dom/client';
+import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+import { Payroll } from '../../modules/billing/ui/Payroll';
+import { canManagePayroll,canReadOwnPayroll,createPayrollDraft,draftAttempt,listOwnPayroll,listPayroll,parsePayrollInput,type PayrollFacts,type PayrollRow,type ConfirmBlock } from '../../modules/billing/ui/payroll-client';
+import { moneyText } from '../../modules/billing/ui/money';
+import { canOpenPage } from '../access';
+import { Navigation } from '../Navigation';
+import type { Me,Role } from '../api';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+const teacherId='01ARZ3NDEKTSV4RRFFQ69G5FAV',otherId='01ARZ3NDEKTSV4RRFFQ69G5FAW',id='01ARZ3NDEKTSV4RRFFQ69G5FAX',journal='01ARZ3NDEKTSV4RRFFQ69G5FAY',key='00000000-0000-4000-8000-000000000001';
+const teacher={id:teacherId,user_id:'fake-teacher',name:'مدرس تجريبي',gender:'male',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,active:true,updated_at:'2026-01-01T12:00:00.000Z'};
+const me=(role:Role):Me=>({user:{id:'fake-'+role,name:'حساب تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
+const facts:PayrollFacts={teacher_id:teacherId,category_code:'salary',period_start:'2026-01-01',period_end:'2026-01-31',amount:450001,currency:'EGP'};
+const draft:PayrollRow={...facts,payroll_id:id,version:1,status:'draft',category_label:'أجور المدرسين',posting_date:null,paid_amount:0,outstanding:0};
+const confirmed:PayrollRow={...draft,version:2,status:'confirmed',posting_date:facts.period_end,paid_amount:100,outstanding:facts.amount-100};
+const response=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
+function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
+describe('manual payroll pilot (proposed routes, fake transport)',()=>{
+  let host:HTMLDivElement,root:Root,rows:PayrollRow[],current:PayrollRow,block:ConfirmBlock|null,transport:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>,writeOverride:((path:string,init?:RequestInit)=>Promise<Response>|undefined)|undefined,listFailure:number|'network'|null;
+  const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s);
+  async function click(s:string){const b=button(s);expect(b,s).toBeDefined();await act(async()=>b!.click());}
+  async function render(actor:Me=me('admin'),mode:'manage'|'read'|'own'='manage'){await act(async()=>root.render(<Payroll me={actor} mode={mode}/>));}
+  const writes=()=>transport.mock.calls.filter(([,init])=>init?.method==='POST'||init?.method==='PATCH');
+  const body=(call:(typeof transport.mock.calls)[number])=>JSON.parse(String(call[1]?.body));
+  async function change(label:string,value:string){
+    const l=Array.from(host.querySelectorAll('label')).find(e=>e.firstChild?.textContent===label),el=l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeDefined();
+    await act(async()=>{const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event('input',{bubbles:true}));el!.dispatchEvent(new Event('change',{bubbles:true}));});
+  }
+  async function fill(){await change('المدرس',teacherId);await change('تصنيف المصروف','salary');await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await change('المبلغ','4500.01');await change('العملة','EGP');}
+  beforeEach(()=>{
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);rows=[];current=draft;block=null;writeOverride=undefined;listFailure=null;
+    transport=vi.fn(async(url:string,init?:RequestInit)=>{
+      const p=new URL(url,'https://fictional.test').pathname;
+      if(p==='/api/teachers')return response({teachers:[teacher]});
+      if(p==='/api/teachers/me')return response({teacher,availability:[]});
+      if(p==='/api/billing/payroll/categories')return response({rows:[{code:'salary',label:'أجور المدرسين'}]});
+      if(init?.method==='POST'||init?.method==='PATCH'){
+        const special=writeOverride?.(p,init);if(special)return special;
+        if(p==='/api/billing/payroll'){current=draft;rows=[current];return response({payroll_id:id,version:1});}
+        if(p.endsWith('/confirm')){current=confirmed;rows=[current];return response({payroll_id:id,version:2,journal_id:journal});}
+        if(p.endsWith('/cancel')){current={...draft,status:'cancelled',version:2};rows=[current];return response({payroll_id:id,version:2});}
+        if(init.method==='PATCH'){const payload=JSON.parse(String(init.body));current={...draft,...payload.payroll,version:2};rows=[current];return response({payroll_id:id,version:2});}
+      }
+      if(p==='/api/billing/payroll'||p==='/api/billing/payroll/mine'){
+        if(listFailure==='network')throw Error('fictional-network');
+        if(listFailure)return response({error:{code:listFailure===403?'forbidden':'not_found',message:'private raw text'}},listFailure);
+        return response({rows,next_cursor:null});
+      }
+      if(p==='/api/billing/payroll/'+id)return response({row:current,confirmation_block:block});
+      return response({error:{code:'not_found'}},404);
+    });vi.stubGlobal('fetch',transport);vi.stubGlobal('crypto',{randomUUID:vi.fn(()=>key)});
+  });
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+  it('requires grants and roles, gives teachers own navigation only',async()=>{
+    const t=me('teacher'),sales=me('sales'),readOnly={...me('admin'),permissions:['payroll.read','teachers.read']};
+    expect(canManagePayroll(me('admin'))).toBe(true);expect(canManagePayroll(t)).toBe(false);expect(canReadOwnPayroll(t)).toBe(true);
+    expect(canOpenPage(readOnly,'payroll')).toBe(false);expect(canOpenPage(readOnly,'payrollRead')).toBe(true);expect(canOpenPage(sales,'payroll')).toBe(false);
+    await render(t);expect(transport).not.toHaveBeenCalled();await expect(listPayroll(t,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(createPayrollDraft(sales,{payroll:facts,idempotency_key:key},new AbortController().signal)).rejects.toMatchObject({status:403});
+    await act(async()=>root.render(<Navigation me={t} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));expect(button('مرتباتي')).toBeDefined();expect(button('مرتبات المدرسين')).toBeUndefined();expect(transport).not.toHaveBeenCalled();
+  });
+  it('validates safe exact minor units, currency, future and reversed dates, and stable changed-fact key',()=>{
+    const input={...facts,amount:'٤٥٠٠٫٠١'};expect(parsePayrollInput(input,'2026-01-31')).toEqual(facts);
+    for(const amount of ['-0','0','1.001','90071992547409.92','-5'])expect(parsePayrollInput({...input,amount},'2026-01-31')).toBeNull();
+    expect(parsePayrollInput({...input,currency:'EUR'},'2026-01-31')).toBeNull();expect(parsePayrollInput({...input,period_end:'2026-02-01'},'2026-01-31')).toBeNull();expect(parsePayrollInput({...input,period_start:'2026-01-31',period_end:'2026-01-01'},'2026-01-31')).toBeNull();
+    const make=vi.fn().mockReturnValueOnce(key).mockReturnValueOnce('new-key'),a=draftAttempt(facts,null,make);expect(draftAttempt({...facts},a,make).idempotency_key).toBe(key);expect(draftAttempt({...facts,amount:1},a,make).idempotency_key).toBe('new-key');expect(make).toHaveBeenCalledTimes(2);
+  });
+  it.each([403,404,'network'] as const)('shows unavailable instead of empty data for %s',async failure=>{
+    listFailure=failure;await render();expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('لا توجد استحقاقات');expect(host.textContent).not.toContain('private raw text');expect(button('+ استحقاق جديد')).toBeUndefined();
+  });
+  it('distinguishes actual empty list from loading and unavailable',async()=>{
+    await render();expect(host.textContent).toContain('لا توجد استحقاقات');expect(button('+ استحقاق جديد')).toBeDefined();
+  });
+  it('renders own rows only and rejects another teacher even if a bad response includes one',async()=>{
+    rows=[confirmed];await render(me('teacher'),'own');expect(host.textContent).toContain(moneyText(confirmed.amount,'EGP'));expect(host.textContent).toContain(teacher.name);expect(host.textContent).not.toContain(teacherId);expect(button('+ استحقاق جديد')).toBeUndefined();expect(transport.mock.calls.some(([url])=>url==='/api/teachers')).toBe(false);
+    rows=[confirmed,{...confirmed,payroll_id:journal,teacher_id:otherId}];await click('تحديث');expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain(moneyText(confirmed.amount,'EGP'));await expect(listOwnPayroll(me('teacher'),new AbortController().signal)).rejects.toMatchObject({status:404});
+  });
+  it('shows real paid/remaining per currency, missing teacher and missing amounts without invented zero',async()=>{
+    rows=[{...confirmed,teacher_id:otherId,paid_amount:null,outstanding:null}];await render();const card=host.querySelector('.payroll-card')!;expect(card.querySelector('header')?.textContent).toContain('غير متاح');expect(card.querySelector('header')?.textContent).not.toContain(otherId);expect(card.querySelector('details')?.hasAttribute('open')).toBe(false);expect(card.querySelector('dl')?.textContent).toContain(moneyText(facts.amount,'EGP'));expect(card.querySelectorAll('dl')[1]?.textContent).toContain('غير متاح');expect(card.querySelectorAll('dl')[1]?.textContent).not.toContain(moneyText(0,'EGP'));
+  });
+  it('requires separate draft review and final confirm with exact amount/currency, then no edit controls',async()=>{
+    await render();await click('+ استحقاق جديد');await fill();await click('مراجعة المسودة');expect(writes()).toHaveLength(0);expect(host.querySelector('.payroll-review')?.textContent).toContain(moneyText(facts.amount,'EGP'));await click('حفظ المسودة');expect(body(writes()[0]!)).toEqual({payroll:facts,idempotency_key:key});expect(writes()).toHaveLength(1);await click('مراجعة الاعتماد');expect(writes()).toHaveLength(1);expect(host.querySelector('.payroll-review')?.textContent).toContain(moneyText(facts.amount,'EGP'));await click('اعتماد الاستحقاق');expect(body(writes()[1]!)).toEqual({payroll_id:id,expected_version:1,deferral_reason:null});expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();expect(host.textContent).toContain(moneyText(confirmed.outstanding,'EGP'));
+  });
+  it('keeps same create key after uncertain response and suppresses duplicate pending submit',async()=>{
+    await render();await click('+ استحقاق جديد');await fill();await click('مراجعة المسودة');const pending=deferred<Response>();writeOverride=()=>pending.promise;const save=button('حفظ المسودة')!;await act(async()=>{save.click();save.click();});expect(writes()).toHaveLength(1);expect(save.disabled).toBe(true);
+    await act(async()=>pending.resolve(response({error:{code:'internal'}},500)));expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للتعديل')?.disabled).toBe(true);writeOverride=undefined;await click('إعادة نفس الطلب');expect(writes()).toHaveLength(2);expect(body(writes()[1]!)).toEqual(body(writes()[0]!));expect(button('مراجعة الاعتماد')).toBeDefined();
+  });
+  it.each([{kind:'closed_period'} as const,{kind:'overlap',period_start:'2026-01-20',period_end:'2026-02-01'} as const])('shows designed confirmation block $kind',async b=>{
+    rows=[draft];block=b;await render();await click('عرض التفاصيل');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain(b.kind==='closed_period'?'الفترة المحاسبية مغلقة':'2026-01-20');expect(writes()).toHaveLength(0);
+  });
+  it('reloads actual block after a concurrent conflict without displaying raw error text',async()=>{
+    rows=[draft];await render();await click('عرض التفاصيل');await click('مراجعة الاعتماد');writeOverride=async()=>{block={kind:'overlap',period_start:'2026-01-15',period_end:'2026-02-02'};return response({error:{code:'conflict',message:'private raw text'}},409);};await click('اعتماد الاستحقاق');expect(host.textContent).toContain('2026-01-15');expect(host.textContent).not.toContain('private raw text');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);
+  });
+  it('revises draft using expected version and cancels with an explicit reason',async()=>{
+    rows=[draft];await render();await click('عرض التفاصيل');await click('تعديل المسودة');await change('المبلغ','5000');await click('مراجعة المسودة');await click('حفظ المسودة');expect(body(writes()[0]!)).toEqual({payroll_id:id,expected_version:1,payroll:{...facts,amount:500000}});
+    await click('إلغاء المسودة');await change('سبب الإلغاء','correction');await click('إلغاء المسودة');expect(body(writes()[1]!)).toEqual({payroll_id:id,expected_version:2,reason_code:'correction'});expect(button('تعديل المسودة')).toBeUndefined();
+  });
+});

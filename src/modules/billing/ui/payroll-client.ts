@@ -12,7 +12,7 @@ export interface PayrollRow extends PayrollFacts {payroll_id:string;version:numb
 export type ConfirmBlock={kind:'closed_period'}|{kind:'overlap';period_start:string;period_end:string};
 export interface PayrollDetail {row:PayrollRow;confirmation_block:ConfirmBlock|null}
 export interface PayrollCategory {code:string;label:string}
-export interface PayrollPage {rows:PayrollRow[];next_cursor:string|null}
+export interface PayrollPage {rows:PayrollRow[];next_cursor:string|null;teacher_name?:string}
 export interface PayrollAck {payroll_id:string;version:number}
 export interface PayrollDraftInput {teacher_id:string;category_code:string;period_start:string;period_end:string;amount:string;currency:string}
 export const cancelReasons=[['correction','تصحيح البيانات'],['duplicate','تسجيل مكرر'],['incorrect_calculation','حساب غير صحيح'],['retired_category','تصنيف غير متاح']] as const;
@@ -46,6 +46,9 @@ function row(v:unknown):PayrollRow{
   if((v.status==='confirmed'||v.status==='voided')!==(v.posting_date!==null))throw bad();
   return {payroll_id:v.payroll_id,teacher_id:v.teacher_id,category_code:v.category_code,category_label:label(v.category_label)?v.category_label:null,period_start:v.period_start,period_end:v.period_end,amount:v.amount,currency:v.currency,version:v.version,status:v.status as PayrollStatus,posting_date:v.posting_date,paid_amount:paid,outstanding:remaining};
 }
+async function write(method:string,path:string,body:unknown,signal:AbortSignal):Promise<unknown>{
+  try{return await api<unknown>(method,path,body,signal);}catch(e){if(e instanceof HttpError&&e.status===403)throw denied();if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');throw e;}
+}
 const path=(id:string)=>'/billing/payroll/'+encodeURIComponent(id);
 function page(v:unknown):PayrollPage{
   if(!object(v)||!Array.isArray(v.rows)||v.rows.length>100||!(v.next_cursor===null||validId(v.next_cursor)))throw bad();
@@ -58,7 +61,7 @@ export async function listOwnPayroll(me:Me,signal:AbortSignal,cursor?:string){
   // Resolve the linked teacher through the existing authenticated own-profile route, never a caller-supplied ID.
   const profile=await getMyTeacher(me,signal),p=page(await api<unknown>('GET','/billing/payroll/mine'+query(cursor),undefined,signal));
   if(p.rows.some(r=>r.teacher_id!==profile.teacher.id||!['confirmed','voided'].includes(r.status)))throw new HttpError(404,'not_found');
-  return p;
+  return {...p,teacher_name:profile.teacher.name};
 }
 export async function payrollDetail(me:Me,id:string,signal:AbortSignal):Promise<PayrollDetail>{
   if(!canReadPayroll(me))throw denied();if(!validId(id))throw invalid();
@@ -82,19 +85,19 @@ function ack(v:unknown,id?:string,expected?:number):PayrollAck{
 }
 export async function createPayrollDraft(me:Me,input:{payroll:PayrollFacts;idempotency_key:string},signal:AbortSignal){
   if(!canManagePayroll(me))throw denied();if(!factsValid(input.payroll)||! /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotency_key))throw invalid();
-  return ack(await api<unknown>('POST','/billing/payroll',input,signal),undefined,1);
+  return ack(await write('POST','/billing/payroll',input,signal),undefined,1);
 }
 export async function revisePayrollDraft(me:Me,r:PayrollRow,f:PayrollFacts,signal:AbortSignal){
   if(!canManagePayroll(me))throw denied();if(r.status!=='draft'||!validId(r.payroll_id)||!version(r.version)||!factsValid(f))throw invalid();
-  return ack(await api<unknown>('PATCH',path(r.payroll_id),{payroll_id:r.payroll_id,expected_version:r.version,payroll:f},signal),r.payroll_id,r.version+(samePayrollFacts(r,f)?0:1));
+  return ack(await write('PATCH',path(r.payroll_id),{payroll_id:r.payroll_id,expected_version:r.version,payroll:f},signal),r.payroll_id,r.version+(samePayrollFacts(r,f)?0:1));
 }
 export async function confirmPayrollDraft(me:Me,d:PayrollDetail,signal:AbortSignal){
   if(!canManagePayroll(me))throw denied();const r=d.row;if(r.status!=='draft'||d.confirmation_block!==null||!validId(r.payroll_id)||!version(r.version)||!factsValid(r))throw invalid();
-  const v=await api<unknown>('POST',path(r.payroll_id)+'/confirm',{payroll_id:r.payroll_id,expected_version:r.version,deferral_reason:null},signal);
+  const v=await write('POST',path(r.payroll_id)+'/confirm',{payroll_id:r.payroll_id,expected_version:r.version,deferral_reason:null},signal);
   const a=ack(v,r.payroll_id,r.version+1);if(!object(v)||!validId(v.journal_id))throw bad();return {...a,journal_id:v.journal_id};
 }
 export async function cancelPayrollDraft(me:Me,r:PayrollRow,reason:CancelReason,signal:AbortSignal){
   if(!canManagePayroll(me))throw denied();if(r.status!=='draft'||!validId(r.payroll_id)||!version(r.version)||!cancelReasons.some(([key])=>key===reason))throw invalid();
-  return ack(await api<unknown>('POST',path(r.payroll_id)+'/cancel',{payroll_id:r.payroll_id,expected_version:r.version,reason_code:reason},signal),r.payroll_id,r.version+1);
+  return ack(await write('POST',path(r.payroll_id)+'/cancel',{payroll_id:r.payroll_id,expected_version:r.version,reason_code:reason},signal),r.payroll_id,r.version+1);
 }
 export function unavailable(e:unknown){return e instanceof RequestError||e instanceof HttpError&&[403,404].includes(e.status);}

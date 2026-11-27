@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import { accessKey,canOpenPage } from '../../../../web/access';
+import type { Me } from '../../../../web/api';
+import { EmptyState,LoadingState,PageHeader } from '../../../../web/components';
+import { useResource } from '../../../../web/useResource';
+import { useMutation,type MutationResult } from '../../../../web/useMutation';
+import { policy,families,familyData,saveDraft,readDraft,reviseDraft,cancelDraft,confirmDraft } from './client';
+import { currentPeriod,decimalMinor,decimalText,overlaps,percent,preview,sameFacts } from './validation';
+import { InvoicePreview } from './InvoicePreview';
+import { InvoiceReceipt } from './InvoiceReceipt';
+import type { Discount,DraftInput,Facts,FamilyData,InvoiceSubscription,LineEdit,Policy,Reason } from './types';
+function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير غير متاحة</h3><p>تعذر الوصول إلى البيانات المطلوبة أو الخدمة غير مفعّلة لحسابك حاليًا. لم يتم افتراض أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
+const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'تكرار',service_cancelled:'إلغاء الخدمة',other:'سبب آخر'};
+function ReasonSelect({value,onChange}:{value:Reason|'';onChange:(v:Reason|'')=>void}){return <label>سبب التعديل أو الإلغاء<select value={value} onChange={e=>onChange(e.target.value as Reason|'')}><option value="">اختر السبب</option>{Object.entries(reasons).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>;}
+function DiscountFields({label,mode,value,onMode,onValue}:{label:string;mode:Discount['mode'];value:string;onMode:(v:Discount['mode'])=>void;onValue:(v:string)=>void}){
+  return <div className="invoice-line-grid"><label>{label} — النوع<select value={mode} onChange={e=>onMode(e.target.value as Discount['mode'])}><option value="amount">مبلغ</option><option value="bps">نسبة مئوية</option></select></label><label>{label} — {mode==='bps'?'النسبة (%)':'المبلغ'}<input dir="ltr" inputMode="decimal" value={value} onChange={e=>onValue(e.target.value)}/></label></div>;
+}
+export function IssueInvoice({me}:{me:Me}){if(!canOpenPage(me,'issueInvoice'))return <Unavailable/>;return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me}/>;}
+function Screen({me}:{me:Me}){
+  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(null);
+  return <section dir="rtl" className="invoice-screen"><PageHeader title="إصدار فاتورة"><p>فاتورة مبيعات للأسرة عن اشتراكات محددة. لا يتم تسجيل دفعة من هذه الشاشة.</p></PageHeader>
+    {p.resource.status==='error'?<Unavailable retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family} me={me} id={family} policy={p.resource.data} back={()=>setFamily(null)}/>:<FamilyPicker me={me} onPick={setFamily}/>}
+  </section>;
+}
+function FamilyPicker({me,onPick}:{me:Me;onPick:(id:string)=>void}){
+  const [cursors,setCursors]=useState<string[]>([]),[search,setSearch]=useState(''),r=useResource(JSON.stringify(cursors),s=>families(me,s,cursors.at(-1)));
+  return <section className="invoice-panel"><h3>١ · اختيار الأسرة</h3><label>بحث بالاسم (الصفحة الحالية)<input value={search} onChange={e=>setSearch(e.target.value)} autoComplete="off"/></label>{r.resource.status==='error'?<Unavailable retry={r.reload}/>:r.resource.status!=='ready'?<LoadingState/>:<><div className="invoice-cards">{r.resource.data.rows.filter(f=>!search.trim()||f.name?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(f=><article className="invoice-line" key={f.id}><strong>{f.name??'غير متاح'}</strong><details><summary>معرّف الأسرة</summary><bdi className="invoice-id" dir="ltr">{f.id}</bdi></details><button type="button" className="invoice-secondary" onClick={()=>onPick(f.id)}>اختيار الأسرة</button></article>)}</div>{!r.resource.data.rows.some(f=>!search.trim()||f.name?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))&&<EmptyState message="لا توجد أسر مطابقة في الصفحة الحالية."/>}<div className="invoice-actions"><button type="button" className="invoice-secondary" disabled={!cursors.length} onClick={()=>{setCursors(c=>c.slice(0,-1));setSearch('');}}>السابقة</button><button type="button" className="invoice-secondary" disabled={!r.resource.data.next} onClick={()=>{const next=r.resource.status==='ready'?r.resource.data.next:null;if(next)setCursors(c=>[...c,next]);setSearch('');}}>التالية</button></div></>}</section>;
+}
+function FamilyScreen({me,id,policy:p,back}:{me:Me;id:string;policy:Policy;back:()=>void}){
+  const r=useResource(id,s=>familyData(me,id,s));
+  if(r.resource.status==='error')return <><Unavailable retry={r.reload}/><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button></>;
+  if(r.resource.status!=='ready')return <div className="invoice-state"><LoadingState/></div>;
+  return <Editor me={me} data={r.resource.data} policy={p} back={back}/>;
+}
+type Review={input:DraftInput;facts:Facts};
+type Saved={id:string;facts:Facts};
+function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;back:()=>void}){
+  const [period,setPeriod]=useState(()=>currentPeriod()),[due,setDue]=useState(''),[edits,setEdits]=useState<Record<string,LineEdit>>({}),[mode,setMode]=useState<Discount['mode']>('amount'),[discount,setDiscount]=useState('0'),[reason,setReason]=useState<Reason|''>(''),[review,setReview]=useState<Review|null>(null),[saved,setSaved]=useState<Saved|null>(null),[editing,setEditing]=useState(true),[receipt,setReceipt]=useState<string|null>(null),[cancelled,setCancelled]=useState(false),[message,setMessage]=useState<string|null>(null),[unavailable,setUnavailable]=useState(false);
+  const mutation=useMutation(),busy=mutation.pending||mutation.uncertain,read=useResource(saved?.id??null,s=>readDraft(me,saved!.id,s)),remote=read.resource.status==='ready'?read.resource.data:null,matched=!!(saved&&remote&&sameFacts(saved.facts,remote)),issued=receipt??(matched&&remote?.status==='confirmed'?remote.invoice_id:null);
+  const chosen=data.subscriptions.filter(s=>Object.hasOwn(edits,s.id)),currency=chosen[0]?.currency??null,eligible=(s:InvoiceSubscription)=>overlaps(s.start,s.end,period.start,period.end),locked=busy||unavailable;
+  function toggle(s:InvoiceSubscription){
+    if(locked)return;setMessage(null);
+    if(Object.hasOwn(edits,s.id)){setEdits(old=>{const next={...old};delete next[s.id];return next;});return;}
+    if(!s.currency){setMessage('عملة الاشتراك غير متاحة؛ لا يمكن اختيار هذا البند.');return;}
+    if((currency&&currency!==s.currency)||(saved&&saved.facts.currency!==s.currency)){setMessage('لا يمكن جمع اشتراكات بعملات مختلفة في فاتورة واحدة.');return;}
+    if(chosen.length>=20){setMessage('الحد الأقصى ٢٠ اشتراكًا في الفاتورة.');return;}
+    setEdits(old=>({...old,[s.id]:{amount:s.agreedAmount===null?'':decimalText(s.agreedAmount),source:s.agreedAmount===null?'manual':'subscription',discountMode:'amount',discountValue:'0'}}));
+  }
+  function change(id:string,patch:Partial<LineEdit>){setEdits(old=>({...old,[id]:{...old[id]!,...patch}}));setMessage(null);}
+  function prepare(){
+    setMessage(null);if(locked)return;
+    if(!currency||!chosen.length||chosen.some(s=>!eligible(s)||s.currency!==currency)){setMessage('اختر اشتراكات ضمن الفترة وبعملة واحدة.');return;}
+    if(saved&&(currency!==saved.facts.currency||period.start!==saved.facts.period_start||period.end!==saved.facts.period_end||!reason)){setMessage('راجع سبب التعديل؛ لا يمكن تغيير الأسرة أو العملة أو الفترة لمسودة محفوظة.');return;}
+    const value=decimalMinor(discount),lines=chosen.map(s=>({subscription_id:s.id,currency:s.currency!,amount:decimalMinor(edits[s.id]!.amount),discount:{mode:edits[s.id]!.discountMode,value:decimalMinor(edits[s.id]!.discountValue)}}));
+    if(value===null||lines.some(l=>l.amount===null||l.discount.value===null)){setMessage('راجع المبالغ والخصومات؛ القيمة المفقودة ليست صفرًا.');return;}
+    const input:DraftInput={family_id:data.family.id,period_start:period.start,period_end:period.end,due_date:due,currency,discount:{mode,value},lines:lines.map(l=>({...l,amount:l.amount!,discount:{...l.discount,value:l.discount.value!}}))};
+    const result=preview(input,p);if(!result.ok){setMessage(result.message);return;}setReview({input,facts:result.facts});
+  }
+  function outcome(result:MutationResult<string>){
+    if(result.status==='error'){if(result.code==='forbidden'||result.code==='not_found'||result.code==='csrf'){setUnavailable(true);return;}
+      setMessage(result.code==='conflict'?'تعذر إكمال العملية بسبب تعارض: قد توجد فاتورة للأسرة في فترة متداخلة، أو تغيّرت المسودة أو السياسة أو حالة الفترة المحاسبية. راجع البيانات قبل أي محاولة جديدة.':result.message);}
+    if(result.status==='uncertain'){setUnavailable(true);setMessage('نتيجة العملية غير مؤكدة. لا تعد إرسالها؛ راجع السجل المحاسبي أولًا.');}
+  }
+  async function persist(){if(!review||locked||!editing||(saved&&!reason))return;setMessage(null);
+    const snapshot=review,previous=saved,result=await mutation.run(s=>previous?reviseDraft(me,previous.id,snapshot.input,p,reason as Reason,s):saveDraft(me,snapshot.input,p,s));
+    if(result.status==='success'){setSaved({id:result.data,facts:snapshot.facts});setEditing(false);setReview(null);setReason('');}else outcome(result);
+  }
+  async function issue(){if(!saved||!matched||remote?.status!=='draft'||editing||locked||issued)return;setMessage(null);
+    const result=await mutation.run(s=>confirmDraft(me,saved.id,s));if(result.status==='success')setReceipt(result.data);else outcome(result);
+  }
+  async function cancel(){if(!saved||remote?.status!=='draft'||editing||locked||!reason)return;setMessage(null);
+    const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success')setCancelled(true);else outcome(result);
+  }
+  if(issued&&saved)return <InvoiceReceipt id={issued} facts={saved.facts} data={data} edits={edits}/>;
+  if(cancelled)return <section className="invoice-state"><h3 role="status">تم إلغاء المسودة</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
+  return <><div className="invoice-steps" aria-label="خطوات إصدار الفاتورة"><span>١ الأسرة</span><span aria-current={editing?'step':undefined}>٢ إعداد ومعاينة</span><span aria-current={!editing?'step':undefined}>٣ تأكيد وإصدار</span></div>
+    <section className="invoice-panel"><h3>{data.family.name??'غير متاح'}</h3><p className="invoice-note">الحد الحالي للخصم: <bdi dir="ltr">{percent(p.cap_bps)}</bdi> · الحد العادي: <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>. توجد سياسة حد منفصل للمالك. خصم الأخوات يُدخل يدويًا؛ لا توجد قاعدة تلقائية حاليًا. سعر الاشتراك قد يتضمن خصمًا سابقًا فلا تكرره.</p>
+      {message&&<div className="invoice-state" role="alert">{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من الخادم</button><p className="invoice-note">لن تُعاد أي كتابة تلقائيًا.</p></div>}
+      {editing&&!review?<fieldset disabled={locked}>
+        {!saved&&<button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button>}
+        <div className="invoice-grid"><label>بداية الفترة<input type="date" value={period.start} disabled={!!saved} onChange={e=>setPeriod(old=>({...old,start:e.target.value}))}/></label><label>نهاية الفترة (غير شاملة)<input type="date" value={period.end} disabled={!!saved} onChange={e=>setPeriod(old=>({...old,end:e.target.value}))}/></label><label>تاريخ الاستحقاق<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
+        {data.limitReached&&<p className="invoice-warn">تم الوصول لحد ٢٠٠ اشتراك في القراءة. القائمة قد تكون غير كاملة.</p>}
+        {!data.subscriptions.some(eligible)&&<EmptyState message="لا توجد اشتراكات متداخلة مع الفترة المحددة ضمن النتائج المستلمة."/>}
+        <div className="invoice-cards">{data.subscriptions.filter(s=>eligible(s)||Object.hasOwn(edits,s.id)).map(s=>{const line=edits[s.id];return <article className="invoice-line" key={s.id}><label className="invoice-choice"><input type="checkbox" checked={!!line} disabled={!s.currency||(!line&&!eligible(s))} onChange={()=>toggle(s)}/>{s.childName??'غير متاح'}</label><span className="invoice-note">{s.packageName??'غير متاح'} · العملة: {s.currency??'غير متاح'}</span>{!eligible(s)&&<p className="invoice-warn">البند خارج الفترة؛ ألغِ اختياره.</p>}{line?<><label>قيمة البند ({s.currency})<input dir="ltr" inputMode="decimal" value={line.amount} placeholder="غير متاح" onChange={e=>change(s.id,{amount:e.target.value,source:'manual'})}/></label><span className="invoice-note">{line.amount?line.source==='subscription'?'من الاشتراك':'مُدخل يدويًا':'غير متاح'}</span><DiscountFields label="خصم البند" mode={line.discountMode} value={line.discountValue} onMode={v=>change(s.id,{discountMode:v,discountValue:'0'})} onValue={v=>change(s.id,{discountValue:v})}/></>:<span className="invoice-note">السعر المتفق عليه: {s.agreedAmount===null?'غير متاح':decimalText(s.agreedAmount)+' '+(s.currency??'غير متاح')}</span>}<details><summary>معرّف الاشتراك</summary><bdi className="invoice-id" dir="ltr">{s.id}</bdi></details></article>;})}</div>
+        <DiscountFields label="خصم الفاتورة الإضافي" mode={mode} value={discount} onMode={v=>{setMode(v);setDiscount('0');}} onValue={setDiscount}/>
+        {saved&&<ReasonSelect value={reason} onChange={setReason}/>}<button type="button" className="primary-action" onClick={prepare}>معاينة الفاتورة</button>
+      </fieldset>:editing&&review?<><h4>معاينة قبل حفظ المسودة</h4><InvoicePreview facts={review.facts} data={data} edits={edits}/><p className="invoice-warn">حفظ المسودة عملية كتابة، وليست إصدارًا للفاتورة. {saved?'سيتم إنشاء نسخة بديلة دون تعديل السجل السابق.':''}</p><div className="invoice-actions"><button type="button" className="primary-action" disabled={locked} onClick={()=>void persist()}>{saved?'حفظ تعديل المسودة':'حفظ كمسودة'}</button><button type="button" className="invoice-secondary" disabled={locked} onClick={()=>setReview(null)}>رجوع للتعديل</button></div></>:saved?<><h4>المسودة المحفوظة — مراجعة قبل الإصدار</h4>{read.resource.status==='error'?<Unavailable retry={read.reload}/>:read.resource.status!=='ready'?<LoadingState/>:!matched||remote?.status!=='draft'?<div className="invoice-state" role="alert">بيانات المسودة أو حالتها مختلفة عن المعاينة. الإصدار متوقف؛ راجع السجل المحاسبي.</div>:<><InvoicePreview facts={remote} data={data} edits={edits}/><p className="invoice-warn">بعد تأكيد وإصدار الفاتورة لا يمكن تعديلها. التصحيح بقيد عكسي أو إشعار دائن حسب الحالة.</p><button type="button" className="primary-action" disabled={locked} onClick={()=>void issue()}>تأكيد وإصدار</button><div className="invoice-actions"><button type="button" className="invoice-secondary" disabled={locked} onClick={()=>{setEditing(true);setReason('');setMessage(null);}}>تعديل المسودة</button></div></>}{remote?.status==='draft'&&<fieldset disabled={locked}><ReasonSelect value={reason} onChange={setReason}/><button type="button" className="invoice-secondary" disabled={!reason} onClick={()=>void cancel()}>تأكيد إلغاء المسودة</button></fieldset>}<details><summary>مرجع المسودة</summary><bdi className="invoice-id" dir="ltr">{saved.id}</bdi></details></>:null}
+    </section></>;
+}

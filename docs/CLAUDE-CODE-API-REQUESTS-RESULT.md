@@ -114,6 +114,22 @@ Each guard was removed one at a time and the suite was re-run; all 10 removals (
 - **One non-test change:** `ownTeacher(c, lookup = scopeFor)` now takes an optional grant lookup, with the default unchanged. Without it the role check (2) cannot be isolated: with the real grants it is masked by `scopeFor` and by the users-row role.
 - **Read stubs:** the DB already enforces no `posting_date` on drafts (CHECK) and a single teacher per user (`teachers.user_id` UNIQUE). Tests (3, two links), (8) and (9) use a read stub to isolate the adapter's own defense-in-depth layer.
 
+## Group D review tests (message 3)
+
+`test/finance-routes-credit-review.test.ts`:
+- **(1) In-batch live-family races** for CN-06 confirm, CN-07 cancel and CN-03 void: the family stops being live between the read check and the batch → 409 with nothing written. Without the race, the routes answer 404.
+  - **Survivor (equivalent mutant):** removing *only* the adapter's `tx.assert(LIVE_FAMILY_SQL)` in confirm or cancel still survives. The credit-note service's own `guardInvoice` asserts the same predicate in the same batch.
+  - Removing the adapter assert **and** the service assert is caught. The adapter asserts stay as defense in depth.
+- **(2) REFUNDED check in the credit preview:** an invoice with a prior cash refund → 409 `invoice already refunded` at the preview adapter. This kills the mutant.
+  - A real legacy cash refund needs the full approval/payment/ledger chain behind about 15 refund triggers. The test therefore uses a read stub for the REFUNDED predicate, and calls the preview adapter function directly rather than over HTTP.
+- **(4) preview_token pins:**
+  - Expired token (TTL 10 min) is rejected for void and credit confirm; a token just inside the TTL is accepted.
+  - A token for another draft, another note or amount, or another actor is rejected.
+  - A tampered signature, a tampered payload (forged split) or a token signed with another key is rejected.
+  - A missing signing key fails closed with 500 `preview signing unavailable`, both on the adapter and over HTTP, with nothing written.
+  - **Binding checks alone:** the actor and note bindings are now each killed alone, through the confirmed-note replay path where the digest is not consulted. The draft binding is an equivalent mutant: a confirmed invoice has exactly one draft (`invoice_draft_history.invoice_id` UNIQUE), and the invoice binding still rejects.
+- **(3) Limit of the race tests:** the race tests (I04, AD-02 lock, payroll concurrent confirm, CN void/confirm/cancel, same-key creates) prove the outcome on the D1/Miniflare test harness, which runs a batch atomically and serially. Most of them simulate the interleaving with a read stub, so they show that the in-batch guard decides the result; they do not show true concurrent interleaving on production D1.
+
 ## Finding (addendum 2 #5) — `enterManualAdSpend` lock check and ledger posting
 
 From reading `ad-spend.ts` and `ad-spend-ledger.ts`:

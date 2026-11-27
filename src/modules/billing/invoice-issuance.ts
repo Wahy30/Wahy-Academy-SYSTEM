@@ -94,14 +94,26 @@ export async function guardReconciledInvoice(ctx:Ctx,id:string,requireSinglePost
   if(requireSinglePosting)checks.push("SELECT 1 WHERE (SELECT COUNT(*) FROM journal_entries WHERE source_type='invoice' AND source_id=?1)=1");
   for(const sql of checks){if(!await ctx.db.prepare(sql).bind(id).first())return conflict('invoice must reconcile before correction');ctx.tx.assert(sql,[id]);}
 }
+// AUD-010: the same three reconciliation predicates as guardReconciledInvoice(false),
+// checked over the complete, bounded ancestor set without one D1 round trip/guard per ancestor.
+async function guardReconciledAncestors(ctx:Ctx,ids:string[]){
+  if(!ids.length)return;
+  const args=[JSON.stringify(ids)],checks=[
+    "SELECT COUNT(DISTINCT source_id) FROM ledger_legacy_invoice_facts WHERE source_id IN (SELECT value FROM json_each(?1)) AND valid=1 HAVING COUNT(DISTINCT source_id)=json_array_length(?1)",
+    "SELECT COUNT(DISTINCT source_id) FROM journal_entries WHERE source_type='invoice' AND posting_kind='issue' AND status='posted' AND source_id IN (SELECT value FROM json_each(?1)) HAVING COUNT(DISTINCT source_id)=json_array_length(?1)",
+    "SELECT COUNT(*) FROM ledger_legacy_invoice_posting_mismatches WHERE source_id IN (SELECT value FROM json_each(?1)) HAVING COUNT(*)=0",
+  ];
+  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(...args).first())return conflict('invoice must reconcile before correction');ctx.tx.assert(sql,args);}
+}
 async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs:string[],draftId?:string):Promise<Receipt>{
   const family=v.family_id,actor=ctx.tx.actor;
   const periodArgs=[family,v.period_start,v.period_end];
   const overlapSql=draftId===undefined?NO_OVERLAP_SQL:DRAFT_NO_OVERLAP_SQL;
-  const overlaps=draftId===undefined?[]:(await ctx.db.prepare(OVERLAP_IDS_SQL).bind(...periodArgs).all<{id:string}>()).results;
+  const overlaps=draftId===undefined?[]:(await ctx.db.prepare(OVERLAP_IDS_SQL+' ORDER BY i.id LIMIT 501').bind(...periodArgs).all<{id:string}>()).results;
+  if(overlaps.length>500)return conflict('invoice overlap review limit 500 exceeded');
   if(draftId!==undefined)periodArgs.push(draftId,JSON.stringify(overlaps.map(i=>i.id)));
   if(!await ctx.db.prepare(overlapSql).bind(...periodArgs).first())return conflict('invoice period already issued');
-  for(const i of overlaps)await guardReconciledInvoice(ctx,i.id);
+  await guardReconciledAncestors(ctx,overlaps.map(i=>i.id));
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
   for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch');
   ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);

@@ -4,7 +4,7 @@
 
 Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review; no recorded 011 review of this proposal.
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review; no recorded 011 review of this proposal.
 
 Design note only, based on the finance pilot at `2f5216c`. No provider is selected, no integration is authorized, and no money path is enabled. See [DECISIONS.md](DECISIONS.md), especially Q8, Q10, Q11, Q13, Q16 and Q31, and CLAUDE.md sections 4, 8 and 10.
 
@@ -28,7 +28,7 @@ Deduplicate the provider's stable event and transaction identities before creati
 - **Option A — human review:** a human owner/admin confirms or rejects using the current review workflow. This preserves the current confirmation authorization and is the only behavior permitted by today's code.
 - **Option B — automated confirmation:** a separately authorized gateway-specific decision path, only after explicit owner approval and Claude Code's contract/security review. It must still create a request first and use the same atomic confirmation checks, with attributable audit, reconciliation and duplicate protection. It must not weaken human self-decision rules or open the direct path.
 
-Option A remains the temporary test-environment default (Q32 in DECISIONS.md); its attribution to أحمد (المستخدم، ليس مالكا قانونيا) is unverified / غير موثق/غير متحقق منه; proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner. Option B remains disabled. Until owner approval and Claude Code's review, no automated confirmation or live integration is authorized; changing a setting must not enable it.
+Option A remains the temporary test-environment default (Q32 in DECISIONS.md); its attribution to أحمد (المستخدم، ليس مالكا قانونيا) is unverified / غير موثق/غير متحقق منه; proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner. Option B remains disabled. Until owner approval and Claude Code's review, no automated confirmation or live integration is authorized; changing a setting must not enable it.
 
 ## 3. Claude Code ownership / prerequisites
 

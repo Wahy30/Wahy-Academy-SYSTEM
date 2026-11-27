@@ -4,44 +4,46 @@
 
 Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
-**27 November 2026 — docs-refresh-5 (head snapshot).** Technical snapshot only. Verification and independent review verdicts are reported by the engineer; ChatGPT did not execute a new verification run. أحمد (المستخدم، ليس مالكا قانونيا) supplied the status update. Every row is a proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.
+**27 November 2026 — docs-refresh-5 (head snapshot).** Technical snapshot only. Verification and independent review verdicts are reported by the engineer; ChatGPT did not execute a new verification run. أحمد (المستخدم، ليس مالكا قانونيا) supplied the status update. Every row is a proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.
 
 Money logic reviewed by ChatGPT only, not an independent human review. Nothing was merged, nothing deployed, and there is no owner approval. Independent review verdicts apply to the exact listed commits and reviewed scope, not to a combined system, legal or financial acceptance, or later revisions.
+
+**Report references:** Parts 40a–c and all other Part numbers in these documents refer to report numbers relayed in chat, not report files in this repository.
 
 ## Historical engineer-reported verified pins
 
 | Branch (`pilot/`) | Full commit SHA | Status | Independent review verdict | Decision status |
 |---|---|---|---|---|
-| accounting-review-3 | `014c4b90fe9ac559b7bda2c20e115e24e66749e4` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| reports-18 | `a23572be2a5a594f11a6f77a972b004565394316` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| reports-19 | `04d9caec46dd312f38d58ad4b326587a55016f2a` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| screen-billing-1 | `c268fdb22879b7cf5a6bbe368d321e68f8045b9e` | verified by the engineer; independent review verdict as noted | no blocker; code read only, no browser check by the reviewer | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| screen-reports-1 | `6d1907addfc6c402a5572b2587fd2ad074f9ca2f` | verified by the engineer; independent review verdict as noted | no blocker; code read only, no browser check by the reviewer | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-4 | `0728e5cfdda23913264e91a241df4faeb5912ca4` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| reports-20 | `2df77dd045aa9cdc8fdb1ed7f75cad89b9eeace9` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-5 | `a80c2be1a5c1761e2ffc50568cfade3ebec1d33a` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| reports-21 | `7b61af06659cf4912ec6d807803a2b1d354cc335` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| reports-22 | `8f3827706439792cdca3473cf47bbff1740c7064` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-6 | `02fcea8a61c3a203c208b5c4d610ba9fd3b5a78d` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| screen-tasks-1 | `8cd0de55bad964b68c3ed0c67b2ec37356121144` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-7 | `ef19c8f471744750b7a4788165bfe5cbd61719d3` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-8 | `92aba5937d21bcfe55fc5a4d940eb442c54b3055` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| screen-funnel-1 | `fa41e9672aafd6f137c17894b23bbc77a8f5aa7d` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| docs-refresh-2 | `b61c2e50b937be9f4e4ca48dd5aefa19c3ca52d0` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| polish-1 | `a1be8ebe61e7d94683f8d85c6ea35ae9449224f9` | verified by the engineer; independent review verdict as noted | no blocker; rendering inferred from code, engineer-reported renders only | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| screen-students-2 | `ab99b3104120c74fa5b0781ca7b2d6725b21f227` | verified by the engineer; independent review verdict as noted | no blocker; test gaps closed in polish-2b baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922 | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-9 | `99c7d2aa3d802231bbe205c86bece07e73230267` | verified by the engineer; independent review verdict as noted | no blocker; owner-attribution wording fixed in accounting-review-10, stress file not reproduced by the reviewer | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-10 | `71d69b5c882b208608f27ffa299f5a8f38b46dd9` | verified by the engineer; independent review verdict as noted | no blocker; follow-up done in accounting-review-11 cb78df75066c6f5c4e86beb7d6cebb5a0c878b49 | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| accounting-review-11 | `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` | verified by the engineer; independent review verdict as noted | docs only, no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| polish-2b | `baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922` | verified by the engineer; independent review verdict as noted | no blocker; 4 minor test gaps closed in polish-2c | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| polish-2c | `249b3823c37cd094b311169c99edb004d01174e5` | verified by the engineer; independent review verdict as noted | no blocker; docs and tests only; based on baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922 | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
-| polish-2d | `6fc2e210a49883aa9431d96d7a1e307e6c340f14` | verified by the engineer; independent review verdict as noted | no blocker; docs only; one INTEGRATION-HANDOFF sentence reworded; based on polish-2c 249b3823c37cd094b311169c99edb004d01174e5 | proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner |
+| accounting-review-3 | `014c4b90fe9ac559b7bda2c20e115e24e66749e4` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| reports-18 | `a23572be2a5a594f11a6f77a972b004565394316` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| reports-19 | `04d9caec46dd312f38d58ad4b326587a55016f2a` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| screen-billing-1 | `c268fdb22879b7cf5a6bbe368d321e68f8045b9e` | verified by the engineer; independent review verdict as noted | no blocker; code read only, no browser check by the reviewer | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| screen-reports-1 | `6d1907addfc6c402a5572b2587fd2ad074f9ca2f` | verified by the engineer; independent review verdict as noted | no blocker; code read only, no browser check by the reviewer | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-4 | `0728e5cfdda23913264e91a241df4faeb5912ca4` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| reports-20 | `2df77dd045aa9cdc8fdb1ed7f75cad89b9eeace9` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-5 | `a80c2be1a5c1761e2ffc50568cfade3ebec1d33a` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| reports-21 | `7b61af06659cf4912ec6d807803a2b1d354cc335` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| reports-22 | `8f3827706439792cdca3473cf47bbff1740c7064` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-6 | `02fcea8a61c3a203c208b5c4d610ba9fd3b5a78d` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| screen-tasks-1 | `8cd0de55bad964b68c3ed0c67b2ec37356121144` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-7 | `ef19c8f471744750b7a4788165bfe5cbd61719d3` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-8 | `92aba5937d21bcfe55fc5a4d940eb442c54b3055` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| screen-funnel-1 | `fa41e9672aafd6f137c17894b23bbc77a8f5aa7d` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| docs-refresh-2 | `b61c2e50b937be9f4e4ca48dd5aefa19c3ca52d0` | verified by the engineer; independent review verdict as noted | no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| polish-1 | `a1be8ebe61e7d94683f8d85c6ea35ae9449224f9` | verified by the engineer; independent review verdict as noted | no blocker; rendering inferred from code, engineer-reported renders only | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| screen-students-2 | `ab99b3104120c74fa5b0781ca7b2d6725b21f227` | verified by the engineer; independent review verdict as noted | no blocker; test gaps closed in polish-2b baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922 | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-9 | `99c7d2aa3d802231bbe205c86bece07e73230267` | verified by the engineer; independent review verdict as noted | no blocker; owner-attribution wording fixed in accounting-review-10, stress file not reproduced by the reviewer | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-10 | `71d69b5c882b208608f27ffa299f5a8f38b46dd9` | verified by the engineer; independent review verdict as noted | no blocker; follow-up done in accounting-review-11 cb78df75066c6f5c4e86beb7d6cebb5a0c878b49 | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| accounting-review-11 | `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` | verified by the engineer; independent review verdict as noted | docs only, no blocker | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| polish-2b | `baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922` | verified by the engineer; independent review verdict as noted | no blocker; 4 minor test gaps closed in polish-2c | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| polish-2c | `249b3823c37cd094b311169c99edb004d01174e5` | verified by the engineer; independent review verdict as noted | no blocker; docs and tests only; based on baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922 | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
+| polish-2d | `6fc2e210a49883aa9431d96d7a1e307e6c340f14` | verified by the engineer; independent review verdict as noted | no blocker; docs only; one INTEGRATION-HANDOFF sentence reworded; based on polish-2c 249b3823c37cd094b311169c99edb004d01174e5 | proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner |
 
 ## Round 2 — accounting screens and B3f
 
-أحمد (المستخدم، ليس مالكا قانونيا) supplied the engineer-verified heads below. The verification label is the reported status of the exact pinned commit, not a new run by ChatGPT or a verified integrated result. All entries: proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner. Money logic reviewed by ChatGPT only, not an independent human review.
+أحمد (المستخدم، ليس مالكا قانونيا) supplied the engineer-verified heads below. The verification label is the reported status of the exact pinned commit, not a new run by ChatGPT or a verified integrated result. All entries: proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner. Money logic reviewed by ChatGPT only, not an independent human review.
 
-**Head snapshot — 27 November 2026 (docs-refresh-5).** The ten requested heads were checked against GitHub branch refs on that date. This is a dated snapshot, not a live list: راجع `git ls-remote` / `git ls-remote --heads origin` before integration. Head existence does not establish test results, independent review, merge readiness or owner approval. Earlier pinned verification labels remain historical and do not carry forward to newer heads. All new entries: proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.
+**Head snapshot — 27 November 2026 (docs-refresh-5).** The ten requested heads were checked against GitHub branch refs on that date. This is a dated snapshot, not a live list: راجع `git ls-remote` / `git ls-remote --heads origin` before integration. Head existence does not establish test results, independent review, merge readiness or owner approval. Earlier pinned verification labels remain historical and do not carry forward to newer heads. All new entries: proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.
 
 | Branch (`pilot/`) | Pinned full SHA | Base (`pilot/`) / direct parent if different | Type | Verification | Scope / pending |
 |---|---|---|---|---|---|
@@ -72,7 +74,7 @@ Historical credit-note pin: `9934bb6cf0a36eaef2dc4258f8c9ba7d0f6ed4d0` was repor
 
 ## reviewer agent run — simulation, merged tip scratch
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك**
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك**
 
 **Evidence attribution:** reviewer agent run, scratch merged tip, relayed via the 010 account. Reported checkout: HEAD `6151a4b` plus staged, uncommitted round-7 web diffs; the sim package does not touch those diffs. This is not a pushed commit or clean-tree verification. The short HEAD did not resolve via the GitHub connector; its full SHA and the staged diff contents are unavailable here. No new execution by ChatGPT, and no results attributed to the documentation commit. تحفظات البلاغ حرفيا:
 
@@ -100,7 +102,7 @@ The release-test configs were directly read at `pilot/test-dashboard-contract-4`
 - Web: `npx vitest run --config vitest.web.release.config.ts`
 - Worker: `npx vitest run --config vitest.release.config.ts`
 
-Historical Reports follow-up (not implemented on this docs line): add `test:release:web` and `test:release:worker` scripts. Parts 46–47 update their status on mutants-2 separately below. They are absent from package.json at this branch's inherited code baseline; do not claim their availability or change package.json here. Until Reports supplies and verifies those scripts, the two explicit npx commands above are the reference.
+Historical Reports follow-up (not implemented on this docs line): add `test:release:web` and `test:release:worker` scripts. Parts 46–48 update their status on mutants-2 and test-release-scripts-2 separately below. They are absent from package.json at this branch's inherited code baseline; do not claim their availability or change package.json here. Until Reports supplies and verifies those scripts, the two explicit npx commands above are the reference.
 
 The configs select `src/web/__tests__/dashboard-contract.release.tsx` and `test/dashboard-phase1-release-contract.release.ts` respectively; release verification is a separate mandatory gate before approval. The sim scratch run above did not run the web suite. The separate changed web contract file result (16/16) is not a full default-suite result and is not attributed to the sim tree. No exact execution SHA or raw log for the Parts 40a–c file run was supplied. No CI dispatch, no production readiness.
 
@@ -137,6 +139,24 @@ Direct source check of dashboard-3 `080b39b3c9e636b23028dca2bec616d7caf5d800` an
 - Part 46: `pilot/test-dashboard-mutants-2` @ `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c`, boundary test file `src/web/__tests__/decision-dashboard-boundary-probes.test.tsx` reported 10/10 passed and M7 killed. This is a scoped reported mutation result, not a full suite, release-gate or tsc result.
 - Part 47: release scripts on mutants-2 alone reported failing because a required config file was missing. Direct repository inspection at that pin confirms `test:release:web` = `vitest run --config vitest.web.release.config.ts` and `test:release:worker` = `vitest run --config vitest.release.config.ts`; neither referenced config exists in the mutants-2 tree. Both configs exist at contract-4. No command rerun here. Script availability on mutants-2 is not evidence of a successful release test, nor of these scripts being present on the docs branch. On an integration tree carrying both scripts and configs, use `npm run test:release:web` and `npm run test:release:worker`; explicit equivalents remain `npx vitest run --config vitest.web.release.config.ts` and `npx vitest run --config vitest.release.config.ts`. Do not weaken the release gate or label missing-config failure as an executed contract assertion.
 
+### Part 48 — release scripts on the dashboard line
+
+Input pin: `pilot/test-release-scripts-2` @ `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`. Direct source inspection confirms this merge commit has parents mutants-2 `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c` and contract-4 `40a64769e5326646dec2bba832862a9ddca6be73`, both release scripts in package.json and both referenced Vitest configs. This supersedes the Part 47 missing-config condition for this pin only.
+
+Reported reviewer agent run, scratch; not a pushed execution tree, no tsc, no rerun here. Explicit release commands now have the required configs:
+
+| Release gate | Reported outcome | Reason |
+|---|---|---|
+| `npm run test:release:web` | 1/1 red (failed) | Unimplemented dashboard route/DTO contract, not startup/config failure |
+| `npm run test:release:worker` | 5/5 red (failed) | Unimplemented dashboard route/DTO contract, not startup/config failure |
+
+| Default suite with release scripts | Files | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| web | 64 | 1763 | 0 | 10 |
+| worker | 101 | 1575 | 0 | not separately supplied in Part 48 |
+
+The Part 42 run (1761 web passes) and the Part 48 run (1763 web passes) are distinct; preserve both. Part 48 did not independently specify the identities of its 10 skipped tests or a worker skipped count; do not infer them from Part 42. No exact scratch execution SHA or raw log supplied. Counts apply to the dashboard line only; no comparison with finance, no typecheck or production sign-off. The explicit npx equivalents above remain available on a tree with the configs. The release gates remain red; no workaround, skip or weakening.
+
 ## Docs-final-3 ancestry
 
 The simulation content at `c2368ac6593665fadde88ef8d32951b524f375e0` was already present in final-2 with Part 34 corrections. A two-parent merge object `8b7010975217659e27fe0f9ae51548b2b1ed962f` records that ancestry without changing its tree; owner-question file replays `a103c4f4c0d1ba456670bf63832886ca12b61ccd` and `6111121b5f7f3bfd4514fe4dcf9e47bd92c1d6cb` follow. Label-unify-2 `b2bc4725f652ba3cda7a92e5e0c746298fa1e431` is integrated last as a merge parent; detailed content resolution ledger in [MERGE-ORDER-PROPOSAL.md](MERGE-ORDER-PROPOSAL.md). No runtime integration or test/production sign-off.
@@ -146,7 +166,7 @@ The simulation content at `c2368ac6593665fadde88ef8d32951b524f375e0` was already
 - The students-2 test gaps (own scope, null never 0) were closed in polish-2b. The 4 test gaps (focus-trap survivors) belong to the polish-2b navigation chain (closed in polish-2c), not to students-2.
 - The accounting-review-10 verdict remains no blocker for its reviewed scope; the follow-up was done in accounting-review-11, whose independent review found no blocker (docs only).
 - No independent render check exists for any screen; only engineer-reported renders.
-- Known screen-tasks-1 integration item: GET /families/lost returns next_step to every families.read user within the existing authorized row scope. Field gating is UI-side only; review server-side projection for real integration. proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.
+- Known screen-tasks-1 integration item: GET /families/lost returns next_step to every families.read user within the existing authorized row scope. Field gating is UI-side only; review server-side projection for real integration. proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.
 
 ## Historical documentation
 

@@ -4,9 +4,9 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner**
 
-اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك. وسم الاقتراح لا يعني وجود مراجعة؛ تُسجَّل المراجعة فقط حيث توجد، مع الجزء والنطاق والـSHA الكامل أو التصريح بعدم معرفته. تبقى المراجعات السابقة والقرارات المعلقة ونسب التفويض غير المتحقق منها محفوظة. أحمد (المستخدم، ليس مالكا قانونيا). لا ادعاء جاهزية إنتاج أو اجتياز اختبار. كل fixtures أدناه وهمية، وكل اختبارات اللوحة الجديدة مقترحة ولم تُشغّل.
+اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك. وسم الاقتراح لا يعني وجود مراجعة؛ تُسجَّل المراجعة فقط حيث توجد، مع الجزء والنطاق والـSHA الكامل أو التصريح بعدم معرفته. تبقى المراجعات السابقة والقرارات المعلقة ونسب التفويض غير المتحقق منها محفوظة. أحمد (المستخدم، ليس مالكا قانونيا). لا ادعاء جاهزية إنتاج أو اجتياز اختبار. كل fixtures أدناه وهمية، وكل اختبارات اللوحة الجديدة مقترحة ولم تُشغّل.
 
 ## 1. المراجع وطريقة تسجيل القبول
 
@@ -124,6 +124,8 @@ A09–A13 وA14–A16 ليست إذنًا بزيادة scope؛ عند عدم ا�
 
 ## 8. قرار التمام والتسليم
 
+**Part 48 — reviewer agent run (scratch, dashboard line):** `pilot/test-release-scripts-2` @ `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` includes both release scripts and both configs (source checked). Reported release web 1/1 red and worker 5/5 red due to unimplemented route/DTO, not startup. Default web 64 files / 1763 passed / 0 failed / 10 skipped; worker 101 files / 1575 passed / 0 failed (worker skipped count not separately supplied). No tsc, no pushed execution tree or new run here. Part 42 remains a distinct earlier run. See [PILOT-STATUS.md](PILOT-STATUS.md).
+
 **Part 42 — تشغيل منفصل مبلّغ عنه:** scratch contract-4 + mutants-1: web 64 ملفًا / 1761 نجاح / 0 فشل / 10 skipped (كلها في credit-conflict-source.test.tsx، تكامل فقط)؛ worker 101 ملفًا / 1575 نجاح / 0 فشل / 0 skipped. دون tsc، للخط الخاص باللوحة فقط، ليست commit مدفوعًا، ولا تُقارن بخط المالية web 63/1831 وworker 175/2196. Part 46: mutants-2 ملف الحدود 10/10 وM7 killed بحسب البلاغ. Part 47: سكربتات الإصدار على mutants-2 وحده تفشل لغياب config؛ تم التحقق من وجود السكربتات وغياب ملفَي config في الشجرة، لا إعادة تشغيل. راجع [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md). Part 41 مذكور في البلاغ دون تفاصيل متاحة؛ لا نتيجة مخترعة. النتائج لا تثبت نجاح بوابات الإصدار أو تنفيذ API.
 
 **Part 44 — واقع التشغيل المبلّغ عنه على scratch dashboard-line (contract-4 + mutants-1)، لا سياسة معتمدة:** worker يمنح adSpend.read للـowner/admin/marketing/sales، وadSpend.manage للـowner/marketing. GET /api/meta/spend يعيد نفس الشكل للأدوار الأربعة، ويشمل spend_charged وegp_per_usd للتسويق؛ coordinator/teacher 403. لا مسار attribution مسجّل؛ تظهر صفوف ads_attribution بما فيها ctwa_clid الخام في GET /families/:id للـowner/admin/marketing/sales/coordinator؛ teacher 403. نطاق sales الخاص لم يُختبر. مسارات اللوحة المقترحة /attribution و/ad-spend و/collections تعطي 404 لكل الأدوار، وهو متسق مع بوابة الإصدار الحمراء وليس تحقق صلاحيات أو DTO. dashboard-3/4 يقصران meta_cost_* وattribution_coverage على owner/admin، والوثائق تقترح owner/admin/marketing للمسارين. **DD-O7 قرار منتج مفتوح غير مؤكد من المالك:** أي الجهات تغلب عند توحيد السلوك (الـworker الحالي أم الشاشة الأضيق أم العقد المقترح)؟ لا نختار هنا، ولا نعدل الصلاحيات أو الحقول أو العقد. [Part 44 — probe list §6.4](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#64-part-44--dashboard-line-scratch-findings). لا تشغيل جديد أو SHA لتجميعة scratch.
@@ -189,4 +191,4 @@ A09–A13 وA14–A16 ليست إذنًا بزيادة scope؛ عند عدم ا�
 | G08 | قياس أداء لاحق ضمن المجاني؛ لا اختبار منفذ. |
 | G09 | قبول محلي فعلي على SHA تنفيذ مطلوب؛ FX runtime مؤجل؛ لا 011 PASS. |
 
-C00 محفوظ: لا تحويل أو جمع عملات؛ FX لا dependency. Q04 نتيجة 011 المبلّغ عنها في [probe list §6.3](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#63-latest-011-scratch-observations--no-committed-execution) لا اعتماد لحقول Meta الحالية؛ DD-O7 مفتوح. لا claim أن اختبار الشاشة يحسم صلاحيات API. لا تغيير للكود.
+C00 محفوظ: لا تحويل أو جمع عملات؛ FX لا dependency. Q04 نتيجة reviewer agent run المبلّغ عنها في [probe list §6.3](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#63-latest-reviewer-agent-run-scratch-observations--no-committed-execution) لا اعتماد لحقول Meta الحالية؛ DD-O7 مفتوح. لا claim أن اختبار الشاشة يحسم صلاحيات API. لا تغيير للكود.

@@ -392,12 +392,12 @@ Migration 0044:32, `billing_payroll_void_date`, accepts either offset for payrol
 **Acceptance:** Port AUD-006; 500 correct totals and 501 clear conflict, query actually bounded, unchanged stored balances and unauthorized reads denied.
 **Implementation (pending engineer execution):** LIMIT 501, conflict before summing if >500; exact integer totals at supported size. New shared AUD-006–009 probe exercises 500/501 real lots, positive balance and denied sales. No schema/data or old test changes.
 
-### AUD-007 — Unbounded credit origin history (Medium; open)
+### AUD-007 — Unbounded credit origin history (Medium; closed)
 
 **Evidence:** `credit-applications.ts:38` loads origin plus every consumption row; owner observed 501 without conflict.
 **Proposed design:** LIMIT 501 and explicit size conflict in readCreditOrigin, counting the origin among the 500, retain existing currency/lineage authorization. Existing credit rows unchanged; no schema/contract change.
 **Acceptance:** Port AUD-007 with 500 including origin and 501; bound query, no incomplete result and no changed balances.
-**Implementation (pending engineer execution):** LIMIT 501 and explicit history conflict >500 including origin; existing authoritative lot balance unchanged. Probe covers 499/500 consumptions, balance 2/1 and denied sales.
+**Implementation / review status (closed):** LIMIT 501 and explicit history conflict >500 including origin; existing authoritative lot balance unchanged. The existing AUD-007 probe in `test/accounting-aud-006-009.test.ts` covers 499/500 consumptions (500/501 rows including origin), bounded materialization, balance 2/1 and denied sales. 011 confirmed the finding is closed, with no remaining gap in this check, as reported by Ahmed (the user, not a legal owner); no separate reviewer checkout SHA or new execution evidence is asserted here. This is a technical review closure, owner unconfirmed, not production approval.
 
 ### AUD-008 — Unbounded per-invoice credit notes and applications (Medium; open)
 

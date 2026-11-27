@@ -98,7 +98,13 @@ The release-test configs were directly read at `pilot/test-dashboard-contract-4`
 - Web: `npx vitest run --config vitest.web.release.config.ts`
 - Worker: `npx vitest run --config vitest.release.config.ts`
 
+Reports follow-up (pending, not implemented on this docs line): add `test:release:web` and `test:release:worker` scripts. They are absent from package.json at this branch's inherited code baseline; do not claim their availability or change package.json here. Until Reports supplies and verifies those scripts, the two explicit npx commands above are the reference.
+
 The configs select `src/web/__tests__/dashboard-contract.release.tsx` and `test/dashboard-phase1-release-contract.release.ts` respectively; release verification is a separate mandatory gate before approval. The sim scratch run above did not run the web suite; other reported default-suite green status is not attributed to that tree. No CI dispatch, no production readiness.
+
+## Docs-final-3 ancestry
+
+The simulation content at `c2368ac6593665fadde88ef8d32951b524f375e0` was already present in final-2 with Part 34 corrections. A two-parent merge object `8b7010975217659e27fe0f9ae51548b2b1ed962f` records that ancestry without changing its tree; owner-question file replays `a103c4f4c0d1ba456670bf63832886ca12b61ccd` and `6111121b5f7f3bfd4514fe4dcf9e47bd92c1d6cb` follow. Label-unify-2 `b2bc4725f652ba3cda7a92e5e0c746298fa1e431` is integrated last as a merge parent; detailed content resolution ledger in [MERGE-ORDER-PROPOSAL.md](MERGE-ORDER-PROPOSAL.md). No runtime integration or test/production sign-off.
 
 ## Integration notes
 

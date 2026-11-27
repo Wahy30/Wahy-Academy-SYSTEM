@@ -11,7 +11,7 @@ export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
 import { ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
-import { getUserRef } from '../core/queries';
+import { getUserRef, settingNumber } from '../core/queries';
 import {
   ANONYMIZE_REASON_KEYS,
   CHILD_GOAL_KEYS,
@@ -439,6 +439,12 @@ export async function addObjection(ctx: Ctx, familyId: string, input: Input) {
 }
 
 // ---------- الترشيحات ----------
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+const DEFAULT_REFERRAL_REWARD_MAX_MINOR = 10_000;
+const REFERRAL_REWARD_MAX_KEY = 'finance.referral_reward_max_minor';
+const REFERRAL_ACYCLIC_SQL = `SELECT 1 WHERE NOT EXISTS (WITH RECURSIVE ancestors(id) AS (
+  SELECT ?1 UNION SELECT r.referrer_family_id FROM referrals r JOIN ancestors a ON r.referred_family_id = a.id WHERE r.deleted_at IS NULL
+) SELECT 1 FROM ancestors WHERE id = ?2)`;
 
 export async function createReferral(ctx: Ctx, input: Input) {
   const { db, tx, auth, now } = ctx;
@@ -450,6 +456,9 @@ export async function createReferral(ctx: Ctx, input: Input) {
   if (!r) fail('referrer family not found');
   const dup = await db.prepare('SELECT id FROM referrals WHERE referred_family_id = ?1 AND deleted_at IS NULL').bind(referred).first();
   if (dup) throw new ApiError('conflict', 'this family already has a referrer');
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'ترشيح دائري غير مسموح');
+  tx.assert(REFERRAL_ACYCLIC_SQL, [referrer, referred]);
   const id = ulid();
   const at = now.toISOString();
   tx.run(
@@ -469,7 +478,7 @@ export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   const userId = me(auth);
   if (!userId) throw new ApiError('forbidden', 'a staff user must approve rewards');
   const cur = await db.prepare('SELECT * FROM referrals WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{
-    reward_status: string; reward_value: number | null; reward_currency: string | null; updated_at: string;
+    reward_status: string; reward_value: number | null; reward_currency: string | null; updated_at: string; created_by: string | null;
   }>();
   if (!cur) throw new ApiError('not_found', 'referral not found');
   const exp = expected(input.expected_updated_at);
@@ -479,8 +488,12 @@ export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   let value = cur.reward_value;
   let currency = cur.reward_currency;
   if (status === 'approved') {
-    if (!Number.isInteger(input.reward_value) || (input.reward_value as number) < 0) fail('reward_value: integer minor units (cents)');
-    value = input.reward_value as number;
+    // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', 'لازم اعتماد المكافأة من غير المنشئ');
+    // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+    const amount = input.reward_value, max = await settingNumber(db, REFERRAL_REWARD_MAX_KEY, DEFAULT_REFERRAL_REWARD_MAX_MINOR);
+    if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0 || amount > max) fail('مبلغ المكافأة خارج الحد المسموح');
+    value = amount as number;
     currency = oneOf(input.reward_currency, CURRENCIES, 'reward_currency', true);
   }
   const at = now.toISOString();

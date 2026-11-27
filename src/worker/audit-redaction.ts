@@ -89,7 +89,7 @@ export async function redactAudit(db: D1Database, r: RedactionRequest): Promise<
         SELECT 1 FROM json_each(${param}) requested WHERE NOT EXISTS (
           SELECT 1 FROM json_each(CASE WHEN json_valid(p.fields_json) THEN
             CASE WHEN json_type(p.fields_json)='array' THEN p.fields_json ELSE '[]' END ELSE '[]' END) known
-          WHERE known.type='text' AND known.value=requested.value))))`;
+          WHERE known.type='text' AND known.value=requested.value)))))`;
   const saved = await db.prepare(
     `SELECT a.at,a.id ${from} WHERE ${scope} AND ${covered('?2')} ORDER BY a.at DESC,a.id DESC LIMIT 1`,
   ).bind(pairJson, fieldJson).first<Cursor>();

@@ -7,6 +7,7 @@ import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, conflict, isId, sha256 } from './validation';
 import { requireScope, type Ctx } from './service';
+import { discountPolicy,discountDecision } from './invoice-drafts';
 
 const MAX_LINES=50; // Bounded pilot transaction; not a commercial rule.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -62,6 +63,8 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   const key=await sha256('invoice:key:'+v.idempotency_key);
   const hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
   const existing=await byKey(ctx.db,key);if(existing)return replay(existing,hash,actor,family);
+  // AUD-015: reuse the draft policy and its commit-time settings guards for new legacy issues only.
+  discountDecision(await discountPolicy(ctx,actorArgs),v);
   const {invoice_id:invoiceId}=await stageInvoiceRows(ctx,v,key,hash,actorArgs);
   try{await ctx.tx.commit();}catch(e){
     if(!(e instanceof ApiError&&e.code==='conflict')&&!/billing_issuance_conflict|billing_family_closed|UNIQUE constraint failed: invoice_issuances\./i.test(String(e)))throw e;

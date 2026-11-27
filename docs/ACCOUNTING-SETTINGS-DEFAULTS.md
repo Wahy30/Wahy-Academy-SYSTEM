@@ -8,7 +8,7 @@ Every default in the table is a **proposal by engineer and ChatGPT, unconfirmed 
 
 Scope: literal accounting and payment-review keys in the `settings` table, including registered keys and service-local keys, with SQL consumers where present. The inventory comes from `src/config/registry.ts`, `src/config/read.ts`, billing readers and the accounting migrations. The registry contains 15 keys in total; this inventory covers only its seven `finance.*` and `payment.*` keys, plus five service-local accounting keys. Registry defaults are fallback values, not necessarily seeded rows. Price lists, payment rejection reason rows, ledger source activation flags, category mappings/history, hard validation bounds, and fixed reason catalogs are separate typed tables or invariants, not additional settings keys. Academic, CRM, notification and other non-accounting registry entries are outside this inventory. No new key is proposed.
 
-The `assistant.*` keys identified in the independent review (see the reports branches) are outside the scope of this accounting document.
+The `assistant.*` keys identified in a reviewer agent run relayed via the 010 account (see the reports branches) are outside the scope of this accounting document.
 
 The registry comment links `approval:true` (six of the seven registered `finance.*` and `payment.*` keys in this inventory) to owner approval in `DECISIONS.md`; this is an unverified repository claim, not evidence of owner confirmation. All defaults remain **proposal by engineer and ChatGPT, unconfirmed by owner**.
 

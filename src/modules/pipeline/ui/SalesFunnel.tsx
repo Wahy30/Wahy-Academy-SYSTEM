@@ -5,7 +5,7 @@ import { accessKey } from '../../../web/access';
 import { EmptyState,ErrorState,LoadingState,PageHeader,StatusBadge } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
 import { canReadFunnel,canReadStep,funnelGaps,loadFunnelBoard,mergeFunnelPage,type FunnelBoard,type FunnelPage } from './funnel-client';
-import { FunnelRows,Unavailable } from './FunnelRows';
+import { FunnelRows,Unavailable,priorityLabel } from './FunnelRows';
 // Mirrored from core/labels.ts, without importing worker code into the SPA.
 const STAGE_DEFAULT_LABELS:Record<StageKey,string>={new_conversation:'محادثة جديدة',qualified:'عميل مؤهل',trial_booked:'تجربة محجوزة',trial_attended:'تجربة حضرت',offer_sent:'عرض اتقدم',subscribed_unpaid:'مشترك (مستني الدفع)',paid:'مدفوع',active:'مستمر',lost:'خسارة',disqualified:'غير مؤهل'};
 const num=(n:number)=>n.toLocaleString('ar-EG');
@@ -37,7 +37,7 @@ function BoardView({me,board}:{me:Me;board:FunnelBoard}){
     <div className="funnel-cache-note"><p className="funnel-note">قد تختلف أعداد الكاش عن مراحل الأسر المحملة أثناء تحديث البيانات.</p><details><summary>طريقة عرض الأعداد</summary><p className="funnel-note">الأعداد من السيرفر، والمرحلة الحالية من سجل الانتقالات. لا يتم حساب إجمالي المراحل من الصفحات الجزئية.</p></details></div>
     {state.columns.some(c=>c.scopeMismatch)&&<p className="funnel-note" role="status">بعض نتائج السيرفر خارج نطاق الحساب؛ تم استبعادها وأعداد صفحاتها غير متاحة.</p>}
     <section className="funnel-list"><header className="funnel-panel-head"><div><h3>قائمة الأسر</h3><p className="funnel-note">المرحلة الحالية حسب سجل الانتقالات، والمعروض من الصفحات المحملة فقط.</p></div><label>المرحلة الحالية<select value={filter} onChange={e=>setFilter(e.target.value as StageKey|'')}><option value="">كل المراحل</option>{STAGE_KEYS.map(k=><option key={k} value={k}>{stageName(k)}</option>)}</select></label></header>
-      {visible.length?<><p className="funnel-note">الأسر المعروضة: {num(visible.length)}</p><FunnelRows cards={visible} showPriority={state.cards.some(c=>c.priority!==null)} stageName={stageName} showStep={canReadStep(me)}/></>:<div className="funnel-state"><strong>{!filter&&allCountsZero&&allKnown?'لا توجد أسر في المراحل':'لا توجد كروت محملة مطابقة'}</strong><EmptyState message="قد توجد نتائج في صفحات أخرى أو في انتظار تحديث الكاش."/></div>}
+      {visible.length?<><p className="funnel-note">الأسر المعروضة: {num(visible.length)}</p><FunnelRows cards={visible} showPriority={state.cards.some(c=>priorityLabel(c.priority)!==null)} stageName={stageName} showStep={canReadStep(me)}/></>:<div className="funnel-state"><strong>{!filter&&allCountsZero&&allKnown?'لا توجد أسر في المراحل':'لا توجد كروت محملة مطابقة'}</strong><EmptyState message="قد توجد نتائج في صفحات أخرى أو في انتظار تحديث الكاش."/></div>}
     </section>
     <section className="funnel-pagination"><h3>عرض المزيد من الأسر</h3><p className="funnel-note">التحميل حسب مرحلة الكاش في السيرفر، وليس الفلتر الحالي. الكروت تظهر حسب مرحلتها الفعلية.</p>
       {available.length>0&&<div className="funnel-page-buttons">{available.map(c=><button type="button" key={c.stage_key} className="funnel-secondary" disabled={page!==null} onClick={()=>{if(c.next_cursor)setPage({stage:c.stage_key,cursor:c.next_cursor});}}>عرض المزيد — {stageName(c.stage_key)}</button>)}</div>}

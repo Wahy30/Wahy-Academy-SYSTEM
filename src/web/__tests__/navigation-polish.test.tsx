@@ -23,4 +23,13 @@ describe('grouped navigation presentation',()=>{
   await act(async()=>host.querySelector('.nav-close')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(menu.getAttribute('aria-expanded')).toBe('false');expect(document.activeElement).toBe(menu);
   await act(async()=>menu.click());const destination=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='إدارة المبيعات')!;await act(async()=>destination.click());expect(navigate).toHaveBeenCalledWith('pipeline');expect(menu.getAttribute('aria-expanded')).toBe('false');
  });
+ it('closes the nested group before the drawer and restores desktop selection focus',async()=>{
+  const navigate=vi.fn();await act(async()=>root.render(<Navigation me={actor('owner')} page="home" onNavigate={navigate} onLogout={vi.fn()}/>));
+  const menu=host.querySelector<HTMLButtonElement>('.nav-menu')!,group=Array.from(host.querySelectorAll<HTMLDetailsElement>('.nav-group')).find(d=>d.querySelector('summary')?.textContent==='المبيعات')!,summary=group.querySelector('summary')!,destination=group.querySelector<HTMLButtonElement>('button')!;
+  await act(async()=>menu.click());expect(document.activeElement).toBe(host.querySelector('.nav-close'));
+  await act(async()=>{group.open=true;destination.focus();destination.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));});
+  expect(group.open).toBe(false);expect(document.activeElement).toBe(summary);expect(menu.getAttribute('aria-expanded')).toBe('true');
+  await act(async()=>summary.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));expect(menu.getAttribute('aria-expanded')).toBe('false');expect(document.activeElement).toBe(menu);
+  await act(async()=>{group.open=true;destination.focus();destination.click();});expect(group.open).toBe(false);expect(document.activeElement).toBe(summary);expect(navigate).toHaveBeenLastCalledWith('pipeline');
+ });
 });

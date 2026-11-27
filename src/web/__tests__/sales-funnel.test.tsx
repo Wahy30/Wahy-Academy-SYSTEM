@@ -56,6 +56,17 @@ describe('read-only sales funnel',()=>{
     await act(async()=>root.render(<SalesFunnel me={me}/>));const counts=Array.from(host.querySelectorAll('.funnel-stage strong')).map(el=>el.textContent);expect(counts[1]).toBe('غير متاح');expect(counts[7]).toBe((0).toLocaleString('ar-EG'));expect(counts[0]).toBe('غير متاح');expect(host.querySelector('.funnel-card')?.textContent).toContain('غير متاح');expect(host.querySelector('.funnel-card')?.textContent).not.toContain('—');
     expect(host.textContent).toContain('محادثة جديدة');expect(host.textContent).toContain('مستمر');expect(Array.from(host.querySelectorAll('th')).some(th=>th.textContent==='الأولوية')).toBe(false);expect(host.querySelector<HTMLDetailsElement>('.funnel-gaps')?.open).toBe(false);expect(host.querySelector<HTMLDetailsElement>('.funnel-card details')?.open).toBe(false);expect(host.querySelector('.funnel-gaps summary')?.textContent).toBe('مؤشرات غير متاحة (٣)');
   });
+  it.each([[null,null],['high','unknown'],[null,'high'],['constructor','__proto__']])('hides priority in both layouts when all loaded values are unmapped: %s / %s',async (a,b)=>{
+    const me=actor('admin');vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url,me,[column([{...row,priority:a},{...foreign,priority:b}])])));
+    await act(async()=>root.render(<SalesFunnel me={me}/>));expect(host.querySelectorAll('.funnel-card')).toHaveLength(2);
+    expect(Array.from(host.querySelectorAll('.funnel-desktop th,.funnel-mobile dt')).some(el=>el.textContent==='الأولوية')).toBe(false);
+  });
+  it('restores priority after loading a mapped value and retains it when filtering a different stage',async()=>{
+    const me=actor('admin');vi.stubGlobal('fetch',vi.fn(async(url:string)=>new URL(url,'https://fictional.invalid').searchParams.has('cursor')?result([column([{...moved,priority:'warm'}],45,null)]):result([column([{...row,priority:'high'}],45,cursor)])));
+    const headings=()=>Array.from(host.querySelectorAll('.funnel-desktop th,.funnel-mobile dt')).filter(el=>el.textContent==='الأولوية');
+    await act(async()=>root.render(<SalesFunnel me={me}/>));expect(headings()).toHaveLength(0);await click(button('عرض المزيد — مؤهل مخصص'));expect(headings()).toHaveLength(3);expect(host.textContent).toContain('متوسطة');
+    await click(Array.from(host.querySelectorAll<HTMLButtonElement>('.funnel-stage')).find(b=>b.dataset.stage==='qualified'));expect(headings()).toHaveLength(2);expect(host.querySelector('.funnel-card details')?.textContent).toContain('غير متاح');
+  });
   it('shows loading, safe error and explicit empty state',async()=>{
     let finish:(r:Response)=>void=()=>{};const pending=new Promise<Response>(r=>{finish=r;});vi.stubGlobal('fetch',vi.fn(async()=>pending));
     await act(async()=>root.render(<SalesFunnel me={actor('owner')}/>));expect(host.textContent).toContain('جاري التحميل');await act(async()=>finish(response({error:{code:'internal',message:'FICTIONAL_SECRET'}},500)));expect(host.textContent).toContain('تعذر تحميل المراحل');expect(host.textContent).not.toContain('FICTIONAL_SECRET');

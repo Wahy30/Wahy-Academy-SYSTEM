@@ -22,7 +22,7 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
   let facts:Facts|null=null,confirmed=false,policyCalls=0,saveCalls=0;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
-    if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response({},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:capPolicy);}
+    if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:capPolicy);}
     if(u.pathname==='/api/families')return response({families:[{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
     if(u.pathname==='/api/subscriptions')return response({subscriptions:rows});
@@ -109,6 +109,9 @@ describe('sales invoice pilot',()=>{
   });
   it('requires actual conflict code and status for the allowlisted overlap message',async()=>{
     const fetch=await prepared(fake({confirmStatus:409,confirmCode:'validation',confirmMessage:'invoice period already issued'}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('الخادم لا يحدد سبب التعارض بدقة');expect(host.textContent).not.toContain('فترة متداخلة');
+  });
+  it('shows a distinct policy conflict instead of unavailable or empty data',async()=>{
+    const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));expect(host.textContent).toContain('تعارض في السجل');expect(host.querySelector('.invoice-unavailable')).toBeNull();expect(button('اختيار الأسرة')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
   });
   it('blocks writes after uncertain confirmation and recovers only by reading saved status',async()=>{
     const fetch=await prepared(fake({uncertainConfirm:true}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');expect(button('تأكيد وإصدار').disabled).toBe(true);await click('مراجعة حالة المسودة من الخادم');expect(host.querySelector('.invoice-receipt')).not.toBeNull();expect(posts(fetch)).toHaveLength(2);

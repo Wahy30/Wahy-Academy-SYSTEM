@@ -7,8 +7,8 @@ import { validId,validCurrency } from '../client';
 import { cap,minor,preview,sameFacts,confirmationProblem } from './validation';
 import type { DraftInput,DraftView,FamilyChoice,FamilyData,InvoiceSubscription,Policy,Reason } from './types';
 const denied=()=>new HttpError(403,'forbidden'),bad=()=>new HttpError(500,'internal');
-const CREATE_CONFLICTS={'invoice draft replay differs':'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة؛ لن يتم إنشاء مفتاح بديل تلقائيًا.'} as const;
-const CONFIRM_CONFLICTS={'invoice period already issued':'توجد فاتورة للأسرة في فترة متداخلة. راجع الفواتير الصادرة قبل التأكيد.'} as const;
+export const CREATE_CONFLICTS={'invoice draft replay differs':'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة؛ لن يتم إنشاء مفتاح بديل تلقائيًا.'} as const;
+export const CONFIRM_CONFLICTS={'invoice period already issued':'توجد فاتورة للأسرة في فترة متداخلة. راجع الفواتير الصادرة قبل التأكيد.'} as const;
 export const CREATE_CONFLICT='تعذر حفظ المسودة بسبب تعارض في السجل. راجع السجل المحاسبي قبل إنشاء مسودة أخرى؛ لن يتم إنشاء مفتاح بديل تلقائيًا.';
 export const RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. راجع حالة المسودة والفترة المحاسبية؛ الخادم لا يحدد سبب التعارض بدقة.';
 export function invoiceConflictMessage(e:unknown){return e instanceof HttpError&&e.status===409&&e.code==='conflict'?e.safeConflictMessage:undefined;}

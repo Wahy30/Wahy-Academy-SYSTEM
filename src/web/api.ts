@@ -61,7 +61,7 @@ export interface Me {
 }
 /** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {
-  if (e instanceof HttpError) return MESSAGES[safeCode(e.code)];
+  if (e instanceof HttpError) return e.status===409&&e.code==='conflict'&&e.safeConflictMessage?e.safeConflictMessage:MESSAGES[safeCode(e.code)];
   if (e instanceof RequestError) return 'حصلت مشكلة في الاتصال. جرّب تاني.';
   return MESSAGES.internal;
 }

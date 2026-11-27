@@ -47,6 +47,41 @@ Route keys: families.read (list/detail/lost/pipeline)، families.phones.read (lo
 
 **المؤكد مقابل الفرضية:** notes/children.notes/objections.note/qualification_answers.answer/next_step/history.note/lesson.note/conflict.note/report.plan لا تمر على حارس التليفون في الـ projections الحالية. كونها قد تحتوي PII أو مبالغ أو أرقامًا مكتوبة داخل نص احتمال منطقي مدعوم بقبول نص حر (families/service.ts:388–438)، وليس رصدًا لقيم مستخدمين. لا يكفي منع مفتاح phone_e164 لإثبات خلو الرد من أرقام/PII. ولا يصح وصف كل المال بأنه محجوب لأن الإحالات استثناء واضح من المصدر. R24/R25 اختبارات محدودة النطاق وليست شهادة خصوصية شاملة.
 
+### 1.2 ملحق مراجعة 011 — synthetic HTTP observations (owner unconfirmed)
+
+المراجعة المستقلة 011 مُبلّغ عنها من المستخدم على 6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e ببيانات وهمية فقط؛ لا إعادة تشغيل من ChatGPT، ولا تقرير خام أو قائمة requests كاملة متاحة لنا. تحققت من المصادر ذات الصلة على الـ SHA ده لتوضيح الأسماء والنطاقات. جميع الملاحظات والقرارات الفنية غير مؤكدة من صاحب القرار؛ السلوك لم يتغير. لا ننقل نتيجة الاختبار إلى SHA آخر ولا نعتبرها موافقة خصوصية أو اعتماد إنتاج.
+
+| البند | النتيجة المبلّغ عنها من 011 / تأكيد المصدر | قرار مطلوب |
+|---|---|---|
+| 011-P01 | Marketing: GET /families/:id يعيد email وnotes دون phone_e164؛ يتفق مع §1.1 وfamilies/service.ts:57–97. | اعتماد أقل حقول للأسرة والأطفال والإسناد |
+| 011-P02 | C: GET /subscriptions و/:id يعيدان stop_note وpause_note؛ canSeeNotes يتحقق من subscriptions.write=all، وليس billing.read (subscriptions/service.ts:85–86,122). | هل يحتاج C النصين؟ لا تغيير للوضع الحالي |
+| 011-P03 | S/C/T: GET /lessons و/lesson-conflicts يعيدان note؛ T في own فقط، S/C all (subscriptions/service.ts:139–151,206–223,559–575). | اعتماد ضرورة النص لكل دور على حدة؛ لا يترتب على منع stop_note منع lesson.note |
+| 011-P04 | M وT (own) يحصلان على 200 في GET /trials وفي التقرير المقدم يظهر report.plan؛ S/C أيضًا all من المصدر. detail يستخدم نفس trialView (trials/service.ts:106–139,155–184). | هل يرى M نص الخطة أو تفاصيل الطفل؟ وهل يحتاج T خطة التقرير كاملة لتشغيل عمله؟ |
+| 011-P05 | M: GET /families/lost يعيد lost_reason ونص الخطوة القادمة؛ 011 وصفه بنص الرسالة المعتمد. المصدر يحدد الحقل next_step وليس message_text ولا يربط القالب في الرد (families/queries.ts:200–215؛ families/api.ts:20–23). نص القالب message_text يظهر في GET /preapproved-messages المنفصل (families/service.ts:502–505). لا نؤكد أن next_step مصدره قالب معتمد أو أنه خالٍ من PII. | ضرورة الاسم وlost_reason وnext_step ونصوص القوالب للتسويق |
+| 011-P06 | S/C: GET /teachers مرئي (all)، وT own وM 403 وفق المصدر. teacherView يعيد id,user_id,name,gender,subjects,languages,max_weekly_minutes,active,updated_at (teachers/service.ts:49–75؛ teachers/queries.ts:43–51؛ contracts/permissions.ts:104–167). | تحديد ضرورة user_id والاسم وباقي حقول ملف المدرس؛ لا توسيع النطاق |
+
+**Finance review boundary:** 011 أفاد أن الـ GETs المالية التي فحصها ترجع 403 للأدوار M/S/C/T. قائمة المسارات التي شملها الفحص غير مرفقة، لذلك لا نعمّم على كل GET مالي. المصدر على 6ffdd116 يؤكد حراس الإدارة (billing/finance-auth.ts:16–51 وfinance-api.ts:11–44) مع استثناءات مشروعة في التنفيذ الحالي: S يقرأ /billing/payment-requests/mine ضمن الطلبات التي أنشأها (requests.ts:119–138)، T المرتبط النشط غير المعلق يقرأ /billing/payroll/mine ضمن نفسه (finance-auth.ts:58–68؛ finance-api.ts:31)، T لديه payroll.read=own لمسار /teachers/:id/rates ضمن نطاقه، وM/S لديهما adSpend.read لمسار /meta/spend. لا استنتاج أن كل مالية محجوبة ولا تغيير grant؛ يجب تثبيت حالات النجاح والنطاق أيضًا في الاختبارات. الملاحظة السابقة حول reward_value/reward_currency داخل family detail باقية.
+
+### 1.3 Open — query-parameter field-level review (011-P07)
+
+011 لم يفحص الحقول على مستوى response لكل صيغة query في المسارات التالية. ما سبق من قراءة source/scope ليس نتيجة HTTP verified؛ حالة كل صف OPEN. نحتاج مراجعة ببيانات وهمية على exact integration SHA واختبارات كل role × route × query class، ثم اعتماد السياسة.
+
+| GET route | Query classes / expected current access to verify |
+|---|---|
+| /reports/funnel | from,to؛ M all؛ S team grant لكن service يطلب all؛ C/T denied |
+| /reports/hours | month؛ نفس roles |
+| /reports/stop-reasons | month؛ نفس roles |
+| /meta/spend | from,to,account,limit,cursor؛ M/S all، C/T denied؛ الحقول المالية الإعلانية مقصودة في access الحالي |
+| /subscriptions/hours | month؛ M/C aggregate all، S/T denied |
+| /subscriptions/capacity | teacher_id؛ S/C all، T own، M denied |
+| /teachers/:id/availability | from,days,client_tz أو family_id؛ S/C all، T own، M denied؛ family_id يتطلب families.read مستقلًا |
+| /trials/slots | teacher_id,from,days,duration_min,client_tz أو family_id؛ M/S/C all، T own؛ family_id guard مستقل |
+| /teachers | active filter؛ S/C all، T own، M denied |
+| /teachers/:id و/teachers/me | detail/profile and embedded availability؛ S/C all، T own، M denied؛ me يعتمد على الحساب المرتبط، غير المرتبط 404 |
+| /billing/payment-requests/mine و/billing/payroll/mine | filters/pagination حسب العقد؛ اختبار الاستثناءات أعلاه، لا تعميم 403 |
+
+مسارات reports/module.ts:8–10؛ meta/module.ts:7؛ subscriptions/module.ts:20–26؛ teachers/module.ts:15–24؛ trials/module.ts:14–17؛ billing/module.ts:16,36 على SHA المراجعة. أضف filters/family_id/pagination الموجودة في مصفوفة §4 كذلك إلى مراجعة الاستجابات، لا تفترض أن كل query route قد تم فحصه. راجع الإحصائيات الصغيرة وإمكانية الربط بين النتائج دون اعتماد threshold أو تغيير calculation هنا.
+
 ## 2. Allowlist مقترحة — ليست عقدًا معتمدًا
 
 هذه **سياسة تصميم مرشحة** لتقليل البيانات مع عدم توسيع row scopes الحالية. كل مجموعة معرفة حرفيًا؛ الحقول خارج المجموعة لا تظهر حتى لو كانت null. العناصر marked HOLD غير معتمدة؛ التوصية عدم عرضها في العقد الجديد حتى يتحدد الغرض والإذن. حذف حقل مطلوب من UI قرار breaking contract يحتاج اعتماد وتحديث client قبل التفعيل. لا نعطي teacher حق قراءة family أو marketing حق قراءة اشتراك تفصيلي. لا يُنفّذ أي تغيير في هذا الفرع.
@@ -122,6 +157,28 @@ Pipeline: (1) authenticate/authorize route؛ (2) owning query applies row scope/
 **مرحلة B (approved target tests):** بعد owner decision فقط، اكتب اختبارات target allowlist من §2 بعد تعديلها بالقرار، منفصلة بوضوح عن A. استخدم fixture واحدة لكل حقل مرشح للحجب مع positive control لمن له الحق؛ اختبر غياب reward_value/reward_currency وctwa_clid وPII الممنوعة داخل nested response؛ no leak عبر alternate route أو write response. لا تترك characterization القديم يتعارض مع عقد معتمد: update/replace فقط الاختبارات المملوكة لهذا العمل بتفويض صريح، ولا تضعف الاختبارات الأصلية. Expected failures مؤقتة في فرع tests-first ولا merge قبل نجاحها. اختبارات projection unit تستعمل allowlists مستقلة متوقعة، لا تولّد expected من الدالة نفسها. اختبر إضافة unknown field في input وعدم نسخه؛ حذف حارس field/row أو إضافة field غير معتمد يجب أن يكشفه probe. Tests لا تختبر على production.
 
 **Write-response parity (خطة لاحقة قبل أي refactor):** راجع كل HTTP endpoint يعيد نفس الكيان، حتى لو ليس GET. families POST create/PATCH detail/opt-out/contacts (POST/PATCH/DELETE)/children (POST/PATCH/DELETE)/qualification/objections/merge/anonymize؛ referrals create/reward له DTO مستقل. subscriptions POST create/change/pause/resume/stop؛ lessons attendance/substitute/cancel/reschedule وlesson-conflicts resolve؛ trials POST book/rebook/attendance/group/cancel/offer/report؛ pipeline move. لكل دور جرّب permission/scope المتوقع، ثم successful response حيث يعيد view مع exact allowed fields، وعدم كشف field بواسطة ACK أو error. مصادر route tables المذكورة في §1؛ families/service.ts getCard call sites، trials/service.ts getOne call sites، subscriptions/service.ts getOne/listLessons call sites. لا تغير منطق الكتابة أو تضف routes لمجرد الاختبار.
+
+### 4.1 Absent-keys matrix — إضافات 011 (كل دور وكل route)
+
+نفّذ كل row في §4 و§1.3 كحالات مستقلة لكل دور M/S/C/T، حتى المسارات التي تعيد 403. استخدم لكل route exact nested allowlist مستقل (لا يُشتق expected من production projector) + forbidden paths صريحة. في 403/404 افحص error envelope فقط، لا أي entity payload أو nested data. في 200 افحص جميع عناصر القائمة وكل الصفحات، لا أول عنصر فقط؛ استخدم object own-property check وrecursive traversal، حتى لو القيمة null/empty. positive control لنفس الحقل المخزن والـ route أو DTO المصرح به، مع fixture nonempty. لا تعتبر غياب البيانات بسبب 403 أو صف فارغ دليلًا على field projection. لا تختبر اختفاء حقل ظاهر حاليًا كـ passing baseline.
+
+| Route / view | A — absent keys الآن (M / S / C / T بحسب الوصول) | B — absent keys مقترحة بعد الاعتماد |
+|---|---|---|
+| /families, /families/lost, /pipeline/board | M: email,notes,qualification_answers,answer,answers,ctwa_clid,phone_e164,primary_phone؛ S/C: email,notes,answers,ctwa_clid، primary_phone في list فقط؛ T: no payload | M: أيضًا parent_name,next_step؛ قرار lost_reason حسب الغرض؛ S/C: next_step حسب قرار النص الحر |
+| /families/:id | M: structured phones absent فقط بالنسبة للحقول الحساسة محل القرار؛ email,notes,children.notes,qualification_answers[].answer,objections[].note,attribution[].ctwa_clid موجودة حسب البيانات؛ S/C: exact F_DETAIL ولا مفاتيح خارجها؛ T: no payload | M: family.email,family.notes,children[].notes,qualification_answers وanswers/answer وobjections[].note,attribution[].ctwa_clid,contacts/phones,referrals؛ S/C: notes/answer/objection.note/ctwa_clid/reward_value/reward_currency وغيرها وفق §2 |
+| /families/lookup | M/T: no payload؛ S/C: no email,notes,answers,ctwa_clid، exact echo/exists/family_id | نفس الحقول؛ قرار existence disclosure منفصل |
+| /pipeline/families/:id/history | M/S/C: no email,notes (plural),answers,ctwa_clid,phones؛ history[].note موجود؛ T: no payload | M: note,actor,by_user_id,merged_from_family_id absent؛ S/C: note وmerged_from_family_id وفق §2 |
+| /subscriptions و/subscriptions/:id | M: no payload؛ S/C/T: agreed_amount,price_list_id,currency,prices,email,answers,ctwa_clid,phones absent؛ S/T: stop_note,pause_note absent؛ C: present characterization | C: stop_note,pause_note absent إذا اعتمد الحجب؛ باقي S/T كما هو مع قرار IDs |
+| /subscriptions/packages | M: no payload؛ S/C/T: prices,amount,currency,price_list_id,agreed_amount,PII absent | نفس العقد |
+| /trials و/trials/:id | M/S/C/T: email,notes,qualification_answers,answers,ctwa_clid,phones,agreed_amount,price_list_id,currency absent؛ report.plan present إن التقرير موجود | M: report.plan/report.level_key/family_id/child_id/teacher_id/client absent وفق TM_CORE؛ S/C/T: report.plan absent فقط لو اعتمد TR_SAFE |
+| /lessons و/lesson-conflicts | M: no payload؛ S/C/T: email,notes (plural),answers,ctwa_clid,phones,agreed_amount,price_list_id,currency absent؛ note موجود | S/C/T: note absent إذا اعتمد الحجب؛ own للمدرس لا يتغير |
+| /teachers, /teachers/:id, /teachers/me | M: no payload؛ S/C/T المصرح لهم: لا phone/email/notes/answers/ctwa_clid أو أجور ضمن teacherView؛ user_id present؛ me 404 لو لا ملف | user_id وأي حقول إضافية يقرر المالك ضرورتها؛ لا حجب غير معتمد |
+| /preapproved-messages | M/S/C: exact template row، message_text present؛ T: no payload | لا بيانات أسرة أو نص شخصي مخزن داخل template؛ قرار منفصل لنطاق النص |
+| reports/*، /subscriptions/hours، /subscriptions/capacity، /teachers/:id/availability، /trials/slots | OPEN §1.3: pin exact successful response keys and nested objects لكل دور/فلتر؛ assert absence of email,notes,answers,ctwa_clid,phones، وعدم ظهور price/payroll في هذه الـ DTOs غير المالية؛ denied roles no payload | نفس قاعدة absent keys بعد اعتماد DTO لكل مسار، وعدم ظهور IDs شخصية في aggregate |
+| /meta/spend | OPEN: M/S allowed financial ad-spend DTO؛ assert no family email,notes,answers,ctwa_clid,phones، ولا subscription/payroll data؛ C/T no payload | لا تحجب spend/currency المسموح بهما لمجرد أن الأدوار بلا billing.read |
+| administrative billing GETs / imports / teacher rates / finance mine | تحقق من denied routes في matrix منفصلة لكل دور وexact error envelope؛ لا PII ولا financial entity payload في الخطأ. اختبر S payment-requests/mine وT payroll/mine وteacher rates ضمن own كحالات نجاح؛ لا طلبات/أجور غيره أو hash/internal notes غير المسموح بها | حافظ على الاستثناءات المصرح بها؛ لا تعميم 403 أو منع currency في DTO مالي معتمد |
+
+للتسويق تحديدًا: target absent-keys لـ email وnotes وanswers (اسم المجموعة الفعلي qualification_answers والمفتاح answer) وctwa_clid في أي response غير مصرح به، بما في ذلك nested arrays وكل query variant. في A تظل هذه المفاتيح في detail characterization إذا ظهرت من المصدر؛ في B حجبها اختبار acceptance بعد قرار المالك فقط. اختبر note/next_step/report.plan وmessage_text كحقول مختلفة، لا regex على اسم notes وحده. لا تستبدل اختبارات الـ role scope أو positive controls بفحص absent keys. لا اختبارات جديدة أو تنفيذ في هذه الإضافة التوثيقية.
 
 ## 5. ترتيب التنفيذ وملفات العمل ومعايير التسليم
 

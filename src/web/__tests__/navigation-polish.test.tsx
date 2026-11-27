@@ -46,4 +46,43 @@ describe('grouped navigation presentation',()=>{
   for(const label of ['المدرسين','الطلاب','التجارب','الاشتراكات','الحصص','المالية','التقارير','المزيد']){await tab();expect(focusLabel()).toBe(label);}
   await tab();expect(document.activeElement).toBe(close);await act(async()=>close.click());expect(document.activeElement).toBe(menu);expect(await tab()).toBe(false);
  });
+
+ async function openDrawer(){
+  await act(async()=>root.render(<><Navigation me={actor('owner')} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/><button type="button" className="outside-drawer">خارج القائمة</button></>));
+  const menu=host.querySelector<HTMLButtonElement>('.nav-menu')!,nav=host.querySelector('nav')!,outside=host.querySelector<HTMLButtonElement>('.outside-drawer')!,close=nav.querySelector<HTMLButtonElement>('.nav-close')!;
+  await act(async()=>menu.click());expect(document.activeElement).toBe(close);
+  const group=(label:string)=>Array.from(nav.querySelectorAll<HTMLDetailsElement>('.nav-group')).find(d=>d.querySelector('summary')?.textContent===label)!;
+  const button=(label:string)=>Array.from(nav.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
+  return {menu,nav,outside,close,group,button};
+ }
+ async function pressTab(shiftKey=false){
+  const e=new KeyboardEvent('keydown',{key:'Tab',shiftKey,bubbles:true,cancelable:true});await act(async()=>document.activeElement!.dispatchEvent(e));return e.defaultPrevented;
+ }
+ it('recovers focus outside the drawer in both Tab directions',async()=>{
+  const {outside,close,group}=await openDrawer();
+  await act(async()=>outside.focus());expect(document.activeElement).toBe(outside);
+  expect(await pressTab(true)).toBe(true);expect(document.activeElement).toBe(group('المزيد').querySelector('summary'));
+  await act(async()=>outside.focus());expect(document.activeElement).toBe(outside);
+  expect(await pressTab()).toBe(true);expect(document.activeElement).toBe(close);
+ });
+ it('restores menu focus and releases the trap on outside pointerdown',async()=>{
+  const {menu,nav,outside,group}=await openDrawer(),sales=group('المبيعات'),destination=sales.querySelector<HTMLButtonElement>('button')!;
+  await act(async()=>{sales.open=true;destination.focus();});expect(document.activeElement).toBe(destination);
+  await act(async()=>outside.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true})));
+  expect(menu.getAttribute('aria-expanded')).toBe('false');expect(nav.classList.contains('nav-open')).toBe(false);expect(sales.open).toBe(false);expect(document.activeElement).toBe(menu);expect(await pressTab()).toBe(false);
+ });
+ it('skips disabled top-level and expanded-group buttons in both directions',async()=>{
+  const {close,group,button}=await openDrawer(),home=button('الرئيسية'),families=button('الأسر والعملاء'),operations=group('التشغيل'),summary=operations.querySelector('summary')!,teacher=button('المدرسين'),students=button('الطلاب');
+  await act(async()=>{home.disabled=true;operations.open=true;teacher.disabled=true;});
+  expect(await pressTab()).toBe(true);expect(document.activeElement).toBe(families);await pressTab(true);expect(document.activeElement).toBe(close);
+  await act(async()=>summary.focus());await pressTab();expect(document.activeElement).toBe(students);await pressTab(true);expect(document.activeElement).toBe(summary);
+ });
+ it('skips hidden and inert controls including descendants of excluded groups',async()=>{
+  const {group,button}=await openDrawer(),sales=group('المبيعات'),operations=group('التشغيل'),finance=group('المالية'),families=button('الأسر والعملاء'),summary=operations.querySelector('summary')!,submenu=operations.querySelector('.nav-submenu')!;
+  await act(async()=>{sales.hidden=true;operations.open=true;submenu.setAttribute('inert','');families.focus();});
+  expect(await pressTab()).toBe(true);expect(document.activeElement).toBe(summary);
+  await pressTab();expect(document.activeElement).toBe(finance.querySelector('summary'));
+  await pressTab(true);expect(document.activeElement).toBe(summary);await pressTab(true);expect(document.activeElement).toBe(families);
+ });
+
 });

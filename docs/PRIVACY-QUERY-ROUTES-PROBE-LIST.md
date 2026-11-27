@@ -617,6 +617,53 @@ Not independently exercised in these relays: credit-lot refunds and concurrent r
 
 Release prerequisites remain: exercise actual D1 migration in authorized fictional staging, data-bearing upgrade with representative data and integrity/reconciliation checks, rollback/recovery and true Git integration review before any real deployment. Empty SQLite compatibility is not a D1 pass or a release sign-off.
 
+## 6.14 S2 — two-currency accounting, period locks and overdue planner (relay labels 109–111b)
+
+**Evidence:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Base accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. Labels 109a/b/c, 110a/b/c, 111/111b are chat relay labels, not separately assigned report numbers. Reported service runs and source inspection only; no raw logs or rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All observations, options and interpretations below are unconfirmed by owner. Delegation unverified. DD-O7 open; no policy, code, permissions, workflow, migration or financial changes.
+
+### 6.14.1 Two-currency internal consistency — S2 relay 109a
+
+Reported fictional USD/EGP scenario: 94 comparisons matched, 0 differences. income_statement, cash_movements, trial_balance, balances and source_totals compared separately per currency and month against the agent's expected model derived from reading the ledger rules. Amounts below are fictional reported minor-unit figures, not real receipts or an independent accounting standard.
+
+| Currency | Revenue | Expense | Net | Cash in | Cash out | Trial balance debit = credit |
+|---|---:|---:|---:|---:|---:|---:|
+| USD | 2500 | 700 | 1800 | 1700 | 1020 | 6920 = 6920 |
+| EGP | 800 | 610 | 190 | 1000 | 250 | 3060 = 3060 |
+
+No currency mixing observed; payment reversal is a separate source. Reports agree internally per currency in tested cases but are service-only (HTTP 404); not an HTTP integration pass or approved accounting policy. Credit note on a paid invoice becomes family credit rather than cash, an owner decision. Not tested: concurrent refunds or enabling the refund gate through API.
+
+### 6.14.2 Behaviours for owner/engineer decision — S2 relays 109b/c
+
+These are observed constraints or open design choices, not product defects unless the owner decides the intended behaviour differs.
+
+| Behaviour | Evidence and open decision (unconfirmed by owner) |
+|---|---|
+| Managed-invoice cash refund | Reported 409 for refund without credit_lot_id on managed draft-path invoices (billing_credit_refund_approvals_guard, migration 0038), also for a reversed payment. Existing managed flow is credit note, credit lot, lot refund. Decide supported correction/refund policy, not an alternate bypass. |
+| Reversal after credit note | 109b initially did not isolate the cause of "payment allocation requires reviewed correction" with a confirmed note and sibling payment; 109c [run] isolated the confirmed credit note, not sibling payment. payment-reversals.ts requires managed draft-path invoice, no confirmed credit note and no credit application. A confirmed note blocks reversal of any payment on that invoice even after period reopen in reported case; credit-application condition source-read only. Decide approved correction lifecycle. |
+| Multi-currency family | One invoice per family per period, irrespective of currency; a family with two currencies requires different periods under current constraint. Decide whether family-period-currency uniqueness is intended. |
+| Payroll overlap | Overlap check per teacher ignores currency. Decide whether salary periods must remain exclusive across currencies. |
+| Legacy non-lot refund posting | 109c: refund without credit_lot_id with active refund source posts debit returns / credit cash on legacy unmanaged invoices only. [Source read, not executed] if refund source inactive, refund can record without journal; reconciliation should detect this, not verified in this variant. Decide source gating and reconciliation policy. |
+
+### 6.14.3 Period close, reopen and deferral — S2 relays 110a/b/c
+
+| Check | Reported result (unconfirmed by owner) |
+|---|---|
+| Authority and guards | Owner only closes/reopens; admin denied. Stale expected_version 409. Any reconciliation issue or draft journal blocks close. |
+| Locked-period rejections | Expense/payroll confirmation without deferral reason, expense/payroll payment dated in locked period, tested payment reversal and confirmed invoice void: 409. |
+| Deferred receipt | Old-dated payment accepted and posted on first open month, payment_posting_deferrals row closed_period_late_receipt; historical reports unchanged. |
+| Other deferrals | Expense/payroll/ad-spend with deferral reason posted 2026-02-01 in reported fixture; credit note against old invoice posts today. Confirmed expense void allowed while tested invoice void and payment reversal rejected. [Inferred] policy asymmetry; not a confirmed defect. |
+| Reopen | Owner only; deferred rows do not move; second close succeeds. Each actual lock change has period_lock_actions and audit_log row; no-op and rejected operations do not create them. |
+| Reconciliation and backfill | Reconciliation read-only. Admin can backfill (not owner-only); missing payment posted in open period, or deferred from locked period. Deferral coverage limited to missing payments and historical unlinked refunds. Decide backfill audience. |
+| Invoice posting date | Legacy invoice posting uses server created_at, not period_start. Managed path rejects confirmation inside locked period with synthetic clock. Legacy issueInvoice creates a row without journal, appears as missing in reconciliation and blocks closing other months; no invoice deferral. Determine reachability and approved legacy handling before treating this as a product defect. |
+
+Open DD-O7: late receipts may defer while dated expense payments reject; define a unified void/correction rule for locked periods; confirm admin backfill authority and legacy invoice handling. Manual journal in locked period not tested. No reopening, period lock or posting policy chosen here.
+
+### 6.14.4 Overdue planner and unavailable metric — S2 relays 111/111b
+
+planOverdueMarkers is pure, no write. finance.overdue_grace_days range 0–30, default 7, requires approval. Inclusive Cairo due-date boundary: invoice due today is not overdue today. Only open/partial invoices eligible; full credit note yields paid and removes invoice from eligibility, partial note leaves it eligible. Reported source inspection: no route, cron or job invokes planner; no invoice.overdue event emitted. **Overdue is currently unavailable as a metric**, not zero or a live count. Integrating planner, event and UI metric and approving grace period are owner/product decisions. No integration or money logic change.
+
 ## 7. Reviewer output and acceptance
 
 Produce a report with one record per checkout SHA × probe ID × role × query variant: expected/actual HTTP status, scoped row IDs/count (synthetic identifiers only), expected/actual sorted nested key paths, unexpected keys and absent-key verdict, positive-control evidence, BASE PASS/FAIL/BLOCKED/N/A, separate TARGET pending/owner decision. Record exact failing assertion without exposing stored text or token. For aggregate small samples report observation, not an approved privacy threshold. A source-only conclusion is not executed evidence; avoid claiming coverage if a fixture/route was absent or all requests denied. Verify no new writes from reads; no live network/integrations, no financial actions. No merge, deploy or approval from this documentation. Execution to be performed by a reviewer agent run (not independent of the ChatGPT/010 workflow, not a human review); no tests run by this editor.

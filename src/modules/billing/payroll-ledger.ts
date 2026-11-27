@@ -12,6 +12,8 @@ import { deferralDay } from './ledger-deferral';
 import { expenseCategory } from './expenses';
 import { visiblePayrollState,guardPayrollTeacher,payrollState,payrollVersion,payrollPaid,guardPayroll,guardPayrollPaid,stagePayrollHistory,payrollConflict,payrollPaymentInput,type PayrollState,type PayrollPayment } from './payroll';
 import { stageExpenseAccrual,expenseAccount } from './expense-ledger';
+/** AC-PAY-OVERLAP canonical predicate (inclusive endpoints, same teacher, other confirmed non-voided documents). Args: teacher_id,payroll_id,period_end,period_start. */
+export const PAYROLL_OVERLAP_SQL="SELECT 1 FROM payroll_history h WHERE h.teacher_id=?1 AND h.payroll_id<>?2 AND h.status='confirmed' AND h.period_start<=?3 AND h.period_end>=?4 AND NOT EXISTS(SELECT 1 FROM payroll_history v WHERE v.payroll_id=h.payroll_id AND v.status='voided')";
 const payrollResult=(e:PayrollState)=>({payroll_id:e.payroll_id,version:e.version,journal_id:e.journal_id});
 const VALID="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_payroll_accrual_issues WHERE source_id=?1)";
 const ORIGINAL="SELECT 1 FROM journal_entries j WHERE j.id=?1 AND j.source_type='payroll_accrual' AND j.source_id=?2 AND j.posting_kind='confirm' AND j.status='posted' AND j.currency=?3 AND j.posting_date=?4 AND j.reversal_of IS NULL";
@@ -34,7 +36,7 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   if(reason===null&&await isPeriodLocked(ctx.db,e.period_end))return conflict('payroll period locked; explicit deferral required');
   const day=reason===null?e.period_end:await deferralDay(ctx,e.period_end),category=await expenseCategory(ctx,e.category_code);
   await guardPayrollTeacher(ctx,e.teacher_id);
-  const overlap="SELECT 1 FROM payroll_history h WHERE h.teacher_id=?1 AND h.payroll_id<>?2 AND h.status='confirmed' AND h.period_start<=?3 AND h.period_end>=?4 AND NOT EXISTS(SELECT 1 FROM payroll_history v WHERE v.payroll_id=h.payroll_id AND v.status='voided')";
+  const overlap=PAYROLL_OVERLAP_SQL;
   const args=[e.teacher_id,id,e.period_end,e.period_start];
   if(await ctx.db.prepare(overlap).bind(...args).first())return conflict('payroll period overlaps confirmed document');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+overlap+')',args);

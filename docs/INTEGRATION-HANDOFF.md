@@ -366,6 +366,7 @@ Migration 0044:32, `billing_payroll_void_date`, accepts either offset for payrol
 **Evidence:** `credit-notes.ts:13–14,91` uses n.* and returns internal idempotency_key_hash. Owner observed the key in read output; no new accounting HTTP route currently exposes this reader.
 **Proposed design:** Explicit allowlisted read projection in credit-notes.ts, preserving all supported public facts (IDs, amount, currency, reason, state, version, splits, journal, appropriate actor/time fields). Internal key lookup and replay keep their existing behavior; no migration, no change to stored hashes or contract. No claim of an existing external leak.
 **Acceptance:** Port AUD-012; confirmed note details retain expected facts, no internal hash at any returned level, create/confirm/cancel exact replay unaffected, unauthorized reads still refused.
+**Implementation (pending owner execution):** Explicit SELECT of the seven non-key note columns (including creation timestamp and actor) and existing five history columns replaces n.*. Internal byKey still filters on the stored hash, without projecting it. No stored data, authorization or routes changed. Probe checks exact read shape for draft/confirmed/cancelled, replay, owner/admin and denied sales. Sweep of 93 test/support TS files found no existing dependency on the leaked hash.
 
 ### AUD-011 — Unbounded billing privacy erasure target reads (Medium; open)
 

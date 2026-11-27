@@ -9,8 +9,8 @@ import type { Ctx } from './service';
 import { currency,amount,correctionKey,correctionConflict,stageCorrection } from './correction-common';
 export const CREDIT_REASON_KEY='finance.credit_note_reason_codes';
 const DEFAULT_REASONS=['correction','service_cancelled','other']; // unconfirmed
-interface Note{id:string;invoice_id:string;amount:number;currency:Currency;reason_code:string;created_by:string;status:'draft'|'confirmed'|'cancelled';version:number;debt_reduction:number;credit_amount:number;journal_id:string|null}
-const SELECT_NOTE="SELECT n.*,h.status,h.version,h.debt_reduction,h.credit_amount,h.journal_id FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id)";
+interface Note{id:string;invoice_id:string;amount:number;currency:Currency;reason_code:string;created_at:string;created_by:string;status:'draft'|'confirmed'|'cancelled';version:number;debt_reduction:number;credit_amount:number;journal_id:string|null}
+const SELECT_NOTE="SELECT n.id,n.invoice_id,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.version,h.debt_reduction,h.credit_amount,h.journal_id FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id)";
 const byId=(db:D1Database,id:string)=>db.prepare(SELECT_NOTE+' WHERE n.id=?1').bind(id).first<Note>();
 const byKey=(db:D1Database,key:string)=>db.prepare(SELECT_NOTE+' WHERE n.idempotency_key_hash=?1').bind(key).first<Note>();
 const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";

@@ -133,6 +133,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phase C follow-up; finance.invoice_discount_owner_cap_bps (billing/invoice-drafts.ts); migration 0036.
 
+**Owner verification note (2026-11-27, AUD-015 / 0050):** Owner verified 540d2f7 (typecheck 0, full suite green). Before 0050, both issueInvoice and stageDraftInvoiceIssuance already required an active human owner/admin with matching actor and billing scope; no other role or service token could issue invoices through these supported services. Migration 0028 only required a user: prefix for a raw issuance receipt; it did not validate active role or match the invoice creator. Thus 0050 changes raw SQL behavior: new receipts require an active owner/admin matching the invoice creator, rejecting previously possible raw inserts by other/inactive users or fabricated actor references. This is defense in depth, not removal of a supported role permission. Existing receipts are not rewritten; exact authorized replay remains unchanged. Raw header-only invoices and later legacy fact mutation remain A06. Numerical caps remain unconfirmed; no new role, setting or production approval.
+
 ### B08 (phase C) — Approve how discounts are rounded and shared across invoice lines.
 
 **Today:** Fixed amount or percentage at line and invoice level; invoice discount applies after line discounts, half-up to minor units, stable subscription ID order for distribution.

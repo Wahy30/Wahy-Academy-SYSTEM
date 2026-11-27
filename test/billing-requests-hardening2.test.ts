@@ -123,7 +123,9 @@ describe('E3 raw SQL confirmation identity and exact allocation guards',()=>{
     if(mismatch==='swapped amounts'){
       await env.DB.prepare('UPDATE payment_allocations SET amount=CASE WHEN invoice_id=?2 THEN 40 ELSE 60 END WHERE payment_id=?1').bind(pid,i).run();
     }else{
-      await env.DB.prepare('UPDATE payment_allocations SET invoice_id=?3 WHERE payment_id=?1 AND invoice_id=?2').bind(pid,k,j).run();
+      // Replace only the deliberately invalid, unconfirmed fixture; keep the same payment and amount.
+      await env.DB.batch([env.DB.prepare('DELETE FROM payment_allocations WHERE payment_id=?1 AND invoice_id=?2').bind(pid,k),
+        env.DB.prepare("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',60,'partial',?4,?4,'user:u_admin')").bind(ulid(),pid,j,at)]);
       await env.DB.prepare("UPDATE invoices SET status=CASE WHEN id=?1 THEN 'open' ELSE 'partial' END WHERE id IN (?1,?2)").bind(k,j).run();
     }
     await rawConfirm(id,pid);expect(await getRequest(id)).toMatchObject({status:'confirmed',confirmed_payment_id:pid});

@@ -1,5 +1,5 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; typecheck 0; 2 new proposals NOT executed (15 tests total; no new red/green count claimed).
+// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded").
 // Probes 5-9 represent OPEN owner decisions, not permission or production policy changes.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
@@ -80,7 +80,7 @@ const posted=async(type:string,id:string)=>(await stmt("SELECT id,currency,statu
 beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','credit_application','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal','payment_reversal','refund');await refundGate();expect(await close('2025-12',mar)).toMatchObject({locked:true});},timeout);
 // Run before the existing orphan-producing probes: closing checks global reconciliation.
 // differs from proposal = open policy, not a data problem
-it.sequential('AC-08 '+proposal+': Part 172 — closed February cumulative balances remain stable after January reopens',async()=>{
+it.sequential('AC-10 '+proposal+': Part 172 — closed February cumulative balances remain stable after January reopens',async()=>{
  const f=await family('+12025550172'),source=(await invoice(f)).id,target=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id,p=await pay(f,source,1000);
  const n=await note(source,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
  const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);
@@ -123,7 +123,7 @@ it.sequential('AC-08 '+proposal+': Part 172 — closed February cumulative balan
  }
 },timeout);
 // differs from proposal = open policy, not a data problem
-it.sequential('AC-09 '+proposal+': Part 173 S2 — confirmed draft credit note after to_credit reversal does not strand credit on a paid invoice',async()=>{
+it.sequential('AC-11 '+proposal+': Part 173 S2 — confirmed draft credit note after to_credit reversal does not strand credit on a paid invoice',async()=>{
  const f=await family('+12025550173'),id=(await invoice(f)).id,p=await pay(f,id,1000);
  expect(await stmt('SELECT status,total FROM invoices WHERE id=?1',id).first()).toEqual({status:'paid',total:1000});
  const draft=await createCreditNote(c(),{invoice_id:id,amount:1000,currency:'USD',reason_code:'correction',idempotency_key:key()});

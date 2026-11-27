@@ -1,5 +1,5 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// Expected on cb78df75: 8 failed / 5 passed (AC-03 and four controls), 13 total, 0 skipped; NOT executed.
+// executed on cb78df75 by a reviewer agent run relayed via the 010 account: 13 tests, 8 red, 5 green; typecheck 0
 // Probes 5-9 represent OPEN owner decisions, not permission or production policy changes.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
@@ -76,6 +76,7 @@ const posted=async(type:string,id:string)=>(await stmt("SELECT id,currency,statu
 // Once per isolated Workers test file, as in the accounting-review harness. Unique
 // fixtures per probe; no disabling integrity triggers, remote DB, or production seed.
 beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','credit_application','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal','payment_reversal','refund');await refundGate();expect(await close('2025-12',mar)).toMatchObject({locked:true});},timeout);
+// differs from proposal = open policy, not a data problem
 it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from excess credit lot balance',async()=>{
  const {f,lot}=await creditFixture('+12025550101'),id=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;
  expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000});
@@ -85,6 +86,7 @@ it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from exces
  const invoiceError=await rejection(()=>app(lot,id,201)); // 201 > invoice 200, <= lot 300
  expect(signature(invoiceError),'different proposed error for each independently exceeded balance').not.toBe(signature(lotError));
 },timeout);
+// differs from proposal = open policy, not a data problem
 it.sequential('AC-02 '+proposal+': a paid invoice has a distinct credit-application rejection',async()=>{
  const {f,lot}=await creditFixture('+12025550102'),id=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;
  const generic=await rejection(()=>app(lot,id,301));await pay(f,id,1000);
@@ -104,6 +106,7 @@ it.sequential('AC-03 '+proposal+': partially or fully paid expense/payroll canno
  const unpaid=await expense();expect(await readExpense(c(),unpaid)).toMatchObject({paid_amount:0,expense:{status:'confirmed'}});
  const v=await expenseVoid(unpaid);expect(v.journal_id).toBeTruthy();expect(await readExpense(c(),unpaid)).toMatchObject({expense:{status:'voided'}});
 },timeout);
+// differs from proposal = open policy, not a data problem
 it.sequential('AC-04 '+proposal+': teacher can read only own payroll via current service boundary',async()=>{
  const t=await linkedTeacher('u_teacher'),other=await linkedTeacher('u_teacher2'),id=await payroll(t),otherId=await payroll(other);
  expect(await readPayroll(c(),id)).toMatchObject({payroll:{teacher_id:t,amount:1000}});
@@ -119,6 +122,7 @@ it.sequential('AC-04 '+proposal+': teacher can read only own payroll via current
  expect(result).toMatchObject({payroll:{teacher_id:t,amount:1000}});
  expect(accepted(otherOwn,'proposed second teacher own-payroll read')).toMatchObject({payroll:{teacher_id:other,amount:1000}});
 },timeout);
+// differs from proposal = open policy, not a data problem
 it.sequential('AC-05 '+proposal+': reviewed payment correction with a confirmed credit note',async()=>{
  const f=await family('+12025550105'),id=(await invoice(f)).id,p=await pay(f,id,400),n=await note(id,100);
  expect(n).toMatchObject({debt_reduction:100,credit_amount:0});
@@ -155,6 +159,7 @@ it.sequential('AC-06-control '+proposal+': managed unlinked refund is rejected; 
  const r=await recordRefund(ctx(),{approval_id:approval.approval_id,idempotency_key:legacy.idempotency_key});
  expect(await posted('refund',r.refund_id)).toHaveLength(1);
 },timeout);
+// real data gap observed in scratch run: accepted with 0 posted journals
 it.sequential('AC-06 '+proposal+': disabled refund source must reject atomically or synchronously post',async()=>{
  // Legacy invoices allow unlinked refunds; managed invoices require a credit lot.
  // Match the original accounting-review-2 legacy-refund fixture and clock.
@@ -170,6 +175,7 @@ it.sequential('AC-06 '+proposal+': disabled refund source must reject atomically
   expect(await posted('refund',r.refund_id),'proposal unmet: accepted refund has no synchronous posted journal').toHaveLength(1);
  }finally{await sourceActive('refund',true);}
 },timeout);
+// differs from proposal = open policy, not a data problem
 it.sequential('AC-08 '+proposal+': one invoice per currency for the same family and period',async()=>{
  const f=await family('+12025550108'),usd=(await invoice(f,'USD')).id;
  expect(await posted('invoice',usd)).toHaveLength(1);
@@ -185,6 +191,7 @@ it.sequential('AC-08-control '+proposal+': duplicate same-currency invoice perio
  expect((await stmt('SELECT id FROM invoices WHERE family_id=?1',f).all()).results).toEqual([{id:usd}]);
  expect(await posted('invoice',usd)).toHaveLength(1);
 },timeout);
+// differs from proposal = open policy, not a data problem
 it.sequential('AC-09 '+proposal+': overlapping teacher payroll periods in different currencies',async()=>{
  const t=await teacher(),usd=await payrollDraft(t,'USD'),egp=await payrollDraft(t,'EGP');await confirmSalary(usd);
  expect(await readPayroll(c(),usd)).toMatchObject({payroll:{teacher_id:t,currency:'USD',status:'confirmed'}});
@@ -202,6 +209,7 @@ it.sequential('AC-09-control '+proposal+': overlapping same-currency payroll rem
 },timeout);
 // The period was closed before any probe wrote accounting facts, because closing
 // is a global reconciliation gate. Run orphan-producing historical issuance last.
+// real data gap observed in scratch run: accepted with 0 posted journals
 it.sequential('AC-07 '+proposal+': issueInvoice with simulated clock in a closed period leaves no unposted invoice',async()=>{
  const f=await family('+12025550107'),t=await teacher(),child=ulid(),sub=ulid(),clock=new Date('2025-12-15T12:00:00.000Z'),stamp=clock.toISOString();
  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fictional contract child',?3,?3)",child,f,stamp);

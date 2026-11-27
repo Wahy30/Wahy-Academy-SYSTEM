@@ -8,6 +8,7 @@ import { resetWeekly,ctx,local,rows,setting } from './support/weekly-summary-har
 import { req } from './support/families-harness';
 import { authorize } from '../src/worker/rbac';
 import { listLost } from '../src/modules/families/queries';
+import { computeStage,computeStages } from '../src/modules/pipeline/queries';
 const enable=()=>setting(BACKLOG_SETTINGS.enabled,true);
 const get=(key='demo_full',c=ctx())=>getFollowupBacklog(local(),c,{fixture_key:key});
 const at=(age:number)=>new Date(Date.parse(BACKLOG_AS_OF)-age).toISOString();
@@ -99,5 +100,31 @@ describe('assistant followup backlog — closed fictional projection',()=>{
   await seed('demo_exact',now.toISOString());await seed('demo_one_ms',new Date(now.getTime()-1).toISOString());
   const auth=authorize({kind:'user',userId:'u_admin',role:'admin'},'families.read')!,actual=await listLost(env.DB,auth,now);
   expect(actual).toEqual(await legacy('admin',now));expect(actual.some(r=>r.id==='demo_exact')).toBe(false);expect(actual.some(r=>r.id==='demo_one_ms')).toBe(true);
+ });
+ it('FB-009 /families/lost independently excludes erased, deleted and opted-out families',async()=>{
+  const now=new Date(),stamp=now.toISOString(),due=new Date(now.getTime()-DAY_MS).toISOString();
+  // Defense-in-depth fixture: an anonymized card with no contact opt-out flag. No personal data or guard changes.
+  const cases=[['demo_live',null,null,0],['demo_erased_only',null,stamp,0],['demo_deleted_only',stamp,null,0],['demo_optout_only',null,null,1]] as const;
+  await env.DB.batch(cases.map(([id,deleted,erased,opt])=>env.DB.prepare("INSERT INTO families(id,source_key,stage_key,next_step,next_step_at,assignee_id,created_at,updated_at,deleted_at,anonymized_at,contact_opt_out) VALUES(?1,'other','qualified',?2,?3,'u_sales',?3,?4,?5,?6,?7)").bind(id,erased?'[REDACTED]':'Fake step',due,stamp,deleted,erased,opt)));
+  const flags=await rows("SELECT id,deleted_at,anonymized_at,contact_opt_out FROM families WHERE id LIKE 'demo_%' ORDER BY id");
+  expect(flags).toEqual(cases.map(([id,deleted_at,anonymized_at,contact_opt_out])=>({id,deleted_at,anonymized_at,contact_opt_out})).sort((a,b)=>a.id.localeCompare(b.id)));
+  for(const role of ['admin','sales'] as const){
+   const auth=authorize({kind:'user',userId:'u_'+role,role},'families.read')!;
+   expect((await listLost(env.DB,auth,now)).map(r=>r.id)).toEqual(['demo_live']);
+   const response=await req('GET','/families/lost',role);expect(response.status).toBe(200);
+   expect((response.json.families as {id:string}[]).map(r=>r.id)).toEqual(['demo_live']);
+  }
+ });
+ it('FB-010 deleted successor does not hide the live chain tip in single, batch or synthetic projection',async()=>{
+  const f='demo_tip_family',at0=at(3*DAY_MS),at1=at(2*DAY_MS),at2=at(DAY_MS);
+  await env.DB.prepare("INSERT INTO families(id,source_key,next_step,next_step_at,assignee_id,created_at,updated_at) VALUES(?1,'other','Fake step',?2,'u_admin',?3,?3)").bind(f,at2,at0).run();
+  const insert="INSERT INTO stage_history(id,family_id,from_stage_key,to_stage_key,at,actor,prev_id,created_at,updated_at,deleted_at) VALUES(?1,?2,?3,?4,?5,'user:u_admin',?6,?5,?5,?7)";
+  await env.DB.batch([env.DB.prepare(insert).bind('demo_tip_first',f,'new_conversation','qualified',at0,null,null),env.DB.prepare(insert).bind('demo_tip_live',f,'qualified','offer_sent',at1,'demo_tip_first',null),env.DB.prepare(insert).bind('demo_tip_deleted',f,'offer_sent','subscribed_unpaid',at2,'demo_tip_live',at2)]);
+  expect(await rows("SELECT prev_id,deleted_at FROM stage_history WHERE id='demo_tip_deleted'")).toEqual([{prev_id:'demo_tip_live',deleted_at:at2}]);
+  const expected={stage_key:'offer_sent',last_history_id:'demo_tip_live',since:at1,lost_reason_key:null,disqualify_reason_key:null};
+  expect(await computeStage(env.DB,f)).toEqual(expected);expect((await computeStages(env.DB,[f])).get(f)).toEqual(expected);
+  const original=backlogFixture('demo_boundary'),history=original.history.map(x=>x.id==='demo_history_deleted'?{...x,prev_id:'demo_history_tip'}:x);
+  expect(history.find(x=>x.id==='demo_history_deleted')).toMatchObject({prev_id:'demo_history_tip',deleted_at:BACKLOG_AS_OF});
+  expect((await projectBacklog(env.DB,{...original,history})).find(x=>x.id==='demo_history')?.stage_key).toBe('offer_sent');
  });
 });

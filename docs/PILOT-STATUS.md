@@ -68,6 +68,29 @@ Historical credit-note pin: `9934bb6cf0a36eaef2dc4258f8c9ba7d0f6ed4d0` was repor
 
 **B3f status update (separate branches, not an integrated closure):** Earlier B3f expected-failure and P0 notes in this handoff describe the historical unfenced runner. The new backend head introduces migration `0062_jobs_lease_token.sql`, a fresh acquired lease token, commit-time lease assertion and fenced success/failure updates; stale workers must not commit effects or overwrite the winner. The separate test head exercises the lease-fencing boundary. Both heads are verified by the engineer, 011 review pending. Do not claim B3f resolved on the historical accounting head or in an integrated deployment; review the shared jobs runtime, migration ordering, takeover/rollback and integration before closure. No new test counts or independent-review verdicts are inferred.
 
+## 011 simulation verification — merged tip scratch
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك**
+
+نتائج الـ011 كما نقلها أحمد (المستخدم، ليس مالكا قانونيا)، وليست تشغيلًا جديدًا من ChatGPT. نطاق النتيجة هو merged tip scratch (ليس ref مدفوعا، بدون commit). لا يوجد SHA مثبت لهذه الشجرة في البلاغ، ولا تُنسب نتائج التشغيل إلى SHA فرع الوثائق أو أي فرع مدفوع. تحفظات البلاغ حرفيا:
+
+ملف stress كتشغيل واحد لم ينتهِ (حد زمن الأداة ~115 ث) فنجاح التشغيل الواحد غير مؤكد، وكل اختبار على حدة 13/13 نجح؛ حزمة sim ملفا ملفا: academy 1/1, concurrency 12/12, financial-invariants 8/8, performance 3/3, time 1/1, workflow 1/1, privacy 6 نجاح + 3 expected-fail (فجوات معروفة، تُعامل كمفتوحة)، المجموع 32 نجاح + 3 expected-fail و0 فشل غير متوقع؛ لم يُشغَّل npm run test:sim كأمر واحد، ولم تُشغَّل حزمة web على تلك الشجرة.
+
+| Scope (011-reported) | Result | Remaining gate |
+|---|---|---|
+| stress — individual tests | 13/13 passed individually | Single-file run did not finish; whole-file result unconfirmed. |
+| sim — academy | 1/1 | File-by-file execution only. |
+| sim — concurrency | 12/12 | File-by-file execution only. |
+| sim — financial-invariants | 8/8 | File-by-file execution only. |
+| sim — performance | 3/3 | File-by-file execution only. |
+| sim — time | 1/1 | File-by-file execution only. |
+| sim — workflow | 1/1 | File-by-file execution only. |
+| sim — privacy | 6 passed + 3 expected-fail | Three known gaps remain open; not counted as ordinary passes or resolved issues. |
+| sim — file-by-file total | 32 passed + 3 expected-fail; 0 unexpected failures | `npm run test:sim` as one command not run. |
+| web suite | NOT RUN on that tree | Integrated web verification remains pending. |
+
+The stress count is separate from the sim total. These are reported scratch-tree observations, not a reproducible pinned integrated verification, blanket 011 review verdict, independent human/accounting approval, or production readiness. Outstanding: reproduce the complete stress file and single-command sim suite on an identified integration revision, address the three open privacy gaps, and run the web suite on that same revision. Historical pinned statuses above remain unchanged. This status update changes documentation only; it does not commit or push the scratch tree, merge branches, deploy, or authorize production.
+
 ## Integration notes
 
 - The students-2 test gaps (own scope, null never 0) were closed in polish-2b. The 4 test gaps (focus-trap survivors) belong to the polish-2b navigation chain (closed in polish-2c), not to students-2.

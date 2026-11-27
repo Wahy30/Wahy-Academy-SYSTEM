@@ -24,19 +24,20 @@ Money logic reviewed by ChatGPT only, not an independent human review. Nothing w
 | accounting-review-8 | `92aba5937d21bcfe55fc5a4d940eb442c54b3055` | verified by the engineer; independent review verdict as noted | no blocker | technical decision, owner unconfirmed |
 | screen-funnel-1 | `fa41e9672aafd6f137c17894b23bbc77a8f5aa7d` | verified by the engineer; independent review verdict as noted | no blocker | technical decision, owner unconfirmed |
 | docs-refresh-2 | `b61c2e50b937be9f4e4ca48dd5aefa19c3ca52d0` | verified by the engineer; independent review verdict as noted | no blocker | technical decision, owner unconfirmed |
-| polish-1 | `a1be8ebe61e7d94683f8d85c6ea35ae9449224f9` | verified by the engineer; independent review verdict as noted | no blocker; rendering inferred from code, engineer render only | technical decision, owner unconfirmed |
+| polish-1 | `a1be8ebe61e7d94683f8d85c6ea35ae9449224f9` | verified by the engineer; independent review verdict as noted | no blocker; rendering inferred from code, engineer-reported renders only | technical decision, owner unconfirmed |
 | screen-students-2 | `ab99b3104120c74fa5b0781ca7b2d6725b21f227` | verified by the engineer; independent review verdict as noted | no blocker; test gaps closed in polish-2b baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922 | technical decision, owner unconfirmed |
 | accounting-review-9 | `99c7d2aa3d802231bbe205c86bece07e73230267` | verified by the engineer; independent review verdict as noted | no blocker; owner-attribution wording fixed in accounting-review-10, stress file not reproduced by the reviewer | technical decision, owner unconfirmed |
 | accounting-review-10 | `71d69b5c882b208608f27ffa299f5a8f38b46dd9` | verified by the engineer; independent review verdict as noted | no blocker; follow-up done in accounting-review-11 cb78df75066c6f5c4e86beb7d6cebb5a0c878b49 | technical decision, owner unconfirmed |
 | accounting-review-11 | `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` | verified by the engineer; independent review verdict as noted | docs only, no blocker | technical decision, owner unconfirmed |
 | polish-2b | `baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922` | verified by the engineer; independent review verdict as noted | no blocker; 4 minor test gaps closed in polish-2c | technical decision, owner unconfirmed |
 | polish-2c | `249b3823c37cd094b311169c99edb004d01174e5` | verified by the engineer; independent review verdict as noted | no blocker; docs and tests only; based on baa76ef9aa8bcc1dc94ca71155c80adb7d9a8922 | technical decision, owner unconfirmed |
+| polish-2d | `6fc2e210a49883aa9431d96d7a1e307e6c340f14` | verified by the engineer; independent review verdict as noted | no blocker; docs only; one INTEGRATION-HANDOFF sentence reworded; based on polish-2c 249b3823c37cd094b311169c99edb004d01174e5 | technical decision, owner unconfirmed |
 
 ## Integration notes
 
-- The screen-students-2 verdict remains no blocker for its reviewed scope; the test gaps were closed in polish-2b, whose independent review found no blocker; 4 minor test gaps were closed in polish-2c.
+- The students-2 test gaps (own scope, null never 0) were closed in polish-2b. The 4 test gaps (focus-trap survivors) belong to the polish-2b navigation chain (closed in polish-2c), not to students-2.
 - The accounting-review-10 verdict remains no blocker for its reviewed scope; the follow-up was done in accounting-review-11, whose independent review found no blocker (docs only).
-- No independent render check exists for any screen; only engineer headless renders.
+- No independent render check exists for any screen; only engineer-reported renders.
 - Known screen-tasks-1 integration item: GET /families/lost returns next_step to every families.read user within the existing authorized row scope. Field gating is UI-side only; review server-side projection for real integration. technical decision, owner unconfirmed.
 
 ## Historical documentation

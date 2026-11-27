@@ -7,13 +7,14 @@
 // Commit guards: 0033_ledger_period_actions.sql:27-29; 0037_credit_notes.sql:190-192;
 // 0038_credit_settlement.sql:414-435; 0040_ad_spend_posting.sql:59-64;
 // 0042_expense_posting.sql:82-87; 0044_payroll_posting.sql:79-84.
-// Two distinct layers: R3-11A uses exact installed views UNION ALL an isolated
-// fictional issue-output feed, to stress the real D1 read/merge and installed close
-// guards without manufacturing thousands of invalid financial documents. This is
-// In addition, the exact installed detector SELECT is evaluated on fictional CTE
-// source facts at every size, with a clean control. These are isolated SQL predicate
-// fixtures, NOT 501 actual posted/corrupted financial documents per source.
-// Original view SQL is retained in the union and restored exactly in finally;
+// R3-11A separates detector predicates from output-stream stress fixtures.
+// Each exact installed detector SELECT is evaluated on isolated source relations
+// backed by a test-only table populated in batches of at most 50 single-row INSERTs.
+// The paging/close fixture temporarily projects fictional issue rows through each
+// view name using one SELECT (no appended UNION ALL); original views are verified
+// empty before replacement and restored exactly in finally. All installed close
+// triggers remain unchanged and active. This avoids fixture-only compound expansion.
+// These are not 501 actual posted/corrupted financial documents per source.
 // no trigger is disabled, no actual financial fact is forged or edited.
 // R3-11B exercises original unmodified views with real historical invoice facts,
 // actual backfill, late commit race and USD/EGP report totals.
@@ -27,7 +28,7 @@ import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-ch
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { readLedgerReport } from '../src/modules/billing/ledger-reports';
 import type { LegacyIssue } from '../src/modules/billing/ledger-legacy';
-const at=jan.toISOString(),period='2026-03',timeout=600000,feed='r3_reconciliation_issue_feed';
+const at=jan.toISOString(),period='2026-03',timeout=600000,feed='r3_reconciliation_issue_feed',detectorFeed='r3_reconciliation_detector_feed',fixtureBatch=50;
 const views=[
   ['ledger_legacy_issues','invoice','missing'],
   ['ledger_credit_note_issues','credit_note','invalid_source'],
@@ -62,7 +63,7 @@ function fixtures(v:View,n:number):Fixture[]{
 // Each fixture uses an issue the actual source detector can emit. A separate
 // mixed-source case adds two distinct issue codes for the same source/id.
 async function addFeed(data:Fixture[]){
-  for(let i=0;i<data.length;i+=100)await run("INSERT INTO "+feed+"(view_name,source_type,source_id,issue,currency,amount,ordinal) SELECT json_extract(value,'$.view_name'),json_extract(value,'$.source_type'),json_extract(value,'$.source_id'),json_extract(value,'$.issue'),json_extract(value,'$.currency'),json_extract(value,'$.amount'),json_extract(value,'$.ordinal') FROM json_each(?1)",JSON.stringify(data.slice(i,i+100)));
+  for(let i=0;i<data.length;i+=fixtureBatch)await env.DB.batch(data.slice(i,i+fixtureBatch).map(x=>stmt("INSERT INTO "+feed+"(view_name,source_type,source_id,issue,currency,amount,ordinal) VALUES(?1,?2,?3,?4,?5,?6,?7)",x.view_name,x.source_type,x.source_id,x.issue,x.currency,x.amount,x.ordinal)));
 }
 const readFeed=async()=> (await stmt('SELECT * FROM '+feed+' ORDER BY view_name,source_type,source_id,issue').all<Fixture>()).results;
 const triggerDefs=()=>stmt("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='period_lock_actions' ORDER BY name").all();
@@ -77,7 +78,7 @@ async function withFeed(fn:()=>Promise<void>){
   try{
     await env.DB.batch(originals.flatMap(v=>[
       env.DB.prepare('DROP VIEW '+v.name),
-      env.DB.prepare(v.sql!.trim().replace(/;$/,'')+" UNION ALL SELECT source_type,source_id,issue FROM "+feed+" WHERE view_name='"+v.name+"'")
+      env.DB.prepare("CREATE VIEW "+v.name+" AS SELECT source_type,source_id,issue FROM "+feed+" WHERE view_name='"+v.name+"'")
     ]));
     expect((await triggerDefs()).results).toEqual(guards);
     await fn();
@@ -90,8 +91,8 @@ async function withFeed(fn:()=>Promise<void>){
   }
 }
 // Evaluate the installed detector body, not a handwritten replacement predicate.
-// Only the input relations are isolated CTEs; one clean control per scenario
-// must be excluded. Legacy exercises the installed invoice issue detector plus
+// Only the input relations are isolated CTEs over a bounded-batch fixture table;
+// one clean control per scenario must be excluded. Legacy exercises the installed invoice issue detector plus
 // the top-level union; its invoice-facts and posting-mismatch inputs are precomputed.
 function body(sql:string|undefined,name:string){
   const m=sql?.match(/\bAS\s+([\s\S]+)$/i);if(!m)throw Error('missing view SELECT '+name);
@@ -103,7 +104,7 @@ async function detector(v:View,data:Fixture[],extraIssue=false){
   const definition=body(await installed(v[0],'view'),v[0]),type=v[1];
   const clean={...data[0]!,source_id:'00000000000000000000999999',ordinal:0};
   const manifest=[...data.map(x=>({...x,bad:1})),{...clean,bad:0}];
-  const input="fixture AS (SELECT json_extract(value,'$.source_id') AS id,json_extract(value,'$.currency') AS currency,json_extract(value,'$.amount') AS amount,json_extract(value,'$.bad') AS bad FROM json_each(?1))";
+  const input="fixture AS (SELECT id,currency,amount,bad FROM "+detectorFeed+")";
   const journal=(kind:string,where='',date="'2026-01-15'")=>cte('journal_entries',"SELECT id,id AS source_id,'"+type+"' AS source_type,'"+kind+"' AS posting_kind,currency,'posted' AS status,"+date+" AS posting_date,NULL AS reversal_of FROM fixture "+where);
   let relations:string[]=[];
   switch(type){
@@ -139,7 +140,12 @@ async function detector(v:View,data:Fixture[],extraIssue=false){
     }
     default:throw Error('unhandled installed detector '+type);
   }
-  const actual=(await stmt('WITH '+[input,...relations].join(',')+' SELECT source_type,source_id,issue FROM ('+definition+') ORDER BY source_type,source_id,issue',JSON.stringify(manifest)).all<LegacyIssue>()).results;
+  await run("CREATE TABLE "+detectorFeed+"(id TEXT PRIMARY KEY,currency TEXT NOT NULL,amount INTEGER NOT NULL,bad INTEGER NOT NULL)");
+  let actual:LegacyIssue[];
+  try{
+    for(let i=0;i<manifest.length;i+=fixtureBatch)await env.DB.batch(manifest.slice(i,i+fixtureBatch).map(x=>stmt("INSERT INTO "+detectorFeed+"(id,currency,amount,bad) VALUES(?1,?2,?3,?4)",x.source_id,x.currency,x.amount,x.bad)));
+    actual=(await stmt('WITH '+[input,...relations].join(',')+' SELECT source_type,source_id,issue FROM ('+definition+') ORDER BY source_type,source_id,issue').all<LegacyIssue>()).results;
+  }finally{await run('DROP TABLE '+detectorFeed);}
   const expected=data.map(project);if(extraIssue)expected.push(...data.map(x=>({...project(x),issue:'invalid_source' as const})));
   expect(actual,v[0]+' actual detector fixture '+data.length).toEqual(expected.sort(compare));
 }

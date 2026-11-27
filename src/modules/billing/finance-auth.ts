@@ -11,7 +11,7 @@ import { invalid, isId } from './validation';
 import type { Ctx } from './service';
 
 type C = Parameters<RouteHandler>[0];
-interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean }
+export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean }
 /** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -29,15 +29,24 @@ function routeAuth(c: C): Authorization {
   if (!auth) throw new ApiError('unauthorized', 'login required');
   return auth;
 }
-/** Administrative finance context: all grants verified on the real principal, then live ledgerAuth before any financial read. */
-export async function financeCtx(c: C, name: GateName): Promise<Ctx> {
-  const gate: Gate = GATES[name], auth = routeAuth(c), p = auth.principal;
-  if (p.kind !== 'user' || !gate.route.includes(auth.permission) || auth.scope !== 'all' || !gate.roles.includes(p.role)) return denied();
-  for (const g of gate.grants) if (scopeFor(p.role, g) !== 'all') return denied();
+/** Pure gate check (unit-testable layer by layer): route key, scope all, human role, every grant on the real role. No DB access. */
+export function assertGate(gate: Gate, auth: Authorization, lookup: (role: Role, p: Permission) => string | null = scopeFor) {
+  const p = auth.principal;
+  if (p.kind !== 'user') return denied();
+  if (!gate.route.includes(auth.permission)) return denied();
+  if (auth.scope !== 'all') return denied();
+  if (!gate.roles.includes(p.role)) return denied();
+  for (const g of gate.grants) if (lookup(p.role, g) !== 'all') return denied();
+  return p;
+}
+/** Administrative finance context: gate verified on the real principal, then live ledgerAuth (ownerOnly per gate) before any financial read. */
+export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permission) => string | null): Promise<Ctx> {
+  const p = assertGate(gate, routeAuth(c), lookup);
   const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
   await ledgerAuth(ctx, gate.ownerOnly);
   return ctx;
 }
+export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);
 /** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
 export function readShim(ctx: Ctx): Ctx {
   const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };

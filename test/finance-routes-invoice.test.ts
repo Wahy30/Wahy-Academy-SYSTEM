@@ -152,7 +152,7 @@ describe('INV-06 confirm', () => {
   it('owner-override draft: admin can never confirm (even after the standard cap is raised); owner can', async () => {
     const { draft } = await fixture(), id = await createOk(draft({ discount: { mode: 'bps', value: 3000 } }), 'owner');
     expect(await ok(http('GET', p(id), { role: 'owner' }))).toMatchObject({ owner_override: 1 });
-    await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 403, 'forbidden', 'owner override confirmation required');
+    await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 400, 'validation', 'invoice discount cap exceeded');
     await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)', ulid(), DISCOUNT_CAP_KEY, '9000', at);
     await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 403, 'forbidden', 'owner override confirmation required');
     await run("DELETE FROM settings WHERE key=?1", DISCOUNT_CAP_KEY);

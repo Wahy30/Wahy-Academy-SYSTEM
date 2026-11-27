@@ -6,7 +6,7 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { conflict, sha256 } from './validation';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
-import { draftRow, draftLines, discountPolicy, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
+import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
 import { confirmInvoiceDraft } from './invoice-lifecycle';
 import { body, bindId, notFound, readShim } from './finance-auth';
 
@@ -35,6 +35,7 @@ const requestByKey = (db: D1Database, key: string) => db.prepare('SELECT draft_i
 async function replay(ctx: Ctx, key: string, hash: string) {
   const old = await requestByKey(ctx.db, key); if (!old) return null;
   if (old.request_hash !== hash || old.created_by !== ctx.tx.actor) return conflict('invoice draft replay differs');
+  await liveDraft(ctx, old.draft_id); // I03: a replay never acknowledges a draft whose family is no longer live
   return { draft_id: old.draft_id };
 }
 /** INV-02 with a durable UUIDv4 request key (addendum 2): key hash + normalized facts hash + actor; draft/history/request row in one batch. */
@@ -55,17 +56,22 @@ export async function createDraftIdempotent(ctx: Ctx, input: unknown) {
   }
   return { draft_id: r.draft_id };
 }
+/** B01/I02 (technical decision, owner unconfirmed): only the owner may revise, cancel or confirm an owner-override draft; null metadata fails closed. */
+function ownerOverrideGuard(ctx: Ctx, d: DraftRow) {
+  if (d.status === 'draft' && actorArgs(ctx)[1] !== 'owner' && d.owner_override !== 0) throw new ApiError('forbidden', 'owner override confirmation required');
+}
 export async function reviseDraft(ctx: Ctx, id: string, input: unknown) {
-  await liveDraft(ctx, id);
-  return { draft_id: (await reviseInvoiceDraft(ctx, bindId(body(input), 'draft_id', id, false))).draft_id };
+  const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);ownerOverrideGuard(ctx, d);
+  return { draft_id: (await reviseInvoiceDraft(ctx, v)).draft_id };
 }
 export async function cancelDraft(ctx: Ctx, id: string, input: unknown) {
-  await liveDraft(ctx, id);
-  return { draft_id: (await cancelInvoiceDraft(ctx, bindId(body(input), 'draft_id', id, false))).draft_id };
+  const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);ownerOverrideGuard(ctx, d);
+  ctx.tx.assert(LIVE_FAMILY_SQL, [d.family_id]); // I04: family liveness re-checked inside the cancel batch
+  return { draft_id: (await cancelInvoiceDraft(ctx, v)).draft_id };
 }
-/** INV-06: confirmInvoiceDraft only. Admin may never confirm an owner-override draft (null metadata fails closed), even if the cap was raised. */
+/** INV-06: confirmInvoiceDraft only. I01: the confirming actor's cap is checked first (400), then the owner-override rule (403). */
 export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
-  const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id), role = actorArgs(ctx)[1];
-  if (d.status === 'draft' && role !== 'owner' && d.owner_override !== 0) throw new ApiError('forbidden', 'owner override confirmation required');
+  const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);
+  if (d.status === 'draft') { const policy = await discountPolicy(readShim(ctx), actorArgs(ctx));enforceCap(d.discount_total, d.subtotal, policy.cap_bps);ownerOverrideGuard(ctx, d); }
   return { invoice_id: (await confirmInvoiceDraft(ctx, v)).invoice_id };
 }

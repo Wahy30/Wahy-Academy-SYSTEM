@@ -1,0 +1,337 @@
+// R3-12: isolated SQL mutation oracles for 0057–0061 and 0042:20.
+// No production DDL, trigger replacement, real data or money logic changes.
+// CTE relations deliberately include some inconsistent historical states to isolate
+// defensive predicates. Passing an isolated oracle is NOT an end-to-end mutant kill.
+// See docs/ACCOUNTING-R3-12-MUTATION-MATRIX.md for scope and redundant guards.
+import { env } from 'cloudflare:test';
+import { expect,it } from 'vitest';
+type Scalar=string|number|null;
+type Row=Record<string,Scalar>;
+type Relation={columns:string[];rows:Row[]};
+type Fixture=Record<string,Relation>;
+type Mutation={anchor:string;replacement:string;occurrence?:number};
+const at='2026-03-15T12:00:00.000Z',original='2026-01-15',posting='2026-03-01';
+const sql=async(name:string,type='trigger')=>{
+  const r=await env.DB.prepare('SELECT sql FROM sqlite_master WHERE type=?1 AND name=?2').bind(type,name).first<{sql:string}>();
+  if(!r?.sql)throw Error('missing installed '+type+' '+name);return r.sql;
+};
+const when=async(name:string)=>{
+  const m=(await sql(name)).match(/\bWHEN\s+([\s\S]*?)\s+BEGIN\s+SELECT\s+RAISE\s*\(/i);
+  if(!m)throw Error('missing WHEN '+name);return m[1]!.replace(/\bNEW\./g,'candidate.').replace(/\bOLD\./g,'previous.');
+};
+const view=async(name:string)=>{
+  const m=(await sql(name,'view')).match(/\bAS\s+([\s\S]+)$/i);if(!m)throw Error('missing view body '+name);return m[1]!.trim().replace(/;$/,'');
+};
+function rel(row:Row,...more:Row[]):Relation{return {columns:Object.keys(row),rows:[row,...more]};}
+const empty=(...columns:string[]):Relation=>({columns,rows:[]});
+const drop=(f:Fixture,table:string):Fixture=>({...f,[table]:{...f[table]!,rows:[]}});
+function edit(f:Fixture,table:string,changes:Row,index=0):Fixture{
+  const r=f[table]!;return {...f,[table]:{columns:r.columns,rows:r.rows.map((row,i)=>i===index?{...row,...changes}:row)}};
+}
+function replaceRows(f:Fixture,table:string,rows:Row[]):Fixture{return {...f,[table]:{...f[table]!,rows}};}
+function mutated(p:string,m:Mutation){
+  const parts=p.split(m.anchor),index=m.occurrence??0;
+  expect(parts.length,'mutation anchor '+m.anchor).toBeGreaterThan(index+1);
+  if(m.occurrence===undefined)expect(parts.length,'unique mutation anchor '+m.anchor).toBe(2);
+  return parts.slice(0,index+1).join(m.anchor)+m.replacement+parts.slice(index+1).join(m.anchor);
+}
+async function query<T>(f:Fixture,select:string){
+  const entries=Object.entries(f),args=entries.map(([,r])=>JSON.stringify(r.rows));
+  const ctes=entries.map(([name,r],i)=>name+' AS (SELECT '+r.columns.map(c=>"json_extract(value,'$."+c+"') AS "+c).join(',')+' FROM json_each(?'+(i+1)+'))');
+  return (await env.DB.prepare('WITH RECURSIVE '+ctes.join(',')+' '+select).bind(...args).all<T>()).results;
+}
+async function blocked(p:string,f:Fixture){
+  const rows=await query<{blocked:number}>(f,'SELECT CASE WHEN ('+p+') THEN 1 ELSE 0 END AS blocked FROM candidate'+(f.previous?',previous':''));
+  expect(rows).toHaveLength(1);return rows[0]!.blocked===1;
+}
+const rm=(anchor:string,occurrence?:number):Mutation=>({anchor,replacement:'',occurrence});
+const swap=(anchor:string,replacement:string,occurrence?:number):Mutation=>({anchor,replacement,occurrence});
+async function probe(p:string,f:Fixture,m:Mutation,want=true){
+  expect(await blocked(p,f),'original predicate '+m.anchor).toBe(want);
+  expect(await blocked(mutated(p,m),f),'manual mutant '+m.anchor).toBe(!want);
+  expect(await blocked(p,f),'original restored').toBe(want);
+}
+async function guard(name:string,valid:Fixture,cases:readonly [string,Fixture,Mutation,boolean?][]){
+  const p=await when(name);expect(await blocked(p,valid),name+' valid control').toBe(false);
+  for(const [label,f,m,want] of cases){try{await probe(p,f,m,want??true);}catch(e){console.error(name,label);throw e;}}
+}
+function months(startYear:number,startMonth:number,n:number):Row[]{
+  return Array.from({length:n},(_,i)=>({period:new Date(Date.UTC(startYear,startMonth-1+i,1)).toISOString().slice(0,7)}));
+}
+const calendar=()=>rel({start_utc:'2020-01-01T00:00:00.000Z',end_utc:'2051-01-01T00:00:00.000Z',offset_minutes:120});
+function deferral(originKey:string):Fixture{
+  return {candidate:rel({id:'entry',status:'confirmed',reason_code:'late_expense',posting_date:posting,created_at:at,expense_date:original,period_end:original,original_date:original}),
+    ledger_effective_period_locks:rel(...months(2026,1,2) as [Row,...Row[]]),
+    ledger_cairo_utc_offsets_v1:calendar(),ad_spend_entries:rel({id:'entry',day:original})};
+}
+const clockTerm="NOT EXISTS(SELECT 1 FROM ledger_cairo_utc_offsets_v1 c WHERE candidate.created_at>=c.start_utc AND candidate.created_at<c.end_utc AND candidate.posting_date<=date(candidate.created_at,printf('%+d minutes',c.offset_minutes)))";
+const lockTerm="EXISTS(SELECT 1 FROM ledger_effective_period_locks l WHERE l.period=substr(candidate.posting_date,1,7))";
+for(const [name,key,line] of [['billing_expense_deferral_first_open','expense_date',4],['billing_payroll_deferral_first_open','period_end',10],['billing_ad_spend_deferral_first_open','day',16]] as const){
+  it('M57 '+name+' day, 1..120, Cairo, open target, contiguous locks and scope (0057:'+line+')',async()=>{
+    const f=deferral(key),p=await when(name),c=(row:Row)=>edit(f,'candidate',row);
+    const source=key==='day'?'(SELECT e.day FROM ad_spend_entries e WHERE e.id=candidate.id)':'candidate.'+key;
+    const distance="((CAST(substr(candidate.posting_date,1,4) AS INTEGER)-CAST(substr("+source+",1,4) AS INTEGER))*12+CAST(substr(candidate.posting_date,6,2) AS INTEGER)-CAST(substr("+source+",6,2) AS INTEGER))";
+    const lockCount="(SELECT COUNT(*) FROM ledger_effective_period_locks l WHERE l.period>=substr("+source+",1,7) AND l.period<substr(candidate.posting_date,1,7)) IS NOT "+distance;
+    const lower=replaceRows(c({posting_date:'2026-01-01'}),'ledger_effective_period_locks',[]);
+    const high=replaceRows(c({posting_date:'2036-02-01',created_at:'2036-02-15T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,121));
+    const exact120=replaceRows(c({posting_date:'2036-01-01',created_at:'2036-01-15T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,120));
+    const exact1=replaceRows(c({posting_date:'2026-02-01'}),'ledger_effective_period_locks',months(2026,1,1));
+    expect(await blocked(p,f)).toBe(false);expect(await blocked(p,exact1)).toBe(false);expect(await blocked(p,exact120)).toBe(false);
+    const cases:[string,Fixture,Mutation,boolean?][]=[
+      ['day',c({posting_date:'2026-03-02'}),swap("substr(candidate.posting_date,9,2) IS NOT '01'","0")],
+      ['lower',lower,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 0 AND 120')],
+      ['upper',high,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 1 AND 121')],
+      ['future',c({created_at:'2026-02-27T12:00:00.000Z'}),rm(" AND candidate.posting_date<=date(candidate.created_at,printf('%+d minutes',c.offset_minutes))")],
+      ['calendar start',edit(f,'ledger_cairo_utc_offsets_v1',{start_utc:'2026-03-16T00:00:00.000Z'}),rm('candidate.created_at>=c.start_utc AND ')],
+      ['calendar end',edit(f,'ledger_cairo_utc_offsets_v1',{end_utc:at}),rm(' AND candidate.created_at<c.end_utc')],
+      ['missing coverage',drop(f,'ledger_cairo_utc_offsets_v1'),swap(clockTerm,'0')],
+      ['target locked',replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)),swap(lockTerm,'0')],
+      ['original/intervening gap',replaceRows(f,'ledger_effective_period_locks',[{period:'2026-02'}]),swap(lockCount,'0')],
+      ['intervening gap',replaceRows(f,'ledger_effective_period_locks',[{period:'2026-01'}]),swap(lockCount,'0')],
+      ['nondeferred scope',c({reason_code:null,posting_date:'2026-03-02'}),rm('candidate.reason_code IS NOT NULL AND '),false]
+    ];
+    if(key!=='day')cases.push(['draft scope',c({status:'draft',posting_date:'2026-03-02'}),rm("candidate.status='confirmed' AND "),false]);
+    await guard(name,f,cases);
+  },120000);
+}
+it('M42 0042:20 confirmed date and NULL/non-NULL reason branches',async()=>{
+  const f=edit(deferral('expense_date'),'candidate',{posting_date:original,reason_code:null}),c=(x:Row)=>edit(f,'candidate',x);
+  await guard('billing_expense_confirm_date',f,[
+    ['same day nonnull',c({reason_code:'late_expense'}),rm(' AND candidate.reason_code IS NULL')],
+    ['different day same month',c({posting_date:'2026-01-16'}),rm('candidate.posting_date=candidate.expense_date AND ')],
+    ['later null',c({posting_date:posting}),rm(' AND candidate.reason_code IS NOT NULL')],
+    ['same month nonnull',c({posting_date:'2026-01-16',reason_code:'late_expense'}),rm("substr(candidate.posting_date,1,7)>substr(candidate.expense_date,1,7) AND ")],
+    ['draft scope',c({status:'draft',posting_date:posting}),rm("candidate.status='confirmed' AND "),false]
+  ]);
+});
+it('M58 0058:3 receipt scope and immutable created_at',async()=>{
+  const f:Fixture={candidate:rel({created_at:at}),previous:rel({id:'invoice',created_at:at}),invoice_issuances:rel({invoice_id:'invoice'})};
+  await guard('billing_issued_invoice_created_at_immutable',f,[
+    ['changed timestamp',edit(f,'candidate',{created_at:'2026-01-15T12:00:00.000Z'}),swap('candidate.created_at IS NOT previous.created_at','0')],
+    ['no-op',f,rm('candidate.created_at IS NOT previous.created_at AND '),false],
+    ['unreceipted historical import',drop(edit(f,'candidate',{created_at:'2026-01-15T12:00:00.000Z'}),'invoice_issuances'),rm(' AND EXISTS(SELECT 1 FROM invoice_issuances r WHERE r.invoice_id=previous.id)'),false],
+    ['other receipt',edit(edit(f,'candidate',{created_at:'2026-01-15T12:00:00.000Z'}),'invoice_issuances',{invoice_id:'other'}),rm(' AND EXISTS(SELECT 1 FROM invoice_issuances r WHERE r.invoice_id=previous.id)'),false]
+  ]);
+});
+function lineage():Fixture{return {
+  candidate:rel({family_id:'target'}),previous:rel({id:'doc',family_id:'source'}),
+  families:rel({id:'source',deleted_at:at,merged_into_id:'middle'},{id:'middle',deleted_at:at,merged_into_id:'target'},{id:'target',deleted_at:null,merged_into_id:null},{id:'other',deleted_at:null,merged_into_id:null}),
+  payment_posting_deferrals:rel({payment_id:'doc'}),invoice_issuances:empty('invoice_id'),invoice_draft_history:empty('invoice_id'),
+  journal_entries:rel({source_type:'invoice',source_id:'doc',posting_kind:'issue',status:'posted'})
+};}
+for(const [name,line] of [['billing_deferred_payment_family_immutable',4],['billing_posted_legacy_invoice_family_immutable',10]] as const)it('M61 '+name+' (0061:'+line+') canonical lineage and exact scope',async()=>{
+  const f=lineage(),p=await when(name),c=(x:Row)=>edit(f,'candidate',x),bad=c({family_id:'other'});
+  const cases:[string,Fixture,Mutation,boolean?][]=[
+    ['deleted canonical target',edit(f,'families',{deleted_at:at},2),rm(' AND f.deleted_at IS NULL')],
+    ['merged target',edit(f,'families',{merged_into_id:'other'},2),rm(' AND f.merged_into_id IS NULL')],
+    ['unrelated',bad,swap("NOT EXISTS(\n WITH RECURSIVE ancestors(id) AS", "NOT EXISTS(\n WITH RECURSIVE ancestors(id) AS")], // replaced below with exact ancestry predicate
+    ['same family no-op',c({family_id:'source'}),rm('candidate.family_id IS NOT previous.family_id'+(name.includes('payment')?' AND ':'\n AND ')),false],
+    ['target identity',edit(f,'families',{id:'wrong'},2),rm('f.id=candidate.family_id AND ')]
+  ];
+  const ancestor=p.match(/NOT EXISTS\(\s*WITH RECURSIVE ancestors[\s\S]*?SELECT 1 FROM ancestors WHERE id=previous\.family_id\)/)?.[0];
+  if(!ancestor)throw Error('missing ancestor predicate');
+  cases[2]=['unrelated',bad,swap(ancestor,'0')];
+  cases.push(['recursive hop',f,rm(' UNION SELECT f.id FROM families f JOIN ancestors a ON f.merged_into_id=a.id'),false],
+    ['wrong ancestor identity',bad,rm(' WHERE id=previous.family_id')]);
+  // "target identity" needs ancestry to the target key with no matching target row.
+  if(name.includes('payment'))cases.push(['not deferred',drop(bad,'payment_posting_deferrals'),rm(' AND EXISTS(SELECT 1 FROM payment_posting_deferrals d WHERE d.payment_id=previous.id)'),false],
+    ['unrelated deferral',edit(bad,'payment_posting_deferrals',{payment_id:'other'}),rm(' WHERE d.payment_id=previous.id'),false]);
+  else{
+    cases.push(['receipt-backed',replaceRows(bad,'invoice_issuances',[{invoice_id:'doc'}]),rm('\n AND NOT EXISTS(SELECT 1 FROM invoice_issuances r WHERE r.invoice_id=previous.id)'),false],
+      ['managed',replaceRows(bad,'invoice_draft_history',[{invoice_id:'doc'}]),rm('\n AND NOT EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=previous.id)'),false],
+      ['unposted',edit(bad,'journal_entries',{status:'draft'}),rm(" AND j.status='posted'"),false],
+      ['other source type',edit(bad,'journal_entries',{source_type:'payment'}),rm("j.source_type='invoice' AND "),false],
+      ['other source id',edit(bad,'journal_entries',{source_id:'other'}),rm(' AND j.source_id=previous.id'),false],
+      ['other posting kind',edit(bad,'journal_entries',{posting_kind:'record'}),rm(" AND j.posting_kind='issue'"),false]);
+  }
+  // A missing target can be isolated even though it cannot occur through the FK.
+  // For the identity mutant another live family remains, so the removed id filter admits it.
+  await guard(name,f,cases);
+},120000);
+
+// 0059 receipt and active-refund predicates. Each CTE is a read-only representation
+// of exact stored facts, including deliberately inconsistent defensive controls.
+function refundFixture():Fixture{
+  return {candidate:rel({id:'deferral',refund_id:'refund',journal_id:'journal',original_date:original,posting_date:posting,reason_code:'closed_period_late_refund',period_lock_action_id:'lock',created_at:at,created_by:'user:admin',credit_lot_id:null,currency:'USD',amount:100}),
+    refunds:rel({id:'refund',credit_lot_id:null,created_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100}),
+    journal_entries:rel({id:'journal',source_type:'refund',source_id:'refund',posting_kind:'refund',status:'posted',currency:'USD',reversal_of:null,posting_date:posting,created_at:at,created_by:'user:admin'}),
+    users:rel({id:'admin',active:1,deleted_at:null,role:'admin'}),
+    ledger_cairo_utc_offsets_v1:calendar(),ledger_effective_period_locks:rel(...months(2026,1,2) as [Row,...Row[]]),
+    period_lock_actions:rel({id:'lock',period:'2026-01',version:1,action:'close'}),period_locks:empty('period'),
+    journal_lines:rel({entry_id:'journal',currency:'USD',account_id:'cash',category_version_id:null,reverses_line_id:null,debit:0,credit:100},{entry_id:'journal',currency:'USD',account_id:'returns',category_version_id:'version',reverses_line_id:null,debit:100,credit:0}),
+    ledger_accounts:rel({id:'cash',code:'cash',account_type:'asset'},{id:'returns',code:'returns',account_type:'contra_revenue'}),
+    financial_category_history:rel({id:'version',account_id:'returns',category_id:'category'}),
+    financial_categories:rel({id:'category',code:'returns',category_type:'contra_revenue'}),
+    financial_source_types:rel({code:'refund',active:1}),refund_posting_deferrals:empty('id','refund_id','journal_id')
+  };
+}
+it('M59a 0059:20 duplicate identity / refund / journal replacement predicates',async()=>{
+  const f=refundFixture(),cases:[string,Fixture,Mutation][]=[];
+  for(const col of ['id','refund_id','journal_id']){
+    const duplicate={id:'other',refund_id:'other',journal_id:'other',[col]:f.candidate!.rows[0]![col]!};
+    cases.push([col,replaceRows(f,'refund_posting_deferrals',[duplicate]),swap('d.'+col+'=candidate.'+col,'0')]);
+  }
+  await guard('billing_refund_deferral_no_replace',f,cases);
+});
+it('M59b 0059:23-26 exact refund source, journal and authorized actor predicates',async()=>{
+  const f=refundFixture(),cases:[string,Fixture,Mutation][]=[];
+  const add=(table:string,col:string,val:Scalar,anchor:string)=>cases.push([table+'.'+col,edit(f,table,{[col]:val}),rm(anchor)]);
+  add('refunds','id','other','r.id=candidate.refund_id AND ');
+  // Source identity also participates in journal source_id; set only the refund row id
+  // together with the matching journal source_id to isolate the refund-id check.
+  cases[0]=['refund id',edit(edit(f,'refunds',{id:'other'}),'journal_entries',{source_id:'other'}),rm('r.id=candidate.refund_id AND ')];
+  add('refunds','credit_lot_id','lot',' AND r.credit_lot_id IS NULL');
+  add('refunds','created_at','2026-04-01T00:00:00.000Z',' AND r.created_at<=candidate.created_at');
+  // A future receipt also changes Cairo day. Match that day to isolate chronology.
+  cases[2]=['chronology',edit(edit(f,'refunds',{created_at:'2026-04-01T00:00:00.000Z'}),'candidate',{original_date:'2026-04-01'}),rm(' AND r.created_at<=candidate.created_at')];
+  const p=await when('billing_refund_deferral_source');
+  const day=p.match(/ AND candidate\.original_date=\(SELECT date\(r\.created_at,[\s\S]*?c\.end_utc\)/)?.[0];if(!day)throw Error('missing original date predicate');
+  cases.push(['Cairo original date',edit(f,'candidate',{original_date:'2026-01-16'}),rm(day)],
+    ['Cairo interval start',edit(f,'ledger_cairo_utc_offsets_v1',{start_utc:'2026-01-16T00:00:00.000Z'}),rm('r.created_at>=c.start_utc AND ')],
+    ['Cairo interval end',edit(f,'ledger_cairo_utc_offsets_v1',{end_utc:'2026-01-15T12:00:00.000Z'}),rm(' AND r.created_at<c.end_utc')]);
+  for(const [col,value,anchor] of [['source_type','payment'," AND j.source_type='refund'"],['source_id','other',' AND j.source_id=r.id'],['posting_kind','record'," AND j.posting_kind='refund'"],['status','draft'," AND j.status='posted'"],['currency','EGP',' AND j.currency=r.currency'],['reversal_of','other',' AND j.reversal_of IS NULL'],['posting_date','2026-03-02',' AND j.posting_date=candidate.posting_date'],['created_at','2026-03-14T12:00:00.000Z',' AND j.created_at=candidate.created_at'],['created_by','user:other',' AND j.created_by=candidate.created_by']] as const)add('journal_entries',col,value,anchor);
+  // First conjunct of its line has newline/space, not a leading inline AND.
+  cases.splice(cases.findIndex(x=>x[0]==='journal_entries.source_type'),1,['source type',edit(f,'journal_entries',{source_type:'payment'}),rm("j.source_type='refund' AND ")]);
+  cases.push(['journal id',edit(f,'journal_entries',{id:'other'}),swap('j.id=candidate.journal_id','1')],
+    ['actor identity',edit(f,'users',{id:'other'}),swap("'user:'||u.id=candidate.created_by",'1')],
+    ['inactive',edit(f,'users',{active:0}),rm('u.active=1 AND ')],
+    ['deleted',edit(f,'users',{deleted_at:at}),rm('u.deleted_at IS NULL AND ')],
+    ['role',edit(f,'users',{role:'sales'}),swap("u.role IN ('owner','admin')",'1')]);
+  await guard('billing_refund_deferral_source',f,cases);
+},120000);
+it('M59c 0059:29-32 calendar, 1..120, lock identity, target and all intervening months',async()=>{
+  const f=refundFixture(),p=await when('billing_refund_deferral_period'),c=(x:Row)=>edit(f,'candidate',x);
+  const day="(SELECT date(candidate.created_at,printf('%+d minutes',c.offset_minutes)) FROM ledger_cairo_utc_offsets_v1 c WHERE candidate.created_at>=c.start_utc AND candidate.created_at<c.end_utc)";
+  const horizon=replaceRows(c({posting_date:'2036-02-01',created_at:'2036-02-15T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,121));
+  const lower=replaceRows(c({posting_date:'2026-01-01'}),'ledger_effective_period_locks',[]);
+  const count=p.match(/\(SELECT COUNT\(\*\) FROM ledger_effective_period_locks l WHERE l\.period>=.*$/s)?.[0];if(!count)throw Error('missing lock count');
+  await guard('billing_refund_deferral_period',f,[
+    ['calendar absent',drop(f,'ledger_cairo_utc_offsets_v1'),swap(day+' IS NULL','0')],
+    ['future',c({created_at:'2026-02-27T12:00:00.000Z'}),swap('candidate.posting_date>'+day,'0')],
+    ['calendar start',edit(f,'ledger_cairo_utc_offsets_v1',{start_utc:'2026-03-16T00:00:00.000Z'}),rm('candidate.created_at>=c.start_utc AND ',0)],
+    ['calendar end',edit(f,'ledger_cairo_utc_offsets_v1',{end_utc:at}),rm(' AND candidate.created_at<c.end_utc',0)],
+    ['zero month',lower,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 0 AND 120')],
+    ['121 months',horizon,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 1 AND 121')],
+    ['wrong lock id',c({period_lock_action_id:'other'}),swap("candidate.period_lock_action_id IS NOT (SELECT a.id FROM period_lock_actions a WHERE a.period=substr(candidate.original_date,1,7) ORDER BY a.version DESC LIMIT 1)",'0')],
+    ['locked target',replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)),swap(lockTerm,'0')],
+    ['gap',replaceRows(f,'ledger_effective_period_locks',[{period:'2026-01'}]),swap(count,'0')]
+  ]);
+  for(const n of [1,120]){const d=new Date(Date.UTC(2026,n,1)).toISOString().slice(0,10),good=replaceRows(c({posting_date:d,created_at:d+'T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,n));expect(await blocked(p,good)).toBe(false);}
+  const stale=replaceRows(f,'period_lock_actions',[{id:'old',period:'2026-01',version:1,action:'close'},{id:'lock',period:'2026-01',version:2,action:'close'}]);
+  await probe(p,edit(stale,'candidate',{period_lock_action_id:'old'}),swap('ORDER BY a.version DESC','ORDER BY a.version ASC'));
+},120000);
+function activeRefund():Fixture{
+  const f=refundFixture();return replaceRows(edit(f,'candidate',{id:'refund',posting_date:'2026-03-15'}),'journal_entries',[{...f.journal_entries!.rows[0]!,posting_date:'2026-03-15'}]);
+}
+for(const [name,activeMode] of [['billing_refund_deferral_lines',false],['billing_refund_active_journal',true]] as const)it('M59d '+name+' exact two lines / currency / account / category / amounts (0059:35-37,46-48)',async()=>{
+  const f=activeMode?activeRefund():refundFixture(),p=await when(name),cases:[string,Fixture,Mutation][]=[];
+  const count=activeMode?"(SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)=2":"(SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=candidate.journal_id)<>2";
+  cases.push(['extra line',replaceRows(f,'journal_lines',[...f.journal_lines!.rows,{...f.journal_lines!.rows[0]!,debit:1,credit:0}]),swap(count,activeMode?'1':'0')]);
+  for(const [index,side] of [[0,'cash'],[1,'returns']] as const){
+    const add=(table:string,i:number,col:string,value:Scalar,anchor:string,occ?:number)=>cases.push([side+' '+col,edit(f,table,{[col]:value},i),rm(anchor,occ)]);
+    add('journal_lines',index,'currency','EGP',' AND l.currency='+(activeMode?'candidate.currency':'r.currency'),index);
+    add('journal_lines',index,'reverses_line_id','other',' AND l.reverses_line_id IS NULL',index);
+    add('journal_lines',index,index===0?'credit':'debit',99,' AND l.'+(index===0?'credit':'debit')+'='+(activeMode?'candidate.amount':'r.amount'));
+    add('journal_lines',index,index===0?'debit':'credit',1,' AND l.'+(index===0?'debit':'credit')+'=0');
+    if(index===0){
+      add('ledger_accounts',0,'code','other'," AND a.code='cash'");
+      add('ledger_accounts',0,'account_type','liability'," AND a.account_type='asset'");
+      add('journal_lines',0,'category_version_id','version',' AND l.category_version_id IS NULL');
+    }else{
+      add('financial_categories',0,'code','other'," AND c.code='returns'");
+      // Category/account type equality independently fails if just account type differs.
+      add('ledger_accounts',1,'account_type','asset',' AND a.account_type=c.category_type');
+      cases.push(['category type',edit(edit(f,'financial_categories',{category_type:'expense'}),'ledger_accounts',{account_type:'expense'},1),rm(" AND c.category_type='contra_revenue'")]);
+      add('financial_category_history',0,'account_id','other',' AND h.account_id=l.account_id');
+      // Match account to the modified history, leaving the line account mismatch isolated.
+      cases[cases.length-1]=['category version account',edit(f,'journal_lines',{account_id:'cash'},1),rm(' AND h.account_id=l.account_id')];
+      add('financial_category_history',0,'id','other','h.id=l.category_version_id AND ');
+    }
+  }
+  await guard(name,f,cases);
+  // Active receipt is intentionally exempt if source disabled or credit-lot linked.
+  if(activeMode){
+    await probe(p,edit(drop(f,'journal_entries'),'candidate',{credit_lot_id:'lot'}),rm('candidate.credit_lot_id IS NULL AND '),false);
+    await probe(p,edit(drop(f,'journal_entries'),'financial_source_types',{active:0}),rm("EXISTS(SELECT 1 FROM financial_source_types WHERE code='refund' AND active=1) AND "),false);
+    await probe(p,edit(drop(f,'journal_entries'),'financial_source_types',{code:'payment'}),rm("EXISTS(SELECT 1 FROM financial_source_types WHERE code='refund' AND active=1) AND "),false);
+    const header:[string,Scalar,string][]=[['source_type','payment',"j.source_type='refund' AND "],['source_id','other',' AND j.source_id=candidate.id'],['posting_kind','record'," AND j.posting_kind='refund'"],['status','draft'," AND j.status='posted'"],['currency','EGP',' AND j.currency=candidate.currency'],['reversal_of','other',' AND j.reversal_of IS NULL'],['created_at','2026-03-14T12:00:00.000Z','j.created_at=candidate.created_at AND '],['created_by','user:other',' AND j.created_by=candidate.created_by']];
+    for(const [col,val,anchor] of header)await probe(p,edit(f,'journal_entries',{[col]:val}),rm(anchor));
+    const day=p.match(/AND j\.posting_date=\(SELECT date\(candidate\.created_at,[\s\S]*?c\.end_utc\)/)?.[0];if(!day)throw Error('missing active Cairo check');
+    await probe(p,edit(f,'journal_entries',{posting_date:'2026-03-14'}),rm(day));
+    await probe(p,replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)),rm("AND NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks l WHERE l.period=substr(j.posting_date,1,7))"));
+  }
+},120000);
+
+// CHECK predicates use actual CREATE TABLE text; NULL passes a SQLite CHECK
+// but explicit NOT NULL remains independent. The read-only copy never alters D1 schema.
+it('M59e 0059:7-12 actual table CHECK predicates and boundary controls',async()=>{
+  const ddl=await sql('refund_posting_deferrals','table'),f=refundFixture(),candidate=f.candidate!.rows[0]!;
+  const checks:[string,string,Scalar,Mutation][]=[
+    ["date(original_date,'+0 days') IS original_date",'original_date','2026-02-30',swap("date(original_date,'+0 days') IS original_date",'1')],
+    ["date(posting_date,'+0 days') IS posting_date AND substr(posting_date,9,2)='01' AND substr(posting_date,1,7)>substr(original_date,1,7)",'posting_date','2026-13-01',rm("date(posting_date,'+0 days') IS posting_date AND ")],
+    ["date(posting_date,'+0 days') IS posting_date AND substr(posting_date,9,2)='01' AND substr(posting_date,1,7)>substr(original_date,1,7)",'posting_date','2026-03-02',rm(" AND substr(posting_date,9,2)='01'")],
+    ["date(posting_date,'+0 days') IS posting_date AND substr(posting_date,9,2)='01' AND substr(posting_date,1,7)>substr(original_date,1,7)",'posting_date','2026-01-01',rm(" AND substr(posting_date,1,7)>substr(original_date,1,7)")],
+    ["reason_code='closed_period_late_refund'",'reason_code','other',swap("reason_code='closed_period_late_refund'",'1')],
+    ["length(created_at)=24 AND strftime('%Y-%m-%dT%H:%M:%fZ',created_at) IS created_at",'created_at','2026-03-15T12:00:00.000+00:00',swap("strftime('%Y-%m-%dT%H:%M:%fZ',created_at) IS created_at",'1')],
+    ["created_by GLOB 'user:?*'",'created_by','system:test',swap("created_by GLOB 'user:?*'",'1')]
+  ];
+  for(const [check,col,bad,m] of checks){
+    expect(ddl).toContain('CHECK('+check+')');
+    // Canonical strftime equality implies length 24; to isolate its own check,
+    // use a malformed timestamp of length 24 rather than a longer ISO offset.
+    const value=col==='created_at'?'2026-03-15T99:00:00.000Z':bad;
+    const test=(expression:string,row:Row)=>query<{ok:number}>({candidate:rel(row)},'SELECT CASE WHEN ('+expression+') IS FALSE THEN 0 ELSE 1 END AS ok FROM candidate');
+    expect(await test(check,candidate)).toEqual([{ok:1}]);
+    expect(await test(check,{...candidate,[col]:value})).toEqual([{ok:0}]);
+    expect(await test(mutated(check,m),{...candidate,[col]:value})).toEqual([{ok:1}]);
+    expect(await test(check,{...candidate,[col]:value})).toEqual([{ok:0}]);
+  }
+});
+
+function auditFixture():Fixture{
+  const proof={payment_id:'p',invoice_id:'i',currency:'USD',amount:100,invoice_status_after:'partial'};
+  return {payments:rel({id:'p'}),audit_log:rel({entity:'payments',entity_id:'p',action:'create',after_json:'{}'},{entity:'payment_allocations',entity_id:'a',action:'create',after_json:JSON.stringify(proof)}),
+    payment_allocations:rel({id:'a',payment_id:'p',invoice_id:'i',currency:'USD',amount:100,invoice_status_after:'partial',deleted_at:null})};
+}
+async function issueRows(p:string,f:Fixture){return query<{source_id:string}>(f,'SELECT source_id FROM ('+p+') ORDER BY source_id');}
+async function auditProbe(p:string,f:Fixture,m:Mutation,want:boolean){
+  const expected=want?[{source_id:'p'}]:[],opposite=want?[]:[{source_id:'p'}];
+  expect(await issueRows(p,f),m.anchor+' baseline').toEqual(expected);
+  expect(await issueRows(mutated(p,m),f),m.anchor+' mutant').toEqual(opposite);
+  expect(await issueRows(p,f),m.anchor+' restored').toEqual(expected);
+}
+it('M60a 0060:7-14 audit creation scope, counts and exact allocation fields',async()=>{
+  const p=await view('ledger_payment_allocation_audit_issues'),f=auditFixture(),a=f.audit_log!.rows;
+  expect(await issueRows(p,f)).toEqual([]);
+  // Triggering scope is intentionally evidence-based: missing payment create
+  // with allocation evidence is still checked; neither evidence means import.
+  const bad=edit(f,'payment_allocations',{amount:101});
+  const paymentOnly=replaceRows(f,'audit_log',[a[0]!]);
+  const allocationOnly=replaceRows(bad,'audit_log',[a[1]!]);
+  const scope1="EXISTS(SELECT 1 FROM audit_log a WHERE a.entity='payments' AND a.entity_id=p.id AND a.action='create')";
+  const scope2="EXISTS(SELECT 1 FROM audit_log a WHERE a.entity='payment_allocations' AND a.action='create' AND json_extract(CASE WHEN json_valid(a.after_json) THEN a.after_json ELSE '{}' END,'$.payment_id')=p.id)";
+  await auditProbe(p,paymentOnly,swap(scope1,'0'),true);
+  await auditProbe(p,allocationOnly,swap(scope2,'0'),true);
+  await auditProbe(p,drop(f,'audit_log'),swap(scope1,'1'),false);
+  for(const [col,val] of [['invoice_id','other'],['currency','EGP'],['amount',101],['invoice_status_after','paid']] as const){
+    const anchor=" AND l."+col+" IS json_extract(CASE WHEN json_valid(a.after_json) THEN a.after_json ELSE '{}' END,'$."+col+"')";
+    await auditProbe(p,edit(f,'payment_allocations',{[col]:val}),rm(anchor),true);
+  }
+  await auditProbe(p,edit(f,'payment_allocations',{id:'other'}),rm('l.id=a.entity_id AND '),true);
+  const count=p.match(/\(SELECT COUNT\(\*\) FROM audit_log[\s\S]*?IS NOT \(SELECT COUNT\(\*\) FROM payment_allocations l WHERE l\.payment_id=p\.id AND l\.deleted_at IS NULL\)/)?.[0];
+  if(!count)throw Error('missing count comparison');
+  await auditProbe(p,replaceRows(f,'payment_allocations',[...f.payment_allocations!.rows,{...f.payment_allocations!.rows[0]!,id:'extra'}]),swap(count,'0'),true);
+  await auditProbe(p,replaceRows(f,'payment_allocations',[...f.payment_allocations!.rows,{...f.payment_allocations!.rows[0]!,id:'deleted',deleted_at:at}]),rm(' AND l.deleted_at IS NULL',0),false);
+  // Matching-row live/payment filters can be isolated with a second live row
+  // satisfying count but not the proof. The forged historical row is CTE-only.
+  const originalRow=f.payment_allocations!.rows[0]!;
+  await auditProbe(p,replaceRows(f,'payment_allocations',[{...originalRow,deleted_at:at},{...originalRow,id:'extra'}]),rm(' AND l.deleted_at IS NULL',1),true);
+  await auditProbe(p,replaceRows(f,'payment_allocations',[{...originalRow,payment_id:'other'},{...originalRow,id:'extra'}]),rm(' AND l.payment_id=p.id'),true);
+  const nonCreate=replaceRows(f,'audit_log',[a[0]!,{...a[1]!,action:'update'}]);
+  await auditProbe(p,nonCreate,rm(" AND a.action='create'",2),true);
+  // malformed snapshots are ignored without a JSON exception; no source facts
+  // reconstructed from current allocations.
+  expect(await issueRows(p,replaceRows(f,'audit_log',[a[0]!,{...a[1]!,after_json:'not json'}]))).toEqual([{source_id:'p'}]);
+  const malformed=replaceRows(f,'audit_log',[a[0]!,{...a[1]!,after_json:'not json'}]);
+  await expect(issueRows(mutated(p,swap("CASE WHEN json_valid(a.after_json) THEN a.after_json ELSE '{}' END","a.after_json",1)),malformed)).rejects.toThrow(/malformed JSON/i);
+},120000);

@@ -1,5 +1,5 @@
 # Reports-11 — Consecutive absence warning (local pilot)
-**Policy:** agreed by engineer, ChatGPT and Main; 011 reviews code only; owner unconfirmed. No owner approval inferred. Base reports-10@5464ebe, implementation 2118169. This is the remaining absence slice of TASKS.md:180–188, not a live task or AI prediction.
+**Policy:** proposed technical decision, owner unconfirmed (قرار تقني مقترح، غير مؤكد من المالك); 011 reviews code only. No owner approval inferred. Base reports-10@5464ebe, implementation 2118169. This is the remaining absence slice of TASKS.md:180–188, not a live task or AI prediction.
 
 ## Goal and source evidence
 Flag repeated student absence for internal human review, with no contact, penalty, priority change or billing consequences. Existing code at 5464ebe:

@@ -11,7 +11,7 @@ import { PROGRESS_SETTINGS } from '../../src/modules/subscriptions/progress-repo
 import { resetFamilies,createCard } from './families-harness';
 
 export const REPORT_NOW='2026-06-26T10:00:00.000Z',REPORT_MONTH='2026-06';
-export const sampleContent={memorized_from:'surah:2:1',memorized_to:'surah:2:5',level_key:'beginner',rating:4,surah_completed:false,teacher_notes:'Fictional private note'};
+export const sampleContent={memorized_from:'surah:2:1',memorized_to:'surah:2:5',report_level_key:'beginner',rating:4,surah_completed:false,teacher_notes:'Fictional private note'};
 export async function clearProgressReportFixtures():Promise<void>{
   const names=['progress_reports_no_delete','progress_report_versions_no_delete'],triggers=await Promise.all(names.map(n=>env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
   if(triggers.some(t=>!t?.sql))throw Error('missing progress report delete guard');

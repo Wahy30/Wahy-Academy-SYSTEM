@@ -5,6 +5,9 @@ import { fixture,resetProgressFixtures,progressCtx,progressRows,progressSnapshot
 import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/subscriptions/module';
 import { authorize } from '../src/worker/rbac';
+import { PRIVACY_REGISTRY } from '../src/worker/privacy';
+import { PERSONAL_FIELDS,findPersonalKey } from '../src/worker/personal-fields';
+import { scrubValue,REDACTED } from '../src/worker/audit-redaction';
 
 const write=()=>progressCtx('progressReports.write'),read=()=>progressCtx('progressReports.read'),review=()=>progressCtx('progressReports.review','coordinator');
 const draft=(subscriptionId:string,content:unknown=sampleContent)=>createProgressDraft(write(),{subscription_id:subscriptionId,month:REPORT_MONTH,content});
@@ -51,7 +54,7 @@ describe('monthly progress reports: draft, submit, review (fictional)',()=>{
   });
   it('PRG-004 strict input allowlist, bounded content, complete submission and future month',async()=>{
     const f=await fixture();
-    for(const patch of [{rating:0},{rating:2.5},{surah_completed:1},{memorized_from:'Sibling X 50 USD'},{memorized_from:'surah:3:1'},{teacher_notes:'x'.repeat(501)},{level_key:'unknown'},{price:100}])await unchanged(()=>draft(f.subscriptionId,{...sampleContent,...patch}),'validation');
+    for(const patch of [{rating:0},{rating:2.5},{surah_completed:1},{memorized_from:'Sibling X 50 USD'},{memorized_from:'surah:3:1'},{teacher_notes:'x'.repeat(501)},{report_level_key:'unknown'},{price:100}])await unchanged(()=>draft(f.subscriptionId,{...sampleContent,...patch}),'validation');
     await unchanged(()=>createProgressDraft(write(),{subscription_id:f.subscriptionId,month:'2026-13',content:sampleContent}),'validation');
     await unchanged(()=>createProgressDraft(write(),{subscription_id:f.subscriptionId,month:'2026-07',content:sampleContent}),'validation');
     const d=await draft(f.subscriptionId,{});await unchanged(()=>submitProgressReport(write(),d.id,{expected_revision:1}),'validation');
@@ -78,4 +81,21 @@ describe('monthly progress reports: draft, submit, review (fictional)',()=>{
     ctx.tx.commit=async()=>{await env.DB.prepare("UPDATE users SET active=0 WHERE id='u_teacher'").run();return commit();};
     await expect(submitProgressReport(ctx,d.id,{expected_revision:1})).rejects.toMatchObject({code:'conflict'});expect(await progressSnapshot()).toEqual(before);
   });
+});
+
+it('PRG-016 report-specific personal keys never redact unrelated registered metadata',()=>{
+  const reportTables=['progress_reports','progress_report_versions'],privateKeys=['memorized_from','memorized_to','report_level_key','rating','surah_completed','teacher_notes'];
+  expect(Object.keys(PRIVACY_REGISTRY.progress_report_versions!.personal).sort()).toEqual([...privateKeys].sort());
+  for(const key of privateKeys){expect(PERSONAL_FIELDS).toContain(key);expect(findPersonalKey({nested:[{[key]:'Fake value'}]})).toBe('$.nested[0].'+key);}
+  for(const table of reportTables){
+    const entry=PRIVACY_REGISTRY[table]!;
+    expect(entry.other.filter(key=>PERSONAL_FIELDS.includes(key))).toEqual([]);
+    for(const [other,reg] of Object.entries(PRIVACY_REGISTRY)){
+      if(reportTables.includes(other))continue;
+      expect(Object.keys(entry.personal).filter(key=>reg.other.includes(key)),table+' conflicts with '+other).toEqual([]);
+      expect(entry.other.filter(key=>Object.keys(reg.personal).includes(key)),table+' conflicts with '+other).toEqual([]);
+    }
+  }
+  expect(findPersonalKey({kids:[{level_key:'beginner'}]})).toBeNull();
+  expect(scrubValue({kids:[{level_key:'beginner',child_name:'Fake child'}],reports:[sampleContent]},new Set(PERSONAL_FIELDS))).toEqual({kids:[{level_key:'beginner',child_name:REDACTED}],reports:[Object.fromEntries(privateKeys.map(key=>[key,REDACTED]))]});
 });

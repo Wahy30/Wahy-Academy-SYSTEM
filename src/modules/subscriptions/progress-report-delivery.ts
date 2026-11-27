@@ -30,7 +30,7 @@ function referenceLabel(value:string):string{const p=value.split(':');return p[0
 export function parentProgressText(r:ProgressRow):string{
   const c=parseContent(contentOf(r));requireComplete(c);
   // Only validated month, enum label, numeric references/rating and boolean. Never teacher_notes, names, IDs, prices or money.
-  const lines=['تقرير التقدم الشهري — '+monthKey(r.month),'المستوى: '+CHILD_LEVEL_LABELS[c.level_key!],'التقييم: '+c.rating+'/5','إتمام سورة: '+(c.surah_completed?'نعم':'لا')];
+  const lines=['تقرير التقدم الشهري — '+monthKey(r.month),'المستوى: '+CHILD_LEVEL_LABELS[c.report_level_key!],'التقييم: '+c.rating+'/5','إتمام سورة: '+(c.surah_completed?'نعم':'لا')];
   if(c.memorized_from!==null&&c.memorized_to!==null)lines.push('الحفظ من '+referenceLabel(c.memorized_from)+' إلى '+referenceLabel(c.memorized_to));
   return lines.join('\n');
 }

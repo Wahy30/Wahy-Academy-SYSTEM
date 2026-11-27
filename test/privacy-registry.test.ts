@@ -125,7 +125,7 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
     [`sub_fx_${k}`, `ch_fx_${k}`, f, nowIso()],
   ],
   progress_report_versions: (f,k) => [
-    "INSERT INTO progress_report_versions(id,report_id,subscription_id,family_id,month,version,memorized_from,memorized_to,level_key,rating,surah_completed,teacher_notes,created_at,updated_at) VALUES(?1,?2,?3,?4,'2030-01',1,'surah:2:1','surah:2:5','beginner',4,0,'Fake report note',?5,?5)",
+    "INSERT INTO progress_report_versions(id,report_id,subscription_id,family_id,month,version,memorized_from,memorized_to,report_level_key,rating,surah_completed,teacher_notes,created_at,updated_at) VALUES(?1,?2,?3,?4,'2030-01',1,'surah:2:1','surah:2:5','beginner',4,0,'Fake report note',?5,?5)",
     ['progress_version_fx_'+k,'progress_report_fx_'+k,'sub_fx_'+k,f,nowIso()],
   ],
   lesson_conflicts: (f, k) => [

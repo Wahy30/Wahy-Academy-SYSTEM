@@ -44,13 +44,13 @@ export async function commitProgress(ctx:Ctx):Promise<void>{
   try{await ctx.tx.commit();}catch(e){if(/family_closed|family_anonymized|progress_report_conflict|progress report versions append-only|UNIQUE constraint failed: progress_report/i.test(String(e)))return conflict('progress report changed; reload');throw e;}
 }
 function view(r:ProgressRow){
-  const {memorized_from,memorized_to,level_key,rating,surah_completed,teacher_notes,...meta}=r;
+  const {memorized_from,memorized_to,report_level_key,rating,surah_completed,teacher_notes,...meta}=r;
   return {...meta,content:contentOf(r)};
 }
 async function saved(ctx:Ctx,id:string){return view(await scopedProgress(ctx,id));}
 function stageVersion(ctx:Ctx,r:{id:string;subscription_id:string;family_id:string;month:string},version:number,content:ProgressContent,reason:CorrectionReason|null){
   const id=ulid(),at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO progress_report_versions(id,report_id,subscription_id,family_id,month,version,memorized_from,memorized_to,level_key,rating,surah_completed,teacher_notes,correction_reason_key,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?14)',[id,r.id,r.subscription_id,r.family_id,r.month,version,content.memorized_from,content.memorized_to,content.level_key,content.rating,content.surah_completed===null?null:Number(content.surah_completed),content.teacher_notes,reason,at,ctx.tx.actor],{entity:'progress_report_versions',entityId:id,action:'create',after:{report_id:r.id,version,correction_reason_key:reason}});
+  ctx.tx.run('INSERT INTO progress_report_versions(id,report_id,subscription_id,family_id,month,version,memorized_from,memorized_to,report_level_key,rating,surah_completed,teacher_notes,correction_reason_key,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?14)',[id,r.id,r.subscription_id,r.family_id,r.month,version,content.memorized_from,content.memorized_to,content.report_level_key,content.rating,content.surah_completed===null?null:Number(content.surah_completed),content.teacher_notes,reason,at,ctx.tx.actor],{entity:'progress_report_versions',entityId:id,action:'create',after:{report_id:r.id,version,correction_reason_key:reason}});
 }
 export async function createProgressDraft(ctx:Ctx,input:unknown){
   await reportActor(ctx,'progressReports.write',true);const v=fields(input,['subscription_id','month','content']),subscriptionId=reportId(v.subscription_id),month=monthKey(v.month),content=parseContent(v.content);

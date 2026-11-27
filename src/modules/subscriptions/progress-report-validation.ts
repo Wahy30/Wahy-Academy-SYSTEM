@@ -7,7 +7,7 @@ export const conflict=(message:string):never=>{throw new ApiError('conflict',mes
 export const CORRECTION_REASONS=['accuracy','missing_information','other'] as const;
 export type CorrectionReason=(typeof CORRECTION_REASONS)[number];
 export type Level=(typeof CHILD_LEVEL_KEYS)[number];
-export interface ProgressContent {memorized_from:string|null;memorized_to:string|null;level_key:Level|null;rating:number|null;surah_completed:boolean|null;teacher_notes:string|null}
+export interface ProgressContent {memorized_from:string|null;memorized_to:string|null;report_level_key:Level|null;rating:number|null;surah_completed:boolean|null;teacher_notes:string|null}
 export function fields(value:unknown,allowed:readonly string[]):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!allowed.includes(k)))return invalid('invalid report fields');
   return value as Record<string,unknown>;
@@ -28,12 +28,12 @@ function reference(v:unknown):{text:string;kind:'surah'|'juz';order:number}|null
   return invalid('memorization must use a surah:verse or juz reference');
 }
 export function parseContent(value:unknown):ProgressContent{
-  const v=fields(value,['memorized_from','memorized_to','level_key','rating','surah_completed','teacher_notes']),from=reference(v.memorized_from),to=reference(v.memorized_to);
+  const v=fields(value,['memorized_from','memorized_to','report_level_key','rating','surah_completed','teacher_notes']),from=reference(v.memorized_from),to=reference(v.memorized_to);
   if((from===null)!==(to===null)||(from&&to&&(from.kind!==to.kind||from.order>to.order)))return invalid('invalid memorization range');
-  if(!optional(v.level_key)&&!CHILD_LEVEL_KEYS.includes(v.level_key as Level))return invalid('invalid level_key');
+  if(!optional(v.report_level_key)&&!CHILD_LEVEL_KEYS.includes(v.report_level_key as Level))return invalid('invalid report_level_key');
   if(!optional(v.rating)&&(typeof v.rating!=='number'||!Number.isInteger(v.rating)||v.rating<1||v.rating>5))return invalid('rating must be an integer 1–5');
   if(!optional(v.surah_completed)&&typeof v.surah_completed!=='boolean')return invalid('surah_completed must be boolean');
   if(!optional(v.teacher_notes)&&(typeof v.teacher_notes!=='string'||v.teacher_notes.length>500||v.teacher_notes.trim()==='[REDACTED]'))return invalid('invalid teacher_notes');
-  return {memorized_from:from?.text??null,memorized_to:to?.text??null,level_key:optional(v.level_key)?null:v.level_key as Level,rating:optional(v.rating)?null:v.rating as number,surah_completed:optional(v.surah_completed)?null:v.surah_completed as boolean,teacher_notes:typeof v.teacher_notes==='string'?v.teacher_notes.trim()||null:null};
+  return {memorized_from:from?.text??null,memorized_to:to?.text??null,report_level_key:optional(v.report_level_key)?null:v.report_level_key as Level,rating:optional(v.rating)?null:v.rating as number,surah_completed:optional(v.surah_completed)?null:v.surah_completed as boolean,teacher_notes:typeof v.teacher_notes==='string'?v.teacher_notes.trim()||null:null};
 }
-export function requireComplete(content:ProgressContent):void{if(content.level_key===null||content.rating===null||content.surah_completed===null)invalid('level, rating and surah_completed are required on submission');}
+export function requireComplete(content:ProgressContent):void{if(content.report_level_key===null||content.rating===null||content.surah_completed===null)invalid('level, rating and surah_completed are required on submission');}

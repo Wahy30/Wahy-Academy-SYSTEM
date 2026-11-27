@@ -74,8 +74,8 @@ describe('local fake progress delivery and family privacy',()=>{
     expect((await readProgressReport(read(),d.id)).content.teacher_notes).toBe('Fictional second private note');
     const erased=await req('POST','/families/'+target.family.id+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:await familyToken(target.family.id)});
     expect(erased.status).toBe(200);
-    const privateFields={memorized_from:null,memorized_to:null,level_key:null,rating:null,surah_completed:null,teacher_notes:null};
-    expect(await progressRows('SELECT memorized_from,memorized_to,level_key,rating,surah_completed,teacher_notes FROM progress_report_versions WHERE report_id=?1 ORDER BY version',d.id)).toEqual([privateFields,privateFields]);
+    const privateFields={memorized_from:null,memorized_to:null,report_level_key:null,rating:null,surah_completed:null,teacher_notes:null};
+    expect(await progressRows('SELECT memorized_from,memorized_to,report_level_key,rating,surah_completed,teacher_notes FROM progress_report_versions WHERE report_id=?1 ORDER BY version',d.id)).toEqual([privateFields,privateFields]);
     await expect(readProgressReport(read(),d.id)).rejects.toMatchObject({code:'not_found'});
     await expect(env.DB.prepare("UPDATE progress_report_versions SET teacher_notes='Fake restored' WHERE report_id=?1").bind(d.id).run()).rejects.toThrow(/append-only|family_anonymized/);
     expect(await progressRows('SELECT id,current_version FROM progress_reports WHERE id=?1',d.id)).toEqual([{id:d.id,current_version:2}]);

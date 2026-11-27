@@ -2,7 +2,7 @@ import type { HandlerTx } from '../../contracts/module';
 import { CANONICAL_FAMILY_SQL,FAMILY_AND_MERGED_SQL,canonicalFamilyId,getFamily } from '../families/queries';
 import { redactAudit } from '../../worker/audit-redaction';
 
-const PRIVATE_COLUMNS=['memorized_from','memorized_to','level_key','rating','surah_completed','teacher_notes'] as const;
+const PRIVATE_COLUMNS=['memorized_from','memorized_to','report_level_key','rating','surah_completed','teacher_notes'] as const;
 const clear=PRIVATE_COLUMNS.map(k=>k+'=NULL').join(',');
 const dirty=PRIVATE_COLUMNS.map(k=>k+' IS NOT NULL').join(' OR ');
 export async function eraseProgressReports(db:D1Database,tx:HandlerTx,now:Date,familyId:string):Promise<void>{

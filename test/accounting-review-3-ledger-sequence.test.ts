@@ -134,7 +134,7 @@ async function invariants(lanes:Lane[],label:string){
   }
   for(const l of lines)find(journals,l.entry_id,'journal line parent');
   // Additional stored minor-unit columns (including draft/line snapshots and approval).
-  const columns:Record<string,string[]>={invoice_lines:['amount','discount_amount'],invoice_drafts:['subtotal','invoice_discount','discount_total','total'],invoice_draft_lines:['amount','discount_amount'],refund_approvals:['amount']};
+  const columns:Record<string,string[]>={invoice_lines:['amount','discount_amount'],invoice_drafts:['subtotal','invoice_discount','discount_total','total'],invoice_draft_lines:['amount','line_discount','invoice_discount'],refund_approvals:['amount']};
   for(const [name,keys] of Object.entries(columns))for(const r of await table<Row>(name))for(const k of keys)money(r[k],label+' '+name+' '+String(r.id)+' '+k);
   for(const lane of lanes){
     const origins=credits.filter(c=>c.currency===lane.cur&&c.origin_id===null),lots=origins.map(o=>({id:o.id,source_type:o.source_type,source_id:o.source_id,currency:o.currency,original_amount:o.amount,balance:o.amount+sum(credits.filter(c=>c.origin_id===o.id).map(c=>c.amount))}));
@@ -174,20 +174,20 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     add('draft credit note',async()=>{noteId=(await createCreditNote(clock(),{invoice_id:lane.ids[0],amount:credit,currency:cur,reason_code:'correction',idempotency_key:uuid()})).credit_note_id;});
     add('confirm surplus note',async()=>{const r=await confirmCreditNote(clock(),noteId);expect(r).toMatchObject({debt_reduction:0,credit_amount:credit});lane.credit+=credit;
       const x=await stmt("SELECT id FROM credit_ledger WHERE source_type='credit_note' AND source_id=?1 AND origin_id IS NULL",noteId).first<{id:string}>();if(!x)throw Error('missing confirmed credit origin');lot=x.id;});
-    add('apply note credit',async()=>{await spend(lot,1,applied);lane.credit-=applied;lane.outstanding[1]-=applied;});
+    add('apply note credit',async()=>{await spend(lot,1,applied);lane.credit-=applied;lane.outstanding[1]=lane.outstanding[1]!-applied;});
     add('approve linked refund',async()=>{refundKey=uuid();approvalId=(await createRefundApproval(approveClock(),{payment_id:paidId,amount:refund,currency:cur,reason_code:'service_cancelled',allocations:[{allocation_id:allocationId,amount:refund}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot})).approval_id;});
     deny('approver cannot execute own refund','conflict','refund approval unavailable',()=>recordRefund(approveClock(),{approval_id:approvalId,idempotency_key:refundKey}));
     add('execute linked refund',async()=>{await recordRefund(clock(),{approval_id:approvalId,idempotency_key:refundKey});lane.credit-=refund;});
-    add('partial cash after credit',async()=>{await payOne(1,part);lane.outstanding[1]-=part;});
+    add('partial cash after credit',async()=>{await payOne(1,part);lane.outstanding[1]=lane.outstanding[1]!-part;});
     deny('overpay by one minor unit','conflict','invoice cannot accept allocation',()=>payOne(1,lane.outstanding[1]!+1));
     add('settle invoice 2',async()=>{await payOne(1,lane.outstanding[1]!);lane.outstanding[1]=0;});
-    add('one payment two allocations',async()=>{multiId=(await pay([{invoice_id:lane.ids[2]!,amount:c},{invoice_id:lane.ids[3]!,amount:d}])).payment_id;lane.outstanding[2]-=c;lane.outstanding[3]-=d;});
-    add('reverse multi-allocation to credit',async()=>{reversalInput={payment_id:multiId,currency:cur,mode:'to_credit',reason_code:'correction',idempotency_key:uuid()};reversalResult=await reversePayment(clock(),reversalInput);if(!reversalResult.credit_lot_id)throw Error('missing reversal credit');reversalLot=reversalResult.credit_lot_id;lane.credit+=c+d;lane.outstanding[2]+=c;lane.outstanding[3]+=d;});
+    add('one payment two allocations',async()=>{multiId=(await pay([{invoice_id:lane.ids[2]!,amount:c},{invoice_id:lane.ids[3]!,amount:d}])).payment_id;lane.outstanding[2]=lane.outstanding[2]!-c;lane.outstanding[3]=lane.outstanding[3]!-d;});
+    add('reverse multi-allocation to credit',async()=>{reversalInput={payment_id:multiId,currency:cur,mode:'to_credit',reason_code:'correction',idempotency_key:uuid()};reversalResult=await reversePayment(clock(),reversalInput);if(!reversalResult.credit_lot_id)throw Error('missing reversal credit');reversalLot=reversalResult.credit_lot_id;lane.credit+=c+d;lane.outstanding[2]=lane.outstanding[2]!+c;lane.outstanding[3]=lane.outstanding[3]!+d;});
     replay('exact reversal replay',async()=>{expect(await reversePayment(clock(),reversalInput)).toEqual(reversalResult);});
-    add('apply reversal credit',async()=>{await spend(reversalLot,2,used);lane.credit-=used;lane.outstanding[2]-=used;});
+    add('apply reversal credit',async()=>{await spend(reversalLot,2,used);lane.credit-=used;lane.outstanding[2]=lane.outstanding[2]!-used;});
     deny('overspend specific credit origin','conflict','credit or invoice balance exceeded',()=>spend(reversalLot,3,c+d-used+1));
-    add('cash before correction',async()=>{cashId=(await payOne(3,cash)).payment_id;lane.outstanding[3]-=cash;});
-    add('cash correction reversal',async()=>{const r=await reversePayment(clock(),{payment_id:cashId,currency:cur,mode:'cash_correction',reason_code:'correction',idempotency_key:uuid()});expect(r.credit_lot_id).toBeNull();lane.outstanding[3]+=cash;});
+    add('cash before correction',async()=>{cashId=(await payOne(3,cash)).payment_id;lane.outstanding[3]=lane.outstanding[3]!-cash;});
+    add('cash correction reversal',async()=>{const r=await reversePayment(clock(),{payment_id:cashId,currency:cur,mode:'cash_correction',reason_code:'correction',idempotency_key:uuid()});expect(r.credit_lot_id).toBeNull();lane.outstanding[3]=lane.outstanding[3]!+cash;});
     deny('cross-currency allocation','conflict','invoice cannot accept allocation',()=>payOne(3,1,opposite(cur)));
     deny(cur==='USD'?'negative zero payment':'fractional minor unit payment','validation','amount must be a positive integer in minor units',()=>record(clock(),{family_id:family,currency:cur,amount:cur==='USD'?-0:1.5,paid_at:at,idempotency_key:uuid(),allocations:[{invoice_id:lane.ids[3],amount:cur==='USD'?-0:1.5}]}));
     add('settle invoice 4',async()=>{await payOne(3,lane.outstanding[3]!);lane.outstanding[3]=0;});

@@ -56,6 +56,19 @@ it('A19 versioned close wins races; retry, historical backfill, event, reports a
  const p=await record(ctx(),v),j=await journal(p.payment_id);expect(j.posting_date).toBe('2026-02-01');
  const action=await stmt("SELECT id FROM period_lock_actions WHERE period='2026-01' AND version=1").first<{id:string}>();
  expect(await stmt('SELECT period_lock_action_id,original_date FROM payment_posting_deferrals WHERE payment_id=?1',p.payment_id).first()).toEqual({period_lock_action_id:action!.id,original_date:'2026-01-31'});
+ // Scope regression: a deferred receipt does not itself freeze its allocations (A06 remains open).
+ const allocation=await stmt('SELECT id,invoice_id,amount,currency,invoice_status_after FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string;invoice_id:string;amount:number;currency:string;invoice_status_after:string}>();
+ expect(allocation).toMatchObject({invoice_id:i,amount:100,currency:'USD',invoice_status_after:'partial'});if(!allocation)throw Error('missing deferred allocation');
+ const evidence=await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',p.payment_id).first(),receipt=await stmt('SELECT * FROM payments WHERE id=?1',p.payment_id).first(),lines=(await stmt('SELECT * FROM journal_lines WHERE entry_id=?1 ORDER BY id',j.id).all()).results;
+ try{
+   await run('UPDATE payment_allocations SET amount=99 WHERE id=?1',allocation.id);
+   expect(await sourceIssues(env.DB,'payment',p.payment_id)).toContain('invalid_source');
+   expect(await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',p.payment_id).first()).toEqual(evidence);
+   expect(await stmt('SELECT * FROM payments WHERE id=?1',p.payment_id).first()).toEqual(receipt);
+   expect((await stmt('SELECT * FROM journal_lines WHERE entry_id=?1 ORDER BY id',j.id).all()).results).toEqual(lines);
+ }finally{await run('UPDATE payment_allocations SET amount=?2 WHERE id=?1',allocation.id,allocation.amount);}
+ expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
+ expect(await record(ctx(),v)).toEqual(p);
  // Another close wins while a different user confirms a pending request.
  const request=await createRequest(ctx(),input(f,i));
  await race('2026-02',db=>decide(ctx(owner,db),request.request_id,{decision:'confirm'}));

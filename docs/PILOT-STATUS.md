@@ -1,22 +1,24 @@
-# Wahy Academy — pilot status (refresh-9)
+# Wahy Academy — pilot status (refresh-10)
 
 **اقتراح تقني من المهندس وشات جي بي تي، غير مؤكد من المالك.** لا ادعاء بتفويض أحمد أو مراجعة مستقلة شاملة. أحمد مستخدم وليس مالكًا قانونيًا.
 
-27 نوفمبر 2026. تصحيح Part 39 لجدول refresh-8 @ `0f5147a66af394fcd94bdb407ae6a2f1865d4d2c`. أساس التحديث: pilot/docs-final-2 @ `60c632955310d0f514c9ef2972fa52fdb2a361ab`. لم يظهر docs-final-3 عند آخر حصر قبل الكتابة؛ استُخدم final-2. لا دمج ولا نشر ولا تشغيل اختبارات جديد.
+27 نوفمبر 2026. تحديث Parts 36–48 لسجل refresh-9 @ `82fbe094ea4ffb64e2da65f74e353cd4fd0bb77e`، فوق صفحة المسار المصححة @ `0fdde92e52de026f44d825e3e087f80fccd4c0b0`. خط docs-final-3 @ `9c7552479dde6142d3bdc37dbfa19a7a3d175d97` ظهر بعد refresh-9؛ خط وثائق موازٍ، ليس أصل هذا الفرع، ولا ندعي دمجه هنا. لا نشر أو تشغيل اختبارات جديد من ChatGPT.
 
-## 1. الرؤوس المثبتة — حصر حي
+## 1. الرؤوس المثبتة — حصر وقت الكتابة فقط
 
-حصر GitHub REST branches collection بتاريخ 2026-11-27، صفحتان/حسب الترقيم حتى صفحة أقل من 100، **168 ref** قبل إنشاء refresh-9. هذا تحقق من نفس رؤوس refs الظاهرة عبر GitHub، وليس ادعاء تنفيذ أمر git ls-remote محليًا؛ أعد مطابقة ls-remote قبل الدمج. جميع SHAs كاملة. تصحيح مباشر: test-dashboard-mutants-1 = `090f030ffe0fa477070e05da0c0187ebec913206`؛ `a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3` هو screen-dashboard-4. 1 رأس مختلف عن الجدول السابق، 6 إضافة، 0 غياب في القائمة الحالية. لا نضع SHA ذاتيًا للـcommit الجاري.
+GitHub REST branches collection، بتاريخ 2026-11-27: 174 ref قبل إنشاء refresh-10، كل SHA كامل، pins صالحة وقت الكتابة فقط؛ أعد التحقق بـ ls-remote قبل الدمج. لم ننفذ الأمر المحلي. لا pin ذاتي لهذا الـcommit ولا حالة تحقق مستنتجة من وجود ref.
 
-| الفرع | الرأس الحي |
+| الفرع | الرأس وقت الكتابة |
 |---|---|
 | pilot/ci-slim-1 | `5a8e70f459394c4dbe0ededdd2f56605312dd64c` |
 | pilot/docs-011-findings-1 | `e280faca2ae1de0feb2e28b3626641d182c805ec` |
+| pilot/docs-dashboard-final-1 | `0166d37486dafdf3f382249345b28aad99b3e9b7` |
 | pilot/docs-final-2 | `60c632955310d0f514c9ef2972fa52fdb2a361ab` |
+| pilot/docs-final-3 | `9c7552479dde6142d3bdc37dbfa19a7a3d175d97` |
 | pilot/docs-label-unify-2 | `b2bc4725f652ba3cda7a92e5e0c746298fa1e431` |
-| pilot/docs-owner-q-2 | `7dc19ed9db8d8a20d674d61d261d3419212fc0e3` |
-| pilot/docs-refresh-8 | `0f5147a66af394fcd94bdb407ae6a2f1865d4d2c` |
-| pilot/docs-release-path-1 | `f1187f6d6b34bdcd82e5a7ba2c021c0a0f86e155` |
+| pilot/docs-owner-q-final-1 | `4063f7181fd71fae54e903fccd47fe50912bea02` |
+| pilot/docs-refresh-9 | `82fbe094ea4ffb64e2da65f74e353cd4fd0bb77e` |
+| pilot/docs-release-path-2 | `0fdde92e52de026f44d825e3e087f80fccd4c0b0` |
 | pilot/docs-status-sim-1 | `c2368ac6593665fadde88ef8d32951b524f375e0` |
 | pilot/screen-dashboard-2 | `968df8fd268e8678f862fb0084f3ca18aab6e47f` |
 | pilot/screen-dashboard-3 | `080b39b3c9e636b23028dca2bec616d7caf5d800` |
@@ -27,13 +29,15 @@
 | pilot/test-dashboard-mutants-2 | `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c` |
 | pilot/test-privacy-pagination-1 | `93f36d7ff49d29d312413df43bafb6eb655c5137` |
 | pilot/test-privacy-pagination-2 | `c0a4a8504f8308445227f527bbdf59c5eaa44bb5` |
+| pilot/test-release-scripts-1 | `63b9808960276d36c57e395548152f9e35178931` |
+| pilot/test-release-scripts-2 | `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` |
 
-نحو 160 صفًا متكرر الحالة في الحصر السابق تضيف قليلًا لقرار الإصدار؛ نطوي هنا 151 رأسًا غير محوريًا في سطر ملخص واحد، مع الحفاظ على كل pins في الجزء القابل للفتح أدناه. لا نسمي مجرد وجود ref تحققًا للمهندس أو مراجعة ناجحة. السجل التاريخي منفصل، ولا نقل لنتائج الآباء إلى الأبناء.
+153 رأسًا آخر مطويًا؛ لا نتائج مراجعة جديدة لها هنا، ولا نكرر حالة pending على كل صف.
 
 <details>
-<summary>151 رأسًا أخرى — pins كاملة، لا مراجعة جديدة مثبتة في هذا التحديث</summary>
+<summary>153 رأسًا آخر — pins كاملة</summary>
 
-| الفرع | الرأس الحي |
+| الفرع | الرأس وقت الكتابة |
 |---|---|
 | main | `6ab5cc808ad95ea92063d8247ff1fc330405f6b7` |
 | pilot/accounting-1 | `b4ef6e167ceba3ff5a659bec4bee644dd21aaa13` |
@@ -70,9 +74,10 @@
 | pilot/docs-dashboard-api-1 | `5381e6df4802770b2bc0851bf78f3d935560c4ea` |
 | pilot/docs-dashboard-cac-1 | `a15171778f5dd084920a05b35b6c4f0d50656353` |
 | pilot/docs-dashboard-dto-1 | `70926705d5a4180c82df5165e840842a3df83e44` |
-| pilot/docs-dashboard-final-1 | `0166d37486dafdf3f382249345b28aad99b3e9b7` |
 | pilot/docs-dashboard-merge-1 | `4b1f5823da6432c5876bc3d3ae9142fc63b0b4aa` |
 | pilot/docs-dashboard-owner-q-1 | `4418897d0f38fbc3ed3bb54b48f59892274bc22a` |
+| pilot/docs-final-4 | `f356f28f48ba840d7025900918104cb935284e14` |
+| pilot/docs-final-5 | `97f762169390c25604cfa4159b24353fa33789bb` |
 | pilot/docs-fx-1 | `5aeef19cccbfd8efb257d711ca2b17386230adc4` |
 | pilot/docs-label-unify-1 | `ad7e81687c06b1c0777c1bd1485522b8c6864814` |
 | pilot/docs-merge-order-1 | `04f9c27e418e1c7d387105f8408d5320e77c28b5` |
@@ -80,7 +85,7 @@
 | pilot/docs-owner-decisions-2 | `65d5c675fa1d3249629009fb72404ef3e1ccc1d8` |
 | pilot/docs-owner-decisions-3 | `f28a2c44c3a937241931257bd4158959f4f8eac5` |
 | pilot/docs-owner-decisions-4 | `c2014ddcd995cf6b9cd5adf75ebdbb9dafbdee35` |
-| pilot/docs-owner-q-final-1 | `4063f7181fd71fae54e903fccd47fe50912bea02` |
+| pilot/docs-owner-q-2 | `7dc19ed9db8d8a20d674d61d261d3419212fc0e3` |
 | pilot/docs-privacy-1-reports25 | `31371d592e796e4867b9cd38635d181225ef9984` |
 | pilot/docs-privacy-1 | `149617cbdd165a5f998be436e5379b256efa16b2` |
 | pilot/docs-privacy-2 | `e7cd767a99fbc268d26d6c6bf98316220bee0486` |
@@ -95,6 +100,8 @@
 | pilot/docs-refresh-5 | `025b1839d11583a3051f2cb8a1fc7efcbb788071` |
 | pilot/docs-refresh-6 | `37d83086d77a62fc3eae8c375ee5879ea4105033` |
 | pilot/docs-refresh-7 | `b08fbc6434b849b982e73fbd7bcdf5964265f7c0` |
+| pilot/docs-refresh-8 | `0f5147a66af394fcd94bdb407ae6a2f1865d4d2c` |
+| pilot/docs-release-path-1 | `f1187f6d6b34bdcd82e5a7ba2c021c0a0f86e155` |
 | pilot/docs-status-refresh-1 | `96da1c4e18018eef681cba7ab58a153bcf903251` |
 | pilot/finance-sim | `3624cf44de0b4d12c31bca6cc33d5824a15d24d8` |
 | pilot/mig-pins-1 | `af934eb352efa7ebb19c8c0ab8efa413825ab8e8` |
@@ -176,7 +183,6 @@
 | pilot/test-chatgpt-push | `15cb20c69dbcd3ba3008dc10f6558af054652cf6` |
 | pilot/test-dashboard-contract-1 | `bc0ee1d2ab3599563ff5376c1879f6eb05924862` |
 | pilot/test-dashboard-contract-3 | `495c901be90b08aef2a8d6b7a3374e851308be6f` |
-| pilot/test-release-scripts-1 | `63b9808960276d36c57e395548152f9e35178931` |
 | pilot/test-seed-probe-1 | `75a3723e1b48280e8f65225f16a891880a53e1ae` |
 | task-0-scaffold | `650f9f753b731d1f6c2ba408e369c2e705eb5725` |
 | task-1-foundation | `c863a86f8392d93e59acff44560c1d6545e5bc24` |
@@ -204,11 +210,30 @@
 | Part 32 / contract-2 | `0a7f4d60457b5578328f06407aad18ee5745cea2` | 26 طفرة، 21 قُتلت؛ fixture محلي فقط، لا إثبات API الفعلي. |
 | Part 33 / screen-dashboard-4 | `a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3` | 61 ملفًا/1727 نجاحًا، لا تراجع في الصلاحيات حسب البلاغ. إخفاء as_of افتراضيًا قرار منتج مفتوح، وليس حسمًا من المالك أو فحص render فعلي. |
 | Part 37 / contract-4 | `40a64769e5326646dec2bba832862a9ddca6be73` | البوابة حمراء: web 1/1 فشل، worker 5/5 فشل، exit 1. الاختبارات release منفصلة، لا نجاح مخفي بالـskip أو نقلها خارج default؛ شرط الإصدار قائم. |
-| Part 38 / mutants-1 | `090f030ffe0fa477070e05da0c0187ebec913206` | 6/7 قُتلت؛ M7 بقيت. M7 في mutants-2 @ `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c`؛ لا ندعي نتيجة تشغيل أو قتل M7 على mutants-2. |
+| Part 38 / ملف الحدود (boundary) | `431e102d647bb94f3a151b6a01c8db289dfcd656` | 6/7 killed, M7 survived. ليس نتيجة ملف fixture عند 090f030f. |
+| Parts 40a–c / final-2 | `60c632955310d0f514c9ef2972fa52fdb2a361ab` | بلاغ وكيل المراجعة: لا hunks جوهرية ضائعة في final-2، والعبارة الكاملة للتسمية 0 (كما ورد؛ لا اعتماد أو تفويض مستنتج). |
+| Part 41 / mutants-1، ملف fixture | `090f030ffe0fa477070e05da0c0187ebec913206` | 9 killed + 1 equivalent. لا نخلطها بـ6/7 لملف الحدود. |
+| Part 41a / RELEASE-PATH-AR | `f1187f6d6b34bdcd82e5a7ba2c021c0a0f86e155` | تصحيح الإسناد وإزالة AGREED غير المتحقق وتحديث عدد الأسئلة إلى 11 والبوابات الحمراء؛ [صفحة المسار المصححة](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/0fdde92e52de026f44d825e3e087f80fccd4c0b0/docs/RELEASE-PATH-AR.md). |
+| Part 42 / scratch contract-4 + mutants-1 | بلا commit؛ انظر النص الحرفي أدناه | default suites خضراء لهذه الشجرة فقط، 10 skipped integration-only؛ لا tsc ولا تكامل finance. |
+| Part 43 | غير محدد في البلاغ المتاح | لا نختلق نتيجة مستقلة أو رقم تشغيل لهذا الجزء؛ علاقة خطوط الوثائق وتعارضات الدمج المنقولة مثبتة أدناه. |
+| Part 44 / marketing | قرار منتج مفتوح، لا SHA اعتماد | ظهور meta_cost وattribution_coverage للتسويق مفتوح غير محسوم؛ لا توسيع للصلاحيات أو إعلان اتفاق. |
+| Part 46 / mutants-2، ملف الحدود | `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c` | 10/10 وM7 killed بحسب تشغيل وكيل المراجعة؛ لا إثبات backend. |
+| Part 47 / scripts قبل دمج configs | `63b9808960276d36c57e395548152f9e35178931` و`1c604ecfd4da2df53ec478b76958a9b34bdb2e9c` | test:release:* يفشلان لغياب ملفات config على scripts-1 وmutants-2 وحدها، ليس red حقيقي. الإصلاح في scripts-2. |
+| Part 47–48 / release-scripts-2 | `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` | السكربتات والـconfigs معًا، دمج له الأبوان mutants-2 وcontract-4؛ Part 48 يؤكد التشغيل: web 1/1 red، worker 5/5 red لغياب التنفيذ لا startup، default web 64/1763 و10 skipped، worker 101/1575، انظر النطاق أدناه. |
 
 
 
 **بوابة الإصدار:** `npx vitest run --config vitest.web.release.config.ts` و`npx vitest run --config vitest.release.config.ts` على رأس موحد؛ لا routes للوحة مسجلة في المرجع الذي اختبرته بوابة contract-4. Default suite ليست release suite. لا ادعاء جاهزية إنتاج.
+
+## 2.1 نتائج التشغيل على أشجار مختلفة — لا جمع للأرقام
+
+**Part 42 — النص الحرفي للبلاغ:**
+
+على شجرة scratch دمج contract-4 + mutants-1 (دمج نظيف، غير ملتزم): web 64 ملفا / 1761 نجاح / 0 فشل / 10 skipped (كلها في credit-conflict-source.test.tsx، علم integration-only، لم يتغير بالدمج)؛ worker 101 ملفا / 1575 نجاح / 0 فشل / 0 skipped. إذن "الحزم الافتراضية خضراء" مسنودة على شجرة خط اللوحة هذه فقط مع ذكر "10 skipped (integration-only)"؛ لم يُشغَّل tsc؛ ليس commit مدفوعا؛ لا يقارن بشجرة finance المدمجة (web 63/1831، worker 175/2196) ولا يقول شيئا عن تكامل finance.
+
+**Part 48 — أحدث تشغيل مع السكربتات:** على test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`، السكربتات موجودة؛ release web 1/1 red وworker 5/5 red (المسار/الـDTO غير منفذ، ليس أخطاء startup). الاختبارات الافتراضية مع السكربتات: web 64 ملفا / 1763 نجاح / 0 فشل / 10 skipped (integration-only)، worker 101 ملفا / 1575 نجاح / 0 فشل؛ scratch بدون tsc. الرقم لهذا الـtip هو 1763 وليس 1761. لا نقل إلى شجرة finance ولا إثبات تكاملها. لا ندعي تشغيلًا جديدًا من ChatGPT.
+
+**تحقق ثابت مستقل عن البلاغ:** scripts-1 يضيف package.json فقط إلى mutants-1؛ ملفات vitest.release.config.ts وvitest.web.release.config.ts غائبة على ذلك الرأس. mutants-2 يرث السكربتات دون configs. scripts-2 له أبوان mutants-2 وcontract-4 (تم فحص metadata)، والسكربتان والـconfigs موجودة فعلًا، واختبارات release تُكتشف في configs مخصصة دون تغيير default. العائق startup مغلق على scripts-2 وفق Part 48، لكنه يظل قائمًا على scripts-1/mutants-2 منفردين؛ لا دمج للإصلاح في إصدار مرشح مثبت بعد. نجاح default لا يغلق بوابات release: `npm run test:release:web` و`npm run test:release:worker` يجب أن ينجحا بعد بناء الخادم والعقد على النسخة المجمعة.
 
 ## 3. Q04/Q15/Q16 — نتائج scratch والحدود
 
@@ -225,8 +250,9 @@
 ## 4. الدمج والوثائق — Part 36 / Part 39
 
 - **قبول اللوحة:** البلاغ يشير إلى حذف وثيقة القبول أثناء مسار الدمج/حل التعارض. الملف `docs/DASHBOARD-PHASE1-ACCEPTANCE.md` موجود على الأساس المختار (blob `4b2068416e057b391eb9fd08942d49cf56a3cfae`) وموجود على refresh-8؛ غائب على label-unify-2 الأقدم، وهذا لا يثبت أنه حُذف في commit بعينه أو أن الحذف حدث في main. لا نحذفه؛ احفظ النسخة النهائية وأثبت بقاءها بعد replay. شجرة التنفيذ التي وقع فيها الحذف والـdiff الفعلي غير متاحين.
-- **Part 36 / label-unify-2** @ `b2bc4725f652ba3cda7a92e5e0c746298fa1e431`: الخريطة الفعلية لتعارضات replay لم تُرفق في البلاغ المتاح؛ لا نخترع conflict matrix. مقارنة GitHub من الأصل المشترك `b78cd231fceaf9b8cb283b1d098f01a86ea0fcf1` إلى طرفي الوثائق تكشف التداخل التالي (10 ملفات؛ تداخل static لا تعارضات Git مثبتة): `docs/ACCOUNTING-CONSTRAINT-COVERAGE.md`، `docs/ACCOUNTING-SETTINGS-DEFAULTS.md`، `docs/AUD-011b-DESIGN.md`، `docs/DECISIONS.md`، `docs/INTEGRATION-HANDOFF.md`، `docs/MERGE-ORDER-PROPOSAL.md`، `docs/OWNER-DECISIONS-AR.md`، `docs/OWNER-DECISIONS.md`، `docs/PAYMENT-GATEWAY-EXTENSION.md`، `docs/PILOT-STATUS.md`. سجل final-2 يذكر مقارنة عشرة ملفات delta للوسم، تسعة مختلفة وOWNER-DECISIONS-AR.md مطابق قبل التحديث. احفظ الحالة والقرارات الأحدث ونطاق الأدلة، خذ delta الوسم فقط ولا تستبدل ملفات كاملة أو تحذف القبول. مطلوب خريطة Part 36 الدقيقة بالـpins والملفات وحل كل تعارض قبل اعتبارها replay مثبتًا.
-- **تناقض سؤال 10 في owner-q:** [OWNER-QUESTIONS-DASHBOARD-AR.md @ 7dc19ed9](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/7dc19ed9db8d8a20d674d61d261d3419212fc0e3/docs/OWNER-QUESTIONS-DASHBOARD-AR.md) يقترح عرض FX للتسويق في الملخص والسؤال 10، بينما DTO/API في final-2 ونتيجة screen-dashboard-3/4 يقصران شريحة السعر على owner/admin، مؤجلة بعد المرحلة 1 في العقد. التوصية: صحح دليل الأسئلة عند دمج خطه، لا توسع marketing، ولا تغير صلاحية Q04 من هذا القرار. لا قرار مالك ولا تعديل للـowner-q المنفصل هنا.
+- **Part 36 / label-unify-2** @ `b2bc4725f652ba3cda7a92e5e0c746298fa1e431`: خريطة البلاغ: 9 ملفات و13 hunk؛ الترتيب النظيف final-1 ثم findings-1 ثم status-sim-1 ثم ملف الأسئلة وحده ثم label-unify-2 أخيرًا. لا نخلط 13 hunk تعارض مع 36 source diff hunks على 10 ملفات في commit الوسم. [سجل الحل الفعلي في final-3](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/9c7552479dde6142d3bdc37dbfa19a7a3d175d97/docs/MERGE-ORDER-PROPOSAL.md#docs-only-integration--part-36-requested-order-docs-final-3) يسرد العشرة ملفات وكيف احتفظ بالمحتوى الأحدث؛ لا توزيع مخترع لـ13 hunk على الملفات التسعة لأن أسماءها التفصيلية لم تُعط في البلاغ. احفظ وثيقة القبول ونطاق النتائج والقرارات، لا استبدال كامل للملفات.
+- **خطوط متوازية / docs-final-3** @ `9c7552479dde6142d3bdc37dbfa19a7a3d175d97`: بلاغ المراجع يؤكد دمج git محلي فعلي على final-2 + sim-1 يتعارض في ملف واحد (PILOT-STATUS.md)، 2 hunks؛ ومع label-unify-2 عشرة ملفات و15 hunks. هذه نتيجة مسار مختلف عن 9/13 في Part 36؛ لا تعارض بين العدّين عند اختلاف ترتيب الدمج. final-3 له دمج موثق كـGit commit objects: sim merge `8b7010975217659e27fe0f9ae51548b2b1ed962f`، ثم ملف الأسئلة وحده، ثم label-unify-2؛ ليس إثبات تشغيل CLI من منفذ final-3. refresh-9/10 على خط موازٍ وقد يتعارض PILOT-STATUS عند جمعهما؛ احتفظ بأدلة الاثنين وحدّث الـpins، لا اختيار ours/theirs كامل. لا دمج جديد هنا.
+- **تناقض سؤال 10 في owner-q:** [OWNER-QUESTIONS-DASHBOARD-AR.md @ 7dc19ed9](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/7dc19ed9db8d8a20d674d61d261d3419212fc0e3/docs/OWNER-QUESTIONS-DASHBOARD-AR.md) يقترح عرض FX للتسويق في الملخص والسؤال 10، بينما DTO/API في final-2 ونتيجة screen-dashboard-3/4 يقصران شريحة السعر على owner/admin، مؤجلة بعد المرحلة 1 في العقد. التصحيح موجود في owner-q-final-1 @ `4063f7181fd71fae54e903fccd47fe50912bea02` وفي final-3: Q10 owner/admin فقط بعد المرحلة 1، وQ11 تاريخ البيانات؛ 11 سؤالًا. لا توسع marketing ولا تغيير صلاحية Q04، والقرار النهائي للمالك مفتوح. Part 44: ظهور meta_cost وattribution_coverage للتسويق غير محسوم (مختلف عن شريحة FX).
 - [MERGE-ORDER-PROPOSAL.md](MERGE-ORDER-PROPOSAL.md) خطة مقترحة، لا replay جديد. لا دمج لفرع refresh-8 أو label-unify-2 بكامله؛ استعمل الأحدث مع delta موثقة. احتفظ بالعقود واختبارات الإصدار وبوابات الخصوصية. مصدر المال يحتاج مراجعة محاسبية بشرية منفصلة.
 
 ## المحاكاة — تشغيل وكيل المراجعة على scratch
@@ -235,7 +261,7 @@
 
 ملف stress كتشغيل واحد لم ينتهِ (حد زمن الأداة ~115 ث) فنجاح التشغيل الواحد غير مؤكد، وكل اختبار على حدة 13/13 نجح؛ حزمة sim ملفا ملفا: academy 1/1, concurrency 12/12, financial-invariants 8/8, performance 3/3, time 1/1, workflow 1/1, privacy 6 نجاح + 3 expected-fail (فجوات معروفة، تُعامل كمفتوحة)، المجموع 32 نجاح + 3 expected-fail و0 فشل غير متوقع؛ لم يُشغَّل npm run test:sim كأمر واحد، ولم تُشغَّل حزمة web على تلك الشجرة.
 
-| Scope (011-reported) | Result | Remaining gate |
+| reviewer agent run | Result | Remaining gate |
 |---|---|---|
 | stress — individual tests | 13/13 passed individually | Single-file run did not finish; whole-file result unconfirmed. |
 | sim — academy | 1/1 | File-by-file execution only. |
@@ -251,6 +277,10 @@
 The stress count is separate from the sim total. These are reported scratch-tree observations, not a reproducible pinned integrated verification, blanket reviewer-agent verdict, independent human/accounting approval, or production readiness. Outstanding: reproduce the complete stress file and single-command sim suite on an identified integration revision, address the three open privacy gaps, and run the web suite on that same revision. Historical results do not transfer to new heads. This status update changes documentation only; it does not commit or push the scratch tree, merge branches, deploy, or authorize production.
 
 ## 5. مراجع تاريخية
+
+- [refresh-9 @ 82fbe094ea4ffb64e2da65f74e353cd4fd0bb77e](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/82fbe094ea4ffb64e2da65f74e353cd4fd0bb77e/docs/PILOT-STATUS.md): أساس تصحيح الإسناد والرؤوس.
+- [صفحة أحمد المصححة](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/0fdde92e52de026f44d825e3e087f80fccd4c0b0/docs/RELEASE-PATH-AR.md): Part 41a؛ النتائج التقنية هنا، والنص الحرفي Part 42 في ملحق مطوي بها.
+- [final-3 @ 9c7552479dde6142d3bdc37dbfa19a7a3d175d97](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/9c7552479dde6142d3bdc37dbfa19a7a3d175d97/docs/MERGE-ORDER-PROPOSAL.md): خط موازٍ، سجل حل الملفات وتسلسل الأنساب، لا دمج مع refresh-10.
 
 - [refresh-8 قبل التصحيح @ 0f5147a66af394fcd94bdb407ae6a2f1865d4d2c](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/0f5147a66af394fcd94bdb407ae6a2f1865d4d2c/docs/PILOT-STATUS.md): الحصر القديم، بما فيه pin خاطئ وإسناد غير صحيح؛ لا يستعمل كرؤوس حية أو مصدر اعتماد.
 - [final-2 @ 60c632955310d0f514c9ef2972fa52fdb2a361ab](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/60c632955310d0f514c9ef2972fa52fdb2a361ab/docs/PILOT-STATUS.md): تفاصيل المال وB3f والاختبارات السابقة؛ إسناد النتائج في هذا التحديث يعلو على صياغات الإسناد القديمة. [خطة الدمج عند final-2](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/60c632955310d0f514c9ef2972fa52fdb2a361ab/docs/MERGE-ORDER-PROPOSAL.md).

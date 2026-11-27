@@ -107,8 +107,9 @@ export const bookedSnapshot = (rows: readonly BookedTrialRef[]) =>
 /** حضرت والعرض لسه متبعتش. */
 export const TRIAL_OFFER_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND status = 'attended' AND offer_sent_at IS NULL AND deleted_at IS NULL`;
 /** محضرتش ومفيش تجربة بديلة اتحجزت منها. */
-export const TRIAL_REBOOK_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND status = 'no_show' AND deleted_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM trials r WHERE r.rescheduled_from_id = ?1)`;
+export const TRIAL_REBOOK_PENDING_FILTER_SQL = `status = 'no_show' AND deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM trials r WHERE r.rescheduled_from_id = trials.id)`;
+export const TRIAL_REBOOK_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND ${TRIAL_REBOOK_PENDING_FILTER_SQL}`;
 /** لسه محجوزة ومحدش دخل الجروب. */
 export const TRIAL_GROUP_PENDING_SQL = `SELECT 1 FROM trials WHERE id = ?1 AND status = 'booked' AND group_joined_at IS NULL AND deleted_at IS NULL`;
 

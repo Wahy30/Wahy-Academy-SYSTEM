@@ -33,6 +33,19 @@ Before publication, exact-text scan across all 25 docs found zero old full propo
 
 **Later evidence — S2 Parts 41/42/44/46/48:** the earlier pending-script statement above is historical. Mutants-2 `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c` contains both release scripts but lacks their config files; contract-4 contains both configs. At test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` both scripts and configs coexist (source checked); Part 48 reports release web 1/1 red and worker 5/5 red for unimplemented route/DTO, not startup. Keep dashboard-line scratch counts separate from finance-line results and preserve the unresolved DD-O7 product choice. See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md). No actual local merge/test run or new review in this documentation update.
 
+## Docs-final-7 — parallel-line reconciliation
+
+First parent/content base: `b5e70282776ed278047cd2c1a347561922f6a855` (docs-final-6-complete). Sibling inspected: `cb462c57e58642a18627c3a361410cea2cddb274` (docs-final-6), common base `97f762169390c25604cfa4159b24353fa33789bb`. Direct recursive tree/blob comparison: exactly four differing files, no removed paths, all other file blobs identical. This is a single-parent docs-only content reconciliation, not a local Git merge or a second-parent ancestry claim. No local Git or tests run.
+
+| Differing file | Resolution of the actual content differences |
+|---|---|
+| MERGE-ORDER-PROPOSAL.md | Keep both delegation caveats and the historical DNS claim explicitly unverified; keep engineer's real scratch replay and reviewer matching 2/15 hunks; retain corrected S2 Part 36/47 versus Part 49 docs report, and full-SHA-unavailable boundary for sim HEAD rather than invent a SHA. |
+| OWNER-QUESTIONS-DASHBOARD-AR.md | Keep reviewer wording, revised §6.3 anchor and delegation qualifier, Q04 scope and corrected S2 Part 51 own-scope evidence; retain Parts 54 and new 55 as open decisions. |
+| PILOT-STATUS.md | Keep both default counts 1761 (S2 Part 42) and 1763 (S2 Part 48), worker counts, red release gates, historical missing-config finding and unverified scratch HEAD; preserve S2 index, Part 41 and 43 pins, S2 Part 51/54 and add 55/56. Do not relabel the missing-config finding as S2 Part 47. |
+| PRIVACY-QUERY-ROUTES-PROBE-LIST.md | Keep renamed §6.3 anchor and delegation qualifier, historical observations and §6.4 correction, preserve §§6.5–6.6 and add §6.7 status-only write audit. |
+
+S2 Part 56 reviewed the sibling `cb462c57e58642a18627c3a361410cea2cddb274`; its reported attribution fixes are applied also to PRIVACY-PROJECTION-DESIGN.md and OWNER-DECISIONS-AR.md. This does not constitute a new review of the reconciled tree or a product decision.
+
 ## Evidence and scope
 
 Sibling documentation replay: `pilot/docs-status-sim-1` (`c2368ac6593665fadde88ef8d32951b524f375e0`) and `pilot/docs-011-findings-1` (`e280faca2ae1de0feb2e28b3626641d182c805ec`) have common direct parent `0166d37486dafdf3f382249345b28aad99b3e9b7`. The former adds only the simulation section to PILOT-STATUS.md; the latter changes seven other docs including probe §6.3. Their actual deltas were inspected and the sim insertion was applied onto the findings-based final-2 content with the attribution/tree corrections. No unresolved content conflict in the earlier API tree construction; no local git rebase/merge command was claimed by the documentation chat. Part 49 now reports actual engineer local scratch merges and independently matched conflict counts; see above. Full conflict map and exact execution SHA were not supplied, so individual resolution correctness is not asserted.

@@ -171,9 +171,9 @@ The earlier 403/positive-control findings in §6.2 remain scoped to that run. Th
 
 ## 6.4 Part 44 — dashboard-line scratch findings
 
-**Evidence boundary:** Parts 42 and 44 are reported reviewer scratch executions on a local merge of `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73` + `pilot/test-dashboard-mutants-1` @ `090f030ffe0fa477070e05da0c0187ebec913206`. These pins identify the input branches; the merged scratch tree was not a pushed commit. Exact merged-tree SHA/raw logs not supplied; no new execution by this editor. This is dashboard-line evidence only, not the finance integration tree.
+**Evidence boundary:** S2 Parts 42 and 44 are reported reviewer agent runs, scratch, relayed via account 010 on a local merge of `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73` + `pilot/test-dashboard-mutants-1` @ `090f030ffe0fa477070e05da0c0187ebec913206`. These pins identify the input branches; the merged scratch tree was not a pushed commit. Exact merged-tree SHA/raw logs not supplied; no new execution by this editor. This is dashboard-line evidence only, not the finance integration tree.
 
-**Part 44 — current behavior, reported from the dashboard scratch run (not approved policy):**
+**S2 Part 44 — current behavior, reported from the dashboard scratch run (not approved policy):**
 
 | Area | Observed / reported result |
 |---|---|
@@ -194,7 +194,7 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 - Existing GET /reports/funnel with valid parameters: owner/admin/marketing 200 with no campaign/ad/ctwa/attribution fields; sales/coordinator/teacher 403. This is not the proposed dashboard attribution DTO.
 - GET /lessons: sales saw both fictional lesson notes, including a colleague's family's lesson. Reported source explanation: lessonScopeWhere reuses subscriptionScopeWhere and lesson note has no role gate. Coordinator 200; marketing 403.
 **Open product decisions:** confirm sales family/operational row scope, lesson note visibility and aggregate funnel audience/field projection separately. No policy selected, no code or permissions changed.
-## 6.6 Relayed Parts 54a/54b — additional role and projection observations
+## 6.6 S2 Part 54 (relayed 54a/54b) — additional role and projection observations
 
 **Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 input `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional fixtures, 112 reported calls in total. Exact scratch tree SHA/raw logs not supplied; not a rerun by this editor and not a report authored by أحمد (المستخدم، ليس مالكا قانونيا).
 
@@ -208,6 +208,22 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 | Sales and marketing operational scope | Sales sees subscriptions, lessons (including note text) and trials across families, including child names and family IDs; no stop/pause notes. Marketing sees all trials. |
 
 **Open product decisions:** whether and for which roles operational cross-family scope, child identity, lesson text, subscription notes, trial rows and contact existence should be exposed; family phone and own-scope requirements must be explicitly confirmed. No policy selected, no approved change, no runtime implementation. Preserve separate findings in §§6.1–6.5; this is scoped evidence, not a blanket pass.
+
+## 6.7 S2 Part 55 (relayed 55a/55b) — write-scope audit
+
+**Evidence:** reviewer agent run, scratch, relayed via account 010; input test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, temporary fictional database, status codes only. Exact execution SHA and raw logs not supplied. In the reported write probes, HTTP 400/409 mean permission and scope checks were passed but body/state was rejected; neither means a successful write. No claim about persisted values or side effects beyond the status-only report.
+
+| Area | Reported current behavior (not approved policy) |
+|---|---|
+| Family and lesson write scope / trials | No tested role writes families or lessons outside its read scope. Trials are the reported exception to family-assignment scope: sales can perform trial actions for families not assigned to that salesperson (attendance and cancel 200; book and offer 409, permission/scope passed but rejected by state/body). Reported design rationale: the comment in permissions.ts states trials are currently all-scope for sales. |
+| Ad spend | Admin can read but cannot write (403); marketing and owner can write. For the reported /meta/spend write and import checks, owner and marketing 200, remaining roles 403. Do not confuse these write results with existing GET read permissions. |
+| Sales read/write | Sales reads subscriptions and lessons more broadly, including lesson notes, but the audited writes are denied (403). |
+| Coordinator and teacher notes | Coordinator can write lesson notes across lessons and stop/pause across subscriptions; stop is permitted for owner/admin/coordinator. Teacher can write a note only on their own lesson through attendance; another teacher's lesson returns 404. No direct note-edit route reported. |
+| Family merge/anonymize | Only owner/admin are permitted; sales 403 even for assigned families; marketing cannot write families in the reported checks. |
+
+**Not tested in S2 Part 55:** POST /subscriptions, subscription change, lesson-conflicts resolve, availability PATCH/DELETE, referrals, preapproved-messages, imports (except the reported ad-spend import check). Do not infer permission, row scope, persistence or field-level behavior for these untested operations.
+
+**Open product decisions:** confirm trial write scope, sales read/write asymmetry, ad-spend write audience, coordinator/teacher notes and family destructive-operation boundaries. No policy selected, no grants or routes changed, no production approval.
 
 ## 7. Reviewer output and acceptance
 

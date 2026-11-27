@@ -39,6 +39,14 @@ describe('reports dashboard pilot',()=>{
     expect(reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname)).toEqual(['/api/reports/funnel','/api/reports/hours','/api/reports/stop-reasons']);
     expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/'))).toBe(true);
   });
+  it.each([true,false])('renders all Arabic stage labels with catalog available=%s',async available=>{
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>!available&&url.startsWith('/api/settings/labels/')?response({error:{code:'internal'}},500):backend(url)));
+    await act(async()=>root.render(<Reports me={me('marketing')}/>));
+    const tab=host.querySelector('.reports-tabs button[aria-pressed=true]');expect(tab?.textContent).toBe('مراحل التحويل');
+    const labels=Array.from(host.querySelectorAll('.reports-bar-header > span:first-child')).map(el=>el.textContent);
+    expect(labels).toEqual(['محادثة جديدة',available?'مؤهل تجريبي':'عميل مؤهل','تجربة محجوزة','تجربة حضرت','عرض اتقدم','مشترك (مستني الدفع)','مدفوع','مستمر','خسارة','غير مؤهل']);
+    expect(host.textContent).not.toContain('أسماء المراحل غير متاحة');
+  });
   it('preserves explicit zero, distinguishes missing and never formats negative zero',async()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));const signal=new AbortController().signal,actor=me('owner'),f=await loadFunnel(actor,'2026-11-01','2026-12-01',signal),h=await loadHours(actor,'2026-11',signal);
     expect(f.entered.active).toBe(0);expect(f.entered.paid).toBeNull();expect(h.metrics.closing_hours).toBe(0);expect(h.metrics.added_hours).toBeNull();expect(h.metrics.hours_churn_percent).toBeNull();expect(h.metrics.student_churn_percent).toBe(0);expect(numberText(null)).toBe('غير متاح');expect(numberText(-0)).toBe(numberText(0));expect(numberText(-.001,true)).toBe(numberText(0));

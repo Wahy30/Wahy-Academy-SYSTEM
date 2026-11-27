@@ -7,7 +7,7 @@ import { FunnelReport } from './FunnelReport';
 import { HoursReport } from './HoursReport';
 import { StopReasonsReport } from './StopReasonsReport';
 import { GapPanel } from './ReportComponents';
-const tabs=[['funnel','الفانل'],['hours','الساعات والنمو'],['stops','أسباب التوقف']] as const;
+const tabs=[['funnel','مراحل التحويل'],['hours','الساعات والنمو'],['stops','أسباب التوقف']] as const;
 type Tab=typeof tabs[number][0];
 export function Reports({me}:{me:Me}){
   if(!canReadReports(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;

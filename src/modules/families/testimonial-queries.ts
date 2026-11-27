@@ -18,3 +18,18 @@ export function testimonialView(r:TestimonialRow,auth:Authorization){
   if(auth.scope==='active_only')return {id:r.id,scope:r.testimonial_scope_key,testimonial_quote_text:r.testimonial_quote_text,consent_given_at:r.consent_given_at,revision:r.revision,state:'granted' as const};
   return {...r,state:stateOf(r)};
 }
+
+// Fixed active-only projection for eligible content; never include evidence, phone, names or family/child IDs.
+export const ELIGIBLE=LIVE+' AND '+ACTIVE+' AND f.contact_opt_out=0';
+const ELIGIBLE_COLS='t.id,t.testimonial_scope_key,t.testimonial_quote_text,t.consent_given_at,t.revision';
+export interface EligibleTestimonial{id:string;testimonial_scope_key:TestimonialScope;testimonial_quote_text:string;consent_given_at:string;revision:number}
+export async function eligiblePage(db:D1Database,auth:Authorization,scope:TestimonialScope,after:string,limit:number,now:string){
+  const s=accessWhere(auth);
+  return (await db.prepare('SELECT '+ELIGIBLE_COLS+' FROM testimonial_consents t JOIN families f ON f.id=t.family_id WHERE t.testimonial_scope_key=? AND t.id>? AND t.consent_given_at<=? AND '+ELIGIBLE+' AND '+s.sql+' ORDER BY t.id LIMIT ?').bind(scope,after,now,...s.params,limit+1).all<EligibleTestimonial>()).results;
+}
+export async function eligibleUse(db:D1Database,auth:Authorization,key:string,scope:TestimonialScope,rev:number,now:string){
+  const s=accessWhere(auth),p=auth.principal;
+  if(p.kind!=='user')return null;
+  return db.prepare('SELECT t.id,t.revision,t.testimonial_scope_key FROM testimonial_consents t JOIN families f ON f.id=t.family_id WHERE t.id=? AND t.testimonial_scope_key=? AND t.revision=? AND t.consent_given_at<=? AND '+ELIGIBLE+' AND '+s.sql+' AND EXISTS(SELECT 1 FROM users WHERE id=? AND role=? AND active=1 AND deleted_at IS NULL)').bind(key,scope,rev,now,...s.params,p.userId,p.role).first<{id:string;revision:number;testimonial_scope_key:TestimonialScope}>();
+}
+export const LINEAGE_IDS_SQL='SELECT id FROM families WHERE id IN '+FAMILY_AND_MERGED_SQL+' ORDER BY id';

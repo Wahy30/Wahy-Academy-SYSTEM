@@ -39,7 +39,8 @@ describe('testimonial foundation (fictional only)',()=>{
     expect(w.status).toBe('fulfilled');expect(g.status).toBe('rejected');
     expect(await readTestimonialConsent(ctx('sales',false),r.id)).toMatchObject({state:'withdrawn',revision:2,testimonial_quote_text:payload.quote});
     await expect(grant(f,stale)).rejects.toMatchObject({code:'conflict'});
-    const next=await grant(f,{...stale,previous_revision:2});expect(next.id).not.toBe(r.id);
+    await expect(grant(f,{...stale,previous_revision:2})).rejects.toMatchObject({code:'conflict'});
+    const next=await grant(f,{...stale,previous_revision:2,evidence_ref:'fake_evidence_2'});expect(next.id).not.toBe(r.id);
     expect(await readTestimonialHead(ctx('sales',false),f,'ads')).toMatchObject({previous_id:next.id,previous_revision:1,state:'granted'});
     await expect(env.DB.prepare("UPDATE testimonial_consents SET testimonial_quote_text='Edited',revision=revision+1 WHERE id=?1").bind(next.id).run()).rejects.toThrow(/testimonial_conflict/);
     await expect(env.DB.prepare('INSERT OR REPLACE INTO testimonial_consents SELECT * FROM testimonial_consents WHERE id=?1').bind(next.id).run()).rejects.toThrow(/testimonial_conflict/);

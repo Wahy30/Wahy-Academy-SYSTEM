@@ -1,0 +1,80 @@
+import { env } from 'cloudflare:test';
+import { beforeEach,describe,expect,it } from 'vitest';
+import { recordTestimonialConsent,withdrawTestimonialConsent,readTestimonialConsent } from '../src/modules/families/testimonial-service';
+import { FakeTestimonialAdapter,listEligibleTestimonials,simulateTestimonialUse } from '../src/modules/families/testimonial-usage';
+import { MARKETING_CONTACT_SQL } from '../src/modules/families/referral-ask-planner';
+import { readReferralConsent,recordReferralConsent } from '../src/modules/families/referral-ask-service';
+import { referralCtx } from './support/referral-asks-harness';
+import { createCard,req } from './support/families-harness';
+import { ctx,payload,rows,resetTestimonials,token } from './support/testimonial-consents-harness';
+const grant=(f:string,over:Record<string,unknown>={})=>recordTestimonialConsent(ctx(),f,{...payload,...over});
+const mk=()=>ctx('marketing',false);
+const local=()=>({APP_ENV:'local' as const,DB:env.DB});
+const list=(scope='ads')=>listEligibleTestimonials(mk(),{scope});
+const use=(id:string,adapter:FakeTestimonialAdapter,scope='ads',expected_revision=1)=>simulateTestimonialUse(local(),mk(),id,{scope,expected_revision},adapter);
+const snapshot=()=>Promise.all(['testimonial_consents','audit_log','events','families','family_contacts','referral_asks','referral_contact_preferences'].map(t=>rows('SELECT * FROM '+t+' ORDER BY id')));
+describe('testimonial eligibility (fictional, fake only)',()=>{
+  beforeEach(resetTestimonials);
+  it('TST-007 scope isolation, active-only pagination and no evidence or identity in eligible list',async()=>{
+    const a=(await createCard('+12125550101')).family.id,b=(await createCard('+12125550102')).family.id;
+    const x=await grant(a),y=await grant(b),z=await grant(a,{scope:'website'});
+    const page=await listEligibleTestimonials(mk(),{scope:'ads',limit:1});
+    expect(page.rows).toHaveLength(1);expect(page.next_cursor).not.toBeNull();
+    const tail=await listEligibleTestimonials(mk(),{scope:'ads',after:page.next_cursor!,limit:1});
+    expect([...page.rows,...tail.rows].map(r=>r.id).sort()).toEqual([x.id,y.id].sort());
+    expect(tail.next_cursor).toBeNull();expect((await list('website')).rows.map(r=>r.id)).toEqual([z.id]);
+    for(const r of [...page.rows,...tail.rows])expect(Object.keys(r).sort()).toEqual(['id','testimonial_scope_key','testimonial_quote_text','consent_given_at','revision'].sort());
+    await withdrawTestimonialConsent(ctx(),x.id,{expected_revision:1});
+    expect((await list()).rows.map(r=>r.id)).toEqual([y.id]);
+    await expect(readTestimonialConsent(mk(),x.id)).rejects.toMatchObject({code:'not_found'});
+    expect((await listEligibleTestimonials(ctx('sales',false,'u_sales2'),{scope:'ads'})).rows).toEqual([]);
+  });
+  it('TST-008 fake retry and replay never publish, store payload or authorize the wrong scope',async()=>{
+    const f=(await createCard('+12125550101')).family.id,r=await grant(f),d=new FakeTestimonialAdapter(async()=>{},1),before=await snapshot();
+    await expect(use(r.id,d,'social')).rejects.toMatchObject({code:'not_found'});
+    await expect(use(r.id,d,'ads',2)).rejects.toMatchObject({code:'not_found'});
+    expect(d.attempts).toBe(0);
+    expect(await use(r.id,d)).toMatchObject({status:'retryable',delivery:'fake'});
+    expect(await use(r.id,d)).toEqual({status:'accepted',consentId:r.id,scope:'ads',revision:1,delivery:'fake'});
+    expect(await use(r.id,d)).toMatchObject({status:'accepted'});expect(d.acceptedCount).toBe(1);
+    await expect(simulateTestimonialUse({APP_ENV:'production',DB:env.DB},mk(),r.id,{scope:'ads',expected_revision:1},d)).rejects.toMatchObject({code:'forbidden'});
+    expect(await snapshot()).toEqual(before);
+    await withdrawTestimonialConsent(ctx(),r.id,{expected_revision:1});await expect(use(r.id,d)).rejects.toMatchObject({code:'not_found'});
+  });
+  it('TST-009 withdrawal during preflight and actor revocation prevent fake acceptance',async()=>{
+    const f=(await createCard('+12125550101')).family.id,r=await grant(f);
+    const d=new FakeTestimonialAdapter(async()=>{await withdrawTestimonialConsent(ctx(),r.id,{expected_revision:1});});
+    await expect(use(r.id,d)).rejects.toMatchObject({code:'not_found'});expect(d.attempts).toBe(0);expect(d.acceptedCount).toBe(0);
+    const other=await grant(f,{scope:'website'}),revoked=new FakeTestimonialAdapter(async()=>{await env.DB.prepare("UPDATE users SET active=0 WHERE id='u_marketing'").run();});
+    await expect(use(other.id,revoked,'website')).rejects.toMatchObject({code:'forbidden'});expect(revoked.attempts).toBe(0);
+  });
+  it('TST-010 testimonial is not marketing or referral contact consent, including +1 and opt-out',async()=>{
+    const a=(await createCard('+12125550101')).family.id,b=(await createCard('+447700900100')).family.id;
+    const contact=async(f:string)=>!!await env.DB.prepare(MARKETING_CONTACT_SQL).bind(f).first();
+    expect(await contact(a)).toBe(false);
+    await recordReferralConsent(referralCtx(),b,{expected_revision:0,referral_consent_state:'declined',referral_consent_method:'call'});
+    const baseline=await rows('SELECT id,contact_opt_out,contact_opt_out_at FROM families ORDER BY id'),contacts=await rows('SELECT * FROM family_contacts ORDER BY id'),referral=await rows('SELECT * FROM referral_contact_preferences ORDER BY id');
+    const ra=await grant(a),rb=await grant(b);
+    expect(await contact(a)).toBe(false);expect((await readReferralConsent(referralCtx('sales',false),a)).effective).toBe('unknown');
+    expect((await readReferralConsent(referralCtx('sales',false),b)).effective).toBe('declined');
+    expect(await rows('SELECT id,contact_opt_out,contact_opt_out_at FROM families ORDER BY id')).toEqual(baseline);
+    expect(await rows('SELECT * FROM family_contacts ORDER BY id')).toEqual(contacts);expect(await rows('SELECT * FROM referral_contact_preferences ORDER BY id')).toEqual(referral);
+    await env.DB.prepare('UPDATE families SET contact_opt_out=1 WHERE id=?1').bind(b).run();
+    expect((await list()).rows.map(r=>r.id)).toEqual([ra.id]);
+    await expect(use(rb.id,new FakeTestimonialAdapter())).rejects.toMatchObject({code:'not_found'});
+    expect(await contact(a)).toBe(false);
+  });
+  it('TST-011 merge between preflight and use suspends both records, no fake acceptance',async()=>{
+    const a=(await createCard('+12125550101')).family.id,b=(await createCard('+12125550102')).family.id,ra=await grant(a),rb=await grant(b);
+    const d=new FakeTestimonialAdapter(async()=>{expect((await req('POST','/families/'+a+'/merge','admin',{source_family_id:b,expected_updated_at:await token(a),source_expected_updated_at:await token(b)})).status).toBe(200);});
+    await expect(use(rb.id,d)).rejects.toMatchObject({code:'not_found'});expect(d.acceptedCount).toBe(0);
+    expect((await list()).rows).toEqual([]);
+    await expect(use(ra.id,d)).rejects.toMatchObject({code:'not_found'});
+  });
+  it('TST-012 merge into target during fresh grant rejects stale family lineage',async()=>{
+    const a=(await createCard('+12125550101')).family.id,b=(await createCard('+12125550102')).family.id,c=ctx(),commit=c.tx.commit.bind(c.tx);
+    c.tx.commit=async()=>{expect((await req('POST','/families/'+a+'/merge','admin',{source_family_id:b,expected_updated_at:await token(a),source_expected_updated_at:await token(b)})).status).toBe(200);return commit();};
+    await expect(recordTestimonialConsent(c,a,payload)).rejects.toMatchObject({code:'conflict'});
+    expect(await rows('SELECT id FROM testimonial_consents')).toEqual([]);
+  });
+});

@@ -3,7 +3,7 @@ import { scopeFor } from '../../contracts/permissions';
 import { ulid } from '../../shared/ulid';
 import { TESTIMONIAL_SETTINGS,readTestimonialSettings } from './testimonial-settings';
 import { fields,id,scope,revision,givenAt,quote,evidence,assertSafeQuote,invalid,conflict,forbidden,missing } from './testimonial-validation';
-import { accessWhere,LIVE,ACTIVE,HISTORY_SQL,CHILD_NAMES_SQL,childNames,headOf,scopedTestimonial,testimonialView,type TestimonialRow } from './testimonial-queries';
+import { accessWhere,LIVE,HISTORY_SQL,CHILD_NAMES_SQL,LINEAGE_IDS_SQL,childNames,headOf,scopedTestimonial,testimonialView } from './testimonial-queries';
 
 const ACTOR_SQL='SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL';
 export async function testimonialActor(ctx:Ctx,write=false){
@@ -25,12 +25,19 @@ export async function recordTestimonialConsent(ctx:Ctx,familyId:unknown,input:un
   const actor=await testimonialActor(ctx,true),f=id(familyId);await family(ctx,f,true);
   const v=fields(input,['scope','quote','evidence_ref','method','consent_given_at','previous_id','previous_revision']),s=scope(v.scope),prev=v.previous_id===null?null:id(v.previous_id),rev=revision(v.previous_revision);
   const h=await headOf(ctx.db,f,s);
+  const lineage=(await ctx.db.prepare(LINEAGE_IDS_SQL).bind(f).all<{id:string}>()).results.map(r=>r.id);
+  ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(id) FROM ('+LINEAGE_IDS_SQL+'))=?2',[f,JSON.stringify(lineage)]);
   if((h?.id??null)!==prev||(h?.revision??0)!==rev||(h&&(!h.withdrawn_at&&!h.deleted_at||h.created_at>ctx.now.toISOString())))return conflict('withdraw current consent before a new grant; reload');
   // A grant request must carry the exact old head token; withdrawal increments it. Unique active scope prevents a concurrent grant.
   ctx.tx.assert('SELECT 1 WHERE (SELECT id FROM ('+HISTORY_SQL+')) IS ?3 AND COALESCE((SELECT revision FROM ('+HISTORY_SQL+')),0)=?4',[f,s,prev,rev]);
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM testimonial_consents WHERE family_id=?1 AND testimonial_scope_key=?2 AND withdrawn_at IS NULL AND deleted_at IS NULL)',[f,s]);
   const config=await readTestimonialSettings(ctx.db),text=quote(v.quote,config.values),ref=evidence(v.evidence_ref),method=v.method,at=ctx.now.toISOString(),given=givenAt(v.consent_given_at,ctx.now);
   if(typeof method!=='string'||!(config.values.methods as readonly string[]).includes(method))return invalid('testimonial consent method unavailable');
+  // Fresh evidence for a re-grant in this scope; a historical token cannot silently authorize edited content.
+  if(h&&given<(h.withdrawn_at??h.deleted_at??h.created_at))return invalid('consent predates withdrawal or suspension');
+  const unusedEvidence='SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM testimonial_consents WHERE family_id=?1 AND testimonial_scope_key=?2 AND testimonial_evidence_ref=?3)';
+  if(!await ctx.db.prepare(unusedEvidence).bind(f,s,ref).first())return conflict('new consent evidence required');
+  ctx.tx.assert(unusedEvidence,[f,s,ref]);
   ctx.tx.assert("SELECT 1 WHERE (SELECT json_group_array(json_array(key,value_json)) FROM (SELECT key,value_json FROM settings WHERE deleted_at IS NULL AND key IN (SELECT value FROM json_each(?1)) ORDER BY key))=?2",[JSON.stringify(Object.values(TESTIMONIAL_SETTINGS)),JSON.stringify(config.rows.map(r=>[r.key,r.value_json]))]);
   if(config.values.rejectIdentifiers){
     const names=await childNames(ctx.db,f);assertSafeQuote(text,names.map(r=>r.name));

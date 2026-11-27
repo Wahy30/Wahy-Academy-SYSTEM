@@ -30,7 +30,8 @@ export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
   return r;
 }
 interface PostedLine{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}
-const UNPAID="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status='open' AND i.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))";
+/** Canonical "unpaid open managed invoice" predicate for void/return (args: invoice_id, family_id). Exported for the correction preview. */
+export const UNPAID="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status='open' AND i.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))";
 async function correct(ctx:Ctx,input:unknown,copy:boolean){
   const actor=await ledgerAuth(ctx),v=fields(input,['draft_id','reason_code']),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable');

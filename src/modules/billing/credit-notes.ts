@@ -13,12 +13,17 @@ interface Note{id:string;invoice_id:string;amount:number;currency:Currency;reaso
 const SELECT_NOTE="SELECT n.id,n.invoice_id,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.version,h.debt_reduction,h.credit_amount,h.journal_id FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id)";
 const byId=(db:D1Database,id:string)=>db.prepare(SELECT_NOTE+' WHERE n.id=?1').bind(id).first<Note>();
 const byKey=(db:D1Database,key:string)=>db.prepare(SELECT_NOTE+' WHERE n.idempotency_key_hash=?1').bind(key).first<Note>();
-const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
-const REFUNDED="SELECT 1 FROM refunds r JOIN json_each(r.allocations_json) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.invoice_id=?1 AND r.credit_lot_id IS NULL LIMIT 1";
-async function reason(ctx:Ctx,v:unknown){
-  const raw=(await ctx.db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(CREDIT_REASON_KEY).first<{value_json:string}>())?.value_json??null;
+export const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
+export const REFUNDED="SELECT 1 FROM refunds r JOIN json_each(r.allocations_json) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.invoice_id=?1 AND r.credit_lot_id IS NULL LIMIT 1";
+/** Current configured credit reason codes (read only). Shared by reason() and the correction list/preview. */
+export async function readCreditReasons(db:D1Database):Promise<{raw:string|null;codes:string[]}>{
+  const raw=(await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(CREDIT_REASON_KEY).first<{value_json:string}>())?.value_json??null;
   let codes:unknown=DEFAULT_REASONS;if(raw!==null){try{codes=JSON.parse(raw);}catch{return conflict('invalid credit reason setting');}}
   if(!Array.isArray(codes)||codes.length<1||codes.length>20||codes.some(c=>typeof c!=='string'||!/^[a-z0-9_]{1,64}$/.test(c))||new Set(codes).size!==codes.length)return conflict('invalid credit reason setting');
+  return {raw,codes:codes as string[]};
+}
+export async function reason(ctx:Ctx,v:unknown){
+  const {raw,codes}=await readCreditReasons(ctx.db);
   if(typeof v!=='string'||!codes.includes(v))return invalid('credit note reason unavailable');
   ctx.tx.assert('SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2',[CREDIT_REASON_KEY,raw]);return v;
 }
@@ -35,7 +40,7 @@ function history(ctx:Ctx,id:string,status:Note['status'],debt=0,credit=0,journal
   ctx.tx.run('INSERT INTO credit_note_history(id,note_id,version,status,debt_reduction,credit_amount,journal_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',[h,id,version,status,debt,credit,journal,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_note_history',entityId:h,action:status,after:{note_id:id,version,status,debt_reduction:debt,credit_amount:credit,journal_id:journal}});
 }
 function same(n:Note,id:string,a:number,cur:Currency,r:string,actor:string){if(n.invoice_id!==id||n.amount!==a||n.currency!==cur||n.reason_code!==r||n.created_by!==actor)return conflict('credit note replay differs');return {credit_note_id:n.id};}
-const CREDITED="SELECT COALESCE(SUM(n.amount),0) AS amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'";
+export const CREDITED="SELECT COALESCE(SUM(n.amount),0) AS amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'";
 export async function createCreditNote(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['invoice_id','amount','currency','reason_code','idempotency_key']),id=sourceId(v.invoice_id),a=amount(v.amount),cur=currency(v.currency),key=await correctionKey('credit_note',v.idempotency_key);
   const i=await liveInvoice(ctx,id,cur),r=await reason(ctx,v.reason_code),old=await byKey(ctx.db,key);

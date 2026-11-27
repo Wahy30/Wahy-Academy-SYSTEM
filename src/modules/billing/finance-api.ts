@@ -5,6 +5,7 @@ import { financeCtx, ownTeacher, pathId, noQuery } from './finance-auth';
 import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
+import * as cn from './finance-credit';
 
 // ── Invoice (gate I) ──
 export const invoiceDiscountPolicy: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.invoicePolicy(ctx)); };
@@ -34,3 +35,12 @@ export const createPayrollRoute: RouteHandler = async (c) => { const ctx = await
 export const revisePayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.revisePayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.confirmPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const cancelPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.cancelPayrollRoute(ctx, id, await readJson(c.req.raw))); };
+
+// ── Invoice void / credit notes (gate C). Static /billing/correction-invoices precedes /:id/preview. ──
+export const correctionInvoicesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); return c.json(await cn.correctionInvoices(ctx, noQuery(c, ['limit', 'cursor']))); };
+export const correctionPreviewRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); const id = pathId(c); return c.json(await cn.preview(ctx, c.env.TOTP_ENC_KEY, id, noQuery(c, ['operation', 'amount', 'currency', 'reason_code', 'draft_id', 'credit_note_id']))); };
+export const voidInvoiceRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); return c.json(await cn.voidInvoice(ctx, c.env.TOTP_ENC_KEY, id, await readJson(c.req.raw))); };
+export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await cn.createNote(ctx, await readJson(c.req.raw))); };
+export const readCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await cn.readNote(ctx, pathId(c))); };
+export const confirmCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); return c.json(await cn.confirmNote(ctx, c.env.TOTP_ENC_KEY, id, await readJson(c.req.raw))); };
+export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); return c.json(await cn.cancelNote(ctx, id, await readJson(c.req.raw))); };

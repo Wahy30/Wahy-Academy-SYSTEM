@@ -3,10 +3,10 @@
 // The screen checkout still uses the older attribution shape; do not silently
 // claim compliance with the revised acquisition/suppression contract.
 import { describe,expect,it } from 'vitest';
-import { ROLE_GRANTS } from '../src/contracts/permissions';
-import type { Me,Role } from '../src/web/api';
-import { DEFAULT_FILTERS,loadDashboardDemo } from '../src/modules/reports/ui/dashboard/demo';
-import type { Metric,MetricKey,Scenario } from '../src/modules/reports/ui/dashboard/types';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+import type { Me,Role } from '../api';
+import { DEFAULT_FILTERS,loadDashboardDemo } from '../../modules/reports/ui/dashboard/demo';
+import type { Metric,MetricKey,Scenario } from '../../modules/reports/ui/dashboard/types';
 
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'Fictional reviewer',username:'fictional',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const load=(role:Role='owner',scenario:Scenario='sample')=>loadDashboardDemo(actor(role),DEFAULT_FILTERS,scenario,new AbortController().signal);

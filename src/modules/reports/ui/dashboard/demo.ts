@@ -16,9 +16,9 @@ export function canMetric(me:Me,key:MetricKey){
   if(financial.has(key))return admin&&all(me,'billing.read');
   // Deliberately narrower than the proposed DTO's Meta audience: user's money-card rule.
   if(advertising.has(key))return admin&&all(me,'adSpend.read');
-  if(key==='attribution_coverage')return admin&&all(me,'billing.read');
+  if(key==='attribution_coverage')return admin&&all(me,'billing.read')&&all(me,'families.read');
   if(trials.has(key))return all(me,'trials.read');
-  return true;
+  return all(me,'subscriptions.aggregate');
 }
 export const validFilters=(f:Filters)=>validRange(f.from,f.to)&&validMonth(f.month);
 const period=(from:string,to:string):Period=>({from,to,timezone:'Africa/Cairo'});

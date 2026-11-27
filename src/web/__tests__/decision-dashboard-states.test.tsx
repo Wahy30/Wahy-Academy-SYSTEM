@@ -30,7 +30,7 @@ describe('Decision dashboard 2 — informational rate and independent section st
   await render(bad);expect(footer().textContent).toContain('سعر الصرف غير متاح');expect(footer().textContent).not.toContain(bad.egpPerUsd==='0'?'سعر إرشادي: 0':bad.egpPerUsd);expect(footer().textContent).not.toContain('سعر إرشادي:');
  });
  it('does not expose the owner rate or protected section controls to marketing',async()=>{
-  await render(rate,loadDashboardDemo,actor('marketing'));expect(footer().textContent).toContain('سعر الصرف غير متاح');expect(footer().textContent).not.toContain(rate.egpPerUsd);expect(section('cash_collections')).toBeNull();expect(section('meta_cost_per_conversation')).toBeNull();expect(section('hours_churn')).toBeTruthy();
+  await render(rate,loadDashboardDemo,actor('marketing'));expect(footer()).toBeNull();expect(host.textContent).not.toContain(rate.egpPerUsd);expect(section('cash_collections')).toBeNull();expect(section('meta_cost_per_conversation')).toBeNull();expect(section('hours_churn')).toBeTruthy();
  });
  it.each(sections)('keeps other sections intact through all preview states in %s',async key=>{
   await render();const others=sections.filter(k=>k!==key),before=others.map(k=>section(k).querySelector('.decision-grid')?.textContent);

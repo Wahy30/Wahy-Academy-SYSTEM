@@ -74,8 +74,9 @@ function DecisionSection({group,me,filters,scenario,load,shared}:{group:Group;me
  {status==='loading'?<div className="decision-section-state"><LoadingState/></div>:status==='error'||denied?<div className="decision-section-state"><ErrorState message={denied?'بيانات القسم غير متاحة حاليًا.':'تعذر تحميل معاينة لوحة القرارات — '+group.title+'.'} retry={retry}/></div>:status==='empty'?<div className="decision-section-state"><EmptyState message="لا توجد سجلات وهمية لهذه الفترة في المعاينة."/></div>:<>{status==='unavailable'&&<div className="decision-section-state" role="status"><strong>غير متاح</strong><p>المؤشرات غير متاحة في هذا القسم.</p><button type="button" className="link" onClick={retry}>إعادة تحميل القسم</button></div>}<div className="decision-grid">{rows.map(r=><MetricCard key={r.metric_key+':'+r.currency} row={r}/>)}</div></>}
  </section>;
 }
+function RestrictedSection({wholePage=false}:{wholePage?:boolean}){return <div className="decision-restricted" dir="rtl" role={wholePage?'alert':'status'}><strong>غير متاح لصلاحيتك</strong><p>{wholePage?'لوحة القرارات غير متاحة لحسابك.':'هذا القسم غير متاح لحسابك.'}</p></div>;}
 export function DecisionDashboard({me,load=loadDashboardDemo,exchangeRate=null}:{me:Me;load?:DashboardLoader;exchangeRate?:OwnerRate|null}){
- if(!canDashboard(me))return <p role="alert">لوحة القرارات غير متاحة لحسابك.</p>;
+ if(!canDashboard(me))return <RestrictedSection wholePage/>;
  return <DashboardScreen key={JSON.stringify([me.user.id,accessKey(me)])} me={me} load={load} exchangeRate={canMetric(me,'cash_collections')?exchangeRate:null}/>;
 }
 function DashboardScreen({me,load,exchangeRate}:{me:Me;load:DashboardLoader;exchangeRate:OwnerRate|null}){
@@ -87,7 +88,7 @@ function DashboardScreen({me,load,exchangeRate}:{me:Me;load:DashboardLoader;exch
  <form className="decision-filters" onSubmit={apply} noValidate><label>من (القاهرة)<input type="date" dir="ltr" value={draft.from} onChange={e=>setDraft(v=>({...v,from:e.target.value}))}/></label><label>إلى (غير شامل)<input type="date" dir="ltr" value={draft.to} onChange={e=>setDraft(v=>({...v,to:e.target.value}))}/></label><label>شهر الساعات والطلاب<input type="month" dir="ltr" value={draft.month} onChange={e=>setDraft(v=>({...v,month:e.target.value}))}/></label><button className="primary-action" type="submit">تطبيق الفترة</button></form>
  <p className="hint">الفترة من 1 إلى 31 يومًا للتجارب والمؤشرات التدفقية؛ الساعات والطلاب شهر تقويمي مستقل. مثال وهمي: أكتوبر 2026.</p>{error&&<p role="alert" className="decision-warning">اختر فترة صحيحة من يوم إلى 31 يومًا وشهرًا صالحًا.</p>}
  <div className="decision-controls"><label>حالة المعاينة<select value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="sample">بيانات نموذجية</option><option value="empty">لا سجلات</option><option value="unavailable">غير متاح</option><option value="error">خطأ تحميل</option></select></label><button type="button" className="link" onClick={()=>{setRevision(v=>v+1);reload();}}>إعادة تحميل البيانات</button></div>
- {groups.filter(g=>g.keys.some(key=>canMetric(me,key))).map(g=><DecisionSection key={JSON.stringify([g.title,filters,scenario,revision])} group={g} me={me} filters={filters} scenario={scenario} load={load} shared={resource}/>)}
- <ExchangeRateFooter rate={exchangeRate}/>
+ {groups.map(g=>g.keys.some(key=>canMetric(me,key))?<DecisionSection key={JSON.stringify([g.title,filters,scenario,revision])} group={g} me={me} filters={filters} scenario={scenario} load={load} shared={resource}/>:<RestrictedSection key={g.title}/>)}
+ {canMetric(me,'cash_collections')&&<ExchangeRateFooter rate={exchangeRate}/>}
  </section>;
 }

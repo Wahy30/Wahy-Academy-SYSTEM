@@ -1,6 +1,6 @@
 // Review 3: regression checks against the existing technical invariants at 7fd3e74. Fictional local D1 data only.
 // Money logic reviewed by ChatGPT only, not an independent human review. No policy or production changes.
-import { beforeEach,it } from 'vitest';
+import { beforeAll,afterEach,it } from 'vitest';
 import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,snapshot,stmt,run,jan,mar,ulid,issues,owner } from './support/accounting-review-2';
 import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
@@ -9,8 +9,22 @@ import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-ch
 import { readPeriodState } from '../src/modules/billing/ledger-periods';
 import { redactAudit } from '../src/worker/audit-redaction';
 const at=jan.toISOString(),timeout=120000;
-beforeEach(async()=>{await resetFamilies();},timeout);
+// The worker DB persists between tests in this file. resetFamilies does not delete billing dependents.
+beforeAll(async()=>{
+  await resetFamilies();
+  expect(await stmt("SELECT id,role,active FROM users WHERE id IN ('u_admin','u_owner') ORDER BY id").all().then(r=>r.results)).toEqual([{id:'u_admin',role:'admin',active:1},{id:'u_owner',role:'owner',active:1}]);
+},timeout);
 const family=async(phone:string)=>(await createCard(phone)).family.id;
+const rawFamilies=new Set<string>();
+const rawFamily=async(phone:string)=>{const f=await family(phone);rawFamilies.add(f);return f;};
+// Only the synthetic, unposted raw DB fixtures of R3-01/02 are removed, in FK order.
+// No guards are disabled, and service-created or posted documents are never deleted.
+afterEach(async()=>{
+  for(const f of rawFamilies){
+    await env.DB.batch([stmt('DELETE FROM payment_allocations WHERE payment_id IN (SELECT id FROM payments WHERE family_id=?1)',f),stmt('DELETE FROM payments WHERE family_id=?1',f),stmt('DELETE FROM invoices WHERE family_id=?1',f)]);
+    rawFamilies.delete(f);
+  }
+},timeout);
 const hash=()=>crypto.randomUUID().replace(/-/g,'').repeat(2);
 async function rawInvoice(f:string,start='2026-01-01',end='2026-02-01'){
   const id=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?3,'USD',1000,0,1000,'open',?5,?5,'user:u_admin')",id,f,start,end,at);return id;
@@ -23,7 +37,7 @@ const checklist=()=>readPeriodCloseChecklist(ctx(owner),{period:'2026-03',limit:
 
 // R3-01: isolate the current invoice-remainder trigger, not payment limit, duplicate pair or status snapshot.
 it('R3-01 DB rejects one minor unit above the invoice remainder, and accepts the exact remainder',async()=>{
-  const f=await family('+12025550171'),i=await rawInvoice(f),p=ulid();
+  const f=await rawFamily('+12025550171'),i=await rawInvoice(f),p=ulid();
   await env.DB.batch([paymentInsert(p,f,400),allocationInsert(ulid(),p,i,400,'partial'),setStatus(i,'partial')]);
   expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});
   const bad=ulid(),before=await snapshot();
@@ -36,7 +50,7 @@ it('R3-01 DB rejects one minor unit above the invoice remainder, and accepts the
 
 // R3-02: both limits and the status snapshot allow the candidate; only the pair uniqueness must reject it.
 it('R3-02 DB rejects duplicate payment/invoice pair while allowing the same payment on another invoice',async()=>{
-  const f=await family('+12025550172'),i=await rawInvoice(f),j=await rawInvoice(f,'2026-02-01','2026-03-01'),p=ulid();
+  const f=await rawFamily('+12025550172'),i=await rawInvoice(f),j=await rawInvoice(f,'2026-02-01','2026-03-01'),p=ulid();
   await env.DB.batch([paymentInsert(p,f,1000),allocationInsert(ulid(),p,i,400,'partial'),setStatus(i,'partial')]);
   expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});
   const before=await snapshot();
@@ -55,16 +69,21 @@ it('R3-03 inconsistent invoice status is detected and blocks both service and DB
   expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});expect(await issues()).toEqual([]);
   expect(await checklist()).toMatchObject({ready:true,can_close:true,issue_count:0});
   // Test-only status drift, no financial facts rewritten.
-  await setStatus(i,'paid').run();expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:400});
-  expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
-  expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
-  expect(await checklist()).toMatchObject({ready:false,can_close:false});
-  const before=await snapshot();
-  await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
-  await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-03',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
-  expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false,version:0});
-  // Restore only the synthetic fixture's correct status; no operational repair path is asserted.
-  await setStatus(i,'partial').run();expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
+  await setStatus(i,'paid').run();
+  try{
+    expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:400});
+    expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
+    expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
+    expect(await checklist()).toMatchObject({ready:false,can_close:false});
+    const before=await snapshot();
+    await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+    await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-03',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
+    expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false,version:0});
+  }finally{
+    // Restore only the synthetic fixture even on assertion failure; do not contaminate R3-04.
+    await setStatus(i,'partial').run();
+  }
+  expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
   expect(await close('2026-03')).toMatchObject({locked:true,version:1});
 },timeout);
 

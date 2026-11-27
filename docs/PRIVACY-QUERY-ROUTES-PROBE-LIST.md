@@ -664,6 +664,41 @@ Open DD-O7: late receipts may defer while dated expense payments reject; define 
 
 planOverdueMarkers is pure, no write. finance.overdue_grace_days range 0–30, default 7, requires approval. Inclusive Cairo due-date boundary: invoice due today is not overdue today. Only open/partial invoices eligible; full credit note yields paid and removes invoice from eligibility, partial note leaves it eligible. Reported source inspection: no route, cron or job invokes planner; no invoice.overdue event emitted. **Overdue is currently unavailable as a metric**, not zero or a live count. Integrating planner, event and UI metric and approving grace period are owner/product decisions. No integration or money logic change.
 
+### 6.14.5 Overdue planner with credit notes — S2 relay 111c
+
+Reported run on accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: full credit note on an open invoice changes its status to paid (no separate credited status), so the planner does not mark it overdue. Partial credit note of 400 against 1000 leaves status partial and is marked overdue in the reported case. The planner reads status rather than remaining balance. Open owner decisions: whether fully credited invoices should have a distinct display/status; whether overdue eligibility should use outstanding balance rather than status alone. The planner remains unwired and the metric unavailable, as in §6.14.4.
+
+### 6.14.6 Dashboard proposed-contract gate — S2 relay 112d (separate test/base pins)
+
+Reported test-open-decisions-2 `c7c7bd8f6cb4e86a23231709517ef215b414f415`, target source base `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`: five DC-T02–DC-T06 tests all fail in requireRoutes with "RED: proposed dashboard route not implemented" (attribution, collections, ad-spend). The proposed routes do not exist in src at that source pin. These failures establish route absence only; k=20, fixed months and numerator logic were not exercised by these tests. Reported combined suite: 15 failures (10 DD + 5 DC), one pass (neutral control 7.7a-zero); typecheck exit 0. Do not describe these RED gates as implemented behavior or a dashboard calculation pass. No proposed contract or decision approved.
+
+### 6.14.7 Compilation and build evidence — S2 relay 113
+
+Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: tsc worker, tsc web and Vite build all exit 0; index JS 452 kB, gzip 125 kB (reported sizes). Verification gap: repository has no lint script or ESLint/Biome/Prettier tooling per the report; no lint execution or passing lint claim. Wrangler dry-run pending (relay 115). Compile/build success is not deployment, D1 migration or full runtime verification.
+
+### 6.14.8 Expense categories, labels and corrections — S2 relay 114a
+
+| Area | Reported observation (unconfirmed by owner) |
+|---|---|
+| Versioned catalog | financial_categories is versioned; owner only creates/edits, admin denied. Confirmed expense retains its old category version. Disabled category rejects new expenses. [Source read] triggers block UPDATE/DELETE of expense_history and payroll_history. |
+| Labels and receipt | payee_label restricted to fixed list of 9, description to list of 12; free text rejected. Receipt null or internal_receipt only. |
+| Void and immutability | Confirmed unpaid expense can be voided with correction/duplicate/expense_cancelled and active journal_reversal source; second void with different reason rejected. Paid or partially paid expense/payroll cannot be voided or reversed in the application; confirmed documents cannot be edited. |
+
+Open owner/engineer decisions: real payees require code/list changes under current design; define approved catalog maintenance and correction lifecycle for paid expense/payroll. Do not suggest operational direct-storage edits. No accounting policy chosen.
+
+### 6.14.9 Manual payroll and teacher visibility — S2 relay 114b
+
+| Area | Reported observation (unconfirmed by owner) |
+|---|---|
+| Inputs | Manual category_code, currency, amount (positive integer minor units), period start/end and teacher_id. hours/rate_per_hour rejected; fractional amounts rejected; period end not future. |
+| Rates and hours | teacher_rates exists but is not read by payroll code in reported source inspection; owner has not supplied values. No hours-to-pay link. |
+| Periods and payment | Overlapping periods rejected for the same teacher even across currencies (see 109b); payment currency matches document currency. |
+| Read access | Service-level read owner/admin only. [Inferred from route absence] no endpoint for teacher to see own payroll at this pin; no teacher UI access verified. |
+
+Open owner decisions: keep manual payroll or approve a rate/hour formula; define purpose and use of teacher_rates (values remain TODO); decide whether teachers may view their own payroll through a scoped endpoint. No salary amount, rate, formula, permission or integration approved.
+
+**Evidence for 111c, 112d, 113, 114a/b:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Labels are transport labels; separate source/test pins above, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
+
 ## 7. Reviewer output and acceptance
 
 Produce a report with one record per checkout SHA × probe ID × role × query variant: expected/actual HTTP status, scoped row IDs/count (synthetic identifiers only), expected/actual sorted nested key paths, unexpected keys and absent-key verdict, positive-control evidence, BASE PASS/FAIL/BLOCKED/N/A, separate TARGET pending/owner decision. Record exact failing assertion without exposing stored text or token. For aggregate small samples report observation, not an approved privacy threshold. A source-only conclusion is not executed evidence; avoid claiming coverage if a fixture/route was absent or all requests denied. Verify no new writes from reads; no live network/integrations, no financial actions. No merge, deploy or approval from this documentation. Execution to be performed by a reviewer agent run (not independent of the ChatGPT/010 workflow, not a human review); no tests run by this editor.

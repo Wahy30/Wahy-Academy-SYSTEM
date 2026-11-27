@@ -100,9 +100,42 @@ The release-test configs were directly read at `pilot/test-dashboard-contract-4`
 - Web: `npx vitest run --config vitest.web.release.config.ts`
 - Worker: `npx vitest run --config vitest.release.config.ts`
 
-Reports follow-up (pending, not implemented on this docs line): add `test:release:web` and `test:release:worker` scripts. They are absent from package.json at this branch's inherited code baseline; do not claim their availability or change package.json here. Until Reports supplies and verifies those scripts, the two explicit npx commands above are the reference.
+Historical Reports follow-up (not implemented on this docs line): add `test:release:web` and `test:release:worker` scripts. Parts 46–47 update their status on mutants-2 separately below. They are absent from package.json at this branch's inherited code baseline; do not claim their availability or change package.json here. Until Reports supplies and verifies those scripts, the two explicit npx commands above are the reference.
 
 The configs select `src/web/__tests__/dashboard-contract.release.tsx` and `test/dashboard-phase1-release-contract.release.ts` respectively; release verification is a separate mandatory gate before approval. The sim scratch run above did not run the web suite. The separate changed web contract file result (16/16) is not a full default-suite result and is not attributed to the sim tree. No exact execution SHA or raw log for the Parts 40a–c file run was supplied. No CI dispatch, no production readiness.
+
+## Dashboard-line scratch evidence — Parts 41/42/44/46/47
+
+**Evidence boundary:** Parts 42 and 44 are reported reviewer scratch executions on a local merge of `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73` + `pilot/test-dashboard-mutants-1` @ `090f030ffe0fa477070e05da0c0187ebec913206`. These pins identify the input branches; the merged scratch tree was not a pushed commit. Exact merged-tree SHA/raw logs not supplied; no new execution by this editor. This is dashboard-line evidence only, not the finance integration tree.
+
+### Part 42 — dashboard-line default suites (reported literally)
+
+| Suite | Files | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| web | 64 | 1761 | 0 | 10 |
+| worker | 101 | 1575 | 0 | 0 |
+
+All 10 skipped web tests are in `credit-conflict-source.test.tsx` (integration only). No `tsc` run. These counts apply only to the scratch dashboard-line tree, not a pushed commit. Do not compare or combine them with the separate finance line (web 63 files/1831 passed; worker 175 files/2196 passed). No claim of full integrated coverage or release readiness. Parts 40a–c previously covered only the changed web contract file (16/16); this is a different run, not a retroactive expansion of that earlier evidence.
+
+**Part 44 — current behavior, reported from the dashboard scratch run (not approved policy):**
+
+| Area | Observed / reported result |
+|---|---|
+| Worker grants | `adSpend.read`: owner, admin, marketing, sales. `adSpend.manage`: owner, marketing. |
+| Existing GET /api/meta/spend | Same response shape for owner/admin/marketing/sales, including `spend_charged` and `egp_per_usd` for marketing; coordinator/teacher 403. No assumption that all amounts are non-null. |
+| Existing attribution | No registered standalone attribution route. Attribution is exposed through `ads_attribution` rows (including raw `ctwa_clid`) on GET /families/:id for owner/admin/marketing/sales/coordinator; teacher 403. Sales own-scope behavior was not tested; do not infer access to other sales actors' families. |
+| Proposed dashboard routes | /attribution, /ad-spend and /collections (under the proposed dashboard prefix) return 404 for all roles in the reported scratch run. This is consistent with the red release gate, not a successful authorization or projection check. |
+| Current dashboard UI | dashboard-3/4 render `meta_cost_*` and `attribution_coverage` for owner/admin only; narrower than the worker's existing marketing grant. Docs propose owner/admin/marketing for ad-spend and attribution. |
+
+**DD-O7 — open product decision, unconfirmed by owner:** which policy should prevail when aligning the existing worker permissions/response shapes, the narrower current UI and the proposed dashboard API audience? No choice, widening, restriction, grant change, DTO change or implementation is made here. Existing raw attribution access is not equivalent to an aggregate dashboard entitlement. The proposed owner/admin-only FX chip is a separate decision; this report does not change it.
+
+Direct source check of dashboard-3 `080b39b3c9e636b23028dca2bec616d7caf5d800` and dashboard-4 `a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3`: `demo.ts::canMetric` restricts advertising metrics to owner/admin with adSpend.read/all; attribution requires owner/admin plus billing.read/all and families.read/all. The UI check is static source verification here, distinct from reported runtime evidence. See [Part 44 — probe list §6.4](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#64-part-44--dashboard-line-scratch-findings).
+
+### Parts 41, 46 and 47 — scope and release follow-up
+
+- Part 41: referenced in the supplied review summary; exact findings/text were not supplied or recovered, so no additional result is attributed to it.
+- Part 46: `pilot/test-dashboard-mutants-2` @ `1c604ecfd4da2df53ec478b76958a9b34bdb2e9c`, boundary test file `src/web/__tests__/decision-dashboard-boundary-probes.test.tsx` reported 10/10 passed and M7 killed. This is a scoped reported mutation result, not a full suite, release-gate or tsc result.
+- Part 47: release scripts on mutants-2 alone reported failing because a required config file was missing. Direct repository inspection at that pin confirms `test:release:web` = `vitest run --config vitest.web.release.config.ts` and `test:release:worker` = `vitest run --config vitest.release.config.ts`; neither referenced config exists in the mutants-2 tree. Both configs exist at contract-4. No command rerun here. Script availability on mutants-2 is not evidence of a successful release test, nor of these scripts being present on the docs branch. On an integration tree carrying both scripts and configs, use `npm run test:release:web` and `npm run test:release:worker`; explicit equivalents remain `npx vitest run --config vitest.web.release.config.ts` and `npx vitest run --config vitest.release.config.ts`. Do not weaken the release gate or label missing-config failure as an executed contract assertion.
 
 ## Docs-final-3 ancestry
 

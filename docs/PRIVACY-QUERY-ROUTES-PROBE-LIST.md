@@ -169,6 +169,24 @@ No accepted query parameter in current base handlers for /health, /auth/me, /use
 
 The earlier 403/positive-control findings in §6.2 remain scoped to that run. These observations do not establish a complete field projection, new security policy, approved row scope, or full-suite pass. Q22 permissiveness is recorded as an exception rather than an additional defect: §4 already distinguishes strict validators from routes ignoring extras and disclaims blanket duplicate-key rejection. New dashboard API validation is a proposed contract, not current uniform behavior. Q11 coordinator ID visibility and the specific reports/meta duplicate-key cases remain not specifically retested. No code, test, database or permission changes.
 
+## 6.4 Part 44 — dashboard-line scratch findings
+
+**Evidence boundary:** Parts 42 and 44 are reported reviewer scratch executions on a local merge of `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73` + `pilot/test-dashboard-mutants-1` @ `090f030ffe0fa477070e05da0c0187ebec913206`. These pins identify the input branches; the merged scratch tree was not a pushed commit. Exact merged-tree SHA/raw logs not supplied; no new execution by this editor. This is dashboard-line evidence only, not the finance integration tree.
+
+**Part 44 — current behavior, reported from the dashboard scratch run (not approved policy):**
+
+| Area | Observed / reported result |
+|---|---|
+| Worker grants | `adSpend.read`: owner, admin, marketing, sales. `adSpend.manage`: owner, marketing. |
+| Existing GET /api/meta/spend | Same response shape for owner/admin/marketing/sales, including `spend_charged` and `egp_per_usd` for marketing; coordinator/teacher 403. No assumption that all amounts are non-null. |
+| Existing attribution | No registered standalone attribution route. Attribution is exposed through `ads_attribution` rows (including raw `ctwa_clid`) on GET /families/:id for owner/admin/marketing/sales/coordinator; teacher 403. Sales own-scope behavior was not tested; do not infer access to other sales actors' families. |
+| Proposed dashboard routes | /attribution, /ad-spend and /collections (under the proposed dashboard prefix) return 404 for all roles in the reported scratch run. This is consistent with the red release gate, not a successful authorization or projection check. |
+| Current dashboard UI | dashboard-3/4 render `meta_cost_*` and `attribution_coverage` for owner/admin only; narrower than the worker's existing marketing grant. Docs propose owner/admin/marketing for ad-spend and attribution. |
+
+**DD-O7 — open product decision, unconfirmed by owner:** which policy should prevail when aligning the existing worker permissions/response shapes, the narrower current UI and the proposed dashboard API audience? No choice, widening, restriction, grant change, DTO change or implementation is made here. Existing raw attribution access is not equivalent to an aggregate dashboard entitlement. The proposed owner/admin-only FX chip is a separate decision; this report does not change it.
+
+See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for Parts 41/42/46/47, and the dashboard-3/4 source pins. §6.3 remains the earlier finance-line evidence, not overwritten or generalized to this tree.
+
 ## 7. Reviewer output and acceptance
 
 Produce a report with one record per checkout SHA × probe ID × role × query variant: expected/actual HTTP status, scoped row IDs/count (synthetic identifiers only), expected/actual sorted nested key paths, unexpected keys and absent-key verdict, positive-control evidence, BASE PASS/FAIL/BLOCKED/N/A, separate TARGET pending/owner decision. Record exact failing assertion without exposing stored text or token. For aggregate small samples report observation, not an approved privacy threshold. A source-only conclusion is not executed evidence; avoid claiming coverage if a fixture/route was absent or all requests denied. Verify no new writes from reads; no live network/integrations, no financial actions. No merge, deploy or approval from this documentation. Independent reviewer to execute; no tests run by ChatGPT.

@@ -6,6 +6,7 @@ export const def: ModuleDef = {
   name: 'reports',
   routes: [
     { method: 'GET', path: '/reports/funnel', handler: 'funnel', permission: 'reports.read' },
+    { method: 'GET', path: '/reports/acquisition', handler: 'acquisition', permission: 'reports.read' },
     { method: 'GET', path: '/reports/hours', handler: 'hours', permission: 'reports.read' },
     { method: 'GET', path: '/reports/stop-reasons', handler: 'stopReasons', permission: 'reports.read' },
   ],

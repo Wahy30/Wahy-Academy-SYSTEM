@@ -10,3 +10,4 @@ const ctx = (c: C): s.Ctx => {
 export const funnel: RouteHandler = async (c) => c.json(await s.funnel(ctx(c), c.req.queries()));
 export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.queries()));
 export const stopReasons: RouteHandler = async (c) => c.json(await s.stopReasons(ctx(c), c.req.queries()));
+export const acquisition: RouteHandler = async (c) => c.json(await s.acquisition(ctx(c), c.req.queries()));

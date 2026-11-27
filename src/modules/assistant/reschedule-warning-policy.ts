@@ -1,6 +1,6 @@
 import { ApiError } from '../../contracts/api';
 export const DAY_MS=86400000;
-export const WARNING_SETTINGS={enabled:'reports.reschedule_warning_enabled',threshold:'reports.reschedule_warning_threshold',windowDays:'reports.reschedule_warning_window_days'} as const;
+export const WARNING_SETTINGS={enabled:'assistant.reschedule_warning_enabled',threshold:'assistant.reschedule_warning_threshold',windowDays:'assistant.reschedule_warning_window_days'} as const;
 export type WarningRaw=Record<keyof typeof WARNING_SETTINGS,string|null>;
 export const invalid=():never=>{throw new ApiError('validation','invalid reschedule warning input');};
 export const conflict=():never=>{throw new ApiError('conflict','reschedule warning changed or unavailable');};

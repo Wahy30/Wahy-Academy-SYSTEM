@@ -30,6 +30,7 @@ describe('reschedule warning — synthetic local pilot',()=>{
   expect(()=>evaluateWarning([a],t,0,30,null)).toThrow();
  });
  it('RW-002 enabled false, closed inputs, human role, local gate, valid configuration and fixture eligibility',async()=>{
+  expect(WARNING_SETTINGS).toEqual({enabled:'assistant.reschedule_warning_enabled',threshold:'assistant.reschedule_warning_threshold',windowDays:'assistant.reschedule_warning_window_days'});
   expect(warningConfig({enabled:null,threshold:null,windowDays:null})).toEqual({enabled:false,threshold:3,windowDays:30});
   await expect(evaluate()).rejects.toMatchObject({code:'forbidden'});await enable();
   for(const role of ['sales','marketing','coordinator','teacher'] as const)await expect(evaluate(NOW,'demo_a',ctx(NOW,role))).rejects.toMatchObject({code:'forbidden'});

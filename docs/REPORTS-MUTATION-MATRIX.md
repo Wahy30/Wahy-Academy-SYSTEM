@@ -523,3 +523,18 @@ At baseline, `migrations/0027_notification_foundation.sql:4–6` excludes assist
 - `npx --no-install vitest run test/reports-mutation-checks.test.ts test/reports-mutation-relations.test.ts test/reports-mutation-triggers.test.ts`
 - Full worker suite in chunks, including existing original tests and privacy registry; report actual counts and SHA.
 - Run real migration mutations separately; record exact SQL anchor, named failing test, result and any masking. Do not report isolated probes as real mutant kills. No tests or CI results claimed for this work.
+
+## Reports-16 — weekly release overlap boundaries
+
+`migrations/0106_weekly_summary.sql:50`, second CASE WHEN of `weekly_release_insert_guard`. The six tests in `test/reports-weekly-release-boundaries.test.ts` exercise the installed trigger directly, without service validation or scratch predicates. Each test resets the local D1 binding and reapplies migrations, inserts two valid fictional fixtures with distinct starts/IDs, then inserts the existing release before attempting the candidate. The duplicate guard, UNIQUE, FK and CHECK constraints cannot mask the target comparisons for these valid rows.
+
+| Real SQL mutation (one at a time) | Named failing test (expected) | Witness: existing / candidate (exclusive end) |
+|---|---|---|
+| `f.weekly_start<n.weekly_end` → `f.weekly_start<=n.weekly_end` | RM-WB-01 adjacent candidate before existing (strict start vs end) | Nov 09–16 / Nov 02–09 |
+| `f.weekly_end>n.weekly_start` → `f.weekly_end>=n.weekly_start` | RM-WB-02 adjacent candidate after existing (strict end vs start) | Nov 02–09 / Nov 09–16 |
+| Remove `f.weekly_start<n.weekly_end AND` | RM-WB-03 gapped candidate before existing (start vs end required) | Nov 16–23 / Nov 02–09 |
+| Remove `AND f.weekly_end>n.weekly_start` | RM-WB-04 gapped candidate after existing (end vs start required) | Nov 02–09 / Nov 16–23 |
+
+RM-WB-05 and RM-WB-06 require the exact overlap rejection for candidates Nov 08–15 and Nov 15–22 against Nov 09–16, and assert the ledger remains unchanged. All dates are fictional catalog weeks in November 2026. The gapped witnesses distinguish comparison removal from inclusive-boundary mutation; adjacency also kills removal of the corresponding comparison, so these are designated witnesses, not exclusive kills.
+
+Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-weekly-release-boundaries.test.ts`; then apply each of the four mutations independently to the real migration, rerun, and restore. Expected kills only; execution not performed in this review.

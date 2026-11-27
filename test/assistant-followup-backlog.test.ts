@@ -5,6 +5,9 @@ import { BACKLOG_AS_OF,backlogFixture } from '../src/modules/assistant/followup-
 import { projectBacklog } from '../src/modules/assistant/followup-backlog-queries';
 import { getFollowupBacklog } from '../src/modules/assistant/followup-backlog-service';
 import { resetWeekly,ctx,local,rows,setting } from './support/weekly-summary-harness';
+import { req } from './support/families-harness';
+import { authorize } from '../src/worker/rbac';
+import { listLost } from '../src/modules/families/queries';
 const enable=()=>setting(BACKLOG_SETTINGS.enabled,true);
 const get=(key='demo_full',c=ctx())=>getFollowupBacklog(local(),c,{fixture_key:key});
 const at=(age:number)=>new Date(Date.parse(BACKLOG_AS_OF)-age).toISOString();
@@ -60,9 +63,41 @@ describe('assistant followup backlog — closed fictional projection',()=>{
  it('FB-007 real-table-shaped fictional poison row is ignored, no DB writes/tasks/sends/AI and replay stable',async()=>{
   await enable();const first=await get();
   await env.DB.prepare("INSERT INTO families(id,source_key,next_step,next_step_at,assignee_id,created_at,updated_at) VALUES('demo_g_0_0_0','other','Fake step',?1,'u_admin',?2,?2)").bind(at(8*DAY_MS),BACKLOG_AS_OF).run();
-  const tables=['families','stage_history','tasks','events','notification_queue','audit_log','settings','message_log','payments','family_satisfaction_followups'];
+  // This branch has notification_queue, but no message_log migration. Keep a fixed local snapshot; never silently skip missing expected tables.
+  const tables=['families','stage_history','tasks','events','event_handlers_done','jobs','notification_queue','audit_log','settings','users','payments','family_satisfaction_followups'];
   const before=await Promise.all(tables.map(t=>rows('SELECT * FROM '+t)));
   expect(await get()).toEqual(first);expect(await get()).toEqual(first);expect(JSON.stringify(first)).not.toMatch(/demo_|family_id|next_step_at|assignee_id/);
   expect(await Promise.all(tables.map(t=>rows('SELECT * FROM '+t)))).toEqual(before);
+ });
+ it('FB-008 /families/lost preserves the pre-refactor query results, reason precedence, scopes, ordering and limit',async()=>{
+  // Independent frozen oracle from 406716b families/queries.ts:200–214. Do not import the extracted predicates.
+  const active="SELECT id FROM users WHERE active = 1 AND deleted_at IS NULL";
+  const legacy=(role:'admin'|'sales',now:Date,limit=200)=>rows(`SELECT id,parent_name,source_key,stage_key,next_step,next_step_at,assignee_id,
+   CASE WHEN assignee_id NOT IN (${active}) THEN 'assignee_inactive' ELSE 'next_step_overdue' END AS lost_reason
+   FROM families WHERE deleted_at IS NULL AND anonymized_at IS NULL AND contact_opt_out = 0
+   AND stage_key NOT IN ('lost', 'disqualified') AND (next_step_at < ? OR assignee_id NOT IN (${active}))
+   AND ${role==='admin'?'1 = 1':'assignee_id = ?'} ORDER BY next_step_at LIMIT ?`,now.toISOString(),...(role==='sales'?['u_sales']:[]),limit);
+  const now=new Date(),past=(days:number)=>new Date(now.getTime()-days*DAY_MS).toISOString(),future=(days:number)=>new Date(now.getTime()+days*DAY_MS).toISOString();
+  const seed=async(id:string,due:string,assignee='u_sales',stage='qualified',opt=0,deleted:string|null=null,erased:string|null=null,merged:string|null=null)=>{
+   await env.DB.prepare("INSERT INTO families(id,source_key,stage_key,next_step,next_step_at,assignee_id,contact_opt_out,deleted_at,anonymized_at,merged_into_id,created_at,updated_at) VALUES(?1,'other',?2,'Fake step',?3,?4,?5,?6,?7,?8,?9,?9)").bind(id,stage,due,assignee,opt,deleted,erased,merged,past(30)).run();
+  };
+  await seed('demo_other_overdue',past(6),'u_admin');await seed('demo_inactive_overdue',past(5),'u_sales2');
+  await seed('demo_own_overdue',past(4));await seed('demo_paid_overdue',past(3),'u_sales','paid');await seed('demo_active_overdue',past(2),'u_sales','active');
+  await seed('demo_inactive_future',future(2),'u_sales2');await seed('demo_future',future(1));
+  await seed('demo_lost',past(7),'u_sales','lost');await seed('demo_disqualified',past(8),'u_sales','disqualified');
+  await seed('demo_optout',past(9),'u_sales','qualified',1);await seed('demo_deleted',past(10),'u_sales','qualified',0,past(1));
+  await seed('demo_erased',past(11),'u_sales','qualified',1,null,past(1));await seed('demo_merged',past(12),'u_sales','qualified',0,past(1),null,'demo_own_overdue');
+  await env.DB.prepare("UPDATE users SET active=0 WHERE id='u_sales2'").run();
+  const pairs=(rs:Record<string,unknown>[])=>rs.map(r=>[r.id,r.lost_reason]);
+  const expected=[['demo_other_overdue','next_step_overdue'],['demo_inactive_overdue','assignee_inactive'],['demo_own_overdue','next_step_overdue'],['demo_paid_overdue','next_step_overdue'],['demo_active_overdue','next_step_overdue'],['demo_inactive_future','assignee_inactive']];
+  for(const role of ['admin','sales'] as const){
+   const auth=authorize({kind:'user',userId:'u_'+role,role},'families.read')!,before=await legacy(role,now);
+   expect(pairs(before)).toEqual(role==='admin'?expected:expected.filter(x=>['demo_own_overdue','demo_paid_overdue','demo_active_overdue'].includes(x[0]!)));
+   expect(await listLost(env.DB,auth,now)).toEqual(before);expect(await listLost(env.DB,auth,now,2)).toEqual(await legacy(role,now,2));
+   const res=await req('GET','/families/lost',role);expect(res.status).toBe(200);expect(res.json).toEqual({families:before});
+  }
+  await seed('demo_exact',now.toISOString());await seed('demo_one_ms',new Date(now.getTime()-1).toISOString());
+  const auth=authorize({kind:'user',userId:'u_admin',role:'admin'},'families.read')!,actual=await listLost(env.DB,auth,now);
+  expect(actual).toEqual(await legacy('admin',now));expect(actual.some(r=>r.id==='demo_exact')).toBe(false);expect(actual.some(r=>r.id==='demo_one_ms')).toBe(true);
  });
 });

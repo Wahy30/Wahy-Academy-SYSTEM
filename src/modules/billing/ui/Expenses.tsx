@@ -8,7 +8,7 @@ import { useMutation } from '../../../web/useMutation';
 import { CURRENCIES,type Currency } from '../../../contracts/types';
 import { Money,Unavailable } from './parts';
 import { parseMinor } from './money';
-import { expenseGrant,adGrant,payees,descriptions,cancelReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,readExpense,execute,load,validFacts,type Loaded,type Category,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend } from './expense-client';
+import { expenseGrant,adGrant,payees,descriptions,cancelReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,readExpense,createExpenseWriter,load,validFacts,type Loaded,type Category,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend } from './expense-client';
 type Tab='expense'|'ad';
 type ExpenseInput={category:string;payee:string;description:string;currency:Currency|'';amount:string;date:string;receipt:boolean};
 type AdInput={account:string;day:string;amount:string;kind:'base'|'adjustment';reason:string};
@@ -36,6 +36,7 @@ export function Expenses({me}:{me:Me}){
 }
 function Screen({me}:{me:Me}){
  const [tab,setTab]=useState<Tab>(expenseGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[reconcile,setReconcile]=useState(false);
+ const [write]=useState(()=>createExpenseWriter(me));
  const mutation=useMutation(),heading=useRef<HTMLHeadingElement>(null),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
  const catalog=useResource(tab==='expense'&&expenseGrant(me)?'expense-catalog':null,s=>load(()=>categories(me,s)));
  const adCatalog=useResource(tab==='ad'&&adGrant(me)?'ad-catalog':null,s=>load(()=>accounts(me,s)));
@@ -57,10 +58,11 @@ function Screen({me}:{me:Me}){
   try{start({kind:'ad',spend:{account_id:chosen.id,day:ad.day,campaign_key:'account',currency:chosen.currency,amount:n,kind:ad.kind,reason_code:ad.kind==='base'?null:ad.reason,idempotency_key:crypto.randomUUID()}});}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية.'});}
  }
  async function send(){
-  const i=reviewRef.current;if(!i||mutation.pending||reconcile)return;
+  const i=reviewRef.current;if(!i||mutation.pending||reconcile||feedback?.unavailable&&!mutation.uncertain)return;
+  if(i.kind==='ad'?!adGrant(me):!expenseGrant(me)){setFeedback({unavailable:true,message:'الإجراء غير متاح لحسابك.'});return;}
   if(mutation.uncertain){if(!retryChecked)return;mutation.resetAfterReview();}
   setRetryChecked(false);setFeedback(null);
-  const result=await mutation.run(s=>execute(me,i,s));
+  const result=await mutation.run(s=>write(me,i,s));
   if(result.status==='success'){
    uncertainRef.current=false;reviewRef.current=null;setReview(null);
    if(result.data.kind==='expense'){setRecord({...result.data.ack,terminal:result.data.terminal});setEditing(false);setCancelReason('');stored.reload();}
@@ -68,7 +70,7 @@ function Screen({me}:{me:Me}){
   }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية غير مؤكدة أو الاتصال غير متاح. راجع السجل قبل إعادة نفس الطلب، ولا تنشئ طلبًا آخر.'});}
   else if(result.status==='error'){
    if(uncertainRef.current){setReconcile(true);setFeedback({unavailable:true,message:'لم تتأكد نتيجة المحاولة السابقة. راجع السجل مع الإدارة قبل أي عملية جديدة.'});return;}
-   setFeedback({unavailable:result.code==='forbidden'||result.code==='not_found'||result.code==='csrf',message:result.code==='conflict'?'الفترة المحاسبية مغلقة أو العملية متعارضة مع الحالة الحالية. راجع البيانات؛ لا يوجد تأجيل تلقائي.':result.message});
+   setFeedback({unavailable:result.code==='forbidden'||result.code==='not_found'||result.code==='csrf',message:result.code==='conflict'?(i.kind==='confirm'?'تعذر ترحيل المصروف: الفترة المحاسبية مغلقة أو حالة المسودة اتغيرت. لم يؤكد السيرفر الترحيل؛ راجع السجل. لا يوجد تأجيل تلقائي.':'الفترة المحاسبية مغلقة أو العملية متعارضة مع الحالة الحالية. راجع البيانات؛ لا يوجد تأجيل تلقائي.'):result.message});
    if(result.code==='conflict'&&record)stored.reload();
   }
  }
@@ -85,7 +87,7 @@ function Screen({me}:{me:Me}){
    <p className="billing-notice">{isAd?'تسجيل سجل صرف فقط؛ ترحيل دفتر الأستاذ ليس ضمن هذه العملية.':i.kind==='confirm'?'سيُسجل المصروف مقابل التزام مستحق؛ لن يتم سداد نقدي. بعد التأكيد لا يمكن تعديل المصروف.':i.kind==='cancel'?'إلغاء المسودة فقط، دون ترحيل.':'حفظ مسودة فقط، دون ترحيل أو سداد.'}</p>
    {showFeedback}{mutation.uncertain&&!reconcile&&<label className="billing-check"><input type="checkbox" checked={retryChecked} onChange={e=>setRetryChecked(e.target.checked)}/>راجعت السجل وأريد إعادة نفس الطلب بنفس البيانات والمعرّف</label>}
    {reconcile&&record&&<button type="button" className="billing-secondary" onClick={stored.reload}>إعادة قراءة السجل</button>}
-   <div className="screen-actions"><button type="button" className="primary-action" disabled={mutation.pending||reconcile||mutation.uncertain&&!retryChecked} onClick={()=>void send()}>{mutation.pending?'جاري الإرسال…':mutation.uncertain?'إعادة نفس الطلب':i.kind==='confirm'?'تأكيد الترحيل':i.kind==='cancel'?'تأكيد الإلغاء':isAd?'تأكيد تسجيل الصرف':'حفظ المسودة'}</button><button type="button" className="billing-secondary" disabled={busy} onClick={clearReview}>رجوع</button></div>
+   <div className="screen-actions"><button type="button" className="primary-action" disabled={mutation.pending||reconcile||mutation.uncertain&&!retryChecked||!!feedback?.unavailable&&!mutation.uncertain} onClick={()=>void send()}>{mutation.pending?'جاري الإرسال…':mutation.uncertain?'إعادة نفس الطلب':i.kind==='confirm'?'تأكيد الترحيل':i.kind==='cancel'?'تأكيد الإلغاء':isAd?'تأكيد تسجيل الصرف':'حفظ المسودة'}</button><button type="button" className="billing-secondary" disabled={busy} onClick={clearReview}>رجوع</button></div>
   </section>;
  }
  return <section className="billing-screen expense-screen" dir="rtl"><PageHeader title="المصروفات والصرف الإعلاني"><p className="billing-intro">تسجيل المصروفات ومراجعتها، والصرف اليدوي لكل حساب وعملة. تسجيل السداد خارج نطاق هذه الشاشة.</p></PageHeader>

@@ -2,12 +2,11 @@
 import { type Currency } from '../../../contracts/types';
 import { isIsoDate } from '../../../shared/time';
 import { api,HttpError,RequestError,errorText,type Me } from '../../../web/api';
-import { permissionScope } from '../../../web/access';
+import { expenseUiGrant,manualAdUiGrant } from '../../../web/access';
 import { todayInCairo } from '../../../web/format';
 import { validId,validCurrency,validAmount } from './client';
 import { parseMinor } from './money';
-export const expenseGrant=(me:Me)=>(me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-export const adGrant=(me:Me)=>me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+export const expenseGrant=expenseUiGrant,adGrant=manualAdUiGrant;
 // Browser-safe mirrors of accounting-review-11 expense-labels.ts and accounting-reasons.ts; codes, not free text.
 export const payees={software_provider:'مزود برامج',advertising_platform:'منصة إعلانية',marketing_provider:'مزود تسويق',training_provider:'مزود تدريب',telecom_provider:'مزود اتصالات',financial_provider:'مزود خدمات مالية',government_entity:'جهة حكومية',operational_supplier:'مورد تشغيل',charity_organization:'جهة خيرية'};
 export const descriptions={software_subscription:'اشتراك برنامج',hosting_service:'استضافة',advertising_cost:'تكلفة إعلان',content_production:'إنتاج محتوى',design_service:'خدمة تصميم',training_cost:'تدريب',communication_cost:'اتصالات',transaction_fees:'رسوم معاملات',tax_payment:'ضريبة',equipment_purchase:'شراء معدات',operational_service:'خدمة تشغيل',charitable_expense:'مصروف خيري'};
@@ -49,8 +48,11 @@ export async function categories(me:Me,s:AbortSignal){if(!expenseGrant(me))throw
 export async function accounts(me:Me,s:AbortSignal){if(!adGrant(me))throw denied();const p=object(await call('GET','/billing/ad-spend/accounts',undefined,s));if(p.can_enter_manual!==true)throw denied();
  return rows<Account>(p.rows,v=>{const x=object(v);if(!validId(x.id)||!label(x.label)||!validCurrency(x.currency)||!(x.sync_start_date===null||isIsoDate(x.sync_start_date)))throw malformed();return {id:x.id,label:x.label,currency:x.currency,sync_start_date:x.sync_start_date};},v=>v.id);
 }
-export function validFacts(f:ExpenseFacts){return code(f.category_code)&&validCurrency(f.currency)&&validAmount(f.amount)&&validDay(f.expense_date)&&has(payees,f.payee_label)&&has(descriptions,f.description)&&(f.receipt_ref===null||f.receipt_ref==='internal_receipt');}
-function validSpend(v:ManualSpend){return validId(v.account_id)&&validDay(v.day)&&v.campaign_key==='account'&&validCurrency(v.currency)&&Number.isSafeInteger(v.amount)&&!Object.is(v.amount,-0)&&uuid(v.idempotency_key)&&(v.kind==='base'?v.amount>=0&&v.reason_code===null:v.kind==='adjustment'&&v.amount!==0&&has(adReasons,v.reason_code));}
+const exactKeys=(v:unknown,keys:readonly string[])=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const factKeys=['category_code','currency','amount','expense_date','payee_label','description','receipt_ref'] as const;
+const spendKeys=['account_id','day','campaign_key','currency','amount','kind','reason_code','idempotency_key'] as const;
+export function validFacts(f:ExpenseFacts){return exactKeys(f,factKeys)&&code(f.category_code)&&validCurrency(f.currency)&&validAmount(f.amount)&&validDay(f.expense_date)&&has(payees,f.payee_label)&&has(descriptions,f.description)&&(f.receipt_ref===null||f.receipt_ref==='internal_receipt');}
+function validSpend(v:ManualSpend){return exactKeys(v,spendKeys)&&validId(v.account_id)&&validDay(v.day)&&v.campaign_key==='account'&&validCurrency(v.currency)&&Number.isSafeInteger(v.amount)&&!Object.is(v.amount,-0)&&uuid(v.idempotency_key)&&(v.kind==='base'?v.amount>=0&&v.reason_code===null:v.kind==='adjustment'&&v.amount!==0&&has(adReasons,v.reason_code));}
 const pathFor=(id:string)=>'/billing/expenses/'+encodeURIComponent(id);
 function ack(raw:unknown,id?:string,previous?:number,allowUnchanged=false):ExpenseAck{const x=object(raw);if(!validId(x.expense_id)||id!==undefined&&x.expense_id!==id||!version(x.version)||(previous===undefined?x.version!==1:x.version!==previous+1&&(!allowUnchanged||x.version!==previous)))throw malformed();return {expense_id:x.expense_id,version:x.version};}
 const nullableMinor=(v:unknown):number|null=>{if(v===null||v===undefined)return null;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||Object.is(v,-0))throw malformed();return v;};
@@ -74,4 +76,22 @@ export async function execute(me:Me,intent:Intent,s:AbortSignal):Promise<WriteRe
  if(intent.kind==='cancel'){if(!has(cancelReasons,intent.reason))throw invalid();return {kind:'expense',ack:ack(await call('POST',path+'/cancel',{...body,reason_code:intent.reason},s),row.expense_id,row.version),terminal:true};}
  if(!validDay(row.expense_date))throw invalid();
  const raw=object(await call('POST',path+'/confirm',{...body,deferral_reason:null},s));if(!validId(raw.journal_id))throw malformed();return {kind:'expense',ack:ack(raw,row.expense_id,row.version),terminal:true};
+}
+
+// Mounted-screen replay guard, not a substitute for server-side idempotency/actor verification.
+// Separate namespaces mirror correctionKey('expense', ...) and correctionKey('ad_manual', ...).
+export function createExpenseWriter(me:Me){
+ const actor=me.user.id,role=me.user.role,attempts=new Map<string,string>();
+ return async (current:Me,intent:Intent,s:AbortSignal):Promise<WriteResult>=>{
+  if(current.user.id!==actor||current.user.role!==role||!(intent.kind==='ad'?adGrant(current):expenseGrant(current)))throw denied();
+  if(intent.kind==='create'||intent.kind==='ad'){
+   const key=intent.kind==='create'?intent.key:intent.spend.idempotency_key;
+   if(!uuid(key)||(intent.kind==='create'?!validFacts(intent.facts):!validSpend(intent.spend)))throw invalid();
+   const namespace=intent.kind==='create'?'expense:':'ad_manual:',slot=namespace+key.toLowerCase();
+   const signature=JSON.stringify([actor,role,intent.kind==='create'?factKeys.map(k=>intent.facts[k]):spendKeys.filter(k=>k!=='idempotency_key').map(k=>intent.spend[k])]);
+   const previous=attempts.get(slot);if(previous!==undefined&&previous!==signature)throw new HttpError(409,'conflict');
+   attempts.set(slot,signature);
+  }
+  return execute(current,intent,s);
+ };
 }

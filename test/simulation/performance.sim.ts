@@ -52,13 +52,13 @@ describe.sequential('F6 local performance and bounded work',()=>{
     },600_000);
   }
   scenario('SIM-F-068','bounded family pagination and aggregate reads at seeded scale',async(api,_clock,metrics)=>{
-    type Page={families:Row[];next_cursor:string|null};
+    interface Page {families:Row[];next_cursor:string|null}
     const samples:number[]=[],sizes:number[]=[],bytes:number[]=[],before=await count('SELECT COUNT(*) AS n FROM audit_log');
-    async function walk(actor:string,expected:string[],pageSize:number){
+    async function walk(actor:string,expected:string[],pageSize:number):Promise<number>{
       const seen:string[]=[],cursors=new Set<string>();let cursor:string|null=null,requests=0;
       do{
-        const path='/families?limit='+pageSize+(cursor?'&cursor='+encodeURIComponent(cursor):'');
-        const page=await timed(samples,()=>ok<Page>(api,'GET',path,actor,200));requests++;sizes.push(page.families.length);bytes.push(new TextEncoder().encode(JSON.stringify(page)).byteLength);
+        const path:string='/families?limit='+pageSize+(cursor?'&cursor='+encodeURIComponent(cursor):'');
+        const page:Page=await timed<Page>(samples,():Promise<Page>=>ok<Page>(api,'GET',path,actor,200));requests++;sizes.push(page.families.length);bytes.push(new TextEncoder().encode(JSON.stringify(page)).byteLength);
         expect(page.families.length).toBeLessThanOrEqual(pageSize);expect(requests).toBeLessThanOrEqual(Math.ceil(expected.length/pageSize)+1);
         for(const row of page.families){expect(seen).not.toContain(row.id);if(seen.length)expect(row.id<seen[seen.length-1]!).toBe(true);seen.push(row.id);}
         cursor=page.next_cursor;if(cursor!==null){expect(page.families).toHaveLength(pageSize);expect(cursor).toBe(page.families[page.families.length-1]!.id);expect(cursors.has(cursor)).toBe(false);cursors.add(cursor);}

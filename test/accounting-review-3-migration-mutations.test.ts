@@ -132,7 +132,7 @@ for(const [name,line] of [['billing_deferred_payment_family_immutable',4],['bill
   if(!ancestor)throw Error('missing ancestor predicate');
   cases[2]=['unrelated',bad,swap(ancestor,'0')];
   cases.push(['recursive hop',f,rm(' UNION SELECT f.id FROM families f JOIN ancestors a ON f.merged_into_id=a.id'),false],
-    ['wrong ancestor identity',bad,rm(' WHERE id=previous.family_id')]);
+    ['wrong ancestor identity',replaceRows(bad,'families',[...bad.families!.rows,{id:'unrelated_child',deleted_at:at,merged_into_id:'other'}]),rm(' WHERE id=previous.family_id')]);
   // "target identity" needs ancestry to the target key with no matching target row.
   if(name.includes('payment'))cases.push(['not deferred',drop(bad,'payment_posting_deferrals'),rm(' AND EXISTS(SELECT 1 FROM payment_posting_deferrals d WHERE d.payment_id=previous.id)'),false],
     ['unrelated deferral',edit(bad,'payment_posting_deferrals',{payment_id:'other'}),rm(' WHERE d.payment_id=previous.id'),false]);
@@ -334,4 +334,80 @@ it('M60a 0060:7-14 audit creation scope, counts and exact allocation fields',asy
   expect(await issueRows(p,replaceRows(f,'audit_log',[a[0]!,{...a[1]!,after_json:'not json'}]))).toEqual([{source_id:'p'}]);
   const malformed=replaceRows(f,'audit_log',[a[0]!,{...a[1]!,after_json:'not json'}]);
   await expect(issueRows(mutated(p,swap("CASE WHEN json_valid(a.after_json) THEN a.after_json ELSE '{}' END","a.after_json",1)),malformed)).rejects.toThrow(/malformed JSON/i);
+},120000);
+
+// 0059/0060 final reconciliation projections: run the actual installed CASE/WHEN
+// over controlled precomputed facts and lines. Distinct predicates, not an
+// end-to-end claim about how the underlying facts/views were produced.
+type IssueRow={source_type:string;source_id:string;issue:string};
+async function issuesFor(p:string,f:Fixture){return query<IssueRow>(f,'SELECT source_type,source_id,issue FROM ('+p+') ORDER BY source_type,source_id,issue');}
+async function issueProbe(p:string,f:Fixture,m:Mutation,want:IssueRow[],after:IssueRow[]=[]){
+  expect(await issuesFor(p,f),m.anchor+' baseline').toEqual(want);
+  expect(await issuesFor(mutated(p,m),f),m.anchor+' mutant').toEqual(after);
+  expect(await issuesFor(p,f),m.anchor+' restored').toEqual(want);
+}
+function legacyFixture(type:'refund'|'payment'):Fixture{
+  const f=refundFixture(),kind=type==='refund'?'refund':'record',source='source';
+  const line={entry_id:'journal',source_id:source,currency:'USD',role_code:'cash',is_category:0,debit:0,credit:100,mapping_valid:1,reverses_line_id:null};
+  const expected={source_id:source,currency:'USD',role_code:'cash',is_category:0,debit:0,credit:100};
+  return {...f,['ledger_legacy_'+type+'_facts']:rel({source_id:source,currency:'USD',valid:1}),
+    ['ledger_'+type+'_posting_dates']:rel({source_id:source,valid:1,posting_date:posting,deferral_id:'defer',deferred_journal_id:'journal'}),
+    ['ledger_legacy_'+type+'_expected_lines']:rel(expected,{...expected,role_code:'receivable',debit:100,credit:0}),
+    ledger_legacy_actual_lines:rel(line,{...line,role_code:'receivable',debit:100,credit:0}),
+    ledger_payment_allocation_audit_issues:empty('source_id'),
+    journal_entries:rel({id:'journal',source_type:type,source_id:source,posting_kind:kind,status:'posted',currency:'USD',reversal_of:null,posting_date:posting}),
+    journal_lines:rel({entry_id:'journal'},{entry_id:'journal'})};
+}
+for(const type of ['refund','payment'] as const)it('M'+(type==='refund'?'59f':'60b')+' installed '+type+' issue WHEN branches and matching predicates (0059:61-69 / 0060:21-29)',async()=>{
+  const p=await view('ledger_legacy_'+type+'_issues'),f=legacyFixture(type),facts='ledger_legacy_'+type+'_facts',dates='ledger_'+type+'_posting_dates',expectedLines='ledger_legacy_'+type+'_expected_lines',kind=type==='refund'?'refund':'record';
+  const issue=(issue:string)=>({source_type:type,source_id:'source',issue});
+  expect(await issuesFor(p,f)).toEqual([]);
+  const dateValid="NOT EXISTS(SELECT 1 FROM "+dates+" x WHERE x.source_id=d.source_id AND x.valid=1)";
+  await issueProbe(p,edit(f,facts,{valid:0}),swap('d.valid<>1','0'),[issue('invalid_source')]);
+  if(type==='payment')await issueProbe(p,replaceRows(f,'ledger_payment_allocation_audit_issues',[{source_id:'source'}]),swap('EXISTS(SELECT 1 FROM ledger_payment_allocation_audit_issues a WHERE a.source_id=d.source_id)','0'),[issue('invalid_source')]);
+  await issueProbe(p,edit(f,dates,{valid:0}),swap(dateValid,'0'),[issue('amount_mismatch'),issue('invalid_source')],[issue('amount_mismatch')]);
+  const missing="NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.source_type='"+type+"' AND j.source_id=d.source_id AND j.posting_kind='"+kind+"' AND j.status='posted')";
+  await issueProbe(p,drop(f,'journal_entries'),swap(missing,'0'),[issue('missing')]);
+  const mismatch="NOT EXISTS(SELECT 1 FROM "+dates+" x WHERE x.source_id=d.source_id AND x.valid=1 AND x.posting_date=j.posting_date AND (x.deferral_id IS NULL OR x.deferred_journal_id=j.id))";
+  await issueProbe(p,edit(f,'journal_entries',{posting_date:'2026-03-02'}),swap(mismatch,'0'),[issue('amount_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{currency:'EGP'}),swap('j.currency<>d.currency','0'),[issue('amount_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{reversal_of:'other'}),swap('j.reversal_of IS NOT NULL','0'),[issue('amount_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{posting_kind:'wrong'}),swap("j.posting_kind<>'"+kind+"'",'0'),[issue('amount_mismatch'),issue('missing')],[issue('missing')]);
+  await issueProbe(p,edit(f,dates,{deferred_journal_id:'other'}),rm(' AND (x.deferral_id IS NULL OR x.deferred_journal_id=j.id)'),[issue('amount_mismatch')]);
+  const noDeferral=edit(f,dates,{deferral_id:null,deferred_journal_id:null});
+  await issueProbe(p,noDeferral,rm('x.deferral_id IS NULL OR '),[],[issue('amount_mismatch')]);
+  const lineCount="(SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM "+expectedLines+" e WHERE e.source_id=d.source_id)";
+  await issueProbe(p,replaceRows(f,'journal_lines',[...f.journal_lines!.rows,{entry_id:'journal'}]),swap(lineCount,'0'),[issue('amount_mismatch')]);
+  for(const [col,value,anchor] of [['entry_id','other','l.entry_id=j.id AND '],['currency','EGP',' AND l.currency=e.currency'],['role_code','other',' AND l.role_code=e.role_code'],['is_category',1,' AND l.is_category=e.is_category'],['debit',1,' AND l.debit=e.debit'],['credit',99,' AND l.credit=e.credit'],['mapping_valid',0,' AND l.mapping_valid=1'],['reverses_line_id','other',' AND l.reverses_line_id IS NULL']] as const)
+    await issueProbe(p,edit(f,'ledger_legacy_actual_lines',{[col]:value}),rm(anchor),[issue('amount_mismatch')]);
+  // Removing the source id/type/status filters must not let decoy journal
+  // rows satisfy missing-posting or create false mismatches.
+  for(const [col,value,anchor] of [['source_type','other',"j.source_type='"+type+"' AND "],['source_id','other',' AND j.source_id=d.source_id'],['status','draft'," AND j.status='posted'"],['posting_kind','wrong'," AND j.posting_kind='"+kind+"'"]] as const){
+    const decoy=edit(f,'journal_entries',{[col]:value}),base=col==='posting_kind'?[issue('amount_mismatch'),issue('missing')]:[issue('missing')];
+    await issueProbe(p,decoy,rm(anchor,col==='posting_kind'?undefined:0),base,col==='posting_kind'?[issue('amount_mismatch')]:[]);
+  }
+},120000);
+
+it('M59g 0059:51-54 posting-date evidence CASE, journal identity and historical lock proof',async()=>{
+  const p=await view('ledger_refund_posting_dates'),f=refundFixture(),d={...f.candidate!.rows[0]!};
+  const actual:Fixture={...f,refund_posting_deferrals:rel(d)};
+  const result=(q:string,x:Fixture)=>query<{valid:number;original_date:string;posting_date:string;deferral_id:string|null;deferred_journal_id:string|null}>(x,'SELECT valid,original_date,posting_date,deferral_id,deferred_journal_id FROM ('+q+')');
+  const validity=async(q:string,x:Fixture)=>{const r=await result(q,x);expect(r).toHaveLength(1);return r[0]!.valid;};
+  const check=async(x:Fixture,m:Mutation,want=0)=>{
+    expect(await validity(p,x),m.anchor+' baseline').toBe(want);expect(await validity(mutated(p,m),x),m.anchor+' mutant').toBe(1-want);expect(await validity(p,x),'restored').toBe(want);
+  };
+  expect(await result(p,actual)).toEqual([{valid:1,original_date:original,posting_date:posting,deferral_id:'deferral',deferred_journal_id:'journal'}]);
+  expect(await result(p,drop(actual,'refund_posting_deferrals'))).toEqual([{valid:1,original_date:original,posting_date:original,deferral_id:null,deferred_journal_id:null}]);
+  await check(edit(actual,'refunds',{credit_lot_id:'lot'}),rm('r.credit_lot_id IS NULL AND '));
+  await check(edit(actual,'refund_posting_deferrals',{reason_code:'other'}),rm(" AND d.reason_code='closed_period_late_refund'"));
+  const date=p.match(/ AND d\.original_date IS \(SELECT date\(r\.created_at,[\s\S]*?c\.end_utc\)/)?.[0];if(!date)throw Error('missing historical Cairo date predicate');
+  await check(edit(actual,'refund_posting_deferrals',{original_date:'2026-01-16'}),rm(date));
+  for(const [col,val,anchor] of [['id','other','j.id=d.journal_id AND '],['source_type','payment'," AND j.source_type='refund'"],['source_id','other',' AND j.source_id=r.id'],['posting_kind','other'," AND j.posting_kind='refund'"],['status','draft'," AND j.status='posted'"],['posting_date','2026-03-02',' AND j.posting_date=d.posting_date'],['currency','EGP',' AND j.currency=r.currency'],['reversal_of','other',' AND j.reversal_of IS NULL'],['created_at','2026-03-14T12:00:00.000Z',' AND j.created_at=d.created_at'],['created_by','user:other',' AND j.created_by=d.created_by']] as const)
+    await check(edit(actual,'journal_entries',{[col]:val}),rm(anchor));
+  for(const [col,val,anchor] of [['id','other','a.id=d.period_lock_action_id AND '],['period','2026-02'," AND a.period=substr(d.original_date,1,7)"],['action','reopen'," AND a.action='close'"]] as const)
+    await check(edit(actual,'period_lock_actions',{[col]:val}),rm(anchor));
+  const raw=replaceRows(edit(actual,'refund_posting_deferrals',{period_lock_action_id:null}),'period_locks',[{period:'2026-01'}]);
+  expect(await validity(p,raw)).toBe(1);
+  await check(drop(raw,'period_locks'),swap("EXISTS(SELECT 1 FROM period_locks l WHERE l.period=substr(d.original_date,1,7))",'1'));
+  await check(replaceRows(edit(raw,'refund_posting_deferrals',{period_lock_action_id:'wrong'}),'period_lock_actions',[]),rm('d.period_lock_action_id IS NULL AND '));
 },120000);

@@ -14,7 +14,7 @@
 // infeasible in pilot D1 volume, but not a schema invariant. Test malformed/overflow adapter results
 // explicitly at the read boundary, not with corrupted rows or altered SQL views.
 import { env } from 'cloudflare:test';
-import { afterEach,beforeEach,describe,expect,it } from 'vitest';
+import { afterEach,beforeAll,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
@@ -41,11 +41,31 @@ async function enable(source_type:string){
   if(!row)throw Error('missing source fixture');sources.set(source_type,row);
   await setFinancialSourceActive(ctx(),{source_type,active:true,expected_updated_at:row.updated_at});
 }
-beforeEach(async()=>{await resetFamilies();});
+// Workers Vitest v4 plugin isolates storage per file, not per test:
+// https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/
+// Explicit fixture cleanup and full trigger verification are required even when a test fails.
+type TriggerDefinition={name:string;sql:string};
+const triggerDefinitions=async()=>(await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name").all<TriggerDefinition>()).results;
+const sourceState=async()=>(await env.DB.prepare('SELECT code,active,updated_at FROM financial_source_types ORDER BY code').all()).results;
+let baselineTriggers:TriggerDefinition[]=[],baselineSources:Awaited<ReturnType<typeof sourceState>>=[];
+beforeAll(async()=>{baselineTriggers=await triggerDefinitions();baselineSources=await sourceState();expect(baselineTriggers.length).toBeGreaterThan(0);});
+async function restoreAndVerifyTriggers(){
+  const current=new Set((await triggerDefinitions()).map(t=>t.name)),missing=baselineTriggers.filter(t=>!current.has(t.name));
+  if(missing.length)await env.DB.batch(missing.map(t=>env.DB.prepare(t.sql)));
+  expect(await triggerDefinitions()).toEqual(baselineTriggers);
+}
+async function assertClean(){
+  for(const table of ['journal_entries','journal_lines','expense_history','expenses','payment_allocations','payments','invoices'])expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM '+table).first()).toEqual({count:0});
+  expect(await sourceState()).toEqual(baselineSources);
+}
+beforeEach(async()=>{
+  expect(await triggerDefinitions()).toEqual(baselineTriggers);await assertClean();
+  try{await resetFamilies();}finally{await restoreAndVerifyTriggers();}
+});
 afterEach(async()=>{
   // Teardown only: remove only our fixtures, restoring the original deletion guards atomically.
   const db=env.DB,guards=['billing_expense_history_no_delete','billing_expenses_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete'];
-  if(expenseId!==null||invoiceId!==null||draftId!==null){
+  try{if(expenseId!==null||invoiceId!==null||draftId!==null){
     const defs=await Promise.all(guards.map(name=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
     if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
     const journalWhere='id=?1 OR source_id IN (?2,?3) OR reversal_of IN (SELECT journal_id FROM expense_history WHERE expense_id=?2 AND status=\'confirmed\')';
@@ -59,9 +79,13 @@ afterEach(async()=>{
       db.prepare('DELETE FROM payment_allocations WHERE invoice_id=?1').bind(invoiceId),
       db.prepare('DELETE FROM payments WHERE family_id=?1').bind(familyId),
       db.prepare('DELETE FROM invoices WHERE id=?1').bind(invoiceId),...defs.map(d=>db.prepare(d!.sql))]);
+  }}finally{
+    // The normal batch recreates guards atomically; finally also restores any missing guard
+    // (including harness guards) and verifies the original SQL, even after a failed assertion/cleanup.
+    try{for(const [code,row] of sources)await run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE code=?1',code,row.active,row.updated_at);}
+    finally{sources.clear();expenseId=invoiceId=familyId=draftId=null;await restoreAndVerifyTriggers();}
   }
-  for(const [code,row] of sources)await run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE code=?1',code,row.active,row.updated_at);
-  sources.clear();expenseId=invoiceId=familyId=draftId=null;
+  await assertClean();
 });
 
 // Fault injection only at the COUNT(*) result boundary; every other query uses real D1.
@@ -98,10 +122,12 @@ describe('Phase H report hardening',()=>{
       await env.DB.batch(batch);
     }
     const c=await confirmExpense(ctx(),{expense_id:e.expense_id,expected_version:499,deferral_reason:null});
-    const before=await detail(c.journal_id);expect(before.source.history).toHaveLength(500);expect(before.source.history[499]).toMatchObject({version:500,status:'confirmed'});expect(before.source.related).toEqual([]);
+    const confirmedJournal=c.journal_id;if(confirmedJournal===null)throw Error('confirmed expense has no journal');
+    const before=await detail(confirmedJournal);expect(before.source.history).toHaveLength(500);expect(before.source.history[499]).toMatchObject({version:500,status:'confirmed'});expect(before.source.related).toEqual([]);
     const v=await voidExpense(ctx(),{expense_id:e.expense_id,expected_version:500,reason_code:'correction'});
     expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM expense_history WHERE expense_id=?1').bind(e.expense_id).first()).toEqual({count:501});
-    for(const id of [c.journal_id,v.journal_id])await expect(detail(id)).rejects.toMatchObject({code:'conflict',message:'journal source requires a narrower selection'});
+    const voidJournal=v.journal_id;if(voidJournal===null)throw Error('voided expense has no journal');
+    for(const id of [confirmedJournal,voidJournal])await expect(detail(id)).rejects.toMatchObject({code:'conflict',message:'journal source requires a narrower selection'});
   },30000);
   it('accepts 500 distinct invoice allocations and rejects 501 related rows (no history overflow)',async()=>{
     await enable('invoice');familyId=(await createCard('+12125550186')).family.id;invoiceId=ulid();

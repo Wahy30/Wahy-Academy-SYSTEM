@@ -49,6 +49,12 @@ describe('expense screen, proposed endpoints only',()=>{
   fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
   fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();
  });
+ it('focuses review, return, saved record and ad entry without positive tabindex',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  expect(host.querySelector('.expense-screen')?.getAttribute('dir')).toBe('rtl');const date=field('تاريخ المصروف (القاهرة)') as HTMLInputElement;expect(date.dir).toBe('ltr');expect(date.required).toBe(true);expect(field('المبلغ')?.labels?.[0]?.textContent).toBe('المبلغ');
+  await prepareExpense();expect(document.activeElement).toBe(host.querySelector('.expense-review h3'));await click('رجوع');expect(document.activeElement?.textContent).toBe('تسجيل مصروف جديد');await click('مراجعة المصروف');await click('حفظ المسودة');expect(document.activeElement?.textContent).toBe('مسودة محفوظة');expect(host.querySelector('.expense-record [role=alert]')).toBeNull();
+  await click('الصرف الإعلاني');expect(document.activeElement?.textContent).toBe('إدخال الصرف الإعلاني اليدوي');expect((field('اليوم (القاهرة)') as HTMLInputElement).dir).toBe('ltr');expect(Array.from(host.querySelectorAll<HTMLElement>('[tabindex]')).every(el=>el.tabIndex<=0)).toBe(true);expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
+ });
  it('reviews exact amount, saves only a draft, prevents duplicate click, then separately confirms without payment',async()=>{
   const pending=deferred<Response>();let state:Record<string,unknown>=baseRow;
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>{

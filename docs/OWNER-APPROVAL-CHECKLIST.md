@@ -12,7 +12,7 @@
 
 ## مانع إصدار مفتوح — S2 129c
 
-**RELEASE-BLOCKER — S2 129c (open, unconfirmed by owner):** reviewer agent run relayed via the 010 account, scratch, fake data, accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. After legacy-shaped backfill four residual ledger_legacy_issues remain; owner close attempts for 2026-01, 02 and 05 rejected "ledger reconciliation required before close", period_locks=0. Global close guard; no supported waiver found. Legacy void/refund treatment needs reviewed code/policy and an end-to-end regression before release; actual data prevalence unknown. [Evidence §6.14.24](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61424-release-blocker--global-period-close-rejection-after-legacy-backfill-s2-relay-129c). No direct database correction, source activation or release authorization.
+**RELEASE-BLOCKER — S2 129c (open, unconfirmed by owner):** reviewer agent run relayed via the 010 account, scratch, fake data, accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. After legacy-shaped backfill four residual ledger_legacy_issues remain; owner close attempts (Jan, Feb, May tested: 2026-01, 2026-02, 2026-05) rejected "ledger reconciliation required before close", period_locks=0. Global close guard; no supported waiver found. Legacy void/refund treatment needs reviewed code/policy and an end-to-end regression before release; actual data prevalence unknown. [Evidence §6.14.24](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61424-release-blocker--global-period-close-rejection-after-legacy-backfill-s2-relay-129c). No direct database correction, source activation or release authorization.
 
 **129d follow-up [run]:** isolated legacy void (no money) and legacy refund (200 USD minor units, missing supporting facts); diagnostic fixture comparison identified the void-state constraint, not a legitimate correction. A separate close attempt with only the refund remaining was not run; continued blocking is likely [inferred] from the global guard in 129c. Code/policy for verified legacy net-zero void and historical refund facts required, no rewrite of history or waiver. [Evidence §6.14.24 / 129d](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#s2-relay-129d--isolated-legacy-fact-diagnosis-follow-up-to-129c).
 
@@ -25,6 +25,8 @@
 - [ ] الدفتر يبدأ فارغًا؛ المالك يقرر الـbackfill وتوقيت تفعيل المصادر قبل go-live أو بعده، مع منع عرض دفتر ناقص على أنه مكتمل. كل دفعة أثناء تعطيل المصادر تزيد missing.
 - [ ] تحديد حماية الصفوف المالية القديمة من التعديل وظهور/احتساب فواتير الأسر المجهولة أو المحذوفة في القوائم والتقارير.
 - [ ] upgrade path tested schema-only on sqlite؛ اختبار ترقية D1 ببيانات ومراجعة runner والذرية والاسترداد والتطبيق بعد الترقية لا يزال مطلوبًا. بيانات حقيقية غير معروفة؛ لا نشر أو تفعيل.
+
+- [ ] **RELEASE-BLOCKER CANDIDATE — 161b:** report 500-line cap, no source paging; January and as_of reports rejected in scale smoke. Real academy volume unknown; decide scalable complete report availability and handle narrow-selection conflict as unavailable, not zero. Candidate only, no decision. 159/160 paid-entry correction and erased-family stranded balance policies remain open.
 
 ## 1. قرار تجاري / مالي ملزم
 

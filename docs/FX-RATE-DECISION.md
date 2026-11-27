@@ -4,7 +4,7 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT, unconfirmed by owner.**
+**اقتراح غير مؤكد من المالك / proposal by engineer and ChatGPT, unconfirmed by owner.**
 
 الوسم الموحد للاقتراحات؛ المستخدم (ملكيته القانونية غير مثبتة). مراجعة 011 للنسخة السابقة لا تعني مراجعة هذا التجميع أو اعتماد المالك. هذا النص يحل محل اختيار auto-authoritative feed والإجمالي المحول الاختياري في النسخة السابقة. لا تغيير B26 في سجل المالك، لا runtime أو merge/deploy/spend أو بيانات حقيقية.
 

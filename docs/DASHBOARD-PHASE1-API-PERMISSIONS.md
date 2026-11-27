@@ -6,7 +6,7 @@
 
 **proposal by engineer and ChatGPT, unconfirmed by owner**
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق؛ التفويض غير محقق)، غير مؤكد من المالك.** مراجعات 011 السابقة تُسجل كأدلة منفصلة على نطاقها، لا مراجعة لهذا التجميع ولا اعتماد المالك. المستخدم (ملكيته القانونية غير مثبتة). هذه وثيقة تصميم فقط، جميع أسماء المسارات الجديدة والعقود والـmigration أدناه مقترحات وليست تنفيذًا.
+**اقتراح غير مؤكد من المالك.** مراجعات 011 السابقة تُسجل كأدلة منفصلة على نطاقها، لا مراجعة لهذا التجميع ولا اعتماد المالك. المستخدم (ملكيته القانونية غير مثبتة). هذه وثيقة تصميم فقط، جميع أسماء المسارات الجديدة والعقود والـmigration أدناه مقترحات وليست تنفيذًا.
 
 ## 1. الهدف والمراجع
 
@@ -131,7 +131,7 @@ sales: مسار GET /meta/spend الحالي يبقى مفتوحًا لدور ا
 
 ## 7. التنفيذ المستقبلي والقبول
 
-Claude Code وحده بعد إذن أحمد يتولى contracts/*، dispatcher، worker/RBAC، ModuleDef/module.ts، privacy.ts، migration والـhandlers وintegration adapter وjobs؛ هذه الوثيقة لا تعدلها ولا تفرض تسجيل مسار. reuse read-only owning-module queries؛ no cross-write. budget free-only: indexed date/FK، bounded batches، daily_stats وفق الموجود وCLAUDE، لا full scan للـevents، لا Cron ثالث، لا fetch لكل قارئ، لا خدمة مدفوعة. أي اقتراح FX عند الطلب في نموذج owner (read-only transient) يحتاج integration review؛ لا كتابة في dashboard GET. لا بيانات حقيقية في tests/prompts/logs.
+Claude Code وحده بعد إذن صاحب القرار الفعلي يتولى contracts/*، dispatcher، worker/RBAC، ModuleDef/module.ts، privacy.ts، migration والـhandlers وintegration adapter وjobs؛ هذه الوثيقة لا تعدلها ولا تفرض تسجيل مسار. reuse read-only owning-module queries؛ no cross-write. budget free-only: indexed date/FK، bounded batches، daily_stats وفق الموجود وCLAUDE، لا full scan للـevents، لا Cron ثالث، لا fetch لكل قارئ، لا خدمة مدفوعة. أي اقتراح FX عند الطلب في نموذج owner (read-only transient) يحتاج integration review؛ لا كتابة في dashboard GET. لا بيانات حقيقية في tests/prompts/logs.
 
 | اختبار قبول مستقبلي (وهمي فقط) | النتيجة |
 |---|---|

@@ -1,6 +1,6 @@
 # R3-12 — migration mutation matrix (0057–0061, 0042:20)
 
-Baseline `a8b0078`: engineer reports typecheck 0, 1687 worker tests including src, one xfail (B3f), all 13 R3-11 tests pass. No production change, migration, owner decision or original test change. **Verified at `05ba712`:** the engineer ran all 21 new R3-12 tests successfully; the worker suite reported 1708 tests including src, with one expected failure (B3f). The independent technical reviewer reran the 21 tests. In addition, seven real migration-file mutations were reported killed by their corresponding named regression tests (0057 ×2, 0058 ×1, 0059 ×2, 0061 ×2). Independent review of `05ba712` subsequently reported 24 additional mutations killed, zero survivors and no blocker in the reviewed R3-12 mutation scope. The only unmutated items in that review are 0059:11 and the 0060 partial expression index (0060:3–4). These are engineer/reviewer-reported results, not a new execution by ChatGPT. Money logic reviewed by ChatGPT only, not an independent human review.
+Baseline `a8b0078`: engineer reports typecheck 0, 1687 worker tests including src, one xfail (B3f), all 13 R3-11 tests pass. No production change, migration, owner decision or original test change. **Verified at `05ba712`:** the engineer ran all 21 new R3-12 tests successfully; the worker suite reported 1708 tests including src, with one expected failure (B3f). The reviewer agent run relayed via the 010 account reran the 21 tests. In addition, seven real migration-file mutations were reported killed by their corresponding named regression tests (0057 ×2, 0058 ×1, 0059 ×2, 0061 ×2). Independent review of `05ba712` subsequently reported 24 additional mutations killed, zero survivors and no blocker in the reviewed R3-12 mutation scope. The only unmutated items in that review are 0059:11 and the 0060 partial expression index (0060:3–4). These are engineer/reviewer-reported results, not a new execution by ChatGPT. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## How to read the matrix
 
@@ -41,7 +41,7 @@ New tests are in [test/accounting-review-3-migration-mutations.test.ts](../test/
 
 ## Verified real migration-file mutation runs
 
-Reported by the engineer and independent technical reviewer: each of the seven real migration-file mutants was killed by its corresponding named test. The report available for this documentation update gives the per-file counts, not the exact edited SQL anchors or individual failing test names. The right column locates the named test families in the matrix above; it is not an invented one-to-one mapping of the seven executed mutants.
+Reported by the engineer and reviewer agent run relayed via the 010 account: each of the seven real migration-file mutants was killed by its corresponding named test. The report available for this documentation update gives the per-file counts, not the exact edited SQL anchors or individual failing test names. The right column locates the named test families in the matrix above; it is not an invented one-to-one mapping of the seven executed mutants.
 
 | Migration | Reported kills | Named regression test family (see matrix) |
 |---|---:|---|
@@ -74,4 +74,4 @@ Reported by the engineer and independent technical reviewer: each of the seven r
 
 ## CI
 
-Engineer and independent technical reviewer confirmed R3-11 stress-file wall-clock of approximately 97–170 seconds for the single file, depending on the machine. CI needs a longer chunk timeout or smaller/split chunks; this is local runner wall-clock, not Workers CPU or free-tier evidence. Do not weaken page sizes, coverage or timeouts based on an unmeasured production assumption.
+Engineer and reviewer agent run relayed via the 010 account confirmed R3-11 stress-file wall-clock of approximately 97–170 seconds for the single file, depending on the machine. CI needs a longer chunk timeout or smaller/split chunks; this is local runner wall-clock, not Workers CPU or free-tier evidence. Do not weaken page sizes, coverage or timeouts based on an unmeasured production assumption.

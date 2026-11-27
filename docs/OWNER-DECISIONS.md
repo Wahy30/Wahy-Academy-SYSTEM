@@ -1365,3 +1365,14 @@ proposal by engineer and ChatGPT, unconfirmed by owner. Source: the engineer's r
 ## Owner sign-off record (blank)
 
 Record one decision at a time: ID; approved exact value or rejected alternative; environment/scope; owner/date; accountant or lawyer evidence where applicable; implementation and verification reference. Until recorded, the item retains the label **unconfirmed, owner to confirm**.
+
+## Open accounting follow-ups — S2 relays 159–161b (unconfirmed by owner)
+
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** reviewer agent run relayed via the 010 account; scratch copy of `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. See [reported evidence](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61434-reports-vs-direct-sql-at-scale--s2-relay-161-run). No choice made.
+
+| Open item | Evidence and options | Status |
+|---|---|---|
+| Paid payroll/expense wrong payee or amount | 159 [run]: no supported correction after any payment; retain restriction or design audited correction lifecycle. 159b [run]: late void can produce negative current-period expense; report note/deferral policy proposed only. | Unconfirmed by owner |
+| Stranded balance/credit lot after family erasure | 160 [run]: retained history, credit/invoice read and new receipt rejected; [inferred] outstanding or unused credit may be stranded. Tie to retention and lot expiry/unapply; decide authorized, minimal-data settlement/read lifecycle. | Unconfirmed by owner |
+| Cash-correction reversal and revenue | 161 reported source-oracle consistency; cash_correction does not lower revenue [inferred policy candidate]. Keep rule or approve another recognition treatment with accountant. | Unconfirmed by owner |
+| report 500-line cap, no paging — RELEASE-BLOCKER CANDIDATE | 161b [run]: month/as_of failures on synthetic load, no narrower equivalent cumulative balance. Determine scalable complete report contract, measure real volume and D1 cost, or restrict report availability. Candidate, not decided; never truncate or show zero. | Unconfirmed by owner |

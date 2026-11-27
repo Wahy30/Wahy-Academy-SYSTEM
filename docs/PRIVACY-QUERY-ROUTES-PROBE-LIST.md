@@ -6,7 +6,7 @@
 
 **proposal by engineer and ChatGPT, unconfirmed by owner.**
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported reviewer agent run scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported reviewer agent run scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
 
 **Imported document:** copied from `pilot/docs-privacy-3` at `d51dec224a30a60fb56e50e77887e50fb992f2bc` (absent from dashboard-all-1), preserving source expectations and updating only evidence/status and cross-references. Companion [PRIVACY-PROJECTION-DESIGN.md](PRIVACY-PROJECTION-DESIGN.md) is imported from the same pin. No tests or checklist copied.
 
@@ -229,7 +229,7 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 tree/worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data only, status codes and field names, not personal values or credentials. The labels 59a/b, 60a/b, 61a, 62a/b, 63a/b, 64a/b, 65a/b, 66, 67, 68a/b, 69a/b, 70a/b and 71a/b are chat relay labels in S2, not separately assigned reviewer report numbers. Grouped references below refer to those relays only. No independent rerun or raw logs supplied here. Money logic: reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة) is not attributed legal ownership or review authorship.
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** Every observation and proposed expectation below is provisional; DD-O7 and all associated product decisions remain OPEN, unconfirmed by owner. Status-only results do not establish persistence or authorization unless separately observed; no code, grants, money logic or production state changed.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** Every observation and proposed expectation below is provisional; DD-O7 and all associated product decisions remain OPEN, unconfirmed by owner. Status-only results do not establish persistence or authorization unless separately observed; no code, grants, money logic or production state changed.
 
 ### 6.8.1 Write controls — S2 relay labels 59a/b, 60a/b, 61a
 
@@ -305,7 +305,7 @@ Not tested: interruption mid-job and retry; concurrent execution (separate suite
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 tree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional data only. Relays 72a/72b, 73a/73b, 75, 76, 79, 80, 81, 82, 83 (first installment), 83b/84 are transport labels, not separately assigned reviewer report numbers. Reported runs, source-derived explanations and inferences are distinguished below. Raw logs not supplied; no rerun by this editor. No credentials, real personal data or operational bypass instructions recorded. Money logic: reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة).
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** Every row and candidate is provisional and unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no code, grants, workflow or money logic change, no release approval.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** Every row and candidate is provisional and unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no code, grants, workflow or money logic change, no release approval.
 
 ### 6.9.1 MFA administration, audit and rate-limit policy — S2 relays 72a/b, 75, 76, 82
 
@@ -380,7 +380,7 @@ Scoped conclusion: phone/email present on family resources in the tested set; li
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; base test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data, synthetic clocks and isolated test DB only. Labels 85, 86, 87, 88, 88b are S2 chat relay labels, not independently assigned reviewer report numbers. The MFA candidate was temporarily tested on scratch and reverted, not committed or applied here. Candidate-run tree is not the unmodified baseline. Exact candidate commit and raw logs not supplied. No rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة).
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** All results, proposed policies and severity judgments below are provisional, unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no production approval, no code, grants, workflow or money logic change.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** All results, proposed policies and severity judgments below are provisional, unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no production approval, no code, grants, workflow or money logic change.
 
 ### 6.10.1 MFA candidate validation — S2 relays 85 and 86
 
@@ -433,7 +433,7 @@ Open DD-O7: automatic reconciliation or alert-only workflow; consistent detail/b
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 base `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data and status/field observations only. 89, 90, 90b, 91 and 92 are S2 relay labels, not independently assigned reviewer report numbers. Relays 89–91 are reported scratch execution plus source inspection where stated; 92 is analysis only, not a run or implementation. Raw logs not supplied. No local Git or tests run by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة).
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** All observations, options and estimates below are unconfirmed by owner; DD-O7 remains OPEN. No policy chosen, no code, grants, workflow, tests or money logic changed.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** All observations, options and estimates below are unconfirmed by owner; DD-O7 remains OPEN. No policy chosen, no code, grants, workflow, tests or money logic changed.
 
 ### 6.11.1 Teacher bookability and silent lesson generation skips — S2 relay 89
 
@@ -507,7 +507,7 @@ Open DD-O7: retain combined reason or split missing vs differing price; whether 
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; fictional fixtures, temporary databases, reported status/field names and synthetic amounts only. Labels 94a/b, 95a/b, 96, 97a/b, 99a/b/c and 100 are S2 transport labels, not independently assigned report numbers. Base for 94–97 and 100: test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`. Base for 99a/b/c: accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; do not combine results from the two trees. Read-only repository review; reported mutations were confined to reviewer scratch. Raw logs not supplied, no rerun or local Git by this editor. Money logic: reviewed by ChatGPT only, not an independent human review (historical label, not a verified review sign-off). المستخدم (ملكيته القانونية غير مثبتة).
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** All findings, candidates, policy options and severity assessments are provisional, unconfirmed by owner. DD-O7 OPEN; no selection, no code, grants, workflow, money logic, merge or production activation.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** All findings, candidates, policy options and severity assessments are provisional, unconfirmed by owner. DD-O7 OPEN; no selection, no code, grants, workflow, money logic, merge or production activation.
 
 ### 6.12.1 Coverage warning and branch boundaries — relay 94a
 
@@ -581,7 +581,7 @@ Open DD-O7: keep source flags off until explicit owner authorization and reviewe
 
 **Evidence boundary:** reviewer agent run relayed via account 010, scratch; accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fictional temporary databases, read-only repository review. 101, 101b and 102 are S2 transport labels, not independently assigned report numbers. The reported tests and source observations are not new executions by this editor. Raw logs not supplied. Money logic: reviewed by ChatGPT only, not an independent human review; this label is not a verified sign-off. المستخدم (ملكيته القانونية غير مثبتة).
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** All results and options are provisional, unconfirmed by owner. DD-O7 remains OPEN; no choice, code, permissions, migrations, workflow, financial policy or activation changed.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** All results and options are provisional, unconfirmed by owner. DD-O7 remains OPEN; no choice, code, permissions, migrations, workflow, financial policy or activation changed.
 
 ### 6.13.1 Refund approval guard correction — S2 relay 101
 
@@ -621,7 +621,7 @@ Release prerequisites remain: exercise actual D1 migration in authorized fiction
 
 **Evidence:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Base accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`. Labels 109a/b/c, 110a/b/c, 111/111b are chat relay labels, not separately assigned report numbers. Reported service runs and source inspection only; no raw logs or rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة).
 
-**اقتراح من المهندس وشات جي بي تي (منسوب لأحمد، غير محقق)، غير مؤكد من المالك — التفويض غير محقق.** All observations, options and interpretations below are unconfirmed by owner. Delegation unverified. DD-O7 open; no policy, code, permissions, workflow, migration or financial changes.
+**اقتراح غير مؤكد من المالك — التفويض غير محقق.** All observations, options and interpretations below are unconfirmed by owner. Delegation unverified. DD-O7 open; no policy, code, permissions, workflow, migration or financial changes.
 
 ### 6.14.1 Two-currency internal consistency — S2 relay 109a
 
@@ -699,6 +699,31 @@ Open owner decisions: keep manual payroll or approve a rate/hour formula; define
 
 **Evidence for 111c, 112d, 113, 114a/b:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Labels are transport labels; separate source/test pins above, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
+#### S2 relay 159 — wrong-entry correction for payroll and expenses (PARTIAL)
+
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor. [run] This part is partial: wrong-month and close/reopen cases were not in 159; see later 159b separately.
+
+| Area | Reported evidence |
+|---|---|
+| Unpaid confirmed documents [run] | Only supported correction is void + new document before any payment. Payroll revise and cancel refused "payroll draft changed". voidPayroll with reason correction succeeds; new draft for same teacher and period confirms, void frees overlap. Recognized 900 with three movements (+1000, -1000, +900), balanced, zero issues. |
+| Wrong payee [run]+[read] | Payroll teacher cannot be changed; void + new draft for unpaid document. [read] expense-labels.ts lines 5–6: fixed nine payee_label values and 12 description values (closes the earlier description-list count check); [run] free text refused. "explicit approved expense labels required" is a code message, not evidence of owner approval. |
+| Paid or partly paid [run]+[read] | Example payment 200 of 500: voidPayroll refused "paid payroll cannot be voided"; expense refused "paid expense cannot be voided". [read] No payment reversal or edit for either; [run] reverseJournal on payment journal blocked. Extra payment up to outstanding amount or new document for difference are the supported additions, not corrections of a wrong paid payee/overpayment. |
+
+**OWNER FLAG [inferred], open:** wrong paid payee or amount has no supported correction path. Owner/engineer must decide; no choice made.
+
+#### S2 relay 159b — wrong month and closed-period correction
+
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor. [run] Distinct follow-up to partial 159.
+
+| Area | Reported evidence |
+|---|---|
+| Void after close | January payroll voided in February after January close; reversal posts on void day in February; January unchanged. February USD expense can be negative: -400 = 300 net - 700 January payroll void. [inferred] Reader note in report proposed; business meaning/label not approved. |
+| Closed-month new document | Without deferral, rejected "payroll period locked; explicit deferral required"; expense likewise. Payroll deferral reason late_salary only; invalid reason gives "invalid ledger code". [read] Void posts on today's date even after reopening. |
+| Owner reopen/reclose | Admin rejected "ledger administration required"; owner reopen v2, January expense posts in January without deferral; reclose v3, zero issues. Exact replay of void; per-currency trial balance balanced. |
+| Currency overlap | USD payroll blocks EGP for same teacher and period, reconfirmed. |
+
+Not run: refunds in same fixture ([inferred] separate). Open owner decisions: treatment of negative expense caused by late void, reader note, deferral/reopen policy and supported correction of paid documents. No choice.
+
 ### 6.14.10 Wrangler offline dry-run — S2 relay 116 (follow-up to 113)
 
 [run] Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: wrangler deploy --dry-run, no login or network, nothing deployed. Default, -e staging and -e production each exit 0; [run, Part 116] Total Upload 575.60 KiB, gzip 138.39 KiB (reported). Bindings use placeholder D1 identifiers from wrangler.toml: all-zero UUID for local default only, REPLACE_WITH_STAGING_D1_ID and REPLACE_WITH_PRODUCTION_D1_ID for staging/production (configuration source checked by this editor). This demonstrates bundle construction only, not actual deployment, valid live bindings, D1 migration or runtime readiness. Lint remains a verification gap.
@@ -754,6 +779,22 @@ Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, reported full f
 | Teacher erasure | [read] no teacher anonymize/delete route or function, suspension only. [run] In isolated scratch with simulated soft-deleted teacher, readPayroll still works and returns teacher_id; new payroll for that teacher rejected; teacher name remains in teachers and payroll_history retains teacher_id. No in-app teacher erasure path established. |
 
 Open owner/legal decisions: retained financial facts after family erasure (existing decision), teacher anonymization/erasure lifecycle preserving required history without unnecessary identity, and whether authorized accounting reads should remain available for an anonymized family. No claim of legal sufficiency, no real erasure or data changes. See also §6.12.4 for legacy pin evidence, not interchangeable with this accounting pin.
+
+#### S2 relay 160 — anonymise and merge with money history
+
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor.
+
+| Check | Reported observation |
+|---|---|
+| Merge [run] | Family S into T over HTTP: all invoices/payments moved to T (4 of 4, 0 left on S), credit lot moved (600 = 1000 - 400); reconcile zero, all five ledger report kinds byte-identical before/after, S read "family unavailable". [inferred, untested] Handler inline; no pending-event window observed, not evidence that none can occur. |
+| Erasure [run] | Anonymise T covering merged S: strict fake markers gone from every text column of every tested table including audit_log (four redact rows contain none), and report text. Lots, allocations, refunds, journals untouched; January close succeeds. |
+| Post-erasure reads and settlement [run] | readFamilyCredit "family unavailable", readInvoiceCredit "invoice unavailable", new payment/receipt "family unavailable". Example remaining 300 on a refunded invoice. [inferred] A retained outstanding balance or unused lot can be stranded: no supported read/settlement established in tested paths. |
+
+**OWNER FLAG [inferred], open:** retained financial rows after erasure and credit lot expiry/unapply decisions need a scoped, reviewed settlement/read policy for erased families; no choice.
+
+#### S2 relay 160b notes [run]
+
+Same pin, scratch and fake data. Earlier "ZZ" hits were fixture ULIDs; with strict markers none leaked in the exercised search. A refund on a payment of a managed draft-confirmed invoice rejected "refund approval conflicts with existing records" in USD and EGP; legacy-issued invoice refund works. Cause NOT confirmed: [inferred, unverified] may reflect credit note → lot → lot refund rule discussed in 135/150 and earlier managed refund notes. Not tested: payment_requests.reason_note PII path (billing_request_unavailable guard); merge chains A←B←C (existing tests only, not rerun). Do not infer blanket erasure or refund correctness.
 
 ### 6.14.16 Accounting concurrency guards — S2 relay 123
 
@@ -817,7 +858,7 @@ Open DD-O7: whether admin may close/reopen periods, ingest Meta ad-spend or issu
 
 ### 6.14.20 Documentation review — S2 relays 126/126b
 
-Reported review of docs-final-17 through docs-final-19: matches reported runs; no claim of a passing lint run, no named executor identity, no decision marked approved in reviewed items. Corrections applied to the 118 table's attribution (منسوب لأحمد، غير محقق), remove stale decision-register count in that introduction, placeholder D1 wording, distinguish teacher rates from payroll documents, and label the 11+1=12 source seed count as [read]. 125b reference corrected to Part 109b item 3. 124c replaces all preliminary group counts with the exact 71 tested total. No approval, new execution or independent human review.
+Reported review of docs-final-17 through docs-final-19: matches reported runs; no claim of a passing lint run, no named executor identity, no decision marked approved in reviewed items. Corrections applied to the 118 table's attribution (اقتراح غير مؤكد من المالك), remove stale decision-register count in that introduction, placeholder D1 wording, distinguish teacher rates from payroll documents, and label the 11+1=12 source seed count as [read]. 125b reference corrected to Part 109b item 3. 124c replaces all preliminary group counts with the exact 71 tested total. No approval, new execution or independent human review.
 
 **Evidence for 124–126b:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Accounting pin `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; transport labels, no raw logs or rerun by this editor. DD-O7 unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
@@ -861,7 +902,7 @@ No currency mixing. [read] No supported waiver function found for remaining lega
 
 ### 6.14.24 RELEASE-BLOCKER — global period-close rejection after legacy backfill (S2 relay 129c)
 
-[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, isolated legacy-shaped scratch after backfill with four residual ledger_legacy_issues. Owner close attempts for 2026-01, 2026-02 and 2026-05 all rejected "ledger reconciliation required before close"; issue_count 4, period_locks remains 0. Close guard is global, not scoped to selected month. In this fixture legacy void/refund issues block every tested period; presence in actual production data unknown.
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, isolated legacy-shaped scratch after backfill with four residual ledger_legacy_issues. Owner close attempts (Jan, Feb, May tested: 2026-01, 2026-02, 2026-05) all rejected "ledger reconciliation required before close"; issue_count 4, period_locks remains 0. Close guard is global, not scoped to selected month. In this fixture legacy void/refund issues block every tested period; presence in actual production data unknown.
 
 [read] No supported waive/accept/exempt operation found in ledger-reconciliation.ts, ledger-legacy.ts or docs; source facts must meet approved invariants. [read]+[inferred] Legacy void lacks the required managed document history/posted issue and reversal evidence; old refund-kind payment fails legacy-source eligibility. Current backfill cannot complete those histories through its supported path, leaving unresolved reconciliation. Owner/engineer must choose and review a code-level legacy treatment (for example explicitly recognizing a verified void with no financial effects as non-posting, or an audited net-zero issuance/reversal treatment; no fabricated facts or bypass). No option selected or implemented. Require end-to-end tests covering old void/refund facts, completeness of journals/cash and global close after authorized remediation before release. Do not waive issues, alter historical money directly, activate sources or deploy based on these notes.
 
@@ -879,7 +920,7 @@ No currency mixing. [read] No supported waiver function found for remaining lega
 
 Nine structural invariants held in all 14 runs: balanced journals; no empty posted journal; equal trial balance debits/credits per currency; no negative lot; no over-allocation; no duplicate posted journal; currency consistency; reconcileLedger zero issues; no paid invoice with insufficient funding.
 
-**Smoke/random test: no breaks found in the exercised invariants; not proof.** Scope limited to invoices, payments, credit notes, reversals and few applications (weak application coverage); single January period, no closed periods; no expenses, payroll, refunds or races; all sources enabled. Coverage follow-up: Parts 135/135b [run] subsequently exercise deterministic replay (four seeds), keyed idempotency, receivables versus invoice balances per currency and close/reopen with late entries; see §6.14.28. Duplicate-issue idempotency for the unkeyed draft-issuance helper remains untested. These later runs are distinct from 132. No production or integrated-system claim.
+**Smoke/random test: no breaks found in the exercised invariants; not proof.** Scope limited to invoices, payments, credit notes, reversals and few applications (weak application coverage); single January period, no closed periods; no expenses, payroll, refunds or races; all sources enabled. Coverage follow-up: Parts 135/135b [run] subsequently exercise deterministic replay (four seeds), keyed idempotency, receivables versus invoice balances per currency and close/reopen with late entries; see §6.14.28. Later 150/150b [run] cover closed-period orphans, 151 [run] legacy closed-month refund deferral, and 152 [run] three-way interleave and a second hook on SQLite, not D1. Duplicate-issue idempotency for the unkeyed draft-issuance helper remains untested. These later runs are distinct from 132. No production or integrated-system claim.
 
 ### 6.14.26 Explicit accounting contract gate — S2 relay 133
 
@@ -916,7 +957,7 @@ Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund p
 | 138 — January locked | Invoice backfill denied as in USD; payment deferred to 2026-02-01 with closed_period_late_receipt; refund posted 2026-03-10. February close denied while invoice remains missing. No EGP-specific difference observed. |
 | 139 — recovery | February close denied while invoice missing. Owner reopens January (v1 → v2); invoice backfill succeeds, posting 15 January; no reconciliation issues. Owner recloses January (v3); trial balance 3110/3110, receivables 1100 = 2000 - 500 - 400. Payment remains deferred to 1 February. |
 
-138 did not exercise a refund dated in a closed month or EGP legacy void/refund-kind invalid-source cases. Part 151 subsequently exercises the valid legacy closed-period refund deferral in USD and EGP [run]; credit-kind refund: not run, and the invalid-source blockers remain distinct. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
+Coverage update: Part 151 [run] exercises valid legacy closed-period refund deferral in USD and EGP. EGP legacy void/refund-kind invalid-source cases and credit-kind refund remain untested; the invalid-source blockers remain distinct. Reopening January after refund deferral: not run. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
 
 **Recovery rule (observed in 139; business policy not decided): owner reopens, then backfills, then recloses.** Owner-only period lock authority, not admin. [inferred] During reopening other January entries may change, previously captured January reports may become stale; existing payment deferral remains (observed). Require reviewed controls for reopening and renewed reporting/reconciliation. This recovery does not resolve legacy void/refund-kind blockers in 129c/129d, which remain open. No recovery procedure approved for real data.
 
@@ -933,13 +974,13 @@ Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund p
 
 The second campaign covers expenses, payroll, refunds, close/reopen with late entries and credit applications. In every reported file, the nine structural invariants in §6.14.25 and the additional invariants held: receivables equal summed invoice balances per currency, family_credit equals lots, expense_payable and salary_payable. No breaks found in checked invariants. Four seeds each run twice gave identical results and ledger totals (determinism). Every keyed step was replayed with the same key and same result, zero idempotency breaks; note confirmation and draft issuance helper lack a key and were not tested for this replay property. Mixed enabled/disabled sources showed payment/missing only, consistent with 129; strong invariants were not checked in that mixed-source variant. Initial cash difference traced to the reviewer's expected-model formula (to_credit reversal does not touch cash), not a product defect.
 
-**Smoke/random test: no breaks found.** Limits: one isolate, no races (separate Part 123); invoices only in open periods (AC-07 excluded); one payee/category/teacher shape; lot refunds only; EGP/USD; no merged or anonymized families; randomized coverage, not proof. No owner-approved accounting policy or production sign-off. The 132 counts and limitations remain specific to the first campaign.
+**Smoke/random test: no breaks found.** Limits: one isolate, no races (separate Part 123); 135/135b invoice scope was open periods; AC-07 orphan/closed-month coverage subsequently reported in 150/150b; one payee/category/teacher shape; lot refunds only; EGP/USD; no merged or anonymized families; randomized coverage, not proof. No owner-approved accounting policy or production sign-off. The 132 counts and limitations remain specific to the first campaign. Follow-ups: 150/150b closed-month orphan gaps, 151 legacy refund in a closed month, 152 three-way interleave and second hook; all reported [run], distinct fixtures.
 
 ### 6.14.29 Separate-connection SQLite concurrency smoke — S2 relay 140
 
-[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data. Real SQLite on one file with separate connections via node:sqlite and reviewer-written D1 substitute, not D1. Seven named scenarios: apply-vs-apply, refund-vs-apply in both orders, pay-vs-reverse in both orders, reverse-vs-reverse, refund-vs-refund. Reported second operation consistently rejected with generic conflict ("conflict, try again"); no double spend, negative lot or excess allocation observed. Journals balanced, receivables and family_credit matched, reconcile zero issues. Generic user error does not identify specific reason; safe conflict feedback remains a UI consideration.
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data. Real SQLite on one file with separate connections via node:sqlite and reviewer-written D1 substitute, not D1. Seven named scenarios: apply-vs-apply, refund-vs-apply in both orders, pay-vs-reverse in both orders, reverse-vs-reverse, refund-vs-refund. Reported competing operations used a generic conflict code with several different messages (one ApiError code conflict): "credit application changed", "payment conflicts with existing records", "credit or invoice balance exceeded"; no double spend, negative lot or excess allocation observed. Journals balanced, receivables and family_credit matched, reconcile zero issues. Specific refusal messages vary; one generic refresh-and-retry UI response for conflicts is proposed, not an owner choice (152).
 
-Limits: Node single-threaded, one interleaving point (read versus commit), no three-way concurrency, no actual parallel execution, D1 behavior not tested. Seven named scenarios, not eight. This complements Part 123's local service checks; it does not establish Cloudflare D1 production concurrency safety. No new test execution by this editor.
+Coverage update: Part 140 used single-threaded Node and separate SQLite connections; Part 152 [run] extends to three-way orders and a second mid-validation hook (see §6.14.33). Seven named scenarios in 140, not eight; 152 has its own counts. SQLite, not D1; no actual parallel execution or Cloudflare D1 production concurrency verification. No new test execution by this editor.
 
 **Evidence for 135/135b, 138–140:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
@@ -950,8 +991,8 @@ Limits: Node single-threaded, one interleaving point (read versus commit), no th
 | Case | Reported observation [run] |
 |---|---|
 | Closed-month issueInvoice, invoice source ON (AC-07) | Accepted, zero journals, reconcile invoice/missing. Reports still balanced:true with no warning; USD ledger receivable 0 vs invoices outstanding 1000 (gap exactly orphan total). Another month's close refused by global gate. Backfill refused while month closed. Later receipt deferred to February, receivable -400 vs 600 outstanding; at January clock receipt refused "no eligible next open period within review limit". |
-| Refund source OFF (AC-06) | Accepted, zero journals; reconcile refund/missing. Cash overstated by 300 pending backfill; close refused. |
-| Recovery | With source ON, refund backfill succeeds. Owner reopens January, backfills invoice, recloses January; zero orphans and receivable equals outstanding. |
+| Refund source OFF (AC-06) | Accepted, zero journals; reconcile refund/missing. Close refused. [inferred] Cash would be overstated by the 300 refund amount pending backfill; no measured cash figure was retained for this case. |
+| Recovery | With source activated in the scratch DB, refund backfill succeeds. Owner reopens January, backfills invoice, recloses January; zero orphans and receivable equals outstanding. |
 
 [inferred] Balanced journals alone do not establish completeness; reconciliation catches missing source facts. Decide whether to refuse closed-month invoice issuance or accept it with an approved posting/reconciliation rule. No owner/engineer choice made; recovery in this fixture does not resolve the legacy void/refund-kind blocker 129c/129d.
 
@@ -980,9 +1021,28 @@ Limits: Node single-threaded, one interleaving point (read versus commit), no th
 
 [run] SQLite harness, not D1; same accounting pin, scratch, fake data. Contested operations on a synthetic 1000 lot: apply 500, refund 700, reverse(to_credit) 500. Reported checks include just-before-commit interleave (three connections, six commit orders) and mid-validation interleave (24 two-way cases and six three-way orders). Exactly one winner per contested lot amount, never two competing claims on the same available amount. Refund and reverse can both succeed because they are independent and fit within 1000+500; do not describe that as a conflict failure.
 
-[run] 36/36 invariant checks held: no negative lot or excess allocation; balanced journals; receivable equals outstanding, family_credit equals lots, reconcile zero. Zero runtime errors, zero "database is locked". Reversal with a confirmed credit note on the invoice rejected "payment allocation requires reviewed correction". Five different refusal texts reported for a common race. [inferred] Proposed UI response for conflict cases: one generic "refresh and retry" message with refreshed state, without masking non-conflict validation errors or bypassing idempotency. No UI implementation or approved choice.
+[run] 36/36 invariant checks held: no negative lot or excess allocation; balanced journals; receivable equals outstanding, family_credit equals lots, reconcile zero. Zero runtime errors, zero "database is locked". The tested refusal followed a credit application (no credit note existed) [run]: "payment allocation requires reviewed correction". [read] payment-reversals.ts approximately line 55: rejected when the invoice is legacy-issued or already has a credit note or credit application; short/partial allocation also rejected. This corrects the 152 fixture attribution, not the separate earlier 109c credit-note observation. Five different refusal texts reported for a common race. [inferred] Proposed UI response for conflict cases: one generic "refresh and retry" message with refreshed state, without masking non-conflict validation errors or bypassing idempotency. No UI implementation or approved choice.
 
-Limits: SQLite harness only, no actual parallelism, no D1 behavior tested; no production concurrency guarantee. Earlier 140 no-three-way/one-hook limitation applies to that run, not the later 152 coverage. Evidence: reviewer agent run relayed via the 010 account; fake data; scratch; transport labels; no raw logs or rerun by this editor. **اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Money logic reviewed by ChatGPT only, not an independent human review.
+Limits: SQLite harness only, no actual parallelism, no D1 behavior tested; no production concurrency guarantee. Part 152 extends 140's earlier coverage with three-way ordering and a second hook; both use SQLite, not D1. Evidence: reviewer agent run relayed via the 010 account; fake data; scratch; transport labels; no raw logs or rerun by this editor. **اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Money logic reviewed by ChatGPT only, not an independent human review.
+
+### 6.14.34 Reports vs direct SQL at scale — S2 relay 161 [run]
+
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; service level, plain SQLite NOT D1, fake data. Smoke/scale test, not proof.
+
+| Seed | Operations |
+|---|---:|
+| 101 | 1200 |
+| 202 | 1200 |
+| 303 | 1500 |
+| 404 | 2600 |
+
+Reported 880–1877 posted journals; many operations refused by rules, excluded from comparison. [run] Zero breaks in checked comparisons; zero reconcile issues on every seed. Trial balance per currency per posting day equals SQL journal_lines sums: zero mismatches, three seeds × two currencies × 28 days (101–303 confirmed; 404 inclusion not stated). Reported source-table domain oracle equals journal balances for receivable, family_credit, cash, salary_payable and expense_payable; revenue = invoice totals minus refunds, exact in reported fixtures. No rounding drift, whole minor units, no USD/EGP conversion. [inferred] Open policy candidate: cash_correction reversal does not lower revenue; owner/accountant to decide whether intended. No approval, production load or D1 conclusion.
+
+### 6.14.35 IMPORTANT LIMIT — report 500-line cap, no paging (S2 relay 161b) [run]
+
+Same pin, scratch, fake data, plain SQLite not D1. The ledger report reads at most 500 journal lines per currency/window; source journal lines cannot be paged to bypass the cap (output rows have separate pagination). Month window January fails at approximately 950+ lines in every seed/currency with "ledger report requires a narrower selection". Cumulative balances (as_of) fails after approximately 500 lines per currency (about 250 operations) with no narrower equivalent as-of selection, so becomes unusable first. Per-day works until a day exceeds 500 lines; seed 404 busiest posting day has 721 USD and 858 EGP lines (clock day of voids/refunds/reversals). This explains why the confirmed day-by-day comparison excludes 404; do not add its days to that comparison.
+
+[inferred] Correct results within allowed selections do not imply usable monthly/as-of reports at about 1000 operations per month. Real academy volume unknown; a real month exceeding 500 lines is an inference, not measured. **RELEASE-BLOCKER CANDIDATE, not decided:** approve a scalable bounded, complete reporting contract or explicitly restrict availability; measure actual volume and D1 cost before release. UI/report contract must handle "ledger report requires a narrower selection" as unavailable/error, never zero, truncated totals, or page-summed fake completeness. Flow windows may narrow; cumulative balances have no equivalent narrower choice. No owner decision or implementation.
 
 ## 7. Reviewer output and acceptance
 

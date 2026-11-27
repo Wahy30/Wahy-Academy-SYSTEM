@@ -556,3 +556,43 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
   .billing-row-card,.reports-reason-card,.followup-card { min-width:0; overflow-wrap:anywhere; }
   .billing-summary strong,.reports-metric-value,.followup-metric strong { line-height:1.2; }
 }
+
+/* Students — read-only, uses polish tokens and existing responsive primitives. */
+.students-screen { max-width:86rem; margin-inline:auto; min-width:0; display:grid; gap:1rem; color:var(--ink); line-height:1.67; }
+.students-screen *, .students-screen *::before,.students-screen *::after { box-sizing:border-box; min-inline-size:0; }
+.students-screen .screen-heading { margin:0; } .students-screen .screen-heading h2 { font-size:29px; color:var(--ink); line-height:1.35; }
+.students-screen .screen-heading p,.students-note { color:var(--muted); font-size:13px; margin:.25rem 0; overflow-wrap:anywhere; }
+.students-panel { display:grid; gap:1rem; border:1px solid var(--border); border-radius:16px; padding:clamp(.85rem,2.3vw,1.6rem); background:var(--surface); min-width:0; }
+.students-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.65rem; align-items:center; }
+.students-toolbar h3,.students-state h3 { margin:0; color:var(--ink); font-size:18px; }
+.students-screen label { color:var(--muted); font-size:14px; font-weight:600; flex:1 1 12rem; }
+.students-screen input { width:100%; min-height:44px; border-color:var(--border); color:var(--ink); }
+.students-screen .screen-filters { align-items:end; }
+.students-screen button.students-secondary { min-height:44px; background:var(--surface); color:var(--primary); border:1px solid var(--border); white-space:normal; }
+.students-count { display:grid; gap:.3rem; max-width:20rem; padding:.8rem 1rem; background:var(--success-soft); border:1px solid #BDD6CB; border-radius:12px; color:var(--primary); font-size:14px; }
+.students-count strong { font-size:1.75rem; line-height:1.2; font-variant-numeric:tabular-nums; }
+.students-unavailable,.students-id { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.students-id { unicode-bidi:isolate; word-break:break-word; font-variant-numeric:tabular-nums; }
+.students-screen small { display:block; font-size:13px; }
+.students-status .screen-badge { background:var(--success-soft); color:var(--primary); border-color:#BDD6CB; white-space:normal; }
+.students-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border:1px solid var(--border); border-radius:12px; }
+.students-desktop table { min-width:0; table-layout:fixed; border-collapse:separate; border-spacing:0; overflow:visible; }
+.students-desktop td,.students-desktop th { padding:.55rem .5rem; line-height:1.5; font-size:14px; overflow-wrap:anywhere; vertical-align:middle; }
+.students-desktop th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
+.students-desktop tbody tr { height:60px; }
+.students-desktop tbody tr:hover,.students-desktop tbody tr:focus-within { background:#F0F6F3; }
+.students-mobile { display:none; }
+.students-screen details summary { color:var(--primary); cursor:pointer; min-height:44px; padding:.55rem 0; font-size:14px; overflow-wrap:anywhere; }
+.students-screen details:not([open])>dl,.students-screen details:not([open])>.students-plans { display:none; }
+.students-plans { display:grid; gap:.55rem; }
+.students-plan { padding:.6rem; border:1px solid var(--border); border-radius:8px; overflow-wrap:anywhere; }
+.students-plan dl,.students-card dl { display:grid; gap:.5rem; margin:.6rem 0; }
+.students-plan dt,.students-card dt { color:var(--muted); font-size:13px; }
+.students-plan dd,.students-card dd { margin:0; font-size:14px; overflow-wrap:anywhere; }
+.students-state { padding:1rem; background:var(--neutral-soft); border:1px solid var(--border); border-radius:12px; }
+.students-error { background:var(--danger-soft); border-color:#E5BCAD; }
+.students-skeleton { display:grid; gap:.55rem; } .students-skeleton span { height:3rem; border-radius:8px; background:var(--border); }
+.students-search { max-width:26rem; }
+.students-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; font-size:13px; color:var(--muted); }
+@media(max-width:1000px){ .students-desktop{display:none;} .students-mobile{display:grid;gap:.75rem;} .students-card{border:1px solid var(--border);border-radius:12px;padding:.9rem;background:var(--surface);overflow-wrap:anywhere;} .students-card header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;align-items:center;border-block-end:1px solid var(--border);padding-block-end:.65rem;} .students-card dl>div{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:.5rem;align-items:baseline;} .students-card dd{text-align:end;} .students-card details{border-block-start:1px solid var(--border);} }
+@media(max-width:640px){ .students-screen .screen-heading h2{font-size:24px;} .students-toolbar button,.students-screen .screen-filters label,.students-screen .screen-filters button{flex:1 1 100%;} .students-pager span{order:-1;flex-basis:100%;} .students-pager button{flex:1;} }

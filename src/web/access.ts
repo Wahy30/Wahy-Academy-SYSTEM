@@ -10,6 +10,7 @@ export const PAGES = [
   { key: 'funnel', label: 'توزيع العملاء حسب المرحلة' },
   { key: 'followup', label: 'المتابعات اليومية' },
   { key: 'teachers', label: 'المدرسين' },
+  { key: 'students', label: 'الطلاب' },
   { key: 'trials', label: 'التجارب' },
   { key: 'subscriptions', label: 'الاشتراكات' },
   { key: 'lessons', label: 'الحصص' },
@@ -29,6 +30,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');
     case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';
+    case 'students': { const scope=permissionScope(me,'subscriptions.read'); return scope==='all'||(scope==='own'&&me.user.role==='teacher'); }
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';

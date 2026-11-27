@@ -20,6 +20,7 @@ import { reversePayment,readPaymentReversal } from '../src/modules/billing/payme
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
 import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { createCard,resetFamilies } from './support/families-harness';
+import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
@@ -228,9 +229,10 @@ async function rejectedMessage(f:()=>Promise<unknown>,message:string,code='confl
   const before=await snapshot();await expect(f()).rejects.toMatchObject({code,message});expect(await snapshot()).toEqual(before);
 }
 const invoiceAudits=async(id:string,action:string)=>(await rows('audit_log')).filter(a=>a.entity==='invoices'&&a.entity_id===id&&a.action===action);
-async function extraPosting(type:'invoice'|'payment',id:string,n:number){
+async function extraPosting(type:'invoice'|'payment',id:string,n:number,historical=false){
   const lines=type==='invoice'?[{account_id:'la_receivable',category_version_id:null,debit:n,credit:0},{account_id:'la_tuition',category_version_id:'fv_tuition_1',debit:0,credit:n}]:[{account_id:'la_cash',category_version_id:null,debit:n,credit:0},{account_id:'la_receivable',category_version_id:null,debit:0,credit:n}];
-  return postJournal(ctx(),{source_type:type,source_id:id,posting_kind:'extra_posting',posting_date:'2026-01-15',currency:'USD',reversal_of:null,lines:lines.map(l=>({...l,currency:'USD',reverses_line_id:null}))});
+  const input={source_type:type,source_id:id,posting_kind:'extra_posting',posting_date:'2026-01-15',currency:'USD',reversal_of:null,lines:lines.map(l=>({...l,currency:'USD',reverses_line_id:null}))};
+  return historical?historicalDuplicateFixture(env.DB,db=>postJournal(ctx(owner,db),input)):postJournal(ctx(),input);
 }
 async function legacyTarget(f:Awaited<ReturnType<typeof confirmed>>){
   return (await issueInvoice(ctx(),{family_id:f.f,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',currency:'USD',subtotal:1001,discount_total:145,total:856,idempotency_key:crypto.randomUUID(),lines:[{subscription_id:f.body.lines[0]!.subscription_id,currency:'USD',amount:1001,discount_amount:145}]})).invoice_id;
@@ -280,7 +282,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
   });
   it('credit note and application refuse a target with duplicate invoice journals before writing',async()=>{
     const f=await surplus(),target=await secondInvoice(f),id=await note(target.i,100);await enable('credit_application');
-    await extraPosting('invoice',target.i,856);
+    await extraPosting('invoice',target.i,856,true);
     await rejectedMessage(()=>confirmCreditNote(ctx(),id),'invoice must reconcile before correction');
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,100)),'invoice must reconcile before correction');
   });
@@ -290,7 +292,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
-    proxy.batch=async stmts=>{await extraPosting('payment',p.payment_id,856);settled=await snapshot();return real.batch(stmts);};
+    proxy.batch=async stmts=>{await extraPosting('payment',p.payment_id,856,true);settled=await snapshot();return real.batch(stmts);};
     await expect(confirmCreditNote(ctx(admin,proxy),id)).rejects.toMatchObject({code:'conflict'});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readCreditNote(ctx(),id)).toMatchObject({status:'draft'});
   });

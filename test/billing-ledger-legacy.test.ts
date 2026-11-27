@@ -17,6 +17,7 @@ import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-
 import { isPeriodLocked } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
+import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
 const rt=buildRuntime([module]),at='2026-01-15T22:30:00.000Z',now=new Date(at),day='2026-01-16';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
@@ -158,12 +159,12 @@ describe('legacy outbox posting adapters',()=>{
   });
 });
 
-async function rawJournal(type:Source,id:string,posting_kind:string,amount:number,posted=true){
+async function rawJournal(type:Source,id:string,posting_kind:string,amount:number,posted=true,historical=false){
   const j=ulid(),lines=type==='invoice'?[['la_receivable',null,amount,0],['la_tuition','fv_tuition_1',0,amount]]:type==='payment'?[['la_cash',null,amount,0],['la_receivable',null,0,amount]]:[['la_returns','fv_returns_1',amount,0],['la_cash',null,0,amount]];
   const db=env.DB,stmts=[db.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,'USD','draft',?6,'user:u_owner',?6)").bind(j,type,id,posting_kind,day,at)];
   for(const [account,version,debit,credit] of lines)stmts.push(db.prepare("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,created_at,created_by) VALUES(?1,?2,'USD',?3,?4,?5,?6,?7,'user:u_owner')").bind(ulid(),j,account,version,debit,credit,at));
   if(posted)stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
-  await db.batch(stmts);return j;
+  if(historical)await historicalDuplicateFixture(db,fixtureDb=>fixtureDb.batch(stmts));else await db.batch(stmts);return j;
 }
 async function enableAll(){for(const type of TYPES)await enable(type);}
 async function fill(f:Awaited<ReturnType<typeof fixture>>){for(const type of TYPES)await backfill(type,f[type]);}
@@ -171,7 +172,7 @@ async function fill(f:Awaited<ReturnType<typeof fixture>>){for(const type of TYP
 describe('legacy reconciliation and bounded backfill',()=>{
   it('missing, duplicate, amount mismatch, orphan and unfinished draft detected; stable cursor/read-only',async()=>{
     const f=await fixture();await enableAll();await backfill('invoice',f.invoice);
-    await rawJournal('invoice',f.invoice,'second_issue',900);
+    await rawJournal('invoice',f.invoice,'second_issue',900,true,true);
     await rawJournal('payment',f.payment,'record',599);
     const orphan=ulid(),draft=ulid();await rawJournal('payment',orphan,'record',100);await rawJournal('invoice',draft,'issue',100,false);
     const before=await snapshot(),full=await reconcile(),issues=full.issues;

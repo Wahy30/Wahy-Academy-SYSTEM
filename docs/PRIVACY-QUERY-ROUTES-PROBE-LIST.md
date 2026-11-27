@@ -253,6 +253,8 @@ Remaining projection observation: a referral row on family B contains family A's
 
 ### 6.8.3 Field projections and read scope — S2 relay labels 62a/b, 67
 
+**S2 relay 105 coverage note:** The board counts in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of earlier reported observations.
+
 | Area | Reported current behavior (unconfirmed by owner) |
 |---|---|
 | Families | Marketing reads any family detail with the same 28 keys, including parent_name, email, notes, next_step, assignee_id, children and their notes, referrals and attribution; no phone_e164 and no primary_phone in list. Sales reads assigned families only. |
@@ -444,7 +446,7 @@ Reported source: BOOKABLE_TEACHER_SQL (teachers/queries.ts approximately 78–80
 | Six non-bookable teacher states | user_id NULL; inactive teacher; linked inactive user; linked user with sales role; emergency suspension; linked soft-deleted user. All six show the same behavior below. |
 | POST /subscriptions | 409 teacher_not_bookable, "teacher is inactive or has no linked active teacher account". |
 | GET /trials/slots and POST /trials | Slots: 200, bookable=false, slots=[]; creation 409. |
-| Subscription change and replacement | 409 when targeting a non-bookable teacher; same error text across the six cases, no names disclosed. |
+| Subscription change, and lesson substitute INTO that teacher | 409 when targeting a non-bookable teacher; same error text across the six cases, no names disclosed. |
 | Availability and capacity | GET /teachers/:id/availability and /subscriptions/capacity still 200. |
 | Soft-deleted teacher record (distinct from a deleted linked user) | 404 "teacher not found" in all tested routes. |
 | Lesson generation cron/job | Reported comparison: 4 future lessons before the non-bookable condition, 0 after in the generation scenario; lessons_generated_until stays null. blocked:true skips silently, no conflict row or alert. Do not interpret this as proof that already booked lessons are deleted; those were not tested. |
@@ -486,6 +488,8 @@ Expected keyset trade-off, not snapshot isolation: UI must not assume exactly-on
 
 ### 6.11.4 Import price reason split — S2 relay 92 (analysis only)
 
+**S2 relay 105 coverage note:** This section is carried forward from an earlier part; not rechecked in the docs-final-8..12 diff review. It remains analysis only, not an implementation or new test run.
+
 Current reported source behavior in import-service.ts approximately 76–91: no_list_price covers both missing list price for package/currency/date and an existing list price differing from staged amount (including zero when different). Both create an imported subscription with staged amount and price_list_id NULL. See §6.9.2 for executed price cases. No change or new test run in relay 92.
 
 | Impact area | Candidate analysis (unconfirmed by owner) |
@@ -509,7 +513,7 @@ Open DD-O7: retain combined reason or split missing vs differing price; whether 
 
 The base `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` has only Billing Slice 1 (source header says unreviewed): payments against invoices, payment requests, rejection reasons, price_list, USD/EGP only. It does not implement invoice creation/issuance/edit/void, refund writer (schema permits kind=refund), credit notes, expenses, payroll, tax, discounts (column but no writer), or late-payment handling. Missing HTTP surfaces returned 404 across tested roles; this is route absence, not an authorization pass.
 
-Newer accounting logic is on pilot/accounting-fixes `7fd3e74a586b14f28f4b359959e02ccb6a9e553b` (267 commits ahead of main; src/modules/billing and migrations 0022–0061) and descendant pilot/accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` (44 commits ahead, 21 changed non-doc files). These ancestry/count comparisons were confirmed through GitHub by this editor, not local Git. Accounting audits and UI integration must use a pinned accounting branch, never infer new accounting support from test-release-scripts-2. Even accounting-review-11 has only legacy HTTP routes for the newer services (see §6.12.5). Do not wire screens to nonexistent routes or simulate a successful financial write. No merge into main reported or performed by this editor.
+Newer accounting logic is on pilot/accounting-fixes `7fd3e74a586b14f28f4b359959e02ccb6a9e553b` (267 commits ahead of main; src/modules/billing and migrations 0022–0061) and descendant pilot/accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` (44 commits ahead, 21 changed non-doc files). Git numbers of the reviewer agent run agree; editor's own GitHub check not visible to it. No local Git by this editor. Accounting audits and UI integration must use a pinned accounting branch, never infer new accounting support from test-release-scripts-2. Even accounting-review-11 has only legacy HTTP routes for the newer services (see §6.12.5). Do not wire screens to nonexistent routes or simulate a successful financial write. No merge into main reported or performed by this editor.
 
 ### 6.12.2 Legacy billing controls and payment delivery — relays 94a/b and 96
 
@@ -606,7 +610,7 @@ Not independently exercised in these relays: credit-lot refunds and concurrent r
 |---|---|
 | A — accounting fresh schema | All 61 migrations: 0 errors; 82 tables, 497 triggers, 316 indexes, 36 views, integrity ok, foreign-key check clean. |
 | B — cross-line schema compatibility | test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1` has 38 files (0001–0027 and 0100–0110, same first 27 filenames). Applying the 34 accounting-only files 0028–0061 on top of that schema: 0 errors; triggers 121 to 537. Opposite order also 0 errors. No schema conflict observed in these tested orders. |
-| B — Git integration caveat | Numbering lines 0028–0061 and 0100–0110 coexist; actual Git integration not attempted. Reviewer reported 390 files in integration scope; GitHub compare by this editor confirms divergent ancestry, common base `109ef32824321c3cee243db9acf149300dfa782c`. File count 390 is reviewer-reported, not verified by this comparison or a local merge. |
+| B — Git integration caveat | Numbering lines 0028–0061 and 0100–0110 coexist; actual Git integration not attempted. 390 files differ between scripts-2 and review-11 (two-sided diff); 141 changed on the review-11 side since merge-base `109ef32824321c3cee243db9acf149300dfa782c` (114 on the accounting-fixes side since that same merge-base). Git numbers of the reviewer agent run agree; editor's own GitHub check not visible to it. The two-sided count is reviewer-reported, not verified by this editor's comparison or a local merge. |
 | C — migrations 0054–0061 | 20 triggers and one new table reported. |
 | D — destructive statements | Only DROP TRIGGER billing_expense_history_facts (recreated in 0055) and DROP VIEW ledger_legacy_refund_issues / ledger_legacy_payment_issues (recreated). No DROP TABLE, row DELETE or row UPDATE reported in 0054–0061. Atomicity of drop/recreate per file on D1 not verified. |
 | E — untested | Actual wrangler d1 migrate, data-bearing upgrade, rollback, and D1 per-file atomicity. No actual deployment or migration execution against D1. |

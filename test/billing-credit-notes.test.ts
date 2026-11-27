@@ -65,8 +65,8 @@ const balance=(family_id:string,currency='USD')=>readFamilyCredit(ctx(),{family_
 async function postedPayment(f:string,id:string,a:number){
   const p=await pay(f,id,a);await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});return p;
 }
-async function confirmed(currency:'USD'|'EGP'='USD'){
-  const f=await fixture(currency),d=await draft(f.body);await enable();await enable('credit_note');await enable('payment');const i=await confirm(d);return {...f,d,i:i.invoice_id};
+async function confirmed(currency:'USD'|'EGP'='USD',paymentActive=true){
+  const f=await fixture(currency),d=await draft(f.body);await enable();await enable('credit_note');if(paymentActive)await enable('payment');const i=await confirm(d);return {...f,d,i:i.invoice_id};
 }
 describe('Phase D1 credit notes',()=>{
   it('reduces unpaid debt without creating cash or family credit and later payment can settle only residual',async()=>{
@@ -287,7 +287,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,100)),'invoice must reconcile before correction');
   });
   it('surplus requires reconciled cash both before and during commit',async()=>{
-    const f=await confirmed(),p=await pay(f.f,f.i,856),id=await note(f.i,100);
+    const f=await confirmed('USD',false),p=await pay(f.f,f.i,856),id=await note(f.i,100);await enable('payment');
     await rejectedMessage(()=>confirmCreditNote(ctx(),id),'payment must reconcile before credit');
     await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
@@ -297,7 +297,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readCreditNote(ctx(),id)).toMatchObject({status:'draft'});
   });
   it('rejects surplus on more than twenty contributing payments before attempting any posting',async()=>{
-    const f=await confirmed();for(let i=0;i<21;i++)await pay(f.f,f.i,40);
+    const f=await confirmed('USD',false);for(let i=0;i<21;i++)await pay(f.f,f.i,40);await enable('payment');
     const id=await note(f.i,20);await rejectedMessage(()=>confirmCreditNote(ctx(),id),'credit payment reconciliation requires bounded review');
   },15000);
   it('competing surplus notes preserve the credited snapshot even when both amounts fit the remaining cap',async()=>{
@@ -335,7 +335,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>readInvoiceCredit(ctx(),f.i),'invoice unavailable');
   });
   it('payment reversal rejects unknown reason, wrong Cairo posting date, unreconciled cash, and different replay facts',async()=>{
-    const f=await confirmed(),p=await pay(f.f,f.i,200),v=reversalInput(p.payment_id);await enable('payment_reversal');
+    const f=await confirmed('USD',false),p=await pay(f.f,f.i,200),v=reversalInput(p.payment_id);await enable('payment');await enable('payment_reversal');
     await rejectedMessage(()=>reversePayment(ctx(admin),{...v,reason_code:'unknown'}),'explicit reversal mode and reason required','validation');
     await rejectedMessage(()=>reversePayment(ctx(admin),v),'original payment period locked or unavailable');
     await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});

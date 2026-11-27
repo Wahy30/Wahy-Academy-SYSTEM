@@ -135,7 +135,11 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   expect((await reconcile()).issues).toEqual([{source_type:'payment',source_id:p.payment_id,issue:'amount_mismatch'}]);
   const before=await snapshot();await expect(close()).rejects.toMatchObject({code:'conflict'});
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await snapshot()).toEqual(before);
-  for(const {f,i,currency,c} of prepared){const bad=await paid(f,i,currency,c.instant);await wrong('payment',bad.payment_id,currency,c.wrong,1);}
+  for(const {f,i,currency,c} of prepared){
+    // Historical missing-payment fixture: record before enabling the payment adapter, then inject the old wrong-date journal.
+    await run("UPDATE financial_source_types SET active=0 WHERE code='payment'");
+    const bad=await paid(f,i,currency,c.instant);await enable('payment');await wrong('payment',bad.payment_id,currency,c.wrong,1);
+  }
   const g=await family(),k=await invoice(g,'EGP','2026-01-31T21:30:00.000Z'),q=await paid(g,k,'EGP','2026-01-31T21:30:00.000Z',10);
   await valid('payment',q.payment_id,'2026-01-31');await wrong('invoice',k,'EGP','2026-02-01',100);
   await wrong('refund',await refund(q.payment_id,'EGP','2026-01-31T21:30:00.000Z'),'EGP','2026-02-01',1);

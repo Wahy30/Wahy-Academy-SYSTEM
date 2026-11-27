@@ -62,7 +62,9 @@ it('AUD-005 allows exact replay but refuses a second journal for a payment with 
   const draftSource=ulid();await rawHeader(draftSource,'record');
   await expect(rawHeader(draftSource,'other')).rejects.toThrow(/ledger_duplicate/);
   // Concurrent alternate-kind submissions: precisely one winner, exact replay of winner still works.
-  const concurrent=await paid(f.f,i.id,1),a=paymentPosting(concurrent.payment_id,day),b=paymentPosting(concurrent.payment_id,day,'race_extra');
+  // Historical missing-payment fixture: both standalone posting attempts must start without a journal.
+  await run("UPDATE financial_source_types SET active=0 WHERE code='payment'");const concurrent=await paid(f.f,i.id,1);await enable('payment');
+  const a=paymentPosting(concurrent.payment_id,day),b=paymentPosting(concurrent.payment_id,day,'race_extra');
   const results=await Promise.allSettled([postJournal(ctx(),a),postJournal(ctx(),b)]);
   expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
   const loser=results.find(r=>r.status==='rejected');expect(loser).toMatchObject({status:'rejected',reason:{code:'conflict'}});

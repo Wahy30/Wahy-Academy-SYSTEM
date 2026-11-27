@@ -1,9 +1,9 @@
 // Shared next-open-period rule; extracted unchanged from Phase G.
 import { cairoToday } from '../../shared/time';
-import type { Ctx } from './service';
+import type { LedgerStageCtx } from './ledger-posting';
 import { conflict } from './validation';
 const nextMonth=(d:string)=>{const y=Number(d.slice(0,4)),m=Number(d.slice(5,7));return String(y+(m===12?1:0)).padStart(4,'0')+'-'+String(m===12?1:m+1).padStart(2,'0')+'-01';};
-export async function deferralDay(ctx:Ctx,day:string){
+export async function deferralDay(ctx:LedgerStageCtx,day:string){
   const first=day.slice(0,7),today=cairoToday(ctx.now);
   const locks=(await ctx.db.prepare('SELECT period FROM ledger_effective_period_locks WHERE period>=?1 AND period<=?2 ORDER BY period LIMIT 121').bind(first,today.slice(0,7)).all<{period:string}>()).results;
   const closed=new Set(locks.map(x=>x.period));

@@ -5,7 +5,9 @@ import type { HandlerCtx } from '../../contracts/module';
 import type { Currency } from '../../contracts/types';
 import { conflict,invalid } from './validation';
 import { sourceId } from './ledger-common';
-import { stageJournal,type LedgerStageCtx } from './ledger-posting';
+import { ulid } from '../../shared/ulid';
+import { deferralDay } from './ledger-deferral';
+import { isPeriodLocked,stageJournal,type LedgerStageCtx } from './ledger-posting';
 
 export const LEGACY_TYPES=['invoice','payment','refund'] as const;
 export type LegacyType=(typeof LEGACY_TYPES)[number];
@@ -91,4 +93,24 @@ export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{curr
   const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,debit,credit,currency:v.currency});
   const lines=[l('receivable',0,v.total,0),l('tuition',1,0,v.subtotal)];if(v.discount_total>0)lines.push(l('discount',1,v.discount_total,0));
   return stageMappedLegacy(ctx,d,await postingDate(ctx.db,d.instant),lines);
+}
+
+/** A19: only a human-authorized caller may create deferral evidence; existing ledger state is rechecked in the batch. */
+async function stagePaymentLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLines:ExpectedLine[],allowDeferral:boolean){
+  const original=await postingDate(ctx.db,d.instant),period=original.slice(0,7),locked=await isPeriodLocked(ctx.db,original);
+  if(!locked){
+    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period]);
+    return stageMappedLegacy(ctx,d,original,expectedLines);
+  }
+  if(!allowDeferral)return conflict('closed payment period requires authorized deferral');
+  const day=await deferralDay(ctx,original),action=await ctx.db.prepare('SELECT id FROM period_lock_actions WHERE period=?1 ORDER BY version DESC LIMIT 1').bind(period).first<{id:string}>();
+  const j=await stageMappedLegacy(ctx,d,day,expectedLines),id=ulid(),at=ctx.now.toISOString(),reason='closed_period_late_receipt';
+  ctx.tx.run('INSERT INTO payment_posting_deferrals(id,payment_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',
+    [id,d.source_id,j.journal_id,original,day,reason,action?.id??null,at,ctx.tx.actor],{entity:'payment_posting_deferrals',entityId:id,action:'create',after:{payment_id:d.source_id,journal_id:j.journal_id,original_date:original,posting_date:day,reason_code:reason,period_lock_action_id:action?.id??null}});
+  return j;
+}
+export async function stageNewPaymentLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;paid_at:string}){
+  const d:LegacyDocument={source_type:'payment',source_id:id,posting_kind:'record',currency:v.currency,instant:v.paid_at,amount:v.amount,gross:v.amount,discount:0,valid:1};
+  const l=(role_code:string,debit:number,credit:number):ExpectedLine=>({role_code,is_category:0,currency:v.currency,debit,credit});
+  return stagePaymentLedger(ctx,d,[l('cash',v.amount,0),l('receivable',0,v.amount)],true);
 }

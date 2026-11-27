@@ -5,6 +5,8 @@ import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
+import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
+import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
   if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
@@ -42,6 +44,9 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
 // Prepare financial writes in the caller's transaction; the caller owns commit/replay policy.
 export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:Awaited<ReturnType<typeof paymentIdentity>>):Promise<PaymentView>{
   const {byId,allocations}=await checkPayment(ctx,v);
+  const ledgerActive=await sourceEnabled(ctx.db,'payment');
+  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0]);
+  if(ledgerActive)guardActor(ctx,await ledgerAuth(ctx));
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10)",
     [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor],
@@ -54,7 +59,8 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
     ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND deleted_at IS NULL AND status=?4',
       [a.invoice_id,a.status,at,old.status],{entity:'invoices',entityId:a.invoice_id,action:'update',before:{status:old.status},after:{status:a.status}});
   }
-  // Commit B will subscribe pipeline; do not record real payments or deploy A independently.
+  // A19: active payment ledger is posted in the same batch as the actual receipt.
+  if(ledgerActive)await stageNewPaymentLedger(ctx,paymentId,v);
   ctx.tx.emit('payment.recorded',{paymentId,familyId:v.family_id,amountMinor:v.amount,currency:v.currency});
   return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations};
 }
@@ -68,7 +74,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const result=await planPayment(ctx,v,identity);
   try{await ctx.tx.commit();}
   catch(e){
-    if(!(e instanceof ApiError&&e.code==='conflict')&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict/i.test(String(e)))throw e;
+    if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict/i.test(String(e)))throw e;
     const winner=await replay(ctx.db,key,fingerprint);if(winner)return winner;
     return conflict('payment conflicts with existing records');
   }

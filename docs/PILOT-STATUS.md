@@ -3,12 +3,12 @@
 
 ## 1. وصلنا لفين؟
 - النظام الأساسي لإدارة الأسر والمدرسين والتجارب والاشتراكات والتقارير موجود. الفروع التجريبية أضافت المحاسبة، وتقارير التقدم والترشيحات والموافقات والتسويق، والمساعد الداخلي، واختبارات المحاكاة.
-- أبلغ المهندس عن نجاح التحقق على reports-12@58d6315 (worker 1444 incl. src unit tests، من تقرير المهندس؛ الأمر غير مذكور في التقرير)، ثم c0f52ea وb26e437 (docs، أخضر حسب المهندس)، وعلى reports-11@53a3954 (docs). رأس reports-10 هو 5464ebe. صيغة تسجيل نتائج التشغيل: `worker N incl. src unit tests`، حيث N من التشغيل الفعلي مع SHA والأمر. لا يُفترض أن نتيجة فرع تثبت نجاح فرع آخر أو نسخة مدمجة.
+- أبلغ المهندس عن نجاح التحقق على reports-12@58d6315 (worker 1444 incl. src unit tests، من تقرير المهندس؛ الأمر غير مذكور في التقرير)، ثم c0f52ea وb26e437 (docs، أخضر حسب المهندس)، وعلى reports-11@53a3954 (docs). رأس reports-10 هو 5464ebe. صيغة تسجيل نتائج التشغيل: `worker N incl. src unit tests`، حيث N من التشغيل الفعلي مع SHA والأمر. لا يُفترض أن نتيجة فرع تثبت نجاح فرع آخر أو نسخة مدمجة. Reports-13@a80eec4: المهندس أكد 8 اختبارات وworker 1452 incl. src unit tests؛ الأمر غير مذكور. Independent reviewer evidence (reported by engineer; not executed by ChatGPT): reports-12 was merged INTO accounting-review-3 on a temporary branch in one tested order only. privacy.ts auto-merged without conflict; no duplicate migration numbers; all migrations applied successfully; test/ 1781 passed. Exact temporary merge SHA, parent SHAs, migration/test commands and full logs were not supplied here. This is evidence for that trial and order only, not approval of merge order, renumbering, production use or the untested reports-13 delta. Recheck on the selected integration heads; review auto-merged registry contents and keep B3f and remaining integration/privacy gates.
 - كل التجارب هنا ببيانات وهمية. نجاح الاختبارات ليس اعتمادًا ماليًا أو قانونيًا أو إذنًا بتشغيل حقيقي. منطق المال راجعه ChatGPT فقط، وليس مراجعة بشرية مستقلة.
 - لا دمج أو نشر أو خدمة مدفوعة أو بطاقة دفع أو R2 ضمن هذه الخطوة. الأعمال على الفروع المختلفة ليست نسخة واحدة جاهزة للإنتاج.
 
 ## 2. خريطة الفروع
-الأسماء والـ SHA أدناه لقطة من Git — heads at time of writing — وقت إعداد/مراجعة الملخص، وليست حالة لحظية أو توصية بدمج الكل. في المراجعة الحالية تم التحقق من accounting-fixes@7fd3e74 وaccounting-review-3@45e109c وreports-9@de372fb وreports-10@5464ebe وreports-11@53a3954 وreports-12@b26e437 (قبل commit التوثيق الحالي؛ لا يمكن للـ commit تضمين SHA نفسه). مرجع accounting-review-3@6acf47f المذكور في المراجعة أقدم من الرأس وقت الكتابة. تم حصر كل الـ heads عبر GitHub branches API وقت المراجعة؛ ليست نتيجة git ls-remote حرفيًا. ستُحدَّث لقطة جميع الفروع في نهاية العمل وقبل التكامل النهائي. الأسماء المختصرة في الجدول تبدأ بـ `pilot/` باستثناء main وtask-0 إلى task-7 الموضحة بأسمائها الكاملة. الأفرع القديمة نقاط عمل/اختبار؛ تحديد المدمج منها والـ cherry-picks مسؤولية التكامل بعد مقارنة التاريخ والتغييرات، وليس من اسم الفرع.
+الأسماء والـ SHA أدناه لقطة من Git — heads at time of writing — وقت إعداد/مراجعة الملخص، وليست حالة لحظية أو توصية بدمج الكل. في المراجعة الحالية تم التحقق من accounting-fixes@7fd3e74 وaccounting-review-3@690c763b526908d83ea19cb87750230832f05be8 وreports-9@de372fb وreports-10@5464ebe وreports-11@53a3954 وreports-12@406716b وreports-13@a80eec4 (قبل commit التوثيق الحالي؛ لا يمكن للـ commit تضمين SHA نفسه). مرجع accounting-review-3@6acf47f المذكور في المراجعة أقدم من الرأس وقت الكتابة. تم حصر كل الـ heads عبر GitHub branches API وقت المراجعة؛ ليست نتيجة git ls-remote حرفيًا. ستُحدَّث لقطة جميع الفروع في نهاية العمل وقبل التكامل النهائي. الأسماء المختصرة في الجدول تبدأ بـ `pilot/` باستثناء main وtask-0 إلى task-7 الموضحة بأسمائها الكاملة. الأفرع القديمة نقاط عمل/اختبار؛ تحديد المدمج منها والـ cherry-picks مسؤولية التكامل بعد مقارنة التاريخ والتغييرات، وليس من اسم الفرع.
 
 | الفرع | المرجع | ماذا يحتوي |
 |---|---|---|
@@ -22,7 +22,7 @@
 | task-6-trials | 2c2891d | التجارب. |
 | task-7-subscriptions | 4f2b0f4 | الاشتراكات والحصص. |
 | accounting-review-2 | b731c98 | فرع مراجعة محاسبية R2؛ ليس اعتمادًا. |
-| accounting-review-3 | 45e109c | B7a/B7b إصلاحات في الكود واختبارات عادية؛ B3f ما زال it.fails ويحتاج jobs.ts (P0)؛ تحقق التشغيل لهذا الرأس غير مثبت هنا، ليس اعتمادًا. |
+| accounting-review-3 | 690c763 | At 690c763, Git compare from fcc8da6 is four commits, tests/docs only (six changed paths); no runtime fix inferred. B3f still it.fails (test/accounting-aud-011b-job-fence.test.ts:46), and remains P0. Mutation follow-up and residual post-final-check/B5/B7 trust/cost/coverage limits are documented in [R3 current handoff](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/690c763b526908d83ea19cb87750230832f05be8/docs/INTEGRATION-HANDOFF.md). ليس اعتمادًا. |
 | test-chatgpt-push | 15cb20c | تجربة صلاحية رفع ملف إلى GitHub، ليست ميزة. |
 | ci-baseline | 5680fa4 | تشغيل CI لفحص الأنواع والاختبارات وبناء الواجهة. |
 | task-7b-pause-hold | 521cac4 | إيقاف مؤقت وحجز مكان، مهمة تنبيه يوم 23، فصل خدمة الإيقاف. |
@@ -60,12 +60,13 @@
 | reports-9 | de372fb | اقتراح أولوية المتابعة بإشارات وهمية، رفض التواصل مانع، التعارض مراجعة بشرية، معطل افتراضيًا. |
 | reports-10 | 5464ebe | إنذار تكرار تغيير المواعيد؛ مهاجرة 0108؛ وحدة assistant؛ محلي ببيانات وهمية فقط، معطل افتراضيًا والإعدادات غير مؤكدة من المالك. |
 | reports-11 | 53a3954 | إنذار الغياب المتتالي لكل اشتراك مستقل؛ مهاجرة 0109؛ وحدة assistant؛ محلي وبيانات وهمية فقط؛ تعارض الحضور يحتاج مراجعة بشرية؛ معطل افتراضيًا والإعدادات غير مؤكدة من المالك. |
-| reports-12 | b26e437 | متابعة رضا المشترك الجديد بعد 14 يومًا بتقويم القاهرة؛ مرة لكل اشتراك منطقي؛ مهاجرة 0110؛ assistant، بيانات وهمية ومحلي فقط؛ الإعدادات غير مؤكدة. |
+| reports-12 | 406716b | متابعة رضا المشترك الجديد بعد 14 يومًا بتقويم القاهرة؛ مرة لكل اشتراك منطقي؛ مهاجرة 0110؛ assistant، بيانات وهمية ومحلي فقط؛ الإعدادات غير مؤكدة. |
+| reports-13 | a80eec4 | تقرير المتابعات المتأخرة، assistant، محلي وهمي فقط، بلا migration؛ تعديل مشترك families/queries.ts وpipeline/queries.ts؛ FB-008 regression، 8 اختبارات وworker 1452 incl. src حسب المهندس. |
 
-مصدر الفروع: Git heads وملفات Handoff وتقارير المحاكاة. فروع reports-1 إلى reports-12 متسلسلة؛ فروع الخصوصية والإصلاح والمحاسبة والمحاكاة الجانبية ليست كلها مدمجة فيها. لا نُعيد تشغيل migration أو نعيد ترقيم تاريخ مطبق دون خطة Claude Code.
+مصدر الفروع: Git heads وملفات Handoff وتقارير المحاكاة. فروع reports-1 إلى reports-13 متسلسلة؛ فروع الخصوصية والإصلاح والمحاسبة والمحاكاة الجانبية ليست كلها مدمجة فيها. لا نُعيد تشغيل migration أو نعيد ترقيم تاريخ مطبق دون خطة Claude Code.
 
 ## 3. المهاجرات الجديدة
-المحاسبة على مسار منفصل، وملفات 0044–0061 ليست موجودة كلها على reports-12؛ القائمة حتى 0061 كما تحققنا من accounting-fixes@7fd3e74. هذه أرقام الملفات الفعلية، وليست ترتيب تطبيق على الإنتاج.
+المحاسبة على مسار منفصل، وملفات 0044–0061 ليست موجودة كلها على reports-13؛ القائمة حتى 0061 كما تحققنا من accounting-fixes@7fd3e74. هذه أرقام الملفات الفعلية، وليست ترتيب تطبيق على الإنتاج.
 
 | المحاسبة | الغرض |
 |---|---|

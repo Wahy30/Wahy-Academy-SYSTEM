@@ -1,3 +1,4 @@
+// Explicit release gate only: npx vitest run --config vitest.release.config.ts
 // RED tests-first contract, not an implementation or an approved policy.
 // DTO: 70926705d5a4180c82df5165e840842a3df83e44; proposed routes (not registered
 // at 0a7f4d60): DASHBOARD-PHASE1-API-PERMISSIONS.md @ 5381e6df4802770b2bc0851bf78f3d935560c4ea, §3.

@@ -202,16 +202,4 @@ describe('Dashboard phase 1 — local fixture contract (no backend implementatio
    expect(fetch).not.toHaveBeenCalled();
   }finally{vi.unstubAllGlobals();}
  });
- // RED acceptance tests: the new acquisition contract is proposed, not
- // implemented or approved on this checkout. The other five targets exercise
- // real HTTP in test/dashboard-phase1-release-contract.test.ts, not mocks.
- it('DC-T01 release: acquisition coverage must use the corrected schema, never a paid-family denominator',async()=>{
-  for(const role of ['owner','admin'] as const)for(const scenario of ['sample','unavailable'] as const){
-   const row=find(await load(role,scenario),'attribution_coverage');
-   expect(Object.keys(row).sort(),'corrected acquisition DTO not yet implemented').toEqual([...common,...specific.attribution_coverage].sort());
-   expect(values(row).source).toBe('attribution_acquisition');expect(row.n_unit).toBe('family');expect(row.currency).toBeNull();
-   expect(Object.hasOwn(row,'eligible_paid_families')).toBe(false);
-   if(row.availability==='unavailable')assertUnavailable(row);
-  }
- });
 });

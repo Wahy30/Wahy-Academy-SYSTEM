@@ -448,3 +448,6 @@ Migration `0052_issued_invoice_money_immutable.sql` (aaee0d0) blocks monetary UP
 
 ### R2-07 — First eligible deferral day (0057)
 Engineer reproduced all seven review-2 expected failures at b731c986e39ac7ab05db1a86a9295a1af6c132b5. New expense, payroll and ad-spend deferred receipts require day 1 of the first eligible open Cairo month, within 120 months and no later than the receipt creation Cairo day; DB checks all intervening months locked, target open and versioned calendar coverage. Existing deferralDay service remains unchanged, history and exact replays unaffected. Three copied review probes are now ordinary tests; runtime verification pending. A08 remains unconfirmed by owner; accountant review required. No fixture changes identified in the inspected accounting tests.
+
+### R2-08 — Issuance recognition timestamp (0058)
+Freeze created_at on every receipt-backed invoice; original Cairo posting day remains stable even before legacy backfill. No historical repair or change to unreceipted imports. Copied review-2 probe now ordinary. Fixture-only changes in test/billing-ledger-legacy.test.ts:68–80, 266–268 and 303–307 (baseline lines): the two legacy timestamp corruption probes now use unreceipted imported invoices with the same facts; assertions unchanged. No origin/main tests changed. Runtime verification pending.

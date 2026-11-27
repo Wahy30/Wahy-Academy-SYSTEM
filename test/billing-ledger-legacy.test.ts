@@ -65,12 +65,16 @@ const dispatch=(id:string)=>dispatchEvent(env,rt,id,now);
 const eventName={invoice:'invoice.issued',payment:'payment.recorded',refund:'payment.refunded'} as const;
 const handlerKey={invoice:'billing.onLedgerInvoiceIssued',payment:'billing.onLedgerPaymentRecorded',refund:'billing.onLedgerPaymentRefunded'} as const;
 const kind={invoice:'issue',payment:'record',refund:'refund'} as const;
-async function fixture(currency:'USD'|'EGP'='USD'){
+async function fixture(currency:'USD'|'EGP'='USD',unreceipted=false){
   const f=(await createCard('+12125550180')).family.id,t=ulid(),child=ulid(),sub=ulid();
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)",t,at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",child,f,at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01','Africa/Cairo',?6,?6)",sub,child,f,t,currency,at);
-  const invoice=(await issueInvoice(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency,subtotal:1000,discount_total:100,total:900,idempotency_key:key(),lines:[{subscription_id:sub,currency,amount:1000,discount_amount:100}]})).invoice_id;
+  let invoice:string;
+  if(unreceipted){ // Historical import fixture for legacy timestamp mutation tests only.
+    invoice=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05',?3,1000,100,900,'open',?4,'user:u_owner',?4)",invoice,f,currency,at);
+    await run("INSERT INTO invoice_lines(id,invoice_id,subscription_id,currency,amount,discount_amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,1000,100,?5,'user:u_owner',?5)",ulid(),invoice,sub,currency,at);
+  }else{invoice=(await issueInvoice(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency,subtotal:1000,discount_total:100,total:900,idempotency_key:key(),lines:[{subscription_id:sub,currency,amount:1000,discount_amount:100}]})).invoice_id;}
   const payment=(await record(ctx(admin),{family_id:f,amount:600,currency,paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoice,amount:600}]})).payment_id;
   const allocation=(await env.DB.prepare('SELECT id FROM payment_allocations WHERE payment_id=?1').bind(payment).first<{id:string}>())!.id;
   await gateRefunds();
@@ -263,7 +267,7 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
 
 describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
   it('rejects noncanonical timestamps through source validity before JS date conversion',async()=>{
-    const f=await fixture();await enable('invoice');
+    const f=await fixture('USD',true);await enable('invoice');
     expect(await env.DB.prepare('SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1').bind(f.invoice).first()).toEqual({valid:1});
     await run('UPDATE invoices SET created_at=?2 WHERE id=?1',f.invoice,'2026-01-15T24:00:00.000Z');
     // Actual D1 runtime rejects hour 24 in the source view's strftime round trip.
@@ -301,7 +305,7 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
   });
   it('rejects a still-valid legacy source whose accounting facts changed just before commit',async()=>{
-    const f=await fixture();await enable('invoice');const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    const f=await fixture('USD',true);await enable('invoice');const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{
       await run("UPDATE invoices SET created_at='2026-01-16T22:30:00.000Z' WHERE id=?1",f.invoice);

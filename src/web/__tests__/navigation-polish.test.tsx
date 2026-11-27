@@ -36,12 +36,14 @@ describe('grouped navigation presentation',()=>{
   const navigate=vi.fn();await act(async()=>root.render(<Navigation me={actor('owner')} page="home" onNavigate={navigate} onLogout={vi.fn()}/>));
   const menu=host.querySelector<HTMLButtonElement>('.nav-menu')!,nav=host.querySelector('nav')!,close=nav.querySelector<HTMLButtonElement>('.nav-close')!,group=Array.from(nav.querySelectorAll<HTMLDetailsElement>('details')).find(d=>d.querySelector('summary')?.textContent==='التشغيل')!,summary=group.querySelector('summary')!;
   const tab=async(shiftKey=false)=>{const e=new KeyboardEvent('keydown',{key:'Tab',shiftKey,bubbles:true,cancelable:true});await act(async()=>document.activeElement!.dispatchEvent(e));return e.defaultPrevented;};
-  const order=()=>Array.from(nav.querySelectorAll<HTMLElement>('button,summary')).filter(el=>el.tagName==='SUMMARY'||!el.closest('details:not([open])'));
+  // Explicit expected DOM order, independent of the trap implementation or jsdom selector ordering.
+  const closed=['إغلاق القائمة','الرئيسية','الأسر والعملاء','المبيعات','التشغيل','المالية','التقارير','المزيد'];
+  const focusLabel=()=>document.activeElement?.textContent;
   await act(async()=>menu.click());expect(document.activeElement).toBe(close);
-  const closed=order();for(const el of closed.slice(1)){expect(await tab()).toBe(true);expect(document.activeElement).toBe(el);}
-  await tab();expect(document.activeElement).toBe(close);await tab(true);expect(document.activeElement).toBe(closed.at(-1));
-  await act(async()=>{group.open=true;summary.focus();});await tab();expect(document.activeElement).toBe(group.querySelector('button'));await tab(true);expect(document.activeElement).toBe(summary);
-  const opened=order();for(const el of opened.slice(opened.indexOf(summary)+1)){await tab();expect(document.activeElement).toBe(el);}
+  for(const label of closed.slice(1)){expect(await tab()).toBe(true);expect(focusLabel()).toBe(label);}
+  await tab();expect(document.activeElement).toBe(close);await tab(true);expect(focusLabel()).toBe('المزيد');
+  await act(async()=>{group.open=true;summary.focus();});await tab();expect(focusLabel()).toBe('المدرسين');await tab(true);expect(document.activeElement).toBe(summary);
+  for(const label of ['المدرسين','الطلاب','التجارب','الاشتراكات','الحصص','المالية','التقارير','المزيد']){await tab();expect(focusLabel()).toBe(label);}
   await tab();expect(document.activeElement).toBe(close);await act(async()=>close.click());expect(document.activeElement).toBe(menu);expect(await tab()).toBe(false);
  });
 });

@@ -11,7 +11,13 @@ export function Navigation({me,page,onNavigate,onLogout}:{me:Me;page:Page;onNavi
   useEffect(()=>{if(!drawer)return;
     const panel=nav.current;panel?.querySelector<HTMLButtonElement>('.nav-close')?.focus();
     const tab=(e:globalThis.KeyboardEvent)=>{if(e.key!=='Tab'||!panel)return;
-      const items=Array.from(panel.querySelectorAll<HTMLElement>('button:not(:disabled),summary')).filter(el=>{const closed=el.closest('details:not([open])');return !el.closest('[hidden],[inert]')&&(!closed||closed.querySelector('summary')===el);});
+      // Walk top-level controls in DOM order; only expanded groups contribute child buttons.
+      const items:HTMLElement[]=[];
+      for(const child of Array.from(panel.children)){
+        if(child instanceof HTMLButtonElement){if(!child.disabled)items.push(child);}
+        else if(child instanceof HTMLDetailsElement){const summary=child.firstElementChild;if(summary instanceof HTMLElement&&summary.tagName==='SUMMARY')items.push(summary);if(child.open)items.push(...Array.from(child.querySelectorAll<HTMLButtonElement>('button')).filter(b=>!b.disabled));}
+      }
+      for(let i=items.length-1;i>=0;i--)if(items[i]!.closest('[hidden],[inert]'))items.splice(i,1);
       if(!items.length)return;const index=items.indexOf(document.activeElement as HTMLElement),next=index<0?(e.shiftKey?items.length-1:0):(index+(e.shiftKey?-1:1)+items.length)%items.length;
       e.preventDefault();items[next]?.focus();
     };

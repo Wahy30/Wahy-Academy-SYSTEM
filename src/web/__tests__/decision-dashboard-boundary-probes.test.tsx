@@ -1,5 +1,6 @@
 // 011 follow-up: exercise real UI boundary/state behavior with fictional data.
-// No production changes or claims of independently executed variant coverage.
+// Variant results (Parts 37–38) were reported by a review agent, not an independent reviewer.
+// No production changes; no claim that ChatGPT executed those variants.
 import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
@@ -24,7 +25,9 @@ describe('Dashboard 4 boundary and section lifecycle probes',()=>{
  it.each([
   ['leading zero','007','7'],
   ['integer length','1234567890123','123456789012'],
-  ['fraction length','49.1234567','49.123456']
+  ['fraction length','49.1234567','49.123456'],
+  ['zero integer','0','1'],
+  ['zero decimal','0.00','0.01']
  ])('DBP-FX %s: reject invalid rate, accept adjacent valid value, never alter amounts',async(_name,bad,good)=>{
   const load=vi.fn(loadDashboardDemo),fetch=vi.fn();vi.stubGlobal('fetch',fetch);await render(load);
   const before=cards();expect(before).toHaveLength(15);

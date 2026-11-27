@@ -35,12 +35,15 @@ export async function applyCredit(ctx:Ctx,input:unknown){
 export async function readCreditOrigin(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const id=sourceId(input),lot=await creditLot(ctx.db,id);
   if(!lot||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(lot.family_id).first())return conflict('credit origin unavailable');
-  const entries=(await ctx.db.prepare('SELECT id,source_type,source_id,origin_id,currency,amount,created_at,created_by FROM credit_ledger WHERE id=?1 OR origin_id=?1 ORDER BY id').bind(id).all()).results;
+  const entries=(await ctx.db.prepare('SELECT id,source_type,source_id,origin_id,currency,amount,created_at,created_by FROM credit_ledger WHERE id=?1 OR origin_id=?1 ORDER BY id LIMIT 501').bind(id).all()).results;
+  if(entries.length>500)return conflict('credit origin history limit 500 exceeded');
   return {lot,entries};
 }
 export async function readInvoiceCredit(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const id=sourceId(input),i=(await invoiceRows(ctx.db,[id]))[0];if(!i||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('invoice unavailable');
-  const notes=(await ctx.db.prepare("SELECT n.id,n.amount,n.currency,h.debt_reduction,h.credit_amount,h.journal_id FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.status='confirmed' WHERE n.invoice_id=?1 ORDER BY n.id").bind(id).all()).results;
-  const applications=(await ctx.db.prepare('SELECT id,origin_id,amount,currency,journal_id FROM credit_applications WHERE invoice_id=?1 ORDER BY id').bind(id).all()).results;
+  const notes=(await ctx.db.prepare("SELECT n.id,n.amount,n.currency,h.debt_reduction,h.credit_amount,h.journal_id FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.status='confirmed' WHERE n.invoice_id=?1 ORDER BY n.id LIMIT 501").bind(id).all()).results;
+  if(notes.length>500)return conflict('invoice credit note detail limit 500 exceeded');
+  const applications=(await ctx.db.prepare('SELECT id,origin_id,amount,currency,journal_id FROM credit_applications WHERE invoice_id=?1 ORDER BY id LIMIT 501').bind(id).all()).results;
+  if(applications.length>500)return conflict('invoice credit application detail limit 500 exceeded');
   return {invoice_id:id,currency:i.currency,settled:i.allocated,outstanding:i.total-i.allocated,notes,applications};
 }

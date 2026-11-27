@@ -58,6 +58,7 @@ export async function readConfirmedInvoicePayments(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const id=sourceId(input);
   const invoice=await ctx.db.prepare('SELECT id,currency,total,status FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first();
   if(!invoice)return conflict('invoice unavailable');
-  const payments=(await ctx.db.prepare("SELECT p.id AS payment_id,p.amount,p.currency,p.paid_at,a.id AS allocation_id,a.amount AS allocated_amount,CASE WHEN s.id IS NULL THEN a.amount ELSE 0 END AS effective_allocated_amount,s.id AS reversal_id,CASE WHEN s.id IS NULL THEN NULL ELSE r.mode END AS reversal_mode FROM payment_allocations a JOIN payments p ON p.id=a.payment_id LEFT JOIN payment_reversals r ON r.payment_id=p.id LEFT JOIN payment_reversal_receipts s ON s.id=r.id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND p.deleted_at IS NULL AND p.kind='payment' ORDER BY a.id").bind(id).all()).results;
+  const payments=(await ctx.db.prepare("SELECT p.id AS payment_id,p.amount,p.currency,p.paid_at,a.id AS allocation_id,a.amount AS allocated_amount,CASE WHEN s.id IS NULL THEN a.amount ELSE 0 END AS effective_allocated_amount,s.id AS reversal_id,CASE WHEN s.id IS NULL THEN NULL ELSE r.mode END AS reversal_mode FROM payment_allocations a JOIN payments p ON p.id=a.payment_id LEFT JOIN payment_reversals r ON r.payment_id=p.id LEFT JOIN payment_reversal_receipts s ON s.id=r.id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND p.deleted_at IS NULL AND p.kind='payment' ORDER BY a.id LIMIT 501").bind(id).all()).results;
+  if(payments.length>500)return conflict('invoice payment detail limit 500 exceeded');
   return {invoice,payments};
 }

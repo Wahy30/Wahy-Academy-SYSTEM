@@ -380,24 +380,28 @@ Migration 0044:32, `billing_payroll_void_date`, accepts either offset for payrol
 **Evidence:** `credit-notes.ts:86–88` loads all matching lots before summing; owner observed a 501-row result.
 **Proposed design:** Bound readFamilyCredit using LIMIT 501 with explicit conflict above 500, retain complete integer same-currency total at <=500; no truncation or partial sum. Touch credit-notes.ts only and new probe; no migration/data changes, existing rows remain fully stored and available to a future approved paginated/aggregate design.
 **Acceptance:** Port AUD-006; 500 correct totals and 501 clear conflict, query actually bounded, unchanged stored balances and unauthorized reads denied.
+**Implementation (pending owner execution):** LIMIT 501, conflict before summing if >500; exact integer totals at supported size. New shared AUD-006–009 probe exercises 500/501 real lots, positive balance and denied sales. No schema/data or old test changes.
 
 ### AUD-007 — Unbounded credit origin history (Medium; open)
 
 **Evidence:** `credit-applications.ts:38` loads origin plus every consumption row; owner observed 501 without conflict.
 **Proposed design:** LIMIT 501 and explicit size conflict in readCreditOrigin, counting the origin among the 500, retain existing currency/lineage authorization. Existing credit rows unchanged; no schema/contract change.
 **Acceptance:** Port AUD-007 with 500 including origin and 501; bound query, no incomplete result and no changed balances.
+**Implementation (pending owner execution):** LIMIT 501 and explicit history conflict >500 including origin; existing authoritative lot balance unchanged. Probe covers 499/500 consumptions, balance 2/1 and denied sales.
 
 ### AUD-008 — Unbounded per-invoice credit notes and applications (Medium; open)
 
 **Evidence:** `credit-applications.ts:43–44` has two unbounded reads; owner observed 501-row behavior.
 **Proposed design:** Independently cap each list at 500 with LIMIT 501 and clear conflict if either overflows. Keep full authoritative settlement calculation and existing projection; never sum a truncated list. No data/schema changes.
 **Acceptance:** Port AUD-008; verify 500 and 501 for each list independently, bounded SQL and unchanged totals at supported size.
+**Implementation (pending owner execution):** Separate LIMIT 501 and size checks for notes and applications; no partial result; existing full settlement query unchanged. Probe checks each list at 500/501, exact outstanding and denied sales.
 
 ### AUD-009 — Unbounded per-invoice payment details (Medium; open)
 
 **Evidence:** `invoice-lifecycle.ts:61` loads all allocations; owner observed 501 rows.
 **Proposed design:** LIMIT 501 and explicit conflict over 500 in readConfirmedInvoicePayments; preserve actual allocation and reversal projection, no write or migration change. Existing payment records remain intact.
 **Acceptance:** Port AUD-009; 500 rows valid, 501 conflict and bounded materialization, preserve reversal/partial/paid facts.
+**Implementation (pending owner execution):** LIMIT 501 and explicit conflict above 500, existing reversal and allocation projection unchanged. Probe checks 500/501, exact effective amounts and paid transition, denied sales. Existing credit notes/lifecycle tests cover reversed allocations; no old tests changed. Worker/support sweep (93 files) found no incompatible size assumptions.
 
 ### AUD-010 — Unbounded overlapping invoice IDs (Medium; open)
 

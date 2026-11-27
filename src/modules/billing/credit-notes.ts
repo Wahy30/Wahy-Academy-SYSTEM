@@ -83,7 +83,8 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
 export async function readFamilyCredit(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['family_id','currency']),family=sourceId(v.family_id),cur=currency(v.currency);
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('family unavailable');
-  const lots=(await ctx.db.prepare('SELECT id,source_type,source_id,currency,original_amount,balance FROM credit_balance_lots WHERE family_id=?1 AND currency=?2 ORDER BY id').bind(family,cur).all<{id:string;source_type:string;source_id:string;currency:Currency;original_amount:number;balance:number}>()).results;
+  const lots=(await ctx.db.prepare('SELECT id,source_type,source_id,currency,original_amount,balance FROM credit_balance_lots WHERE family_id=?1 AND currency=?2 ORDER BY id LIMIT 501').bind(family,cur).all<{id:string;source_type:string;source_id:string;currency:Currency;original_amount:number;balance:number}>()).results;
+  if(lots.length>500)return conflict('family credit lot detail limit 500 exceeded');
   let balance=0;for(const l of lots){balance+=l.balance;if(!Number.isSafeInteger(l.balance)||l.balance<0||!Number.isSafeInteger(balance))return conflict('invalid credit balance');}
   return {family_id:family,currency:cur,balance,lots};
 }

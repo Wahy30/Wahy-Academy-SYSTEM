@@ -267,7 +267,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),b=await account();await enableSpend();await close('2026-01');await close('2026-02',feb);
     const id=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(a,100)]))[0]!.entry_id!,other=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(b,200)]))[0]!.entry_id!;
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
-    proxy.batch=async stmts=>{await defer(id,mar,'other');stable=await snapshot();return real.batch(stmts);};
+    proxy.batch=async stmts=>{await defer(id,mar,'late_ad_spend');stable=await snapshot();return real.batch(stmts);};
     await expect(defer(id,mar,'late_restatement',proxy)).rejects.toMatchObject({code:'conflict',message:'ad spend posting changed'});
     expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
     await rejectedMessage(()=>defer(id,mar),'deferred spend replay differs');

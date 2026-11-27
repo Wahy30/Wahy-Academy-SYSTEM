@@ -129,7 +129,7 @@ describe('Phase E2 expense accounting',()=>{
     const c=await custom(),id=await draft(facts(c.code,'EGP',750)),pending=await draft(facts(c.code,'EGP',100));await enable();await enable('journal_reversal');
     const r=await confirm(id);
     await reviseFinancialCategory(ctx(owner),{category_id:c.category_id,expected_version:1,label:'Retired fictional category',account_id:'la_software',active:false});
-    await rejected(()=>confirm(pending));await cancelExpense(ctx(),{expense_id:pending,expected_version:1,reason_code:'retired'});
+    await rejected(()=>confirm(pending));await cancelExpense(ctx(),{expense_id:pending,expected_version:1,reason_code:'retired_category'});
     expect(await readExpense(ctx(),id)).toMatchObject({expense:{category_code:c.code,category_version_id:c.version_id},outstanding:750});
     await close('2026-01');
     const old=await rows('journal_lines'),v=voidInput(id);

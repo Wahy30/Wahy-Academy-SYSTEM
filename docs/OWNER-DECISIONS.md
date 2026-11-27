@@ -641,7 +641,9 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Recommendation:** Start with a small operation-specific allowlist, preserving existing reason semantics and stable historical evidence; add managed settings only after explicit approval. Obtain owner/accountant agreement on exact values before implementation, and qualified privacy review of any exceptional text field.
 
-**Risk / status:** Policy; unconfirmed, owner to confirm. AUD-013 remains an expected-failure acceptance gate until approved and implemented.
+**Agreed technical decision (2026-11-27):** Fixed operation-specific lists, agreed by engineer, ChatGPT and Main; 011 reviews code only. Expense cancel: correction, duplicate, expense_cancelled, retired_category; expense void: correction, duplicate, expense_cancelled; payroll cancel: correction, duplicate, incorrect_calculation, retired_category; payroll void: correction, duplicate, incorrect_calculation. Deferrals: late_expense, late_salary, late_restatement or late_ad_spend (advertising), and existing A19 closed_period_late_receipt. Ad base: NULL; manual adjustment: correction, recording_error, platform_credit; API adjustment: platform_restatement. Existing invoice, credit-note, refund, payment reversal and payment-request rejection policies remain unchanged. No other/free text in new lists. Enforce at DML and service boundaries; existing facts and authorized exact replays remain valid, unknown legacy values are not rewritten or treated as financial mismatch. No new dynamic settings.
+
+**Risk / status:** **Unconfirmed by owner, accountant and privacy/legal review needed before production.** AUD-013 acceptance pending engineer verification of 0054 and service implementation.
 
 **Reference:** H AUD-013; billing/ledger-common.ts:12, expense-ledger.ts:73, ledger-reports.ts:76–80; related B21/B23/A08/A12/A15/P01. [Evidence probe at 3642ef9](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/3642ef9ed4ddc726a4720d3ff5c6bc11f42476b1/test/accounting-invariants.test.ts).
 

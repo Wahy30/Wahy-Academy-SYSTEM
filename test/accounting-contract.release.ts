@@ -47,8 +47,8 @@ async function rejection(action:()=>Promise<unknown>,allowed=['conflict']){
 }
 const signature=(e:{code:string;message:string})=>JSON.stringify([e.code,e.message]);
 const app=(origin_id:string,invoice_id:string,amount:number,currency:Currency='USD')=>applyCredit(c(),{origin_id,invoice_id,amount,currency,idempotency_key:key()});
-const note=async(invoice_id:string,amount:number,currency:Currency='USD')=>{
- const n=await createCreditNote(c(),{invoice_id,amount,currency,reason_code:'correction',idempotency_key:key()});return confirmCreditNote(c(),n.credit_note_id);
+const note=async(invoice_id:string,amount:number,currency:Currency='USD',creator:Principal=admin)=>{
+ const n=await createCreditNote(ctx(creator,env.DB,jan),{invoice_id,amount,currency,reason_code:'correction',idempotency_key:key()});return confirmCreditNote(c(),n.credit_note_id);
 };
 async function creditFixture(phone:string){
  const f=await family(phone),source=(await invoice(f)).id;await pay(f,source,1000);const n=await note(source,300);
@@ -61,11 +61,11 @@ async function expense(){
  const e=await createExpense(c(),{expense:{category_code:'software',currency:'USD',amount:1000,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:key()});
  await confirmExpense(c(),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});return e.expense_id;
 }
-async function payrollDraft(teacher_id:string,currency:'USD'|'EGP'='USD'){
- return (await createPayroll(c(),{payroll:{category_code:'teacher_pay',currency,amount:1000,period_start:'2026-01-01',period_end:day,teacher_id},idempotency_key:key()})).payroll_id;
+async function payrollDraft(teacher_id:string,currency:'USD'|'EGP'='USD',creator:Principal=admin){
+ return (await createPayroll(ctx(creator,env.DB,jan),{payroll:{category_code:'teacher_pay',currency,amount:1000,period_start:'2026-01-01',period_end:day,teacher_id},idempotency_key:key()})).payroll_id;
 }
 const confirmSalary=(payroll_id:string)=>confirmPayroll(c(),{payroll_id,expected_version:1,deferral_reason:null});
-async function payroll(t:string,currency:'USD'|'EGP'='USD'){const id=await payrollDraft(t,currency);await confirmSalary(id);return id;}
+async function payroll(t:string,currency:'USD'|'EGP'='USD',creator:Principal=admin){const id=await payrollDraft(t,currency,creator);await confirmSalary(id);return id;}
 const salaryVoid=(payroll_id:string)=>voidPayroll(c(),{payroll_id,expected_version:2,reason_code:'correction'});
 function teacherCtx(userId:string):Ctx{
  // Same authorize/TxImpl path as the original accounting harness; no grant is fabricated.
@@ -149,7 +149,7 @@ async function observedClosedJan(action:()=>Promise<void>){
  try{await observedPeriod(period,true);await action();}
  finally{if((await readPeriodState(ctx(owner),period)).locked)await observedPeriod(period,false);}
 }
-async function observedRefundFixture(phone:string,managed:boolean,amount=100){
+async function observedRefundFixture(phone:string,managed:boolean,amount=100,creator:Principal=admin){
  const f=await family(phone),id=(await invoice(f,'USD',managed)).id,p=await pay(f,id,1000);
  expect(await posted('invoice',id)).toHaveLength(1);expect(await posted('payment',p.payment_id)).toHaveLength(1);
  const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1 AND invoice_id=?2',p.payment_id,id).first<{id:string}>();
@@ -157,7 +157,7 @@ async function observedRefundFixture(phone:string,managed:boolean,amount=100){
  const base={payment_id:p.payment_id,amount,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount}],idempotency_key:key(),requester_user_id:'u_admin'};
  let credit_lot_id:string|null=null;
  if(managed){
-  const n=await note(id,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
+  const n=await note(id,200,'USD',creator);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
   const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);credit_lot_id=credit.lots[0]!.id;
  }
  const input=credit_lot_id?{...base,credit_lot_id}:base,approval=await createRefundApproval(ctx(owner,env.DB,jan),input);
@@ -166,16 +166,18 @@ async function observedRefundFixture(phone:string,managed:boolean,amount=100){
 const observedJan25=new Date('2026-01-25T12:00:00.000Z');
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
 // This pins the error message on a managed credit-note fixture; it does not isolate the any-refund-row guard from the other correction checks. See AC-17.
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-12 OBSERVED control: payment reversal after managed credit-lot refund is refused',async()=>{
- const v=await observedRefundFixture('+12025550182',true),r=await recordRefund(ctx(admin,env.DB,observedJan25),v.execute);
+ const v=await observedRefundFixture('+12025550182',true,100,owner),r=await recordRefund(ctx(admin,env.DB,observedJan25),v.execute);
  expect(await posted('refund',r.refund_id)).toHaveLength(1);expect(await readFamilyCredit(c(),{family_id:v.f,currency:'USD'})).toMatchObject({balance:100});
  expect(v.credit_lot_id).toBeTruthy();expect(await stmt('SELECT payment_id,credit_lot_id,amount FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({payment_id:v.payment_id,credit_lot_id:v.credit_lot_id,amount:100});
  const err=await rejection(()=>reversePayment(ctx(admin,env.DB,observedJan25),{payment_id:v.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()}));
  expect(err.message).toContain('refunded payment cannot be reversed');
 },timeout);
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-13 OBSERVED control: closed January rejects direct legacy and credit-kind refunds',async()=>{
- const legacy=await observedRefundFixture('+12025550183',false),credit=await observedRefundFixture('+12025550184',true);
+ const legacy=await observedRefundFixture('+12025550183',false),credit=await observedRefundFixture('+12025550184',true,100,owner);
  expect(legacy.credit_lot_id).toBeNull();expect(credit.credit_lot_id).toBeTruthy();
  expect(await stmt("SELECT active FROM financial_source_types WHERE code='refund'").first()).toEqual({active:1});
  await observedClosedJan(async()=>{
@@ -195,8 +197,9 @@ it.sequential('AC-14 OBSERVED control: receipt with no open day up to the clock 
  });
 },timeout);
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-15 OBSERVED control: expense and payroll payments reject closed dates but accept open dates',async()=>{
- const e=await expense(),p=await payroll(await teacher()),expenseInput={expense_id:e,amount:100,currency:'USD'},payrollInput={payroll_id:p,amount:100,currency:'USD'};
+ const e=await expense(),p=await payroll(await teacher(),'USD',owner),expenseInput={expense_id:e,amount:100,currency:'USD'},payrollInput={payroll_id:p,amount:100,currency:'USD'};
  expect(await readExpense(c(),e)).toMatchObject({paid_amount:0,expense:{status:'confirmed'}});
  expect(await readPayroll(c(),p)).toMatchObject({paid_amount:0,payroll:{status:'confirmed'}});
  expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false});
@@ -253,8 +256,9 @@ it.sequential('AC-11 PROPOSAL (owner decision), red at head: Part 173 S2 — con
  }
 },timeout);
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-17 OBSERVED control: a single minor-unit refund blocks reversal before allocation, note and period checks',async()=>{
- const legacy=await observedRefundFixture('+12025550187',false,1),managed=await observedRefundFixture('+12025550188',true,1);
+ const legacy=await observedRefundFixture('+12025550187',false,1),managed=await observedRefundFixture('+12025550188',true,1,owner);
  const reverse=(payment_id:string,mode:'cash_correction'|'to_credit')=>reversePayment(ctx(admin,env.DB,observedJan25),{payment_id,currency:'USD',mode,reason_code:'correction',idempotency_key:key()});
  expect(await stmt('SELECT COUNT(*) AS n FROM credit_notes WHERE invoice_id=?1',legacy.id).first()).toEqual({n:0});
  expect(await stmt('SELECT COUNT(*) AS n FROM credit_notes WHERE invoice_id=?1',managed.id).first()).toEqual({n:1});
@@ -271,12 +275,13 @@ it.sequential('AC-17 OBSERVED control: a single minor-unit refund blocks reversa
  });
 },timeout);
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-18 OBSERVED control: paid expense and payroll cannot be voided even with every period open',async()=>{
  const period='2025-12';expect(await readPeriodState(ctx(owner),period)).toMatchObject({locked:true});
  try{
   await observedPeriod(period,false);expect((await stmt('SELECT period FROM ledger_effective_period_locks').all()).results).toEqual([]);
   for(const amount of [1,1000]){
-   const e=await expense(),p=await payroll(await teacher());
+   const e=await expense(),p=await payroll(await teacher(),'USD',owner);
    const ep=await recordExpensePayment(c(),{expense_id:e,amount,currency:'USD',payment_date:day,idempotency_key:key()}),pp=await recordPayrollPayment(c(),{payroll_id:p,amount,currency:'USD',payment_date:day,idempotency_key:key()});
    expect(await posted('expense_payment',ep.expense_payment_id)).toHaveLength(1);expect(await posted('payroll_payment',pp.payroll_payment_id)).toHaveLength(1);
    expect(await readExpense(c(),e)).toMatchObject({paid_amount:amount,expense:{status:'confirmed'}});
@@ -446,6 +451,7 @@ it.sequential('AC-26 OBSERVED control: modelled, not D1 — post-move reversal (
  await observedClosedJan(async()=>{const err=await rejection(()=>reverse(closed.payment_id));expect(err.message).toContain('original payment period locked or unavailable');});
 },timeout);
 // PROPOSAL, green control: green at head (engineer local run; also a relayed reviewer run); modelled, not D1. Current behaviour matches the proposal; owner decision remains open.
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-27 PROPOSAL, green control: current behaviour matches the proposal — modelled, not D1 — mixed currency duplicate receipts and cross-currency credit application',async()=>{
  const f=await family('+12025550131'),usd=(await invoice(f)).id,egp=(await invoice(f,'EGP',true,'2026-02-01','2026-03-01')).id;
  const u={...receipt(f,usd,1000,'USD'),paid_at:at,txn_ref:key()},e={...receipt(f,egp,100,'EGP'),paid_at:at,txn_ref:key()};
@@ -453,7 +459,7 @@ it.sequential('AC-27 PROPOSAL, green control: current behaviour matches the prop
  const before=await financial();expect(await record(c(),u)).toEqual(pu);expect(await record(c(),e)).toEqual(pe);expect(await financial()).toEqual(before);
  const dupKey=await rejection(()=>record(c(),{...e,idempotency_key:u.idempotency_key}));expect(dupKey.message).toContain('idempotency key already used for a different payment');
  const dupRef=await rejection(()=>record(c(),{...e,idempotency_key:key(),txn_ref:u.txn_ref}));expect(dupRef.message).toContain('payment conflicts with existing records');
- const n=await note(usd,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
+ const n=await note(usd,200,'USD',owner);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
  const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);
  const lot=credit.lots[0]!.id;
  for(const currency of ['USD','EGP']){const err=await rejection(()=>applyCredit(c(),{origin_id:lot,invoice_id:egp,amount:100,currency,idempotency_key:key()}));expect(err.message).toContain('credit or invoice unavailable');}
@@ -560,8 +566,9 @@ it.sequential('AC-33 PROPOSAL, green control: current behaviour matches the prop
  const valid=await recordExpensePayment(c(),{expense_id:id,amount:100,currency:'USD',payment_date:day,idempotency_key:key()});expect(await posted('expense_payment',valid.expense_payment_id)).toHaveLength(1);
 },timeout);
 // Creation and settlement have independent entry points.
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-34 PROPOSAL, green control: current behaviour matches the proposal — payroll creation and payment refuse invalid minor-unit amounts atomically',async()=>{
- const t=await teacher(),id=await payroll(t),draftTeacher=await teacher();
+ const t=await teacher(),id=await payroll(t,'USD',owner),draftTeacher=await teacher();
  for(const amount of invalidMinorAmounts){
   await invalidMinor(()=>createPayroll(c(),{payroll:{category_code:'teacher_pay',currency:'USD',amount,period_start:'2026-01-01',period_end:day,teacher_id:draftTeacher},idempotency_key:key()}),'positive integer minor units required');
   await invalidMinor(()=>recordPayrollPayment(c(),{payroll_id:id,amount,currency:'USD',payment_date:day,idempotency_key:key()}),'positive integer minor units required');
@@ -600,12 +607,13 @@ it.sequential('AC-02 '+proposal+': a paid invoice has a distinct credit-applicat
  const paid=await rejection(()=>app(lot,id,1));expect(paid.message).toMatch(/paid|invoice.*balance|balance.*invoice/i);expect(signature(paid)).not.toBe(signature(generic));
 },timeout);
 // OBSERVED control: prior scratch run; overlaps AC-18 intentionally, and additionally checks unpaid expense void.
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-03 OBSERVED control: partially or fully paid expense/payroll cannot be voided; unpaid expense control',async()=>{
  for(const amount of [400,1000]){
   const e=await expense();await recordExpensePayment(c(),{expense_id:e,amount,currency:'USD',payment_date:day,idempotency_key:key()});
   expect(await readExpense(c(),e)).toMatchObject({paid_amount:amount,payment_status:amount===1000?'paid':'partial'});
   const err=await rejection(()=>expenseVoid(e));expect(err.message).toMatch(/paid expense cannot be voided/i);
-  const p=await payroll(await teacher());await recordPayrollPayment(c(),{payroll_id:p,amount,currency:'USD',payment_date:day,idempotency_key:key()});
+  const p=await payroll(await teacher(),'USD',owner);await recordPayrollPayment(c(),{payroll_id:p,amount,currency:'USD',payment_date:day,idempotency_key:key()});
   expect(await readPayroll(c(),p)).toMatchObject({paid_amount:amount,payment_status:amount===1000?'paid':'partial'});
   const pe=await rejection(()=>salaryVoid(p));expect(pe.message).toMatch(/paid payroll cannot be voided/i);
  }
@@ -708,8 +716,9 @@ it.sequential('AC-09 '+proposal+': overlapping teacher payroll periods in differ
  expect(await readPayroll(c(),egp)).toMatchObject({payroll:{teacher_id:t,currency:'EGP',status:'confirmed'}});
  expect(await posted('payroll_accrual',usd)).toHaveLength(1);expect(await posted('payroll_accrual',egp)).toHaveLength(1);
 },timeout);
+// actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-09-control '+proposal+': overlapping same-currency payroll remains rejected',async()=>{
- const t=await teacher(),first=await payrollDraft(t,'USD'),second=await payrollDraft(t,'USD');await confirmSalary(first);
+ const t=await teacher(),first=await payrollDraft(t,'USD',owner),second=await payrollDraft(t,'USD',owner);await confirmSalary(first);
  const denied=await rejection(()=>confirmSalary(second));expect(denied.message).toMatch(/payroll period overlaps/);
  expect(await readPayroll(c(),first)).toMatchObject({payroll:{teacher_id:t,currency:'USD',status:'confirmed'}});
  expect(await posted('payroll_accrual',first)).toHaveLength(1);expect(await posted('payroll_accrual',second)).toHaveLength(0);

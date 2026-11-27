@@ -937,7 +937,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### OWN-M08 (Q32) — Choose whether verified gateway payments require human approval.
 
-**Today:** Option A human owner/admin review temporary default; automated option B disabled. Provider, fees, currency, settlement, chargebacks and refunds open; no live gateway.
+**Today:** Option A human owner/admin review temporary default; attribution of Q32 to Ahmed (the user, not a legal owner) is unverified / غير موثق/غير متحقق منه. The reported 26 Nov 2026 14:40 mandate is likewise unverified; see DECISIONS.md. Automated option B remains disabled. Provider, fees, currency, settlement, chargebacks and refunds open; no live gateway. No change to the provisional default or authority.
 
 **Why it matters:** Automation can post actual money incorrectly. **If changed:** Option B requires dedicated authority, signed callbacks, reconciliation, dedupe and independent review.
 

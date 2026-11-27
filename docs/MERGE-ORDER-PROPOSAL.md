@@ -6,21 +6,28 @@ Freeze reviewed heads and choose an isolated integration branch only with explic
 
 ### Refreshed branch-head and review snapshot
 
-Status reported by the engineer on 27 Nov 2026; full commit references are recorded where known. No new test execution or independent review by ChatGPT. A no-blocker review applies to its named head and reviewed scope only, not to integration, financial/legal acceptance or subsequent heads. Nothing was merged, nothing deployed, and there is no owner approval in this refresh or for the proposed integration. The historical temporary merge trial below/in the original evidence is not an integration merge or approval.
+Final status reported by the engineer on 27 Nov 2026; exact supplied commit references are recorded. Money logic reviewed by ChatGPT only, not an independent human review. No new test execution or independent review by ChatGPT. A no-blocker review applies to its named head and reviewed scope only, not to integration, financial/legal acceptance or subsequent heads. Nothing was merged, nothing deployed, and there is no owner approval in this refresh or for the proposed integration. The historical temporary merge trial below/in the original evidence is not an integration merge or approval.
 
 | Branch (`pilot/`) | Head / evidence SHA | Verification / review state | Decision status |
 |---|---|---|---|
 | accounting-review-3 | `014c4b90fe9ac559b7bda2c20e115e24e66749e4` | Independent review done, no blocker | technical decision, owner unconfirmed |
-| reports-18 | `a23572be2a5a594f11a6f77a972b004565394316` | Parent of reports-19; historical verification: 1640 incl. src; not a separate no-blocker claim | technical decision, owner unconfirmed |
+| reports-18 | `a23572be2a5a594f11a6f77a972b004565394316` | Independent review done, no blocker; engineer verified 1640 incl. src; parent of reports-19 | technical decision, owner unconfirmed |
 | reports-19 | `04d9caec46dd312f38d58ad4b326587a55016f2a` | Independent review done, no blocker; parent reports-18 | technical decision, owner unconfirmed |
 | screen-billing-1 | `c268fdb22879b7cf5a6bbe368d321e68f8045b9e` | Independent review done, no blocker | technical decision, owner unconfirmed |
 | screen-reports-1 | `6d1907addfc6c402a5572b2587fd2ad074f9ca2f` | Independent review done, no blocker | technical decision, owner unconfirmed |
 | accounting-review-4 | `0728e5cfdda23913264e91a241df4faeb5912ca4` | Independent review done, no blocker | technical decision, owner unconfirmed |
-| reports-20 | `2df77dd045aa9cdc8fdb1ed7f75cad89b9eeace9` | Engineer verified: 1704 incl. src; independent review pending | technical decision, owner unconfirmed |
-| accounting-review-5 | `a80c2be1a5c1761e2ffc50568cfade3ebec1d33a` | Engineer verified: 1744 incl. src; independent review pending | technical decision, owner unconfirmed |
-| reports-21 | `7b61af06659cf4912ec6d807803a2b1d354cc335` | Engineer verified: 1711 incl. src; independent review pending | technical decision, owner unconfirmed |
-| accounting-review-6 | `02fcea8a61c3a203c208b5c4d610ba9fd3b5a78d` | In progress; not verified yet (observed branch head, not a verified result) | technical decision, owner unconfirmed |
-| screen-tasks-1 | `6d1907addfc6c402a5572b2587fd2ad074f9ca2f` | In progress; not verified yet (observed branch head equals screen-reports-1; no inherited verification claim) | technical decision, owner unconfirmed |
+| reports-20 | `2df77dd045aa9cdc8fdb1ed7f75cad89b9eeace9` | Independent review done, no blocker; engineer verified 1704 incl. src | technical decision, owner unconfirmed |
+| accounting-review-5 | `a80c2be1a5c1761e2ffc50568cfade3ebec1d33a` | Independent review done, no blocker; engineer verified 1744 incl. src | technical decision, owner unconfirmed |
+| reports-21 | `7b61af06659cf4912ec6d807803a2b1d354cc335` | Independent review done, no blocker; engineer verified 1711 incl. src | technical decision, owner unconfirmed |
+| reports-22 | `8f3827706439792cdca3473cf47bbff1740c7064` | Independent review done, no blocker; engineer verified typecheck 0, 1722 incl. src | technical decision, owner unconfirmed |
+| accounting-review-6 | `02fcea8a61c3a203c208b5c4d610ba9fd3b5a78d` | Independent review done, no blocker | technical decision, owner unconfirmed |
+| screen-tasks-1 | `8cd0de55bad964b68c3ed0c67b2ec37356121144` | Independent review done, no blocker; engineer verified typecheck 0, web 1585, build OK, desktop and mobile screenshots checked | technical decision, owner unconfirmed |
+| accounting-review-7 | `ef19c8f471744750b7a4788165bfe5cbd61719d3` | Engineer verified: 1754 incl. src; independent review pending | technical decision, owner unconfirmed |
+| accounting-review-8 | `92aba5937d21bcfe55fc5a4d940eb442c54b3055` | Engineer verified; docs only; independent review pending | technical decision, owner unconfirmed |
+| screen-funnel-1 | `fa41e9672aafd6f137c17894b23bbc77a8f5aa7d` | Engineer verified: read-only sales funnel screen, web 1596, build OK, screenshots checked; independent review pending | technical decision, owner unconfirmed |
+| docs-refresh-1 | `36fbd86d11a7e716f6add64f4573115a9798b3f4` | Engineer verified; independent review pending; superseded by docs-refresh-2 | technical decision, owner unconfirmed |
+
+Known integration item (screen-tasks-1): GET /families/lost returns next_step to every families.read user within the existing authorized row scope; the field gating is UI-side only. This is existing server behaviour, not server-side field enforcement. Review the server-side projection for real integration; no backend change or owner approval here. technical decision, owner unconfirmed.
 
 The sequencing and migration analysis below refer to their historical pinned evidence; do not substitute a newer head into that evidence or infer that outstanding integration gates are resolved.
 

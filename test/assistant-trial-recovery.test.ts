@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach,describe,expect,it } from 'vitest';
-import { RECOVERY_SETTINGS,RECOVERY_FLOOR,RECOVERY_BUCKETS,DAY_MS,recoveryConfig,classifyRecovery,protectRecovery,type RecoveryFamily,type RecoveryTrial } from '../src/modules/assistant/trial-recovery-policy';
+import { RECOVERY_SETTINGS,RECOVERY_FLOOR,RECOVERY_BUCKETS,DAY_MS,recoveryConfig,classifyRecovery,protectRecovery,type RecoveryFamily,type RecoveryTrial,type RecoveryProjection } from '../src/modules/assistant/trial-recovery-policy';
 import { recoveryFixture,RECOVERY_AS_OF,RECOVERY_FROM,type RecoveryFixture } from '../src/modules/assistant/trial-recovery-fixtures';
 import { projectRecovery } from '../src/modules/assistant/trial-recovery-queries';
 import { getTrialRecovery } from '../src/modules/assistant/trial-recovery-service';
@@ -13,6 +13,15 @@ const family:RecoveryFamily={id:'demo_test',deleted_at:null,anonymized_at:null,m
 const trial=(id:string,start:number,status:RecoveryTrial['status'],prev:string|null=null,created=0):RecoveryTrial=>({id:'demo_'+id,family_id:family.id,child_id:'demo_child',starts_at:instant(start),created_at:instant(created),status,rescheduled_from_id:prev,deleted_at:null});
 const fixture=(trials:RecoveryTrial[],from=RECOVERY_FROM,asOf=RECOVERY_AS_OF):RecoveryFixture=>({from,asOf,families:[family],trials});
 const classify=async(f:RecoveryFixture,days=14)=>classifyRecovery(await projectRecovery(env.DB,f),days);
+// Both cycle cases must be bounded; TR-003 runs before TR-011 in a full-file mutation run.
+function assertCycleConflict(projection:RecoveryProjection){
+ let reads=0;const budget=32*projection.trials.length;
+ // unique() and next retain these row references. Every graph traversal step reads id.
+ const guarded=projection.trials.map(row=>({...row,get id(){if(++reads>budget)throw new Error('test cycle read budget exhausted');return row.id;}}));
+ let error:unknown;try{classifyRecovery({...projection,trials:guarded},14);}catch(e){error=e;}
+ expect(reads,'cycle traversal exhausted test read budget').toBeLessThanOrEqual(budget);
+ expect(error).toMatchObject({code:'conflict'});
+}
 describe('assistant trial recovery — closed fictional read-only pilot',()=>{
  beforeEach(resetWeekly,60000);
  it('TR-001 long replacement chain, distinct families, unrelated attendance and exclusion',async()=>{
@@ -40,7 +49,7 @@ describe('assistant trial recovery — closed fictional read-only pilot',()=>{
  });
  it('TR-003 cycles, orphan, branch, cross-child and conflicting replay fail closed',async()=>{
   const a=trial('a',DAY_MS,'no_show','demo_b',DAY_MS),b=trial('b',DAY_MS,'no_show','demo_a',DAY_MS);
-  await expect(classify(fixture([a,b]))).rejects.toMatchObject({code:'conflict'});
+  assertCycleConflict(await projectRecovery(env.DB,fixture([a,b])));
   const root=trial('root',DAY_MS,'no_show'),next=trial('next',2*DAY_MS,'attended',root.id,DAY_MS);
   for(const list of [[next],[root,next,{...next,id:'demo_branch'}],[root,{...next,child_id:'demo_other'}],[root,{...root,status:'cancelled' as const}]])await expect(classify(fixture(list))).rejects.toMatchObject({code:'conflict'});
   expect((await classify(fixture([root,root,next,next]))).get(family.id)).toBe('recovered');
@@ -55,14 +64,10 @@ describe('assistant trial recovery — closed fictional read-only pilot',()=>{
   const other=trial('z_success',2*DAY_MS,'attended',z.id,DAY_MS);
   for(const list of [[z,a,other],[a,z,other]])expect((await classify(fixture(list))).get(family.id)).toBe('no_rebook');
  });
- it('TR-011 cycle rejection is an explicit conflict before a test-only read budget is exhausted',async()=>{
+ it('TR-011 cycle rejection is an explicit conflict before a test-only read budget is exhausted',()=>{
   const a=trial('cycle_a',DAY_MS,'no_show','demo_cycle_b',DAY_MS),b=trial('cycle_b',DAY_MS,'no_show',a.id,DAY_MS);
-  const projection=await projectRecovery(env.DB,fixture([a,b]));
-  // Bound synchronous traversal even if the cycle check is removed; do not patch global prototypes.
-  let reads=0;const budget=100*projection.trials.length;
-  const guarded=projection.trials.map(row=>({...row,get id(){if(++reads>budget)throw new Error('test cycle read budget exhausted');return row.id;}}));
-  let error:unknown;try{classifyRecovery({...projection,trials:guarded},14);}catch(e){error=e;}
-  expect(error).toMatchObject({code:'conflict'});expect(reads).toBeLessThanOrEqual(budget);
+  const f=fixture([a,b]);
+  assertCycleConflict({...f,trials:f.trials.map(row=>({...row,rebook_pending:0 as const}))});
  });
  it('TR-004 shared pending predicate matches pre-refactor SQL (identical after whitespace collapse) including deleted successors',async()=>{
   const f=recoveryFixture('demo_boundary'),projection=await projectRecovery(env.DB,f);

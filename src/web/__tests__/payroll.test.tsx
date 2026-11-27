@@ -116,7 +116,7 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(transport).not.toHaveBeenCalled();await expect(createPayrollDraft(me('admin'),{payroll:facts,idempotency_key:key},s)).resolves.toEqual({payroll_id:id,version:1});
   });
   it('rejects raw noninteger or missing amounts/currencies and future period end; accepts Cairo today',async()=>{
-    const s=new AbortController().signal,today=cairoToday(new Date()),valid={...facts,period_start:today,period_end:today};
+    const s=new AbortController().signal,today=cairoToday(new Date()),valid={...facts,period_start:cairoToday(new Date(Date.now()-86400000)),period_end:today};
     for(const bad of [{amount:1.5},{amount:-0},{amount:0},{amount:Number.MAX_SAFE_INTEGER+1},{amount:'100'},{currency:undefined},{currency:'EUR'},{period_end:'9999-12-31'}])await expect(createPayrollDraft(me('admin'),{payroll:{...valid,...bad} as PayrollFacts,idempotency_key:key},s)).rejects.toMatchObject({status:400});
     expect(transport).not.toHaveBeenCalled();await createPayrollDraft(me('admin'),{payroll:valid,idempotency_key:key},s);expect(body(writes()[0]!).payroll).toEqual(valid);
   });
@@ -137,5 +137,25 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     await confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s);
     await cancelPayrollDraft(actor,draft,'correction',s);
     expect(writes().map(c=>[c[0],body(c).payroll_id])).toEqual([['/api/billing/payroll/'+id,id],['/api/billing/payroll/'+id+'/confirm',id],['/api/billing/payroll/'+id+'/cancel',id]]);
+  });
+  it('requires strict period end after start for parse, create, revise and confirm',async()=>{
+    const s=new AbortController().signal,actor=me('admin'),same={...facts,period_end:facts.period_start},reverse={...facts,period_start:facts.period_end,period_end:facts.period_start};
+    for(const f of [same,reverse]){
+      expect(parsePayrollInput({...f,amount:'4500.01'},facts.period_end)).toBeNull();
+      await expect(createPayrollDraft(actor,{payroll:f,idempotency_key:key},s)).rejects.toMatchObject({status:400});
+      await expect(revisePayrollDraft(actor,draft,f,s)).rejects.toMatchObject({status:400});
+      await expect(confirmPayrollDraft(actor,{row:{...draft,...f},confirmation_block:null},s)).rejects.toMatchObject({status:400});
+    }
+    expect(transport).not.toHaveBeenCalled();expect(parsePayrollInput({...facts,amount:'4500.01'},facts.period_end)).toEqual(facts);
+    await createPayrollDraft(actor,{payroll:facts,idempotency_key:key},s);await revisePayrollDraft(actor,draft,{...facts,period_end:'2026-01-30'},s);await confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s);expect(writes()).toHaveLength(3);
+  });
+  it('shows Arabic equal-period validation and permits review only after correcting the end date',async()=>{
+    await render();await click('+ استحقاق جديد');await fill();await change('نهاية الفترة / تاريخ الترحيل',facts.period_start);await click('مراجعة المسودة');
+    expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية');expect(button('حفظ المسودة')).toBeUndefined();expect(writes()).toHaveLength(0);
+    await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await click('مراجعة المسودة');expect(button('حفظ المسودة')).toBeDefined();expect(writes()).toHaveLength(0);
+  });
+  it('keeps historical same-day draft readable and revisable but prevents confirmation',async()=>{
+    current={...draft,period_end:draft.period_start};rows=[current];await render();await click('عرض التفاصيل');
+    expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية');expect(button('تعديل المسودة')?.disabled).toBe(false);expect(button('إلغاء المسودة')?.disabled).toBe(false);expect(writes()).toHaveLength(0);
   });
 });

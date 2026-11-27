@@ -28,9 +28,10 @@ const code=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_]{1,64}$/.tes
 const version=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const nonnegative=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&!Object.is(v,-0);
 const label=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=120;
-const period=(a:unknown,b:unknown):a is string=>isIsoDate(a)&&isIsoDate(b)&&a<=b;
+export const validPayrollPeriod=(a:unknown,b:unknown):boolean=>isIsoDate(a)&&isIsoDate(b)&&a<b;
+export const PAYROLL_PERIOD_ERROR='تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.';
 const statuses:readonly string[]=['draft','confirmed','cancelled','voided'];
-export function factsValid(v:PayrollFacts,today=cairoToday(new Date())){return validId(v.teacher_id)&&code(v.category_code)&&period(v.period_start,v.period_end)&&v.period_end<=today&&validAmount(v.amount)&&validCurrency(v.currency);}
+export function factsValid(v:PayrollFacts,today=cairoToday(new Date())){return validId(v.teacher_id)&&code(v.category_code)&&validPayrollPeriod(v.period_start,v.period_end)&&v.period_end<=today&&validAmount(v.amount)&&validCurrency(v.currency);}
 export function parsePayrollInput(d:PayrollDraftInput,today=cairoToday(new Date())):PayrollFacts|null{
   const amount=parseMinor(d.amount);if(amount===null||!validCurrency(d.currency))return null;
   const f:PayrollFacts={teacher_id:d.teacher_id,category_code:d.category_code,period_start:d.period_start,period_end:d.period_end,amount,currency:d.currency};return factsValid(f,today)?f:null;
@@ -96,6 +97,7 @@ export async function revisePayrollDraft(me:Me,r:PayrollRow,f:PayrollFacts,signa
 }
 export async function confirmPayrollDraft(me:Me,d:PayrollDetail,signal:AbortSignal){
   if(!canManagePayroll(me))throw denied();const r=d.row;if(r.status!=='draft'||!validId(r.payroll_id)||!version(r.version))throw invalid();
+  if(!validPayrollPeriod(r.period_start,r.period_end))throw invalid();
   if(d.confirmation_block!==null||isIsoDate(r.period_end)&&r.period_end>cairoToday(new Date()))throw conflict();
   if(!factsValid(r))throw invalid();
   const v=await write('POST',path(r.payroll_id)+'/confirm',{payroll_id:r.payroll_id,expected_version:r.version,deferral_reason:null},signal);

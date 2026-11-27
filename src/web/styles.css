@@ -647,3 +647,14 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .invoice-warn { padding:.75rem; border-radius:8px; background:var(--neutral-soft); color:var(--ink); margin:0; }
 .invoice-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
 @media(max-width:640px){ .invoice-grid,.invoice-line-grid,.invoice-cards { grid-template-columns:minmax(0,1fr); } .invoice-actions button { flex:1 1 100%; } .invoice-screen .screen-heading h2 { font-size:24px; } }
+
+/* Finance accessibility — scoped to this screen. */
+.invoice-screen :focus-visible,.invoice-screen :is(h2,h3,h4)[tabindex="-1"]:focus { outline:2px solid #11634F; outline-offset:3px; box-shadow:0 0 0 3px #FFFFFF; }
+.invoice-screen :is(input:not([type=checkbox]),select,textarea) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; border-color:#8A7B65; min-height:44px; }
+.invoice-screen :is(button,summary) { min-height:44px; min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
+.invoice-screen :is(fieldset,section,article,header,div,dl,dt,dd,label,details,bdi,h2,h3,h4,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
+.invoice-screen :is(bdi,summary) { white-space:normal; }
+@media(max-width:640px){.invoice-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .invoice-screen .screen-actions>button { flex:1 1 100%; }}
+.invoice-screen,.invoice-panel,.invoice-line,.invoice-state,.invoice-summary,.invoice-screen fieldset { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
+.invoice-steps { list-style:none; padding:0; margin:0; } .invoice-steps li { padding:.4rem .75rem; border-radius:8px; background:var(--neutral-soft); }
+@media(max-width:640px){.invoice-summary dl>div { flex-direction:column; align-items:stretch; } .invoice-screen .invoice-actions>button { flex:1 1 100%; }}

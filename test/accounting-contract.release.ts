@@ -1,7 +1,7 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// executed on cb78df75 in a relayed reviewer run, not independently verified by the engineer: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded"); AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT. AC-17, AC-18 and AC-20 NOT executed by ChatGPT; expected green controls reflect one reported run only, not independent verification. Contract-7 before this commit: 23 tests, 11 red, 12 green (reported counts; AC-17/18 observed controls, AC-20 open proposal); contract-8: AC-21..24 executed in an engineer scratch run (27 tests, 12 red, 15 green), not by ChatGPT. AC-19 intentionally absent (duplicate of AC-15). Contract-9: 33 tests, expected 12 red, 21 green; AC-25..30 NOT executed by ChatGPT.
+// executed on cb78df75 in a relayed reviewer run, not independently verified by the engineer: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded"); AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT. AC-17, AC-18 and AC-20 NOT executed by ChatGPT; expected green controls reflect one reported run only, not independent verification. Contract-7 before this commit: 23 tests, 11 red, 12 green (reported counts; AC-17/18 observed controls, AC-20 open proposal); contract-8: AC-21..24 executed in an engineer scratch run (27 tests, 12 red, 15 green), not by ChatGPT. AC-19 intentionally absent (duplicate of AC-15). Contract-9: 33 tests, expected 12 red, 21 green; AC-25..30 NOT executed by ChatGPT. Contract-10: 38 tests, expected 12 red, 26 green (static source-based expectations only, no execution); AC-31..35 and revised probes NOT executed by ChatGPT. AC-27..30 predictions from contract-9 remain unverified.
 // all probes marked PROPOSAL are open owner decisions; controls are not. No owner policy is approved here.
-// File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-21..24, AC-25..30, AC-01..06, AC-08/09 (including controls), AC-07 last (preclosed December; global reconciliation gate).
+// File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-21..24, AC-25..30, AC-31..35, AC-01..06, AC-08/09 (including controls), AC-07 last (preclosed December; global reconciliation gate).
 // AC-10/AC-11 assert the PROPOSAL, not current behavior; red means policy undecided, not proof of a defect. AC-19 omitted: duplicates AC-15. AC-21..24: engineer scratch run, not ChatGPT; later probes are unexecuted here. [run] = relayed reviewer evidence; [modeled] = sequential/stale-read model, not D1; [inferred] = not measured.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
@@ -91,7 +91,7 @@ const posted=async(type:string,id:string)=>(await stmt("SELECT id,currency,statu
 beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','credit_application','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal','payment_reversal','refund');await refundGate();expect(await close('2025-12',mar)).toMatchObject({locked:true});},timeout);
 // Run before the existing orphan-producing probes: closing checks global reconciliation.
 // differs from proposal = open policy, not a data problem
-it.sequential('AC-10 '+proposal+': Part 172 — closed February cumulative balances remain stable after January reopens',async()=>{
+it.sequential('AC-10 '+proposal+': Part 172 — closed February family_credit and receivable cumulative balances remain stable after January reopens',async()=>{
  const f=await family('+12025550172'),source=(await invoice(f)).id,target=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id,p=await pay(f,source,1000);
  const n=await note(source,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
  const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);
@@ -110,8 +110,8 @@ it.sequential('AC-10 '+proposal+': Part 172 — closed February cumulative balan
   const baseline=await balances();expect(baseline).toEqual({family_credit:-200,receivable:1000});
   expect(await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true})).toMatchObject({locked:false});
   expect(await lock('2026-02')).toMatchObject({locked:true});
-  // Proposed invariant only: late postings must not change the already closed
-  // February cumulative report. Controlled atomic refusal also preserves it;
+  // Proposed invariant only: late postings must not change the two selected
+  // February cumulative account balances. Controlled atomic refusal also preserves them;
   // no particular blocking, deferral or snapshot mechanism is prescribed.
   const beforeRefund=await financial(),refund=await attempt(async()=>{
    const approval=await createRefundApproval(ctx(owner,env.DB,jan25),{payment_id:p.payment_id,amount:20,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:20}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot.id});
@@ -197,11 +197,11 @@ it.sequential('AC-15 OBSERVED control: expense and payroll payments reject close
  expect(await readPayroll(c(),p)).toMatchObject({paid_amount:0,payroll:{status:'confirmed'}});
  expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false});
  await observedClosedJan(async()=>{
-  const ee=await rejection(()=>recordExpensePayment(ctx(),{...expenseInput,payment_date:'2026-01-25',idempotency_key:key()}));expect(ee.message).toContain('expense payment period locked');
-  const pe=await rejection(()=>recordPayrollPayment(ctx(),{...payrollInput,payment_date:'2026-01-25',idempotency_key:key()}));expect(pe.message).toContain('payroll payment period locked');
-  const ep=await recordExpensePayment(ctx(),{...expenseInput,payment_date:'2026-03-02',idempotency_key:key()}),pp=await recordPayrollPayment(ctx(),{...payrollInput,payment_date:'2026-03-02',idempotency_key:key()});
+  const ee=await rejection(()=>recordExpensePayment(ctx(admin,env.DB,mar),{...expenseInput,payment_date:'2026-01-25',idempotency_key:key()}));expect(ee.message).toContain('expense payment period locked');
+  const pe=await rejection(()=>recordPayrollPayment(ctx(admin,env.DB,mar),{...payrollInput,payment_date:'2026-01-25',idempotency_key:key()}));expect(pe.message).toContain('payroll payment period locked');
+  const ep=await recordExpensePayment(ctx(admin,env.DB,mar),{...expenseInput,payment_date:'2026-03-02',idempotency_key:key()}),pp=await recordPayrollPayment(ctx(admin,env.DB,mar),{...payrollInput,payment_date:'2026-03-02',idempotency_key:key()});
   expect(await posted('expense_payment',ep.expense_payment_id)).toHaveLength(1);expect(await posted('payroll_payment',pp.payroll_payment_id)).toHaveLength(1);
-  expect(await readExpense(ctx(),e)).toMatchObject({paid_amount:100,payment_status:'partial'});expect(await readPayroll(ctx(),p)).toMatchObject({paid_amount:100,payment_status:'partial'});
+  expect(await readExpense(ctx(admin,env.DB,mar),e)).toMatchObject({paid_amount:100,payment_status:'partial'});expect(await readPayroll(ctx(admin,env.DB,mar),p)).toMatchObject({paid_amount:100,payment_status:'partial'});
   expect(await readPeriodState(ctx(owner),'2026-01')).toMatchObject({locked:true});
  });
 },timeout);
@@ -237,10 +237,11 @@ it.sequential('AC-11 '+proposal+': Part 173 S2 — confirmed draft credit note a
  const invoiceState=await stmt('SELECT status,total FROM invoices WHERE id=?1',id).first<{status:string;total:number}>();
  expect(invoiceState).not.toBeNull();
  const familyCredit=await readFamilyCredit(c(),{family_id:f,currency:'USD'}),remaining=familyCredit.lots.find(l=>l.id===lotId)?.balance??0;
- // Proposed conjunction only, not a chosen invoice status or correction
- // algorithm. If the paid invoice still has the full reversal credit, test
- // whether that specific lot can actually be applied.
- if(invoiceState?.status==='paid'&&familyCredit.balance>=1000&&remaining>=1000){
+ // This probe specifically exercises the paid-invoice/full-reversal-credit
+ // scenario. If a later implementation changes that setup, fail explicitly
+ // for review instead of silently passing without testing the application.
+ expect(invoiceState?.status==='paid'&&familyCredit.balance>=1000&&remaining>=1000,'AC-11 scenario changed: expected paid invoice and at least 1000 family/reversal-lot credit before application; review the probe if the policy changes').toBe(true);
+ {
   const before=await financial(),application=await attempt(()=>app(lotId,id,1000));
   if(!application.ok){expect(application.error.code).toBe('conflict');expect(await financial()).toEqual(before);}
   else{expect(await posted('credit_application',application.value.credit_application_id)).toHaveLength(1);expect(await readCreditOrigin(c(),lotId)).toMatchObject({lot:{balance:0}});}
@@ -306,7 +307,7 @@ it.sequential('AC-20 '+proposal+': posting a same-family invoice in reopened Jan
   expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:true});
   const result=await attempt(()=>invoice(f,'USD',true,'2026-01-01','2026-02-01'));
   if(result.ok){expect(await posted('invoice',result.value.id)).toHaveLength(1);}
-  else{expect(result.error.code).toBe('conflict');}
+  else{expect(result.error.code).toBe('conflict');expect(result.error.message,'refusal must identify the closed later period or cumulative-balance protection, not a duplicate or generic conflict').toMatch(/(?:\b(?:later|subsequent|following)\b.*\b(?:closed|locked)\b.*\b(?:period|month)\b|\b(?:later|subsequent|following)\b.*\b(?:period|month)\b.*\b(?:closed|locked)\b|\b(?:closed|locked)\b.*\bcumulative\b|\bcumulative\b.*\b(?:closed|locked)\b)/i);}
   expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:true});
   // No specific remedy (refusal, deferral, snapshot) is chosen by this proposal.
   expect(await balance(),'AC-20 proposed same-family cumulative stability through closed March').toBe(baseline);
@@ -517,6 +518,64 @@ it.sequential('AC-30 OBSERVED control: modelled, not D1 — handler body runs tw
  // stranded billing rows are separate observations; not exercised here.
  // Approximate non-DB effect multiplication is [inferred], not measured.
 },timeout);
+// PROPOSAL / OPEN: invalid amounts must fail with a domain validation error
+// and unchanged accounting facts/audits/events. All five amount validators
+// were read; expected GREEN from static source only, not an executed result.
+const invalidMinorAmounts=[0,-1,10.5,2**53+2] as const;
+async function invalidMinor(action:()=>Promise<unknown>,message:string){
+ const err=await rejection(action,['validation']);expect(err.message).toContain(message);
+}
+// NOT executed by ChatGPT. Covers both legacy issuance and managed draft creation.
+it.sequential('AC-31 '+proposal+': invoice creation refuses invalid minor-unit amounts atomically',async()=>{
+ const f=await family('+12025550133'),original=(await invoice(f)).id,subscription_id=await subscriptionOf(original),discount={mode:'amount',value:0};
+ const header={family_id:f,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-01',currency:'USD'};
+ for(const amount of invalidMinorAmounts){
+  await invalidMinor(()=>issueInvoice(c(),{...header,subtotal:amount,discount_total:0,total:amount,idempotency_key:key(),lines:[{subscription_id,currency:'USD',amount,discount_amount:0}]}),'invalid invoice amount in minor units');
+  await invalidMinor(()=>createInvoiceDraft(c(),{...header,discount,lines:[{subscription_id,currency:'USD',amount,discount}]}),'invalid invoice minor amount');
+ }
+ const valid=await createInvoiceDraft(c(),{...header,discount,lines:[{subscription_id,currency:'USD',amount:1000,discount}]});
+ expect(await stmt('SELECT status FROM invoice_draft_state WHERE draft_id=?1',valid.draft_id).first()).toEqual({status:'draft'});
+},timeout);
+// NOT executed by ChatGPT. Payment total and allocation fields are checked separately.
+it.sequential('AC-32 '+proposal+': payment recording refuses invalid minor-unit amounts atomically',async()=>{
+ const f=await family('+12025550134'),id=(await invoice(f)).id;
+ for(const amount of invalidMinorAmounts){
+  await invalidMinor(()=>record(c(),{...receipt(f,id,amount),paid_at:at}),'amount must be a positive integer in minor units');
+  await invalidMinor(()=>record(c(),{...receipt(f,id,100),paid_at:at,allocations:[{invoice_id:id,amount}]}),'amount must be a positive integer in minor units');
+ }
+ expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000});
+ const valid=await pay(f,id,100);expect(await posted('payment',valid.payment_id)).toHaveLength(1);
+},timeout);
+// NOT executed by ChatGPT. Creation and settlement have independent entry points.
+it.sequential('AC-33 '+proposal+': expense creation and payment refuse invalid minor-unit amounts atomically',async()=>{
+ const id=await expense();
+ for(const amount of invalidMinorAmounts){
+  await invalidMinor(()=>createExpense(c(),{expense:{category_code:'software',currency:'USD',amount,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:key()}),'positive integer minor units required');
+  await invalidMinor(()=>recordExpensePayment(c(),{expense_id:id,amount,currency:'USD',payment_date:day,idempotency_key:key()}),'positive integer minor units required');
+ }
+ expect(await readExpense(c(),id)).toMatchObject({paid_amount:0});
+ const valid=await recordExpensePayment(c(),{expense_id:id,amount:100,currency:'USD',payment_date:day,idempotency_key:key()});expect(await posted('expense_payment',valid.expense_payment_id)).toHaveLength(1);
+},timeout);
+// NOT executed by ChatGPT. Creation and settlement have independent entry points.
+it.sequential('AC-34 '+proposal+': payroll creation and payment refuse invalid minor-unit amounts atomically',async()=>{
+ const t=await teacher(),id=await payroll(t),draftTeacher=await teacher();
+ for(const amount of invalidMinorAmounts){
+  await invalidMinor(()=>createPayroll(c(),{payroll:{category_code:'teacher_pay',currency:'USD',amount,period_start:'2026-01-01',period_end:day,teacher_id:draftTeacher},idempotency_key:key()}),'positive integer minor units required');
+  await invalidMinor(()=>recordPayrollPayment(c(),{payroll_id:id,amount,currency:'USD',payment_date:day,idempotency_key:key()}),'positive integer minor units required');
+ }
+ expect(await readPayroll(c(),id)).toMatchObject({paid_amount:0});
+ const valid=await recordPayrollPayment(c(),{payroll_id:id,amount:100,currency:'USD',payment_date:day,idempotency_key:key()});expect(await posted('payroll_payment',valid.payroll_payment_id)).toHaveLength(1);
+},timeout);
+// NOT executed by ChatGPT. recordRefund takes only approval ID and key;
+// amount validation belongs to createRefundApproval, not a fabricated record input.
+it.sequential('AC-35 '+proposal+': refund request refuses invalid minor-unit amounts atomically',async()=>{
+ const input=await refundInput('+12025550135',false);
+ for(const amount of invalidMinorAmounts){
+  await invalidMinor(()=>createRefundApproval(ctx(owner),{...input,amount,allocations:input.allocations.map(a=>({...a,amount})),idempotency_key:key()}),'positive integer minor units required');
+  await invalidMinor(()=>createRefundApproval(ctx(owner),{...input,allocations:input.allocations.map(a=>({...a,amount})),idempotency_key:key()}),'positive integer minor units required');
+ }
+ const a=await createRefundApproval(ctx(owner),input),valid=await recordRefund(ctx(),{approval_id:a.approval_id,idempotency_key:input.idempotency_key});expect(await posted('refund',valid.refund_id)).toHaveLength(1);
+},timeout);
 // differs from proposal = open policy, not a data problem
 it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from excess credit lot balance',async()=>{
  const {f,lot}=await creditFixture('+12025550101'),id=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;
@@ -525,6 +584,7 @@ it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from exces
  await pay(f,id,800);expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:200});
  expect(await readCreditOrigin(c(),lot)).toMatchObject({lot:{balance:300}});
  const invoiceError=await rejection(()=>app(lot,id,201)); // 201 > invoice 200, <= lot 300
+ // Only distinct error signatures are proposed here; correctness of the message text is not asserted.
  expect(signature(invoiceError),'different proposed error for each independently exceeded balance').not.toBe(signature(lotError));
 },timeout);
 // differs from proposal = open policy, not a data problem
@@ -533,9 +593,11 @@ it.sequential('AC-02 '+proposal+': a paid invoice has a distinct credit-applicat
  const generic=await rejection(()=>app(lot,id,301));await pay(f,id,1000);
  expect(await stmt('SELECT status FROM invoices WHERE id=?1',id).first()).toEqual({status:'paid'});
  expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:0});expect(await readCreditOrigin(c(),lot)).toMatchObject({lot:{balance:300}});
+ // Only distinct error signatures are proposed here; correctness of the message text is not asserted.
  const paid=await rejection(()=>app(lot,id,1));expect(signature(paid)).not.toBe(signature(generic));
 },timeout);
-it.sequential('AC-03 '+proposal+': partially or fully paid expense/payroll cannot be voided; unpaid expense control',async()=>{
+// OBSERVED control: prior scratch run; overlaps AC-18 intentionally, and additionally checks unpaid expense void.
+it.sequential('AC-03 OBSERVED control: partially or fully paid expense/payroll cannot be voided; unpaid expense control',async()=>{
  for(const amount of [400,1000]){
   const e=await expense();await recordExpensePayment(c(),{expense_id:e,amount,currency:'USD',payment_date:day,idempotency_key:key()});
   expect(await readExpense(c(),e)).toMatchObject({paid_amount:amount,payment_status:amount===1000?'paid':'partial'});
@@ -553,8 +615,9 @@ it.sequential('AC-04 '+proposal+': teacher can read only own payroll via current
  expect(await readPayroll(c(),id)).toMatchObject({payroll:{teacher_id:t,amount:1000}});
  expect(await readPayroll(c(),otherId)).toMatchObject({payroll:{teacher_id:other,amount:1000}});
  // Run both negative controls before the expected-red own-read assertions.
- await rejection(async()=>readPayroll(teacherCtx('u_teacher2'),id),['forbidden','not_found','conflict']);
- await rejection(async()=>readPayroll(teacherCtx('u_teacher'),otherId),['forbidden','not_found','conflict']);
+ // Only authorization/not-found denials count; no generic conflict or runtime exception qualifies.
+ await rejection(async()=>readPayroll(teacherCtx('u_teacher2'),id),['forbidden','not_found']);
+ await rejection(async()=>readPayroll(teacherCtx('u_teacher'),otherId),['forbidden','not_found']);
  // Currently the original billing.recordPayment authorization may reject the
  // teacher before readPayroll/ledgerAuth. This is a boundary probe, not proof
  // of a working teacher endpoint or service-level row filtering.
@@ -611,7 +674,7 @@ it.sequential('AC-06 '+proposal+': disabled refund source must reject atomically
  try{
   expect(await stmt("SELECT active FROM financial_source_types WHERE code='refund'").first()).toEqual({active:0});
   const before=await financial(),result=await attempt(()=>recordRefund(ctx(),{approval_id:approval.approval_id,idempotency_key:input.idempotency_key}));
-  if(!result.ok){expect(result.error.code).toBe('conflict');expect(await financial(),'controlled refusal must be atomic').toEqual(before);return;}
+  if(!result.ok){expect(result.error.code).toBe('conflict');expect(result.error.message,'refusal must identify the disabled refund ledger source, not an unrelated conflict').toMatch(/^(?:correction ledger source disabled|refund ledger source disabled|refund source disabled)$/i);expect(await financial(),'controlled refusal must be atomic').toEqual(before);return;}
   const r=result.value;expect(await stmt('SELECT amount,currency FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({amount:100,currency:'USD'});
   expect(await posted('refund',r.refund_id),'proposal unmet: accepted refund has no synchronous posted journal').toHaveLength(1);
  }finally{await sourceActive('refund',true);}
@@ -653,11 +716,12 @@ it.sequential('AC-09-control '+proposal+': overlapping same-currency payroll rem
 // real data gap observed in scratch run: accepted with 0 posted journals
 it.sequential('AC-07 '+proposal+': issueInvoice with simulated clock in a closed period leaves no unposted invoice',async()=>{
  const f=await family('+12025550107'),t=await teacher(),child=ulid(),sub=ulid(),clock=new Date('2025-12-15T12:00:00.000Z'),stamp=clock.toISOString();
+ expect(await stmt("SELECT id FROM packages WHERE id='pkg_m30_w2'").first(),'required seeded invoice fixture package pkg_m30_w2').toEqual({id:'pkg_m30_w2'});
  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fictional contract child',?3,?3)",child,f,stamp);
  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2025-12-01','Africa/Cairo',?5,?5)",sub,child,f,t,stamp);
  expect(await stmt("SELECT period FROM ledger_effective_period_locks WHERE period='2025-12'").first()).toEqual({period:'2025-12'});
  const before=await financial(),input={family_id:f,period_start:'2025-12-01',period_end:'2026-01-01',due_date:'2025-12-15',currency:'USD',subtotal:1000,discount_total:0,total:1000,idempotency_key:key(),lines:[{subscription_id:sub,currency:'USD',amount:1000,discount_amount:0}]};
- let result:Awaited<ReturnType<typeof issueInvoice>>;try{result=await issueInvoice(ctx(admin,env.DB,clock),input);}catch(e){expect(e).toBeInstanceOf(ApiError);expect((e as ApiError).code).toBe('conflict');expect(await financial()).toEqual(before);return;}
+ let result:Awaited<ReturnType<typeof issueInvoice>>;try{result=await issueInvoice(ctx(admin,env.DB,clock),input);}catch(e){expect(e).toBeInstanceOf(ApiError);expect((e as ApiError).code).toBe('conflict');expect((e as ApiError).message,'refusal must identify the closed accounting period, not a generic issuance conflict').toMatch(/\b(?:accounting |invoice |posting )?period (?:is )?(?:locked|closed)\b|\b(?:closed|locked) (?:accounting |invoice |posting )?period\b/i);expect(await financial()).toEqual(before);return;}
  expect(await stmt('SELECT id FROM invoices WHERE family_id=?1',f).first()).toEqual({id:result.invoice_id});
  expect(await posted('invoice',result.invoice_id),'accepted historical invoice must have a synchronous posted journal').toHaveLength(1);
 },timeout);

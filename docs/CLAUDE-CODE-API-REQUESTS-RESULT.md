@@ -134,6 +134,12 @@ Both mutants are now caught.
   - A tampered signature, a tampered payload (forged split) or a token signed with another key is rejected.
   - A missing signing key fails closed with 500 `preview signing unavailable`, both on the adapter and over HTTP, with nothing written.
   - **Binding checks alone:** the actor and note bindings are now each killed alone, through the confirmed-note replay path where the digest is not consulted. The draft binding is an equivalent mutant: a confirmed invoice has exactly one draft (`invoice_draft_history.invoice_id` UNIQUE), and the invoice binding still rejects.
+- **Message 5, checks masked by other layers, each pinned alone** (`test/finance-routes-credit-review-2.test.ts`). The tests use a test-side re-signer with the same HKDF derivation, so exactly one field changes while the signature stays valid.
+  - **Operation binding:** a void token re-labelled as credit is refused by the void route, and a credit token re-labelled as void is refused by the credit-note route (confirmed replay path).
+  - **Invoice binding:** a token carrying another invoice id is refused, on void and on the credit replay path.
+  - **Future issued-at:** an `iat` more than 60 s ahead is refused; 30 s ahead (clock skew) is accepted.
+  - **Length cap:** a well-formed 1025-character token → 400 `invalid preview token` before any signature verification. A 1024-character token reaches verification (409), and below 16 characters → 400.
+  - Each of these checks was removed on its own and the test failed. A re-signed but unchanged token is accepted, as a control.
 - **(3) Limit of the race tests:** the race tests (I04, AD-02 lock, payroll concurrent confirm, CN void/confirm/cancel, same-key creates) prove the outcome on the D1/Miniflare test harness, which runs a batch atomically and serially. Most of them simulate the interleaving with a read stub, so they show that the in-batch guard decides the result; they do not show true concurrent interleaving on production D1.
 
 ## Finding (addendum 2 #5) — `enterManualAdSpend` lock check and ledger posting

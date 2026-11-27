@@ -1,10 +1,10 @@
 # R3-12 — migration mutation matrix (0057–0061, 0042:20)
 
-Baseline `a8b0078`: engineer reports typecheck 0, 1687 worker tests including src, one xfail (B3f), all 13 R3-11 tests pass. No production change, migration, owner decision or original test change. All new checks are authored, **pending engineer execution**. Money logic reviewed by ChatGPT only, not an independent human review.
+Baseline `a8b0078`: engineer reports typecheck 0, 1687 worker tests including src, one xfail (B3f), all 13 R3-11 tests pass. No production change, migration, owner decision or original test change. **Verified at `05ba712`:** the engineer ran all 21 new R3-12 tests successfully; the worker suite reported 1708 tests including src, with one expected failure (B3f). The independent technical reviewer reran the 21 tests. In addition, seven real migration-file mutations were reported killed by their corresponding named regression tests (0057 ×2, 0058 ×1, 0059 ×2, 0061 ×2). These are engineer/reviewer-reported results, not a new execution by ChatGPT. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## How to read the matrix
 
-New tests are in [test/accounting-review-3-migration-mutations.test.ts](../test/accounting-review-3-migration-mutations.test.ts). IDs below are unique prefixes of the registered test names; loop variants include the actual trigger/source name. They read installed SQL from sqlite_master. Each isolated predicate probe checks an independently expected baseline, modifies one exact SQL anchor, checks the opposite result (or expected changed issue set), and checks the unmodified result again. Valid controls test the positive path. CTEs contain fictional source facts, not modified production rows. Some fixtures intentionally violate other guards to isolate defense-in-depth; a predicate flip is not necessarily a reachable whole-schema mutation kill. M59h uses actual trigger copies on a disposable test-only table. No original trigger is dropped. No claims of executed new mutations or complete end-to-end mutation coverage.
+New tests are in [test/accounting-review-3-migration-mutations.test.ts](../test/accounting-review-3-migration-mutations.test.ts). IDs below are unique prefixes of the registered test names; loop variants include the actual trigger/source name. They read installed SQL from sqlite_master. Each isolated predicate probe checks an independently expected baseline, modifies one exact SQL anchor, checks the opposite result (or expected changed issue set), and checks the unmodified result again. Valid controls test the positive path. CTEs contain fictional source facts, not modified production rows. Some fixtures intentionally violate other guards to isolate defense-in-depth; a predicate flip is not necessarily a reachable whole-schema mutation kill. M59h uses actual trigger copies on a disposable test-only table. No original trigger is dropped by the isolated test suite. The separately reported seven real migration-file mutations are distinct from those in-test predicate copies. No claim of complete end-to-end mutation coverage.
 
 ## Matrix — original migration line numbers at a8b0078
 
@@ -37,6 +37,18 @@ New tests are in [test/accounting-review-3-migration-mutations.test.ts](../test/
 | 0061:3–8 | changed payment family, exact deferral scope, live canonical destination and recursive ancestors | M61 billing_deferred_payment_family_immutable |
 | 0061:9–17 | changed invoice family, no receipt/no managed history, exact posted issue source/id/kind/status, live canonical destination and recursive ancestors | M61 billing_posted_legacy_invoice_family_immutable |
 
+## Verified real migration-file mutation runs
+
+Reported by the engineer and independent technical reviewer: each of the seven real migration-file mutants was killed by its corresponding named test. The report available for this documentation update gives the per-file counts, not the exact edited SQL anchors or individual failing test names. The right column locates the named test families in the matrix above; it is not an invented one-to-one mapping of the seven executed mutants.
+
+| Migration | Reported kills | Named regression test family (see matrix) |
+|---|---:|---|
+| `0057_deferral_first_open.sql` | 2 | M57 (expense/payroll/ad-spend first-open predicates), M57/M59i |
+| `0058_issued_invoice_created_at_immutable.sql` | 1 | M58 0058:3 receipt scope and immutable created_at |
+| `0059_refund_posting_deferrals.sql` | 2 | M59a–M59j (including M57/M59i) |
+| `0061_deferred_payment_and_posted_invoice_family_immutable.sql` | 2 | M61 billing_deferred_payment_family_immutable; M61 billing_posted_legacy_invoice_family_immutable |
+| **Total** | **7** | Reported real migration-file kills only; no additional kills inferred for 0042 or 0060. |
+
 ## Existing service / DB integration probes (engineer-verified baseline)
 
 | Existing file | Registered test name | What it exercises |
@@ -56,8 +68,8 @@ New tests are in [test/accounting-review-3-migration-mutations.test.ts](../test/
 - Several 0059 source/header/line checks overlap 0030/0033 journal construction and 0029 refund admission (e.g. positive one-sided lines, currency, category/account type, immutable source/journal). Isolated CTEs can exercise inconsistent historical facts even when the normal service cannot construct them. That is defense-in-depth, not proof of a reachable service vulnerability. No conclusion that any other condition is redundant without a whole-schema mutation experiment.
 - 0059:29 repeats the Cairo scalar lookup for NULL and future comparison. The individual interval terms in the second lookup are not independent when the first rejects missing calendar coverage; the interval coverage and future checks are tested as distinct behaviors. The 0059:51–54 evidence view independently detects drift; current open/closed status is intentionally not rechecked for already committed historical deferrals.
 - 0060 exact evidence matching is conditional on existing create audit evidence; no-evidence imports remain A06. The matching field JSON guards repeat the same valid JSON required by the outer payment-id selector. They are logically overlapping for selected well-formed rows, but SQL evaluation order is not a security/availability guarantee; keep them. The two count/matching live-row filters are independently probed. The partial index is a performance concern; use EXPLAIN/staging measurement rather than assert different facts when it is removed.
-- Matrix is a source-level predicate suite, not exhaustive operator/AST mutation testing: arithmetic subexpressions, planner-dependent equivalent rewrites, every nested correlation in the posting-date projections, or each DDL constraint independent of the requested CHECK/WHEN scope are not certified by it. No new production finding is claimed; no speculative it.fails. Engineer should run the file and separately mutate installed source SQL on an isolated checkout if whole-schema kills are needed.
+- This is a source-level predicate test suite, not AST mutation testing. It is not exhaustive operator mutation testing: arithmetic subexpressions, planner-dependent equivalent rewrites, every nested correlation in the posting-date projections, or each DDL constraint independent of the requested CHECK/WHEN scope are not certified by it. No new production finding is claimed; no speculative it.fails. The 21 tests and seven real migration-file kills above are verified as reported; further whole-schema mutations, if needed, must be run separately on an isolated checkout.
 
 ## CI
 
-Engineer-reported R3-11 stress file timing: approximately 97 seconds for the first half of chunk 31–60. CI/chunk timeout may need to be longer; this is local runner wall-clock, not Workers CPU or free-tier evidence. Do not weaken page sizes, coverage or timeouts based on an unmeasured production assumption.
+Engineer and independent technical reviewer confirmed R3-11 stress-file wall-clock of approximately 97–170 seconds for the single file, depending on the machine. CI needs a longer chunk timeout or smaller/split chunks; this is local runner wall-clock, not Workers CPU or free-tier evidence. Do not weaken page sizes, coverage or timeouts based on an unmeasured production assumption.

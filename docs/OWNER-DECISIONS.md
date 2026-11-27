@@ -8,6 +8,30 @@ Baseline: pilot/accounting-1 at d024e81329b82d301697a0025d028ada7c3049a9. This i
 
 **ID legend:** B = billing, A = accounting, P = privacy/security/legal, OWN-M = advertising/integration owner decisions (formerly M01–M09), O = operations, N = notifications/AI; Q = historical question, CRM-STAGE-02 and BILL-IMM-03 = historical technical tasks (formerly M-02 and M-03 respectively), M1–M6 = messaging evidence sources, E-F-H/SIM-FIN = implementation/findings, not decision IDs.
 
+## Top 15 decisions to confirm first
+
+**Owner review priority — 27 November 2026.** All recommendations below are unconfirmed. Start with the highest money/legal risks; this is a navigation aid, not a replacement for the full register or a production approval.
+
+| # | Decision | Recommendation | Why it matters |
+|---|---|---|---|
+| 1 | [A18 — Production approval](#decision-a18) | Require independent accountant and lawyer review, plus verified testing and reconciliation. | Passing tests cannot establish legal or accounting correctness. |
+| 2 | [P11 — Children's data and privacy law](#decision-p11) | Have qualified counsel approve notices, consent, retention, transfers and providers before real data. | Protects children and families and reduces legal exposure. |
+| 3 | [P06 — Who can access or move money](#decision-p06) | Keep human owner/admin approval, least-privilege access and no ordinary token money writes. | Prevents unauthorized transactions and financial disclosure. |
+| 4 | [A06 — Protect recorded money](#decision-a06) | Finish the financial immutability guards; use new correction records, not edits or deletions. | Preserves the audit trail and historical balances. |
+| 5 | [A19 — Receipts dated in closed months](#decision-a19) | Prefer recording the real receipt and explicitly deferring its journal to the next open period, subject to accountant approval. | Cash must not disappear; closed accounts must remain protected. |
+| 6 | [A07 — Closing and reopening periods](#decision-a07) | Keep owner-only audited actions and block closing while reconciliation issues remain. | Prevents incomplete or silently altered financial statements. |
+| 7 | [A05 — Switching on ledger posting](#decision-a05) | Keep sources disabled until independently reviewed, reconciled in staging and individually approved. | Avoids activating incomplete financial paths. |
+| 8 | [A02 — When tuition becomes revenue](#decision-a02) | Ask the accountant to approve recognition timing; keep cash and accrual reports separate. | Changes reported profit and the period to which income belongs. |
+| 9 | [B19 — Refund authority and proof](#decision-b19) | Keep refunds disabled until separate human approval, reason, expiry and settlement evidence are agreed. | Prevents duplicate or unauthorized refunds. |
+| 10 | [P08 — Family deletion and financial retention](#decision-p08) | Keep erasure protections; have counsel and accountant define lawful retention and corrections. | Balances privacy rights against required financial records. |
+| 11 | [P03 — Teacher and payroll data retention](#decision-p03) | Approve a lawful erasure or pseudonymization process, including audit and backups. | Teacher identities can remain in financial references. |
+| 12 | [P01 — Expense descriptions and payees](#decision-p01) | Use controlled nonpersonal labels and restrict reads; resolve accidental personal-data handling before real entries. | Personal information could become permanently embedded in history. |
+| 13 | [B01 — Actual package prices](#decision-b01) | Confirm the real prices with approver and date; never use fictional staging prices in production. | Prevents families being charged the wrong amount. |
+| 14 | [B03 — Billing cycle and due dates](#decision-b03) | Keep explicit manual invoices until the cycle, coverage and due-date policy are agreed. | Determines what families owe and when. |
+| 15 | [A13 — Teacher pay model](#decision-a13) | Keep approved manual amounts until the owner confirms rates, periods and calculation rules. | Prevents incorrect salaries and liabilities. |
+
+Confirm or replace each recommendation in its detailed entry and record the approval, scope and evidence in the sign-off record. All other decisions remain open where applicable.
+
 ## How to use this list
 
 - Start with critical money and legal/privacy decisions. Approve each exact value and scope, or write a replacement. Recommendations are proposed choices, not facts or owner decisions; risk ratings are editorial priorities (Critical = production blocker/major money or privacy exposure; High = significant control or business risk; Medium = workflow/report impact; Low = presentation).
@@ -20,6 +44,8 @@ Baseline: pilot/accounting-1 at d024e81329b82d301697a0025d028ada7c3049a9. This i
 D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDOFF.md); T = [TASKS.md](../TASKS.md); C = [CLAUDE.md](../CLAUDE.md) (C14.n refers to its section 14 question n); R = [central config registry](../src/config/registry.ts). Module-relative references such as billing/... refer to files under src/modules/. Migration numbers refer to migrations/. Settings keys in the reference column are identifiers, not instructions to edit the database. All 15 central registry defaults are represented below; additional service-local settings are listed where found. Actual configured values, legal requirements and account/provider terms have not been independently verified.
 
 ## 1. Billing and commercial policy
+
+<a name="decision-b01"></a>
 
 ### B01 (Q1, C14.5) — Approve the actual package prices and who confirms them.
 
@@ -44,6 +70,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 **Risk / status:** High; unconfirmed, owner to confirm.
 
 **Reference:** D Q2; H billing gap, C; billing/invoice-issuance.ts.
+
+<a name="decision-b03"></a>
 
 ### B03 (C14.4) — Choose the billing cycle, invoice coverage and due-date rule.
 
@@ -237,6 +265,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D Q4; H phase D2; billing/service.ts, billing/credit-applications.ts.
 
+<a name="decision-b19"></a>
+
 ### B19 (Q5) — Approve refund authority, reasons, expiry and execution evidence.
 
 **Today:** Refunds disabled by default; separate active owner/admin approver and named requester; reasons duplicate payment, service cancelled, other. No expiry/revocation policy or actual transfer; execution rechecks available amount, approval does not reserve it.
@@ -348,6 +378,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phase A; migrations/0031_ledger_seed.sql; billing/ledger-catalog.ts.
 
+<a name="decision-a02"></a>
+
 ### A02 (phase B) — Choose when tuition revenue is recognized.
 
 **Today:** Invoice issuance date: gross tuition less discounts, net receivable. Not a service-delivery recognition model; legacy report is cash-basis.
@@ -384,6 +416,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phases B/H, refund primitive; billing/ledger-legacy.ts.
 
+<a name="decision-a05"></a>
+
 ### A05 (phase A/B) — Approve activation of financial posting types individually.
 
 **Today:** All seeded source types inactive: invoices, payments, refunds, credit notes/applications, payment reversals, expenses, expense payments, payroll accrual/payment, ad spend and journal reversal. New registrations inactive. Disabled event adapters can mark events done without posting; backfill required.
@@ -396,17 +430,21 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phases A/B/E/F; migrations/0031_ledger_seed.sql, 0042_expense_posting.sql; billing/ledger-catalog.ts.
 
+<a name="decision-a06"></a>
+
 ### A06 (Q11 / BILL-IMM-03; formerly M-03) — Approve financial immutability, retention and correction boundaries.
 
-**Today:** Posted journal facts and new histories immutable; legacy payment/invoice raw protections not fully applied (M-03 draft). Derived status and approved canonical family ownership may change.
+**Today:** Posted journal facts and new histories immutable; legacy payment/invoice raw protections not fully applied (BILL-IMM-03 draft). Derived status and approved canonical family ownership may change.
 
 **Why it matters:** Protects audit evidence and historical balances. **If changed:** Changing retention or correction approach requires reviewed migrations and legal/accounting approval.
 
-**Recommendation:** Complete M-03 with sanctioned exceptions; never directly edit/delete confirmed financial facts.
+**Recommendation:** Complete BILL-IMM-03 with sanctioned exceptions; never directly edit/delete confirmed financial facts.
 
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
 **Reference:** D Q11; H billing gap BILL-IMM-03, phases A–D; docs/M03-BILLING-IMMUTABILITY-DRAFT.sql.
+
+<a name="decision-a07"></a>
 
 ### A07 (phase B/H) — Approve who closes and reopens accounting periods and the readiness rule.
 
@@ -480,6 +518,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D phase E; H phase E; billing/expense-ledger.ts.
 
+<a name="decision-a13"></a>
+
 ### A13 (phase F, C14.10) — Approve the teacher salary and rate calculation model.
 
 **Today:** Owner/admin manually enters amount and currency; no rates or lesson-hour calculation in pilot. Hourly/fixed, subjects, lesson duration, trial/makeup/absence rules, proration, currency and effective dates open.
@@ -540,6 +580,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phases A/B/E/F/H; billing/ledger-reports.ts.
 
+<a name="decision-a18"></a>
+
 ### A18 (phase I / review) — Authorize production money logic only after qualified independent review.
 
 **Today:** Money logic reviewed by ChatGPT only, not an independent human review. Owner verifies tests; no accountant/legal sign-off evidenced in repo. Phase I financial simulation and independent review remain required.
@@ -552,6 +594,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D status, phases E–H; H §§5–7, phases A–H; T9; C §13.
 
+
+<a name="decision-a19"></a>
 
 ### A19 (SIM-FIN-009) — Choose how to record a cash receipt dated in an already closed accounting period.
 
@@ -568,6 +612,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 **Reference:** [Finance simulation SIM-FIN-009](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/pilot/finance-sim/docs/FINANCE-SIMULATION-REPORT.md); billing/service.ts (checkPayment, record and payment staging), billing/ledger-legacy.ts (postingDate, stageLegacy), billing/ledger-reconciliation.ts (backfillLedgerSource), billing/ledger-periods.ts, migration 0033. Related A04/A07/A08/A09, B12/B14. Implementation: Claude Code or later accounting phase; H SIM-FIN-009 handoff.
 
 ## 3. Privacy, legal, security and access
+
+<a name="decision-p01"></a>
 
 ### P01 (phase E) — Approve what may be entered in expense payee and description fields.
 
@@ -592,6 +638,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
 **Reference:** H BILL-IMM-03, phases C/D2; billing/handlers.ts (onFamilyMerged); src/worker/privacy.ts.
+
+<a name="decision-p03"></a>
 
 ### P03 (phase F, T5) — Approve the lawful teacher-data retention and erasure process.
 
@@ -629,6 +677,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D phase F; H phase F; C §11; billing/payroll.ts, billing/payroll-ledger.ts.
 
+<a name="decision-p06"></a>
+
 ### P06 (Q16/Q18/Q29) — Approve the financial permission matrix and token boundary.
 
 **Today:** Owner/admin finance, sales requests, marketing aggregate revenue only, coordinator/teacher no billing detail; currency/amount hiding is fixed security requirement. Ordinary tokens cannot record/confirm money; scoped tokens may submit pilot requests. No dedicated finance role.
@@ -652,6 +702,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
 **Reference:** T6; C §11, §14.11/13.
+
+<a name="decision-p08"></a>
 
 ### P08 (C11) — Approve family erasure, financial retention and handling of merged or erased records.
 
@@ -688,6 +740,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
 **Reference:** C §6, §14.16; T phase 2.
+
+<a name="decision-p11"></a>
 
 ### P11 (legal) — Approve privacy notice, lawful processing, data locations and retention with counsel.
 

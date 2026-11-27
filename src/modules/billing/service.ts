@@ -11,10 +11,12 @@ export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
   if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
 }
-async function replay(db:D1Database,key:string,fingerprint:string):Promise<PaymentView|null>{
+async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput):Promise<PaymentView|null>{
   const p=await byKey(db,key);if(!p)return null;
   if(p.deleted_at!==null||p.request_hash!==fingerprint)return conflict('idempotency key already used for a different payment');
-  return paymentView(db,p);
+  const saved=await paymentView(db,p),requested=new Map(v.allocations.map(a=>[a.invoice_id,a.amount]));
+  if(saved.amount!==v.amount||saved.currency!==v.currency||saved.allocations.length!==v.allocations.length||saved.allocations.some(a=>requested.get(a.invoice_id)!==a.amount)||await db.prepare('SELECT 1 FROM ledger_payment_allocation_audit_issues WHERE source_id=?1').bind(p.id).first())return conflict('recorded payment allocation facts differ');
+  return saved;
 }
 export type PaymentFacts=Pick<PaymentInput,'family_id'|'amount'|'currency'|'paid_at'|'allocations'>;
 export async function paymentIdentity(v:PaymentInput){
@@ -69,13 +71,13 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','direct payment requires administration');
   const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),identity=await paymentIdentity(v),{key,fingerprint}=identity;
-  const existing=await replay(ctx.db,key,fingerprint);if(existing)return existing;
+  const existing=await replay(ctx.db,key,fingerprint,v);if(existing)return existing;
   checkAllocationLimit(v.allocations.length,limit);
   const result=await planPayment(ctx,v,identity);
   try{await ctx.tx.commit();}
   catch(e){
     if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict/i.test(String(e)))throw e;
-    const winner=await replay(ctx.db,key,fingerprint);if(winner)return winner;
+    const winner=await replay(ctx.db,key,fingerprint,v);if(winner)return winner;
     return conflict('payment conflicts with existing records');
   }
   return result;

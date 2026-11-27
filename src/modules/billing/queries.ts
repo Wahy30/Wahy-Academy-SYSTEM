@@ -16,7 +16,7 @@ export async function byKey(db:D1Database,hash:string){
   return db.prepare('SELECT id,family_id,amount,currency,request_hash,deleted_at FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
 }
 export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
-  const allocations=(await db.prepare('SELECT invoice_id,amount,invoice_status_after AS status FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY invoice_id').bind(p.id).all<AllocationView>()).results;
+  const allocations=(await db.prepare('SELECT invoice_id,amount,invoice_status_after AS status FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY invoice_id LIMIT 51').bind(p.id).all<AllocationView>()).results;
   return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations};
 }
 export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number){

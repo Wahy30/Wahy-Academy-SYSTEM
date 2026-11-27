@@ -12,7 +12,7 @@ export function intentValid(i:Intent,row:InvoiceChoice,reasons:readonly Reason[]
 export const sameIntent=(a:Intent,b:Intent)=>a.operation===b.operation&&a.invoice_id===b.invoice_id&&a.draft_id===b.draft_id&&a.currency===b.currency&&a.amount===b.amount&&a.reason_code===b.reason_code;
 export function previewValid(p:Preview,i:Intent,noteId:string|null){
   if(!validId(i.invoice_id)||!validId(i.draft_id)||!validCurrency(i.currency)||!minor(i.amount,1)||!reasonCode(i.reason_code)||(i.operation!=='void'&&i.operation!=='credit')||(noteId!==null&&(i.operation!=='credit'||!validId(noteId))))return false;
-  if(!p||!sameIntent(p,i)||p.note_id!==noteId||!isIsoDate(p.posting_date)||typeof p.preview_token!=='string'||!/^[A-Za-z0-9_-]{16,1024}$/.test(p.preview_token)||!Array.isArray(p.lines)||p.lines.length<2||p.lines.length>20)return false;
+  if(!p||!sameIntent(p,i)||p.note_id!==noteId||!isIsoDate(p.posting_date)||typeof p.preview_token!=='string'||p.preview_token.length<16||p.preview_token.length>1024||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(p.preview_token)||!Array.isArray(p.lines)||p.lines.length<2||p.lines.length>20)return false;
   let debit=0n,credit=0n;const roles=new Set<string>(),reversed=new Set<string>();
   for(const l of p.lines){
     if(!l||!validId(l.account_id)||(l.account_label!==null&&(typeof l.account_label!=='string'||!l.account_label.trim()))||(l.category_version_id!==null&&!validId(l.category_version_id))||l.currency!==i.currency||!minor(l.debit)||!minor(l.credit)||(l.debit>0)===(l.credit>0))return false;

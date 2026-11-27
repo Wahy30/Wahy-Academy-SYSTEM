@@ -14,18 +14,17 @@ import type { InvoiceChoice,Intent,Operation,Reason,Receipt } from './types';
 const statusLabels={open:'مفتوحة',partial:'مدفوعة جزئيًا',paid:'مدفوعة'};
 function Unavailable({retry}:{retry?:()=>void}){return <div className="correction-state correction-unavailable" role="alert"><h3>خدمة التصحيح غير متاحة</h3><p>تعذر الوصول إلى الخدمة أو البيانات المطلوبة. لا يمكن تنفيذ تصحيح بدون بيانات مؤكدة.</p>{retry&&<button type="button" className="correction-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
 function ErrorPanel({message,retry,retryLabel='إعادة المعاينة'}:{message:string;retry?:()=>void;retryLabel?:string}){return <div className="correction-state correction-error" role="alert"><h3>تعذر إكمال العملية</h3><p>{message}</p>{retry&&<button type="button" className="correction-secondary" onClick={retry}>{retryLabel}</button>}</div>;}
-const CONFLICT_MESSAGE='تغيرت البيانات أو الفترة المحاسبية مقفلة أو أصبحت العملية في حالة نهائية. راجع الحالة والمعاينة قبل أي محاولة جديدة.';
 const CREDIT_VALIDATION='رفض الخادم العملية: راجع سقف مبلغ الإشعار الدائن والسبب والعملة. لا يمكن تجاوز الحد المتاح.';
 const isUnavailable=(code:ApiErrorCode)=>['forbidden','not_found','csrf','unauthorized','internal'].includes(code);
 function ReadFailure({code,message,retry,credit=false,preview=false}:{code:ApiErrorCode;message:string;retry:()=>void;credit?:boolean;preview?:boolean}){
-  return isUnavailable(code)?<Unavailable retry={retry}/>:<ErrorPanel message={code==='conflict'?(preview?'المعاينة غير ممكنة: '+CONFLICT_MESSAGE:CONFLICT_MESSAGE):code==='validation'&&credit?CREDIT_VALIDATION:message} retry={retry} retryLabel={preview?'إعادة المعاينة':'إعادة تحميل البيانات'}/>;
+  return isUnavailable(code)?<Unavailable retry={retry}/>:<ErrorPanel message={code==='conflict'?(preview?'المعاينة غير ممكنة: '+message:message):code==='validation'&&credit?CREDIT_VALIDATION:message} retry={retry} retryLabel={preview?'إعادة المعاينة':'إعادة تحميل البيانات'}/>;
 }
 const canVoid=(r:InvoiceChoice)=>r.void_allowed&&r.status==='open'&&r.draft_id!==null&&r.currency!==null&&r.total!==null;
 const canCredit=(r:InvoiceChoice,reasons:readonly Reason[]|null)=>r.credit_allowed&&r.draft_id!==null&&r.currency!==null&&r.total!==null&&r.creditable_amount!==null&&r.creditable_amount>0&&!!reasons?.length;
 export function CreditNotes({me}:{me:Me}){if(!canOpenPage(me,'creditNote'))return <Unavailable/>;return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me}/>;}
 function Screen({me}:{me:Me}){
   const [cursors,setCursors]=useState<string[]>([]),[search,setSearch]=useState(''),[selected,setSelected]=useState<{row:InvoiceChoice;reasons:Reason[]|null}|null>(null),r=useResource(selected?null:JSON.stringify(cursors),s=>listChoices(me,s,cursors.at(-1)));
-  return <section className="correction-screen" dir="rtl"><PageHeader title="الإلغاء والإشعارات الدائنة"><p>تصحيح الفواتير المرحلة فقط بقيد عكسي أو إشعار دائن. لا يشمل رد المدفوعات نقدًا.</p></PageHeader>{selected?<Editor key={selected.row.id} me={me} row={selected.row} creditReasons={selected.reasons} back={()=>setSelected(null)}/>:r.resource.status==='error'?<ReadFailure code={r.resource.code} message={r.resource.message} retry={r.reload}/>:r.resource.status!=='ready'?<div className="correction-state correction-loading"><h4>تحميل الفواتير</h4><LoadingState/></div>:<section className="correction-panel"><h3>١ · اختيار فاتورة مرحلة</h3><label>بحث باسم الأسرة (الصفحة الحالية)<input value={search} onChange={e=>setSearch(e.target.value)} autoComplete="off"/></label>{r.resource.data.credit_reasons===null&&<p className="correction-warn">أسباب الإشعار الدائن غير متاحة؛ لا يمكن إصداره حاليًا.</p>}
+  return <section className="correction-screen" dir="rtl"><PageHeader title="الإلغاء والإشعارات الدائنة"><p>تصحيح الفواتير المرحلة فقط بقيد عكسي أو إشعار دائن. لا يشمل رد المدفوعات نقدًا.</p></PageHeader>{selected?<Editor key={selected.row.id} me={me} row={selected.row} creditReasons={selected.reasons} back={()=>setSelected(null)}/>:r.resource.status==='error'?<ReadFailure code={r.resource.code} message={r.resource.message} retry={r.reload}/>:r.resource.status!=='ready'?<div className="correction-state correction-loading"><LoadingState/></div>:<section className="correction-panel"><h3>١ · اختيار فاتورة مرحلة</h3><label>بحث باسم الأسرة (الصفحة الحالية)<input value={search} onChange={e=>setSearch(e.target.value)} autoComplete="off"/></label>{r.resource.data.credit_reasons===null&&<p className="correction-warn">أسباب الإشعار الدائن غير متاحة؛ لا يمكن إصداره حاليًا.</p>}
     {!r.resource.data.rows.some(row=>!search.trim()||row.family_name?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))&&<div className="correction-state correction-empty"><h4>لا توجد نتائج</h4><EmptyState message="لا توجد فواتير مرحلة مطابقة في الصفحة الحالية."/></div>}<div className="correction-grid">{r.resource.data.rows.filter(row=>!search.trim()||row.family_name?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(row=>{const reasons=r.resource.status==='ready'?r.resource.data.credit_reasons:null,available=canVoid(row)||canCredit(row,reasons);return <article className="correction-card" key={row.id}><h4>{row.family_name??'غير متاح'}</h4><dl><div><dt>الحالة</dt><dd>{statusLabels[row.status]}</dd></div><div><dt>الفترة</dt><dd>{formatDate(row.period_start)} — {formatDate(row.period_end)}</dd></div><div><dt>قيمة الفاتورة</dt><dd><Money amount={row.total} currency={row.currency}/></dd></div></dl>{!available&&<p className="correction-note">التصحيح غير متاح لهذه الفاتورة.</p>}<Identifier label="مرجع الفاتورة" id={row.id}/><button type="button" className="correction-secondary" disabled={!available} onClick={()=>setSelected({row,reasons})}>اختيار الفاتورة</button></article>;})}</div><div className="correction-actions"><button type="button" className="correction-secondary" disabled={!cursors.length} onClick={()=>{setCursors(old=>old.slice(0,-1));setSearch('');}}>السابقة</button><button type="button" className="correction-secondary" disabled={!r.resource.data.next_cursor} onClick={()=>{const next=r.resource.status==='ready'?r.resource.data.next_cursor:null;if(next)setCursors(old=>[...old,next]);setSearch('');}}>التالية</button></div></section>}</section>;
 }
 function Editor({me,row,creditReasons,back}:{me:Me;row:InvoiceChoice;creditReasons:Reason[]|null;back:()=>void}){
@@ -36,13 +35,13 @@ function Editor({me,row,creditReasons,back}:{me:Me;row:InvoiceChoice;creditReaso
   const recovered:Receipt|null=note?.status==='confirmed'&&note.journal_id?{operation:'credit',credit_note_id:note.id,debt_reduction:note.debt_reduction,credit_amount:note.credit_amount,journal_id:note.journal_id}:null;
   function prepare(){
     setMessage(null);if(locked||!row.currency||!row.draft_id)return;
-    const a=operation==='void'?row.total:parseMinor(amount);if(a===null||!reason){setMessage('اختر السبب وأدخل مبلغًا صحيحًا أكبر من صفر.');return;}
+    const a=operation==='void'?row.total:parseMinor(amount);if(a===null||!reason){setMessage(operation==='void'?'اختر السبب لإلغاء الفاتورة.':'اختر السبب وأدخل مبلغًا صحيحًا أكبر من صفر.');return;}
     const i:Intent={operation,invoice_id:row.id,draft_id:row.draft_id,currency:row.currency,amount:a,reason_code:reason};
     if(!intentValid(i,row,choices)){setMessage('العملية أو المبلغ أو السبب غير متاح لهذه الفاتورة. راجع الحد المتاح للإشعار الدائن.');return;}
     key.current=null;setConflict(false);setIntent(i);
   }
   function outcome<T>(r:MutationResult<T>,action:'save'|'confirm'|'cancel'){
-    if(r.status==='error'){if(isUnavailable(r.code)){setUnavailable(true);return;}if(r.code==='conflict'){setConflict(true);setMessage(CONFLICT_MESSAGE);return;}if(r.code==='validation'&&intent?.operation==='credit'&&action!=='cancel'){setConflict(true);setMessage(CREDIT_VALIDATION);return;}setMessage(r.message);}
+    if(r.status==='error'){if(isUnavailable(r.code)){setUnavailable(true);return;}if(r.code==='conflict'){setConflict(true);setMessage(r.message);return;}if(r.code==='validation'&&intent?.operation==='credit'&&action!=='cancel'){setConflict(true);setMessage(CREDIT_VALIDATION);return;}setMessage(r.message);}
     if(r.status==='uncertain'){setUnavailable(true);setMessage('نتيجة الكتابة غير مؤكدة. لا تعِد إرسالها؛ راجع السجل المحاسبي أولًا.');}
   }
   async function save(){
@@ -52,7 +51,7 @@ function Editor({me,row,creditReasons,back}:{me:Me;row:InvoiceChoice;creditReaso
   }
   async function confirm(){
     if(!intent||!p||locked||conflict||(intent.operation==='credit'&&note?.status!=='draft'))return;setMessage(null);
-    const r=await mutation.run(s=>postCorrection(me,intent,p,note,s));if(r.status==='success')setReceipt(r.data);else outcome(r,'confirm');
+    const r=await mutation.run(s=>{if(intent.operation==='void')key.current??=crypto.randomUUID();return postCorrection(me,intent,p,note,s,intent.operation==='void'?key.current??undefined:undefined);});if(r.status==='success')setReceipt(r.data);else outcome(r,'confirm');
   }
   async function cancel(){
     if(!intent||!note||note.status!=='draft'||locked||conflict)return;setMessage(null);

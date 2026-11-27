@@ -13,7 +13,7 @@ import type { InvoiceChoice,Intent,Preview,Reason,Note } from '../../modules/bil
 import { moneyText } from '../../modules/billing/ui/money';
 const id=(suffix:string)=>'01ARZ3NDEKTSV4RRFFQ69G5F'+suffix.padStart(2,'A');
 const invoice=id('AV'),paidInvoice=id('AW'),family=id('AX'),draft=id('AY'),paidDraft=id('AZ'),noteId=id('B0'),journal=id('B1');
-const token='fictional_preview_token_123',uuid='12345678-1234-4234-8234-123456789abc';
+const token='fictional_preview_payload.fictional_signature',uuid='12345678-1234-4234-8234-123456789abc';
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const reasons:Reason[]=[{code:'correction',label:'تصحيح تجريبي'},{code:'custom_reason',label:'سبب معتمد تجريبي'}];
 const row:InvoiceChoice={id:invoice,family_id:family,family_name:'أسرة تجريبية أولى',status:'open',currency:'USD',total:9000,period_start:'2026-11-01',period_end:'2026-12-01',draft_id:draft,void_allowed:true,credit_allowed:true,creditable_amount:9000};
@@ -24,7 +24,7 @@ function fixture(i:Intent,note:string|null=null):Preview{
   return {...i,note_id:note,posting_date:'2026-11-27',preview_token:token,debt_reduction:i.operation==='credit'?3000:null,credit_amount:i.operation==='credit'?2000:null,lines:i.operation==='void'?[line('B2','إيراد الرسوم',null,10000,0,id('B5')),line('B3','المديونية',null,0,9000,id('B6')),line('B4','الخصم',null,0,1000,id('B7'))]:[line('B2','مردودات', 'returns',5000,0),line('B3','المديونية','receivable',0,3000),line('B4','رصيد الأسرة','family_credit',0,2000)]};
 }
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
-function fake(options:{rows?:InvoiceChoice[];reasonCatalog?:Reason[]|null;listStatus?:number;holdList?:Promise<void>;previewStatus?:number;badPreview?:'currency'|'unbalanced'|'missing'|'identity';writeStatus?:number;holdWrite?:Promise<void>;uncertain?:boolean}={}){
+function fake(options:{rows?:InvoiceChoice[];reasonCatalog?:Reason[]|null;listStatus?:number;holdList?:Promise<void>;previewStatus?:number;badPreview?:'currency'|'unbalanced'|'missing'|'identity';writeStatus?:number;holdWrite?:Promise<void>;uncertain?:boolean;conflictDetail?:string}={}){
   let n:Note|null=null;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
@@ -33,7 +33,7 @@ function fake(options:{rows?:InvoiceChoice[];reasonCatalog?:Reason[]|null;listSt
       return response({rows:options.rows??[row,paid],next_cursor:null,credit_reasons:options.reasonCatalog===undefined?reasons:options.reasonCatalog});
     }
     if(u.pathname.endsWith('/preview')&&method==='GET'){
-      if(options.previewStatus)return response({error:{code:'conflict',message:'FICTIONAL_PRIVATE'}},options.previewStatus);
+      if(options.previewStatus)return response({error:{code:'conflict',message:options.conflictDetail??'FICTIONAL_PRIVATE'}},options.previewStatus);
       const i=intent(u.searchParams.get('operation')==='void'?'void':'credit'),p=fixture({...i,reason_code:u.searchParams.get('reason_code')??''},u.searchParams.get('credit_note_id'));
       if(options.badPreview==='currency')p.lines[0]!.currency='EGP';
       if(options.badPreview==='unbalanced')p.lines[0]!.debit++;
@@ -48,14 +48,14 @@ function fake(options:{rows?:InvoiceChoice[];reasonCatalog?:Reason[]|null;listSt
     }
     if(u.pathname==='/api/billing/credit-notes/'+noteId&&method==='GET')return response(n);
     if(u.pathname==='/api/billing/credit-notes/'+noteId+'/confirm'&&method==='POST'){
-      if(options.writeStatus)return response({error:{code:'conflict',message:'FICTIONAL_PRIVATE'}},options.writeStatus);
+      if(options.writeStatus)return response({error:{code:'conflict',message:options.conflictDetail??'FICTIONAL_PRIVATE'}},options.writeStatus);
       if(!n)return response({},409);n={...n,status:'confirmed',version:2,debt_reduction:3000,credit_amount:2000,journal_id:journal};
       if(options.uncertain)throw new Error('FICTIONAL_PRIVATE');
       return response({credit_note_id:noteId,debt_reduction:3000,credit_amount:2000,journal_id:journal});
     }
     if(u.pathname==='/api/billing/credit-notes/'+noteId+'/cancel'&&method==='POST'){if(!n)return response({},409);n={...n,status:'cancelled',version:2};return response({credit_note_id:noteId});}
     if(u.pathname==='/api/billing/invoice-drafts/'+draft+'/void'&&method==='POST'){
-      if(options.holdWrite)await options.holdWrite;if(options.writeStatus)return response({error:{code:'conflict',message:'FICTIONAL_PRIVATE'}},options.writeStatus);if(options.uncertain)throw new Error('FICTIONAL_PRIVATE');
+      if(options.holdWrite)await options.holdWrite;if(options.writeStatus)return response({error:{code:'conflict',message:options.conflictDetail??'FICTIONAL_PRIVATE'}},options.writeStatus);if(options.uncertain)throw new Error('FICTIONAL_PRIVATE');
       return response({invoice_id:invoice,draft_id:null});
     }
     return response({},404);
@@ -95,7 +95,7 @@ describe('invoice correction pilot',()=>{
   });
   it('voids a discounted invoice only after exact balanced gross journal preview and one explicit confirm',async()=>{
     let release!:()=>void;const holdWrite=new Promise<void>(resolve=>{release=resolve;}),fetch=await prepared(fake({holdWrite}));expect(posts(fetch)).toHaveLength(0);expect(host.querySelector('.correction-preview')?.textContent).toContain(moneyText(10000,'USD'));expect(host.querySelector('.correction-preview')?.textContent).toContain(moneyText(9000,'USD'));expect(host.querySelector('.correction-preview')?.textContent).toContain(moneyText(1000,'USD'));
-    await act(async()=>{button('تأكيد إلغاء الفاتورة')!.click();button('تأكيد إلغاء الفاتورة')!.click();});expect(button('تأكيد إلغاء الفاتورة')?.disabled).toBe(true);expect(posts(fetch)).toHaveLength(1);expect(posts(fetch)[0]?.[0]).toBe('/api/billing/invoice-drafts/'+draft+'/void');expect(JSON.parse(String(posts(fetch)[0]?.[1]?.body))).toEqual({reason_code:'correction',preview_token:token});
+    await act(async()=>{button('تأكيد إلغاء الفاتورة')!.click();button('تأكيد إلغاء الفاتورة')!.click();});expect(button('تأكيد إلغاء الفاتورة')?.disabled).toBe(true);expect(posts(fetch)).toHaveLength(1);expect(posts(fetch)[0]?.[0]).toBe('/api/billing/invoice-drafts/'+draft+'/void');expect(JSON.parse(String(posts(fetch)[0]?.[1]?.body))).toEqual({reason_code:'correction',preview_token:token,idempotency_key:uuid});
     await act(async()=>release());expect(host.querySelector('.correction-receipt')?.textContent).toContain('تم إلغاء الفاتورة');expect(host.querySelector('select')).toBeNull();expect(button('تأكيد إلغاء الفاتورة')).toBeUndefined();
   });
   it('uses separate credit draft and final confirmation with exact split, no cash refund and stable UUID',async()=>{
@@ -118,6 +118,12 @@ describe('invoice correction pilot',()=>{
   });
   it('shows an eligibility conflict during preview without enabling a write',async()=>{
     const fetch=await prepared(fake({previewStatus:409}));expect(host.querySelector('.correction-error')).not.toBeNull();expect(host.textContent).toContain('المعاينة غير ممكنة');expect(button('تأكيد إلغاء الفاتورة')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
+  });
+  it.each([['preview expired; preview again','انتهت صلاحية المعاينة'],['preview changed; preview again','تغيرت بيانات المعاينة'],['correction accounting period locked','الفترة المحاسبية مغلقة'],['creditable balance exceeded','المبلغ يتجاوز الرصيد المتاح']] as const)('maps actual correction conflict %s',async(conflictDetail,copy)=>{
+    const fetch=await prepared(fake({writeStatus:409,conflictDetail}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain(copy);expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(posts(fetch)).toHaveLength(2);
+  });
+  it('rejects an old single-segment preview token',()=>{
+    const i=intent('void');expect(previewValid({...fixture(i),preview_token:'fictional_preview_token_123'},i,null)).toBe(false);expect(previewValid(fixture(i),i,null)).toBe(true);
   });
   it('shows safe conflict and requires a fresh preview before retry',async()=>{
     const fetch=await prepared(fake({writeStatus:409}));await click('تأكيد إلغاء الفاتورة');expect(host.querySelector('.correction-error')).not.toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(button('تأكيد إلغاء الفاتورة')?.disabled).toBe(true);expect(host.querySelector('.correction-receipt')).toBeNull();await click('إعادة المعاينة');expect(button('تأكيد إلغاء الفاتورة')?.disabled).toBe(false);expect(posts(fetch)).toHaveLength(1);
@@ -145,7 +151,7 @@ describe('invoice correction pilot',()=>{
     const fetch=await prepared(fake({writeStatus:400}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain('سقف مبلغ الإشعار الدائن');expect(host.textContent).not.toContain('الفترة المحاسبية مقفلة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(host.querySelector('.correction-receipt')).toBeNull();expect(posts(fetch)).toHaveLength(2);
   });
   it('keeps locked period, stale preview or changed creditable balance as 409 and rereads the note before another confirmation',async()=>{
-    const fetch=await prepared(fake({writeStatus:409}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain('الفترة المحاسبية مقفلة');expect(host.textContent).toContain('حالة نهائية');expect(host.textContent).not.toContain('سقف مبلغ الإشعار الدائن');expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(button('تأكيد إلغاء المسودة')?.disabled).toBe(true);
+    const fetch=await prepared(fake({writeStatus:409}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain('تعارض في السجل');expect(host.textContent).not.toContain('الفترة المحاسبية مغلقة');expect(host.textContent).not.toContain('سقف مبلغ الإشعار الدائن');expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(button('تأكيد إلغاء المسودة')?.disabled).toBe(true);
     const reads=()=>fetch.mock.calls.filter(c=>c[0]==='/api/billing/credit-notes/'+noteId&&c[1]?.method==='GET').length;const before=reads();await click('إعادة المعاينة');expect(reads()).toBe(before+1);expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(false);expect(posts(fetch)).toHaveLength(2);
   });
   it.each(['confirmed','cancelled'] as const)('rejects terminal local note %s as conflict without another write',async status=>{

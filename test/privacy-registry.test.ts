@@ -135,6 +135,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
      VALUES (?1, 'sub_fx', ?2, 'sc_fx', date('2030-01-01', '+' || ?4 || ' days'), 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'teacher_busy', ?3, 'Fake conflict note', ?3, ?3)`,
     [`lc_fx_${k}`, f, nowIso(), k],
   ],
+  family_satisfaction_followups: (f,k) => [
+    "INSERT INTO family_satisfaction_followups(id,family_id,satisfaction_followup_subscription_key,satisfaction_followup_status,satisfaction_followup_start_date,satisfaction_followup_days,satisfaction_followup_due_date,satisfaction_followup_cairo_day,created_at,created_by,updated_at) VALUES(?1,?2,?3,'pending',date(?4,'-14 days'),14,date(?4),date(?4),?4,'user:u_admin',?4)",
+    ['sf_fx_'+k,f,'demo_registry_'+k,nowIso()],
+  ],
   family_absence_warnings: (f,k) => [
     "INSERT INTO family_absence_warnings(id,family_id,absence_warning_subscription_key,absence_warning_status,absence_warning_threshold,absence_warning_as_of,absence_warning_streak_end,created_at,created_by,updated_at) VALUES(?1,?2,?3,'pending',2,?4,?4,?4,'user:u_admin',?4)",
     ['aw_fx_'+k,f,'demo_registry_'+k,nowIso()],

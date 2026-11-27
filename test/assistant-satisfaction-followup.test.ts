@@ -1,0 +1,126 @@
+import { env } from 'cloudflare:test';
+import { beforeEach,describe,expect,it } from 'vitest';
+import { assessSatisfaction,satisfactionConfig,SATISFACTION_SETTINGS,type SubscriptionPeriod } from '../src/modules/assistant/satisfaction-followup-policy';
+import { evaluateSatisfactionFollowup,getSatisfactionFollowup,reviewSatisfactionFollowup } from '../src/modules/assistant/satisfaction-followup-service';
+import { PRIVACY_REGISTRY } from '../src/worker/privacy';
+import { ctx,input,local,resetSatisfaction,rows,setting,time,NOW,markMerge,mergeSatisfaction,eraseSatisfaction } from './support/satisfaction-followup-harness';
+const W='family_satisfaction_followups',enable=()=>setting(SATISFACTION_SETTINGS.enabled,true);
+const evaluate=(at=NOW,key='demo_a_main',c=ctx(at))=>evaluateSatisfactionFollowup(local(),c,input(key));
+const read=(at=NOW,key='demo_a_main')=>getSatisfactionFollowup(local(),ctx(at),input(key));
+const history=()=>rows('SELECT * FROM '+W+' ORDER BY id');
+const audit=()=>rows("SELECT * FROM audit_log WHERE entity='"+W+"' ORDER BY at,id");
+const decision=(id:string,key='demo_a_main',d='reviewed')=>({...input(key),followup_id:id,expected_status:'pending',decision:d});
+const close=(id:string,at=NOW,key='demo_a_main',d='reviewed')=>reviewSatisfactionFollowup(local(),ctx(at,'admin'),decision(id,key,d));
+describe('assistant satisfaction followup — synthetic local pilot',()=>{
+ beforeEach(resetSatisfaction,60000);
+ it('SF-001 Cairo calendar boundaries 13/14/15, DST, valid dates and exclusive end',()=>{
+  const start='2026-11-01',p:SubscriptionPeriod={startDate:start,endDate:null,status:'active'},assess=(at:string,days=14)=>assessSatisfaction(start,p,new Date(at),days);
+  expect(assess('2026-11-14T21:59:59.999Z')).toEqual({today:'2026-11-14',due:'2026-11-15',active:true,eligible:false});
+  expect(assess('2026-11-14T22:00:00.000Z')).toEqual({today:'2026-11-15',due:'2026-11-15',active:true,eligible:true});
+  expect(assess(time('2026-11-16'))).toMatchObject({eligible:true,today:'2026-11-16'});
+  expect(assessSatisfaction('2026-04-16',{...p,startDate:'2026-04-16'},new Date('2026-04-29T21:00:00.000Z'),14)).toMatchObject({today:'2026-04-30',due:'2026-04-30',eligible:true});
+  for(const status of ['paused','stopped'] as const)expect(assessSatisfaction(start,{...p,status},new Date(NOW),14).eligible).toBe(false);
+  expect(assessSatisfaction(start,{...p,endDate:'2026-11-15'},new Date(NOW),14).eligible).toBe(false);
+  expect(assessSatisfaction('2026-12-01',{...p,startDate:'2026-12-01'},new Date(NOW),14).eligible).toBe(false);
+  expect(assess(time('2026-11-08'),7).eligible).toBe(true);expect(assess(time('2026-12-01'),30).eligible).toBe(true);
+  for(const days of [6,31,14.5])expect(()=>assess(NOW,days)).toThrow();
+  expect(()=>assessSatisfaction('2026-02-30',p,new Date(NOW),14)).toThrow();
+  expect(()=>assessSatisfaction(start,{...p,endDate:'2026-10-31'},new Date(NOW),14)).toThrow();
+ });
+ it('SF-002 disabled, exact settings, strict input and local human scope',async()=>{
+  expect(SATISFACTION_SETTINGS).toEqual({enabled:'assistant.satisfaction_followup_enabled',days:'assistant.satisfaction_followup_days'});
+  expect(satisfactionConfig({enabled:null,days:null})).toEqual({enabled:false,days:14});
+  await expect(evaluate()).rejects.toMatchObject({code:'forbidden'});await enable();
+  for(const role of ['sales','marketing','coordinator','teacher'] as const)await expect(evaluate(NOW,'demo_a_main',ctx(NOW,role))).rejects.toMatchObject({code:'forbidden'});
+  for(const APP_ENV of ['staging','production'] as const)await expect(evaluateSatisfactionFollowup({APP_ENV,DB:env.DB},ctx(NOW),input())).rejects.toMatchObject({code:'forbidden'});
+  await expect(evaluate(NOW,'demo_a_main',ctx(NOW,'owner','u_sales'))).rejects.toMatchObject({code:'forbidden'});
+  const c=ctx(NOW);await expect(evaluateSatisfactionFollowup(local(),{...c,auth:{principal:{kind:'service',tokenId:'fake_token',scopes:['reports.read']},permission:'reports.read',scope:'all'}},input())).rejects.toMatchObject({code:'forbidden'});
+  for(const v of [input('real_sub'),input('__proto__'),{...input(),family_id:'sf_demo_a'},{...input(),start_date:'2026-01-01'}])await expect(evaluateSatisfactionFollowup(local(),ctx(NOW),v)).rejects.toMatchObject({code:'validation'});
+  for(const v of [6,31,14.5,'14']){await setting(SATISFACTION_SETTINGS.days,v);await expect(evaluate()).rejects.toMatchObject({code:'conflict'});}await setting(SATISFACTION_SETTINGS.days,14);
+  await setting(SATISFACTION_SETTINGS.enabled,'true');await expect(evaluate()).rejects.toMatchObject({code:'conflict'});await enable();
+  expect(await history()).toHaveLength(0);
+ });
+ it('SF-003 day 13 no, day 14 one, day 15/retry same receipt, no side effects',async()=>{
+  await enable();const names=['families','children','subscriptions','lessons','tasks','events','notification_queue','payments','family_reschedule_warnings','family_absence_warnings'],before=await Promise.all(names.map(t=>rows('SELECT * FROM '+t)));
+  expect(await evaluate(time('2026-11-14'))).toEqual({outcome:'not_due',followup:null});
+  const first=await evaluate();expect(first).toMatchObject({outcome:'pending',followup:{status:'pending',start_date:'2026-11-01',days:14,due_date:'2026-11-15',cairo_day:'2026-11-15',reviewed_at:null}});
+  expect(await evaluate(NOW)).toEqual(first);expect(await evaluate(time('2026-11-16'))).toEqual(first);expect(await read()).toEqual(first.followup);
+  expect(await history()).toHaveLength(1);expect(await audit()).toHaveLength(1);
+  expect(JSON.stringify(await audit())).not.toMatch(/demo_a|satisfaction_followup_(subscription_key|start_date|due_date|cairo_day|days)/);
+  expect(await Promise.all(names.map(t=>rows('SELECT * FROM '+t)))).toEqual(before);
+ });
+ it('SF-004 inactive and future subscriptions blocked; exclusive stop cancels pending',async()=>{
+  await enable();for(const key of ['demo_paused','demo_stopped','demo_future','demo_end'])expect(await evaluate(NOW,key)).toEqual({outcome:'blocked',followup:null});
+  const key='demo_b_later_stop',first=(await evaluate(NOW,key)).followup!;
+  await expect(read(time('2026-11-16'),key)).rejects.toMatchObject({code:'forbidden'});
+  expect(await evaluate(time('2026-11-16'),key)).toEqual({outcome:'blocked',followup:null});
+  expect(await history()).toMatchObject([{id:first.id,satisfaction_followup_status:'cancelled'}]);
+  await expect(close(first.id,time('2026-11-16'),key)).rejects.toMatchObject({code:'forbidden'});
+ });
+ it('SF-005 replacement before/after due preserves root start and ID; future alias rejected',async()=>{
+  await enable();await expect(evaluate(time('2026-11-09'),'demo_a_change')).rejects.toMatchObject({code:'validation'});
+  expect(await evaluate(time('2026-11-14'),'demo_a_change')).toMatchObject({outcome:'not_due'});
+  const first=await evaluate(NOW,'demo_a_change');expect(first).toMatchObject({outcome:'pending',followup:{start_date:'2026-11-01',due_date:'2026-11-15'}});
+  expect(await evaluate(NOW,'demo_a_main')).toEqual(first);
+  expect(await evaluate(time('2026-11-20'),'demo_a_change2')).toEqual(first);
+  await close(first.followup!.id,time('2026-11-20'),'demo_a_change2');
+  expect(await evaluate(time('2026-11-21'),'demo_a_main')).toMatchObject({outcome:'closed',followup:{id:first.followup!.id,status:'reviewed'}});
+  expect(await history()).toHaveLength(1);
+ });
+ it('SF-006 two independent subscriptions per family; reviewed/skipped only, stale review and config change do not repeat',async()=>{
+  await enable();const a=(await evaluate()).followup!;expect(await evaluate(NOW,'demo_a_sibling')).toMatchObject({outcome:'not_due'});
+  const at=time('2026-11-16'),b=(await evaluate(at,'demo_a_sibling')).followup!;expect(a.id).not.toBe(b.id);
+  await expect(reviewSatisfactionFollowup(local(),ctx(at),{...decision(a.id),note:'Fake note'})).rejects.toMatchObject({code:'validation'});
+  await expect(reviewSatisfactionFollowup(local(),ctx(at),{...decision(a.id),rating:5})).rejects.toMatchObject({code:'validation'});
+  await expect(close(a.id,at,'demo_a_main','satisfied')).rejects.toMatchObject({code:'validation'});
+  expect(await close(a.id,at)).toMatchObject({status:'reviewed'});await expect(close(a.id,at)).rejects.toMatchObject({code:'conflict'});
+  expect((await read(at,'demo_a_sibling')).status).toBe('pending');expect(await close(b.id,at,'demo_a_sibling','skipped')).toMatchObject({status:'skipped'});
+  await setting(SATISFACTION_SETTINGS.days,30);
+  expect(await evaluate(at)).toMatchObject({outcome:'closed',followup:{id:a.id,days:14,status:'reviewed'}});
+  expect(await evaluate(at,'demo_a_sibling')).toMatchObject({outcome:'closed',followup:{id:b.id,status:'skipped'}});expect(await history()).toHaveLength(2);
+ });
+ it('SF-007 opt-out blocks new/read/review; pending cancellation terminal, no duplicate after opt-in',async()=>{
+  await enable();const first=(await evaluate()).followup!;
+  await env.DB.prepare("UPDATE families SET contact_opt_out=1 WHERE id IN ('sf_demo_a','sf_demo_b')").run();
+  await expect(read()).rejects.toMatchObject({code:'forbidden'});await expect(close(first.id)).rejects.toMatchObject({code:'forbidden'});
+  expect(await evaluate()).toEqual({outcome:'blocked',followup:null});expect(await evaluate(NOW,'demo_b_main')).toEqual({outcome:'blocked',followup:null});
+  expect(await history()).toMatchObject([{satisfaction_followup_status:'cancelled'}]);
+  await env.DB.prepare("UPDATE families SET contact_opt_out=0 WHERE id='sf_demo_a'").run();
+  expect(await evaluate(time('2026-11-20'),'demo_a_change2')).toMatchObject({outcome:'closed',followup:{id:first.id,status:'cancelled'}});
+  expect(await history()).toHaveLength(1);
+ });
+ it('SF-008 parallel aliases and review; settings/opt-out/merge races reject stale commit',async()=>{
+  await enable();const a=await Promise.allSettled([evaluate(),evaluate(NOW,'demo_a_change')]);expect(a.some(x=>x.status==='fulfilled')).toBe(true);expect(await history()).toHaveLength(1);expect(await audit()).toHaveLength(1);
+  const id=(await read()).id,b=await Promise.allSettled([close(id),close(id,NOW,'demo_a_change','skipped')]);expect(b.filter(x=>x.status==='fulfilled')).toHaveLength(1);
+  const c=ctx(NOW),commit=c.tx.commit.bind(c.tx);c.tx.commit=async()=>{await setting(SATISFACTION_SETTINGS.days,15);return commit();};
+  await expect(evaluate(NOW,'demo_b_main',c)).rejects.toMatchObject({code:'conflict'});await setting(SATISFACTION_SETTINGS.days,14);
+  const d=ctx(NOW),commit2=d.tx.commit.bind(d.tx);d.tx.commit=async()=>{await env.DB.prepare("UPDATE families SET contact_opt_out=1 WHERE id='sf_demo_b'").run();return commit2();};
+  await expect(evaluate(NOW,'demo_b_main',d)).rejects.toMatchObject({code:'conflict'});
+  const e=ctx(NOW),commit3=e.tx.commit.bind(e.tx);e.tx.commit=async()=>{await markMerge('sf_demo_c','sf_demo_a',NOW);return commit3();};
+  await expect(evaluate(NOW,'demo_c_main',e)).rejects.toMatchObject({code:'conflict'});
+  expect(await history()).toHaveLength(1);expect(await audit()).toHaveLength(2);
+ });
+ it('SF-009 family merge preserves independent roots, A-B-C erasure clears guarded fields',async()=>{
+  await enable();const a=(await evaluate()).followup!,b=(await evaluate(NOW,'demo_b_main')).followup!;
+  await markMerge('sf_demo_b','sf_demo_a',NOW);await expect(read()).rejects.toMatchObject({code:'conflict'});
+  await mergeSatisfaction('sf_demo_b','sf_demo_a',NOW);expect((await read()).id).toBe(a.id);expect((await read(NOW,'demo_b_main')).id).toBe(b.id);expect(await history()).toHaveLength(2);
+  await markMerge('sf_demo_a','sf_demo_c',NOW);await mergeSatisfaction('sf_demo_a','sf_demo_c',NOW);expect((await history()).every(x=>x.family_id==='sf_demo_c')).toBe(true);
+  const at=time('2026-11-16');await env.DB.prepare("UPDATE families SET anonymized_at=?1,contact_opt_out=1 WHERE id IN ('sf_demo_a','sf_demo_b','sf_demo_c')").bind(at).run();
+  await eraseSatisfaction('sf_demo_c',at);await eraseSatisfaction('sf_demo_c',at);
+  const p=PRIVACY_REGISTRY.family_satisfaction_followups!;
+  expect((await history()).every(x=>x.satisfaction_followup_status==='erased'&&Object.keys(p.personal).every(k=>x[k]===null))).toBe(true);
+  await expect(read(at)).rejects.toMatchObject({code:'conflict'});
+  for(const col of Object.keys(p.personal))await expect(env.DB.prepare('UPDATE '+W+' SET '+col+"='Fake again'").run()).rejects.toThrow(/family_anonymized/);
+ });
+ it('SF-010 merge into opt-out cancels pending; guarded identity and classified table',async()=>{
+  await enable();const a=(await evaluate()).followup!;
+  await expect(env.DB.prepare('INSERT OR REPLACE INTO '+W+' SELECT * FROM '+W).run()).rejects.toThrow(/immutable identity/);
+  await expect(env.DB.prepare('DELETE FROM '+W).run()).rejects.toThrow(/immutable identity/);
+  await expect(env.DB.prepare("UPDATE "+W+" SET family_id='sf_demo_b' WHERE id=?1").bind(a.id).run()).rejects.toThrow(/invalid merge/);
+  await expect(env.DB.prepare('UPDATE '+W+' SET satisfaction_followup_days=15').run()).rejects.toThrow(/immutable evidence/);
+  await env.DB.prepare("UPDATE families SET contact_opt_out=1 WHERE id='sf_demo_b'").run();await markMerge('sf_demo_a','sf_demo_b',NOW);await mergeSatisfaction('sf_demo_a','sf_demo_b',NOW);
+  expect(await history()).toMatchObject([{id:a.id,family_id:'sf_demo_b',satisfaction_followup_status:'cancelled'}]);expect(await evaluate()).toEqual({outcome:'blocked',followup:null});
+  const cols=await rows<{name:string}>("SELECT name FROM pragma_table_info('family_satisfaction_followups')"),p=PRIVACY_REGISTRY.family_satisfaction_followups!;
+  expect(p.owner).toBe('assistant');expect([...p.other,...Object.keys(p.personal)].sort()).toEqual(cols.map(x=>x.name).sort());
+ });
+});

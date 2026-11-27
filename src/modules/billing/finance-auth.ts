@@ -1,0 +1,71 @@
+// Finance screens integration authorization (docs/CLAUDE-CODE-API-REQUESTS.md AC-G01/AC-G02). Pilot only, owner unconfirmed.
+// The route key alone is never enough: every administrative handler re-checks the full grant set of the real principal,
+// builds a billing.recordPayment/all service context only after that check, and then runs ledgerAuth (live users row).
+import { ApiError, type Authorization } from '../../contracts/api';
+import type { RouteHandler, Tx } from '../../contracts/module';
+import { scopeFor, type Permission } from '../../contracts/permissions';
+import type { Role } from '../../contracts/types';
+import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
+import { ledgerAuth } from './ledger-common';
+import { invalid, isId } from './validation';
+import type { Ctx } from './service';
+
+type C = Parameters<RouteHandler>[0];
+interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean }
+/** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
+export const GATES = {
+  I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
+  PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+} as const satisfies Record<string, Gate>;
+export type GateName = keyof typeof GATES;
+const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required'); };
+export const notFound = (message: string): never => { throw new ApiError('not_found', message); };
+
+function routeAuth(c: C): Authorization {
+  const auth = c.var.auth;
+  if (!auth) throw new ApiError('unauthorized', 'login required');
+  return auth;
+}
+/** Administrative finance context: all grants verified on the real principal, then live ledgerAuth before any financial read. */
+export async function financeCtx(c: C, name: GateName): Promise<Ctx> {
+  const gate: Gate = GATES[name], auth = routeAuth(c), p = auth.principal;
+  if (p.kind !== 'user' || !gate.route.includes(auth.permission) || auth.scope !== 'all' || !gate.roles.includes(p.role)) return denied();
+  for (const g of gate.grants) if (scopeFor(p.role, g) !== 'all') return denied();
+  const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
+  await ledgerAuth(ctx, gate.ownerOnly);
+  return ctx;
+}
+/** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
+export function readShim(ctx: Ctx): Ctx {
+  const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };
+  const tx: Tx = { actor, pending: 0, assert() { return tx; }, run: no, expect: no, emit: no, enqueueJob: no, commit: no } as unknown as Tx;
+  return { ...ctx, tx };
+}
+const OWN_USER = "SELECT 1 FROM users WHERE id=?1 AND role='teacher' AND active=1 AND deleted_at IS NULL";
+const OPEN_SUSPENSION = 'SELECT 1 FROM teacher_suspensions WHERE user_id=?1 AND lifted_at IS NULL AND deleted_at IS NULL LIMIT 1';
+/** PO: teacher-own payroll. Never ledgerAuth and never a fabricated admin principal; teacher_id comes from the session only. */
+export async function ownTeacher(c: C): Promise<{ db: D1Database; teacherId: string }> {
+  const auth = routeAuth(c), p = auth.principal;
+  if (p.kind !== 'user' || p.role !== 'teacher' || auth.permission !== 'payroll.read' || auth.scope !== 'own' || scopeFor(p.role, 'payroll.read') !== 'own') return denied();
+  const db = c.env.DB;
+  if (!await db.prepare(OWN_USER).bind(p.userId).first() || await db.prepare(OPEN_SUSPENSION).bind(p.userId).first()) return denied();
+  const rows = (await db.prepare(TEACHER_IDS_OF_USER_SQL + ' LIMIT 2').bind(p.userId).all<{ id: string }>()).results;
+  if (rows.length !== 1) return notFound('linked teacher profile unavailable');
+  return { db, teacherId: rows[0]!.id };
+}
+export function pathId(c: C): string { const id = c.req.param('id'); if (!isId(id)) return invalid('invalid path id'); return id; }
+export function noQuery(c: C, allowed: readonly string[] = []) {
+  const q = c.req.queries();
+  if (Object.keys(q).some((k) => !allowed.includes(k) || q[k]?.length !== 1)) return invalid('invalid query parameters');
+  return q;
+}
+export function body(v: unknown): Record<string, unknown> { if (!v || typeof v !== 'object' || Array.isArray(v)) return invalid('invalid request body'); return v as Record<string, unknown>; }
+/** AC-G03: inject the trusted path id; a body id, if the contract carries one, must match exactly. */
+export function bindId(v: Record<string, unknown>, field: string, id: string, required: boolean) {
+  if (Object.prototype.hasOwnProperty.call(v, field)) { if (v[field] !== id) return invalid('path and body id differ'); }
+  else if (required) return invalid(field + ' required');
+  return { ...v, [field]: id };
+}

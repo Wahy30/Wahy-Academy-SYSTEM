@@ -1,0 +1,57 @@
+// Finance routes pilot: shared fictional fixtures/helpers for the new HTTP route tests only.
+import { env } from 'cloudflare:test';
+import { expect } from 'vitest';
+import type { Principal } from '../../src/contracts/api';
+import type { Role } from '../../src/contracts/types';
+import { authorize } from '../../src/worker/rbac';
+import { TxImpl } from '../../src/worker/tx';
+import { def } from '../../src/modules/billing/module';
+import type { Ctx } from '../../src/modules/billing/service';
+import { setFinancialSourceActive } from '../../src/modules/billing/ledger-catalog';
+import { changePeriodLock, readPeriodState } from '../../src/modules/billing/ledger-periods';
+import { cairoToday } from '../../src/shared/time';
+import { call } from './harness';
+import { frt } from './families-harness';
+
+export const ROLES = ['owner', 'admin', 'sales', 'marketing', 'coordinator', 'teacher'] as const;
+export const user = (role: Role): Principal => ({ kind: 'user', userId: 'u_' + role, role });
+export function sctx(p: Principal = user('owner'), clock = new Date()): Ctx {
+  return { db: env.DB, now: clock, auth: authorize(p, 'billing.recordPayment')!, tx: new TxImpl({ db: env.DB, module: def, actor: p.kind === 'user' ? `user:${p.userId}` : `service:${p.tokenId}`, now: () => clock }) };
+}
+export const run = (sql: string, ...args: unknown[]) => env.DB.prepare(sql).bind(...args).run();
+export const rows = async (t: string) => (await env.DB.prepare('SELECT * FROM ' + t + ' ORDER BY rowid').all()).results;
+export const snapshotOf = (tables: string[]) => async () => Promise.all([...tables, 'audit_log', 'journal_entries', 'journal_lines', 'events'].map(rows));
+/** Replays still get the request-level audit row from the middleware; business tables must be unchanged. */
+export const businessOf = (tables: string[]) => async () => Promise.all([...tables, 'journal_entries', 'journal_lines', 'events'].map(rows));
+type Opts = NonNullable<Parameters<typeof call>[3]>;
+export const http = (method: string, path: string, opts: Opts = {}) => call(frt, method, '/api' + path, opts);
+export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string) {
+  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string } }>();
+  expect({ status: r.status, j }).toMatchObject({ status, j: { error: { ...(code ? { code } : {}), ...(message ? { message } : {}) } } });
+  expect(Object.keys(j)).toEqual(['error']);
+  expect(await snapshot()).toEqual(before);
+  return j;
+}
+export async function ok<T = Record<string, unknown>>(r: Response | Promise<Response>): Promise<T> {
+  const res = await r, j = await res.json<T>();
+  expect({ status: res.status, j }).toMatchObject({ status: 200 });
+  return j;
+}
+export async function setSource(type: string, active: boolean) {
+  const s = await env.DB.prepare('SELECT updated_at,active FROM financial_source_types WHERE code=?1').bind(type).first<{ updated_at: string; active: number }>();
+  if ((s!.active === 1) === active) return;
+  await setFinancialSourceActive(sctx(), { source_type: type, active, expected_updated_at: s!.updated_at });
+}
+export const thisMonth = () => cairoToday(new Date()).slice(0, 7);
+export async function closeMonth(period = thisMonth()) {
+  const s = await readPeriodState(sctx(), period);
+  return changePeriodLock(sctx(), { period, action: 'close', expected_version: s.version, expected_locked: s.locked });
+}
+/** Drops named append-only guards, deletes the tables in order, restores the guards (test cleanup only). */
+export async function wipe(guards: string[], tables: string[], extra: D1PreparedStatement[] = []) {
+  const db = env.DB, defs = await Promise.all(guards.map((n) => db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{ sql: string }>()));
+  if (defs.some((d) => !d?.sql)) throw Error('missing test cleanup guard');
+  await db.batch([...guards.map((n) => db.prepare('DROP TRIGGER ' + n)), ...tables.map((t) => db.prepare('DELETE FROM ' + t)), ...defs.map((d) => db.prepare(d!.sql)), ...extra]);
+}
+export const LEDGER_GUARDS = ['ledger_journal_lines_no_delete', 'ledger_journal_entries_no_delete', 'ledger_period_actions_no_delete', 'ledger_period_locks_no_delete'];
+export const uuid = () => crypto.randomUUID();

@@ -1050,7 +1050,7 @@ Same pin, scratch, fake data, plain SQLite not D1. The ledger report reads at mo
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
-Q4 in the owner page corresponds to this outbox item [inferred by the reviewer; unverified claim, not independently verified by the engineer]. [run] Each handler failure counts as one try; fifth failure marks event failed, attempts 5, creates exactly one alert task for admin role or configured system-alert assignee. No sixth try or further automatic notification observed. Success on fifth try after four failures marks done, attempts 4, no alert. [read] Scheduled retries have no additional waiting/backoff between eligible cycles; roughly four job cycles/about 20 minutes is an estimate from the job header, not timed. After the cause is resolved a terminal event remains failed; no supported manual retry or requeue route/function [read]; direct database work is not a supported operator recovery path. Jobs also use limit five [read]. Notification cap configurable [read, not run]. Later Parts 212/212b [run] actual test-only failing handlers: one poison does not stop later events; 50+ older failing events delay later events about five cron runs, with one alert per dead event; no reset/backoff. First HTTP-response try not modelled.
+Q4 in the owner page corresponds to this outbox item [inferred by the reviewer; unverified claim, not independently verified by the engineer]. [run] Each handler failure counts as one try; fifth failure marks event failed, attempts 5, creates exactly one alert task for admin role or configured system-alert assignee. No sixth try or further automatic notification observed in this ordinary retry run; 254/257 [run] later stale in-flight failure can reset failed/5 to failed/1, with ten failing calls in 257 and one alert. Success on fifth try after four failures marks done, attempts 4, no alert. [read] Scheduled retries have no additional waiting/backoff between eligible cycles; roughly four job cycles/about 20 minutes is an estimate from the job header, not timed. After the cause is resolved a terminal event remains failed; no supported manual retry or requeue route/function [read]; direct database work is not a supported operator recovery path. Jobs also use limit five [read]. Notification cap configurable [read, not run]. Later Parts 212/212b [run] actual test-only failing handlers: one poison does not stop later events; 50+ older failing events delay later events about five cron runs, with one alert per dead event; no reset/backoff. First HTTP-response try not modelled.
 
 Owner wording: no waiting between tries, no manual retry, alert only. Open decision, no choice: retain behavior or approve controlled backoff/retry and recovery. No production retry timing claim.
 
@@ -1322,13 +1322,13 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-Test-only handler throws for POISON-* payloads; simulated cron calls runOutbox batch 50; HTTP post-response first try not modelled. Oldest poison + five good: run 1 done five, poison failed/1; does not stop others. Runs 1–4 failed/1..4; fifth failed/5 final; runs 6–8 and 70 days later pick nothing; no reset/backoff, retries each cycle. Exactly one alert at fifth failure only: scope system, type system_alert, open, assignee role:admin, dedupe_key event_failed:<event id>, Arabic title, one audit_log row actor cron:outbox; error stays in events.last_error not task. Fifty-poison alert burst/starvation not run in this piece, later 212b. Notification cap still read only.
+Test-only handler throws for POISON-* payloads; simulated cron calls runOutbox batch 50; HTTP post-response first try not modelled. Oldest poison + five good: run 1 done five, poison failed/1; does not stop others. Runs 1–4 failed/1..4; fifth failed/5 terminal for ordinary scheduler; runs 6–8 and 70 days later pick nothing; no normal reset/backoff, retries each cycle. Later 254/257 [run] stale in-flight failure can revive dead event, distinct from scheduled reset. Exactly one alert at fifth failure only: scope system, type system_alert, open, assignee role:admin, dedupe_key event_failed:<event id>, Arabic title, one audit_log row actor cron:outbox; error stays in events.last_error not task. Fifty-poison alert burst/starvation not run in this piece, later 212b. Notification cap still read only.
 
 ### 6.14.68 Part 212b — outbox batch starvation [run]
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-60 older poison events ahead of ten good: runs 1–4 each same oldest 50; run 5 those 50 reach failed/5 and 50 alerts appear together; run 6 ten good run. 50+ older failures delay later events about five cron runs (~25 minutes at five-minute cron [read], not real elapsed time); fewer than 50 good run same cycle. One alert per dead event, no retry after fifth attempt, no reset/backoff. A single poison row does not stall the outbox. First HTTP-response try not tested.
+60 older poison events ahead of ten good: runs 1–4 each same oldest 50; run 5 those 50 reach failed/5 and 50 alerts appear together; run 6 ten good run. 50+ older failures delay later events about five cron runs (~25 minutes at five-minute cron [read], not real elapsed time); fewer than 50 good run same cycle. One alert per dead event; ordinary scheduler excludes failed/5, no normal reset/backoff. Stale in-flight failure can reset failed/5 to failed/1 (254/257 [run]), with ten attempts reported in 257. A single poison row does not stall the outbox. First HTTP-response try not tested.
 
 ### 6.14.69 Part 213 — shared first-open-period refusal [run]
 
@@ -1364,7 +1364,7 @@ Migration 0055 lines 10–18 [read]: WHEN NEW.status<>'draft'. [run] Confirmed 1
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-Fake USD, raw SQL rows and raw merge columns, not merge service. [read] billing_refund_approval_guard (0029_refunds.sql lines 44–52) checks legacy refund-kind payments in payment's own family plus families recursively merged into it; no invoice, currency or deleted_at check. [run] F1 row blocks refunds on any F1 payment on any invoice ("refund approval conflicts with existing records"); F2 OK. Soft-deleted row still blocks. F3 row then raw F3→F2: F2 payment refused with conflict; payment on merged-away F3 refused "refund payment unavailable or currency mismatch" (misleading). Raw un-merge restores F2 refund; F2→F3 blocks F3. Unrelated families not blocked in these cases; owner close separate global guard (207). Soft delete does not clear block; legacy-row decision open. Not covered in this part: 2+ hops [read] (226 later [run]), currency mix [read], credit-kind refunds, real merge service (242 later [run]).
+Fake USD, raw SQL rows and raw merge columns, not merge service. [read] billing_refund_approval_guard (0029_refunds.sql lines 44–52) checks legacy refund-kind payments in payment's own family plus families recursively merged into it; no invoice, currency or deleted_at check. [run] F1 row blocks refunds on any F1 payment on any invoice ("refund approval conflicts with existing records"); F2 OK. Soft-deleted row still blocks. F3 row then raw F3→F2: F2 payment refused with conflict; payment on merged-away F3 refused "refund payment unavailable or currency mismatch" (misleading pre-move ownership window, not evidence of a currency mismatch; delayed real-handler window subsequently [run] 256). Raw un-merge restores F2 refund; F2→F3 blocks F3. Unrelated families not blocked in these cases; owner close separate global guard (207). Soft delete does not clear block; legacy-row decision open. Not covered in this part: 2+ hops [read] (226 later [run]), currency mix [read], credit-kind refunds, real merge service (242 later [run]).
 
 ### 6.14.75 Part 221 — payroll deferral Cairo midnight and payment date [read+run]
 
@@ -1448,7 +1448,7 @@ Part 191/§6.14.54 history_facts now covered by 206/219 (17 cases each cancelled
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-Modelled stale-read interleaving on SQLite, not D1, not real parallel. Four SQLite connections, fictional data. MZ1 duplicate payments per currency (USD 600, EGP 600), stale second "payment conflicts with existing records", no cross-currency effect. MZ2 cross-currency allocation onto other invoice "invoice cannot accept allocation". MZ3 USD lot to EGP invoice and reverse direction "credit or invoice unavailable"; matching currency OK. MZ4 USD lot race second "credit application changed", EGP apply unaffected. USD/EGP invoices for same family require different periods; same period refuses "invoice period already issued". Not covered: reversals/refunds in mixed families in this probe.
+Modelled stale-read interleaving on SQLite, not D1, not real parallel. Four SQLite connections, fictional data. MZ1 duplicate payments per currency (USD 600, EGP 600), stale second "payment conflicts with existing records", no cross-currency effect. MZ2 cross-currency allocation onto other invoice "invoice cannot accept allocation". MZ3 USD lot to EGP invoice and reverse direction "credit or invoice unavailable"; matching currency OK. MZ4 USD lot race second "credit application changed", EGP apply unaffected. USD/EGP invoices for same family require different periods; same period refuses "invoice period already issued". Not covered in this probe: reversals/refunds in mixed families; 260 later [run] partial reversal/credit-note coverage, after-merge and mixed-family refund variants remain not run.
 
 ### 6.14.89 Part 239 — two failing handlers in chains [run]
 
@@ -1460,7 +1460,7 @@ Test clock six-minute cron intervals; code comment five minutes [read], actual s
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-Modelled stale-read interleaving on SQLite, not D1, not real parallel. EB1 six payments 250 on invoice 1000: first commits, five retriable "payment conflicts with existing records". EB1b five payments 100 (all fit): still one commits; retry needed for double-click/competing submissions. EB2 six applies 400 from lot 1000: two succeed, 200 remains, four "credit application changed", never negative. EB3 mixed apply/refund/payment on one lot: payment and both refunds succeed, two applies refused, lot net 0. EB4 five reversals one payment: one succeeds, four "payment reversal replay differs". Not covered: 7+ writers, close/reopen with 5+ writers, real D1.
+Modelled stale-read interleaving on SQLite, not D1, not real parallel. EB1 six payments 250 on invoice 1000: first commits, five retriable "payment conflicts with existing records". EB1b five payments 100 (all fit): still one commits; retry needed for double-click/competing submissions. EB2 six applies 400 from lot 1000: two succeed, 200 remains, four "credit application changed", never negative. EB3 mixed apply/refund/payment on one lot: payment and both refunds succeed, two applies refused, lot net 0. EB4 five reversals one payment: one succeeds, four "payment reversal replay differs". Not covered in 240 itself: 7+ writers, close/reopen with 5+ writers (later 255 [run], SC5 mechanism not fully explained), real D1.
 
 ### 6.14.91 Part 241 — reversal after real merge [run]
 
@@ -1478,7 +1478,125 @@ Fake USD, Vitest real merge route. Before merge, rows in A/B block only A/B paym
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-All open drafts and pending requests move to target, nothing lost, reconcile 0. Draft revision after merge using old family refused "draft revision cannot change family, currency or period"; caller must send current owner. Two merged families' drafts for same period collide only on CONFIRM ("invoice period already issued"), not merge; loser stays open, no guided UI path [inferred], owner choice open. Confirm request after merge works. Not run: reject after merge (non-active reason code in attempted test), audit rows for moves, merge into anonymized target.
+All open drafts and pending requests move to target, nothing lost, reconcile 0. Draft revision after merge using old family refused "draft revision cannot change family, currency or period"; caller must send current owner. Two merged families' drafts for same period collide only on CONFIRM ("invoice period already issued"), not merge; loser stays open, no guided UI path [inferred], owner choice open. Confirm request after merge works. Not run in 243 itself: reject after merge (non-active reason code in attempted test), audit rows for moves, merge into anonymized target. Later 250 [run] active reason rejection and audit for three tables (payment-table audit not run); 252 [run] anonymized target refused. 251/261/270 [run] supported cleanup and closed-period loser variants; pending-event loser confirm remains not run.
+
+### 6.14.94 Part 247 — refund and reversal around family merge [run]+[modeled]+[inferred]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. Sequential harness [run]: refund authorization then merge then record refund succeeds, books under target; refund authorization after merge on merged-source payment succeeds after ownership moves. Reversal then merge and merge then reversal both succeed. Existing refund authorization remains usable after merge and books under target; owner note, no policy choice. Initial [modeled]/[inferred] pre-handler window: billing move is an outbox event after merge commit, so refund authorization/record, new payment and reversal expected to fail closed and be retriable until ownership moves. Part 256 subsequently [run] delayed real handler confirms the window for refund authorization, new payment/request, managed invoice and reversal; refund recording in the window remains inferred, not separately reported in 256. Window length of about five cron runs behind a delayed batch [inferred], not timed. Truly overlapping handler with stale refund authorization not covered.
+
+### 6.14.95 Part 248/249 — ranked residual coverage gaps [read]+[inferred]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Original ranked still NOT tested list, with subsequent evidence distinguished:
+1. Real D1 / true parallel: still not run.
+2. Production window between merge commit and outbox handler: delayed real handler [run] 256/265 in scratch, not production timing; original modeled gap partially closed.
+3. Handler past two-minute lease with real runtime kill: still not run; stale revival [run] 254/257 in model.
+4. Other credit-note list (reason field): still not run.
+5. Outside-accounting items: referrals, version check, login lockout, duplicate draft, direct storage inserts: not run in this coverage series.
+6. Reversals/refunds on mixed-currency families: 260 [run] partial reversal/credit-note coverage, after-merge variant and mixed-family refunds remain not run.
+7. DST switch days: still not run; ordinary DST boundary [run] 229.
+8. Accounting HTTP routes for new service-only operations: none exist on reviewed pin; not an HTTP accounting coverage claim. Existing family merge HTTP exercised separately.
+9. Documentation text outside diffs and Arabic quality: not independently reviewed here.
+Other earlier gaps closed in cited samples: refund-kind chains 226/242, two failing events 239, DST month boundary 229, late_salary date 221, merge into anonymized target 252 and request reject after merge 250. No release-readiness conclusion.
+
+### 6.14.96 Part 250 — request rejection and billing merge audit [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Reject after merge with active reason code amount_mismatch succeeds; re-decide refused "payment request already decided". Each merge writes one merge audit row per moved table tested (invoices, invoice_drafts, payment_requests), actor handler:billing.onFamilyMerged; after_json = source family ID, entity_id = TARGET family, before_json null. Audit shows table move and source, not individual moved row IDs; traceability note. Payment-table merge audit rows not run.
+
+### 6.14.97 Part 251 — same-period loser draft cleanup [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+After merge, loser draft confirm refused "invoice period already issued", stays open under target. Revise refused "draft revision cannot change family, currency or period"; cancel with reason succeeds; cancelled draft confirm refused "draft unavailable". Supported cleanup: cancel, new draft for another period, confirm OK; reconcile 0. Supported path exists but is not guided [inferred]; owner UI decision open. Loser in closed period not run here; later 261/270 separate cases.
+
+### 6.14.98 Part 252/253 — anonymized families and pending requests [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Merge into anonymized target refused upfront HTTP 409 "cannot merge an anonymized card". Merge then anonymize clears reason_note on moved request. Pending request on subsequently anonymized family cannot confirm ("family unavailable"); new payment also refused; request stays pending. Cleanup path not run; owner decision on pending requests for anonymized cards remains open.
+
+### 6.14.99 Part 254 — hanging and failing events together [run]+[modeled]+[inferred]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. Test clock: one hanging event, three always failing, five good. Good done first cron; expired lease dispatches hanging body twice, DB effect once; failing events independently reach five attempts and three alerts. Late stale run can revive dead event (failed/5 -> failed/1) and roughly double failing calls. Non-DB effects could run about ten times rather than five [inferred], not executed. Real lease timing/kill not run. Part 257 later reproduces stale revival with real billing handler and counts ten failures. Normal scheduler excludes failed/5, but late stale completion can reset it; do not state unconditional five-attempt maximum.
+
+### 6.14.100 Part 255 — close/reopen with five to six stale writers [run]+[modeled]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. Six closers same stale version: first wins, five refused "conflict: period state or reconciliation changed". Three closers, two expense payments and one confirm in March: stale ones refused when closer commits first; reconcile 0. Reopen/close ping-pong with late_expense: checked invariants hold; SC5 three writers reported OK and lock history did not align with labels: no invariant break, mechanism not fully explained. Not covered here: real D1, 7+ writers, close racing payroll payment (258 later), mixed currency in one family. No blanket concurrency claim.
+
+### 6.14.101 Part 256 — delayed real billing merge handler [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. One process, test clock, throwaway trigger holds event lease. Billing ownership move is an outbox event; until handler runs, operations on merged source fail closed: refund authorization refused, new payment/payment request refused "family unavailable", new managed invoice refused by DB trigger, reversal of merged-family payment refused "payment unavailable". New invoice for target succeeds; second merge succeeds while first event pending. One outbox run: 11 done, zero failed, rows owned by target, reconcile 0. Window of about five crons behind 50+ older failing events [inferred] from Part 212b; actual production duration not run. Upgrades Part 247 window item to [run] for tested operations; refund recording in window not separately reported. The "refund payment unavailable or currency mismatch" from Part 220 raw pre-move fixture is the ownership-not-yet-moved window, not evidence of wrong currency. No live D1 or actual overlapping handler/stale authorization.
+
+### 6.14.102 Part 257 — dead billing event revival and stranded ownership [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. Real billing handler under gated first run: five failures reach failed/5 with one alert; gated stale first run also fails, resets failed/5 to failed/1; four more crons -> failed/5. Alert count stays one; ten total failing attempts, not five. After cause removed nothing requeues event: failed/5 remains, billing rows stay on merged source family with reads/refunds/reversals fail-closed, indefinitely absent a recovery path. No supported manual retry [read, Part 212]. New owner decision: terminal family-merge handler can strand money rows on merged family; recovery and stale lease fencing need review. No production repair instruction, no actual runtime kill.
+
+### 6.14.103 Part 258 — payroll payment versus period close [run]+[modeled]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. March payment commits inside closer's window: close succeeds including payment, reconcile 0. February close commits first: stale payroll payment refused "payroll payment changed", retry refused "payroll payment period locked". Not run: reopen vs refund backfill dated in a past closed month (setup failed, no finding), two-process run, EGP.
+
+### 6.14.104 Part 259 — sequential stale merge stamps [run]+[modeled]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. Sequential stale-stamp calls A and B into C using same stale stamp: A HTTP 200, B 409. Crossing C into D then D into C: second 404, no cycle. A→C→D chain allowed. Not truly parallel, no real D1 claim.
+
+### 6.14.105 Part 260 — mixed-currency family corrections [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Two-currency family: wrong-currency reversal refused "payment unavailable"; USD reversal to_credit OK, EGP untouched. USD lot onto EGP invoice refused "credit or invoice unavailable"; EGP credit note 300 succeeds; EGP payment reversal after note refused "payment allocation requires reviewed correction"; USD credit note on EGP invoice refused "confirmed invoice unavailable". Not run: after-merge half, cash_correction on USD, mixed-family refunds. This partially closes the earlier mixed-family reversal gap, not all variants.
+
+### 6.14.106 Part 261 — closed-period loser and subscription draft lines [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Jan loser draft after merge with Jan closed confirms OK, invoice goes to target, journal posts on eligible first open day reported as 2026-03-10 (defers, not refuses); cancellation afterward refused "draft unavailable". Mar loser draft with merged family's subscription line confirms OK; draft with unmerged family's subscription line refused at create. Not run: loser confirmation during pending billing-event window. The report gives 2026-03-10 as first open day; do not generalize this date to other deferral rules. No eligible day variant separately in 270.
+
+### 6.14.107 Part 262 — private note scan after merge/anonymize [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Every text/JSON column of every table scanned for fake note marker: only live never-merged family's payment request row holds it; none in audit_log, events, tasks, jobs or journal. Alert task text and outbox payloads of failing handler holding a note not run here; 271 later tests failing merge event. Scope is marker scan of this scratch fixture, not blanket privacy claim.
+
+### 6.14.108 Part 263 — coverage and wording corrections [read]+[run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Add sequential stale-stamp Part 259. Part 247 original modeled ownership gap superseded for tested operations by delayed real handler Part 256: until outbox ownership move, merged-source operations fail closed. Earlier refund text "refund payment unavailable or currency mismatch" in raw merged-source fixture (220) describes pre-move ownership window, not demonstrated currency mismatch. Add 250 audit/reject, 251/261 draft cleanup/closed-period case, 254/257 stale revival/stranding, 252/253 anonymized target and pending requests, 255/258 period races, 260 mixed currency, 262 privacy marker scan. Preserve distinct limits, especially real D1, runtime timing and other credit-note list.
+
+### 6.14.109 Part 265 — atomic billing move failure and recovery [read]+[run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. handlers.ts lines 27–43 batches all updates in one transaction [read]. Forced payment-update failure: two failed tries leave invoice AND payment on source, zero audit rows, no half move. In window refund authorization refused fail closed (256). Failure clears before attempt five: next cron done, both rows target, three audit rows, reconcile 0. At five failures terminal as in 257, with stale revival caveat. Not run: failure at end of batch, non-DB effects. No actual D1 atomicity claim.
+
+### 6.14.110 Part 270 — closed-period loser draft without eligible day [run]+[inferred]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Confirm loser draft in closed period with no eligible open day refused generic "invoice confirmation conflicts with existing records", not "no eligible next open period within review limit" used for customer payment/refund/expense/payroll deferral. Cause inferred: first open day after Cairo clock day, not isolated from all other generic-conflict causes. Cancelling stuck loser draft afterward works, reconcile 0. UI gap follow-up: propose specific message for this path without claiming every generic invoice conflict is a period failure. Not run: late deferral reason, EGP.
+
+### 6.14.111 Part 271 — failing merge event and private note scan [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+Modelled, not D1; not real parallel. After five failures, stale revival and five more failures, fake note exists only in own live payment_requests row, not tasks/events/audit_log or any other table. Alert task system_alert, role:admin, dedupe per event: only event ID, no family_id or note text. Merge event payload only two family IDs. Not scanned: other event types with larger payloads. This closes the failing-merge-event note/alert gap only for tested marker; no blanket privacy claim.
 
 ## 7. Reviewer output and acceptance
 

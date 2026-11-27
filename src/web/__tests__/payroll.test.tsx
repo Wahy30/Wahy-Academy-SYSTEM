@@ -79,6 +79,12 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   it('shows real paid/remaining per currency, missing teacher and missing amounts without invented zero',async()=>{
     rows=[{...confirmed,teacher_id:otherId,paid_amount:null,outstanding:null}];await render();const card=host.querySelector('.payroll-card')!;expect(card.querySelector('header')?.textContent).toContain('غير متاح');expect(card.querySelector('header')?.textContent).not.toContain(otherId);expect(card.querySelector('details')?.hasAttribute('open')).toBe(false);expect(card.querySelector('dl')?.textContent).toContain(moneyText(facts.amount,'EGP'));expect(card.querySelectorAll('dl')[1]?.textContent).toContain('غير متاح');expect(card.querySelectorAll('dl')[1]?.textContent).not.toContain(moneyText(0,'EGP'));
   });
+  it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
+    await render();await click('+ استحقاق جديد');await fill();
+    const el=host.querySelector<HTMLInputElement>('.payroll-fields input[inputmode=decimal]')!;expect(el).toBeTruthy();await act(async()=>el.focus());expect(document.activeElement).toBe(el);
+    for(const v of ['4501','4501.02']){await change('المبلغ',v);expect(el.value).toBe(v);expect(document.activeElement).toBe(el);expect(host.querySelector('.payroll-fields input[inputmode=decimal]')).toBe(el);}
+    await click('مراجعة المسودة');expect(host.querySelector('.payroll-review')?.textContent).toContain(moneyText(450102,'EGP'));expect(writes()).toHaveLength(0);
+  });
   it('moves focus through list, editor, review and detail with semantic required controls',async()=>{
     rows=[draft];await render();expect(host.querySelector('.payroll-screen')?.getAttribute('dir')).toBe('rtl');expect(host.querySelector('[role=list] [role=listitem]')).not.toBeNull();expect(button('عرض التفاصيل')?.getAttribute('aria-label')).toContain(teacher.name);
     await click('عرض التفاصيل');expect(document.activeElement?.textContent).toBe('تفاصيل الاستحقاق');expect(host.querySelector('[role=listitem]')).toBeNull();await click('العودة للسجل');expect(document.activeElement?.textContent).toBe('سجل الاستحقاقات');

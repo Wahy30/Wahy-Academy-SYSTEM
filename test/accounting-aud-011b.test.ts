@@ -205,7 +205,7 @@ it('AUD-011b B4 merge lineage changes between audit pages; stale clear rejects a
 // Completion cost and index acceptance: a fully completed, same-field replay must not
 // materialize the whole scope's snapshots merely to check completion. A field-aware
 // completion proof is required; redacted_at alone does not prove coverage of other fields.
-// Finding AUD-011b-B7a: audit-redaction.ts:132-151 always runs scan(null) on replay.
+// B7a: engineer reproduced the full JSON replay read at 44f61b1; now a regression test.
 describe('AUD-011b B7 — completion verification and target lookup',()=>{
   let id:string,other:string,observed:ReturnType<typeof observe>,initial:ReturnType<typeof observe>,before:AuditRow[],result:Awaited<ReturnType<typeof redactAudit>>,actualPlan:string[];
   beforeAll(async()=>{
@@ -219,11 +219,11 @@ describe('AUD-011b B7 — completion verification and target lookup',()=>{
     expect(result.rows).toBe(0);expect(await auditRows(id)).toEqual(before);
     expect((await permits(id)).reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(201);
   });
-  it.fails('AUD-011b-B7a: completed replay does not fetch already verified JSON snapshots',()=>{
+  it('AUD-011b-B7a: completed replay does not fetch already verified JSON snapshots',()=>{
     expect(observed.reads.reduce((sum,r)=>sum+r.size,0),'full JSON replay verification').toBe(0);
   });
-  // Finding AUD-011b-B7b: current concatenated expression cannot seek idx_audit_entity by both columns.
-  it.fails('AUD-011b-B7b: actual helper lookup seeks the entity/entity_id index',()=>{
+  // B7b: engineer reproduced the concatenated-scope index miss at 44f61b1; now a regression test.
+  it('AUD-011b-B7b: actual helper lookup seeks the entity/entity_id index',()=>{
     expect(actualPlan.some(x=>/SEARCH\b.*\bidx_audit_entity\b.*entity=\?.*entity_id=\?/i.test(x)),actualPlan.join(' | ')).toBe(true);
   });
   it('D1 candidate row-value IN preserves exact pairs and uses the existing entity index',async()=>{
@@ -239,3 +239,59 @@ describe('AUD-011b B7 — completion verification and target lookup',()=>{
     expect((await stmt(candidate,pairs,last.at,last.id).all<{id:string;at:string}>()).results).toEqual(expected.slice(100,200));
   },timeout);
 });
+
+// Field-specific completion: a previous narrow permit cannot hide work for a broader
+// request. The broader permit proves the narrow subset, so replay fetches no snapshots.
+it('AUD-011b B7a field coverage prevents skipping an additional personal field',async()=>{
+  const id=ulid();
+  await auditStatement(env.DB,{actor:'user:u_admin',userId:'u_admin',requestId:null,at,entity,entityId:id,action:'update',before:{reason_note:'Fake first',notes:'Fake second',amount:7},after:{reason_note:'Fake first after',notes:'Fake second after',amount:7}}).run();
+  const narrow=await redactAudit(env.DB,request(id));expect(narrow.rows).toBe(1);
+  const partial=(await auditRows(id))[0]!;
+  expect(JSON.parse(partial.after_json!)).toEqual({reason_note:'[REDACTED]',notes:'Fake second after',amount:7});
+  const wide={...request(id),fields:['reason_note','notes']},expanded=await redactAudit(env.DB,wide);
+  expect(expanded.rows).toBe(1);
+  const done=(await auditRows(id))[0]!;
+  expect(JSON.parse(done.before_json!)).toEqual({reason_note:'[REDACTED]',notes:'[REDACTED]',amount:7});
+  expect(JSON.parse(done.after_json!)).toEqual({reason_note:'[REDACTED]',notes:'[REDACTED]',amount:7});
+  const replay=observe();
+  expect((await redactAudit(replay.db,request(id))).rows).toBe(0);
+  expect(replay.reads.reduce((sum,r)=>sum+r.size,0)).toBe(0);
+  expect(await auditRows(id)).toEqual([done]);
+},timeout);
+
+// The old trigger permits an unchanged snapshot under an open permit. A raw closed permit
+// without the actual helper receipt must not be treated as completed merely from its metadata.
+it('AUD-011b B7a unreceipted closed permit does not prove field erasure',async()=>{
+  const id=ulid();await seed(id,1);const original=await auditRows(id),permit=ulid();
+  await env.DB.batch([
+    stmt("INSERT INTO audit_redactions(id,targets_json,fields_json,reason,requested_by,status,created_at,updated_at) VALUES(?1,?2,?3,'erasure_request','user:u_admin','open',?4,?4)",permit,JSON.stringify([entity+':'+id]),JSON.stringify(['reason_note']),at),
+    stmt('UPDATE audit_log SET redaction_id=?2,redacted_at=?3 WHERE id=?1',original[0]!.id,permit,at),
+    stmt("UPDATE audit_redactions SET status='closed',rows_redacted=1 WHERE id=?1",permit)
+  ]);
+  expect(JSON.parse((await auditRows(id))[0]!.after_json!).reason_note).toBe('Fake after 0');
+  expect((await redactAudit(env.DB,request(id))).rows).toBe(1);
+  exactErasure(original,await auditRows(id),1);
+  expect((await auditRows(id))[0]!.redaction_id).not.toBe(permit);
+},timeout);
+
+// A late row behind the cursor during the live run requires a pending-only rescan,
+// with no reread or rewrite of rows already covered by the first committed pages.
+it('AUD-011b B7a final pending check covers a late insert behind the live cursor',async()=>{
+  const id=ulid();await seed(id,101);const original=await auditRows(id);
+  const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+  let batches=0,committed:AuditRow[]=[];
+  proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
+    const result=await real.batch<T>(statements);
+    if(++batches===2){committed=await auditRows(id);await seed(id,1,'2026-01-14T12:00:00.000Z');}
+    return result;
+  };
+  const observed=observe(); // Clean replay below uses the actual D1 observation wrapper.
+  const result=await redactAudit(proxy,request(id));expect(result.rows).toBe(102);
+  const after=await auditRows(id);
+  expect(after).toHaveLength(102);expect(after.slice(1)).toEqual(committed);
+  exactErasure(original,after.slice(1),101);
+  expect(JSON.parse(after[0]!.after_json!).reason_note).toBe('[REDACTED]');
+  expect((await permits(id)).reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(102);
+  expect((await redactAudit(observed.db,request(id))).rows).toBe(0);
+  expect(observed.reads.reduce((sum,r)=>sum+r.size,0)).toBe(0);
+},timeout);

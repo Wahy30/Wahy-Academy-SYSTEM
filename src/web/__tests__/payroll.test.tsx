@@ -105,10 +105,10 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(transport).not.toHaveBeenCalled();rows=[draft];await render(actor,'read');await click('عرض التفاصيل');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();
   });
   it('treats teachers/me 404 as no linked teacher without requesting payroll',async()=>{
-    profileMissing=true;await render(me('teacher'),'own');expect(host.textContent).toContain('مش مدرس');expect(host.textContent).not.toContain('غير متاح حاليًا');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me']);
+    profileMissing=true;await render(me('teacher'),'own');expect(host.textContent).toContain('لا يوجد ملف مدرس نشط مرتبط بحسابك');expect(host.textContent).toContain('غير متاح حاليًا');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me']);
   });
   it('treats mine 404 as unavailable, not no linked teacher or an empty list',async()=>{
-    listFailure=404;await render(me('teacher'),'own');expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('مش مدرس');expect(host.textContent).not.toContain('لا توجد استحقاقات');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me','/api/billing/payroll/mine?limit=25']);
+    listFailure=404;await render(me('teacher'),'own');expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('لا يوجد ملف مدرس نشط مرتبط بحسابك');expect(host.textContent).not.toContain('لا توجد استحقاقات');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me','/api/billing/payroll/mine?limit=25']);
   });
   it('rejects missing, malformed and non-v4 create keys before transport',async()=>{
     const s=new AbortController().signal;

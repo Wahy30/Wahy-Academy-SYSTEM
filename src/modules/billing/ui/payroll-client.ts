@@ -22,7 +22,7 @@ export const canReadPayroll=(me:Me)=>['owner','admin'].includes(me.user.role)&&p
 export const canManagePayroll=(me:Me)=>canOpenPage(me,'payroll');
 export const canReadOwnPayroll=(me:Me)=>me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
 const denied=()=>new HttpError(403,'forbidden'),bad=()=>new HttpError(500,'internal'),invalid=()=>new HttpError(400,'validation'),conflict=()=>new HttpError(409,'conflict');
-export class NoLinkedTeacher extends Error { constructor(){super('مش مدرس');} }
+export class NoLinkedTeacher extends Error { constructor(){super('لا يوجد ملف مدرس نشط مرتبط بحسابك');} }
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const code=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_]{1,64}$/.test(v);
 const version=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
@@ -49,8 +49,10 @@ function row(v:unknown):PayrollRow{
   if((v.status==='confirmed'||v.status==='voided')!==(v.posting_date!==null))throw bad();
   return {payroll_id:v.payroll_id,teacher_id:v.teacher_id,category_code:v.category_code,category_label:label(v.category_label)?v.category_label:null,period_start:v.period_start,period_end:v.period_end,amount:v.amount,currency:v.currency,version:v.version,status:v.status as PayrollStatus,posting_date:v.posting_date,paid_amount:paid,outstanding:remaining};
 }
+export const PAYROLL_CONFLICTS:Readonly<Record<string,string>>={"payroll replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","payroll draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","payroll period locked; explicit deferral required":"الفترة المحاسبية مغلقة. لا يمكن اعتماد الاستحقاق؛ الترحيل المؤجل غير متاح.","payroll period overlaps confirmed document":"الفترة متداخلة مع استحقاق معتمد لنفس المدرس. راجع الفترة قبل الاعتماد."};
+export const PAYROLL_RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.';
 async function write(method:string,path:string,body:unknown,signal:AbortSignal):Promise<unknown>{
-  try{return await api<unknown>(method,path,body,signal);}catch(e){if(e instanceof HttpError&&e.status===403)throw denied();if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===409)throw conflict();throw e;}
+  try{return await api<unknown>(method,path,body,signal,PAYROLL_CONFLICTS);}catch(e){if(e instanceof HttpError&&e.status===403)throw denied();if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??PAYROLL_RECORD_CONFLICT);throw e;}
 }
 const path=(id:string)=>'/billing/payroll/'+encodeURIComponent(id);
 function page(v:unknown):PayrollPage{

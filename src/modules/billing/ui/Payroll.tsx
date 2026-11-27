@@ -14,11 +14,11 @@ function useLoad<T>(key:string|null,load:(signal:AbortSignal)=>Promise<T>){
   return useResource<Load<T>>(key,async s=>{try{return {kind:'data',data:await load(s)};}catch(e){if(e instanceof NoLinkedTeacher)return {kind:'not_teacher'};if(unavailable(e))return {kind:'unavailable'};throw e;}});
 }
 function data<T>(r:Resource<Load<T>>):T|undefined{return r.status==='ready'&&r.data.kind==='data'?r.data.data:undefined;}
-function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>غير متاح حاليًا</strong><p>{children??'تعذر الوصول لبيانات المرتبات. تحقق من الصلاحيات أو اكتمال الربط أو الاتصال.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة المحاولة</button>}</div>;}
+function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>غير متاح حاليًا</strong><p>{children??'تعذر الوصول لبيانات المرتبات. تحقق من الصلاحيات أو اكتمال الربط أو الاتصال.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
 function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
   if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
   if(resource.status!=='ready')return <LoadingState/>;
-  if(resource.data.kind==='not_teacher')return <EmptyState message="مش مدرس — لا يوجد ملف مدرس مرتبط بحسابك."/>;
+  if(resource.data.kind==='not_teacher')return <Unavailable retry={reload}>لا يوجد ملف مدرس نشط مرتبط بحسابك.</Unavailable>;
   return resource.data.kind==='unavailable'?<Unavailable retry={reload}/>:<>{children(resource.data.data)}</>;
 }
 const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغى',voided:'معكوس'};
@@ -70,7 +70,7 @@ function Detail({me,id,manage,name,onEdit,onBack}:{me:Me;id:string;manage:boolea
   async function send(){if(!review||mutation.pending||missing||review.kind==='cancel'&&!review.reason)return;const a=review;if(mutation.uncertain)mutation.resetAfterReview();
     const result=await mutation.run(s=>a.kind==='confirm'?confirmPayrollDraft(me,a.detail,s):cancelPayrollDraft(me,a.detail.row,a.reason as CancelReason,s));
     if(result.status==='success'){setReview(null);setError('');resource.reload();return;}
-    if(result.status==='error'){setReview(null);if(result.code==='forbidden'||result.code==='not_found')setMissing(true);else{setError(result.code==='conflict'?'تعذر تنفيذ الإجراء بسبب تغير البيانات أو تعارضها. راجع حالة الفترة والتداخل بعد التحديث.':result.message);resource.reload();}}
+    if(result.status==='error'){setReview(null);if(result.code==='forbidden'||result.code==='not_found')setMissing(true);else{setError(result.message);resource.reload();}}
     if(result.status==='uncertain')setError('نتيجة الإجراء غير مؤكدة. راجع نفس المبلغ والفترة ثم أعد نفس الطلب دون تغيير.');
   }
   return <section className="billing-panel payroll-detail"><header className="billing-list-heading"><h3>تفاصيل الاستحقاق</h3><button type="button" className="billing-secondary" disabled={busy} onClick={onBack}>العودة للسجل</button></header>{error&&<ErrorState message={error}/>}

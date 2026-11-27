@@ -417,7 +417,73 @@ GET /pipeline/cache-check (system.health), reported source inspection pipeline/s
 | Source-derived inference | Invalid cached stage was induced in isolated fixtures; reviewer infers normal application writes derive cache from events and did not establish a normal application path producing that invalid stage. |
 | Recovery behavior | A normal board move and event drain recalculated cache from stage_history in the reported run (drift 3 to 2). Handler recalculates, is replay-safe and skips soft-deleted rows. No dedicated repair route reported; untouched drift persists until a relevant event. |
 
-Open DD-O7: automatic reconciliation or alert-only workflow; consistent detail/board projection and visibility for drift, including reasons-only discrepancies. Not tested: concurrent moves, very large pages, merged/anonymized families, lost/funnel/list projections during drift. This closes the earlier untested actual-drift check in §6.8.7 for the specific reported fixtures only, not blanket cache integrity assurance.
+Open DD-O7: automatic reconciliation or alert-only workflow; consistent detail/board projection and visibility for drift, including reasons-only discrepancies. Not tested: concurrent moves, very large pages, merged/anonymized families, lost/funnel/list projections during drift (the latter subsequently examined in relays 90/90b, §6.11.2). This closes the earlier untested actual-drift check in §6.8.7 for the specific reported fixtures only, not blanket cache integrity assurance.
+
+## 6.11 S2 — follow-up reviewer observations (relay labels 89–92)
+
+**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; reported test-release-scripts-2 base `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data and status/field observations only. 89, 90, 90b, 91 and 92 are S2 relay labels, not independently assigned reviewer report numbers. Relays 89–91 are reported scratch execution plus source inspection where stated; 92 is analysis only, not a run or implementation. Raw logs not supplied. No local Git or tests run by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All observations, options and estimates below are unconfirmed by owner; DD-O7 remains OPEN. No policy chosen, no code, grants, workflow, tests or money logic changed.
+
+### 6.11.1 Teacher bookability and silent lesson generation skips — S2 relay 89
+
+Reported source: BOOKABLE_TEACHER_SQL (teachers/queries.ts approximately 78–80), reused by booking.ts, trials/service.ts, subscriptions/service.ts approximately 478 and lesson-generation.ts approximately 67.
+
+| Case / surface | Reported result (unconfirmed by owner) |
+|---|---|
+| Six non-bookable teacher states | user_id NULL; inactive teacher; linked inactive user; linked user with sales role; emergency suspension; linked soft-deleted user. All six show the same behavior below. |
+| POST /subscriptions | 409 teacher_not_bookable, "teacher is inactive or has no linked active teacher account". |
+| GET /trials/slots and POST /trials | Slots: 200, bookable=false, slots=[]; creation 409. |
+| Subscription change and replacement | 409 when targeting a non-bookable teacher; same error text across the six cases, no names disclosed. |
+| Availability and capacity | GET /teachers/:id/availability and /subscriptions/capacity still 200. |
+| Soft-deleted teacher record (distinct from a deleted linked user) | 404 "teacher not found" in all tested routes. |
+| Lesson generation cron/job | Reported comparison: 4 future lessons before the non-bookable condition, 0 after in the generation scenario; lessons_generated_until stays null. blocked:true skips silently, no conflict row or alert. Do not interpret this as proof that already booked lessons are deleted; those were not tested. |
+
+Operational DD-O7: students of a disabled/unlinked teacher may receive no new lessons without anyone being notified. Decide whether to create a deduplicated operational alert/task, assign responsibility and provide recovery handling; no option approved. Not tested: progress reports (reported same SQL), existing booked lessons, teacher self-views, import rows for such a teacher.
+
+### 6.11.2 Cached vs computed stage across read surfaces — S2 relays 90/90b
+
+Six fictional families, stage/reason codes only. This extends §6.10.3; fixture inconsistency was induced in isolated scratch.
+
+| Surface | Reported authority and behavior (unconfirmed by owner) |
+|---|---|
+| Pipeline board columns and counts | Cached stage determines column and count; card.stage_key displays computed stage, so the two can differ. cache_pending=true only for stage mismatches (fixtures A/B/C); false for reasons-only drift (D). Invalid cached stage (E) absent from all columns and counts. |
+| Families list and ?stage= filter | Cached stage only; agrees with board column placement. |
+| Family detail | Cached stage only; computed stage never displayed in reported responses. |
+| GET /pipeline/families/:id/history | current is computed from stage_history. |
+| GET /families/lost | Stored stage governs overdue-next-step list (reported LOST_FAMILY_FILTER_SQL, queries.ts approximately 195). Genuinely lost family with stale cache appeared; non-lost family with stale lost cache was hidden. Rows contain cached stage_key and lost_reason next_step_overdue or assignee_inactive. |
+| /reports/funnel | Derived from stage_history transitions, unaffected by cache drift in reported tests. |
+| /reports/hours | No stage key; unaffected by drift in reported tests. |
+
+Summary: columns/counts/list/filter/detail/lost-customers follow cache; card.stage_key/history/funnel follow computed history. The only reported visible warning is cache_pending on stage-mismatch board cards. Reviewer inference: current normal application writes derive cache from events; no normal path creating drift was established, and the reported drift required direct fixture modification. No dedicated repair route. DD-O7: automatic reconciliation or alert-only, visibility and consistency across read surfaces. Not tested: board ?stage= page and pagination under drift.
+
+### 6.11.3 Pipeline keyset pagination — S2 relay 91
+
+Reported fixture of 12 families. Ordering by next-step time and ID tie-breaker; cursor encodes both, default limit 30, accepted range 1–100.
+
+| Check | Reported result (unconfirmed by owner) |
+|---|---|
+| Stable fixture | Limits 5/3/12/1 each returned 12 unique cards in the same order, no gaps or duplicates. |
+| Own scope | Sales s1 7, s2 5, owner 12. Scope preserved on every page; cross-principal cursor reuse did not disclose out-of-scope rows. |
+| Invalid parameters | Limits 0/101/abc/1.5, cursor without stage, unknown stage and malformed cursor (missing separator or empty component) returned 400. Syntactically accepted arbitrary cursor returned 200, ordinary lexical comparison, no leakage observed; low severity. |
+| Mutable order | Previously seen card whose next_step_at moved later reappeared; unseen card moved earlier than cursor was skipped. Unseen soft-deleted card correctly absent. Previously seen card moved to another stage reportedly did not recur, but move-call outcome was not confirmed (weak evidence). |
+
+Expected keyset trade-off, not snapshot isolation: UI must not assume exactly-once delivery across pages; deduplicate by stable ID and reconcile counts on refresh as a candidate UX approach, not approved implementation. Column count can differ from accumulated page size. Not tested: pagination during cache drift.
+
+### 6.11.4 Import price reason split — S2 relay 92 (analysis only)
+
+Current reported source behavior in import-service.ts approximately 76–91: no_list_price covers both missing list price for package/currency/date and an existing list price differing from staged amount (including zero when different). Both create an imported subscription with staged amount and price_list_id NULL. See §6.9.2 for executed price cases. No change or new test run in relay 92.
+
+| Impact area | Candidate analysis (unconfirmed by owner) |
+|---|---|
+| Service and atomic guard | Separate reason such as price_differs; approximately two lines in import-service.ts. IMPORT_NO_PRICE_MATCH_SQL needs a second commit-time condition to avoid misclassification if price changes between read and commit; concurrency test around line 52 should cover the distinction. Do not change the amount or linking rules. |
+| Report DTO | core/import-report.ts: COUNTS query around line 11, Counts type and empty() values; report JSON gains a count field; docs/IMPORTS.md lines 31/35 affected. |
+| UI contract | imports/ui/import-client.ts: Counts type, COUNT_KEYS, validator (combined two reason counts <= succeeded), allowed REASONS; missing allowed entry appears as unknown_reason. |
+| Storage and compatibility | reason_key is plain text, no DB migration expected. Historical no_list_price rows retain the combined meaning; do not retroactively infer which reason applied. |
+| Tests and docs | import-subscriptions.test.ts around 44–50 and 103; import-report.test.ts around 19; DECISIONS.md Q9, INTEGRATION-HANDOFF.md Q9, IMPORTS.md line 31. |
+| Estimate | Approximately 10 source lines, 4 test adjustments, 3 documentation lines; reviewer estimate only, not implementation or verified diff. |
+
+Open DD-O7: retain combined reason or split missing vs differing price; whether zero merits a third reason now or later, and whether zero import itself is permitted. Owner decision required; no code, DTO, migration, tests or financial behavior changed.
 
 ## 7. Reviewer output and acceptance
 

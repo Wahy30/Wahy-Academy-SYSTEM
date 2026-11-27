@@ -8,6 +8,10 @@ export const PERMISSIONS = [
   'families.read',
   'families.write',
   'families.phones.read',
+  // مهمة ٣: الإدارة بس (المالك + الإدارة) — دمج كارتين، إخفاء الهوية (طلب مسح بيانات)، اعتماد مكافأة الترشيح
+  'families.merge',
+  'families.anonymize',
+  'referrals.approveReward',
   // التجارب
   'trials.read',
   'trials.write',

@@ -1,0 +1,42 @@
+// وحدة families (CLAUDE.md §٨): كارت العميل — الكارت، الأرقام والدمج، المصدر وخريطة الرسائل الجاهزة،
+// التأهيل، الاعتراضات، الترشيحات، «عملاء ضايعين»، opt-out، وإخفاء الهوية.
+// (referral_asks و testimonial_consents مرحلة ٢ — بيتضافوا هنا لما ييجوا.)
+import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import * as api from './api';
+
+export const def: ModuleDef = {
+  name: 'families',
+  routes: [
+    { method: 'GET', path: '/families', handler: 'list', permission: 'families.read' },
+    { method: 'GET', path: '/families/lost', handler: 'lost', permission: 'families.read' },
+    { method: 'GET', path: '/families/lookup', handler: 'lookup', permission: 'families.phones.read' },
+    { method: 'GET', path: '/families/:id', handler: 'get', permission: 'families.read' },
+    { method: 'POST', path: '/families', handler: 'create', permission: 'families.write' },
+    { method: 'PATCH', path: '/families/:id', handler: 'update', permission: 'families.write' },
+    { method: 'POST', path: '/families/:id/opt-out', handler: 'optOut', permission: 'families.write' },
+    { method: 'POST', path: '/families/:id/contacts', handler: 'addContact', permission: 'families.write' },
+    { method: 'PATCH', path: '/families/:id/contacts/:contactId', handler: 'updateContact', permission: 'families.write' },
+    { method: 'DELETE', path: '/families/:id/contacts/:contactId', handler: 'removeContact', permission: 'families.write' },
+    { method: 'POST', path: '/families/:id/children', handler: 'addChild', permission: 'families.write' },
+    { method: 'PATCH', path: '/families/:id/children/:childId', handler: 'updateChild', permission: 'families.write' },
+    { method: 'DELETE', path: '/families/:id/children/:childId', handler: 'removeChild', permission: 'families.write' },
+    { method: 'POST', path: '/families/:id/qualification', handler: 'answer', permission: 'families.write' },
+    { method: 'POST', path: '/families/:id/objections', handler: 'objection', permission: 'families.write' },
+    { method: 'POST', path: '/referrals', handler: 'createReferral', permission: 'families.write' },
+    { method: 'PATCH', path: '/referrals/:id/reward', handler: 'rewardReferral', permission: 'referrals.approveReward' },
+    { method: 'GET', path: '/preapproved-messages', handler: 'preapprovedList', permission: 'families.read' },
+    { method: 'POST', path: '/preapproved-messages', handler: 'preapprovedCreate', permission: 'settings.manage' },
+    { method: 'PATCH', path: '/preapproved-messages/:id', handler: 'preapprovedUpdate', permission: 'settings.manage' },
+    // الإدارة بس (المالك + الإدارة)
+    { method: 'POST', path: '/families/:id/merge', handler: 'merge', permission: 'families.merge' },
+    { method: 'POST', path: '/families/:id/anonymize', handler: 'anonymize', permission: 'families.anonymize' },
+  ],
+  tables: [
+    'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
+    'ads_attribution', 'preapproved_map', 'referrals',
+  ],
+  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized'],
+  handles: {},
+};
+
+export const module: ModuleImpl = { def, api };

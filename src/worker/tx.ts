@@ -3,6 +3,8 @@ import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
 import type { EventName, EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
 import { ulid } from '../shared/ulid';
+import { ApiError } from '../contracts/api';
+import { findPersonalKey } from './personal-fields';
 
 /**
  * استثناءات الـ audit (كتابات بنية تحتية مش «مين عدّل إيه»، فمبتسجلش audit_log):
@@ -13,7 +15,11 @@ import { ulid } from '../shared/ulid';
  */
 
 /** جداول البنية التحتية — محدش يكتب فيها بـ tx.run، حتى لو ادعاها. */
-export const INFRA_TABLES = ['events', 'event_handlers_done', 'audit_log', 'audit_redactions'] as const;
+export const INFRA_TABLES = ['events', 'event_handlers_done', 'audit_log', 'audit_redactions', 'tx_guards'] as const;
+
+const IDENT = /^[a-z_][a-z0-9_]*$/;
+/** تأكيد فشل tx.expect — بيتحول لـ conflict (migration 0007: tx_guards.ok NOT NULL). */
+export const isGuardViolation = (e: unknown) => /NOT NULL constraint failed: tx_guards/i.test(String((e as Error)?.message ?? e));
 
 const WRITE_TARGET = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?(\w+)/i;
 
@@ -43,6 +49,7 @@ export interface TxOptions {
 export class TxImpl implements Tx {
   readonly actor: ActorRef;
   private stmts: D1PreparedStatement[] = [];
+  private guards: D1PreparedStatement[] = [];
   private eventIds: Ulid[] = [];
   private writes = 0;
   private audits = 0;
@@ -87,8 +94,26 @@ export class TxImpl implements Tx {
     return this;
   }
 
+  expect(table: string, id: string, expectedUpdatedAt: string): Tx {
+    this.guard();
+    const t = table.toLowerCase();
+    if (!IDENT.test(t) || !this.o.module.tables.map((x) => x.toLowerCase()).includes(t)) {
+      throw new TxError(`module "${this.o.module.name}" cannot expect on table "${table}"`);
+    }
+    // صف مش موجود/اتغير/اتمسح ← INSERT NULL في عمود NOT NULL ← الـ batch كله يترفض.
+    this.guards.push(
+      this.o.db
+        .prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM ${t} WHERE id = ?1 AND updated_at = ?2 AND deleted_at IS NULL)`)
+        .bind(id, expectedUpdatedAt),
+    );
+    return this;
+  }
+
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid {
     this.guard();
+    // الحمولة = معرفات ومفاتيح بس (events.ts) — ممنوع أي بيانات شخصية في events.payload_json.
+    const pii = findPersonalKey(payload);
+    if (pii) throw new TxError(`event "${name}" payload has a personal field at ${pii}`);
     if (!this.o.module.emits.includes(name)) throw new TxError(`module "${this.o.module.name}" does not declare emit "${name}"`);
     const id = ulid();
     const now = this.nowIso();
@@ -107,6 +132,9 @@ export class TxImpl implements Tx {
 
   enqueueJob(type: string, payload?: unknown): Ulid {
     this.guard();
+    // قرار مهمة ٣: حمولة الـ job مراجع بس (ids / import id)، مش صفوف فيها بيانات شخصية.
+    const pii = findPersonalKey(payload);
+    if (pii) throw new TxError(`job "${type}" payload has a personal field at ${pii}`);
     const id = ulid();
     const now = this.nowIso();
     this.stmts.push(
@@ -140,7 +168,12 @@ export class TxImpl implements Tx {
     if (this.done) throw new TxError('tx already committed');
     this.done = true;
     if (this.stmts.length === 0) return { eventIds: [] };
-    await this.o.db.batch(this.stmts);
+    try {
+      await this.o.db.batch([...this.guards, ...this.stmts]);
+    } catch (e) {
+      if (isGuardViolation(e)) throw new ApiError('conflict', 'record changed since you loaded it; reload');
+      throw e;
+    }
     const eventIds = [...this.eventIds];
     if (eventIds.length) this.o.onCommitted?.(eventIds);
     return { eventIds };

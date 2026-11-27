@@ -1,0 +1,69 @@
+// أدوات اختبار مهمة ٣ — بيانات وهمية بس (أسماء وهمية وأرقام 555-01xx).
+import type { Env } from '../../src/worker/env';
+import { env } from 'cloudflare:test';
+import type { Role } from '../../src/contracts/types';
+import { buildRuntime } from '../../src/worker/registry';
+import { MODULES } from '../../src/worker/modules';
+import { call } from './harness';
+
+export const frt = buildRuntime(MODULES);
+
+const STAFF: [string, Role][] = [
+  ['u_owner', 'owner'], ['u_admin', 'admin'], ['u_sales', 'sales'], ['u_marketing', 'marketing'],
+  ['u_coordinator', 'coordinator'], ['u_teacher', 'teacher'], ['u_sales2', 'sales'],
+];
+
+export async function resetFamilies() {
+  await env.DB.batch(
+    ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']
+      .map((t) => env.DB.prepare(`DELETE FROM ${t}`))
+      .concat([
+        env.DB.prepare('UPDATE families SET merged_into_id = NULL'),
+        env.DB.prepare('DELETE FROM families'),
+        env.DB.prepare('DELETE FROM events'),
+        env.DB.prepare('DELETE FROM event_handlers_done'),
+        env.DB.prepare('DELETE FROM jobs'),
+        env.DB.prepare('DELETE FROM tasks'),
+        env.DB.prepare('DELETE FROM user_sessions'),
+        env.DB.prepare('DELETE FROM login_attempts'),
+        env.DB.prepare('DELETE FROM users'),
+      ]),
+  );
+  const at = new Date().toISOString();
+  await env.DB.batch(
+    STAFF.map(([id, role]) =>
+      env.DB.prepare(
+        `INSERT INTO users (id, name, username, password_hash, role, active, created_at, updated_at) VALUES (?1, ?2, ?3, 'x', ?4, 1, ?5, ?5)`,
+      ).bind(id, `Fake ${role}`, id, role, at),
+    ),
+  );
+}
+
+export const future = (days = 1) => new Date(Date.now() + days * 86400_000).toISOString();
+export const past = (days = 1) => new Date(Date.now() - days * 86400_000).toISOString();
+
+export function cardInput(phone: string, over: Record<string, unknown> = {}) {
+  return {
+    parent_name: 'Fake Parent',
+    email: 'fake.parent@example.test',
+    contacts: [{ phone, relation: 'mother' }],
+    source_key: 'whatsapp_ad',
+    next_step: 'call back',
+    next_step_at: future(),
+    assignee_id: 'u_sales',
+    ...over,
+  };
+}
+
+export async function req(method: string, path: string, role: Role | null, body?: unknown, envOverride?: Partial<Env>) {
+  const res = await call(frt, method, `/api${path}`, { role: role ?? undefined, body, envOverride });
+  return { status: res.status, json: (await res.json().catch(() => null)) as any };
+}
+
+export async function createCard(phone: string, over: Record<string, unknown> = {}, role: Role = 'admin') {
+  const r = await req('POST', '/families', role, cardInput(phone, over));
+  if (r.status !== 201) throw new Error(`create failed ${r.status} ${JSON.stringify(r.json)}`);
+  return r.json as { family: { id: string; updated_at: string; [k: string]: unknown }; contacts: any[]; children: any[] };
+}
+
+export const n = async (sql: string, ...p: unknown[]) => (await env.DB.prepare(sql).bind(...p).first<{ n: number }>())!.n;

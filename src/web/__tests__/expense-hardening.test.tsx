@@ -97,7 +97,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expenses','/api/billing/ad-spend/manual','/api/billing/ad-spend/manual']);expect(fetch.mock.calls[1]?.[1]?.body).toBe(fetch.mock.calls[2]?.[1]?.body);
  });
  it('shows a closed-period confirm conflict with null deferral, keeps draft and never posts automatically again',async()=>{
-  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/confirm')?error(409,'conflict'):init?.method==='POST'?response({expense_id:id,version:1}):response({expense:draft,payment_status:null,paid_amount:null,outstanding:null}));vi.stubGlobal('fetch',fetch);
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/confirm')?response({error:{code:'conflict',message:'expense period locked; explicit deferral required'}},409):init?.method==='POST'?response({expense_id:id,version:1}):response({expense:draft,payment_status:null,paid_amount:null,outstanding:null}));vi.stubGlobal('fetch',fetch);
   await render();await reviewExpense();await click('حفظ المسودة');await click('مراجعة ترحيل المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4801,'USD'));await click('تأكيد الترحيل');
   expect(host.textContent).toContain('الفترة المحاسبية مغلقة');expect(host.textContent).toContain('لا يوجد تأجيل تلقائي');expect(host.textContent).not.toContain('راجع البيانات المدخلة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
   await click('رجوع');expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).not.toContain('مصروف مؤكد');

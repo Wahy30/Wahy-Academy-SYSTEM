@@ -14,7 +14,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string) {
     const safe = safeCode(code);
     super(MESSAGES[safe]); this.code = safe;
   }
@@ -27,7 +27,7 @@ const expiredListeners = new Set<() => void>();
 export function advanceApiSession() { sessionGeneration++; }
 export function onSessionExpired(listener: () => void) { expiredListeners.add(listener); return () => { expiredListeners.delete(listener); }; }
 
-export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, conflictMessages?: Readonly<Record<string,string>>): Promise<T> {
   const generation = sessionGeneration;
   let res: Response;
   try {
@@ -37,13 +37,15 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch { throw new RequestError(); }
-  const data = await res.json().catch(() => null) as { error?: { code?: unknown } } | null;
+  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown } } | null;
   if (!res.ok) {
     const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
     if (res.status === 401 && !path.startsWith('/auth/') && generation === sessionGeneration && !signal?.aborted) {
       for (const listener of expiredListeners) listener();
     }
-    throw new HttpError(res.status, code);
+    // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
+    const detail=data?.error?.message, mapped=res.status===409&&code==='conflict'&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
+    throw new HttpError(res.status, code, undefined, mapped);
   }
   if (data === null) throw new RequestError();
   return data as T;
@@ -59,7 +61,7 @@ export interface Me {
 }
 /** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {
-  if (e instanceof HttpError) return MESSAGES[safeCode(e.code)];
+  if (e instanceof HttpError) return e.status===409&&e.code==='conflict'&&e.safeConflictMessage?e.safeConflictMessage:MESSAGES[safeCode(e.code)];
   if (e instanceof RequestError) return 'حصلت مشكلة في الاتصال. جرّب تاني.';
   return MESSAGES.internal;
 }

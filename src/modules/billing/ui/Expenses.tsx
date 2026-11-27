@@ -20,7 +20,7 @@ const intentTitle={create:'تأكيد حفظ مسودة المصروف',revise:'
 const catLabel=(list:Category[],key:string)=>list.find(c=>c.code===key)?.label??'غير متاح';
 const expenseInput=(r:ExpenseView):ExpenseInput=>({category:r.category_code,payee:r.payee_label,description:r.description,currency:r.currency,amount:minorInput(r.amount),date:r.expense_date,receipt:r.receipt_ref!==null});
 function Options({items}:{items:Record<string,string>}){return <><option value="">اختار</option>{Object.entries(items).map(([k,v])=><option key={k} value={k}>{v}</option>)}</>;}
-function UnavailablePanel({message,retry}:{message:string;retry?:()=>void}){return <div className="expense-state" role="alert"><Unavailable>{message}</Unavailable>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة التحقق</button>}</div>;}
+function UnavailablePanel({message,retry}:{message:string;retry?:()=>void}){return <div className="expense-state" role="alert"><Unavailable>{message}</Unavailable>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
 function ResourceView<T>({resource,reload,children}:{resource:Resource<Loaded<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
  if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
  if(resource.status!=='ready')return <LoadingState/>;
@@ -67,10 +67,10 @@ function Screen({me}:{me:Me}){
    uncertainRef.current=false;reviewRef.current=null;setReview(null);
    if(result.data.kind==='expense'){setRecord({...result.data.ack,terminal:result.data.terminal});setEditing(false);setCancelReason('');stored.reload();}
    else if(i.kind==='ad')setAdReceipt({spend:i.spend,entry_id:result.data.entry_id,label:adAccounts.find(a=>a.id===i.spend.account_id)?.label??'غير متاح'});
-  }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية غير مؤكدة أو الاتصال غير متاح. راجع السجل قبل إعادة نفس الطلب، ولا تنشئ طلبًا آخر.'});}
+  }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية غير مؤكدة. راجع السجل المحاسبي قبل إعادة نفس الطلب، ولا تنشئ طلبًا آخر.'});}
   else if(result.status==='error'){
    if(uncertainRef.current){setReconcile(true);setFeedback({unavailable:true,message:'لم تتأكد نتيجة المحاولة السابقة. راجع السجل مع الإدارة قبل أي عملية جديدة.'});return;}
-   setFeedback({unavailable:result.code==='forbidden'||result.code==='not_found'||result.code==='csrf',message:result.code==='conflict'?(i.kind==='confirm'?'تعذر ترحيل المصروف: الفترة المحاسبية مغلقة أو حالة المسودة اتغيرت. لم يؤكد السيرفر الترحيل؛ راجع السجل. لا يوجد تأجيل تلقائي.':'الفترة المحاسبية مغلقة أو العملية متعارضة مع الحالة الحالية. راجع البيانات؛ لا يوجد تأجيل تلقائي.'):result.message});
+   setFeedback({unavailable:result.code==='forbidden'||result.code==='not_found'||result.code==='csrf',message:result.message});
    if(result.code==='conflict'&&record)stored.reload();
   }
  }

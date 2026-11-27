@@ -58,3 +58,8 @@ Added a rendered unknown-409 exact neutral-copy/no-raw-detail regression on draf
 
 ## Review 011 accessibility follow-up — payroll-7
 Added a regression for focus stability during ordinary input edits: focus the amount field explicitly once, dispatch two controlled edits without refocusing, check document.activeElement and DOM node identity after each edit, then verify the updated amount reaches the read-only preview without a write. Production UI, shared focus helper, API, backend and contracts unchanged. Tests authored, not executed locally; no mutation run claimed.
+
+## Payroll-8 — visual polish (proposal only)
+اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك.
+Reviewed by ChatGPT only, not an independent human review.
+Parent: 8067019aadcc28f062b6d8a05d0509805cbad245. Visual reference dashboard-4 @ a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3. Existing amount promoted before supporting facts; record state visually distinguished without treating confirmation as cash payment. Own/read/manage boundaries, existing balances and calculation paths unchanged. New isolated fictional presentation test, scoped CSS only; no developer tools. Acceptance pending: 390/1280px, 200% zoom, no clipping or horizontal overflow, keyboard focus and state visibility. Typecheck/tests/browser acceptance not run by ChatGPT.

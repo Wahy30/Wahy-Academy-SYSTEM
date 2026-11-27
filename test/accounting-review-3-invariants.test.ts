@@ -1,0 +1,92 @@
+// Review 3: regression checks against the existing technical invariants at 7fd3e74. Fictional local D1 data only.
+// Money logic reviewed by ChatGPT only, not an independent human review. No policy or production changes.
+import { beforeEach,it } from 'vitest';
+import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,snapshot,stmt,run,jan,mar,ulid,issues,owner } from './support/accounting-review-2';
+import { createCard,req } from './support/families-harness';
+import { record } from '../src/modules/billing/service';
+import { sourceIssues } from '../src/modules/billing/ledger-legacy';
+import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
+import { readPeriodState } from '../src/modules/billing/ledger-periods';
+import { redactAudit } from '../src/worker/audit-redaction';
+const at=jan.toISOString(),timeout=120000;
+beforeEach(async()=>{await resetFamilies();},timeout);
+const family=async(phone:string)=>(await createCard(phone)).family.id;
+const hash=()=>crypto.randomUUID().replace(/-/g,'').repeat(2);
+async function rawInvoice(f:string,start='2026-01-01',end='2026-02-01'){
+  const id=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?3,'USD',1000,0,1000,'open',?5,?5,'user:u_admin')",id,f,start,end,at);return id;
+}
+const paymentInsert=(id:string,f:string,n:number)=>stmt("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',?3,'USD',?4,?5,?6,?4,?4,'user:u_admin')",id,f,n,at,hash(),hash());
+const allocationInsert=(id:string,p:string,i:string,n:number,status:'partial'|'paid')=>stmt("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',?4,?5,?6,?6,'user:u_admin')",id,p,i,n,status,at);
+const setStatus=(i:string,status:'partial'|'paid')=>stmt('UPDATE invoices SET status=?2 WHERE id=?1',i,status);
+const settlement=(i:string)=>stmt('SELECT i.status,i.total,COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL),0) AS allocated FROM invoices i WHERE i.id=?1',i).first();
+const checklist=()=>readPeriodCloseChecklist(ctx(owner),{period:'2026-03',limit:100,after:null});
+
+// R3-01: isolate the current invoice-remainder trigger, not payment limit, duplicate pair or status snapshot.
+it('R3-01 DB rejects one minor unit above the invoice remainder, and accepts the exact remainder',async()=>{
+  const f=await family('+12025550171'),i=await rawInvoice(f),p=ulid();
+  await env.DB.batch([paymentInsert(p,f,400),allocationInsert(ulid(),p,i,400,'partial'),setStatus(i,'partial')]);
+  expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});
+  const bad=ulid(),before=await snapshot();
+  // The payment itself has 601 available. For an oversized allocation the separate snapshot CASE expects partial.
+  await expect(env.DB.batch([paymentInsert(bad,f,601),allocationInsert(ulid(),bad,i,601,'partial')])).rejects.toThrow(/billing_allocation_conflict/);
+  expect(await snapshot()).toEqual(before);
+  const good=ulid();await env.DB.batch([paymentInsert(good,f,600),allocationInsert(ulid(),good,i,600,'paid'),setStatus(i,'paid')]);
+  expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:1000});
+},timeout);
+
+// R3-02: both limits and the status snapshot allow the candidate; only the pair uniqueness must reject it.
+it('R3-02 DB rejects duplicate payment/invoice pair while allowing the same payment on another invoice',async()=>{
+  const f=await family('+12025550172'),i=await rawInvoice(f),j=await rawInvoice(f,'2026-02-01','2026-03-01'),p=ulid();
+  await env.DB.batch([paymentInsert(p,f,1000),allocationInsert(ulid(),p,i,400,'partial'),setStatus(i,'partial')]);
+  expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});
+  const before=await snapshot();
+  await expect(allocationInsert(ulid(),p,i,600,'paid').run()).rejects.toThrow(/UNIQUE constraint failed: payment_allocations\.payment_id, payment_allocations\.invoice_id/);
+  expect(await snapshot()).toEqual(before);
+  await env.DB.batch([allocationInsert(ulid(),p,j,600,'partial'),setStatus(j,'partial')]);
+  expect(await stmt('SELECT COUNT(*) AS n,SUM(amount) AS total FROM payment_allocations WHERE payment_id=?1',p).first()).toEqual({n:2,total:1000});
+  expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});
+  expect(await settlement(j)).toEqual({status:'partial',total:1000,allocated:600});
+},timeout);
+
+// R3-03: status remains a mutable derived field; require detection and a fail-closed global close, not a new seal.
+it('R3-03 inconsistent invoice status is detected and blocks both service and DB period close',async()=>{
+  await active('invoice','payment');const f=await family('+12025550173'),i=(await invoice(f,'USD',false)).id;
+  const p=await record(ctx(),{...receipt(f,i,400),paid_at:at});
+  expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});expect(await issues()).toEqual([]);
+  expect(await checklist()).toMatchObject({ready:true,can_close:true,issue_count:0});
+  // Test-only status drift, no financial facts rewritten.
+  await setStatus(i,'paid').run();expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:400});
+  expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
+  expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
+  expect(await checklist()).toMatchObject({ready:false,can_close:false});
+  const before=await snapshot();
+  await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+  await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-03',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
+  expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false,version:0});
+  // Restore only the synthetic fixture's correct status; no operational repair path is asserted.
+  await setStatus(i,'partial').run();expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
+  expect(await close('2026-03')).toMatchObject({locked:true,version:1});
+},timeout);
+
+// R3-04: authorized family erasure and the shared default-field redactor must preserve 0060's allocation evidence.
+it('R3-04 privacy erasure retains recorded allocation evidence and financial reconciliation',async()=>{
+  await active('invoice','payment');const f=await family('+12025550174'),i=(await invoice(f,'USD',false)).id;
+  const p=await record(ctx(),{...receipt(f,i,400),paid_at:at});
+  const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();if(!a)throw Error('missing fixture allocation');
+  const proof=()=>stmt("SELECT id,after_json FROM audit_log WHERE entity='payment_allocations' AND entity_id=?1 AND action='create'",a.id).first<{id:string;after_json:string}>();
+  const saved=await proof();if(!saved)throw Error('missing allocation-create evidence');
+  expect(JSON.parse(saved.after_json)).toMatchObject({payment_id:p.payment_id,invoice_id:i,currency:'USD',amount:400,invoice_status_after:'partial'});
+  const facts=()=>Promise.all([stmt('SELECT * FROM payments WHERE id=?1',p.payment_id).first(),stmt('SELECT * FROM payment_allocations WHERE id=?1',a.id).first(),stmt('SELECT * FROM invoices WHERE id=?1',i).first(),stmt("SELECT j.id,j.posting_date,j.currency,l.id AS line_id,l.debit,l.credit FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id WHERE (j.source_type='payment' AND j.source_id=?1) OR (j.source_type='invoice' AND j.source_id=?2) ORDER BY j.id,l.id",p.payment_id,i).all().then(r=>r.results)]);
+  const original=await facts();expect(await issues()).toEqual([]);
+  const card=await stmt('SELECT updated_at FROM families WHERE id=?1',f).first<{updated_at:string}>();if(!card)throw Error('missing fixture family');
+  expect((await req('POST','/families/'+f+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:card.updated_at})).status).toBe(200);
+  expect(await stmt('SELECT parent_name,email,anonymized_at FROM families WHERE id=?1',f).first()).toMatchObject({parent_name:null,email:null,anonymized_at:expect.any(String)});
+  expect(await proof()).toEqual(saved);expect(await facts()).toEqual(original);expect(await issues()).toEqual([]);
+  // Separately exercise the existing default-field helper on the evidence itself in this test, not a new family-erasure target policy.
+  const result=await redactAudit(env.DB,{targets:[{entity:'payment_allocations',entityId:a.id}],reason:'erasure_request',actor:'user:u_admin',userId:'u_admin',now:mar});
+  expect(result.rows).toBeGreaterThan(0);expect(await proof()).toEqual(saved);
+  expect(await stmt('SELECT redaction_id FROM audit_log WHERE id=?1',saved.id).first()).toEqual({redaction_id:result.redactionId});
+  expect(await facts()).toEqual(original);
+  expect(await stmt('SELECT source_id FROM ledger_payment_allocation_audit_issues WHERE source_id=?1',p.payment_id).first()).toBeNull();
+  expect(await issues()).toEqual([]);
+},timeout);

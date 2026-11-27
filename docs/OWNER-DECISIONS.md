@@ -1376,3 +1376,16 @@ Record one decision at a time: ID; approved exact value or rejected alternative;
 | Stranded balance/credit lot after family erasure | 160 [run]: retained history, credit/invoice read and new receipt rejected; [inferred] outstanding or unused credit may be stranded. Tie to retention and lot expiry/unapply; decide authorized, minimal-data settlement/read lifecycle. | Unconfirmed by owner |
 | Cash-correction reversal and revenue | 161 reported source-oracle consistency; cash_correction does not lower revenue [inferred policy candidate]. Keep rule or approve another recognition treatment with accountant. | Unconfirmed by owner |
 | report 500-line cap, no paging — RELEASE-BLOCKER CANDIDATE | 161b [run]: month/as_of failures on synthetic load, no narrower equivalent cumulative balance. Determine scalable complete report contract, measure real volume and D1 cost, or restrict report availability. Candidate, not decided; never truncate or show zero. | Unconfirmed by owner |
+
+## Open accounting follow-ups — S2 relays 165–173 (unconfirmed by owner)
+
+Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor. [Parts 165–173](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61436-failed-background-events--s2-relay-165-q4).
+
+| Open item | Reported evidence and choices | Status |
+|---|---|---|
+| Background event recovery (Q4) | 165: five failures, one alert, no supported manual retry/backoff; decide recovery policy. | Unconfirmed by owner |
+| Credit note status/overdue (Q12/Q13) | 166: paid/partial may mean noncash settlement; decide display and amount-based eligibility. | Unconfirmed by owner |
+| Credit application message (Q15) | 167: same conflict for three limit cases; decide whether scope-safe distinction is needed. | Unconfirmed by owner |
+| Managed refund and payment corrections (Q19) | 168 intended route and ambiguous message; 169 exact reversal triggers. Decide correction lifecycle and message, no choice. | Unconfirmed by owner |
+| Closed periods and subsequent cumulative reports (Q14) | 170/170b: legacy defers, credit-kind refuses; 172: earlier reopening changes later closed cumulative balances. Decide later-period guard or first-open-day rule. | Unconfirmed by owner |
+| Stale credit-note draft after reversal | 173: confirm-time split changes; decide review/refresh or keep current behavior. | Unconfirmed by owner |

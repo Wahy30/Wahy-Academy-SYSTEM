@@ -47,3 +47,8 @@ Removed the unsupported synchronization implication from manual-base conflict co
 
 ## Review 011 accessibility follow-up — expense-7
 Added a regression for focus stability during ordinary input edits: focus the amount field explicitly once, dispatch two controlled edits without refocusing, check document.activeElement and DOM node identity after each edit, then verify the updated amount reaches the read-only preview without a write. Production UI, shared focus helper, API, backend and contracts unchanged. Tests authored, not executed locally; no mutation run claimed.
+
+## Expense-8 — visual polish (proposal only)
+اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك.
+Reviewed by ChatGPT only, not an independent human review.
+Parent: 95c12862582160a6c39537464fd05a8b6c027115; visual reference dashboard-4 @ a8464ef3705e14cc77c2ed2b3c8160d2b7837ef3. Scoped CSS and prominent existing amount, record state and payment state without inferring payment, FX or posting; unknown remains unavailable. No new controls or backend changes. Added presentation-only fictional tests. Browser acceptance at 390/1280 and 200% zoom, no clipping or overflow, keyboard focus and all states. Tests/typecheck/browser acceptance not run by ChatGPT.

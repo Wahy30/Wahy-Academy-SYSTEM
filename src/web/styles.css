@@ -656,3 +656,35 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .expense-screen :is(.expense-record,.expense-review,.expense-state,.billing-form fieldset) { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
 .expense-screen .expense-identifiers summary { padding-block:.55rem; }
 @media(max-width:640px){.expense-screen .billing-fields { grid-template-columns:minmax(0,1fr); } .expense-screen .billing-form-footer { flex-wrap:wrap; } .expense-screen .billing-form-footer>button { width:100%; }}
+
+/* Expense-8: scoped presentation only */
+.expense-screen { font-family:Cairo,Tajawal,Tahoma,"Segoe UI",Arial,sans-serif; line-height:1.65; gap:clamp(1rem,2.4vw,1.75rem); grid-template-columns:minmax(0,1fr); }
+.expense-screen>.screen-heading { background:#124b3d; color:#fff; border-inline-start:4px solid #c49a49; border-radius:18px; padding:clamp(1rem,3vw,1.8rem); }
+.expense-screen>.screen-heading h2 { color:#fff; font-size:clamp(1.5rem,3vw,2.15rem); line-height:1.35; }
+.expense-screen>.screen-heading p { color:#e3eee8; font-size:.9rem; }
+.expense-screen .billing-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; background:transparent; padding:0; border:0; }
+.expense-screen .billing-tabs button { border:1px solid var(--border); border-radius:10px; background:#faf8f3; }
+.expense-screen .billing-tabs button[aria-pressed="true"] { color:#124b3d; background:#e8f3ed; border-color:#86b19e; font-weight:700; }
+.expense-screen .billing-panel { padding:clamp(.9rem,2vw,1.3rem); border-radius:16px; box-shadow:0 3px 12px #342a1d08; grid-template-columns:minmax(0,1fr); }
+.expense-screen .billing-panel h3 { color:#124b3d; font-size:1.25rem; line-height:1.45; }
+.expense-screen .billing-panel-heading p,.expense-screen .hint { color:#574b39; font-size:.85rem; }
+.expense-screen .expense-total { background:#f3f8f5; border:1px solid #b7d2c4; border-radius:14px; padding:clamp(.9rem,2vw,1.3rem); gap:.55rem; }
+.expense-screen .expense-total .billing-money { color:#124b3d; font-size:clamp(1.65rem,4vw,2.2rem); font-weight:700; line-height:1.35; font-variant-numeric:tabular-nums; }
+.expense-screen .expense-total .expense-amount-label { color:#574b39; font-size:.86rem; }
+.expense-screen .expense-status-row { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+.expense-screen :is(.expense-status,.expense-payment-status) { color:#574b39; background:#fff; border:1px solid #d7c19a; border-radius:8px; padding:.2rem .55rem; font-size:.8rem; font-weight:600; }
+.expense-screen .expense-values { gap:.65rem 1rem; }
+.expense-screen .expense-values>div { border-color:#eee7da; padding:.65rem 0; }
+.expense-screen .expense-values dt { color:#574b39; font-size:.83rem; }
+.expense-screen .expense-values dd { font-weight:600; }
+.expense-screen .expense-identifiers { border:1px solid var(--border); background:#faf8f3; border-radius:10px; padding-inline:.75rem; }
+.expense-screen .expense-identifiers[open] { padding-block-end:.65rem; }
+.expense-screen .expense-identifiers summary { color:#124b3d; font-weight:600; }
+.expense-screen .billing-notice { color:#574b39; background:#faf3e5; border-inline-start:3px solid #c49a49; }
+.expense-screen :is(.expense-state,.screen-error,p[role="status"]) { background:#faf8f3; border:1px solid var(--border); border-radius:12px; padding:.85rem; }
+.expense-screen .expense-state { border-inline-start:4px solid #a59474; }
+.expense-screen .screen-error { border-inline-start:4px solid #a46236; background:#fff9f3; }
+.expense-screen :is(input,select,button,summary) { font-family:inherit; }
+.expense-screen button.primary-action { background:#124b3d; color:#fff; border-color:#124b3d; }
+.expense-screen button:disabled { opacity:.65; cursor:not-allowed; }
+@media(max-width:640px){.expense-screen { gap:1rem; }.expense-screen>.screen-heading { padding:1rem; border-radius:14px; }.expense-screen .billing-tabs { grid-template-columns:minmax(0,1fr); }.expense-screen :is(.expense-values,.expense-cancel,.billing-fields) { grid-template-columns:minmax(0,1fr); }.expense-screen .billing-form-footer { flex-wrap:wrap; }.expense-screen :is(.screen-actions>button,.billing-form-footer>button,.expense-state>button) { width:100%; }}

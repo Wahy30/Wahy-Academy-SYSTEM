@@ -95,6 +95,9 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   it.each([{kind:'closed_period'} as const,{kind:'overlap',period_start:'2026-01-20',period_end:'2026-02-01'} as const])('shows designed confirmation block $kind',async b=>{
     rows=[draft];block=b;await render();await click('عرض التفاصيل');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain(b.kind==='closed_period'?'الفترة المحاسبية مغلقة':'2026-01-20');expect(writes()).toHaveLength(0);
   });
+  it('renders exact neutral Arabic for unknown 409 without leaking raw server detail',async()=>{
+    const raw='FICTIONAL_PRIVATE_UNKNOWN_409';await render();await click('+ استحقاق جديد');await fill();await click('مراجعة المسودة');writeOverride=async()=>response({error:{code:'conflict',message:raw}},409);await click('حفظ المسودة');expect(host.textContent).toContain('تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.');expect(host.textContent).not.toContain(raw);expect(button('مراجعة الاعتماد')).toBeUndefined();expect(writes()).toHaveLength(1);
+  });
   it('reloads actual block after a concurrent conflict without displaying raw error text',async()=>{
     rows=[draft];await render();await click('عرض التفاصيل');await click('مراجعة الاعتماد');writeOverride=async()=>{block={kind:'overlap',period_start:'2026-01-15',period_end:'2026-02-02'};return response({error:{code:'conflict',message:'private raw text'}},409);};await click('اعتماد الاستحقاق');expect(host.textContent).toContain('2026-01-15');expect(host.textContent).not.toContain('private raw text');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);
   });

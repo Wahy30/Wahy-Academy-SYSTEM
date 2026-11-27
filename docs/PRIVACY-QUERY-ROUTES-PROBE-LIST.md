@@ -227,7 +227,7 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 
 ## 6.8 S2 — additional reviewer observations (relay labels 59–71)
 
-**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; reported test-release-scripts-2 tree/worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data only, status codes and field names, not personal values or credentials. The labels 59a/b, 60a/b, 61a, 62a/b, 63a/b, 64a/b, 65a/b, 66, 67, 68a/b, 69a/b, 70a/b and 71a/b are chat relay labels in S2, not separately assigned reviewer report numbers. Grouped references below refer to those relays only. No independent rerun or raw logs supplied here. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or review authorship.
+**Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 tree/worktree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data only, status codes and field names, not personal values or credentials. The labels 59a/b, 60a/b, 61a, 62a/b, 63a/b, 64a/b, 65a/b, 66, 67, 68a/b, 69a/b, 70a/b and 71a/b are chat relay labels in S2, not separately assigned reviewer report numbers. Grouped references below refer to those relays only. No independent rerun or raw logs supplied here. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or review authorship.
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Every observation and proposed expectation below is provisional; DD-O7 and all associated product decisions remain OPEN, unconfirmed by owner. Status-only results do not establish persistence or authorization unless separately observed; no code, grants, money logic or production state changed.
 
@@ -243,7 +243,7 @@ Principal order: owner / admin / marketing / sales_own / sales_other / coordinat
 | Preapproved messages PATCH and POST; referral reward; imports.manage | Owner/admin only. |
 | Import lifecycle | Families/teachers/subscriptions 202, rejections 201, seal/complete 200, children 202 after successful family rows. Earlier 409 was due to absent seeded family row in succeeded state. |
 
-Sales writes none of these fourteen audited routes; referral creation is a separate finding below, not included in that conclusion.
+No sales write was observed in the reported evidence for these fourteen audited routes; the aggregate conclusion is inferred, not a separately executed assertion. Referral creation is a separate finding below, not included in that conclusion.
 
 ### 6.8.2 Referral integrity — S2 relay labels 60b, 66
 
@@ -267,6 +267,8 @@ Remaining projection observation: a referral row on family B contains family A's
 Open: marketing access to notes, referrals and trial reports; lesson/trial note projection by role; consistent hours read gates; sales referral financial/approval fields. Keep scoped family/pipeline reads distinct from broader operational rows.
 
 ### 6.8.4 Authentication controls — S2 relay labels 63a/b, 69a/b
+
+**S2 relay 104 coverage note:** The numeric cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
 
 Reported synthetic authentication matrix: 111 routes x 15 variants = 1665 calls, plus 70 writes without Origin. Protected routes returned 401 for invalid variants; all 70/70 writes without Origin returned 403. These controls were clean for the reported set, not blanket security approval. MFA enrollment reads its session cookie directly: already enrolled 409 without mutation; eligible non-MFA sales/coordinator/teacher/marketing sessions 200 with enrollment secret returned once (no secret value recorded); MFA mandatory for owner/admin. Low-severity open decision: require stronger proof of session possession before enrollment for existing accounts without MFA. No compromise or real credentials claimed.
 
@@ -299,11 +301,13 @@ Not tested: interruption mid-job and retry; concurrent execution (separate suite
 
 ## 6.9 S2 — follow-up reviewer observations (relay labels 72–84)
 
-**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; reported test-release-scripts-2 tree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional data only. Relays 72a/72b, 73a/73b, 75, 76, 79, 80, 81, 82, 83 (first installment), 83b/84 are transport labels, not separately assigned reviewer report numbers. Reported runs, source-derived explanations and inferences are distinguished below. Raw logs not supplied; no rerun by this editor. No credentials, real personal data or operational bypass instructions recorded. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 tree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional data only. Relays 72a/72b, 73a/73b, 75, 76, 79, 80, 81, 82, 83 (first installment), 83b/84 are transport labels, not separately assigned reviewer report numbers. Reported runs, source-derived explanations and inferences are distinguished below. Raw logs not supplied; no rerun by this editor. No credentials, real personal data or operational bypass instructions recorded. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Every row and candidate is provisional and unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no code, grants, workflow or money logic change, no release approval.
 
 ### 6.9.1 MFA administration, audit and rate-limit policy — S2 relays 72a/b, 75, 76, 82
+
+**S2 relay 104 coverage note:** The relay 82a/b cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
 
 | Area | Reported result / boundary (unconfirmed by owner) |
 |---|---|
@@ -317,6 +321,8 @@ Not tested: interruption mid-job and retry; concurrent execution (separate suite
 Relay 72b initially left reset-audit, lock expiry and pending-enrollment reset open; 75 and 82 supply the scoped follow-ups above. The medium MFA decision is raised at the top of OWNER-DECISIONS-AR.md. This report preserves the defensive finding, mitigation objective and reported test outcomes without recording the executable bypass procedure or exact patch.
 
 ### 6.9.2 Imported subscription price provenance and boundary checks — S2 relays 73a/b, 80
+
+**S2 relay 104 coverage note:** The numeric cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
 
 Source-derived explanation reported by reviewer: import-service.ts approximately 70–91, queries.ts currentPrice approximately 92–101. agreed_amount and currency come only from staged row cells, not a default package amount. The job finds the most recent price-list row for the same package and currency with effective_from <= start_date; it sets price_list_id only if that row's amount equals agreed_amount. Otherwise price_list_id remains NULL, original row amount/currency retained and reason no_list_price. No currency conversion. This answers the earlier provenance question in §6.8.6. Both absent price and mismatched existing price share the same reason; distinguish them or keep current reason is an open DD-O7 decision.
 
@@ -370,7 +376,7 @@ Scoped conclusion: phone/email present on family resources in the tested set; li
 
 ## 6.10 S2 — follow-up reviewer observations (relay labels 85–88b)
 
-**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; base test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data, synthetic clocks and isolated test DB only. Labels 85, 86, 87, 88, 88b are S2 chat relay labels, not independently assigned reviewer report numbers. The MFA candidate was temporarily tested on scratch and reverted, not committed or applied here. Candidate-run tree is not the unmodified baseline. Exact candidate commit and raw logs not supplied. No rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence boundary:** reviewer agent run relayed via account 010, scratch; base test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data, synthetic clocks and isolated test DB only. Labels 85, 86, 87, 88, 88b are S2 chat relay labels, not independently assigned reviewer report numbers. The MFA candidate was temporarily tested on scratch and reverted, not committed or applied here. Candidate-run tree is not the unmodified baseline. Exact candidate commit and raw logs not supplied. No rerun by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All results, proposed policies and severity judgments below are provisional, unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no production approval, no code, grants, workflow or money logic change.
 
@@ -402,9 +408,11 @@ Reported synthetic Date tests, GET /reports/hours?month= and manual subscription
 | Taught hours | UTC-edge checks at October 31, November 30 and April 30: all six cases attributed to the correct Cairo month. |
 | Calendar | Month boundaries and 2028-02-29 behaved correctly; approximate monthly hours sometimes +4.34 rather than +4.33. No boundary defect observed. |
 
-Open DD-O7: same-month start and stop contributes lost_hours but not students_stopped; decide whether that is the intended metric definition. Parser's very broad accepted year range (1001–9998) was considered harmless in this report, not an approved constraint. Not tested: pause/resume month edges, non-Cairo subscription timezone, other DST years. No metric or money logic change.
+Open DD-O7: same-month start and stop contributes lost_hours but not students_stopped; decide whether that is the intended metric definition. No defect was observed for the reported accepted year range (1001–9998); this is not an approved constraint. Not tested: pause/resume month edges, non-Cairo subscription timezone, other DST years. No metric or money logic change.
 
 ### 6.10.3 Pipeline cache integrity and read consistency — S2 relays 88 and 88b
+
+**S2 relay 104 coverage note:** The numeric cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
 
 GET /pipeline/cache-check (system.health), reported source inspection pipeline/service.ts approximately 216–230. Owner/admin 200; marketing/sales/coordinator/teacher 403. Isolated fictional drift fixtures were prepared by the reviewer, not by this editor. The check compares cached stage_key, lost_reason_key and disqualify_reason_key to the latest stage_history-derived state.
 
@@ -421,11 +429,13 @@ Open DD-O7: automatic reconciliation or alert-only workflow; consistent detail/b
 
 ## 6.11 S2 — follow-up reviewer observations (relay labels 89–92)
 
-**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; reported test-release-scripts-2 base `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data and status/field observations only. 89, 90, 90b, 91 and 92 are S2 relay labels, not independently assigned reviewer report numbers. Relays 89–91 are reported scratch execution plus source inspection where stated; 92 is analysis only, not a run or implementation. Raw logs not supplied. No local Git or tests run by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence boundary:** reviewer agent run relayed via account 010, scratch; reported test-release-scripts-2 base `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; fictional data and status/field observations only. 89, 90, 90b, 91 and 92 are S2 relay labels, not independently assigned reviewer report numbers. Relays 89–91 are reported scratch execution plus source inspection where stated; 92 is analysis only, not a run or implementation. Raw logs not supplied. No local Git or tests run by this editor. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All observations, options and estimates below are unconfirmed by owner; DD-O7 remains OPEN. No policy chosen, no code, grants, workflow, tests or money logic changed.
 
 ### 6.11.1 Teacher bookability and silent lesson generation skips — S2 relay 89
+
+**S2 relay 104 coverage note:** The numeric cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
 
 Reported source: BOOKABLE_TEACHER_SQL (teachers/queries.ts approximately 78–80), reused by booking.ts, trials/service.ts, subscriptions/service.ts approximately 478 and lesson-generation.ts approximately 67.
 
@@ -443,6 +453,8 @@ Operational DD-O7: students of a disabled/unlinked teacher may receive no new le
 
 ### 6.11.2 Cached vs computed stage across read surfaces — S2 relays 90/90b
 
+**S2 relay 104 coverage note:** The numeric cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
+
 Six fictional families, stage/reason codes only. This extends §6.10.3; fixture inconsistency was induced in isolated scratch.
 
 | Surface | Reported authority and behavior (unconfirmed by owner) |
@@ -458,6 +470,8 @@ Six fictional families, stage/reason codes only. This extends §6.10.3; fixture 
 Summary: columns/counts/list/filter/detail/lost-customers follow cache; card.stage_key/history/funnel follow computed history. The only reported visible warning is cache_pending on stage-mismatch board cards. Reviewer inference: current normal application writes derive cache from events; no normal path creating drift was established, and the reported drift required direct fixture modification. No dedicated repair route. DD-O7: automatic reconciliation or alert-only, visibility and consistency across read surfaces. Not tested: board ?stage= page and pagination under drift.
 
 ### 6.11.3 Pipeline keyset pagination — S2 relay 91
+
+**S2 relay 104 coverage note:** The numeric cells in this section are carried forward from earlier parts; not rechecked in the docs-final-8..12 diff review. This is a review-scope limitation, not a withdrawal of the earlier reported observations.
 
 Reported fixture of 12 families. Ordering by next-step time and ID tie-breaker; cursor encodes both, default limit 30, accepted range 1–100.
 
@@ -487,7 +501,7 @@ Open DD-O7: retain combined reason or split missing vs differing price; whether 
 
 ## 6.12 S2 — billing, delivery, erasure and accounting follow-ups (relay labels 94–100)
 
-**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; fictional fixtures, temporary databases, reported status/field names and synthetic amounts only. Labels 94a/b, 95a/b, 96, 97a/b, 99a/b/c and 100 are S2 transport labels, not independently assigned report numbers. Base for 94–97 and 100: test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`. Base for 99a/b/c: accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; do not combine results from the two trees. Read-only repository review; reported mutations were confined to reviewer scratch. Raw logs not supplied, no rerun or local Git by this editor. Money logic: reviewed by ChatGPT only, not an independent human review (historical label, not a verified review sign-off). أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence boundary:** reviewer agent run relayed via account 010, scratch; fictional fixtures, temporary databases, reported status/field names and synthetic amounts only. Labels 94a/b, 95a/b, 96, 97a/b, 99a/b/c and 100 are S2 transport labels, not independently assigned report numbers. Base for 94–97 and 100: test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`. Base for 99a/b/c: accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; do not combine results from the two trees. Read-only repository review; reported mutations were confined to reviewer scratch. Raw logs not supplied, no rerun or local Git by this editor. Money logic: reviewed by ChatGPT only, not an independent human review (historical label, not a verified review sign-off). أحمد (المستخدم، ليس مالكا قانونيا).
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All findings, candidates, policy options and severity assessments are provisional, unconfirmed by owner. DD-O7 OPEN; no selection, no code, grants, workflow, money logic, merge or production activation.
 
@@ -561,7 +575,7 @@ Open DD-O7: keep source flags off until explicit owner authorization and reviewe
 
 ## 6.13 S2 — refund and migration follow-ups (relay labels 101–102)
 
-**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fictional temporary databases, read-only repository review. 101, 101b and 102 are S2 transport labels, not independently assigned report numbers. The reported tests and source observations are not new executions by this editor. Raw logs not supplied. Money logic: reviewed by ChatGPT only, not an independent human review; this label is not a verified sign-off. أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence boundary:** reviewer agent run relayed via account 010, scratch; accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fictional temporary databases, read-only repository review. 101, 101b and 102 are S2 transport labels, not independently assigned report numbers. The reported tests and source observations are not new executions by this editor. Raw logs not supplied. Money logic: reviewed by ChatGPT only, not an independent human review; this label is not a verified sign-off. أحمد (المستخدم، ليس مالكا قانونيا).
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** All results and options are provisional, unconfirmed by owner. DD-O7 remains OPEN; no choice, code, permissions, migrations, workflow, financial policy or activation changed.
 
@@ -601,6 +615,6 @@ Release prerequisites remain: exercise actual D1 migration in authorized fiction
 
 ## 7. Reviewer output and acceptance
 
-Produce a report with one record per checkout SHA × probe ID × role × query variant: expected/actual HTTP status, scoped row IDs/count (synthetic identifiers only), expected/actual sorted nested key paths, unexpected keys and absent-key verdict, positive-control evidence, BASE PASS/FAIL/BLOCKED/N/A, separate TARGET pending/owner decision. Record exact failing assertion without exposing stored text or token. For aggregate small samples report observation, not an approved privacy threshold. A source-only conclusion is not executed evidence; avoid claiming coverage if a fixture/route was absent or all requests denied. Verify no new writes from reads; no live network/integrations, no financial actions. No merge, deploy or approval from this documentation. Independent reviewer to execute; no tests run by ChatGPT.
+Produce a report with one record per checkout SHA × probe ID × role × query variant: expected/actual HTTP status, scoped row IDs/count (synthetic identifiers only), expected/actual sorted nested key paths, unexpected keys and absent-key verdict, positive-control evidence, BASE PASS/FAIL/BLOCKED/N/A, separate TARGET pending/owner decision. Record exact failing assertion without exposing stored text or token. For aggregate small samples report observation, not an approved privacy threshold. A source-only conclusion is not executed evidence; avoid claiming coverage if a fixture/route was absent or all requests denied. Verify no new writes from reads; no live network/integrations, no financial actions. No merge, deploy or approval from this documentation. Execution to be performed by a reviewer agent run (not independent of the ChatGPT/010 workflow, not a human review); no tests run by this editor.
 
 **Unconfirmed by owner, owner decision needed.**

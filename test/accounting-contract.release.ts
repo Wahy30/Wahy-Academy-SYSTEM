@@ -1,7 +1,7 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// executed on cb78df75 in a relayed reviewer run, not independently verified by the engineer: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded"); AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT. AC-17, AC-18 and AC-20 NOT executed by ChatGPT; expected green controls reflect one reported run only, not independent verification.
+// executed on cb78df75 in a relayed reviewer run, not independently verified by the engineer: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded"); AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT. AC-17, AC-18 and AC-20 NOT executed by ChatGPT; expected green controls reflect one reported run only, not independent verification. Contract-7 before this commit: 23 tests, 11 red, 12 green (reported counts; AC-17/18 observed controls, AC-20 open proposal); contract-8: 27 tests, expected 12 red, 15 green, AC-21..AC-24 NOT executed by ChatGPT. AC-19 intentionally absent (duplicate of AC-15).
 // all probes marked PROPOSAL are open owner decisions; controls are not. No owner policy is approved here.
-// File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-01..06, AC-08/09 (including controls), AC-07 last (preclosed December; global reconciliation gate).
+// File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-21..24, AC-01..06, AC-08/09 (including controls), AC-07 last (preclosed December; global reconciliation gate).
 // AC-10/AC-11 assert the PROPOSAL, not current behavior; red means policy undecided, not proof of a defect. AC-19 omitted: duplicates AC-15.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
@@ -20,6 +20,9 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
+import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
+import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
+import { planOverdueMarkers,readOverdueSettings } from '../src/modules/billing/overdue-planner';
 import { readLedgerReport } from '../src/modules/billing/ledger-reports';
 import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 const timeout=120000,at=jan.toISOString(),day='2026-01-14',proposal='PROPOSAL / OPEN (owner unconfirmed)';
@@ -304,6 +307,88 @@ it.sequential('AC-20 '+proposal+': posting a same-family invoice in reopened Jan
  }finally{
   for(const period of ['2026-01','2026-03'])if((await readPeriodState(ctx(owner),period)).locked)await observedPeriod(period,false);
  }
+},timeout);
+// Historical refund-kind payment fixture only: same local D1 schema as the existing
+// legacy tests, no allocation or journal, no trigger bypass. Remove only the row
+// inserted here so its global reconciliation issue cannot contaminate later pins.
+async function withLegacyRefundRow(family_id:string,action:(id:string)=>Promise<void>){
+ const id=ulid(),hash=key().replace(/-/g,'')+key().replace(/-/g,'');
+ await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at) VALUES(?1,?2,'refund',1,'USD',?3,?4,?4,?3,?3)",id,family_id,at,hash);
+ try{
+  expect(await stmt('SELECT family_id,kind,amount FROM payments WHERE id=?1',id).first()).toEqual({family_id,kind:'refund',amount:1});
+  expect(await posted('payment',id)).toHaveLength(0);
+  await action(id);
+ }finally{
+  expect(await stmt('SELECT COUNT(*) AS n FROM payment_allocations WHERE payment_id=?1',id).first()).toEqual({n:0});
+  expect(await posted('payment',id)).toHaveLength(0);
+  await run("DELETE FROM payments WHERE id=?1 AND family_id=?2 AND kind='refund'",id,family_id);
+  expect(await stmt('SELECT id FROM payments WHERE id=?1',id).first()).toBeNull();
+ }
+}
+// OBSERVED control (Part 207/220): relayed reviewer run, not independently verified by the engineer; not executed by ChatGPT.
+it.sequential('AC-21 OBSERVED control: legacy refund-kind payment blocks refunds only in its own family',async()=>{
+ const same=await refundInput('+12025550191',false),other=await refundInput('+12025550192',false);
+ const familyOf=async(payment_id:string)=>{const p=await stmt('SELECT family_id FROM payments WHERE id=?1',payment_id).first<{family_id:string}>();if(!p)throw Error('missing fictional payment');return p.family_id;};
+ const own=await familyOf(same.payment_id),foreign=await familyOf(other.payment_id);expect(own).not.toBe(foreign);
+ const execute=async(input:Awaited<ReturnType<typeof refundInput>>)=>{
+  const a=await createRefundApproval(ctx(owner),input),r=await recordRefund(ctx(),{approval_id:a.approval_id,idempotency_key:input.idempotency_key});
+  expect(await posted('refund',r.refund_id)).toHaveLength(1);
+  expect(await stmt('SELECT payment_id,amount,credit_lot_id FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({payment_id:input.payment_id,amount:input.amount,credit_lot_id:null});
+ };
+ await withLegacyRefundRow(own,async()=>{
+  await execute(other);
+  const err=await rejection(()=>createRefundApproval(ctx(owner),same));expect(err.message).toContain('refund approval conflicts with existing records');
+ });
+ // Same unchanged request succeeds once the unrelated historical row in its
+ // own family is removed; this isolates the family-scoped refusal.
+ await execute(same);
+},timeout);
+// OBSERVED control (Part 207): relayed reviewer run, not independently verified by the engineer; not executed by ChatGPT.
+it.sequential('AC-22 OBSERVED control: a legacy refund-kind payment row prevents owner period close',async()=>{
+ const f=await family('+12025550193'),period='2026-03';
+ expect(await readPeriodState(ctx(owner),period)).toMatchObject({locked:false});
+ // Positive control before inserting the historical row, to distinguish this
+ // specific global reconciliation issue from unrelated earlier fixtures.
+ await observedPeriod(period,true);await observedPeriod(period,false);
+ await withLegacyRefundRow(f,async(id)=>{
+  const issue=await stmt("SELECT source_id,issue FROM ledger_legacy_issues WHERE source_type='payment' AND source_id=?1 AND issue='invalid_source'",id).first();
+  expect(issue).toEqual({source_id:id,issue:'invalid_source'});
+  const state=await readPeriodState(ctx(owner),period);
+  const err=await rejection(()=>changePeriodLock(ctx(owner),{period,action:'close',expected_version:state.version,expected_locked:false}));
+  expect(err.message).toContain('ledger reconciliation required before close');expect(await readPeriodState(ctx(owner),period)).toEqual(state);
+ });
+ try{await observedPeriod(period,true);}finally{if((await readPeriodState(ctx(owner),period)).locked)await observedPeriod(period,false);}
+},timeout);
+// OBSERVED control (Part 204): relayed reviewer run, not independently verified by the engineer; not executed by ChatGPT.
+it.sequential('AC-23 OBSERVED control: managed invoice confirmation with a clock in closed January is refused',async()=>{
+ const f=await family('+12025550194'),prior=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;
+ const line=await stmt('SELECT subscription_id FROM invoice_lines WHERE invoice_id=?1',prior).first<{subscription_id:string}>();if(!line)throw Error('missing fictional invoice line');
+ const discount={mode:'amount',value:0},draft=await createInvoiceDraft(c(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-01',currency:'USD',discount,lines:[{subscription_id:line.subscription_id,currency:'USD',amount:1000,discount}]});
+ expect(await stmt('SELECT status FROM invoice_draft_state WHERE draft_id=?1',draft.draft_id).first()).toEqual({status:'draft'});
+ expect(await stmt("SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1 AND period_start='2026-01-01' AND period_end='2026-02-01'",f).first()).toEqual({n:0});
+ await observedClosedJan(async()=>{
+  // Generic conflict also covers duplicate causes; this pins the message,
+  // not proof that the closed-period cause is isolated from duplicate causes.
+  const err=await rejection(()=>confirmInvoiceDraft(c(),{draft_id:draft.draft_id}));expect(err.message).toContain('invoice confirmation conflicts with existing records');
+  expect(await stmt('SELECT status FROM invoice_draft_state WHERE draft_id=?1',draft.draft_id).first()).toEqual({status:'draft'});
+ });
+ const confirmed=await confirmInvoiceDraft(c(),{draft_id:draft.draft_id});expect(await posted('invoice',confirmed.invoice_id)).toHaveLength(1);
+},timeout);
+// differs from proposal = open policy, not a data problem (Part 208)
+it.sequential('AC-24 '+proposal+': partly credited invoice is not proposed overdue based on status alone',async()=>{
+ const f=await family('+12025550195'),id=(await invoice(f)).id,settings=await readOverdueSettings(env.DB);
+ const item=async()=>{const i=await stmt('SELECT id,due_date,status,total FROM invoices WHERE id=?1',id).first<{id:string;due_date:string;status:string;total:number}>();if(!i)throw Error('missing fictional invoice');expect(i.total).toBe(1000);return {id:i.id,due_date:i.due_date,status:i.status,recorded_markers:[] as const};};
+ const initial=await item();expect(initial.status).toBe('open');
+ expect(planOverdueMarkers([initial],mar,settings).markers).toEqual([expect.objectContaining({item_id:id,marker:'overdue'})]);
+ const n=await note(id,400);expect(n).toMatchObject({debt_reduction:400,credit_amount:0});expect(await posted('credit_note',n.credit_note_id)).toHaveLength(1);
+ expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:600});
+ const credited=await item();expect(credited.status).toBe('partial');
+ // The current pure planner receives status, due date and recorded markers,
+ // not credit-note facts or net outstanding. Suppression of this proposal
+ // pending credit-aware review is open policy, not a claim the balance is zero.
+ const before=await financial(),plan=planOverdueMarkers([credited],mar,settings);
+ expect(await financial()).toEqual(before);
+ expect(plan.markers.filter(m=>m.item_id===id&&m.marker==='overdue'),'Part 208 proposal: do not propose overdue from status alone after partial credit').toEqual([]);
 },timeout);
 // differs from proposal = open policy, not a data problem
 it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from excess credit lot balance',async()=>{

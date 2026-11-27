@@ -32,4 +32,16 @@ describe('grouped navigation presentation',()=>{
   await act(async()=>summary.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));expect(menu.getAttribute('aria-expanded')).toBe('false');expect(document.activeElement).toBe(menu);
   await act(async()=>{group.open=true;destination.focus();destination.click();});expect(group.open).toBe(false);expect(document.activeElement).toBe(summary);expect(navigate).toHaveBeenLastCalledWith('pipeline');
  });
+ it('cycles Tab and Shift+Tab through visible drawer controls and releases the trap on close',async()=>{
+  const navigate=vi.fn();await act(async()=>root.render(<Navigation me={actor('owner')} page="home" onNavigate={navigate} onLogout={vi.fn()}/>));
+  const menu=host.querySelector<HTMLButtonElement>('.nav-menu')!,nav=host.querySelector('nav')!,close=nav.querySelector<HTMLButtonElement>('.nav-close')!,group=Array.from(nav.querySelectorAll<HTMLDetailsElement>('details')).find(d=>d.querySelector('summary')?.textContent==='التشغيل')!,summary=group.querySelector('summary')!;
+  const tab=async(shiftKey=false)=>{const e=new KeyboardEvent('keydown',{key:'Tab',shiftKey,bubbles:true,cancelable:true});await act(async()=>document.activeElement!.dispatchEvent(e));return e.defaultPrevented;};
+  const order=()=>Array.from(nav.querySelectorAll<HTMLElement>('button,summary')).filter(el=>el.tagName==='SUMMARY'||!el.closest('details:not([open])'));
+  await act(async()=>menu.click());expect(document.activeElement).toBe(close);
+  const closed=order();for(const el of closed.slice(1)){expect(await tab()).toBe(true);expect(document.activeElement).toBe(el);}
+  await tab();expect(document.activeElement).toBe(close);await tab(true);expect(document.activeElement).toBe(closed.at(-1));
+  await act(async()=>{group.open=true;summary.focus();});await tab();expect(document.activeElement).toBe(group.querySelector('button'));await tab(true);expect(document.activeElement).toBe(summary);
+  const opened=order();for(const el of opened.slice(opened.indexOf(summary)+1)){await tab();expect(document.activeElement).toBe(el);}
+  await tab();expect(document.activeElement).toBe(close);await act(async()=>close.click());expect(document.activeElement).toBe(menu);expect(await tab()).toBe(false);
+ });
 });

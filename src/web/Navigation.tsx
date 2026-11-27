@@ -8,7 +8,19 @@ export function Navigation({me,page,onNavigate,onLogout}:{me:Me;page:Page;onNavi
   function closeDrawer(){setDrawer(false);closeGroups();menu.current?.focus();}
   function navigate(next:Page){if(!canOpenPage(me,next))return;const group=(document.activeElement as HTMLElement|null)?.closest<HTMLDetailsElement>('details[open]');closeGroups();setDrawer(false);onNavigate(next);if(drawer)menu.current?.focus();else group?.querySelector('summary')?.focus();}
   function escape(e:KeyboardEvent<HTMLElement>){if(e.key!=='Escape')return;const group=(e.target as HTMLElement).closest<HTMLDetailsElement>('details[open]');if(group){group.open=false;group.querySelector('summary')?.focus();e.preventDefault();}else if(drawer){closeDrawer();e.preventDefault();}}
-  useEffect(()=>{if(!drawer)return;nav.current?.querySelector<HTMLButtonElement>('.nav-close')?.focus();const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!header.current?.contains(e.target)){setDrawer(false);closeGroups();}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[drawer]);
+  useEffect(()=>{if(!drawer)return;
+    const panel=nav.current;panel?.querySelector<HTMLButtonElement>('.nav-close')?.focus();
+    const tab=(e:globalThis.KeyboardEvent)=>{if(e.key!=='Tab'||!panel)return;
+      const items=Array.from(panel.querySelectorAll<HTMLElement>('button:not(:disabled),summary')).filter(el=>{const closed=el.closest('details:not([open])');return !el.closest('[hidden],[inert]')&&(!closed||closed.querySelector('summary')===el);});
+      if(!items.length)return;const index=items.indexOf(document.activeElement as HTMLElement),next=index<0?(e.shiftKey?items.length-1:0):(index+(e.shiftKey?-1:1)+items.length)%items.length;
+      e.preventDefault();items[next]?.focus();
+    };
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!header.current?.contains(e.target)){setDrawer(false);closeGroups();menu.current?.focus();}};
+    const desktop=typeof window.matchMedia==='function'?window.matchMedia('(min-width:1001px)'):null;
+    const resize=(e:MediaQueryListEvent)=>{if(e.matches){setDrawer(false);closeGroups();}};
+    document.addEventListener('keydown',tab);document.addEventListener('pointerdown',outside);desktop?.addEventListener?.('change',resize);
+    return()=>{document.removeEventListener('keydown',tab);document.removeEventListener('pointerdown',outside);desktop?.removeEventListener?.('change',resize);};
+  },[drawer]);
   const item=(p:typeof PAGES[number])=><button type="button" key={p.key} className={page===p.key?'active':''} aria-current={page===p.key?'page':undefined} onClick={()=>navigate(p.key)}>{p.label}</button>;
   return <header className="topbar polish-topbar" ref={header} onKeyDown={escape}><img src="/logo.jpg" alt="" className="logo-sm"/><button type="button" className="nav-menu" ref={menu} aria-expanded={drawer} aria-controls="main-navigation" onClick={()=>drawer?closeDrawer():setDrawer(true)}><span aria-hidden="true">☰</span> القائمة</button>
     <nav id="main-navigation" ref={nav} aria-label="القائمة الرئيسية" className={drawer?'nav-open':''}><button className="nav-close" type="button" onClick={closeDrawer}>إغلاق القائمة</button><span className="nav-identity">{me.user.name} · {ROLE_LABELS[me.user.role]}</span>

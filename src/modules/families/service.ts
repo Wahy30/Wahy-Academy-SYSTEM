@@ -6,6 +6,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { phoneDefaults } from '../../shared/phone';
+import { parseLimit } from '../../shared/limit';
 import { assignee, bool, childFields, contactsInput, email, expected, fail, me, nextStepAt, oneOf, phone, queueChild, queueFamily, text, timeZone } from './create-ops';
 export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
@@ -114,7 +115,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push('f.id < ?');
     params.push(q.cursor);
   }
-  const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 100);
+  const limit = parseLimit(q.limit);
   const phones = canSeePhones(ctx.auth);
   const { results } = await ctx.db
     .prepare(

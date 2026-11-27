@@ -51,7 +51,7 @@ export const TRIALS_BUSY = {
 /**
  * نطاق الصلاحية على التجارب — الفلترة في الـ query نفسه (CLAUDE.md §١١):
  * all ← الكل · own + مدرس ← تجاربه (teacher_id بتاع ملفه) · own + مبيعات ← تجارب كروتها
- * (قرار المالك: المبيعات `all` دلوقتي — بتتقفل على `own` في permissions.ts لما ييجي موظفين جداد، والشرط ده جاهز).
+ * صلاحيات الكتابة للمبيعات own، والقراءة حسب permissions.ts.
  */
 export function trialScopeWhere(auth: Authorization, alias = 'trials'): { sql: string; params: unknown[] } {
   if (auth.scope === 'all') return { sql: '1 = 1', params: [] };

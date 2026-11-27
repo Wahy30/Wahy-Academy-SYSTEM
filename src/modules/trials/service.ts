@@ -201,7 +201,7 @@ async function teacherFor(ctx: Ctx, teacherId: string): Promise<TeacherRow> {
 const bookable = async (db: D1Database, teacherId: string) => !!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first());
 
 /**
- * نطاق own للمبيعات (لو اتقفل — الافتراضي all بقرار المالك): الكارت لسه بتاع نفس الشخص وقت الـ commit
+ * نطاق own للمبيعات: الكارت لسه بتاع نفس الشخص وقت الـ commit
  * (مراجعة ChatGPT Low) — لو اتنقل لمسؤول تاني في نص الطلب الـ batch بيترفض. المدرس ليه شرطه (OWN_ACTIVE_TEACHER_SQL).
  */
 const FAMILY_ASSIGNED_SQL = 'SELECT 1 FROM families WHERE id = ?1 AND assignee_id = ?2';
@@ -348,20 +348,15 @@ function insertTrial(ctx: Ctx, p: Placement, rescheduledFromId: string | null): 
   return trialId;
 }
 
-/** المبيعات (لو اتقفلت على own) ← كروتها بس. */
-function checkFamilyScope(auth: Authorization, assigneeId: string) {
-  if (auth.scope === 'own' && me(auth) !== assigneeId) throw new ApiError('not_found', 'family not found');
-}
-
 export async function book(ctx: Ctx, input: Input) {
   const { db } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
   if (!child) throw new ApiError('not_found', 'child not found');
   const familyId = await canonicalFamilyId(db, child.family_id);
   if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry');
-  const family = await getFamily(db, familyId);
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  const family = ctx.auth.scope === 'own' ? await getFamilyScoped(db,ctx.auth,familyId) : await getFamily(db,familyId);
   if (!family) throw new ApiError('not_found', 'family not found');
-  checkFamilyScope(ctx.auth, family.assignee_id);
   const p: Placement = {
     childId: child.id,
     familyId,

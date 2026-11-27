@@ -2,8 +2,7 @@
 // ملكية البيانات: الكاتب الوحيد لـ trials (privacy.ts: subject family — report_plan شخصي بيتمسح بإخفاء الأسرة).
 // الدمج والإخفاء: handlers.ts. المهام (التذكيرات ٢٤س/ساعة، مهلة الجروب، العرض، إعادة الحجز) في وحدة tasks من الأحداث.
 // المراحل: pipeline بتسمع trial.booked / trial.attended.
-// الصلاحيات: المبيعات trials.read/write = all دلوقتي (قرار المالك) — TODO: `own` في permissions.ts لما ييجي موظفين مبيعات جداد
-// (trialScopeWhere جاهز للـ own). المدرس: trials.read own + trials.report own.
+// الصلاحيات: المبيعات trials.write own، trials.read حسب permissions.ts. المدرس: trials.read own + trials.report own.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { onFamilyAnonymized, onFamilyMerged } from './handlers';

@@ -444,3 +444,7 @@ Migration `0052_issued_invoice_money_immutable.sql` (aaee0d0) blocks monetary UP
 | AUD-014 | Implemented — ordinary acceptance probe; engineer verification pending | P01 | `test/accounting-aud-013-014.test.ts` |
 
 **Completion tracking:** update the relevant item with the verified fix commit and owner test evidence only after review. Technical design and open implementation tasks stay here; approved policies stay exclusively in OWNER-DECISIONS.md. No code or tests changed by this planning entry.
+
+
+### R2-07 — First eligible deferral day (0057)
+Engineer reproduced all seven review-2 expected failures at b731c986e39ac7ab05db1a86a9295a1af6c132b5. New expense, payroll and ad-spend deferred receipts require day 1 of the first eligible open Cairo month, within 120 months and no later than the receipt creation Cairo day; DB checks all intervening months locked, target open and versioned calendar coverage. Existing deferralDay service remains unchanged, history and exact replays unaffected. Three copied review probes are now ordinary tests; runtime verification pending. A08 remains unconfirmed by owner; accountant review required. No fixture changes identified in the inspected accounting tests.

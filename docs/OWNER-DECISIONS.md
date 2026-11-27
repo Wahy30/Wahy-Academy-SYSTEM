@@ -4,11 +4,15 @@
 
 Baseline: pilot/accounting-1 at d024e81329b82d301697a0025d028ada7c3049a9. This is a decision checklist, not a new policy, approval, implementation, deployment or independent review. It covers the open commercial, financial, privacy, security and operational choices documented in the sources, including provisional pilot defaults and later-phase gates. **Money logic reviewed by ChatGPT only, not an independent human review.** No real data or paid service is authorized.
 
+**Authority (2026-11-27, owner-approved):** This is the sole source of owner decisions and approved values; DECISIONS.md is the historical log and INTEGRATION-HANDOFF.md is implementation tracking only. New owner decisions and explicit approvals belong here.
+
+**ID legend:** B = billing, A = accounting, P = privacy/security/legal, OWN-M = advertising/integration owner decisions (formerly M01–M09), O = operations, N = notifications/AI; Q = historical question, CRM-STAGE-02 and BILL-IMM-03 = historical technical tasks (formerly M-02 and M-03 respectively), M1–M6 = messaging evidence sources, E-F-H/SIM-FIN = implementation/findings, not decision IDs.
+
 ## How to use this list
 
 - Start with critical money and legal/privacy decisions. Approve each exact value and scope, or write a replacement. Recommendations are proposed choices, not facts or owner decisions; risk ratings are editorial priorities (Critical = production blocker/major money or privacy exposure; High = significant control or business risk; Medium = workflow/report impact; Low = presentation).
 - "Today" means the documented pilot default, not a reading of a live database. A missing setting uses the described default only where implemented. Planned settings, routes and approvals are explicitly identified; do not treat a design or test as a live feature.
-- Record decision ID, approved value/scope, environment, approving owner, date and evidence in the reviewed approval workflow. Preserve existing decision IDs in the source register; the B/A/P/M/O/N IDs below are checklist aliases. Entries marked approval not required in the original register are included for visibility of provisional defaults, not promoted to mandatory sign-off. Later-phase items block that feature, not unrelated safe work.
+- Record decision ID, approved value/scope, environment, approving owner, date and evidence in the reviewed approval workflow. Preserve existing decision IDs in the source register; the B/A/P/OWN-M/O/N IDs below are decision-register aliases. Entries marked approval not required in the original register are included for visibility of provisional defaults, not promoted to mandatory sign-off. Later-phase items block that feature, not unrelated safe work.
 - **Do not change security invariants as preferences.** Integer minor units, explicit currency, no silent FX, permanent payment idempotency, no secrets/card data in code or records, outbox/audit integrity, permissions and table ownership remain required. An alternative that changes an invariant needs a separate reviewed architecture/security decision. No production approval is implied by this file.
 
 ### Source guide (technical references only)
@@ -392,7 +396,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phases A/B/E/F; migrations/0031_ledger_seed.sql, 0042_expense_posting.sql; billing/ledger-catalog.ts.
 
-### A06 (Q11 / M-03) — Approve financial immutability, retention and correction boundaries.
+### A06 (Q11 / BILL-IMM-03; formerly M-03) — Approve financial immutability, retention and correction boundaries.
 
 **Today:** Posted journal facts and new histories immutable; legacy payment/invoice raw protections not fully applied (M-03 draft). Derived status and approved canonical family ownership may change.
 
@@ -402,7 +406,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
-**Reference:** D Q11; H billing gap M-03, phases A–D; docs/M03-BILLING-IMMUTABILITY-DRAFT.sql.
+**Reference:** D Q11; H billing gap BILL-IMM-03, phases A–D; docs/M03-BILLING-IMMUTABILITY-DRAFT.sql.
 
 ### A07 (phase B/H) — Approve who closes and reopens accounting periods and the readiness rule.
 
@@ -587,7 +591,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
-**Reference:** H M-03, phases C/D2; billing/handlers.ts (onFamilyMerged); src/worker/privacy.ts.
+**Reference:** H BILL-IMM-03, phases C/D2; billing/handlers.ts (onFamilyMerged); src/worker/privacy.ts.
 
 ### P03 (phase F, T5) — Approve the lawful teacher-data retention and erasure process.
 
@@ -659,7 +663,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
-**Reference:** C §11; T3/T7; H overdue/refund/M-03; billing/handlers.ts.
+**Reference:** C §11; T3/T7; H overdue/refund/BILL-IMM-03; billing/handlers.ts.
 
 ### P09 (T3) — Approve retention and redaction of free text outside ordinary family records.
 
@@ -748,7 +752,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ## 4. Advertising, attribution and integrations
 
-### M01 (Q24/Q25) — Confirm manual advertising spend entry granularity and charged amount.
+### OWN-M01 (Q24/Q25) — Confirm manual advertising spend entry granularity and charged amount.
 
 **Today:** Daily rows for USD and EGP accounts; EGP carries actual charged amount, no account total plus details on same day. These legacy defaults do not require formal approval in register.
 
@@ -760,7 +764,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D Q24/Q25/Q26; T12; meta/validation.ts.
 
-### M02 (phase G) — Approve who enters or adjusts accounting advertising spend.
+### OWN-M02 (phase G) — Approve who enters or adjusts accounting advertising spend.
 
 **Today:** Billing owner/admin only; marketing retains legacy Meta entry access. Signed adjustments need reason, manual bases before API cutover, afterwards only against observed API base.
 
@@ -772,7 +776,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D phase G; H phase G; billing/ad-spend.ts.
 
-### M03 (phase G) — Approve advertising expense recognition and its payable account.
+### OWN-M03 (phase G) — Approve advertising expense recognition and its payable account.
 
 **Today:** Advertising expense category ads (editable active mapping) against expense payable; signed reductions reverse direction; zero observation no journal; separate settlement not implemented.
 
@@ -784,7 +788,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D phase G; H phase G; finance.ad_spend_category_code (billing/ad-spend-ledger.ts).
 
-### M04 (phase G/Q27) — Approve ad-account identity, sync start, reporting timezone and migration from legacy spend.
+### OWN-M04 (phase G/Q27) — Approve ad-account identity, sync start, reporting timezone and migration from legacy spend.
 
 **Today:** Manual-only unless explicit cutover; one-time nonoverlapping API start; source platform-local day supplied, future Cairo days rejected. Legacy and new spend never added together; no live sync. Read-only token secure linking proposed.
 
@@ -796,7 +800,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D Q27/phase G; H phase G; billing/ad-spend.ts.
 
-### M05 (phase G) — Approve how missing daily API spend and adjustments are monitored.
+### OWN-M05 (phase G) — Approve how missing daily API spend and adjustments are monitored.
 
 **Today:** Newer observations record signed difference; explicit zero differs from absent data. Missing selected day flagged; no global missing-day closure block, campaign completeness monitoring pending.
 
@@ -808,7 +812,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phase G; billing/ad-spend-ledger.ts.
 
-### M06 (C14.12) — Choose which ad gets credit when a family clicks multiple ads.
+### OWN-M06 (C14.12) — Choose which ad gets credit when a family clicks multiple ads.
 
 **Today:** First touch proposed/current architectural rule; later touches retained; owner confirmation open in architecture.
 
@@ -820,7 +824,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** C §6, §14.12; T phase 3.
 
-### M07 (C14.7/8) — Approve the official business number and the WhatsApp/Meta connection approach.
+### OWN-M07 (C14.7/8) — Approve the official business number and the WhatsApp/Meta connection approach.
 
 **Today:** Two numbers referenced; official number and Coexistence/respond.io choice not confirmed here; CAPI via respond.io Growth or direct unresolved. No live adapter or spend approved.
 
@@ -832,7 +836,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** C §14.7/8; T phases 2/3; H §§3/4.
 
-### M08 (Q32) — Choose whether verified gateway payments require human approval.
+### OWN-M08 (Q32) — Choose whether verified gateway payments require human approval.
 
 **Today:** Option A human owner/admin review temporary default; automated option B disabled. Provider, fees, currency, settlement, chargebacks and refunds open; no live gateway.
 
@@ -844,7 +848,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** D Q32/Q16; H §6; docs/PAYMENT-GATEWAY-EXTENSION.md.
 
-### M09 (integration cost) — Approve any paid service or card requirement before activation.
+### OWN-M09 (integration cost) — Approve any paid service or card requirement before activation.
 
 **Today:** Free tiers only; no R2, paid fallback or spend. Existing architecture mentions respond.io paid as future owner decision; WhatsApp account-level free allowance and charges unverified.
 
@@ -1164,7 +1168,9 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### N08 (messaging) — Approve message template classification, opt-out and contact-window policy for live use.
 
-**Today:** Utility trial intent only; no live template text approved; +1 marketing template prohibition, applicable 24h/72h windows, opt-out blocks contact, no automatic re-consent. Actual provider rules must be rechecked.
+**Today:** The pilot only plans and accepts the two utility trial reminder intent kinds, for any country; migration 0027 requires the template key to equal one of those kinds. The planner/delivery interfaces do not classify marketing templates or test a recipient's +1 prefix; no live sender is wired. The architecture requires a future sender to block every marketing template to any +1 number (CLAUDE.md §10, WhatsApp restriction; TASKS.md phase 2), a deliberately broader internal rule than the US-specific external policy described in H §4. Do not claim this prefix guard, the 24h/72h windows or actual template approval are implemented. Existing intent eligibility checks opt-out; no automatic re-consent. Actual provider rules must be rechecked.
+
+**Superseded in relevant part 2026-11-27:** Previous wording, “+1 marketing template prohibition, applicable 24h/72h windows,” mixed the required future sender policy with present implementation. No change to the architectural +1 rule.
 
 **Why it matters:** Violations can harm customers and block account. **If changed:** Additional campaigns/channels require approved consent, template and dedupe controls.
 
@@ -1172,7 +1178,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
-**Reference:** C §10; T phase 2; H §§3/4.
+**Reference:** C §10, WhatsApp restriction; T phase 2; H §§3/4; tasks/notification-planner.ts, notification-enqueue.ts, notification-delivery.ts, notification-adapters.ts; migration 0027; src/worker/modules.ts.
 
 ### N09 (AI-A0) — Approve the AI field-access and staff privacy policy.
 
@@ -1225,7 +1231,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ## Reconciliation notes and remaining uncertainty
 
-- D Q17 (task permissions), Q19 (stage compare-and-set), Q20 (structured import conflicts), Q26 (avoid double count), and Q29 (hide unauthorized currency) are fixed technical/security work, not owner-selectable defaults; see O02, M01 and P06 for related owner scope decisions. D Q9, Q21, Q22, Q24, Q25, Q28, Q30 and Q31 have no mandatory production approval in the original register; they remain visible above because the defaults or integration gaps matter. Q1–Q37 are accounted for, including technical exclusions. C section 14 questions are cross-referenced rather than renumbered.
+- D Q17 (task permissions), Q19 (stage compare-and-set), Q20 (structured import conflicts), Q26 (avoid double count), and Q29 (hide unauthorized currency) are fixed technical/security work, not owner-selectable defaults; see O02, OWN-M01 and P06 for related owner scope decisions. D Q9, Q21, Q22, Q24, Q25, Q28, Q30 and Q31 have no mandatory production approval in the original register; they remain visible above because the defaults or integration gaps matter. Q1–Q37 are accounted for, including technical exclusions. C section 14 questions are cross-referenced rather than renumbered.
 - Prior confirmed decisions are not reopened by this checklist: twelve sellable packages and stable stop keys; teacher own availability, coordinator availability-only, owner/admin profile and wage management; sales all-family trial access until more staff; owner-specific discount authority distinct from the admin cap; direct recording restricted to human owner/admin (not sales or tokens). The numerical caps, actual pricing, remaining scopes and production implementation are still listed where not confirmed. The no-paid-services rule remains in force.
 - The original register and some earlier handoff sections predate accounting phases C–H. The later phase description and inspected code take precedence for current behavior (credit lots now exist but overpayment is blocked; refunds are still disabled by default; direct payment service remains restricted; legacy immutability draft is not a complete guard; actual period correction rules differ by source). No attempt is made to resolve unresolved commercial conflicts by inventing prices or rules.
 - Some operational settings are service-local, not in the 15-key central registry. The catalog, discount, credit-note, refund and ad-spend keys need an audited settings path before production. Current code checks are not proof that a live setting is approved. For planned features without a key or policy, the file/roadmap reference is given instead.

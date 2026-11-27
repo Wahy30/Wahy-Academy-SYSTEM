@@ -1,0 +1,174 @@
+// Phase H cross-source consistency, independent fictional fixtures.
+import { env } from 'cloudflare:test';
+import { afterEach,beforeEach,describe,expect,it } from 'vitest';
+import type { Principal } from '../src/contracts/api';
+import { authorize } from '../src/worker/rbac';
+import { TxImpl } from '../src/worker/tx';
+import { def } from '../src/modules/billing/module';
+import { record,type Ctx } from '../src/modules/billing/service';
+import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { changePeriodLock } from '../src/modules/billing/ledger-periods';
+import { ulid } from '../src/shared/ulid';
+import { reversePayment } from '../src/modules/billing/payment-reversals';
+import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
+import { createCreditNote,confirmCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
+import { REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { createExpense } from '../src/modules/billing/expenses';
+import { confirmExpense,recordExpensePayment,voidExpense } from '../src/modules/billing/expense-ledger';
+import { createPayroll } from '../src/modules/billing/payroll';
+import { confirmPayroll,recordPayrollPayment } from '../src/modules/billing/payroll-ledger';
+import { createAdSpendAccount,ingestAdSpend } from '../src/modules/billing/ad-spend';
+import { backfillAdSpend } from '../src/modules/billing/ad-spend-ledger';
+import { readLedgerReport,readLedgerJournal } from '../src/modules/billing/ledger-reports';
+import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
+import { RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
+import { createCard,resetFamilies } from './support/families-harness';
+
+const at='2026-01-15T12:00:00.000Z',now=new Date(at);
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
+function ctx(p:Principal=owner,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
+const run=(sql:string,...params:unknown[])=>env.DB.prepare(sql).bind(...params).run();
+const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results;
+const snapshot=()=>Promise.all(['ad_spend_postings','ad_spend_entries','ad_spend_observations','ad_spend_account_history','ad_spend_accounts','expense_payments','expense_history','expenses','payroll_payments','payroll_history','payroll_documents','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','refunds','refund_approvals','credit_notes','credit_note_history','credit_ledger','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoices','invoice_lines','invoice_issuances','payments','payment_allocations','journal_entries','journal_lines','period_lock_actions','audit_log','events'].map(rows));
+async function rejected(f:()=>Promise<unknown>,code='conflict'){const before=await snapshot();await expect(f()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
+const deleteOrder=['ad_spend_postings','ad_spend_entries','ad_spend_observations','ad_spend_account_history','ad_spend_accounts','expense_payments','expense_history','expenses','payroll_payments','payroll_history','payroll_documents','refunds','refund_approvals','credit_applications','payment_reversal_receipts','payment_allocation_reversals','payment_reversals','credit_ledger','credit_note_history','credit_notes','journal_lines','journal_entries','period_lock_actions','period_locks','invoice_draft_history','invoice_draft_lines','invoice_drafts','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'];
+const guards=['billing_ad_spend_postings_no_delete','billing_ad_spend_entries_no_delete','billing_ad_spend_observations_no_delete','billing_ad_spend_account_history_no_delete','billing_ad_spend_accounts_no_delete','billing_expense_payments_no_delete','billing_expense_history_no_delete','billing_expenses_no_delete','billing_payroll_payments_no_delete','billing_payroll_history_no_delete','billing_payroll_documents_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_credit_applications_no_delete','billing_payment_reversal_receipts_no_delete','billing_payment_allocation_reversals_no_delete','billing_payment_reversals_no_delete','billing_credit_ledger_no_delete','billing_credit_note_history_no_delete','billing_credit_notes_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','billing_draft_history_no_delete','billing_draft_lines_no_delete','billing_draft_no_delete','billing_issuance_no_delete'];
+async function cleanup(){
+  const db=env.DB,defs=await Promise.all(guards.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
+  if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
+  await db.batch([...guards.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...defs.map(d=>db.prepare(d!.sql)),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('invoice','payment','journal_reversal','credit_note','payment_reversal','credit_application','refund','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment')"),db.prepare('DELETE FROM settings WHERE key IN (?1,?2,?3,?4)').bind(DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY,CREDIT_REASON_KEY,REFUND_ENABLE_KEY)]);
+}
+beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
+async function enable(type='invoice'){
+  const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
+  await setFinancialSourceActive(ctx(),{source_type:type,active:true,expected_updated_at:s!.updated_at});
+}
+async function fixture(currency:'USD'|'EGP'='USD',phone='+12125550180'){
+  const f=(await createCard(phone)).family.id,t=ulid(),child=ulid(),sub=ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)",t,at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",child,f,at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01','Africa/Cairo',?6,?6)",sub,child,f,t,currency,at);
+  return {f,t,body:{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency,discount:{mode:'bps',value:500},lines:[{subscription_id:sub,currency,amount:1001,discount:{mode:'amount',value:100}}]}};
+}
+
+const day='2026-01-14',feb=new Date('2026-02-15T12:00:00.000Z');
+type Cur='USD'|'EGP';
+const report=(kind:string,currency:Cur='USD',period_start:string|null='2026-01-01',period_end='2026-01-31',limit=100,after:string|null=null)=>readLedgerReport(ctx(admin),{kind,currency,period_start,period_end,limit,after});
+const checklist=(limit=100,after:unknown=null)=>readPeriodCloseChecklist(ctx(admin),{period:'2026-01',limit,after});
+const close=()=>changePeriodLock(ctx(),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
+async function expense(currency:Cur,amount=300){
+  const r=await createExpense(ctx(admin),{expense:{category_code:'software',currency,amount,expense_date:day,payee_label:'Fictional vendor',description:'Fictional private description',receipt_ref:'fake_'+ulid()},idempotency_key:crypto.randomUUID()});
+  const c=await confirmExpense(ctx(admin),{expense_id:r.expense_id,expected_version:1,deferral_reason:null});return {id:r.expense_id,journal:c.journal_id};
+}
+async function payroll(teacher_id:string,currency:Cur){
+  const r=await createPayroll(ctx(admin),{payroll:{teacher_id,category_code:'teacher_pay',currency,amount:400,period_start:'2026-01-01',period_end:day},idempotency_key:crypto.randomUUID()});
+  const c=await confirmPayroll(ctx(admin),{payroll_id:r.payroll_id,expected_version:1,deferral_reason:null});return {id:r.payroll_id,journal:c.journal_id};
+}
+async function full(currency:Cur,phone:string){
+  const f=await fixture(currency,phone),d=await createInvoiceDraft(ctx(admin),f.body),i=await confirmInvoiceDraft(ctx(admin),{draft_id:d.draft_id});
+  const p=await record(ctx(admin),{family_id:f.f,amount:200,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i.invoice_id,amount:200}]});
+  await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
+  const r=await reversePayment(ctx(admin),{payment_id:p.payment_id,currency,mode:currency==='USD'?'to_credit':'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  const n=await createCreditNote(ctx(admin),{invoice_id:i.invoice_id,amount:100,currency,reason_code:'correction',idempotency_key:crypto.randomUUID()}),note=await confirmCreditNote(ctx(admin),n.credit_note_id);
+  const a=await createAdSpendAccount(ctx(admin),{platform:'meta',platform_account_id:'fake_'+ulid(),currency,sync_start_date:'2026-01-01',active:true});
+  const spend=await ingestAdSpend(ctx(admin),[{account_id:a.account_id,day,campaign_key:'fake_campaign',currency,amount:200,observed_at:at,idempotency_key:crypto.randomUUID()}]);
+  const ad=await backfillAdSpend(ctx(admin),spend[0]!.entry_id!);
+  const e=await expense(currency),ep=await recordExpensePayment(ctx(admin),{expense_id:e.id,currency,amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});
+  const salary=await payroll(f.t,currency),sp=await recordPayrollPayment(ctx(admin),{payroll_id:salary.id,currency,amount:150,payment_date:day,idempotency_key:crypto.randomUUID()});
+  return {invoice:i.invoice_id,payment:p.payment_id,reversal:r.payment_reversal_id,note:n.credit_note_id,noteJournal:note.journal_id,adJournal:ad.journal_id,reversalJournal:r.journal_id,expense:e,payroll:salary,expensePayment:ep,payrollPayment:sp};
+}
+async function enableAll(){for(const t of ['invoice','payment','credit_note','payment_reversal','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal'])await enable(t);}
+async function corrupt(table:string,id:string,value:string){
+  const name='billing_'+table+'_no_update',db=env.DB,guard=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>();
+  if(!guard?.sql)throw Error('missing fixture guard');
+  const col=table.endsWith('_history')?'posting_date':'payment_date';
+  await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('UPDATE '+table+' SET '+col+'=?2 WHERE id=?1').bind(id,value),db.prepare(guard.sql)]);
+}
+describe('Phase H unified ledger reports and close',()=>{
+  it('empty reports, strict currency/range/page and authorization; missing journal rejects',async()=>{
+    const input={kind:'trial_balance',currency:'USD',period_start:'2026-01-01',period_end:'2026-01-31',limit:100,after:null};
+    expect(await readLedgerReport(ctx(admin),input)).toMatchObject({balanced:true,total:{debit:0,credit:0},rows:[],next_cursor:null});
+    for(const patch of [{currency:null},{currency:'EUR'},{kind:'unknown'},{period_start:'2026-02-01'},{limit:0},{limit:101},{after:123},{kind:'balances'}])await rejected(()=>readLedgerReport(ctx(admin),{...input,...patch}),'validation');
+    await rejected(()=>readLedgerReport(ctx(sales),input),'forbidden');await rejected(()=>readLedgerJournal(ctx(sales),ulid()),'forbidden');await rejected(()=>readLedgerJournal(ctx(admin),ulid()));
+    await rejected(()=>readPeriodCloseChecklist(ctx(sales),{period:'2026-01',limit:10,after:null}),'forbidden');
+    expect(await checklist()).toMatchObject({scope:'global',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
+  });
+  it('reconciles USD and EGP recognition, cash, liabilities and all source drill-down lines using actual services',async()=>{
+    await enableAll();const usd=await full('USD','+12125550182'),egp=await full('EGP','+12125550183');
+    for(const [cur,f] of [['USD',usd],['EGP',egp]] as const){
+      const trial=await report('trial_balance',cur),income=await report('income_statement',cur),cash=await report('cash_movements',cur),balances=await report('balances',cur,null),sources=await report('source_totals',cur);
+      expect(trial.total.debit).toBe(trial.total.credit);expect(trial.total.debit).toBeGreaterThan(0);
+      const journalIds=new Set<string>();let debit=0,credit=0;
+      for(const row of trial.rows){expect(row.debit).toBe(row.lines.reduce((n,l)=>n+l.debit,0));expect(row.credit).toBe(row.lines.reduce((n,l)=>n+l.credit,0));for(const id of row.journal_ids)journalIds.add(id);expect(row.lines.every(l=>l.currency===cur)).toBe(true);}
+      for(const id of journalIds){const d=await readLedgerJournal(ctx(admin),id);expect(d.source.available).toBe(true);debit+=d.total.debit;credit+=d.total.credit;expect(d.lines.every(l=>l.journal_id===id)).toBe(true);expect(JSON.stringify(d)).not.toMatch(/Fictional vendor|Fictional private description|payee_label|receipt_ref|description|idempotency_key_hash/);}
+      expect([debit,credit]).toEqual([trial.total.debit,trial.total.credit]);
+      expect(income.total).toMatchObject({revenue:756,expense:900,net_income:-144});expect(income.total.revenue).toBe(trial.rows.filter(r=>r.account_type==='revenue'||r.account_type==='contra_revenue').reduce((n,r)=>n+r.credit-r.debit,0));expect(income.total.expense).toBe(trial.rows.filter(r=>r.account_type==='expense').reduce((n,r)=>n+r.debit-r.credit,0));
+      expect(cash.total).toMatchObject({cash_in:200,cash_out:cur==='USD'?250:450,cash_net:cur==='USD'?-50:-250});
+      expect(balances.rows).toEqual(expect.arrayContaining([expect.objectContaining({account_code:'receivable',normal_balance:756}),expect.objectContaining({account_code:'expense_payable',normal_balance:400}),expect.objectContaining({account_code:'salary_payable',normal_balance:250})]));
+      expect(balances.rows.filter(r=>r.account_code==='family_credit').reduce((n,r)=>n+r.normal_balance,0)).toBe(cur==='USD'?200:0);
+      expect(sources.rows).toEqual(expect.arrayContaining([expect.objectContaining({source_type:'invoice',revenue:856}),expect.objectContaining({source_type:'credit_note',revenue:-100}),expect.objectContaining({source_type:'payment',cash_in:200}),expect.objectContaining({source_type:'payment_reversal',revenue:0,expense:0,cash_out:cur==='USD'?0:200}),expect.objectContaining({source_type:'ad_spend',expense:200}),expect.objectContaining({source_type:'expense',expense:300}),expect.objectContaining({source_type:'payroll_accrual',expense:400}),expect.objectContaining({source_type:'expense_payment',expense:0,cash_out:100}),expect.objectContaining({source_type:'payroll_payment',expense:0,cash_out:150})]));
+      expect(sources.total).toEqual(trial.total);
+      const invoiceLine=sources.rows.find(r=>r.source_type==='invoice')!.lines[0]!;
+      const invoiceDetail=await readLedgerJournal(ctx(admin),invoiceLine.journal_id);
+      expect(invoiceDetail.source.document).toMatchObject({id:f.invoice,total:856,currency:cur});
+      const paymentLine=sources.rows.find(r=>r.source_type==='payment')!.lines[0]!;
+      expect((await readLedgerJournal(ctx(admin),paymentLine.journal_id)).source.document).toMatchObject({id:f.payment,amount:200,currency:cur});
+      const reversalDetail=await readLedgerJournal(ctx(admin),f.reversalJournal);expect(reversalDetail.source.document).toMatchObject({id:f.reversal,amount:200,currency:cur});
+      expect(reversalDetail.source.related).toContainEqual(expect.objectContaining({invoice_id:f.invoice,amount:200}));
+      expect((await readLedgerJournal(ctx(admin),f.expensePayment.journal_id)).source.document).toMatchObject({amount:100,expense_id:f.expense.id,currency:cur});
+      expect((await readLedgerJournal(ctx(admin),f.payrollPayment.journal_id)).source.document).toMatchObject({amount:150,payroll_id:f.payroll.id,currency:cur});
+      const nd=await readLedgerJournal(ctx(admin),f.noteJournal);expect(nd.source.document).toMatchObject({id:f.note,amount:100,currency:cur});
+      const ed=await readLedgerJournal(ctx(admin),f.expense.journal);expect(ed.source.history).toContainEqual(expect.objectContaining({status:'confirmed',amount:300,currency:cur}));
+      const pd=await readLedgerJournal(ctx(admin),f.payroll.journal);expect(pd.source.history).toContainEqual(expect.objectContaining({status:'confirmed',amount:400,currency:cur}));
+      const ad=await readLedgerJournal(ctx(admin),f.adJournal);expect(ad.source.document).toMatchObject({amount:200,currency:cur});
+      const page=await report('trial_balance',cur,'2026-01-01','2026-01-31',1);expect(page.rows).toHaveLength(1);expect(page.total).toEqual(trial.total);
+      const next=await report('trial_balance',cur,'2026-01-01','2026-01-31',100,page.next_cursor);expect([...page.rows,...next.rows]).toEqual(trial.rows);
+    }
+    expect(await checklist()).toMatchObject({issue_count:0,ready:true});expect(await close()).toMatchObject({locked:true,version:1});
+    expect(await changePeriodLock(ctx(),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true})).toMatchObject({locked:false,version:2});
+  },30000);
+  it('actual reversal date preserves prior period recognition and resolves original source history',async()=>{
+    await enable('expense');await enable('journal_reversal');const e=await expense('USD',500);await close();
+    const r=await voidExpense(ctx(admin,env.DB,feb),{expense_id:e.id,expected_version:2,reason_code:'correction'});
+    expect((await report('income_statement')).total.expense).toBe(500);expect((await report('income_statement','USD','2026-02-01','2026-02-28')).total.expense).toBe(-500);
+    const detail=await readLedgerJournal(ctx(admin),r.journal_id);expect(detail.original).toMatchObject({id:e.journal});expect(detail.source).toMatchObject({source_type:'expense',source_id:e.id,history:expect.arrayContaining([expect.objectContaining({status:'voided'})])});
+    const prior=await report('balances','USD',null,'2026-01-31'),later=await report('balances','USD',null,'2026-02-28');expect(prior.rows.find(x=>x.account_code==='expense_payable')?.normal_balance).toBe(500);expect(later.rows.find(x=>x.account_code==='expense_payable')?.normal_balance).toBe(0);
+  });
+  it('keeps draft journals out of totals, reports global blockers and enforces hard selection and safe-integer limits',async()=>{
+    await enable('expense_payment');const db=env.DB;
+    const insert=(id:string,source:string,d='2026-01-14')=>db.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,'expense_payment',?2,'pay',?3,'USD','draft',?4,'user:u_admin',?4)").bind(id,source,d,at);
+    const draftId=ulid();await insert(draftId,ulid()).run();
+    expect((await report('trial_balance')).line_count).toBe(0);await rejected(()=>readLedgerJournal(ctx(admin),draftId));
+    const state=await readPeriodCloseChecklist(ctx(),{period:'2026-02',limit:1,after:null});
+    expect(state).toMatchObject({scope:'global',ready:false,can_close:false,draft_journal_count:1,draft_journal_ids:[draftId]});await rejected(close);
+    for(let start=0;start<251;start+=10){
+      const stmts:D1PreparedStatement[]=[];
+      for(let i=start;i<Math.min(start+10,251);i++){
+        const j=ulid();stmts.push(insert(j,ulid()));
+        for(const [account,debit,credit] of [['la_expense_payable',1,0],['la_cash',0,1]] as const)stmts.push(db.prepare("INSERT INTO journal_lines(id,entry_id,currency,account_id,debit,credit,created_at,created_by) VALUES(?1,?2,'USD',?3,?4,?5,?6,'user:u_admin')").bind(ulid(),j,account,debit,credit,at));
+        stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
+      }
+      await db.batch(stmts);
+      if(start===240)expect((await report('trial_balance')).line_count).toBe(500);
+    }
+    await expect(report('trial_balance')).rejects.toMatchObject({code:'conflict',message:'ledger report requires a narrower selection'});
+    expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
+    await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
+    await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});
+  },30000);
+  it('each expense/payroll reconciliation view independently blocks service close and atomic raw close',async()=>{
+    await enableAll();const f=await fixture(),e=await expense('USD'),p=await payroll(f.t,'USD');
+    const ep=await recordExpensePayment(ctx(admin),{expense_id:e.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()}),pp=await recordPayrollPayment(ctx(admin),{payroll_id:p.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});
+    const eh=await env.DB.prepare("SELECT id FROM expense_history WHERE expense_id=?1 AND status='confirmed'").bind(e.id).first<{id:string}>(),ph=await env.DB.prepare("SELECT id FROM payroll_history WHERE payroll_id=?1 AND status='confirmed'").bind(p.id).first<{id:string}>();
+    for(const [table,id,view,type,source] of [['expense_history',eh!.id,'ledger_expense_issues','expense',e.id],['expense_payments',ep.expense_payment_id,'ledger_expense_payment_issues','expense_payment',ep.expense_payment_id],['payroll_history',ph!.id,'ledger_payroll_accrual_issues','payroll_accrual',p.id],['payroll_payments',pp.payroll_payment_id,'ledger_payroll_payment_issues','payroll_payment',pp.payroll_payment_id]] as const){
+      await corrupt(table,id,'2026-01-13');const state=await checklist(1);
+      expect(state.ready).toBe(false);expect(state.counts).toContainEqual({view,count:expect.any(Number)});expect(state.counts.find(x=>x.view===view)!.count).toBeGreaterThan(0);
+      expect((await checklist()).issues).toContainEqual({source_type:type,source_id:source,issue:'amount_mismatch'});
+      await rejected(close);await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);
+      await corrupt(table,id,day);expect((await checklist()).ready).toBe(true);
+    }
+    expect((await checklist()).counts.map(x=>x.view)).toEqual([...RECONCILIATION_VIEWS]);expect(await close()).toMatchObject({locked:true});
+  });
+});

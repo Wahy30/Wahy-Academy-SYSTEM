@@ -15,8 +15,7 @@ beforeAll(async()=>{
  adId=(await enterManualAdSpend(ctx(),{account_id:a.account_id,day:'2026-01-15',campaign_key:'fake_campaign',currency:'USD',amount:300,kind:'base',reason_code:null,idempotency_key:crypto.randomUUID()})).entry_id;
  expect(await deferralDay(ctx(),'2026-01-15')).toBe('2026-02-01');
 },120000);
-for(const type of ['expense','payroll_accrual','ad_spend'] as const)it('R2-07 A08: DB rejects skipped first eligible day for '+type,async()=>{
- const day='2026-03-02';
+for(const type of ['expense','payroll_accrual','ad_spend'] as const)for(const day of ['2026-03-02','2040-01-01'])it('R2-07 A08: DB rejects invalid deferral '+day+' for '+type,async()=>{
   const c=ctx(),before=await snapshot();
   if(type==='expense'){
    const e=await expenseState(env.DB,expenseId);if(!e)throw Error('missing expense fixture');const category=await expenseCategory(c,e.category_code);
@@ -30,6 +29,6 @@ for(const type of ['expense','payroll_accrual','ad_spend'] as const)it('R2-07 A0
    const category=await expenseCategory(c,'ads'),j=await stageExpenseAccrual(c,type,adId,'spend',day,'USD',300,category);
    c.tx.run('INSERT INTO ad_spend_postings(id,journal_id,posting_date,category_version_id,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[adId,j.journal_id,day,category.version_id,'late_ad_spend',c.now.toISOString(),c.tx.actor],{entity:'ad_spend_postings',entityId:adId,action:'defer'});
   }
-  let accepted=false;try{await c.tx.commit();accepted=true;}catch(e){if(!/billing_(expense|payroll|ad_spend)_conflict|ledger_(post|finalize)_conflict/.test(String(e)))throw e;expect(await snapshot()).toEqual(before);}
- expect(accepted,'wrong deferral admitted despite earlier open February: '+type).toBe(false);
+  let accepted=false;try{await c.tx.commit();accepted=true;}catch(e){if(day==='2040-01-01'){expect(String(e)).toContain('billing_'+(type==='payroll_accrual'?'payroll':type)+'_conflict');}else if(!/billing_(expense|payroll|ad_spend)_conflict|ledger_(post|finalize)_conflict/.test(String(e)))throw e;expect(await snapshot()).toEqual(before);}
+ expect(accepted,'wrong deferral admitted despite earlier open February: '+type+' '+day).toBe(false);
 },120000);

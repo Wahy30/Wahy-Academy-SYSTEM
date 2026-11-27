@@ -10,7 +10,9 @@
 // Two distinct layers: R3-11A uses exact installed views UNION ALL an isolated
 // fictional issue-output feed, to stress the real D1 read/merge and installed close
 // guards without manufacturing thousands of invalid financial documents. This is
-// NOT a proof that each underlying source detector finds 501 historical corruptions.
+// In addition, the exact installed detector SELECT is evaluated on fictional CTE
+// source facts at every size, with a clean control. These are isolated SQL predicate
+// fixtures, NOT 501 actual posted/corrupted financial documents per source.
 // Original view SQL is retained in the union and restored exactly in finally;
 // no trigger is disabled, no actual financial fact is forged or edited.
 // R3-11B exercises original unmodified views with real historical invoice facts,
@@ -53,15 +55,12 @@ const rawClose=()=>run("INSERT INTO period_lock_actions(id,period,version,action
 beforeAll(async()=>{await resetFamilies();},timeout);
 function fixtures(v:View,n:number):Fixture[]{
   return Array.from({length:n},(_,i)=>({
-    view_name:v[0],source_type:v[1],source_id:'000000000000000000'+Math.floor(i/2).toString().padStart(8,'0'),
-    // Pair two distinct issue codes on the same tuple prefix to test the third key.
-    // Use valid issue codes; this is an output-boundary fixture, not a source detector claim.
-    issue:i%2?'amount_mismatch':v[2]==='amount_mismatch'?'invalid_source':v[2],
-    currency:i%2?'EGP':'USD',amount:i%2?2000+i:100+i,ordinal:i+1
+    view_name:v[0],source_type:v[1],source_id:'000000000000000000'+i.toString().padStart(8,'0'),
+    issue:v[2],currency:i%2?'EGP':'USD',amount:i%2?2000+i:100+i,ordinal:i+1
   }));
 }
-// For source types sharing the default mismatch code, alternate invalid_source/mismatch
-// in the opposite order. Ensure no duplicate tuple even for equal source IDs.
+// Each fixture uses an issue the actual source detector can emit. A separate
+// mixed-source case adds two distinct issue codes for the same source/id.
 async function addFeed(data:Fixture[]){
   for(let i=0;i<data.length;i+=100)await run("INSERT INTO "+feed+"(view_name,source_type,source_id,issue,currency,amount,ordinal) SELECT json_extract(value,'$.view_name'),json_extract(value,'$.source_type'),json_extract(value,'$.source_id'),json_extract(value,'$.issue'),json_extract(value,'$.currency'),json_extract(value,'$.amount'),json_extract(value,'$.ordinal') FROM json_each(?1)",JSON.stringify(data.slice(i,i+100)));
 }
@@ -90,11 +89,65 @@ async function withFeed(fn:()=>Promise<void>){
     expect(await stmt("SELECT name FROM sqlite_master WHERE name=?1",feed).first()).toBeNull();
   }
 }
+// Evaluate the installed detector body, not a handwritten replacement predicate.
+// Only the input relations are isolated CTEs; one clean control per scenario
+// must be excluded. Legacy exercises the installed invoice issue detector plus
+// the top-level union; its invoice-facts and posting-mismatch inputs are precomputed.
+function body(sql:string|undefined,name:string){
+  const m=sql?.match(/\bAS\s+([\s\S]+)$/i);if(!m)throw Error('missing view SELECT '+name);
+  return m[1]!.trim().replace(/;$/,'');
+}
+const empty=(name:string,cols:string)=>name+' AS (SELECT '+cols.split(',').map(c=>'NULL AS '+c).join(',')+' WHERE 0)';
+const cte=(name:string,select:string)=>name+' AS ('+select+')';
+async function detector(v:View,data:Fixture[],extraIssue=false){
+  const definition=body(await installed(v[0],'view'),v[0]),type=v[1];
+  const clean={...data[0]!,source_id:'00000000000000000000999999',ordinal:0};
+  const manifest=[...data.map(x=>({...x,bad:1})),{...clean,bad:0}];
+  const input="fixture AS (SELECT json_extract(value,'$.source_id') AS id,json_extract(value,'$.currency') AS currency,json_extract(value,'$.amount') AS amount,json_extract(value,'$.bad') AS bad FROM json_each(?1))";
+  const journal=(kind:string,where='',date="'2026-01-15'")=>cte('journal_entries',"SELECT id,id AS source_id,'"+type+"' AS source_type,'"+kind+"' AS posting_kind,currency,'posted' AS status,"+date+" AS posting_date,NULL AS reversal_of FROM fixture "+where);
+  let relations:string[]=[];
+  switch(type){
+    case 'invoice':
+      relations=[cte('invoices','SELECT id FROM fixture'),cte('ledger_legacy_invoice_facts','SELECT id AS source_id,'+(extraIssue?'CASE WHEN bad=1 THEN 0 ELSE 1 END':'1')+' AS valid FROM fixture'),
+        journal('issue','WHERE bad=0'),empty('ledger_legacy_invoice_posting_mismatches','source_id'),
+        cte('ledger_legacy_invoice_issues',body(await installed('ledger_legacy_invoice_issues','view'),'ledger_legacy_invoice_issues')),
+        ...['ledger_legacy_payment_issues','ledger_legacy_refund_issues','ledger_legacy_journal_issues'].map(n=>empty(n,'source_type,source_id,issue')),
+        empty('payment_allocations','id,payment_id,invoice_id'),empty('payments','id')];break;
+    case 'credit_note':
+      relations=[cte('credit_notes','SELECT id,currency FROM fixture'),cte('credit_ledger',"SELECT id AS source_id,'credit_note' AS source_type,amount FROM fixture"),
+        cte('credit_note_history',"SELECT id AS note_id,'confirmed' AS status,amount AS credit_amount,id AS journal_id FROM fixture WHERE bad=0"),journal('confirm')];break;
+    case 'payment_reversal':
+      relations=[cte('payment_reversals',"SELECT id,id AS journal_id,currency,'cash_correction' AS mode FROM fixture"),cte('payment_reversal_receipts','SELECT id FROM fixture WHERE bad=0'),journal('cash_correction')];break;
+    case 'credit_application':
+      relations=[cte('credit_applications',"SELECT id,id AS journal_id,currency,amount,'origin' AS origin_id FROM fixture"),
+        cte('credit_ledger',"SELECT 'credit_application' AS source_type,id AS source_id,'origin' AS origin_id,-amount AS amount,currency FROM fixture WHERE bad=0"),journal('apply')];break;
+    case 'credit_ledger':
+      relations=[cte('credit_ledger',"SELECT id,'credit_application' AS source_type,id AS source_id,'origin' AS origin_id,-amount AS amount,currency FROM fixture"),
+        cte('credit_applications',"SELECT id,'origin' AS origin_id,amount,currency FROM fixture WHERE bad=0"),empty('payment_reversal_receipts','id'),empty('refunds','id,credit_lot_id,amount,currency')];break;
+    case 'ad_spend':
+      relations=[cte('ad_spend_entries','SELECT id,amount,currency FROM fixture'),cte('ad_spend_postings',"SELECT id,id AS journal_id,'2026-01-15' AS posting_date FROM fixture WHERE bad=0"),journal('spend')];break;
+    case 'ad_spend_observation':
+      relations=[cte('ad_spend_observations','SELECT id,NULL AS previous_id,amount AS delta,currency FROM fixture'),cte('ad_spend_entries','SELECT id AS observation_id,amount,currency FROM fixture WHERE bad=0')];break;
+    case 'expense':case 'payroll_accrual':{
+      const root=type==='expense'?'expenses':'payroll_documents',history=type==='expense'?'expense_history':'payroll_history',foreign=type==='expense'?'expense_id':'payroll_id';
+      relations=[cte(root,'SELECT id FROM fixture'),cte(history,"SELECT id AS "+foreign+",1 AS version,'draft' AS status,NULL AS journal_id,currency,NULL AS posting_date,NULL AS category_version_id FROM fixture WHERE bad=0"),journal('confirm')];break;
+    }
+    case 'expense_payment':case 'payroll_payment':{
+      const root=type==='expense_payment'?'expense_payments':'payroll_payments',history=type==='expense_payment'?'expense_history':'payroll_history',foreign=type==='expense_payment'?'expense_id':'payroll_id';
+      relations=[cte(root,"SELECT id,id AS "+foreign+",id AS journal_id,currency,'2026-01-15' AS payment_date FROM fixture"),
+        cte(history,"SELECT id AS "+foreign+",'confirmed' AS status,currency,'2026-01-14' AS posting_date FROM fixture"),journal('pay','','CASE WHEN bad=1 THEN \'2026-01-14\' ELSE \'2026-01-15\' END')];break;
+    }
+    default:throw Error('unhandled installed detector '+type);
+  }
+  const actual=(await stmt('WITH '+[input,...relations].join(',')+' SELECT source_type,source_id,issue FROM ('+definition+') ORDER BY source_type,source_id,issue',JSON.stringify(manifest)).all<LegacyIssue>()).results;
+  const expected=data.map(project);if(extraIssue)expected.push(...data.map(x=>({...project(x),issue:'invalid_source' as const})));
+  expect(actual,v[0]+' actual detector fixture '+data.length).toEqual(expected.sort(compare));
+}
 async function sweep(expected:LegacyIssue[],limit:number,label:string){
   let after:LegacyIssue|null=null,offset=0,pages=0;
   const collected:LegacyIssue[]=[];
   do{
-    const page=await reconcileLedger(ctx(owner),{limit,after});
+    const page:Awaited<ReturnType<typeof reconcileLedger>>=await reconcileLedger(ctx(owner),{limit,after});
     const want=expected.slice(offset,offset+limit);
     expect(page.issues,label+' page '+pages).toEqual(want);
     expect(page.issues.length).toBeLessThanOrEqual(limit);
@@ -128,8 +181,10 @@ async function rejectedClose(label:string){
   expect(await state()).toEqual({period,version:0,locked:false});
 }
 for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging and close fences',async()=>{
+  const manifest=fixtures(v,501);
+  for(const n of sizes)await detector(v,manifest.slice(0,n));
   await withFeed(async()=>{
-    const original=await stable(),manifest=fixtures(v,501);let previous=0;
+    const original=await stable();let previous=0;
     for(const n of sizes){
       await addFeed(manifest.slice(previous,n));previous=n;
       const data=manifest.slice(0,n),expected=data.map(project).sort(compare),label=v[0]+' n='+n;
@@ -156,14 +211,17 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
 },timeout);
 
 it('R3-11A mixed all 11 sources: stable global tuple order, complete counts and live cursor restart',async()=>{
+  // The actual legacy detector can return missing and invalid_source for one ID.
+  // Verify the pair independently before adding it to the mixed paging manifest.
+  const tie=fixtures(views[0],1)[0]!;await detector(views[0],[tie],true);
   await withFeed(async()=>{
-    const data=views.flatMap(v=>fixtures(v,101)),before=await stable();
+    const data=[...views.flatMap(v=>fixtures(v,101)),{...tie,issue:'invalid_source' as const}],before=await stable();
     await addFeed(data.slice().reverse());
     const expected=data.map(project).sort(compare);
     await counts(data,'mixed');
     for(const limit of pageSizes)await sweep(expected,limit,'mixed '+limit);
     const first=await reconcileLedger(ctx(owner),{limit:100,after:null});
-    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(1111);
+    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(1112);
     // An issue in the final source is not on the first page. It independently
     // blocks close when all other output rows have been resolved.
     const last=data.find(x=>compare(project(x),expected[expected.length-1]!)===0)!;
@@ -188,7 +246,7 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
     const id=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05',?3,?4,0,?4,'open',?5,?5,'user:u_admin')",id,f,currency,amount,at);return id;
   };
   const usd=await insert('USD',123),egp=await insert('EGP',456);
-  const expected:LegacyIssue[]=[{source_type:'invoice',source_id:usd,issue:'missing'},{source_type:'invoice',source_id:egp,issue:'missing'}].sort(compare) as LegacyIssue[];
+  const expected:LegacyIssue[]=[{source_type:'invoice',source_id:usd,issue:'missing'},{source_type:'invoice',source_id:egp,issue:'missing'}];expected.sort(compare);
   const before=await stable();for(const limit of pageSizes)await sweep(expected,limit,'actual historical');
   expect(await stable()).toEqual(before);expect((await check(1)).issue_count).toBe(2);
   await expect(close()).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});

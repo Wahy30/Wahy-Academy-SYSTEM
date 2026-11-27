@@ -91,7 +91,8 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   }
   const name = input.name === undefined ? before.name : checkName(input.name);
   const role = input.role === undefined ? before.role : checkRole(input.role);
-  const active = input.active === undefined ? before.active : input.active === true;
+  if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
+  const active = input.active === undefined ? before.active : input.active;
   if (id === actorUserId && (role !== before.role || !active)) throw new ApiError('validation', 'you cannot change your own role or deactivate yourself');
   const losesOwner = before.role === 'owner' && before.active && (role !== 'owner' || !active);
   if (losesOwner && (await activeOwners(db)) <= 1) throw new ApiError('conflict', 'at least one active owner is required');
@@ -105,6 +106,9 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
     }
     tx.assert('SELECT 1 WHERE COALESCE((SELECT group_concat(id) FROM teachers WHERE user_id = ?1 AND active = 1 AND deleted_at IS NULL), \'\') = ?2', [id, linked?.id ?? '']);
   }
+  // S1 fix proposal: both guards run first in the same batch as the UPDATE, so a stale read cannot commit.
+  tx.expect('users', id, before.updated_at);
+  if (losesOwner) tx.assert("SELECT 1 WHERE (SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL AND id <> ?1) >= 1", [id]);
   const at = now.toISOString();
   tx.run(
     `UPDATE users SET name = ?2, role = ?3, active = ?4, updated_at = ?5 WHERE id = ?1 AND updated_at = ?6`,

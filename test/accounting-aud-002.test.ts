@@ -102,10 +102,12 @@ async function wrong(type:LegacyType,id:string,currency:Currency,date:string,n:n
   expect(await sourceIssues(env.DB,type,id)).toEqual(['amount_mismatch']);
   const before=await snapshot();await expect(backfill(type,id)).rejects.toMatchObject({code:'conflict',message:'legacy source has reconciliation differences'});expect(await snapshot()).toEqual(before);
 }
-async function refund(payment_id:string,currency:Currency,instant:string){
+async function refund(payment_id:string,currency:Currency,instant:string,historical=false){
   const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();if(!a)throw Error('missing allocation');
   const idempotency_key=crypto.randomUUID(),clock=new Date(instant),v=await createRefundApproval(ctx(owner,env.DB,clock),{payment_id,currency,amount:1,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:a.id,amount:1}]});
-  return (await recordRefund(ctx(admin,env.DB,clock),{approval_id:v.approval_id,idempotency_key})).refund_id;
+  if(historical)await run("UPDATE financial_source_types SET active=0 WHERE code='refund'");
+  try{return (await recordRefund(ctx(admin,env.DB,clock),{approval_id:v.approval_id,idempotency_key})).refund_id;}
+  finally{if(historical)await enable('refund');}
 }
 it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic close refusal',async()=>{
   await resetFamilies();await enable('invoice','payment','refund');
@@ -142,7 +144,7 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   }
   const g=await family(),k=await invoice(g,'EGP','2026-01-31T21:30:00.000Z'),q=await paid(g,k,'EGP','2026-01-31T21:30:00.000Z',10);
   await valid('payment',q.payment_id,'2026-01-31');await wrong('invoice',k,'EGP','2026-02-01',100);
-  await wrong('refund',await refund(q.payment_id,'EGP','2026-01-31T21:30:00.000Z'),'EGP','2026-02-01',1);
+  await wrong('refund',await refund(q.payment_id,'EGP','2026-01-31T21:30:00.000Z',true),'EGP','2026-02-01',1);
   // End-exclusive range: missing source posting fails closed, already present historical journal is flagged.
   const outside=await invoice(await family(),'USD',end),unchanged=await snapshot();
   await expect(backfill('invoice',outside)).rejects.toMatchObject({code:'conflict',message:'Cairo accounting calendar unavailable or differs'});expect(await snapshot()).toEqual(unchanged);

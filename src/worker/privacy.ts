@@ -71,6 +71,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount'] },
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
+  refund_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','refund_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash'] },
   refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor','credit_lot_id'] },
   refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id','credit_lot_id'] },

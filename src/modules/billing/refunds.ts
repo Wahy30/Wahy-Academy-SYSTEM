@@ -5,6 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { invalid,conflict,isId,sha256 } from './validation';
 import { requireScope,type Ctx } from './service';
 import { creditLot,stageCreditEntry,stageCorrection,correctionConflict } from './correction-common';
+import { sourceEnabled,stageNewRefundLedger } from './ledger-legacy';
 
 export const REFUND_ENABLE_KEY='finance.refunds_enabled'; // Pilot gate only, NOT a registered config or exposed write API.
 export const REFUND_REASON_CODES=['duplicate_payment','service_cancelled','other'] as const;
@@ -116,8 +117,10 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   const p=await livePayment(ctx,a.payment_id,a.currency),existing=await refundByKey(ctx.db,key);
   if(existing)return replay(existing,a,ctx.tx.actor);
   await checkCreditRefund(ctx,a,p);guard(ctx,role,p,a.created_by);
-  const refundId=ulid(),at=ctx.now.toISOString();
+  const refundId=ulid(),at=ctx.now.toISOString(),active=await sourceEnabled(ctx.db,'refund');
+  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0]);
   if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}
+  else if(active)await stageNewRefundLedger(ctx,refundId,a);
   ctx.tx.run('INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
     [refundId,a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.allocations_json,key,at,ctx.tx.actor,a.credit_lot_id],{entity:'refunds',entityId:refundId,action:'create',after:{approval_id:a.id,...auditFacts(a)}});
   ctx.tx.emit('payment.refunded',{paymentId:p.id,familyId:p.family_id,amountMinor:a.amount,currency:a.currency});

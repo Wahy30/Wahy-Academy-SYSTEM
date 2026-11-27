@@ -33,7 +33,7 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
 }
 /** Retry one exact authoritative document, not arbitrary journal facts. No auto-repair of drift,
  * duplicates, orphans or unsupported legacy refund payments. A19 permits a human-authorized
- * missing payment to be explicitly deferred; other closed sources remain blocked. Caller loops missing IDs.
+ * missing payment or unlinked historical refund to be explicitly deferred; other closed sources remain blocked. Caller loops missing IDs.
  */
 export async function backfillLedgerSource(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['source_type','source_id']),type=legacyType(v.source_type),id=sourceId(v.source_id);
@@ -42,7 +42,7 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown){
   const result=await stageLegacy(ctx,type,id,undefined,true);
   if(ctx.tx.pending===0)return result;
   try{await ctx.tx.commit();}catch(e){
-    if(!ledgerConflict(e)&&!/billing_payment_deferral_conflict/i.test(String(e)))throw e;
+    if(!ledgerConflict(e)&&!/billing_(payment|refund)_deferral_conflict/i.test(String(e)))throw e;
     if((await sourceIssues(ctx.db,type,id)).length===0){
       await ledgerAuth(ctx);if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
       // A concurrent exact posting won. The immutable posted row is validated by stageLegacy's read-only replay path.

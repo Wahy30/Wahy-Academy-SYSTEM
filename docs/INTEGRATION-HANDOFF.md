@@ -464,3 +464,18 @@ New indexed read-only billing reconciliation compares each original allocation-c
 
 ### R2-09 — Deferred receipt and posted invoice ownership (0061)
 Deferred payment family_id and posted legacy invoice family_id (including issued invoices without receipt) can move only to a nondeleted current canonical merge destination with OLD.family_id in its reverse merge ancestry. 0035/0056 remain authoritative for managed/receipt-backed invoices; existing audited family.merged handler and stale-target recheck unchanged. No unrelated or reverse/intermediate move; no historical rewrites, financial or attribution policy beyond this narrow scope. DB proves lineage, not handler invocation or audit identity; authorized service/runtime still required, P02 and A06 remain unconfirmed by owner. Review-2 paired probe ordinary plus individual rejection and audited multi-hop positive control, preserving evidence and exact original payment replay. Existing inspected family merge fixtures already establish lineage; no fixture modifications identified. Runtime verification pending.
+
+### AUD-011b — Shared audit-row pagination and durable continuation (design agreed; owner unconfirmed)
+
+Design: [AUD-011b-DESIGN.md](AUD-011b-DESIGN.md), agreed by engineer, ChatGPT and Main; owner unconfirmed. Existing approved AUD-011 target pagination decision remains unchanged (OWNER-DECISIONS.md:1345). Engineer verified R3-01–04 and typecheck at 2d88fd7. No production implementation in this step.
+
+- Existing jobs cursor is durable: jobs.ts:30–48 loads it, :54–62 stages cursor/progress/status with the job effect, and tx.ts:181–188 commits the combined batch; tx.ts:147–165 enqueues a job with null cursor. Prefer existing job storage; no new table unless evidence proves necessary.
+- Integration boundary: redactAudit currently commits its own batches (audit-redaction.ts:90–120); public HandlerTx/JobRunner does not expose TxImpl.addInfra (tx.ts:168–172). Do not cast around ownership, change contracts/dispatcher/routes/RBAC, or call runtime-owned commit from a handler/job. Claude Code to decide the sanctioned staging/registration and completion path if a shared adapter is necessary. Until then design bounded (at,id) keyset restart inside the owning unit, retaining committed-page evidence and retryability. Do not claim a durable job exists merely because the helper can page; do not mark erasure complete until remaining scoped audit and source-note checks pass. No new policies, real data or money changes.
+- Tests only: [accounting-aud-011b.test.ts](../test/accounting-aud-011b.test.ts) at 217c379. All exact erasure/retry completion assertions are ordinary tests; only demonstrated source-level gaps below are expected failures. Setup and actual helper execution are outside it.fails, so fixture failures remain visible. Runtime results pending engineer verification; R3-04 unchanged.
+
+| Finding | Source-level evidence | Required outcome |
+|---|---|---|
+| AUD-011b-B1 | audit-redaction.ts:75–87 reads all matching audit JSON before slicing write batches; cases 101, 500, 501, 1001. | Actual SELECT pages <=100, stable (at,id) keyset, no OFFSET, exact complete erasure and unchanged unrelated rows. |
+| AUD-011b-B2 | audit-redaction.ts:75–123 retries from the beginning, reassigning permits to already committed rows; no saved operation cursor. | After interruption after 200 of 501 rows, preserve committed permits, process remaining 301, count exactly 501 once and leave zero unsanitized rows. |
+
+No migration, source, original test or shared infrastructure changes; stop at engineer review of runtime results before writing production code.

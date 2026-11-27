@@ -79,7 +79,7 @@ it.sequential('OD-03 '+proposal+': cap referral reward, separate creator from re
 },timeout);
 it.sequential('OD-04 '+proposal+': reject negative or absurd ad spend and currency/account mismatch (Part 397)',async()=>{
  const base={date:'2026-01-01',account:'usd',currency:'USD',spend:99,impressions:0,conversations:0,leads:0};
- expect((await req('POST','/meta/spend','marketing',base)).status).toBe(201);
+ expect((await req('POST','/meta/spend','marketing',base)).status).toBe(200);
  const results=[];
  for(const [index,over] of [{spend:-1},{spend:Number.MAX_SAFE_INTEGER},{spend:2**53+2},{currency:'EGP'}].entries()){
   const before=await rows('ad_spend_daily'),r=await req('POST','/meta/spend','marketing',{...base,date:'2026-01-0'+(index+2),...over});

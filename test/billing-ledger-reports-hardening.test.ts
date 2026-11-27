@@ -127,7 +127,7 @@ describe('Phase H report hardening',()=>{
     const v=await voidExpense(ctx(),{expense_id:e.expense_id,expected_version:500,reason_code:'correction'});
     expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM expense_history WHERE expense_id=?1').bind(e.expense_id).first()).toEqual({count:501});
     const voidJournal=v.journal_id;if(voidJournal===null)throw Error('voided expense has no journal');
-    for(const id of [confirmedJournal,voidJournal])await expect(detail(id)).rejects.toMatchObject({code:'conflict',message:'journal source requires a narrower selection'});
+    for(const id of [confirmedJournal,voidJournal])await expect(detail(id)).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
   },30000);
   it('accepts 500 distinct invoice allocations and rejects 501 related rows (no history overflow)',async()=>{
     await enable('invoice');familyId=(await createCard('+12125550186')).family.id;invoiceId=ulid();
@@ -150,7 +150,7 @@ describe('Phase H report hardening',()=>{
     await addAllocations(1,500);const d=await detail(journal.journal_id);
     expect(d.source.history).toEqual([]);expect(d.source.related).toHaveLength(500);expect(d.source.related.every(r=>r['invoice_id']===i&&r['amount']===1)).toBe(true);
     await addAllocations(501,501);expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM payment_allocations WHERE invoice_id=?1').bind(i).first()).toEqual({count:501});
-    await expect(detail(journal.journal_id)).rejects.toMatchObject({code:'conflict',message:'journal source requires a narrower selection'});
+    await expect(detail(journal.journal_id)).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
   },30000);
   it.each([{value:null},{value:{count:-1}},{value:{count:0.5}},{value:{count:Number.MAX_SAFE_INTEGER+1}}])('rejects malformed reconciliation count %j',async ({value})=>{
     const fault=countFault(new Map([[issueSql,value]]));await expect(checklist(fault.db)).rejects.toMatchObject({code:'conflict',message:'reconciliation count unavailable'});expect(fault.hits.has(issueSql)).toBe(true);

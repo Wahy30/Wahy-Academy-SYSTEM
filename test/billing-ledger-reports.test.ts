@@ -213,7 +213,7 @@ describe('Phase H unified ledger reports and close',()=>{
       await db.batch(stmts);
       if(start===240)expect((await report('trial_balance')).line_count).toBe(500);
     }
-    await expect(report('trial_balance')).rejects.toMatchObject({code:'conflict',message:'ledger report requires a narrower selection'});
+    await expect(report('trial_balance')).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
     expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
     await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});

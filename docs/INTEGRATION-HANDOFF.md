@@ -8,6 +8,66 @@ Baseline: pilot/backend-config-1 at ada515a59c2f64ef7a9456762ddfc149073debb8; 26
 
 Authority: [CLAUDE.md](../CLAUDE.md) governs architecture/security, [TASKS.md](../TASKS.md) work order, [OWNER-DECISIONS.md](OWNER-DECISIONS.md) the sole source of owner decisions and approved values (authority structure recorded 2026-11-27), [DECISIONS.md](DECISIONS.md) historical log only, and [PAYMENT-GATEWAY-EXTENSION.md](PAYMENT-GATEWAY-EXTENSION.md) gateway design. Preserve single table ownership, runtime-owned transactions and audit/outbox semantics. Claude Code owns contracts, dispatcher, RBAC and live integrations. Do not use actual family, child, teacher, payment or conversation data in development or simulation. No paid or card-required services before explicit owner approval; keep separate staging/production databases and secrets. Do not treat this document or a passing test suite as approval.
 
+## Current integration proposal — 27 November 2026 (docs-status-refresh-1)
+
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner**
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك**
+
+Dated snapshot, not production approval. The proposed replay/integration order below uses the previously checked refs and the latest selected heads checked during this refresh, including the four newly supplied pins. It does not claim that this exact set has been merged or tested together. The earlier independent scratch conflict evidence is [MERGE-ORDER-PROPOSAL.md @ 04f9c27e](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/04f9c27e418e1c7d387105f8408d5320e77c28b5/docs/MERGE-ORDER-PROPOSAL.md). The [60-row historical status inventory @ b08fbc64](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/b08fbc6434b849b982e73fbd7bcdf5964265f7c0/docs/PILOT-STATUS.md) preserves previous per-commit verification labels, including reported 011 OK for docs-refresh-6 and docs-owner-decisions-2. Those verdicts are not transferred to descendants. The unified label does not create new review evidence. Recheck `git ls-remote --heads origin` and ancestry before any authorized replay. The older sections below are historical at their original pins; this section supersedes their earlier current-status claims.
+
+### Proposed merge order — current selected pins
+
+| Step | Branch (pilot/) | Full pinned SHA | Scope / integration handling |
+|---|---|---|---|
+| 0 | accounting-review-11 | `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` | Historical common integration base, not a deployment. |
+| 1 | claude-b3f-1 | `8abde7d49ce87b81c18772fedf68b07499f8b75e` | Lease-token migration 0062 and success/failure fencing. |
+| 2 | b3f-tests-1 | `190852002ddd610a023d0cd79a2260d9a7801263` | Lease-fencing tests; includes B3f ancestor. |
+| 3 | mig-pins-2 | `56bd53bec469111be8b34a400e56b2332a992039` | Migration constraint probes; includes mig-pins-1. |
+| 4 | claude-finance-routes-1 | `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e` | Finance routes and authorization before screens. |
+| 5 | reports-25 | `b84e1517e9d1e930a94c9fdec4c60478b8b888a9` | Report HTTP projection probes; includes reports-24. |
+| 6 | docs-privacy-2 | `e7cd767a99fbc268d26d6c6bf98316220bee0486` | Privacy inventory and inherited reports-25 / docs-privacy-1-reports25. |
+| 7 | screen-invoice-6 | `5ff825d4aec790b1f2fec3caef090e7e716758b6` | Invoice UI; includes -4/-5. |
+| 8 | screen-expense-6 | `7462ce9c39da7b928c9ee61f64c6f34792fa159b` | Expense UI; includes -3/-5. |
+| 9 | screen-payroll-6 | `abbdaf275c5d00163044164d1f3faecb6918534f` | Payroll UI; retain payrollOwn; includes -3/-5. |
+| 10 | screen-credit-note-6 | `973c5ee98b6b071f3c4028e2f39216ec59fd755f` | Correction UI; includes -2/-5. |
+| 11 | docs-owner-decisions-4 | `c2014ddcd995cf6b9cd5adf75ebdbb9dafbdee35` | Arabic guide, includes -1/-2/-3; 011 OK reported at -3 only. |
+| 12 | docs-refresh-7 | `b08fbc6434b849b982e73fbd7bcdf5964265f7c0` | Historical inventory of 60 pins; includes refresh-5/-6. |
+| 13 | docs-merge-order-1 | `04f9c27e418e1c7d387105f8408d5320e77c28b5` | Earlier scratch conflict evidence; retain plan, not old heads as current. |
+| 14 | docs-label-unify-1 | `ad7e81687c06b1c0777c1bd1485522b8c6864814` | Unified proposal wording; preserve newer facts and review scopes. |
+| 15 | ci-slim-1 | `5a8e70f459394c4dbe0ededdd2f56605312dd64c` | PR/manual CI only with concurrency; preserve workflow. |
+| 16 | docs-dashboard-all-1 | `24e1dcdf9a5060c5d873364c41336a223b80028f` | Consolidated design/DTO/CAC-LTV/FX; includes dashboard-merge-1. |
+| 17 | docs-dashboard-api-1 | `5381e6df4802770b2bc0851bf78f3d935560c4ea` | API and permissions proposal; reconcile with dashboard-all-1. |
+| 18 | screen-dashboard-2 | `968df8fd268e8678f862fb0084f3ca18aab6e47f` | Dashboard UI, informational rate footer and independent states; retain existing finance navigation/gates. |
+
+Start from the common historical base. This is an updated proposed order, not a new scratch dry-run. Integrate descendants once, not every inherited patch again. Earlier -4/-3/-2 and -5 finance screen revisions are inherited by the selected -6 tips; retain their scoped CSS/accessibility additions. The older dashboard design, DTO, CAC and FX branches are provenance for the consolidated docs, not additional full-file replacements. `docs-dashboard-api-1` descends from the pre-consolidation CAC branch; its new `DASHBOARD-PHASE1-API-PERMISSIONS.md` must be reconciled against the consolidated snapshot, including the exact ten Phase 1 metric keys, privacy suppression and separate informational FX. It is a design, not implemented routes. `screen-cac-ltv-1` at `38d8054ad28223a6614ca842d5cb134852fcc1cd` is a historical supplementary design source (inherits credit-note-5), not an additional required runtime screen. Keep the consolidated dashboard files and their content pins; do not restore older design/DTO text from a sibling branch.
+
+Manually union App.tsx, Navigation.tsx, access.ts and styles.css; retain `payrollOwn` in operations and finance list `['billing','issueInvoice','expenses','payroll','payrollRead','creditNote']`, then add dashboard navigation only with its intended gate. Preserve all six new finance page keys, four scoped accessibility blocks, identical shared focus helper once, authorization and teacher-own payroll tests. Recheck dashboard shared web-file changes. For docs conflicts preserve the current status, historical 60-row inventory or its pinned reference, latest merge plan, privacy/finance notes, unified labels and open decisions; no blanket ours/theirs. Apply this refresh's two-file delta as a final documentation step (same-commit reference, no circular self-SHA). Preserve ci-slim-1 workflow independently of older branch workflow files. Record the exact candidate tip and resolved diff before relying on combined results. No merge authorized or performed by this task.
+
+### Verification reported by 011 on the merged tip
+
+Reported result supplied for this update by أحمد (المستخدم، ليس مالكا قانونيا); not a test execution or CI run by ChatGPT. The full SHA of the tested merged tip was not supplied; it is not inferred from these branch pins or attributed to this documentation commit. Record the exact SHA and commands/logs before asserting reproducibility or coverage of any specific later pin.
+
+| Check | Reported outcome | Qualification |
+|---|---|---|
+| Worker suite | 2196/2196 passed | 011 report on merged tip; stress limitation below. |
+| Web suite | 1831/1831 passed | 011 report on merged tip. |
+| Typecheck | 0 errors | 011 report on merged tip. |
+| Single stress file (13 tests) | Passed in split runs / parts | Complete file in one invocation was not verified; no verified unsplit pass or derived new total. |
+| `npm run test:sim` | Not run | Simulation gate remains open; no pass or invented count. |
+
+Distinguish these reported merged-tip results from historical B3f xfail and stress runs. They do not establish independent human accountant/legal review, production readiness, staging capacity or closure of all privacy/financial gates. Money logic reviewed by ChatGPT only, not an independent human review.
+
+### CI and free-tier constraint
+
+Reported current Actions budget: **0**; included minutes exhausted, renewal **1 December 2026**. Local tests are the verification reference until 1 December; record exact local commands, commit and outcomes. No PR/manual Actions run requested for this update, no billing setting, budget, paid overage or secret change authorized. Do not open PRs or trigger CI merely to verify docs. One commit and one final branch publication per task; no intermediate pushes.
+
+The current CI policy recorded at [ci-slim-1](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/5a8e70f459394c4dbe0ededdd2f56605312dd64c/.github/workflows/ci.yml) was checked directly: `pull_request` and `workflow_dispatch` only, no `push` trigger for pilot/**, concurrency group `${{ github.workflow }}-${{ github.ref }}`, `cancel-in-progress: true`. Permissions and steps (npm ci, typecheck, npm test, build:web) unchanged. This is verified for the pinned workflow, not repository-wide activation: older refs can retain their push triggers; PR updates may trigger CI; manual dispatch requires the workflow on the default branch. The default-branch workflow path was not found in the connector read, so default-branch adoption was not verified. Resume hosted CI only after renewal and separately confirmed allowance/authorization. Do not change billing, main, merge, deploy or spend here.
+
+### Open integration and release gates
+
+Retain source flags off until approved; verify finance routes and atomic guards, teacher-own pagination/authorization, privacy HTTP projections and query variants, migration order and local D1 constraints, dashboard API/DTO contracts and unavailable states, outstanding technical/security/accounting/owner decisions, fictional simulation and complete stress evidence. USD and EGP remain separate with no combined total or FX input to KPIs; rate is informational and owner-confirmed only. Dashboard API is proposed; no fabricated route implementation or CAC/LTV values. No production readiness or owner approval is asserted. No real data, live spend or deployment.
+
 ## 1. Notification pipeline — existing implementation
 
 | Slice | Existing files and entry points | Current boundary |
@@ -553,7 +613,7 @@ Verification distinction: isolated SQLite 3.46.1 experiments with the source pre
 
 **R3-11 CI note (engineer at `a8b0078`):** All 13 stress tests pass; worker 1687 including src, one xfail (B3f). The engineer and independent technical reviewer confirmed approximately 97–170 seconds of wall-clock for the single stress file, depending on the machine. CI needs a longer chunk timeout or smaller/split chunks. This is not production Workers CPU or free-tier validation. R3-12 predicate coverage and mutation verification limits: [ACCOUNTING-R3-12-MUTATION-MATRIX.md](ACCOUNTING-R3-12-MUTATION-MATRIX.md).
 
-## الجولة 2: شاشات الحسابات وB3f
+## الجولة 2: شاشات الحسابات وB3f (historical)
 
 أحمد (المستخدم، ليس مالكا قانونيا) supplied the engineer-verified heads below. The verification label is the reported status of the exact pinned commit, not a new run by ChatGPT or a verified integrated result. All entries: proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner. Money logic reviewed by ChatGPT only, not an independent human review.
 
@@ -568,7 +628,7 @@ Verification distinction: isolated SQLite 3.46.1 experiments with the source pre
 | claude-b3f-1 | `8abde7d49ce87b81c18772fedf68b07499f8b75e` | accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` | backend / tests | verified by the engineer, 011 review pending | Claude Code lease-token job fencing; migration 0062_jobs_lease_token.sql. Separate unmerged branch. |
 | b3f-tests-1 | `190852002ddd610a023d0cd79a2260d9a7801263` | claude-b3f-1 `8abde7d49ce87b81c18772fedf68b07499f8b75e` (head parent `6b41d95715b640f9ea8260ccc898de54dec71aa1`) | test | verified by the engineer, 011 review pending | Additional lease-fencing probes including takeover and failure boundaries; no runtime edits in this branch. |
 
-The four accounting screens are not end-to-end functional before real backend routes exist and are integrated. Claude Code is building them on `pilot/claude-finance-routes-1`, reported unmerged; no commit or verification result is supplied for that branch. The [API requests at 48719200](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/48719200f28b8a22e767dfe928b3b89e9c2290a8/docs/CLAUDE-CODE-API-REQUESTS.md) are proposals, not a route-availability assertion. No merge, deployment, source activation or production approval.
+Historical note at the earlier snapshot: the four accounting screens awaited backend integration and no finance-routes commit had then been supplied. The current finance-routes pin and reported merged-tip verification are above; this historical note does not negate newer evidence or assert production readiness. The [API requests at 48719200](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/48719200f28b8a22e767dfe928b3b89e9c2290a8/docs/CLAUDE-CODE-API-REQUESTS.md) are proposals, not a route-availability assertion. No merge, deployment, source activation or production approval.
 
 Payroll follow-up (not in the verified-head table): `pilot/screen-payroll-2` at `6ae5c86b6c7bd7b3690d3dc8eb81d3aae0ee24cb`, based on `47d242a62049eea1e06cf7f8324bfcc23f03f618`, adds strict period_end > period_start for create/revise/confirm in the client and UI and documents SQL teacher filtering before pagination. Engineer verification and 011 review pending; backend strict validation remains to be implemented by Claude Code. Historical same-day reads and inclusive overlap between distinct entries remain unchanged.
 

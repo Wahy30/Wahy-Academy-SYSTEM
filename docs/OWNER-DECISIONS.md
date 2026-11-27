@@ -1462,9 +1462,22 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 
 | Owner question | Current evidence / boundary | Status |
 |---|---|---|
-| Credit-note separation of duties | 315 [read/run] same admin/owner can create and confirm; confirmCreditNote does not compare created_by. 327/328/341 feasibility only; separate account does not prove separate human. | owner policy, undecided |
+| Payroll, credit-note and invoice separation of duties | 315 and subsequent reviewer relay: same admin/owner account can create and confirm payroll, credit notes and invoices; no created_by comparison reported. 327/328/341 credit-note feasibility only; separate account does not prove separate human. | owner policy, undecided |
 | Refund authorization balance reservation | 324 [run] authorization does not reserve balance; DB guards refused over-refund in sample. | owner policy, undecided |
 | Closed-month repair | 326/343 [run] reopen then backfill can repair legacy invoice, changes closed-month figures; no policy selected. | owner policy, undecided |
 | Per-family closed-month snapshot | 303/331 [run] family-blind ledger reports unchanged, per-family live lists move retroactively after merge. | owner policy, undecided |
 | Erasure residual jobs.error | 337 [run] residual name/email/national-format phone after anonymize; scoped family-ID/E.164 removal; audit clean in sample. | owner policy, undecided |
 | Login burst status | 329/342 feasibility only; 409 versus 429 mapping and lockout/recovery tradeoff unresolved. | owner policy, undecided |
+
+## Owner policy follow-up — Parts 345–394
+
+Evidence: relayed reviewer run, not independently verified by the engineer; modelled, not D1, single isolate, fake data. proposal by the engineer and ChatGPT, unconfirmed by the owner. Money logic reviewed by ChatGPT only, not an independent human review.
+
+| Owner question | Relayed findings / decision boundary | Status |
+|---|---|---|
+| Sales role matrix | 381: six sales routes narrowed by service layer relative to ROLE_GRANTS; align matrix and behavior, without widening access by assumption. | owner policy, undecided |
+| Open trial_offer task | 383: first subscription converts trial but task remains open. Decide closure behavior. | owner policy, undecided |
+| Final attendance and correction | 394 relay: attendance final once set, no correction route reported; offer without teacher report accepted. Decide correction and report prerequisite. | owner policy, undecided |
+| Unposted invoice and payment re-dating | 355: payment accepted against unposted legacy invoice; after reopen/backfill deferred payment stays next month. Decide eligibility and whether repair re-dates payment. | owner policy, undecided |
+| Refund HTTP/UI and window wording | 367 service only; 345/346/356/358/363/364/372 clarify post-move execution and operation-specific refusal. Decide intended route/UI and specific pre-move message. | owner policy, undecided |
+| Import lifecycle, exports and suspended-teacher workflow | 382 duplicate open import sessions, 200 with failed rows; 386 export permissions unused, list cap; 368/377 suspension leaves live lessons, reassign task safeguard. Decide cleanup/status, pagination/export and reassignment. | owner policy, undecided |

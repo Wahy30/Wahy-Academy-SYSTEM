@@ -1496,7 +1496,7 @@ Original ranked still NOT tested list, with subsequent evidence distinguished:
 3. Handler past two-minute lease with real runtime kill: still not run; stale revival [run] 253/257 in model.
 4. Other credit-note list (reason field): still not run.
 5. Outside-accounting items: referrals, version check, login lockout, duplicate draft, direct storage inserts: not run in this coverage series.
-6. Reversals/refunds on mixed-currency families: 260 [run] partial reversal/credit-note coverage; 269 [run] after-merge refunds and cash_correction per currency. Merged cash_correction with confirmed note on EGP side remains not run; 283 [run] inline double-merge credit lots/refunds, held double merge and reversal of original payments remain not run.
+6. Reversals/refunds on mixed-currency families: 260 [run] partial reversal/credit-note coverage; 269 [run] after-merge refunds and cash_correction per currency. Merged cash_correction with confirmed note on EGP side remains not run; 283 [run] inline double-merge credit lots/refunds, held double-merge reversals later reported 307; held ownership/payment cases 356/358/363/364/372. No blanket original-payment reversal conclusion.
 7. DST switch days: still not run; ordinary DST boundary [run] 229.
 8. Accounting HTTP routes for new service-only operations: none exist on reviewed pin; not an HTTP accounting coverage claim. Existing family merge HTTP exercised separately.
 9. Documentation text outside diffs and Arabic quality: not independently reviewed here.
@@ -1578,7 +1578,7 @@ Every text/JSON column in the scratch schema scanned for fake note marker: only 
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-Add sequential stale-stamp Part 259. Part 247 original modeled ownership gap superseded for tested operations by delayed real handler Part 256: until outbox ownership move, merged-source operations fail closed. Earlier refund text "refund payment unavailable or currency mismatch" in raw merged-source fixture (220) describes pre-move ownership window, not demonstrated currency mismatch. Add 250 audit/reject, 251/261 draft cleanup/closed-period case, 253/257 stale revival/stranding, 252/253 anonymized target and pending requests, 254/258 period races, 260 mixed currency, 262 privacy marker scan. Preserve distinct limits, especially real D1, runtime timing and other credit-note list.
+Add sequential stale-stamp Part 259. Part 247 original modeled ownership gap superseded for tested operations by delayed real handler Part 256: until outbox ownership move, tested merged-source money operations fail closed; request decision distinction in 356/358: confirm refuses, reject works. Earlier refund text "refund payment unavailable or currency mismatch" in raw merged-source fixture (220) describes pre-move ownership window, not demonstrated currency mismatch. Add 250 audit/reject, 251/261 draft cleanup/closed-period case, 253/257 stale revival/stranding, 252/253 anonymized target and pending requests, 254/258 period races, 260 mixed currency, 262 privacy marker scan. Preserve distinct limits, especially real D1, runtime timing and other credit-note list.
 
 ### 6.14.109 Part 265 — atomic billing move failure and recovery [read]+[run]
 
@@ -1620,7 +1620,7 @@ Modelled, not D1; not real parallel. Legacy refund backfill reads January closed
 
 Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data, not D1. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
 
-Two mixed-currency families merged; refunds and cash_correction work per currency, no cross-currency effect, reconcile 0. Not run: cash_correction with confirmed credit note in merged form in this mixed-currency fixture (274 USD-side guard probe in mixed fixture), credit-lot variant of merge window (276 USD side in mixed fixture), second merge. No claim about credit lots/refunds across double merge.
+Two mixed-currency families merged; refunds and cash_correction work per currency, no cross-currency effect, reconcile 0. Not run: cash_correction with confirmed credit note in merged form in this mixed-currency fixture (274 USD-side guard probe in mixed fixture), credit-lot variant of merge window (276 USD side in mixed fixture), second merge. No claim about credit lots/refunds across double merge from this probe; inline chain later 283 and held ownership cases 363/364/372.
 
 ### 6.14.116 Part 272 — ordering, not event type, determines batch delay [read]+[run]+[inferred]
 
@@ -1748,9 +1748,9 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 
 Security review relay, code pin cb78df75, modelled stale-read interleaving, not real parallel. jobs.ts/outbox.ts completion updates use ID without lease ownership check [read]; slow runner overwrites newer runner state and reopens a done job [run]. Event update shape [read], related stale event revival [run] 253/257; generateLessons has unique-index/assert protection. S1 actual concurrent HTTP requests 310 are distinct from this lease model. Review lease fencing. Gemini review corroboration relayed, not independently verified; two reported high findings were false positives according to reviewer: username collation NOCASE and TOTP replay DB trigger 0006. No independent Gemini execution or fix.
 
-### 6.14.137 Run results, Parts 299-344
+### 6.14.137 Run results, Parts 299-394
 
-Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data, modelled, not D1, single isolate. Proposal by the engineer and ChatGPT, unconfirmed by the owner. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. Actual concurrent HTTP S1 is one-isolate test, not a stale-read-only simulation; other modelled results do not imply real D1 behavior. Only supplied outcomes are recorded; omitted part numbers have no relay here. Prior numbering corrected by content: hanging/failing handler is Part 253, close/reopen stale writers Part 254; the existing combined anonymization relay 252/253 is retained as historical label, not the handler citation. The previous Part 255 label referred to close/reopen writers, not a separate run.
+Evidence: relayed reviewer run, not independently verified by the engineer; modelled, not D1, single isolate, fake data. proposal by the engineer and ChatGPT, unconfirmed by the owner. Money logic reviewed by ChatGPT only, not an independent human review. Actual concurrent HTTP S1 is one-isolate test, not a stale-read-only simulation; other modelled results do not imply real D1 behavior. Only supplied outcomes are recorded; omitted part numbers have no relay here. Prior numbering corrected by content: hanging/failing handler is Part 253, close/reopen stale writers Part 254; the existing combined anonymization relay 252/253 is retained as historical label, not the handler citation. The previous Part 255 label referred to close/reopen writers, not a separate run.
 
 | Part | Relayed scope/result and limits |
 |---|---|
@@ -1778,11 +1778,37 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 | 331 | [run+read] Ledger reports family-blind; live per-family lists change retroactively on merge. Snapshot decision open. |
 | 332 | [run] Payment vs close/reopen ten rounds each; no journal in closed month in sample, one retriable 409 each. |
 | 333 | [run+read] generateLessons batches of ten, cursor, midnight-crossing probe; unique index/assert protects duplicate generation. Full D1 cron/lease timing not run. |
-| 334 | [run] Payment requests across merge covered; no additional outcome/count supplied in this relay. |
+| 334 | [run] Payment requests across merge covered; later 346/347/356/358 specify stale-decision refusal/retry, two-hop ownership and distinct confirm/reject window rules. |
 | 335 | [run] EGP reversal after merge covered; no extrapolation beyond this relay. |
 | 336 | [read+run] Strict PATCH validation proposed for users.ts 94 (S2); lenient spots families/service.ts 243/285 and trials/service.ts 443–444 not run. |
 | 337 | [run] Erasure redacts jobs.error when it contains family ID or E.164 phone; name, email or national-format phone remains after anonymize in sample. Audit rows clean. Retention and error sanitization owner policy, undecided. |
 | 344 | [run+read] Reconcile issue versus close refused 6/6; commit-time guard ledger-periods.ts lines 28 and 37. |
+| 345 | [run] Credit-lot refund authorization created before merge executes after move: lot 300 → 100, refund on survivor. Creator cannot execute; only named requester; replay creates no second refund. Plain refund authorization on MANAGED invoice refused at creation; only credit-lot authorizations there, legacy invoices differ. See 350 for returns versus refund wording. |
+| 346 | [run+read] Confirm or reject reads request on old family, then handler moves it before decision commits: generic "payment request conflicts with existing records"; pending on survivor, retry works. decide() assert, requests.ts line 89. |
+| 347 | [run] A→B→C: all requests, invoices and payments move to C with statuses intact in sample; new requests on A/B refused "family unavailable". |
+| 348 | [run] Cumulative credit notes capped at invoice, one lot per note; refund limited by lot and original allocation. See 350; no broader guarantee. |
+| 350 | [read] Ledger wording: "returns 300" refers to credit notes, not cash refunds; refunds are separate rows. |
+| 351/361/369 | [run+read] Stale-retry-after-409 weakness found only in Users.tsx among screens reviewed; others reload or lock. No claim about unreviewed screens. |
+| 355 | [run] Legacy invoice unposted in closed month: payment accepted; backfill refused while closed. Reopen then backfill posts invoice at own date, but already deferred payment stays next month, leaving full receivable in original month. Owner questions: accept payments against unposted invoice? Should repair re-date payment? Both undecided. |
+| 356/358 | [run] A→B then B→C with first handler held: in this sample nothing moves until release, then all rows end on C. Uniform rule: CONFIRM on merged source refused "family unavailable"; REJECT on merged source works; both work on target. Distinguish stale decision after ownership actually moves (346). |
+| 357 | [run+read] A→B→A cycle refused through API (404 "family merged into <id>"); cycle would require direct DB mutation in reviewed model, not supported API. Survivor ID in 404 known; no direct mutation performed here. |
+| 359/362 | [run+read] Teacher with one live subscription: stop versus deactivate/unlink, 16 rounds, no invariant violation in sample. Two parallel stops, 4/4 one 200 and one 409. Guard teacher-assignments.ts lines 19–29. |
+| 360/376 | [run] Service-level credit-lot refund races, 24 rounds. Ten parallel executions of one authorization yield one refund; ten authorizations of 100 competing for remaining 100 yield one success and nine refusals; lot nonnegative in sample. Lot refund must match original producing allocation; otherwise refused at creation. |
+| 363/364/372 | [run] Held double merge: payment operations on merged source and middle family refused, target works. Refund error "refund payment unavailable or currency mismatch" misleading for pre-move window, UI wording open. Hop-2 handler before hop-1 also converges; balanced end state, zero issues in sample. |
+| 366/375 | [run] Password reset or 2FA reset versus login: no surviving session in sample. Concurrent reuse of same TOTP code in two tabs: exactly one 200. |
+| 367 | [read] No refund HTTP route at reviewed head; refunds service-only in billing/refunds.ts. Intended route/UI is an owner/engineer decision, no implementation. |
+| 368/377 | [run] Emergency suspend versus stop or last-lesson cancel: both succeed, one suspension row. Suspension keeps subscription active with live lessons by design; reassign task is only safeguard in this path. New subscription or trial booking on suspended teacher refused 409; trial committed first remains booked. Owner workflow question remains. |
+| 370/371/373 | [run+read] Hop-1 handler reaches five failures: one failed event, one open alert, no ordinary automatic retry; human recovery needed, no supported procedure asserted. Ownership moves in handler, not merge call: invoices, payments, payment_requests, invoice_drafts. Row usability for tested money/confirm operations depends on own family live, with decision-operation distinction in 356/358 (reject on merged source works). See earlier stale revival exception 253/257. |
+| 374 | [run] Retried deferred payment with same key versus reopen: one payment, journal and deferral. Two-deferral race not achieved, unproven. |
+| 381 | [run] 728 actual requests in one isolate: 104 routes × six roles plus anonymous. Anonymous 401 throughout, no 5xx. Six sales cases where service is narrower than role matrix (reports funnel/hours/stop-reasons; billing payment; payment-request confirm/reject). Service tightening, not unauthorized access; align ROLE_GRANTS for sales, policy undecided. Own/team scope and bearer tokens not run. |
+| 382 | [run] Two parallel POST /imports create two open sessions; orphan session possible, no idempotency key or cleanup route reported. Complete returns 200 even with failed rows; other import kinds not run. Lifecycle and status UX undecided. |
+| 383 | [run] Trial conversion is first subscription. Low finding: trial_offer task remains open after family subscribes; owner/engineer workflow choice. |
+| 384 | [run] Lessons retain local wall time; reported Cairo 00:30 spring-forward resolves to 01:30. DST dates from test runtime, not official source; confirm Egypt DST rules before relying. Not a legal calendar verification. |
+| 385/388/390/391 | [run] Audit checks ran 49 of 64 write routes (18 + 31); reviewer reports remaining 15 covered in other Parts, not part of this specific run. Each successful write in checked sample had an audit row; each failed call had none. No universal audit assertion. |
+| 386 | [read+run] No export/CSV output code found; export.full/aggregate declared but unused. Teacher list LIMIT 500 silently truncates above 500. Export and pagination requirements open. |
+| 387 | [run+read+inferred] Fake secret in 14 requests: zero hits in responses, audit, events, all 83 tables in scratch schema and console. URL-path logging on 401/403 is residual possibility [inferred]; unhandled 500 echo not triggered. jobs.error exists (migration 0002_core_foundation.sql lines 54–62); failing job not covered by this scan. See 337 for separate retention evidence. |
+| 392/393 | [run] Lesson/subscription competing pairs: one winner and one 409 in each sample, no double-booked teacher slot. Reschedule to SAME start accepted 201 and adds a row; family tally impact not established. Busy-teacher refusal text may mislead. |
+| 394 | [run] Offer accepted on attended trial without teacher report; report prerequisite not enforced in reviewed path. Attendance final once set, no correction route reported; owner/engineer policy undecided. |
 
 ### 6.14.138 Not covered, needs a real D1 staging check (none run, needs Ahmed's go and no real data)
 

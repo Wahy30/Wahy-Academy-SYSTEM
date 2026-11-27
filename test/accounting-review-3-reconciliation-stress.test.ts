@@ -1,0 +1,215 @@
+// R3-11: fictional, local D1 only; no production migration/code or existing test changes.
+// Paths checked at ffa546d:
+// src/modules/billing/ledger-reconciliation.ts:8,11-20,25-32 (11 views, binary tuple order, page limit+1).
+// src/modules/billing/ledger-close-checklist.ts:7-19 (global counts, advisory readiness).
+// src/modules/billing/ledger-periods.ts:13-18,23-38 (global preflight, atomic action and audit).
+// src/modules/billing/ledger-reports.ts:51-65 (currency-specific selection and full totals).
+// Commit guards: 0033_ledger_period_actions.sql:27-29; 0037_credit_notes.sql:190-192;
+// 0038_credit_settlement.sql:414-435; 0040_ad_spend_posting.sql:59-64;
+// 0042_expense_posting.sql:82-87; 0044_payroll_posting.sql:79-84.
+// Two distinct layers: R3-11A uses exact installed views UNION ALL an isolated
+// fictional issue-output feed, to stress the real D1 read/merge and installed close
+// guards without manufacturing thousands of invalid financial documents. This is
+// NOT a proof that each underlying source detector finds 501 historical corruptions.
+// Original view SQL is retained in the union and restored exactly in finally;
+// no trigger is disabled, no actual financial fact is forged or edited.
+// R3-11B exercises original unmodified views with real historical invoice facts,
+// actual backfill, late commit race and USD/EGP report totals.
+// No CPU / free-tier claim: test wall-clock and page output bounds do not bound DB scans.
+// Money logic reviewed by ChatGPT only, not an independent human review.
+import { beforeAll,it } from 'vitest';
+import { env,expect,resetFamilies,stmt,run,rows,snapshot,ulid,ctx,owner,admin,active,jan,mar } from './support/accounting-review-2';
+import { createCard } from './support/families-harness';
+import { RECONCILIATION_VIEWS,reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
+import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
+import { readLedgerReport } from '../src/modules/billing/ledger-reports';
+import type { LegacyIssue } from '../src/modules/billing/ledger-legacy';
+const at=jan.toISOString(),period='2026-03',timeout=600000,feed='r3_reconciliation_issue_feed';
+const views=[
+  ['ledger_legacy_issues','invoice','missing'],
+  ['ledger_credit_note_issues','credit_note','invalid_source'],
+  ['ledger_payment_reversal_issues','payment_reversal','invalid_source'],
+  ['ledger_credit_application_issues','credit_application','invalid_source'],
+  ['ledger_credit_ledger_issues','credit_ledger','invalid_source'],
+  ['ledger_ad_spend_issues','ad_spend','missing'],
+  ['ledger_ad_spend_observation_issues','ad_spend_observation','invalid_source'],
+  ['ledger_expense_issues','expense','invalid_source'],
+  ['ledger_expense_payment_issues','expense_payment','amount_mismatch'],
+  ['ledger_payroll_accrual_issues','payroll_accrual','invalid_source'],
+  ['ledger_payroll_payment_issues','payroll_payment','amount_mismatch']
+] as const satisfies readonly (readonly [string,string,LegacyIssue['issue']])[];
+type View=(typeof views)[number];
+type Fixture=LegacyIssue&{view_name:string;currency:'USD'|'EGP';amount:number;ordinal:number};
+const sizes=[99,100,101,500,501] as const,pageSizes=[1,10,50,100] as const;
+const compare=(a:LegacyIssue,b:LegacyIssue)=>{for(const k of ['source_type','source_id','issue'] as const){if(a[k]<b[k])return -1;if(a[k]>b[k])return 1;}return 0;};
+const project=(r:Fixture):LegacyIssue=>({source_type:r.source_type,source_id:r.source_id,issue:r.issue});
+const state=()=>readPeriodState(ctx(owner),period);
+const close=(db=env.DB)=>changePeriodLock(ctx(owner,db,mar),{period,action:'close',expected_version:0,expected_locked:false});
+const check=(limit:number,after:LegacyIssue|null=null)=>readPeriodCloseChecklist(ctx(owner),{period,limit,after});
+const stable=()=>Promise.all([snapshot(),...['invoice_draft_lines','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_observations','ad_spend_accounts','ad_spend_account_history','period_locks','jobs','tasks'].map(rows)]);
+const installed=async(name:string,type:'view'|'trigger')=>(await stmt('SELECT sql FROM sqlite_master WHERE type=?1 AND name=?2',type,name).first<{sql:string}>())?.sql;
+const rawClose=()=>run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,?2,1,'close',?3,'user:u_owner')",ulid(),period,mar.toISOString());
+beforeAll(async()=>{await resetFamilies();},timeout);
+function fixtures(v:View,n:number):Fixture[]{
+  return Array.from({length:n},(_,i)=>({
+    view_name:v[0],source_type:v[1],source_id:'000000000000000000'+Math.floor(i/2).toString().padStart(8,'0'),
+    // Pair two distinct issue codes on the same tuple prefix to test the third key.
+    // Use valid issue codes; this is an output-boundary fixture, not a source detector claim.
+    issue:i%2?'amount_mismatch':v[2]==='amount_mismatch'?'invalid_source':v[2],
+    currency:i%2?'EGP':'USD',amount:i%2?2000+i:100+i,ordinal:i+1
+  }));
+}
+// For source types sharing the default mismatch code, alternate invalid_source/mismatch
+// in the opposite order. Ensure no duplicate tuple even for equal source IDs.
+async function addFeed(data:Fixture[]){
+  for(let i=0;i<data.length;i+=100)await run("INSERT INTO "+feed+"(view_name,source_type,source_id,issue,currency,amount,ordinal) SELECT json_extract(value,'$.view_name'),json_extract(value,'$.source_type'),json_extract(value,'$.source_id'),json_extract(value,'$.issue'),json_extract(value,'$.currency'),json_extract(value,'$.amount'),json_extract(value,'$.ordinal') FROM json_each(?1)",JSON.stringify(data.slice(i,i+100)));
+}
+const readFeed=async()=> (await stmt('SELECT * FROM '+feed+' ORDER BY view_name,source_type,source_id,issue').all<Fixture>()).results;
+const triggerDefs=()=>stmt("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='period_lock_actions' ORDER BY name").all();
+async function withFeed(fn:()=>Promise<void>){
+  expect([...RECONCILIATION_VIEWS]).toEqual(views.map(v=>v[0]));
+  expect((await reconcileLedger(ctx(owner),{limit:100,after:null})).issues).toEqual([]);
+  const originals=await Promise.all(views.map(async v=>({name:v[0],sql:await installed(v[0],'view')})));
+  for(const v of originals)if(!v.sql)throw Error('missing installed view '+v.name);
+  const guards=(await triggerDefs()).results;
+  for(const v of originals)expect(guards.some(g=>String(g.sql).includes('FROM '+v.name+')')),'installed close guard '+v.name).toBe(true);
+  await run("CREATE TABLE "+feed+"(view_name TEXT NOT NULL,source_type TEXT NOT NULL,source_id TEXT NOT NULL,issue TEXT NOT NULL,currency TEXT NOT NULL CHECK(currency IN ('USD','EGP')),amount INTEGER NOT NULL,ordinal INTEGER NOT NULL,PRIMARY KEY(view_name,source_type,source_id,issue))");
+  try{
+    await env.DB.batch(originals.flatMap(v=>[
+      env.DB.prepare('DROP VIEW '+v.name),
+      env.DB.prepare(v.sql!.trim().replace(/;$/,'')+" UNION ALL SELECT source_type,source_id,issue FROM "+feed+" WHERE view_name='"+v.name+"'")
+    ]));
+    expect((await triggerDefs()).results).toEqual(guards);
+    await fn();
+  }finally{
+    await env.DB.batch([...originals.flatMap(v=>[env.DB.prepare('DROP VIEW IF EXISTS '+v.name),env.DB.prepare(v.sql!)]),env.DB.prepare('DROP TABLE IF EXISTS '+feed)]);
+    for(const v of originals)expect(await installed(v.name,'view')).toBe(v.sql);
+    expect((await triggerDefs()).results).toEqual(guards);
+    expect(await installed(feed,'view')).toBeUndefined();
+    expect(await stmt("SELECT name FROM sqlite_master WHERE name=?1",feed).first()).toBeNull();
+  }
+}
+async function sweep(expected:LegacyIssue[],limit:number,label:string){
+  let after:LegacyIssue|null=null,offset=0,pages=0;
+  const collected:LegacyIssue[]=[];
+  do{
+    const page=await reconcileLedger(ctx(owner),{limit,after});
+    const want=expected.slice(offset,offset+limit);
+    expect(page.issues,label+' page '+pages).toEqual(want);
+    expect(page.issues.length).toBeLessThanOrEqual(limit);
+    for(const item of page.issues){expect(Object.keys(item).sort()).toEqual(['issue','source_id','source_type']);if(after)expect(compare(after,item)).toBeLessThan(0);after=item;collected.push(item);}
+    offset+=want.length;pages++;
+    const cursor=offset<expected.length?want[want.length-1]!:null;
+    expect(page.next_cursor,label+' cursor '+pages).toEqual(cursor);
+    after=page.next_cursor;
+    if(pages>Math.ceil(expected.length/limit)+1)throw Error(label+' cursor did not terminate');
+  }while(after!==null);
+  expect(collected).toEqual(expected);expect(new Set(collected.map(r=>JSON.stringify(r))).size).toBe(expected.length);
+  expect(pages).toBe(Math.max(1,Math.ceil(expected.length/limit)));
+}
+async function counts(data:Fixture[],label:string){
+  const x=await check(1),expected=data.map(project).sort(compare);
+  expect(x.scope).toBe('global');expect(x.issue_count,label).toBe(data.length);
+  expect(x.counts).toEqual(views.map(v=>({view:v[0],count:data.filter(r=>r.view_name===v[0]).length})));
+  expect(x.issues).toEqual(expected.slice(0,1));expect(x.next_cursor).toEqual(expected.length>1?expected[0]:null);
+  expect(x.draft_journal_count).toBe(0);expect(x.ready).toBe(data.length===0);expect(x.can_close).toBe(data.length===0);
+  // Currency is intentionally absent from issue tuples. Preserve both lanes as
+  // separate source facts, never sum USD and EGP minor-unit amounts.
+  const byCurrency=(await stmt('SELECT currency,COUNT(*) AS n,SUM(amount) AS amount FROM '+feed+' GROUP BY currency ORDER BY currency').all()).results;
+  expect(byCurrency).toEqual((['EGP','USD'] as const).flatMap(cur=>{const r=data.filter(x=>x.currency===cur);return r.length?[{currency:cur,n:r.length,amount:r.reduce((s,x)=>s+x.amount,0)}]:[];}));
+}
+async function rejectedClose(label:string){
+  const before=await stable(),input=await readFeed();
+  await expect(close(),label).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+  expect(await stable()).toEqual(before);expect(await readFeed()).toEqual(input);
+  await expect(rawClose(),label+' raw DB fence').rejects.toThrow(/ledger_reconciliation_conflict/);
+  expect(await stable()).toEqual(before);expect(await readFeed()).toEqual(input);
+  expect(await state()).toEqual({period,version:0,locked:false});
+}
+for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging and close fences',async()=>{
+  await withFeed(async()=>{
+    const original=await stable(),manifest=fixtures(v,501);let previous=0;
+    for(const n of sizes){
+      await addFeed(manifest.slice(previous,n));previous=n;
+      const data=manifest.slice(0,n),expected=data.map(project).sort(compare),label=v[0]+' n='+n;
+      await counts(data,label);
+      for(const limit of pageSizes)await sweep(expected,limit,label+' limit='+limit);
+      expect(await stable(),label+' read-only').toEqual(original);
+      await rejectedClose(label);
+    }
+    // Remove only fictional feed rows, not financial data. All views clean before race.
+    await run('DELETE FROM '+feed);await counts([],v[0]+' clean');
+    const real=env.DB,proxy=Object.create(real) as D1Database,late=manifest[0]!;
+    proxy.prepare=real.prepare.bind(real);
+    let batches=0,winner:Awaited<ReturnType<typeof stable>>|undefined;
+    proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
+      expect(++batches).toBe(1);await addFeed([late]);winner=await stable();return real.batch<T>(statements);
+    };
+    await expect(close(proxy),v[0]+' race').rejects.toMatchObject({code:'conflict',message:'period state or reconciliation changed'});
+    expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
+    expect(await readFeed()).toEqual([late]);expect(await state()).toEqual({period,version:0,locked:false});
+    await counts([late],v[0]+' late');
+    await run('DELETE FROM '+feed);await counts([],v[0]+' restored');
+    expect(await stable()).toEqual(original);
+  });
+},timeout);
+
+it('R3-11A mixed all 11 sources: stable global tuple order, complete counts and live cursor restart',async()=>{
+  await withFeed(async()=>{
+    const data=views.flatMap(v=>fixtures(v,101)),before=await stable();
+    await addFeed(data.slice().reverse());
+    const expected=data.map(project).sort(compare);
+    await counts(data,'mixed');
+    for(const limit of pageSizes)await sweep(expected,limit,'mixed '+limit);
+    const first=await reconcileLedger(ctx(owner),{limit:100,after:null});
+    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(1111);
+    // An issue in the final source is not on the first page. It independently
+    // blocks close when all other output rows have been resolved.
+    const last=data.find(x=>compare(project(x),expected[expected.length-1]!)===0)!;
+    expect(first.issues).not.toContainEqual(project(last));
+    await run('DELETE FROM '+feed+' WHERE NOT (view_name=?1 AND source_type=?2 AND source_id=?3 AND issue=?4)',last.view_name,last.source_type,last.source_id,last.issue);
+    await counts([last],'only final issue');await rejectedClose('final source outside original first page');
+    // Cursor is live, not a snapshot. An earlier issue may appear behind it;
+    // a restart must find both. No claim of stable pagination under mutation.
+    const earlier=data.find(x=>compare(project(x),first.next_cursor!)<0)!;await addFeed([earlier]);
+    const tail=await reconcileLedger(ctx(owner),{limit:100,after:first.next_cursor});
+    expect(tail.issues).toEqual([project(last)]);await sweep([earlier,last].map(project).sort(compare),1,'restart');
+    expect(await stable()).toEqual(before);
+  });
+},timeout);
+
+// Original views/guards, actual unreceipted historical invoices in two currencies.
+// These rows are missing journals by design, not corrupted audit proof or fake posting.
+it('R3-11B real historical issues, late close race, authorized backfill and separated currency totals',async()=>{
+  const f=(await createCard('+12025550198')).family.id;
+  await active('invoice');expect((await check(100)).ready).toBe(true);
+  const insert=async(currency:'USD'|'EGP',amount:number)=>{
+    const id=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05',?3,?4,0,?4,'open',?5,?5,'user:u_admin')",id,f,currency,amount,at);return id;
+  };
+  const usd=await insert('USD',123),egp=await insert('EGP',456);
+  const expected:LegacyIssue[]=[{source_type:'invoice',source_id:usd,issue:'missing'},{source_type:'invoice',source_id:egp,issue:'missing'}].sort(compare) as LegacyIssue[];
+  const before=await stable();for(const limit of pageSizes)await sweep(expected,limit,'actual historical');
+  expect(await stable()).toEqual(before);expect((await check(1)).issue_count).toBe(2);
+  await expect(close()).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+  await expect(rawClose()).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await stable()).toEqual(before);
+  for(const id of [usd,egp])await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:id});
+  expect((await check(100)).ready).toBe(true);
+  const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+  let late='',winner:Awaited<ReturnType<typeof stable>>|undefined,batches=0;
+  proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
+    expect(++batches).toBe(1);late=await insert('EGP',789);winner=await stable();return real.batch<T>(statements);
+  };
+  await expect(close(proxy)).rejects.toMatchObject({code:'conflict',message:'period state or reconciliation changed'});
+  expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
+  expect(await state()).toEqual({period,version:0,locked:false});
+  expect((await check(100)).issues).toEqual([{source_type:'invoice',source_id:late,issue:'missing'}]);
+  await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:late});
+  expect((await check(100)).ready).toBe(true);
+  for(const [currency,total] of [['USD',123],['EGP',1245]] as const){
+    const report=await readLedgerReport(ctx(admin),{kind:'trial_balance',currency,period_start:'2026-01-01',period_end:'2026-01-31',limit:100,after:null});
+    expect(report.currency).toBe(currency);expect(report.balanced).toBe(true);expect(report.total).toMatchObject({debit:total,credit:total});expect(report.line_count).toBe(currency==='USD'?2:4);
+  }
+  expect(await close()).toEqual({period,version:1,locked:true});
+  expect(await state()).toEqual({period,version:1,locked:true});
+},timeout);

@@ -196,7 +196,7 @@ See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S
 **Open product decisions:** confirm sales family/operational row scope, lesson note visibility and aggregate funnel audience/field projection separately. No policy selected, no code or permissions changed.
 ## 6.6 S2 Part 54 (relayed 54a/54b) — additional role and projection observations
 
-**Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 input `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional fixtures, one S2 Part 54 reviewer report with 112 calls in total (54a/54b are relay labels only). Exact scratch tree SHA/raw logs not supplied; not a rerun by this editor and not a report authored by أحمد (المستخدم، ليس مالكا قانونيا).
+**Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 input `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional fixtures, one S2 Part 54 reviewer report with 112 calls in total (54a/54b are relay labels only). Reported scratch tree: test-release-scripts-2 `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`; raw logs not supplied; not a rerun by this editor and not a report authored by أحمد (المستخدم، ليس مالكا قانونيا).
 
 | Area | Reported current behavior (not approved policy) |
 |---|---|
@@ -284,18 +284,89 @@ Reported real runJobBatch on fictional temporary data (not executed by this edit
 |---|---|
 | Dependency and identity | Child row before family success 409. After jobs, teacher and first family succeeded. Second family with same phone succeeded with existing_family_differs: linked to existing family, no merge or column mutation, not counted in duplicates_rejected. Relay 71a corrects event attribution: no family.updated from this row; one family.updated only after child job, fields ["children"]. |
 | Child | Successful with child_id; rerun skips. Name differing only by case fails duplicate_or_ambiguous_child. |
-| Subscription without list price | Succeeded with no_list_price, price_list_id NULL, agreed_amount and currency non-null, source=import, active; two schedules and four future lessons. Reported counted in active student and reserved hours (opening/closing/reserved/active_hours_start/end/students_active_start), not added/new. Not counted as taught or billable hours is an inference, not a measured assertion. Source of agreed_amount without list price not yet documented; open question, no financial interpretation chosen. |
+| Subscription without list price | Succeeded with no_list_price, price_list_id NULL, agreed_amount and currency non-null, source=import, active; two schedules and four future lessons. Reported counted in active student and reserved hours (opening/closing/reserved/active_hours_start/end/students_active_start), not added/new. Not counted as taught or billable hours is an inference, not a measured assertion. At that stage the source of agreed_amount was not documented; subsequent relays 73a/b and 80 establish row-cell provenance (see §6.9.2). This historical reserved-hours observation is supplemented by relay 81's start-month-specific new/added-hours evidence; no financial interpretation chosen. |
 | Imported teacher | Without linked user_id, subscription rejected as teacher_not_bookable. |
 | Seal and completion | Mismatched counters 409 with same generic message as race condition; matching counters 200; complete 200; additions after completion 404. |
 | Report and integrity | Keys status,total,succeeded,failed,pending,duplicates_rejected,no_list_price,by_kind,rows,next; total 8, succeeded 5, failed 3, pending 0, duplicates_rejected 2, no_list_price 1. No payment.* or invoice.* events; foreign_key_check empty. |
 | Creator-only read | Creator admin 200 and owner 404 on all five import read routes. If creator is disabled, nobody can see that report under current reported policy; open owner decision. |
 | Phone lookup | Existing out-of-scope family contact can disclose existence without family ID (exists=true, family_id null); no real phone or identifier recorded. Open owner decision. |
 
-Open questions: agreed_amount provenance when list price absent; report access continuity for disabled creator; lookup existence projection; preserve financial facts and explicitly distinguish reserved, taught and billable hours.
+Open questions at this stage: agreed_amount provenance when list price absent (answered by relays 73a/b and 80 in §6.9.2); report access continuity for disabled creator; lookup existence projection; preserve financial facts and explicitly distinguish reserved, taught and billable hours. Relay 81 in §6.9.4 further distinguishes start-month new/added hours from later opening/reserved hours.
 
 ### 6.8.7 Coverage limits and decisions — S2 relay set 59–71
 
-Not tested: interruption mid-job and retry; concurrent execution (separate suite exists, not rerun here); large batches; 16 additional label catalogs; cache-check with actual drift; service-token expiry (no column reported). Labels 68a/b are included in the received relay set; no distinct additional observation is attributed to them. No global pass or release sign-off inferred. All table rows are reported observations, unconfirmed by owner; DD-O7 remains open, no decision chosen, no source, tests, workflows, grants, money logic or runtime state changed.
+Not tested: interruption mid-job and retry; concurrent execution (separate suite exists, not rerun here); large batches; label catalog coverage was incomplete at that stage (relay 79 corrects the LABEL_CATALOGS total to 20 and reports full API catalog coverage; see §6.9.3); cache-check with actual drift; service-token expiry (no column reported). Labels 68a/b are relay labels; the catalog count correction for 68b is recorded in §6.9.3. The unsupported count 23 is not evidence. No global pass or release sign-off inferred. All table rows are reported observations, unconfirmed by owner; DD-O7 remains open, no decision chosen, no source, tests, workflows, grants, money logic or runtime state changed.
+
+## 6.9 S2 — follow-up reviewer observations (relay labels 72–84)
+
+**Evidence boundary:** reviewer agent run (reviewer 011), scratch, relayed via account 010; reported test-release-scripts-2 tree `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional data only. Relays 72a/72b, 73a/73b, 75, 76, 79, 80, 81, 82, 83 (first installment), 83b/84 are transport labels, not separately assigned reviewer report numbers. Reported runs, source-derived explanations and inferences are distinguished below. Raw logs not supplied; no rerun by this editor. No credentials, real personal data or operational bypass instructions recorded. Money logic: reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Every row and candidate is provisional and unconfirmed by owner. DD-O7 remains OPEN; no decision chosen, no code, grants, workflow or money logic change, no release approval.
+
+### 6.9.1 MFA administration, audit and rate-limit policy — S2 relays 72a/b, 75, 76, 82
+
+| Area | Reported result / boundary (unconfirmed by owner) |
+|---|---|
+| MFA reset (72a) | POST /users/:id/2fa/reset: owner 200; admin/marketing/sales/coordinator/teachers 403; unknown id 404. Reset clears the stored TOTP secret and last step and revokes target sessions. Sales can subsequently sign in without MFA until re-enrollment; admin is directed to enroll. Owner can reset another owner or self (200); self-reset signs the actor out. Admin cannot reset owner (403). Open policy: mandatory re-enrollment for non-admin roles and peer-owner resets. |
+| Reset audit (75; answers 72a) | Three audit rows in the same transaction, each with user_id = actor, actor = "user:<owner id>" and request_id: users/totp_reset (entity_id target, after_json totp_enabled=false, before_json empty), users/auth_version_bump, user_sessions/revoke_all. No secret value in any row. Denied 403 attempts created no audit rows (24 to 24). audit_log append-only, UPDATE/DELETE blocked by triggers. Low-severity open decisions: record denied attempts and capture prior enrollment state without secret material. |
+| MFA throttling (72b/76) | Reported baseline negative regression: the per-account TOTP retry budget is not consistently retained across authentication stages; the independent IP-based control still operates. A synthetic regression failed on the baseline. Source-derived cause is loss of the account failure budget before MFA is complete. Inference: medium security risk; do not treat the current per-account ceiling as assured. Candidate defensive policy, reviewer scratch only: preserve account-level failure state until successful completion of all required authentication factors. Not applied or approved. |
+| Candidate validation (76) | Reviewer reports the isolated candidate corrected the account-ceiling regression; auth.test.ts 23/23, auth-version 8/8, users-settings 11/11, teacher-suspend-auth 6/6. Full suite not run. Candidate trade-off: a stricter account lock can temporarily deny legitimate owner/admin access; decide account recovery, lock policy and acceptable denial-of-service risk. No implementation in this docs line. |
+| Pending enrollment reset (82a; closes 72b coverage question) | Owner reset of pending enrollment for sales and admin 200; pending state, secret and last step cleared, sessions revoked (0). Old pending confirmation rejected (401); after fresh login, new enrollment and confirmation 200. Clean cancellation for reported cases. |
+| Password lock expiry (82b) | Reported synthetic clock checks confirmed denial during the 15-minute lock window and successful login after expiry. Account counter cleared after success; expired IP counter remained but first subsequent failure started a fresh count. Shared-IP lock also expired as expected. Open trade-off: staff behind one public IP may be temporarily denied due to other failed attempts; confirm deployment/network policy. Exact +15m00s boundary and expiry of the TOTP-stage lock remain untested. |
+
+Relay 72b initially left reset-audit, lock expiry and pending-enrollment reset open; 75 and 82 supply the scoped follow-ups above. The medium MFA decision is raised at the top of OWNER-DECISIONS-AR.md. This report preserves the defensive finding, mitigation objective and reported test outcomes without recording the executable bypass procedure or exact patch.
+
+### 6.9.2 Imported subscription price provenance and boundary checks — S2 relays 73a/b, 80
+
+Source-derived explanation reported by reviewer: import-service.ts approximately 70–91, queries.ts currentPrice approximately 92–101. agreed_amount and currency come only from staged row cells, not a default package amount. The job finds the most recent price-list row for the same package and currency with effective_from <= start_date; it sets price_list_id only if that row's amount equals agreed_amount. Otherwise price_list_id remains NULL, original row amount/currency retained and reason no_list_price. No currency conversion. This answers the earlier provenance question in §6.8.6. Both absent price and mismatched existing price share the same reason; distinguish them or keep current reason is an open DD-O7 decision.
+
+Staging validation: missing/null/negative/fractional/text amount, missing currency or "$" rejected 400 without staging rows. Source amount() accepts a safe integer >= 0; currency USD or EGP. Zero subsequently confirmed in relay 73b, deliberately allowed per source comments "explicit zero allowed" and "Unconfirmed, owner to confirm".
+
+| Fictional case | Reported result (unconfirmed by owner) |
+|---|---|
+| 73b: no list, USD 0 or 4200 | succeeded, no_list_price, price_list_id NULL, amount retained (including 0). |
+| 73b: list 4800, row 4800 / 4200 / 0 | 4800 linked without reason; 4200 and 0 succeeded with no_list_price and NULL link, row amounts retained. |
+| Manual POST /subscriptions comparison (73a/b) | No list: 409 "no price in price_list", including request agreed_amount 0. With list 4800, request amount 1 ignored, stored 4800, source=manual. Manual path uses list amount, not a free request amount; import accepts free row amount including zero. |
+| 80: USD and EGP | USD 4800 start 2020-06-01 linked. EGP 4800 with USD list only: no_list_price, EGP 4800 retained. EGP list 240000: EGP row 240000 linked, row 4800 no_list_price; EGP 0 no_list_price. |
+| 80: inclusive effective date | Start 2019-12-31 before earliest price: no_list_price; 2020-01-01 at first effective_from: linked. |
+| 80: price change to 5200 on 2021-03-01 | Start 2021-02-28 amount 4800 linked to old price; start 2021-03-01 amount 4800 no_list_price, 5200 linked. Start approximately 400 days later amount 4800 no_list_price (5200 in effect). |
+
+No reported row failed for price-list absence or mismatch. Relay 80 covers EGP and start before first effective date that 73b left untested. Not tested: removal of list price between staging and job, EGP rounding (only integers accepted). DD-O7 open: explicit zero amount, unrestricted imported amount vs list price, distinct absence/mismatch reasons. No money logic change.
+
+### 6.9.3 Label catalogs — S2 relay 79 (corrects 68b)
+
+LABEL_CATALOGS in labels.ts contains 20 catalogs, not 18; the unsupported 23 is ignored. GET /settings/labels/:catalog (account.self): 20 catalogs x 8 principals = 160 calls, all 200, identical key lists for each principal; item keys key,label,default_label,customized. Unknown catalog 404. PATCH /settings/labels/:catalog/:key (settings.manage): owner/admin 200 and remaining six principals 403 in every catalog (20 x 8, actual writes on temporary fictional DB). No personal data in labels; admin renaming has shared/global visibility by design; free text max 60 characters (LABEL_MAX). Sequential rename then read by every role and UI behavior not tested. No broader coverage inferred.
+
+### 6.9.4 Historical and future imported subscription hours — S2 relay 81
+
+Reported owner GET /reports/hours with fictional Cairo clock 2026-11-27 and one imported subscription: 30 minutes twice weekly, 4.33 hours/month. S denotes the subscription start month.
+
+| Period | Reported delta (unconfirmed by owner) |
+|---|---|
+| S | added_hours, new_hours, closing_hours, reserved_hours and active_hours_end each +4.33. |
+| Months after S | opening_hours and active_hours_start +4.33, students_active_start +1; closing_hours, reserved_hours and active_hours_end +4.33. First month after S: hours_churn_percent and student_churn_percent null to 0. |
+| Month before S | No change. |
+| Historical starts | 2026-10-15 affects opening values of subsequent months; only S carries new_hours. Same pattern for 2020-06-01 through current month. |
+| Future start | 2026-12-05 affects December only in reported horizon. |
+
+Unchanged: stopped, lost, reduction, erased, upgrade, taught hours and students_stopped. Inference: import behaves as ordinary new sale for hours metrics; large historical imports could add new/added hours to historical start months. This refines §6.8.6, which reported a later-month observation, rather than claiming new_hours is always zero for imports. DD-O7 open: should new_hours exclude source=import? No comparison to manual POST /subscriptions run. No accounting or metric definition decision selected.
+
+### 6.9.5 Phone and email projections — S2 relays 83 (first installment), 83b/84
+
+Eight principals on fictional fixtures. Field presence and role scope only; no personal values recorded.
+
+| Area | Reported current behavior (unconfirmed by owner) |
+|---|---|
+| GET /families list | Full primary_phone (primary only) for owner/admin/coordinator and sales within own scope (each tested sales principal sees one assigned family); marketing contact_opt_out but no phone; teachers 403. No email key for any role. |
+| GET /families/:id | Owner/admin/coordinator and sales own: contacts[].phone_e164, has_whatsapp, family.email, contact_opt_out; other sales family 404. Marketing sees email, has_whatsapp and contact_opt_out, no phone_e164; teachers 403. No field exposed in list but hidden in detail in the reported checks. |
+| Family lookup | Owner/admin/sales/coordinator 200 with phone_e164 in allowed lookup responses; for out-of-scope sales contact, existence is exposed without family ID (see §6.6). Marketing/teachers 403. |
+| Lost / pipeline | /families/lost, /pipeline/board and /pipeline/families/:id/history: no phone or email keys. Lost fixture empty; selected source-field list corroborates the result. |
+| Operational resources | /teachers list/:id/me, /trials, /subscriptions list/:id, /lessons, /lesson-conflicts, /subscriptions/capacity, /subscriptions/hours, /preapproved-messages and /pipeline/*: no phone/email key for any principal in the reported checks. Teachers own rows, other teacher detail 404; marketing 403 for teachers, subscriptions, lessons and conflicts. |
+| Users / reports | /users owner only (12 rows); no phone/email key, users table has no email column. Reports funnel/hours/stop-reasons aggregate only: owner/admin/marketing 200, others 403. |
+| Imports | No phone/email keys. Creator-only reads verified both directions: owner-created session owner 200/admin 404; admin-created session admin 200/owner 404. |
+| Remaining routes | No standalone GET referrals or GET /contacts. /meta/spend with ?month= returned 400; valid parameter variant not established, so field projection there not tested in this run. |
+
+Scoped conclusion: phone/email present on family resources in the tested set; list has primary_phone only, not for marketing. Marketing sees full family.email for any family even though phone fields are withheld. Open DD-O7: email visibility for marketing; lookup existence disclosure and phone projection for sales; cross-admin/owner import read continuity. No policy or grant selected.
 
 ## 7. Reviewer output and acceptance
 

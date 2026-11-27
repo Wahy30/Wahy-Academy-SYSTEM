@@ -857,7 +857,7 @@ No break observed in the exercised legacy-shaped application flows, not proof of
 | USD | Revenue 4600; gross credit 4700; discount debit 100; cash in 1500; receivables 3100; balanced trial balance. |
 | EGP | Revenue 50000, cash 50000, receivables 0; balanced. |
 
-No currency mixing. [read] No supported waiver function found for remaining legacy issues. [inferred] Unposted historical refund 200 could overstate net cash (1500 vs 1300 if refund occurred); not independent bank reconciliation. [run] Old invoices of anonymized/soft-deleted families still post and count in reports. Prior 129/129b inferred closing risk is confirmed by 129c below. Backfill inside a closed period not tested in these relays; no account-by-account mapping review, small data only, no production proof. Open decisions: treatment of legacy void/refund facts and inclusion of closed/anonymized/deleted-family historical invoices in reports.
+No currency mixing. [read] No supported waiver function found for remaining legacy issues. [inferred] Unposted historical refund 200 could overstate net cash (1500 vs 1300 if refund occurred); not independent bank reconciliation. [run] Old invoices of anonymized/soft-deleted families still post and count in reports. Prior 129/129b inferred closing risk is confirmed by 129c below. Backfill inside a closed period not tested in 129/129b (later exercised in 134; see §6.14.27); no account-by-account mapping review, small data only, no production proof. Open decisions: treatment of legacy void/refund facts and inclusion of closed/anonymized/deleted-family historical invoices in reports.
 
 ### 6.14.24 RELEASE-BLOCKER — global period-close rejection after legacy backfill (S2 relay 129c)
 
@@ -865,7 +865,48 @@ No currency mixing. [read] No supported waiver function found for remaining lega
 
 [read] No supported waive/accept/exempt operation found in ledger-reconciliation.ts, ledger-legacy.ts or docs; source facts must meet approved invariants. [read]+[inferred] Legacy void lacks the required managed document history/posted issue and reversal evidence; old refund-kind payment fails legacy-source eligibility. Current backfill cannot complete those histories through its supported path, leaving unresolved reconciliation. Owner/engineer must choose and review a code-level legacy treatment (for example explicitly recognizing a verified void with no financial effects as non-posting, or an audited net-zero issuance/reversal treatment; no fabricated facts or bypass). No option selected or implemented. Require end-to-end tests covering old void/refund facts, completeness of journals/cash and global close after authorized remediation before release. Do not waive issues, alter historical money directly, activate sources or deploy based on these notes.
 
-**Evidence for 127–129c:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+#### S2 relay 129d — isolated legacy-fact diagnosis (follow-up to 129c)
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, synthetic scratch only; diagnostic raw fixture changes, not application correction operations. i4 was a legacy void invoice with no allocations or journal; p4 a legacy refund-kind payment of 200 USD minor units with no refund document, approval or allocations. Diagnostic comparison showed i4's invalid-source rejection depended on its void state; an altered-state fixture passed backfill but no longer represented the cancelled invoice. This is not a fix: posting a formerly void invoice as a live receivable rewrites financial truth. For p4, even an altered payment-kind fixture still failed validation because allocations did not substantiate its amount. [read] Migration 0038 legacy view requires the managed voided/returned document history and posted issue/reversal evidence for a void invoice; a valid payment requires matching allocation facts. A supported refund success path for this historical row was not exercised; required valid underlying payment/reversal facts are absent in the reported fixture.
+
+[run] After isolating the i4 issue in scratch, p4 alone still blocked owner close of 2026-01 with "ledger reconciliation required before close". [inferred] Neither rewriting invoice status nor relabelling refund facts is a legitimate correction. Code-level treatment of verified legacy void-with-no-money as reconciled net zero, and of historical refund facts, remains an owner/engineer decision. No choice, remediation or database mutation procedure authorized or recorded. The 129c RELEASE-BLOCKER stays open; presence of these cases in actual data remains unknown.
+
+**Evidence for 127–129d:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+### 6.14.25 Randomized financial smoke — S2 relay 132
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data, service-only. Fourteen runs, seeds 1–14, approximately 70 operations each. Reported aggregate for seeds 3–14 only: 213 invoices, 205 successful payments / 103 rejected payments, 77 successful credit notes, 45 successful reversals, three credit applications. Zero unexpected runtime errors.
+
+Nine structural invariants held in all 14 runs: balanced journals; no empty posted journal; equal trial balance debits/credits per currency; no negative lot; no over-allocation; no duplicate posted journal; currency consistency; reconcileLedger zero issues; no paid invoice with insufficient funding.
+
+**Smoke test, not proof.** Scope limited to invoices, payments, credit notes, reversals and few applications (weak application coverage); single January period, no closed periods; no expenses, payroll, refunds or races; all sources enabled. Not executed: deterministic replay, duplicate-issue idempotency, ledger receivables equal summed invoice balances per currency, or close/reopen with late entries. No production or integrated-system claim.
+
+### 6.14.26 Explicit accounting contract gate — S2 relay 133
+
+[run] Reported test-accounting-contract-2 suite on accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, reverted afterward. 13 tests: eight RED, five GREEN; tsc exit 0. Default discovery finds zero contract tests; the explicit contract run is separate. All eight RED results are domain assertions, not setup errors or missing routes.
+
+| Finding | Reported interpretation (unconfirmed by owner) |
+|---|---|
+| AC-06 | Real observed accounting integrity gap: refund accepted with its source inactive, zero journal entries. Earlier 109c read-only concern now exercised in 133. |
+| AC-07 | Real observed accounting integrity gap: legacy issueInvoice accepted in a closed period, zero journal entries. Orphan invoice later appears missing and blocks close; see 134. |
+| AC-01, AC-02, AC-04, AC-05, AC-08, AC-09 | Behavior differs from proposal; open policy, not demonstrated data defect. No proposed answer approved. |
+
+No test edits, contract approval or fix in this documentation. Contract failures must not be described as default-suite failures or as missing HTTP implementation.
+
+### 6.14.27 Period close and legacy backfill sequencing — S2 relay 134
+
+[run] Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, scratch, fake data, service-only, reconstructed legacy-shaped fixtures with sources initially inactive.
+
+| Case | Reported result |
+|---|---|
+| A — January open | Invoice and payment backfill succeed; posting dates 15 and 20 January; reconciliation clean; owner closes 2026-01 successfully. |
+| B — January closed, historical facts | Legacy invoice and receipt were accepted with inactive sources and no journal. After activation, invoice backfill rejected "legacy backfill conflicts with existing records"; no invoice deferral; invoice stays missing while January locked. |
+| B — deferred receipt | Payment backfill succeeds, posted 2026-02-01 (first open day), payment_posting_deferrals record closed_period_late_receipt, original 2026-01-22; valid deferral. |
+| B — consequence | Receipt journal without invoice journal leaves negative receivables; February close blocked by global invoice/missing gate. Confirms release sequencing risk and AC-07. |
+
+Not executed: reopening January then backfilling/reclosing ([inferred] potential recovery, not verified), historical refund in this variant, EGP variant. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
+
+**Evidence for 129d and 132–134:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
 
 ## 7. Reviewer output and acceptance
 

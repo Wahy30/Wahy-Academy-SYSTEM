@@ -16,6 +16,8 @@
     "test": "vitest run && npm run test:web",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
     "test:web": "vitest run --config vitest.web.config.ts",
+    "test:release:web": "vitest run --config vitest.web.release.config.ts",
+    "test:release:worker": "vitest run --config vitest.release.config.ts",
     "test:sim": "vitest run --config vitest.simulation.config.ts"
   },
   "dependencies": {

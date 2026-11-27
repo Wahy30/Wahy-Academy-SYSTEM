@@ -33,6 +33,8 @@ const OWN = 'merged_from_family_id IS NULL AND deleted_at IS NULL';
 /** آخر سطر = اللي مفيش سطر بيكمّل بعده (السلسلة، مش الترتيب بالوقت — مفيش لبس لو ساعتين اتساووا). */
 const TIP = `${OWN} AND NOT EXISTS (SELECT 1 FROM stage_history n WHERE n.prev_id = stage_history.id AND n.merged_from_family_id IS NULL AND n.deleted_at IS NULL)`;
 
+export { OWN as CURRENT_STAGE_OWN_SQL, TIP as CURRENT_STAGE_TIP_SQL };
+
 function toComputed(r: Pick<StageHistoryRow, 'id' | 'to_stage_key' | 'reason_key' | 'at'> | null): ComputedStage {
   if (!r) return { stage_key: INITIAL_STAGE, last_history_id: null, since: null, lost_reason_key: null, disqualify_reason_key: null };
   return {

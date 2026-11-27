@@ -191,6 +191,9 @@ export async function isOptedOut(db: D1Database, familyId: string): Promise<bool
 }
 
 export type LostReason = 'next_step_overdue' | 'assignee_inactive';
+// Shared read-only predicates; use the authoritative stage in projected rows.
+export const LOST_FAMILY_FILTER_SQL = "deleted_at IS NULL AND anonymized_at IS NULL AND contact_opt_out = 0 AND stage_key NOT IN ('lost', 'disqualified')";
+export const NEXT_STEP_OVERDUE_SQL = 'next_step_at < ?';
 
 /**
  * «عملاء ضايعين» (CLAUDE.md §٧ قاعدة ١): الكارت لازم يكون عليه مصدر + خطوة جاية بتاريخها + مسؤول.
@@ -204,9 +207,8 @@ export async function listLost(db: D1Database, auth: Authorization, now: Date, l
       `SELECT id, parent_name, source_key, stage_key, next_step, next_step_at, assignee_id,
               CASE WHEN assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}) THEN 'assignee_inactive' ELSE 'next_step_overdue' END AS lost_reason
        FROM families
-       WHERE deleted_at IS NULL AND anonymized_at IS NULL AND contact_opt_out = 0
-         AND stage_key NOT IN ('lost', 'disqualified')
-         AND (next_step_at < ? OR assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}))
+       WHERE ${LOST_FAMILY_FILTER_SQL}
+         AND (${NEXT_STEP_OVERDUE_SQL} OR assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}))
          AND ${s.sql}
        ORDER BY next_step_at LIMIT ?`,
     )

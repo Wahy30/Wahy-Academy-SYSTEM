@@ -6,7 +6,8 @@ import { canOpenPage } from '../access';
 import { Navigation } from '../Navigation';
 import type { Me,Role } from '../api';
 import { CreditNotes } from '../../modules/billing/ui/credit-note/CreditNotes';
-import { listChoices,createNote,postCorrection } from '../../modules/billing/ui/credit-note/client';
+import { Money } from '../../modules/billing/ui/credit-note/CorrectionPreview';
+import { listChoices,createNote,postCorrection,getPreview,readNote,cancelNote } from '../../modules/billing/ui/credit-note/client';
 import { intentValid,previewValid } from '../../modules/billing/ui/credit-note/validation';
 import type { InvoiceChoice,Intent,Preview,Reason,Note } from '../../modules/billing/ui/credit-note/types';
 import { moneyText } from '../../modules/billing/ui/money';
@@ -84,7 +85,7 @@ describe('invoice correction pilot',()=>{
     const fetch=fake({listStatus});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));expect(host.querySelector('.correction-unavailable')).not.toBeNull();expect(host.textContent).not.toContain('لا توجد فواتير');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(posts(fetch)).toHaveLength(0);
   });
   it('shows loading then real empty state',async()=>{
-    let release!:()=>void;const holdList=new Promise<void>(resolve=>{release=resolve;}),fetch=fake({holdList,rows:[]});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));expect(host.textContent).toContain('جاري التحميل');await act(async()=>release());expect(host.textContent).toContain('لا توجد فواتير مرحلة');expect(host.querySelector('.correction-unavailable')).toBeNull();
+    let release!:()=>void;const holdList=new Promise<void>(resolve=>{release=resolve;}),fetch=fake({holdList,rows:[]});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));expect(host.textContent).toContain('جاري التحميل');expect(host.querySelector('.correction-loading')).not.toBeNull();await act(async()=>release());expect(host.textContent).toContain('لا توجد فواتير مرحلة');expect(host.querySelector('.correction-empty')).not.toBeNull();expect(host.querySelector('.correction-unavailable')).toBeNull();
   });
   it('renders missing numeric facts unavailable and never enables correction',async()=>{
     const fetch=fake({rows:[{...row,total:null,currency:null,creditable_amount:null}]});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));expect(host.textContent).toContain('غير متاح');expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(button('اختيار الفاتورة')?.disabled).toBe(true);expect(posts(fetch)).toHaveLength(0);
@@ -132,6 +133,36 @@ describe('invoice correction pilot',()=>{
   });
   it('cancels draft without confirming a journal',async()=>{
     const fetch=await prepared(fake(),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد إلغاء المسودة');expect(host.textContent).toContain('تم إلغاء مسودة الإشعار الدائن');expect(posts(fetch).map(c=>c[0])).toEqual(['/api/billing/credit-notes','/api/billing/credit-notes/'+noteId+'/cancel']);
+  });
+  it('denies all direct read/write adapter operations to sales and hides the screen actions after role change',async()=>{
+    const fetch=await prepared(fake(),'credit'),me=actor('sales'),i=intent('credit'),signal=new AbortController().signal;
+    const n:Note={id:noteId,invoice_id:i.invoice_id,currency:i.currency,amount:i.amount,reason_code:i.reason_code,status:'draft',version:1,debt_reduction:0,credit_amount:0,journal_id:null};
+    me.permissions.push('billing.read');await act(async()=>root.render(<CreditNotes me={me}/>));expect(host.querySelector('.correction-unavailable')).not.toBeNull();expect(button('حفظ مسودة إشعار دائن')).toBeUndefined();expect(button('تأكيد الإشعار الدائن')).toBeUndefined();
+    fetch.mockClear();
+    await expect(listChoices(me,signal)).rejects.toMatchObject({status:403});await expect(getPreview(me,i,paid,reasons,null,signal)).rejects.toMatchObject({status:403});await expect(createNote(me,i,paid,reasons,uuid,signal)).rejects.toMatchObject({status:403});await expect(readNote(me,i,noteId,signal)).rejects.toMatchObject({status:403});await expect(cancelNote(me,i,n,signal)).rejects.toMatchObject({status:403});await expect(postCorrection(me,i,fixture(i,noteId),n,signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
+  });
+  it('maps confirmation 400 to specific credit validation and blocks retry until review',async()=>{
+    const fetch=await prepared(fake({writeStatus:400}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain('سقف مبلغ الإشعار الدائن');expect(host.textContent).not.toContain('الفترة المحاسبية مقفلة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(host.querySelector('.correction-receipt')).toBeNull();expect(posts(fetch)).toHaveLength(2);
+  });
+  it('keeps locked period, stale preview or changed creditable balance as 409 and rereads the note before another confirmation',async()=>{
+    const fetch=await prepared(fake({writeStatus:409}),'credit');await click('حفظ مسودة إشعار دائن');await click('تأكيد الإشعار الدائن');expect(host.textContent).toContain('الفترة المحاسبية مقفلة');expect(host.textContent).toContain('حالة نهائية');expect(host.textContent).not.toContain('سقف مبلغ الإشعار الدائن');expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(true);expect(button('تأكيد إلغاء المسودة')?.disabled).toBe(true);
+    const reads=()=>fetch.mock.calls.filter(c=>c[0]==='/api/billing/credit-notes/'+noteId&&c[1]?.method==='GET').length;const before=reads();await click('إعادة المعاينة');expect(reads()).toBe(before+1);expect(button('تأكيد الإشعار الدائن')?.disabled).toBe(false);expect(posts(fetch)).toHaveLength(2);
+  });
+  it.each(['confirmed','cancelled'] as const)('rejects terminal local note %s as conflict without another write',async status=>{
+    const fetch=fake(),me=actor('admin'),i=intent('credit'),signal=new AbortController().signal,n:Note={id:noteId,invoice_id:i.invoice_id,currency:i.currency,amount:i.amount,reason_code:i.reason_code,status,version:2,debt_reduction:status==='confirmed'?3000:0,credit_amount:status==='confirmed'?2000:0,journal_id:status==='confirmed'?journal:null};
+    vi.stubGlobal('fetch',fetch);await expect(postCorrection(me,i,fixture(i,noteId),n,signal)).rejects.toMatchObject({status:409,code:'conflict'});await expect(cancelNote(me,i,n,signal)).rejects.toMatchObject({status:409,code:'conflict'});expect(fetch).not.toHaveBeenCalled();
+  });
+  it('keeps preview 400 distinct from conflict and unavailable',async()=>{
+    const fetch=await prepared(fake({previewStatus:400}),'credit');expect(host.querySelector('.correction-error')).not.toBeNull();expect(host.querySelector('.correction-unavailable')).toBeNull();expect(host.textContent).toContain('سقف مبلغ الإشعار الدائن');expect(button('حفظ مسودة إشعار دائن')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
+  });
+  it('renders only explicit valid minor amounts including real zero and never renders invalid or missing values as zero',async()=>{
+    await act(async()=>root.render(<>{[null,undefined,-0,1.5,-1,Number.MAX_SAFE_INTEGER+1,0,1].map((v,index)=><Money key={index} amount={v} currency="USD"/>)}<Money amount={100} currency={null}/></>));
+    const values=Array.from(host.querySelectorAll('bdi')).map(x=>x.textContent);expect(values).toEqual(['غير متاح','غير متاح','غير متاح','غير متاح','غير متاح','غير متاح',moneyText(0,'USD'),moneyText(1,'USD'),'غير متاح']);
+  });
+  it('uses RTL card markup with long names and full identifiers in collapsed details at a narrow container width',async()=>{
+    const name='أسرة تجريبية طويلة جدًا '.repeat(20),fetch=fake({rows:[{...row,family_name:name}]});host.style.width='390px';vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<CreditNotes me={actor('admin')}/>));expect(host.querySelector('.correction-screen')?.getAttribute('dir')).toBe('rtl');expect(host.querySelector('.correction-grid article.correction-card h4')?.textContent).toBe(name.trim());expect(host.querySelector('table')).toBeNull();expect(host.querySelector('details')?.open).toBe(false);expect(host.querySelector('details bdi')?.textContent).toBe(invoice);expect(host.querySelector('details bdi')?.getAttribute('dir')).toBe('ltr');
+    await click('اختيار الفاتورة');await select('سبب التصحيح','correction');await click('معاينة القيد');expect(host.querySelectorAll('.correction-preview article.correction-card')).toHaveLength(3);expect(host.querySelector('table')).toBeNull();expect(posts(fetch)).toHaveLength(0);
   });
   it('rejects negative zero, unsafe amounts, mixed currency and inconsistent credit splits at validation boundary',()=>{
     const i=intent('credit'),p=fixture(i);expect(intentValid(i,paid,reasons)).toBe(true);expect(intentValid({...i,amount:-0},paid,reasons)).toBe(false);expect(intentValid({...i,amount:Number.MAX_SAFE_INTEGER+1},paid,reasons)).toBe(false);expect(intentValid({...i,currency:'EGP'},paid,reasons)).toBe(false);

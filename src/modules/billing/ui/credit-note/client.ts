@@ -4,7 +4,7 @@ import { isIsoDate } from '../../../../shared/time';
 import { validId,validCurrency } from '../client';
 import { minor,reasonCode,intentValid,previewValid,noteMatches } from './validation';
 import type { Choices,InvoiceChoice,Intent,Preview,Note,Receipt,Reason } from './types';
-const bad=()=>new HttpError(500,'internal'),invalid=()=>new HttpError(400,'validation');
+const bad=()=>new HttpError(500,'internal'),invalid=()=>new HttpError(400,'validation'),conflict=()=>new HttpError(409,'conflict');
 const guard=(me:Me)=>{if(!canOpenPage(me,'creditNote'))throw new HttpError(403,'forbidden');};
 const idPath=(id:string)=>{if(!validId(id))throw invalid();return encodeURIComponent(id);};
 const uuid=(v:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
@@ -30,7 +30,7 @@ export async function readNote(me:Me,i:Intent,id:string,signal:AbortSignal):Prom
   guard(me);const n=await request<Note>('GET','/billing/credit-notes/'+idPath(id),undefined,signal);if(!noteMatches(n,i,id))throw bad();return {id:n.id,invoice_id:n.invoice_id,currency:n.currency,amount:n.amount,reason_code:n.reason_code,status:n.status,version:n.version,debt_reduction:n.debt_reduction,credit_amount:n.credit_amount,journal_id:n.journal_id};
 }
 export async function cancelNote(me:Me,i:Intent,n:Note,signal:AbortSignal){
-  guard(me);if(n.status!=='draft'||!noteMatches(n,i,n.id))throw invalid();
+  guard(me);if(i.operation!=='credit'||!n||!noteMatches(n,i,n.id))throw invalid();if(n.status!=='draft')throw conflict();
   const r=await request<{credit_note_id:string}>('POST','/billing/credit-notes/'+idPath(n.id)+'/cancel',{},signal);if(r?.credit_note_id!==n.id)throw bad();return r.credit_note_id;
 }
 export async function postCorrection(me:Me,i:Intent,p:Preview,n:Note|null,signal:AbortSignal):Promise<Receipt>{
@@ -39,7 +39,7 @@ export async function postCorrection(me:Me,i:Intent,p:Preview,n:Note|null,signal
     if(n!==null)throw invalid();const r=await request<{invoice_id:string;draft_id:null}>('POST','/billing/invoice-drafts/'+idPath(i.draft_id)+'/void',{reason_code:i.reason_code,preview_token:p.preview_token},signal);
     if(r?.invoice_id!==i.invoice_id||r.draft_id!==null)throw bad();return {operation:'void',invoice_id:r.invoice_id};
   }
-  if(!n||n.status!=='draft'||!noteMatches(n,i,n.id))throw invalid();
+  if(!n||!noteMatches(n,i,n.id))throw invalid();if(n.status!=='draft')throw conflict();
   const r=await request<{credit_note_id:string;debt_reduction:number;credit_amount:number;journal_id:string}>('POST','/billing/credit-notes/'+idPath(n.id)+'/confirm',{preview_token:p.preview_token},signal);
   if(r?.credit_note_id!==n.id||!validId(r.journal_id)||!minor(r.debt_reduction)||!minor(r.credit_amount)||r.debt_reduction!==p.debt_reduction||r.credit_amount!==p.credit_amount)throw bad();
   return {operation:'credit',credit_note_id:r.credit_note_id,debt_reduction:r.debt_reduction,credit_amount:r.credit_amount,journal_id:r.journal_id};

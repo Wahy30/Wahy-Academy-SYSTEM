@@ -1,8 +1,8 @@
 import { moneyText } from '../money';
 import { formatDate } from '../../../../web/format';
 import type { Preview,InvoiceChoice,Receipt,Reason } from './types';
-import { reasonLabel } from './validation';
-export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi dir="ltr">{moneyText(amount,currency)}</bdi>;}
+import { minor,reasonLabel } from './validation';
+export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi dir="ltr">{minor(amount)?moneyText(amount,currency):'غير متاح'}</bdi>;}
 export function Identifier({label,id}:{label:string;id:string|null}){return <details><summary>{label}</summary><bdi className="correction-id" dir="ltr">{id??'غير متاح'}</bdi></details>;}
 export function CorrectionPreview({p,row,reasons}:{p:Preview;row:InvoiceChoice;reasons:readonly Reason[]}){
   const m=(n:unknown)=><Money amount={n} currency={p.currency}/>,debit=p.lines.reduce((sum,l)=>sum+BigInt(l.debit),0n),credit=p.lines.reduce((sum,l)=>sum+BigInt(l.credit),0n);

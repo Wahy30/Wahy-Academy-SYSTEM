@@ -640,3 +640,10 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .correction-screen .correction-id { color:var(--muted); font-size:13px; direction:ltr; unicode-bidi:isolate; overflow-wrap:anywhere; } .correction-screen details summary { min-height:44px; box-sizing:border-box; padding-block:.55rem; cursor:pointer; color:var(--primary); font-size:13px; }
 .correction-warn { background:var(--neutral-soft); padding:.8rem; border-radius:10px; margin:0; } .correction-total { background:var(--success-soft); color:var(--primary); border-radius:10px; padding:.85rem; font-weight:700; }
 @media(max-width:640px){ .correction-grid { grid-template-columns:minmax(0,1fr); } .correction-actions button { flex:1 1 100%; } .correction-screen .screen-heading h2 { font-size:24px; } }
+
+/* Correction review: constrain grid tracks and wrap long names, IDs and money. */
+.correction-screen,.correction-panel,.correction-card,.correction-state,.correction-screen fieldset,.correction-screen dl { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
+.correction-screen :is(.screen-heading>div,.correction-panel,.correction-card,.correction-state,.correction-grid,.correction-actions,fieldset,label,details,summary,dl,dt,dd,bdi,h2,h3,h4,p,button) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
+.correction-screen :is(h2,h3,h4,strong,button,bdi,summary,dt,dd) { white-space:normal; } .correction-screen bdi { font-variant-numeric:tabular-nums; }
+.correction-loading,.correction-empty { background:var(--neutral-soft); } .correction-error,.correction-unavailable { border-inline-start:4px solid var(--gold-dark); }
+@media(max-width:640px){ .correction-screen .correction-panel,.correction-screen .correction-card,.correction-screen .correction-state { padding:.75rem; } .correction-screen dl>div { flex-direction:column; align-items:stretch; gap:.2rem; } .correction-screen .correction-actions>* { min-width:0; max-width:100%; } }

@@ -37,7 +37,25 @@ async function count(sql:string,...args:unknown[]){const r=await stmt(sql,...arg
 async function capture(f:()=>Promise<unknown>){try{await f();return null;}catch(e){return e;}}
 function safeRefusal(e:unknown){if(e!==null&&!(e instanceof ApiError))throw e;return e instanceof ApiError&&['conflict','validation'].includes(e.code);}
 const sizeRefusal=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'&&/limit|bound|narrow|size|too many|export|page|review|selection|500/i.test(e.message);
-async function assertSize(f:()=>Promise<unknown>){const e=await capture(f);expect.soft(sizeRefusal(e),e===null?'501 rows returned without a size conflict':String(e)).toBe(true);}
+async function assertSize(name:string,match:(sql:string)=>boolean,f:(db:D1Database)=>Promise<unknown>){
+  const observed=observeReads(match),e=await capture(()=>f(observed.db));
+  if(e!==null&&!(e instanceof ApiError))throw e;
+  expect.soft(sizeRefusal(e),name+': '+(e===null?'501 rows returned without a size conflict':String(e))).toBe(true);
+  assertBoundedReads(name,observed.reads);
+}
+function assertBoundedReads(name:string,reads:readonly {sql:string;size:number}[]){
+  // An implementation may short-circuit using COUNT/EXISTS instead of reading rows.
+  // If it materializes the detail list, a LIMIT 501 sentinel is allowed; unbounded all() is not.
+  for(const r of reads)expect.soft(r.size<=501&&/\bLIMIT\b/i.test(r.sql),name+': materialized '+r.size+' rows; '+r.sql).toBe(true);
+}
+async function allocationSnapshot(payment:string){
+  const row=await stmt('SELECT id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,deleted_at FROM payment_allocations WHERE payment_id=?1',payment).first<{id:string;payment_id:string;invoice_id:string;currency:string;amount:number;invoice_status_after:string;created_at:string;updated_at:string;deleted_at:string|null}>();
+  if(!row)throw Error('missing allocation fixture '+payment);return row;
+}
+function assertAllocationRefusal(err:unknown,label:string){
+  if(err!==null)expect.soft(String(err),label+' rejection must be a financial guard, not a SQL/fixture error').toMatch(/billing_.*(?:immutable|conflict|append_only)|ledger_immutable/i);
+  expect.soft(err!==null,label+' UPDATE must be refused').toBe(true);
+}
 
 // File-local fixtures only; remove references in the same order as Phase H tests.
 // Teardown drops ONLY deletion guards; restore them in the atomic batch AND finally, including failures.
@@ -53,7 +71,7 @@ async function restore(){
   expect(await triggers()).toEqual(baseline);
 }
 async function cleanCheck(){
-  for(const t of tables)expect(await count('SELECT COUNT(*) AS n FROM '+t),t).toBe(0);
+  for(const t of tables)expect(await count('SELECT COUNT(*) AS n FROM '+t),'fixture isolation: '+t+' must be empty').toBe(0);
   expect(await sourceState()).toEqual(sources);expect(await triggers()).toEqual(baseline);
 }
 beforeEach(async()=>{await cleanCheck();try{await resetFamilies();}finally{await restore();}},timeout);
@@ -149,11 +167,11 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     await enable('invoice','payment','journal_reversal');const f=await fixture(),i=await invoice(f),p=await paid(f.f,i.id,1000);await backfill(p.payment_id);
     expect(await sourceIssues(env.DB,'invoice',i.id)).toEqual([]);
     expect(await stmt('SELECT status FROM invoices WHERE id=?1',i.id).first()).toEqual({status:'paid'});
-    await expect.soft(reverseJournal(ctx(),{journal_id:i.journal,posting_date:day})).rejects.toMatchObject({code:'conflict'});
-    expect(await count('SELECT COUNT(*) AS n FROM journal_entries WHERE reversal_of=?1',i.journal)).toBe(0);
+    await expect.soft(reverseJournal(ctx(),{journal_id:i.journal,posting_date:day}),'AUD-001 generic reversal must refuse').rejects.toMatchObject({code:'conflict'});
+    expect(await count('SELECT COUNT(*) AS n FROM journal_entries WHERE reversal_of=?1',i.journal),'AUD-001 reversal journals persisted').toBe(0);
   });
   it('AUD-002 uses only the true Cairo day at midnight including both DST transitions',async()=>{
-    await enable('payment');const f=await family(),i=await legacyInvoice(f,100);
+    await enable('payment');
     // Egypt advances at local midnight Apr 24 (Apr 23 22:00Z) and ends DST at local midnight Oct 30 (Oct 29 21:00Z).
     // IANA Africa/Cairo is the production rule, not a fixed offset; SQL currently accepts either +2 or +3.
     const cases=[
@@ -164,14 +182,26 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
       {instant:'2026-10-29T21:30:00.000Z',correct:'2026-10-29',wrong:'2026-10-30',offset:120}
     ];
     for(const c of cases){
-      const instant=new Date(c.instant);expect(cairoToday(instant),c.instant).toBe(c.correct);expect(offsetMinutes(instant.getTime(),'Africa/Cairo'),c.instant).toBe(c.offset);
-      const valid=await paid(f,i,1,c.instant),j=await backfill(valid.payment_id);
-      expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',j.journal_id).first()).toEqual({posting_date:c.correct});expect(await sourceIssues(env.DB,'payment',valid.payment_id)).toEqual([]);
+      const label='AUD-002 '+c.instant,instant=new Date(c.instant);
+      expect(cairoToday(instant),label+' IANA calendar day').toBe(c.correct);expect(offsetMinutes(instant.getTime(),'Africa/Cairo'),label+' IANA offset minutes').toBe(c.offset);
+      // Each case has its own source invoice; wrong-date and correct-date receipts are separate facts.
+      const f=await family(),i=await legacyInvoice(f,100),valid=await paid(f,i,1,c.instant),j=await backfill(valid.payment_id);
+      expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',j.journal_id).first(),label+' normal adapter date').toEqual({posting_date:c.correct});
+      expect(await sourceIssues(env.DB,'payment',valid.payment_id),label+' normal adapter reconciliation').toEqual([]);
+      expect((await backfill(valid.payment_id)).journal_id,label+' exact backfill replay').toBe(j.journal_id);
       const wrong=await paid(f,i,1,c.instant);
-      // Generic posting fixture: if the write is not refused, reconciliation must detect the wrong date.
+      expect(await sourceIssues(env.DB,'payment',wrong.payment_id),label+' before posting').toEqual(['missing']);
+      // Generic posting fixture: refuse the wrong date OR flag it as a reconciliation mismatch.
+      // The normal adapter already uses IANA; this probes the independently stored journal's validation.
       const err=await capture(()=>postJournal(ctx(),paymentPosting(wrong.payment_id,c.wrong)));
-      if(err!==null)expect.soft(safeRefusal(err),c.instant).toBe(true);
-      else expect.soft(await sourceIssues(env.DB,'payment',wrong.payment_id),c.instant+' wrong Cairo date').toContain('amount_mismatch');
+      if(err!==null){
+        expect.soft(safeRefusal(err),label+' wrong date refusal').toBe(true);
+        expect.soft(await count("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment' AND source_id=?1",wrong.payment_id),label+' refused write persisted').toBe(0);
+      }else{
+        expect(await stmt("SELECT posting_date FROM journal_entries WHERE source_type='payment' AND source_id=?1",wrong.payment_id).first(),label+' wrong-date fixture persisted').toEqual({posting_date:c.wrong});
+        expect.soft(await sourceIssues(env.DB,'payment',wrong.payment_id),label+' reconciliation must flag wrong Cairo day').toContain('amount_mismatch');
+        await expect.soft(backfill(wrong.payment_id),label+' adapter replay must not accept wrong day').rejects.toMatchObject({code:'conflict'});
+      }
     }
   },timeout);
   it('AUD-003 refuses moving a recorded allocation to ordinary or credited invoices',async()=>{
@@ -179,41 +209,50 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     await note(c.id,100);
     // Prepare both independently before either update, so one failed invariant cannot poison the next setup.
     const p1=await paid(f.f,a.id,100),p2=await paid(f.f,a.id,100);await backfill(p1.payment_id);await backfill(p2.payment_id);
-    for(const {target,p} of [{target:b.id,p:p1},{target:c.id,p:p2}]){
-      const err=await capture(()=>run('UPDATE payment_allocations SET invoice_id=?2 WHERE payment_id=?1',p.payment_id,target));
-      expect.soft(err,target).not.toBeNull();
-      if(err!==null)expect.soft(String(err),target).toMatch(/billing_.*(?:immutable|conflict)|ledger_immutable/i);
-      expect.soft(await stmt('SELECT invoice_id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first(),target).toEqual({invoice_id:a.id});
+    expect(await stmt('SELECT status FROM invoices WHERE id=?1',b.id).first()).toEqual({status:'open'});
+    expect(await count("SELECT COUNT(*) AS n FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'",c.id),'AUD-003 credited target setup').toBe(1);
+    for(const {target,p,kind} of [{target:b.id,p:p1,kind:'ordinary target'},{target:c.id,p:p2,kind:'confirmed-credit-note target'}]){
+      const label='AUD-003 '+kind,before=await allocationSnapshot(p.payment_id);
+      expect(before,label+' original allocation').toMatchObject({invoice_id:a.id,amount:100,invoice_status_after:'partial'});
+      const err=await capture(()=>run('UPDATE payment_allocations SET invoice_id=?2 WHERE id=?1',before.id,target));
+      assertAllocationRefusal(err,label);
+      expect.soft(await allocationSnapshot(p.payment_id),label+' immutable allocation snapshot').toEqual(before);
     }
   },timeout);
   it('AUD-004 preserves exact receipt replay even after a prohibited snapshot edit attempt',async()=>{
     await enable('invoice','payment');const f=await fixture(),i=await invoice(f),p=await paid(f.f,i.id,100);await backfill(p.payment_id);
-    expect(await record(ctx(),p.input)).toEqual({payment_id:p.payment_id,amount:p.amount,currency:p.currency,allocations:p.allocations});
-    const err=await capture(()=>run("UPDATE payment_allocations SET invoice_status_after='paid' WHERE payment_id=?1",p.payment_id));
-    if(err!==null)expect(String(err)).toMatch(/billing_.*(?:immutable|conflict)|ledger_immutable/i);
-    const replay=await record(ctx(),p.input);expect(replay).toEqual({payment_id:p.payment_id,amount:p.amount,currency:p.currency,allocations:p.allocations});
+    const expected={payment_id:p.payment_id,amount:p.amount,currency:p.currency,allocations:p.allocations},before=await allocationSnapshot(p.payment_id);
+    expect(before,'AUD-004 initial snapshot').toMatchObject({invoice_id:i.id,amount:100,invoice_status_after:'partial'});
+    expect(await record(ctx(),p.input),'AUD-004 unmodified replay control').toEqual(expected);
+    const err=await capture(()=>run("UPDATE payment_allocations SET invoice_status_after='paid' WHERE id=?1",before.id));
+    assertAllocationRefusal(err,'AUD-004 status snapshot');
+    expect.soft(await allocationSnapshot(p.payment_id),'AUD-004 persisted allocation snapshot').toEqual(before);
+    expect(await record(ctx(),p.input),'AUD-004 exact replay after attempted edit').toEqual(expected);
   });
   it('AUD-005 allows exact replay but refuses a second journal for a payment with another posting kind',async()=>{
     await enable('invoice','payment');const f=await fixture(),i=await invoice(f),p=await paid(f.f,i.id,1),j=await backfill(p.payment_id);
     expect((await postJournal(ctx(),paymentPosting(p.payment_id,day))).journal_id).toBe(j.journal_id);
-    await expect.soft(postJournal(ctx(),paymentPosting(p.payment_id,day,'record_again'))).rejects.toMatchObject({code:'conflict'});
-    expect(await count("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment' AND source_id=?1",p.payment_id)).toBe(1);
+    await expect.soft(postJournal(ctx(),paymentPosting(p.payment_id,day,'record_again')),'AUD-005 distinct kind for same source').rejects.toMatchObject({code:'conflict'});
+    expect(await count("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment' AND source_id=?1",p.payment_id),'AUD-005 source journal count').toBe(1);
   });
   it('AUD-012 returns no internal key hashes in credit note details',async()=>{
     await enable('invoice','credit_note');const f=await fixture(),i=await invoice(f),n=await note(i.id,100),r=await readCreditNote(ctx(),n);
     expect(r).toMatchObject({id:n,amount:100,currency:'USD',status:'confirmed'});
     expect(r).not.toHaveProperty('idempotency_key_hash');
   });
-  it('AUD-013 accepts a known correction reason but rejects a synthetic phone-like reason code',async()=>{
+  it('AUD-013 policy gate: accepts correction but rejects a synthetic phone-like reason code',async()=>{
     const first=await expense();await confirmExpense(ctx(),{expense_id:first,expected_version:1,deferral_reason:null});
     const good=await voidExpense(ctx(),{expense_id:first,expected_version:2,reason_code:'correction'});if(!good.journal_id)throw Error('fixture reversal missing');
     const detail=await readLedgerJournal(ctx(),good.journal_id);expect(detail.source.history).toEqual(expect.arrayContaining([expect.objectContaining({reason_code:'correction'})]));
     const second=await expense();await confirmExpense(ctx(),{expense_id:second,expected_version:1,deferral_reason:null});
+    // No reason catalog is approved yet. This is a proposed privacy/operational acceptance gate.
+    // The existing syntax-only validator should already reject a code containing spaces.
+    await expect(voidExpense(ctx(),{expense_id:second,expected_version:2,reason_code:'not a code'})).rejects.toMatchObject({code:'validation'});
     const fake='2025550199',err=await capture(()=>voidExpense(ctx(),{expense_id:second,expected_version:2,reason_code:fake}));
     expect.soft(safeRefusal(err),'unapproved numeric reason').toBe(true);
-    expect(await count('SELECT COUNT(*) AS n FROM expense_history WHERE expense_id=?1 AND reason_code=?2',second,fake)).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM expense_history WHERE expense_id=?1 AND reason_code=?2',second,fake),'AUD-013 numeric reason persisted').toBe(0);
   });
-  it('AUD-014 restricts expense text reads and refuses obvious synthetic personal text before immutable storage',async()=>{
+  it('AUD-014 P01 policy gate: restricts reads and refuses synthetic personal text before immutable storage',async()=>{
     const id=await expense(),c=await confirmExpense(ctx(),{expense_id:id,expected_version:1,deferral_reason:null});if(!c.journal_id)throw Error('fixture journal missing');
     expect((await readExpense(ctx(),id)).expense.description).toBe(expenseFacts.description);
     await expect(readExpenseDraft(ctx(sales),id)).rejects.toMatchObject({code:'forbidden'});
@@ -221,14 +260,20 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     // P01 acceptance gate, not a claim of a complete PII detector: example.test is fictional.
     const fake='fictional.person@example.test',err=await capture(()=>createExpense(ctx(),{expense:{...expenseFacts,description:fake},idempotency_key:crypto.randomUUID()}));
     expect.soft(safeRefusal(err),'P01 synthetic personal text must not enter history').toBe(true);
-    expect(await count('SELECT COUNT(*) AS n FROM expense_history WHERE description=?1',fake)).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM expense_history WHERE description=?1',fake),'AUD-014 synthetic personal text persisted').toBe(0);
   });
   it('AUD-015 applies the admin discount cap to legacy issueInvoice as well as drafts',async()=>{
     const f=await fixture();
-    await expect(createInvoiceDraft(ctx(),body(f,1000,'2026-01-01','2026-02-01',900))).rejects.toMatchObject({code:'validation'});
+    await expect(createInvoiceDraft(ctx(),body(f,1000,'2026-01-01','2026-02-01',900)),'AUD-015 draft cap control').rejects.toMatchObject({code:'validation',message:'invoice discount cap exceeded'});
     const input={family_id:f.f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-01',currency:'USD',subtotal:1000,discount_total:900,total:100,idempotency_key:crypto.randomUUID(),lines:[{subscription_id:f.sub,currency:'USD',amount:1000,discount_amount:900}]};
-    const err=await capture(()=>issueInvoice(ctx(),input));expect.soft(safeRefusal(err)).toBe(true);
-    expect(await count('SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1',f.f)).toBe(0);
+    // A valid legacy issuance at the provisional 20% default is an independent positive control.
+    // No overlap with the 90% attempt; do not mistake a blanket refusal for cap enforcement.
+    const valid={...input,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-01',discount_total:200,total:800,idempotency_key:crypto.randomUUID(),lines:[{subscription_id:f.sub,currency:'USD',amount:1000,discount_amount:200}]};
+    const ok=await issueInvoice(ctx(),valid);
+    expect(await stmt('SELECT total,discount_total FROM invoices WHERE id=?1',ok.invoice_id).first(),'AUD-015 legacy valid 20% control').toEqual({total:800,discount_total:200});
+    const err=await capture(()=>issueInvoice(ctx(),input));expect.soft(safeRefusal(err),'AUD-015 legacy 90% refusal').toBe(true);
+    if(err instanceof ApiError)expect.soft(err.message,'AUD-015 reason for refusal').toMatch(/discount|cap/i);
+    expect(await count('SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1 AND period_start=?2',f.f,input.period_start),'AUD-015 over-cap invoices persisted').toBe(0);
   });
   it('AUD-006 bounds family credit lots at 500 and conflicts clearly at 501',async()=>{
     const f=await fixture(),i=await paidOrigin(f,501),lots=Array.from({length:501},()=>ulid());
@@ -236,7 +281,7 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     expect((await readFamilyCredit(ctx(),{family_id:f.f,currency:'USD'})).lots).toHaveLength(500);
     await bulk(501,k=>creditNoteStatements(i.id,1,lots[k]!),500);
     expect(await count('SELECT COUNT(*) AS n FROM credit_balance_lots WHERE family_id=?1 AND currency=\'USD\'',f.f)).toBe(501);
-    await assertSize(()=>readFamilyCredit(ctx(),{family_id:f.f,currency:'USD'}));
+    await assertSize('AUD-006 family lots',sql=>/FROM credit_balance_lots WHERE family_id/i.test(sql),db=>readFamilyCredit(ctx(admin,db),{family_id:f.f,currency:'USD'}));
   },timeout);
   it('AUD-007 bounds origin history at 500 and conflicts clearly at 501 including the origin',async()=>{
     const f=await fixture(),src=await paidOrigin(f,501),n=await note(src.id,501),lot=await stmt("SELECT id FROM credit_ledger WHERE source_type='credit_note' AND source_id=?1 AND origin_id IS NULL",n).first<{id:string}>();if(!lot)throw Error('fixture origin missing');
@@ -245,7 +290,7 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     expect((await readCreditOrigin(ctx(),lot.id)).entries).toHaveLength(500);
     await bulk(500,()=>applicationStatements(lot.id,target.id,false),499);
     expect(await count('SELECT COUNT(*) AS n FROM credit_ledger WHERE id=?1 OR origin_id=?1',lot.id)).toBe(501);
-    await assertSize(()=>readCreditOrigin(ctx(),lot.id));
+    await assertSize('AUD-007 origin history',sql=>/FROM credit_ledger WHERE id=\?1 OR origin_id/i.test(sql),db=>readCreditOrigin(ctx(admin,db),lot.id));
   },timeout);
   it('AUD-008 bounds both confirmed note and credit application lists per invoice at 500',async()=>{
     const f=await fixture(),src=await paidOrigin(f,501),target=await invoice(f,501,'2026-02-01','2026-03-01'),lots=Array.from({length:501},()=>ulid());
@@ -255,14 +300,16 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     await bulk(501,k=>creditNoteStatements(src.id,1,lots[k]!),500);await bulk(501,k=>applicationStatements(lots[k]!,target.id,true),500);
     expect(await count("SELECT COUNT(*) AS n FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'",src.id)).toBe(501);
     expect(await count('SELECT COUNT(*) AS n FROM credit_applications WHERE invoice_id=?1',target.id)).toBe(501);
-    await assertSize(()=>readInvoiceCredit(ctx(),src.id));await assertSize(()=>readInvoiceCredit(ctx(),target.id));
+    const noteRead=(sql:string)=>/FROM credit_notes n JOIN credit_note_history h/i.test(sql)&&/ORDER BY n.id/i.test(sql),applicationRead=(sql:string)=>/FROM credit_applications WHERE invoice_id/i.test(sql)&&/ORDER BY id/i.test(sql);
+    await assertSize('AUD-008 confirmed notes',noteRead,db=>readInvoiceCredit(ctx(admin,db),src.id));
+    await assertSize('AUD-008 credit applications',applicationRead,db=>readInvoiceCredit(ctx(admin,db),target.id));
   },timeout);
   it('AUD-009 bounds recorded invoice payment details at 500 and conflicts clearly at 501',async()=>{
     const f=await family(),i=await legacyInvoice(f,501);
     // Direct header-only legacy invoice and distinct valid payments; no journal required by this read.
     await bulk(500,()=>allocationStatements(f,i,false));expect((await readConfirmedInvoicePayments(ctx(),i)).payments).toHaveLength(500);
     await bulk(501,()=>allocationStatements(f,i,true),500);expect(await count('SELECT COUNT(*) AS n FROM payment_allocations WHERE invoice_id=?1',i)).toBe(501);
-    await assertSize(()=>readConfirmedInvoicePayments(ctx(),i));
+    await assertSize('AUD-009 invoice payments',sql=>/FROM payment_allocations a JOIN payments p/i.test(sql)&&/ORDER BY a.id/i.test(sql),db=>readConfirmedInvoicePayments(ctx(admin,db),i));
   },timeout);
   it('AUD-010 rejects overlapping issuance without materializing 501 historical invoice IDs',async()=>{
     await enable('invoice');const f=await fixture(),d=await createInvoiceDraft(ctx(),body(f));
@@ -273,7 +320,7 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     const observed=observeReads(sql=>/SELECT\s+i\.id\s+FROM\s+invoices\s+i\s+WHERE/i.test(sql));
     await expect(confirmInvoiceDraft(ctx(admin,observed.db),{draft_id:d.draft_id})).rejects.toMatchObject({code:'conflict'});
     // A LIMIT 501 sentinel is valid for rejecting oversize; an unbounded read of 501 is not.
-    expect.soft(observed.reads.every(r=>r.size<=501&&/\bLIMIT\b/i.test(r.sql)),'overlap reads: '+JSON.stringify(observed.reads)).toBe(true);
+    assertBoundedReads('AUD-010 overlap IDs',observed.reads);
     expect(await count('SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1',f.f)).toBe(501);
   },timeout);
   it('AUD-011 handles 501 billing erasure targets in bounded reads without leaving notes behind',async()=>{
@@ -292,6 +339,6 @@ describe('Accounting invariants — QA, safe behavior only',()=>{
     await onFamilyAnonymized({id:ulid(),name:'family.anonymized',payload:{familyId:f},emittedBy:'user:u_owner',at,attempts:0},{env:{...env,DB:observed.db},tx,now});
     await tx.commitByRuntime();
     expect(await count('SELECT COUNT(*) AS n FROM payment_requests WHERE family_id=?1 AND reason_note IS NOT NULL',f)).toBe(0);
-    expect(observed.reads.every(r=>r.size<=501&&/\bLIMIT\b/i.test(r.sql)),'erasure target reads: '+JSON.stringify(observed.reads)).toBe(true);
+    assertBoundedReads('AUD-011 erasure targets',observed.reads);
   },timeout);
 });

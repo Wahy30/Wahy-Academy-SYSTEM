@@ -422,6 +422,10 @@ Migration 0044:32, `billing_payroll_void_date`, accepts either offset for payrol
 **Owner decision:** P01 (AUD-014) in OWNER-DECISIONS.md (sole policy authority). No code fix until approved.
 **Implementation/acceptance after decision:** Design controlled nonpersonal labels/entry process and accidental-PII remediation with qualified privacy/legal review, not a regex-only detector. Preserve financial evidence and immutable history unless a separately approved narrowly scoped redaction mechanism is required; no blind erasure or data rewrite. Transfer the probe as `it.fails` with AUD-014 at the designated policy-probe step; retain authorized detail and restricted report/role controls. Audit evidence branch remains unchanged.
 
+### A06 — Issued invoice money immutability (verified narrow scope)
+
+Migration `0052_issued_invoice_money_immutable.sql` (aaee0d0) blocks monetary UPDATE and same-ID INSERT/REPLACE on receipt-backed legacy invoices; managed drafts retain the 0035 protections. **Limitation:** historical/import invoices without an `invoice_issuances` receipt or managed draft history are outside this A06 fix. Their raw monetary rewrite paths are not closed by 0052; reconciliation detects source/line/journal discrepancies but does not independently certify historical discount caps. Broader legacy immutability/adoption requires a separate reviewed design; no historical rewrite or retroactive current-cap enforcement. Owner reported verification at `51cf82d`: typecheck 0; 1572 suite tests including two expected failures. Money logic reviewed by ChatGPT only, not an independent human review.
+
 **Deferred policy finding tracker (fixes branch):** The proposed acceptance gates are intentionally `it.fails`; an unexpected pass requires review and promotion to an ordinary test, not silent removal. Current authorized behavior/invalid syntax controls run as ordinary tests. Neither policy is approved or implemented by adding these probes.
 
 | Finding | Status | Owner decision | Acceptance probe |

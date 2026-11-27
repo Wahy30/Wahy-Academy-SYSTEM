@@ -1383,7 +1383,7 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 
 | Open item | Reported evidence and choices | Status |
 |---|---|---|
-| Background event recovery (Q4) | 165/212/212b/218 [run]: ordinary scheduler excludes failed/5, one alert per dead event, no normal reset/backoff; one poison does not stop others; 50+ older failures delay about five cron runs. 254/257 [run] stale failure can revive failed/5, ten attempts and one alert in real billing-handler scratch model; terminal event can strand money rows. No supported manual retry [read]; decide recovery, stale lease fencing and non-DB idempotency. | Unconfirmed by owner |
+| Background event recovery (Q4) | 165/212/212b/218 [run]: ordinary scheduler excludes failed/5, one alert per dead event, no normal reset/backoff; one poison does not stop others; 50+ older failures delay about five cron runs. 253/257 [run] stale failure can revive failed/5, ten attempts and one alert in real billing-handler scratch model; terminal event can strand money rows. No supported manual retry [read]; decide recovery, stale lease fencing and non-DB idempotency. | Unconfirmed by owner |
 | Credit note status/overdue (Q12/Q13) | 166/208 [run]: paid with zero payments and no overdue marker; partial with remaining 600 still flagged by status/date; tested credit view has no reason field, other list not run. Decide display and amount-based eligibility. | Unconfirmed by owner |
 | Credit application message (Q15) | 167: same conflict for three limit cases; decide whether scope-safe distinction is needed. | Unconfirmed by owner |
 | Managed refund and payment corrections (Q19) | 168 intended route and generic message; duplicate-request similarity is a relayed claim, no comparison run. 169/186b exact four reversal blockers: legacy invoice leg, confirmed credit note, applied credit, refunded payment. 192/192b [read+run]: any recorded refund, even one minor unit, permanently blocks reversal in the current app; approval alone does not, full-amount refund not run. Decide correction lifecycle and message, no choice. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. [Evidence §6.14.55](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#61455-part-192192b--a-refunded-payment-cannot-be-reversed-readrun). | Unconfirmed by owner |
@@ -1425,10 +1425,10 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 | Open item | Relayed finding / decision boundary |
 |---|---|
 | Terminal billing merge event / recovery | 256/265 [run] pre-move operations fail closed, no partial move in tested payment-update failure (not D1; failure at end of batch not run), recovery before terminal failure. 257 [run] dead event revival, ten failing calls and one alert; after final failure and cause removal no requeue, rows stranded on merged family. No supported manual retry [read]. Decide recovery and stale lease fencing; no repair authorized. |
-| Merge and refund continuity | 247 [run] existing refund authorization remains usable after ownership moves; reversal either order succeeds. 266 [run] existing authorization recording refused pre-move; same key books once after move. 267/272 [run] merge cron 6 (+36 min test clock) behind 55 older poison, cron 1 behind later-dated poison; not production measurement. Truly overlapping stale authorization not run. |
+| Merge and refund continuity | 247 [run] existing refund authorization remains usable after ownership moves; reversal either order succeeds. 266 [run] existing authorization recording refused pre-move; same key books once after move. 267/272 [run] merge ran at cron 6 (+36 min on the test clock, 6-min spacing assumed) behind 55 older poison, cron 1 behind later-dated poison; not production measurement. Truly overlapping stale authorization not run. |
 | Audit and anonymized requests | 250 [run] per-table move audit, no individual row IDs; payments audit not run. 252/253 pending request after anonymization remains pending and unconfirmable; cleanup not run. Decide traceability and cleanup. |
 | Draft collision / UI | 251 [run] cancel then new draft supported; 261 closed-period loser may defer; 270 no eligible day generic invoice conflict, cancellation works. Propose specific message and guided path; no decision. |
-| Period races and currency | en and eo/258/259 modelled, not D1; SC5 mechanism not fully explained, not real parallel. 260 partial mixed-family reversal/credit note; 269 [run] mixed-family merged refunds and cash_correction per currency; credit lots/refunds across double merge later [run] inline 283; held path not run. |
+| Period races and currency | 254/258/259 modelled, not D1; SC5 mechanism not fully explained, not real parallel. 260 partial mixed-family reversal/credit note; 269 [run] mixed-family merged refunds and cash_correction per currency; credit lots/refunds across double merge later [run] inline 283; held path not run in 283; 307 later covers held double-merge reversals. |
 | Privacy and remaining coverage | 262/271 note markers absent from tested audit/events/tasks etc except own live row; failing merge alert event ID only, payload two family IDs. Other event types not scanned. 248/249 ranked gaps remain, real D1/real kill priority. |
 
 ## Owner decision follow-up — Parts 266–278 (unconfirmed by owner)
@@ -1437,11 +1437,11 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 
 | Open item | Relayed findings / decision boundary |
 |---|---|
-| Outbox ordering and alert flood | 267/272 [read+run] 50 oldest eligible events, no type filter or priority; 55 older poison -> 50 alerts on cron 5, merge cron 6 (+36 minutes test clock); later poison -> merge cron 1. Other types similarly delayed [inferred]. Fairness and alert flood undecided. |
+| Outbox ordering and alert flood | 267/272 [read+run] 50 oldest eligible events, no type filter or priority; 55 older poison -> 50 alerts on cron 5, merge ran at cron 6 (+36 min on the test clock, 6-min spacing assumed); later poison -> merge cron 1. Other types similarly delayed [inferred]. Fairness and alert flood undecided. |
 | Reopen and deferred refund | 268/273 [run] modelled, not D1; reopen first stale backfill refuses, reverse order backfill defers to Feb 1 then reopen succeeds; reconcile 0, replay idempotent. Whether to move refund back undecided. |
 | Merge-window wording and correction | 266 [run] existing refund recording fails closed, same key works after move; 274/276 [run] reversal/credit operations use differing unavailable/conflict messages, not merge-in-progress text. The "reviewed correction" path not found; decide messages and review correction lifecycle, no policy selected. |
-| Mixed-currency and chain | 269 [run] merged mixed-currency refund/cash_correction separated; 275 chain A→C→D confirmed by re-read, credit lots/refunds across double merge later [run] inline 283; held path not run. |
-| Event privacy | 277 [run] long fake payload text only in events in tested fixture, alert title event ID; last_error could retain payload-bearing error [inferred]. Decide retention/error sanitization; other handler types untested. |
+| Mixed-currency and chain | 269 [run] merged mixed-currency refund/cash_correction separated; 275 chain A→C→D confirmed by re-read, credit lots/refunds across double merge later [run] inline 283; held path not run in 283; 307 later covers held double-merge reversals. |
+| Event privacy | 277 [run] long fake payload text only in events in tested fixture, alert title event ID; 300 [run] real anonymize redacts scoped last_error; no real throw carrying personal text reported; 337 residual jobs.error retention. Decide retention/error sanitization; other handler types untested. |
 | Coverage scope | 278 [run] reviewer-reported identical EGP reruns 265/266/273/259/270/261, logs not seen. No money 267/272/277; At 278 EGP not run 256/257/258/268/271/274/276; 287 later reports first five identical, 274/276 not clean reruns. |
 
 ## Owner decision follow-up — Parts 283–298 (unconfirmed by owner)
@@ -1451,7 +1451,20 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 | Open item | Relayed finding / decision boundary |
 |---|---|
 | Closed-month ownership | 285/291 [run] close/merge coexist in modelled sample; reason [inferred], no per-family closed-month report diff. Decide whether closed-month ownership may change. |
-| Audit and double merge | 283 [run] inline chain credit/refunds per currency; original-payment reversal/held chain not run. 286 payment audit cannot identify individual moved payment; decide traceability detail. |
+| Audit and double merge | 283 [run] inline chain credit/refunds per currency; original-payment reversal/held chain not run in 283; held double-merge reversals later reported in 307. 286 payment audit cannot identify individual moved payment; decide traceability detail. |
 | Dead auxiliary events | 284 [run] invoice/payment committed, terminal alerts; reconcile two issues and close refused but cause unverified. Do not attribute close refusal to dead events. |
 | Currency | 287 reported identical reruns of eleven enumerated parts; 274/276 mixed fixtures USD operations only, no clean EGP reruns. 288 AC-25..30 USD-only. |
 | Security remediation review | 292–298 relays: atomic last-owner and version invariant, strict user status validation, throttling/lockout recovery tradeoff, token lifetime, error sanitization/erasure, field normalization, lease fencing. Prioritize review of owner integrity and lease completion. No remediation implemented or policy selected. |
+
+## Owner policy follow-up — Parts 299–344 (undecided)
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data, modelled, not D1, single isolate. Proposal by the engineer and ChatGPT, unconfirmed by the owner. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. Ahmed (the user, not a legal owner). ChatGPT mentions are unverified, not approvals; registry "approval: true, decision Q3" is a repo label, not Ahmed's approval.
+
+| Owner question | Current evidence / boundary | Status |
+|---|---|---|
+| Credit-note separation of duties | 315 [read/run] same admin/owner can create and confirm; confirmCreditNote does not compare created_by. 327/328/341 feasibility only; separate account does not prove separate human. | owner policy, undecided |
+| Refund authorization balance reservation | 324 [run] authorization does not reserve balance; DB guards refused over-refund in sample. | owner policy, undecided |
+| Closed-month repair | 326/343 [run] reopen then backfill can repair legacy invoice, changes closed-month figures; no policy selected. | owner policy, undecided |
+| Per-family closed-month snapshot | 303/331 [run] family-blind ledger reports unchanged, per-family live lists move retroactively after merge. | owner policy, undecided |
+| Erasure residual jobs.error | 337 [run] residual name/email/national-format phone after anonymize; scoped family-ID/E.164 removal; audit clean in sample. | owner policy, undecided |
+| Login burst status | 329/342 feasibility only; 409 versus 429 mapping and lockout/recovery tradeoff unresolved. | owner policy, undecided |

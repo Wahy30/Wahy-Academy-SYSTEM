@@ -1,6 +1,6 @@
 # Owner decisions before production — Wahy Academy
 
-**UNAPPROVED DRAFT — decision register for Ahmed (owner). All entries below: unconfirmed, owner to confirm.**
+**UNAPPROVED DRAFT — decision register for legal-owner confirmation, maintained for Ahmed (the user, not a legal owner). All entries below: unconfirmed, owner to confirm.**
 
 Baseline: pilot/accounting-1 at d024e81329b82d301697a0025d028ada7c3049a9. This is a decision checklist, not a new policy, approval, implementation, deployment or independent review. It covers the open commercial, financial, privacy, security and operational choices documented in the sources, including provisional pilot defaults and later-phase gates. **Money logic reviewed by ChatGPT only, not an independent human review.** No real data or paid service is authorized.
 
@@ -1048,7 +1048,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### O08 (Q28) — Confirm teacher capacity warning, hard block and override authority.
 
-**Today:** Warn at 90% (configurable); intended block at exactly 100% unless owner/admin recorded reason. Current guard blocks increases beyond max; registry 100% block setting not wired for exact boundary. Reasons owner approved, temporary coverage, makeup period, other.
+**Today:** Warn at 90% (configurable); intended block at exactly 100% unless owner/admin recorded reason. Current guard blocks increases beyond max; registry 100% block setting not wired for exact boundary. Reason labels: "owner approved", "temporary coverage", "makeup period", "other"; a reason label does not establish actual approval.
 
 **Why it matters:** Prevents overbooking and teacher overload. **If changed:** Changing thresholds or roles needs booking/alert/override changes and boundary tests.
 

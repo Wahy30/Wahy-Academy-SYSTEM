@@ -183,6 +183,9 @@ it('AUD-011b B4 merge lineage changes between audit pages; stale clear rejects a
   await (await plan(real)).commitByRuntime();
   expect(await notes()).toEqual([{id:lateId,reason_note:null},{id:currentId,reason_note:null}]);expect(await facts()).toEqual(originalFacts);
   expect(await auditRows(currentId)).toEqual(committed);exactErasure(late,await auditRows(lateId),1);
-  expect((await permits(currentId)).reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(101);
+  // The retry's scope includes both targets, so count shared permits only once.
+  const scopedPermits=(await stmt("SELECT status,rows_redacted FROM audit_redactions WHERE EXISTS(SELECT 1 FROM json_each(targets_json) WHERE value IN (?1,?2))",entity+':'+currentId,entity+':'+lateId).all<{status:string;rows_redacted:number}>()).results;
+  expect(scopedPermits.every(x=>x.status==='closed')).toBe(true);
+  expect(scopedPermits.reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(102);
   expect((await permits(lateId)).reduce((sum,x)=>sum+x.rows_redacted,0)).toBe(1);
 },timeout);

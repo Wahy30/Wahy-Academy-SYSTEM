@@ -4,7 +4,7 @@
 
 Baseline: pilot/accounting-1 at d024e81329b82d301697a0025d028ada7c3049a9. This is a decision checklist, not a new policy, approval, implementation, deployment or independent review. It covers the open commercial, financial, privacy, security and operational choices documented in the sources, including provisional pilot defaults and later-phase gates. **Money logic reviewed by ChatGPT only, not an independent human review.** No real data or paid service is authorized.
 
-**Authority (2026-11-27, owner-approved):** This is the sole source of owner decisions and approved values; DECISIONS.md is the historical log and INTEGRATION-HANDOFF.md is implementation tracking only. New owner decisions and explicit approvals belong here.
+**Authority (2026-11-27):** This is the sole source of owner decisions and approved values; DECISIONS.md is the historical log and INTEGRATION-HANDOFF.md is implementation tracking only. New owner decisions and explicit approvals belong here.
 
 **ID legend:** B = billing, A = accounting, P = privacy/security/legal, OWN-M = advertising/integration owner decisions (formerly M01–M09), O = operations, N = notifications/AI; Q = historical question, CRM-STAGE-02 and BILL-IMM-03 = historical technical tasks (formerly M-02 and M-03 respectively), M1–M6 = messaging evidence sources, E-F-H/SIM-FIN = implementation/findings, not decision IDs.
 
@@ -49,7 +49,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### B01 (Q1, C14.5) — Approve the actual package prices and who confirms them.
 
-**Today:** Only fictional staging prices exist in Git; 12 active packages are already an owner decision. Production must use confirmed dated prices; confirmation workflow pending.
+**Today:** Only fictional staging prices exist in Git; 12 active packages are recorded in the current architecture. Production must use confirmed dated prices; confirmation workflow pending.
 
 **Why it matters:** Wrong prices bind families to the wrong amount. **If changed:** Changing the list affects new agreements, not existing snapshots.
 
@@ -123,7 +123,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### B07 (phase C) — Confirm the owner's higher discount limit.
 
-**Today:** Owner-specific cap defaults to 100% when absent; total must remain positive. Owner override above standard is recorded. Role distinction already approved; numerical cap is not.
+**Today:** Owner-specific cap defaults to 100% when absent; total must remain positive. Owner override above standard is recorded. Role distinction is implemented; policy and numerical cap remain technical decision, owner unconfirmed.
 
 **Why it matters:** An override can materially reduce revenue. **If changed:** Lowering the cap restricts future owner confirmations and overrides.
 
@@ -133,7 +133,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phase C follow-up; finance.invoice_discount_owner_cap_bps (billing/invoice-drafts.ts); migration 0036.
 
-**Owner verification note (2026-11-27, AUD-015 / 0050):** Owner verified 540d2f7 (typecheck 0, full suite green). Before 0050, both issueInvoice and stageDraftInvoiceIssuance already required an active human owner/admin with matching actor and billing scope; no other role or service token could issue invoices through these supported services. Migration 0028 only required a user: prefix for a raw issuance receipt; it did not validate active role or match the invoice creator. Thus 0050 changes raw SQL behavior: new receipts require an active owner/admin matching the invoice creator, rejecting previously possible raw inserts by other/inactive users or fabricated actor references. This is defense in depth, not removal of a supported role permission. Existing receipts are not rewritten; exact authorized replay remains unchanged. Raw header-only invoices and later legacy fact mutation remain A06. Numerical caps remain unconfirmed; no new role, setting or production approval.
+**Engineer verification note (2026-11-27, AUD-015 / 0050):** Engineer reported verification of 540d2f7 (typecheck 0, full suite green). Before 0050, both issueInvoice and stageDraftInvoiceIssuance already required an active human owner/admin with matching actor and billing scope; no other role or service token could issue invoices through these supported services. Migration 0028 only required a user: prefix for a raw issuance receipt; it did not validate active role or match the invoice creator. Thus 0050 changes raw SQL behavior: new receipts require an active owner/admin matching the invoice creator, rejecting previously possible raw inserts by other/inactive users or fabricated actor references. This is defense in depth, not removal of a supported role permission. Existing receipts are not rewritten; exact authorized replay remains unchanged. Raw header-only invoices and later legacy fact mutation remain A06. Numerical caps remain unconfirmed; no new role, setting or production approval.
 
 ### B08 (phase C) — Approve how discounts are rounded and shared across invoice lines.
 
@@ -418,7 +418,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phases B/H, refund primitive; billing/ledger-legacy.ts.
 
-**Owner-approved technical maintenance note (2026-11-27, AUD-002):** The versioned read-only Cairo ledger calendar uses Intl Africa/Cairo data, with UTC coverage 1970-01-01 inclusive through the end of 2050 (2051-01-01T00:00:00.000Z exclusive; table end year 2050, not a statutory DST end year). The future intervals are valid only while Egypt's DST law remains unchanged: the owner-supplied tzdata reference has rules from 2023 with no end year, starting the last Friday of April at 00:00 local and ending the last Thursday of October at 24:00 local. The fixed 2026–2030 UTC transition test supplements the runtime parity test. Dates outside coverage fail closed in the legacy posting adapter and are reconciliation mismatches for existing posted journals; do not guess an offset, rewrite historical journal dates, or automatically reopen periods. Extend the calendar with a new reviewed migration **before 2050**, and review changes to IANA tzdata/Egyptian law sooner if needed; rerun every interval boundary and ±1-second parity test against time.ts. This is approval of the technical maintenance requirement only, not approval of A04's unresolved refund-effective-date policy, source activation, or production.
+**Technical maintenance note (2026-11-27, AUD-002):** The versioned read-only Cairo ledger calendar uses Intl Africa/Cairo data, with UTC coverage 1970-01-01 inclusive through the end of 2050 (2051-01-01T00:00:00.000Z exclusive; table end year 2050, not a statutory DST end year). The future intervals are valid only while Egypt's DST law remains unchanged: the referenced tzdata has rules from 2023 with no end year, starting the last Friday of April at 00:00 local and ending the last Thursday of October at 24:00 local. The fixed 2026–2030 UTC transition test supplements the runtime parity test. Dates outside coverage fail closed in the legacy posting adapter and are reconciliation mismatches for existing posted journals; do not guess an offset, rewrite historical journal dates, or automatically reopen periods. Extend the calendar with a new reviewed migration **before 2050**, and review changes to IANA tzdata/Egyptian law sooner if needed; rerun every interval boundary and ±1-second parity test against time.ts. This records a technical maintenance requirement (technical decision, owner unconfirmed), not approval of A04's unresolved refund-effective-date policy, source activation, or production.
 
 <a name="decision-a05"></a>
 
@@ -603,7 +603,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### A18 (phase I / review) — Authorize production money logic only after qualified independent review.
 
-**Today:** Money logic reviewed by ChatGPT only, not an independent human review. Owner verifies tests; no accountant/legal sign-off evidenced in repo. Phase I financial simulation and independent review remain required.
+**Today:** Money logic reviewed by ChatGPT only, not an independent human review. The engineer reports test verification; no accountant/legal sign-off evidenced in repo. Phase I financial simulation and independent review remain required.
 
 **Why it matters:** Tests cannot establish accounting or legal correctness. **If changed:** Skipping review leaves recognition, tax, refunds, privacy and liabilities unapproved.
 
@@ -618,7 +618,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### A19 (SIM-FIN-009) — Choose how to record a cash receipt dated in an already closed accounting period.
 
-**Before A19 (historical baseline):** The legacy payment path can accept a valid payment against an open invoice even when its receipt date falls in a locked month. Recording the payment, allocations and event commits before the separate ledger posting. The ledger derives its posting date from the Cairo date of the recorded receipt (paid_at); a locked month rejects that posting, including ordinary backfill. The resulting missing-posting reconciliation issue blocks the next close globally until resolved through an authorized procedure. Backfill alone cannot resolve a locked date; reopening is owner-only. Neither atomic rejection of the original payment nor automatic next-open-period deferral is implemented. The finance simulation report describes the strict atomic-rejection probe as a static finding pending verification; the owner reported the finding for this decision, not an approved policy.
+**Before A19 (historical baseline):** The legacy payment path can accept a valid payment against an open invoice even when its receipt date falls in a locked month. Recording the payment, allocations and event commits before the separate ledger posting. The ledger derives its posting date from the Cairo date of the recorded receipt (paid_at); a locked month rejects that posting, including ordinary backfill. The resulting missing-posting reconciliation issue blocks the next close globally until resolved through an authorized procedure. Backfill alone cannot resolve a locked date; reopening is owner-only. Neither atomic rejection of the original payment nor automatic next-open-period deferral is implemented. The finance simulation report describes the strict atomic-rejection probe as a static finding pending verification; the engineer reported the finding for this decision, not an approved policy.
 
 **Why it matters:** Money actually received must not disappear from the record, but a receipt without its journal understates ledger cash and can misstate receivables and prevent period closure.
 
@@ -638,7 +638,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### A20 (AUD-013) — Approve the allowed accounting correction and deferral reason codes.
 
-**Today:** Credit notes have a validated reason-list setting and some other workflows already use fixed reasons. Expense/payroll cancellation, void and deferral and certain ad-spend reason paths currently validate code syntax rather than an approved business allowlist. The owner reported that the AUD-013 fictional numeric reason passed entry and was stored. This is an open policy gate, not evidence of a violated approved catalog.
+**Today:** Credit notes have a validated reason-list setting and some other workflows already use fixed reasons. Expense/payroll cancellation, void and deferral and certain ad-spend reason paths currently validate code syntax rather than an approved business allowlist. The engineer reported that the AUD-013 fictional numeric reason passed entry and was stored. This is an open policy gate, not evidence of a violated approved catalog.
 
 **Why it matters:** A syntactically valid but unapproved reason may undermine consistent correction review or carry personal data into immutable financial history and reports.
 
@@ -658,7 +658,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### P01 (phase E / AUD-014) — Approve what may be entered in expense payee and description fields.
 
-**Today:** Intended policy is nonpersonal operational labels; classified other, immutable and no family link. Syntax validation is not PII detection; the owner reported AUD-014 accepted and stored a fictional personal-text example. Receipt reference opaque non-URL token; no files, names, contacts, bank/card data or secrets. Owner/admin expense detail intentionally includes operational labels; ledger drill-down omits them.
+**Today:** Intended policy is nonpersonal operational labels; classified other, immutable and no family link. Syntax validation is not PII detection; the engineer reported AUD-014 accepted and stored a fictional personal-text example. Receipt reference opaque non-URL token; no files, names, contacts, bank/card data or secrets. Owner/admin expense detail intentionally includes operational labels; ledger drill-down omits them.
 
 **Why it matters:** Accidental personal data may become permanently embedded in history.
 
@@ -976,7 +976,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### O02 (C14.2/3) — Confirm who books trials, distributes teachers and owns family follow-up.
 
-**Today:** Sales currently all-family trial scope by owner decision until more sales staff, then own scope; family assignee and coordinator fallback implemented; real post-trial/post-subscription responsibility open.
+**Today:** Sales currently have all-family trial scope under the recorded working rule until more sales staff, then own scope; family assignee and coordinator fallback implemented; real post-trial/post-subscription responsibility open.
 
 **Why it matters:** Unclear ownership causes missed follow-ups or excess access. **If changed:** Changing team structure needs role/scope and assignment changes.
 
@@ -1156,7 +1156,7 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 ### O17 (T3/T7) — Confirm operational labels, qualification and legacy reason mapping where needed.
 
-**Today:** Stable keys with editable displayed labels; owner already approved 11 stop reasons and package activation. Older 8 stop keys not used in production per roadmap; mapping only if found in real data. Qualification questions and lead criteria documented.
+**Today:** Stable keys with editable displayed labels; the roadmap records 11 stop reasons and package activation. Older 8 stop keys not used in production per roadmap; mapping only if found in real data. Qualification questions and lead criteria documented.
 
 **Why it matters:** Incorrect labels/mapping misclassify leads or churn. **If changed:** Display changes safe; changing keys/history or import mapping needs review.
 
@@ -1331,21 +1331,21 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 ## Reconciliation notes and remaining uncertainty
 
 - D Q17 (task permissions), Q19 (stage compare-and-set), Q20 (structured import conflicts), Q26 (avoid double count), and Q29 (hide unauthorized currency) are fixed technical/security work, not owner-selectable defaults; see O02, OWN-M01 and P06 for related owner scope decisions. D Q9, Q21, Q22, Q24, Q25, Q28, Q30 and Q31 have no mandatory production approval in the original register; they remain visible above because the defaults or integration gaps matter. Q1–Q37 are accounted for, including technical exclusions. C section 14 questions are cross-referenced rather than renumbered.
-- Prior confirmed decisions are not reopened by this checklist: twelve sellable packages and stable stop keys; teacher own availability, coordinator availability-only, owner/admin profile and wage management; sales all-family trial access until more staff; owner-specific discount authority distinct from the admin cap; direct recording restricted to human owner/admin (not sales or tokens). The numerical caps, actual pricing, remaining scopes and production implementation are still listed where not confirmed. The no-paid-services rule remains in force.
+- Existing architecture and implemented rules recorded in this checklist: twelve sellable packages and stable stop keys; teacher own availability, coordinator availability-only, owner/admin profile and wage management; sales all-family trial access until more staff; owner-specific discount authority distinct from the admin cap; direct recording restricted to human owner/admin (not sales or tokens). The numerical caps, actual pricing, remaining scopes and production implementation are still listed where not confirmed. The no-paid-services rule remains in force.
 - The original register and some earlier handoff sections predate accounting phases C–H. The later phase description and inspected code take precedence for current behavior (credit lots now exist but overpayment is blocked; refunds are still disabled by default; direct payment service remains restricted; legacy immutability draft is not a complete guard; actual period correction rules differ by source). No attempt is made to resolve unresolved commercial conflicts by inventing prices or rules.
 - Some operational settings are service-local, not in the 15-key central registry. The catalog, discount, credit-note, refund and ad-spend keys need an audited settings path before production. Current code checks are not proof that a live setting is approved. For planned features without a key or policy, the file/roadmap reference is given instead.
 - This is a source-grounded checklist, not a claim that every runtime branch or future integration has been inspected. New settings, live database overrides, final external provider terms, actual accounts/rates, legal retention periods and independent reviews must be reconciled before production. Where a value is unknown, it remains open. No live service was used or approved.
 
-## Approved technical decisions (2026-11-27)
+## Technical decisions (2026-11-27; owner unconfirmed)
 
-These explicit owner decisions concern pilot implementation only; they do not approve open commercial/privacy policies, live data, deployment or production readiness.
+These recorded technical decisions concern pilot implementation only (technical decision, owner unconfirmed); they do not approve open commercial/privacy policies, live data, deployment or production readiness.
 
 | Finding | Decision / status | Reason and scope | Acceptance reference |
 |---|---|---|---|
-| AUD-011 | Owner-approved technical decision: retain keyset pagination in pages of 100 IDs with a stable cursor, rather than a terminal size conflict. | Privacy erasure must complete even when more than 500 targets exist. Process every page; retries must be safe, and source erasure must not clear targets before their audit redaction. Concurrency conflicts remain retryable; never treat partial erasure as complete. Current billing handler restarts on retry, with range/tail guards. AUD-011b remains open: shared audit-row pagination and durable job continuation for extreme volumes require separate integration work. | `test/accounting-aud-011.test.ts` (501 targets, retry, late merge, unchanged financial facts); no new runtime change in this decision entry. |
+| AUD-011 | Technical decision, owner unconfirmed: retain keyset pagination in pages of 100 IDs with a stable cursor, rather than a terminal size conflict. | Privacy erasure must complete even when more than 500 targets exist. Process every page; retries must be safe, and source erasure must not clear targets before their audit redaction. Concurrency conflicts remain retryable; never treat partial erasure as complete. Current billing handler restarts on retry, with range/tail guards. AUD-011b remains open: shared audit-row pagination and durable job continuation for extreme volumes require separate integration work. | `test/accounting-aud-011.test.ts` (501 targets, retry, late merge, unchanged financial facts); no new runtime change in this decision entry. |
 | AUD-010 | Technical clarification: the aggregate ancestor reconciliation guard is applicable only to returned/replacement draft issuance with allowed overlapping ancestors. | Ordinary direct issuance retains its existing no-overlap check. Ordinary new drafts cannot use the ancestor exception; no aggregate reconciliation of unrelated invoices is implied. The bounded overlap preflight and commit-time overlap predicates are unchanged. | `test/accounting-aud-010.test.ts` (500/501, legitimate replacement, late overlap race); no new runtime change. |
 
-Recorded from the owner's explicit instruction in the accounting-fixes continuation, 2026-11-27. Money logic reviewed by ChatGPT only, not an independent human review.
+Recorded in the accounting-fixes continuation, 2026-11-27; technical decision, owner unconfirmed. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## Owner sign-off record (blank)
 

@@ -1,4 +1,4 @@
-# Privacy query routes — independent reviewer probe list
+# Privacy query routes — reviewer agent run relayed via the 010 account probe list
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
@@ -904,7 +904,7 @@ No test edits, contract approval or fix in this documentation. Contract failures
 | B — deferred receipt | Payment backfill succeeds, posted 2026-02-01 (first open day), payment_posting_deferrals record closed_period_late_receipt, original 2026-01-22; valid deferral. |
 | B — consequence | Receipt journal without invoice journal leaves negative receivables; February close blocked by global invoice/missing gate. Confirms release sequencing risk and AC-07. |
 
-Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund posting, and Part 139 [run] exercises owner reopen/backfill/reclose in EGP (below). These are separate from 134. Refund dated in a closed month: not run; the late-refund branch is source-read only. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
+Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund posting, and Part 139 [run] exercises owner reopen/backfill/reclose in EGP (below). These are separate from 134. Part 150/150b [run] extends the orphan/recovery checks; Part 151 [run] covers legacy refund dated in a closed month (USD/EGP) via closed_period_late_refund. Credit-kind refund: not run; reopening January after refund deferral: not run. See §§6.14.30–32. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; include legacy refunds, test source activation and closed-period issuance policy (150–151), and verify receivables/cash completeness rather than balanced:true alone. Validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
 
 #### S2 relays 138/139 — EGP legacy posting and owner reopen/backfill/reclose (follow-up to 134)
 
@@ -916,7 +916,7 @@ Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund p
 | 138 — January locked | Invoice backfill denied as in USD; payment deferred to 2026-02-01 with closed_period_late_receipt; refund posted 2026-03-10. February close denied while invoice remains missing. No EGP-specific difference observed. |
 | 139 — recovery | February close denied while invoice missing. Owner reopens January (v1 → v2); invoice backfill succeeds, posting 15 January; no reconciliation issues. Owner recloses January (v3); trial balance 3110/3110, receivables 1100 = 2000 - 500 - 400. Payment remains deferred to 1 February. |
 
-138 did not exercise a refund dated in a closed month (closed_period_late_refund source-read only), or EGP legacy void/refund-kind invalid-source cases. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
+138 did not exercise a refund dated in a closed month or EGP legacy void/refund-kind invalid-source cases. Part 151 subsequently exercises the valid legacy closed-period refund deferral in USD and EGP [run]; credit-kind refund: not run, and the invalid-source blockers remain distinct. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
 
 **Recovery rule (observed in 139; business policy not decided): owner reopens, then backfills, then recloses.** Owner-only period lock authority, not admin. [inferred] During reopening other January entries may change, previously captured January reports may become stale; existing payment deferral remains (observed). Require reviewed controls for reopening and renewed reporting/reconciliation. This recovery does not resolve legacy void/refund-kind blockers in 129c/129d, which remain open. No recovery procedure approved for real data.
 
@@ -942,6 +942,47 @@ The second campaign covers expenses, payroll, refunds, close/reopen with late en
 Limits: Node single-threaded, one interleaving point (read versus commit), no three-way concurrency, no actual parallel execution, D1 behavior not tested. Seven named scenarios, not eight. This complements Part 123's local service checks; it does not establish Cloudflare D1 production concurrency safety. No new test execution by this editor.
 
 **Evidence for 135/135b, 138–140:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
+
+### 6.14.30 Orphan financial facts (AC-06/AC-07) — S2 relay 150
+
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. [run] Reported results, not a new execution by this editor.
+
+| Case | Reported observation [run] |
+|---|---|
+| Closed-month issueInvoice, invoice source ON (AC-07) | Accepted, zero journals, reconcile invoice/missing. Reports still balanced:true with no warning; USD ledger receivable 0 vs invoices outstanding 1000 (gap exactly orphan total). Another month's close refused by global gate. Backfill refused while month closed. Later receipt deferred to February, receivable -400 vs 600 outstanding; at January clock receipt refused "no eligible next open period within review limit". |
+| Refund source OFF (AC-06) | Accepted, zero journals; reconcile refund/missing. Cash overstated by 300 pending backfill; close refused. |
+| Recovery | With source ON, refund backfill succeeds. Owner reopens January, backfills invoice, recloses January; zero orphans and receivable equals outstanding. |
+
+[inferred] Balanced journals alone do not establish completeness; reconciliation catches missing source facts. Decide whether to refuse closed-month invoice issuance or accept it with an approved posting/reconciliation rule. No owner/engineer choice made; recovery in this fixture does not resolve the legacy void/refund-kind blocker 129c/129d.
+
+### 6.14.31 Randomized closed-month and source-gap smoke — S2 relay 150b
+
+[run] Same accounting pin, scratch, fake data; six seeds × 80 operations, January closed mid-run and remaining operations use the simulated January clock.
+
+| Seed | Invoice orphans | Refund orphans | Payment orphans |
+|---|---:|---:|---:|
+| 21 | 8 | 4 | 0 |
+| 22 | 9 | 3 | 0 |
+| 23 | 10 | 8 | 0 |
+| 24 | 12 | 3 | 0 |
+| 25 | 10 | 9 | 0 |
+| 26 | 9 | 5 | 0 |
+
+[run] Payments did not orphan in these runs; deferral/guard behavior observed. Receivable gap equals orphan invoices × 1000 separately per currency; reports remain balanced:true. Every tested other-month close refused. After owner reopening January, backfill and reclose, zero recovery failures, receivable equals outstanding and zero reconciliation issues. Reported refusal texts: "closed refund period requires authorized legacy deferral" and "no eligible next open period within review limit". Closed-month new refund with source ON refused, source OFF accepted without journals: asymmetric behavior.
+
+[inferred] No unbalanced journals or negative lots observed; omissions silently make reports incomplete, not evidence of journal corruption. Reconciliation catches both gaps and close stays blocked until resolution. Orphans observed with a simulated closed-month clock or inactive sources; real prevalence unproven. Smoke/random test, not proof, no production or actual D1 load claim.
+
+### 6.14.32 Legacy refund deferral in a closed month — S2 relay 151
+
+[run] Same accounting pin and fictional scratch, reached through simulated clock only. Legacy refund dated January 25 in locked January: backfill succeeds in USD and EGP, posting 2026-02-01 with closed_period_late_refund deferral rows retaining original date. Idempotent replay succeeds. Reported trial balances USD 1620/1620 and EGP 1590/1590; refund does not reopen receivable, February close succeeds. **Not run: credit-kind refund; reopening January after a refund deferral.** This covers the valid legacy case previously source-read only in 138; it does not resolve invalid legacy refund-kind facts in 129c/129d. No policy approval.
+
+### 6.14.33 Three-way interleave and second validation hook — S2 relay 152
+
+[run] SQLite harness, not D1; same accounting pin, scratch, fake data. Contested operations on a synthetic 1000 lot: apply 500, refund 700, reverse(to_credit) 500. Reported checks include just-before-commit interleave (three connections, six commit orders) and mid-validation interleave (24 two-way cases and six three-way orders). Exactly one winner per contested lot amount, never two competing claims on the same available amount. Refund and reverse can both succeed because they are independent and fit within 1000+500; do not describe that as a conflict failure.
+
+[run] 36/36 invariant checks held: no negative lot or excess allocation; balanced journals; receivable equals outstanding, family_credit equals lots, reconcile zero. Zero runtime errors, zero "database is locked". Reversal with a confirmed credit note on the invoice rejected "payment allocation requires reviewed correction". Five different refusal texts reported for a common race. [inferred] Proposed UI response for conflict cases: one generic "refresh and retry" message with refreshed state, without masking non-conflict validation errors or bypassing idempotency. No UI implementation or approved choice.
+
+Limits: SQLite harness only, no actual parallelism, no D1 behavior tested; no production concurrency guarantee. Earlier 140 no-three-way/one-hook limitation applies to that run, not the later 152 coverage. Evidence: reviewer agent run relayed via the 010 account; fake data; scratch; transport labels; no raw logs or rerun by this editor. **اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## 7. Reviewer output and acceptance
 

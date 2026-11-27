@@ -8,7 +8,7 @@
 - لا دمج أو نشر أو خدمة مدفوعة أو بطاقة دفع أو R2 ضمن هذه الخطوة. الأعمال على الفروع المختلفة ليست نسخة واحدة جاهزة للإنتاج.
 
 ## 2. خريطة الفروع
-الأسماء والـ SHA أدناه لقطة من Git — heads at time of writing — وقت إعداد/مراجعة الملخص، وليست حالة لحظية أو توصية بدمج الكل. في المراجعة الحالية تم التحقق من accounting-fixes@7fd3e74 وaccounting-review-3@690c763b526908d83ea19cb87750230832f05be8 وreports-9@de372fb وreports-10@5464ebe وreports-11@53a3954 وreports-12@406716b وreports-13@a80eec4 (قبل commit التوثيق الحالي؛ لا يمكن للـ commit تضمين SHA نفسه). مرجع accounting-review-3@6acf47f المذكور في المراجعة أقدم من الرأس وقت الكتابة. تم حصر كل الـ heads عبر GitHub branches API وقت المراجعة؛ ليست نتيجة git ls-remote حرفيًا. ستُحدَّث لقطة جميع الفروع في نهاية العمل وقبل التكامل النهائي. الأسماء المختصرة في الجدول تبدأ بـ `pilot/` باستثناء main وtask-0 إلى task-7 الموضحة بأسمائها الكاملة. الأفرع القديمة نقاط عمل/اختبار؛ تحديد المدمج منها والـ cherry-picks مسؤولية التكامل بعد مقارنة التاريخ والتغييرات، وليس من اسم الفرع.
+الجدول الأول يحتفظ بلقطة الفروع السابقة كمرجع تاريخي، والجدول المُحدّث بعده يحدد الرؤوس وحالة المراجعة التي أبلغ عنها المهندس في 27 نوفمبر 2026. لا تُنقل نتائج الاختبار بين الرؤوس ولا يُستنتج الدمج من اسم الفرع. الأسماء المختصرة تبدأ بـ `pilot/` باستثناء main وtask-0 إلى task-7. كل الصفوف: technical decision, owner unconfirmed.
 
 | الفرع | المرجع | ماذا يحتوي |
 |---|---|---|
@@ -22,7 +22,7 @@
 | task-6-trials | 2c2891d | التجارب. |
 | task-7-subscriptions | 4f2b0f4 | الاشتراكات والحصص. |
 | accounting-review-2 | b731c98 | فرع مراجعة محاسبية R2؛ ليس اعتمادًا. |
-| accounting-review-3 | 690c763 | At 690c763, Git compare from fcc8da6 is four commits, tests/docs only (six changed paths); no runtime fix inferred. B3f still it.fails (test/accounting-aud-011b-job-fence.test.ts:46), and remains P0. Mutation follow-up and residual post-final-check/B5/B7 trust/cost/coverage limits are documented in [R3 current handoff](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/690c763b526908d83ea19cb87750230832f05be8/docs/INTEGRATION-HANDOFF.md). ليس اعتمادًا. |
+| accounting-review-3 (historical comparison) | 690c763 | At 690c763, Git compare from fcc8da6 is four commits, tests/docs only (six changed paths); no runtime fix inferred. B3f still it.fails (test/accounting-aud-011b-job-fence.test.ts:46), and remains P0. Mutation follow-up and residual post-final-check/B5/B7 trust/cost/coverage limits are documented in [R3 historical handoff](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/690c763b526908d83ea19cb87750230832f05be8/docs/INTEGRATION-HANDOFF.md). ليس اعتمادًا. |
 | test-chatgpt-push | 15cb20c | تجربة صلاحية رفع ملف إلى GitHub، ليست ميزة. |
 | ci-baseline | 5680fa4 | تشغيل CI لفحص الأنواع والاختبارات وبناء الواجهة. |
 | task-7b-pause-hold | 521cac4 | إيقاف مؤقت وحجز مكان، مهمة تنبيه يوم 23، فصل خدمة الإيقاف. |
@@ -64,6 +64,26 @@
 | reports-13 | a80eec4 | تقرير المتابعات المتأخرة، assistant، محلي وهمي فقط، بلا migration؛ تعديل مشترك families/queries.ts وpipeline/queries.ts؛ FB-008 regression، 8 اختبارات وworker 1452 incl. src حسب المهندس. |
 
 مصدر الفروع: Git heads وملفات Handoff وتقارير المحاكاة. فروع reports-1 إلى reports-13 متسلسلة؛ فروع الخصوصية والإصلاح والمحاسبة والمحاكاة الجانبية ليست كلها مدمجة فيها. لا نُعيد تشغيل migration أو نعيد ترقيم تاريخ مطبق دون خطة Claude Code.
+
+### الرؤوس المُحدّثة وحالة المراجعة — 27 نوفمبر 2026
+
+Status reported by the engineer on 27 Nov 2026; full commit references are recorded where known. No new test execution or independent review by ChatGPT. A no-blocker review applies to its named head and reviewed scope only, not to integration, financial/legal acceptance or subsequent heads. Nothing was merged, nothing deployed, and there is no owner approval in this refresh or for the proposed integration. The historical temporary merge trial below/in the original evidence is not an integration merge or approval.
+
+| Branch (`pilot/`) | Head / evidence SHA | Verification / review state | Decision status |
+|---|---|---|---|
+| accounting-review-3 | `014c4b90fe9ac559b7bda2c20e115e24e66749e4` | Independent review done, no blocker | technical decision, owner unconfirmed |
+| reports-18 | `a23572be2a5a594f11a6f77a972b004565394316` | Parent of reports-19; historical verification: 1640 incl. src; not a separate no-blocker claim | technical decision, owner unconfirmed |
+| reports-19 | `04d9caec46dd312f38d58ad4b326587a55016f2a` | Independent review done, no blocker; parent reports-18 | technical decision, owner unconfirmed |
+| screen-billing-1 | `c268fdb22879b7cf5a6bbe368d321e68f8045b9e` | Independent review done, no blocker | technical decision, owner unconfirmed |
+| screen-reports-1 | `6d1907addfc6c402a5572b2587fd2ad074f9ca2f` | Independent review done, no blocker | technical decision, owner unconfirmed |
+| accounting-review-4 | `0728e5cfdda23913264e91a241df4faeb5912ca4` | Independent review done, no blocker | technical decision, owner unconfirmed |
+| reports-20 | `2df77dd045aa9cdc8fdb1ed7f75cad89b9eeace9` | Engineer verified: 1704 incl. src; independent review pending | technical decision, owner unconfirmed |
+| accounting-review-5 | `a80c2be1a5c1761e2ffc50568cfade3ebec1d33a` | Engineer verified: 1744 incl. src; independent review pending | technical decision, owner unconfirmed |
+| reports-21 | `7b61af06659cf4912ec6d807803a2b1d354cc335` | Engineer verified: 1711 incl. src; independent review pending | technical decision, owner unconfirmed |
+| accounting-review-6 | `02fcea8a61c3a203c208b5c4d610ba9fd3b5a78d` | In progress; not verified yet (observed branch head, not a verified result) | technical decision, owner unconfirmed |
+| screen-tasks-1 | `6d1907addfc6c402a5572b2587fd2ad074f9ca2f` | In progress; not verified yet (observed branch head equals screen-reports-1; no inherited verification claim) | technical decision, owner unconfirmed |
+
+لا دمج أو نشر أو موافقة من المالك. المقارنة التاريخية والمهاجرات أدناه تظل مرتبطة بالرؤوس الأصلية المذكورة في مصادرها.
 
 ## 3. المهاجرات الجديدة
 المحاسبة على مسار منفصل، وملفات 0044–0061 ليست موجودة كلها على reports-13؛ القائمة حتى 0061 كما تحققنا من accounting-fixes@7fd3e74. هذه أرقام الملفات الفعلية، وليست ترتيب تطبيق على الإنتاج.

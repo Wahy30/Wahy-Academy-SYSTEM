@@ -44,3 +44,6 @@ Native DOM tab order and pressed tab buttons retained. Focus moves to review, ba
 
 ## Review 011 follow-up — expense-6
 Removed the unsupported synchronization implication from manual-base conflict copy. Restored the previous unavailable retry label (إعادة التحقق) and uncertain-write message verbatim; no change to retry/reconciliation behavior. Added a rendered unknown-409 exact neutral-copy/no-raw-detail regression; known-message assertions remain independent literals. In expense-3, src/web/api.ts was the only shared non-screen production file touched (+12 lines per review 011, optional parameters for safe exact conflict mapping); this is a web transport helper, not backend. Accessibility helper/CSS and tests are UI infrastructure. No api.ts change in expense-6, no src/worker, contracts or routes changes. Tests authored, not executed locally.
+
+## Review 011 accessibility follow-up — expense-7
+Added a regression for focus stability during ordinary input edits: focus the amount field explicitly once, dispatch two controlled edits without refocusing, check document.activeElement and DOM node identity after each edit, then verify the updated amount reaches the read-only preview without a write. Production UI, shared focus helper, API, backend and contracts unchanged. Tests authored, not executed locally; no mutation run claimed.

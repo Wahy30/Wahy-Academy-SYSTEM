@@ -49,6 +49,12 @@ describe('expense screen, proposed endpoints only',()=>{
   fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
   fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();
  });
+ it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
+  const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):response(read()));vi.stubGlobal('fetch',fetch);await render();await fillExpense();
+  const el=field('المبلغ') as HTMLInputElement;expect(el).toBeTruthy();await act(async()=>el.focus());expect(document.activeElement).toBe(el);
+  for(const v of ['49','49.03']){await value('المبلغ',v);expect(el.value).toBe(v);expect(document.activeElement).toBe(el);expect(field('المبلغ')).toBe(el);}
+  await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4903,'USD'));expect(fetch.mock.calls.filter(([url])=>url.endsWith('/expenses'))).toHaveLength(0);
+ });
  it('focuses review, return, saved record and ad entry without positive tabindex',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
   expect(host.querySelector('.expense-screen')?.getAttribute('dir')).toBe('rtl');const date=field('تاريخ المصروف (القاهرة)') as HTMLInputElement;expect(date.dir).toBe('ltr');expect(date.required).toBe(true);expect(field('المبلغ')?.labels?.[0]?.textContent).toBe('المبلغ');

@@ -4,7 +4,7 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.**
 
 الوسم الموحد للاقتراحات؛ أحمد (المستخدم، ليس مالكا قانونيا). مراجعة 011 للنسخة السابقة لا تعني مراجعة هذا التجميع أو اعتماد المالك. هذا النص يحل محل اختيار auto-authoritative feed والإجمالي المحول الاختياري في النسخة السابقة. لا تغيير B26 في سجل المالك، لا runtime أو merge/deploy/spend أو بيانات حقيقية.
 
@@ -50,7 +50,7 @@
 
 ## 4. العرض والـDTO (B26/DD-O7)
 
-نتيجة Q04 من تشغيل scratch للمراجع 011 (accounting-review-3) بلا commit: GET /meta/spend الحالي أعطى sales وmarketing وadmin = 200، وفي صف EGP ظهر spend_charged وegp_per_usd، وفي صف USD الحقلان null؛ coordinator وteacher = 403. هذا تعارض مع تعميم عبارة «السعر owner/admin فقط»، وليس مع القيد المحدد لمسار /fx-rate وشريحة السعر الاسترشادي المؤجلين. السعر التاريخي في صف الإنفاق ليس السعر الاسترشادي المؤكد من المالك. DD-O7 قرار مفتوح: هل يبقى الوصول والحقول الحالية أم يضيقان بتكليف مستقل؟ لا تغيير للصلاحيات أو الحقول أو الحسابات، ولا اعتماد مالك. راجع [probe list §6.3](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#63-latest-011-scratch-observations--no-committed-execution). لا تشغيل مني أو تعميم منع الحقول التاريخية؛ لا تغيير قاعدة B26.
+نتيجة Q04 من reviewer agent run (scratch بلا commit): GET /meta/spend الحالي أعطى sales وmarketing وadmin = 200، وفي صف EGP ظهر spend_charged وegp_per_usd، وفي صف USD الحقلان null؛ coordinator وteacher = 403. هذا تعارض مع تعميم عبارة «السعر owner/admin فقط»، وليس مع القيد المحدد لمسار /fx-rate وشريحة السعر الاسترشادي المؤجلين. السعر التاريخي في صف الإنفاق ليس السعر الاسترشادي المؤكد من المالك. DD-O7 قرار مفتوح: هل يبقى الوصول والحقول الحالية أم يضيقان بتكليف مستقل؟ لا تغيير للصلاحيات أو الحقول أو الحسابات، ولا اعتماد مالك. راجع [probe list §6.3](PRIVACY-QUERY-ROUTES-PROBE-LIST.md#63-latest-reviewer-agent-run-scratch-observations--no-committed-execution). لا تشغيل مني أو تعميم منع الحقول التاريخية؛ لا تغيير قاعدة B26.
 
 قرار المهندس الافتراضي غير المؤكد من المالك: قراءة /fx-rate وعرض شريحة السعر الاسترشادي للـowner وadmin فقط، بعد اعتماد العقد المؤجل؛ لا إرسال قيمة أو عرض شريحة لـmarketing أو sales أو coordinator أو teacher. تأكيد السعر owner فقط. لا FX في KPI أو ledger. مسار /fx-rate مؤجل لما بعد المرحلة 1؛ لا DTO جديد ولا تسجيل route في المرحلة الأولى.
 

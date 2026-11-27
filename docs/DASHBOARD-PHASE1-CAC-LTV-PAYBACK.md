@@ -4,9 +4,9 @@
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner**
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** التسمية تعكس مراجعات 011 السابقة للتصميم؛ لا ادعاء أن 011 راجع هذا التجميع أو نفذ اختباراته. أحمد (المستخدم، ليس مالكا قانونيا).
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم؛ التفويض غير محقق)، غير مؤكد من المالك.** التسمية تعكس مراجعات 011 السابقة للتصميم؛ لا ادعاء أن 011 راجع هذا التجميع أو نفذ اختباراته. أحمد (المستخدم، ليس مالكا قانونيا).
 
 ## 1. الهدف والنطاق
 

@@ -4,9 +4,9 @@
 
 **تنبيه بشأن التفويض — غير متحقق منه:** عبارة «بتفويض من أحمد، المستخدم» محفوظة كتسمية منسوبة غير متحقق منها، وليست دليلًا على تفويض تاريخي أو ملكية قانونية أو إذن أو موافقة من المالك. أحمد (المستخدم، ليس مالكا قانونيا). أدلة المراجعة منفصلة ومحددة بنطاقها وSHA الفعلي أو المجهول صراحة.
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.**
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported 011 scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك — التفويض غير محقق.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §§6.1–6.3 distinguish historical reports, earlier seeded scratch evidence and the latest reported reviewer agent run scratch observations. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
 
 **Imported document:** copied from `pilot/docs-privacy-3` at `d51dec224a30a60fb56e50e77887e50fb992f2bc` (absent from dashboard-all-1), preserving source expectations and updating only evidence/status and cross-references. Companion [PRIVACY-PROJECTION-DESIGN.md](PRIVACY-PROJECTION-DESIGN.md) is imported from the same pin. No tests or checklist copied.
 
@@ -142,7 +142,7 @@ No accepted query parameter in current base handlers for /health, /auth/me, /use
 
 011 reported a successful scratch run on the finance head `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e` using the fictional helper `test/support/privacy-query-seed.ts` from `75a3723e1b48280e8f65225f16a891880a53e1ae`. The helper commit and its source were directly located; it is based on docs-privacy-2, not the finance head. The helper was used locally on the finance checkout according to the report; no committed scratch execution SHA or raw logs supplied, no cherry-pick/merge or execution by ChatGPT. Evidence is limited to the reported cases, not every query variant or a new owner decision.
 
-| Probe | Scope | Reported 011 scratch outcome |
+| Probe | Scope | Reported reviewer agent run scratch outcome |
 |---|---|---|
 | Q18–Q20 | Administrative invoice/payment/payment-request lists | M/S/C/T: 403, error envelope only, no entity payload. Admin positive controls: 200, expected keys. |
 | Q21 | Own payment-request list | M/C/T denied without entity payload; S sees only requests created by that sales actor, not another actor's rows. This is creator scope, not a claim that all returned families are assigned to S. |
@@ -154,15 +154,15 @@ No accepted query parameter in current base handlers for /health, /auth/me, /use
 
 **Evidence limits at the time of §6.2:** Q15, Q16 and Q04 had not been verified in that follow-up; §6.3 updates the reported scope. Q11 coordinator visibility of family_id was not retested; the earlier reports/meta duplicate-key check was not specifically retested in §6.2. The latest cursor observations in §6.3 do not independently establish retesting of those particular duplicate-key cases. Other unreported variants and TARGET policy remain open.
 
-**Status:** proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner. No new policy approval; this documentation records evidence only.
+**Status:** proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner. No new policy approval; this documentation records evidence only.
 
-## 6.3 Latest 011 scratch observations — no committed execution
+## 6.3 Latest reviewer agent run scratch observations — no committed execution
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** Source: the new findings reported by reviewer 011 (accounting-review-3) from a local fictional scratch run, without a commit. No exact execution SHA, raw log or rerun by ChatGPT was supplied for this new batch. The earlier finance/seed pins in §6.2 identify that earlier evidence only; do not infer the new checkout from them. Runtime observations below are reported, not independently reproduced here. Source-only conclusions and inconclusive comparisons are explicitly separate. All policy decisions remain unconfirmed by owner.
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner.** Source: reviewer agent run, local fictional scratch, without a commit. Part 49 corrects the prior run attribution; reviewer references are not execution checkout identifiers. No exact execution SHA, raw log or rerun by ChatGPT was supplied for this new batch. The earlier finance/seed pins in §6.2 identify that earlier evidence only; do not infer the new checkout from them. Runtime observations below are reported, not independently reproduced here. Source-only conclusions and inconclusive comparisons are explicitly separate. All policy decisions remain unconfirmed by owner.
 
 | Finding | Reported observation / evidence boundary |
 |---|---|
-| DD-O7 / Q04 | Q04: the latest 011 scratch report observed sales, marketing and admin = 200 on existing GET /meta/spend, with spend_charged and egp_per_usd in the EGP row; both keys are null in the USD row. Coordinator and teacher = 403. This is existing per-ad-spend-row data, not the proposed owner-confirmed indicative rate. The owner/admin-only rule applies to the deferred /fx-rate and dashboard rate chip, not to all existing exchange-rate fields. DD-O7 remains open: decide whether to retain or separately restrict this existing grant/field projection; no grant, field, currency, calculation or policy change. |
+| DD-O7 / Q04 | Q04: the latest reported reviewer agent run observed sales, marketing and admin = 200 on existing GET /meta/spend, with spend_charged and egp_per_usd in the EGP row; both keys are null in the USD row. Coordinator and teacher = 403. This is existing per-ad-spend-row data, not the proposed owner-confirmed indicative rate. The owner/admin-only rule applies to the deferred /fx-rate and dashboard rate chip, not to all existing exchange-rate fields. DD-O7 remains open: decide whether to retain or separately restrict this existing grant/field projection; no grant, field, currency, calculation or policy change. |
 | Q15 | Q15 /lessons: 011 reported executed HTTP checks: sales sees lessons of families assigned to other sales staff, including note; coordinator and admin see all rows; teacher sees own lessons only; marketing = 403. Sales row scope and free-text note visibility are distinct unresolved policy decisions. |
 | Q16 | Q16 /lesson-conflicts: reported HTTP status marketing = 403, sales/coordinator/teacher/admin = 200. The conclusion that sales sees rows assigned to other sales staff comes only from source reading, not an executed row-scope probe; the 200 status alone establishes neither row scope nor note projection. No new owner decision. |
 | Pagination and query validation | Pagination/validation: in all routes probed in this scratch batch, authorization preceded validation (denied requests = 403, not 400). Second page worked on seven list routes; their individual identities/results were not supplied here. Payroll comparison was inconclusive, not a PASS or FAIL. Reported cursors are bound to route and query, not role; this does not imply cross-role access or exemption from row-scope checks. Tampered or duplicate cursor was reported as 400 in the applicable cases, not a blanket duplicate-key rule. Q22 import report accepted an unknown key or after_kind alone (200); admin-only in the reported probe, low risk. This is an observed validator exception, not a new gap requiring a fix unless a document claims uniform strict validation. Existing proposed strict validation for new dashboard routes is unaffected. FQ04: invalid preview input = 400; the reported nonexistent-invoice case = 400 `invalid path id`. Do not infer the response for every valid-but-absent identifier from that error. |
@@ -179,13 +179,35 @@ The earlier 403/positive-control findings in §6.2 remain scoped to that run. Th
 |---|---|
 | Worker grants | `adSpend.read`: owner, admin, marketing, sales. `adSpend.manage`: owner, marketing. |
 | Existing GET /api/meta/spend | Same response shape for owner/admin/marketing/sales, including `spend_charged` and `egp_per_usd` for marketing; coordinator/teacher 403. No assumption that all amounts are non-null. |
-| Existing attribution | No registered standalone attribution route. Attribution is exposed through `ads_attribution` rows (including raw `ctwa_clid`) on GET /families/:id for owner/admin/marketing/sales/coordinator; teacher 403. Sales own-scope behavior was not tested; do not infer access to other sales actors' families. |
+| Existing attribution | No registered standalone attribution route. Attribution is exposed through `ads_attribution` rows (including raw `ctwa_clid`) on GET /families/:id for owner/admin/marketing/sales/coordinator; teacher 403. Sales own-scope was not tested in S2 Part 44; S2 Part 51 subsequently reported own-scope working for family detail and list, including the own attribution row. The Part 51 execution SHA was not supplied; do not infer broader access from this observation. |
 | Proposed dashboard routes | /attribution, /ad-spend and /collections (under the proposed dashboard prefix) return 404 for all roles in the reported scratch run. This is consistent with the red release gate, not a successful authorization or projection check. |
 | Current dashboard UI | dashboard-3/4 render `meta_cost_*` and `attribution_coverage` for owner/admin only; narrower than the worker's existing marketing grant. Docs propose owner/admin/marketing for ad-spend and attribution. |
 
 **DD-O7 — open product decision, unconfirmed by owner:** which policy should prevail when aligning the existing worker permissions/response shapes, the narrower current UI and the proposed dashboard API audience? No choice, widening, restriction, grant change, DTO change or implementation is made here. Existing raw attribution access is not equivalent to an aggregate dashboard entitlement. The proposed owner/admin-only FX chip is a separate decision; this report does not change it.
 
-See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for Parts 41/42/46/47, and the dashboard-3/4 source pins. §6.3 remains the earlier finance-line evidence, not overwritten or generalized to this tree.
+See [PILOT-STATUS.md — dashboard-line scratch evidence](PILOT-STATUS.md) for S2 Parts 41/42/46/48, and the dashboard-3/4 source pins. §6.3 remains the earlier finance-line evidence, not overwritten or generalized to this tree.
+
+## 6.5 S2 Part 51 — family, funnel and lesson observations
+
+**Evidence:** reviewer agent run, scratch, relayed via account 010; fictional data. Exact execution SHA and raw logs not supplied; no rerun or policy approval here. This corrects the untested own-scope statement in S2 Part 44.
+- Family detail and list: the fictional sales actor `u_s1` sees only the assigned family in the list and its detail, including the own attribution row; other-family detail returns 404.
+- Existing GET /reports/funnel with valid parameters: owner/admin/marketing 200 with no campaign/ad/ctwa/attribution fields; sales/coordinator/teacher 403. This is not the proposed dashboard attribution DTO.
+- GET /lessons: sales saw both fictional lesson notes, including a colleague's family's lesson. Reported source explanation: lessonScopeWhere reuses subscriptionScopeWhere and lesson note has no role gate. Coordinator 200; marketing 403.
+**Open product decisions:** confirm sales family/operational row scope, lesson note visibility and aggregate funnel audience/field projection separately. No policy selected, no code or permissions changed.
+## 6.6 Relayed Parts 54a/54b — additional role and projection observations
+
+**Evidence:** reviewer agent run, scratch, relayed via account 010; test-release-scripts-2 input `4a6f2f0dd5f7e9102b4ec2d287b4a1a44923c8c1`, fictional fixtures, 112 reported calls in total. Exact scratch tree SHA/raw logs not supplied; not a rerun by this editor and not a report authored by أحمد (المستخدم، ليس مالكا قانونيا).
+
+| Area | Reported current behavior (not approved policy) |
+|---|---|
+| Teacher | Family lookup denied (403); no student GET route registered. Own subscriptions, lessons (including note), trials and own teacher row visible only. No stop/pause notes or phones. |
+| Coordinator / subscription notes | Coordinator sees all lessons including notes and all subscriptions including stop_note and pause_note. Reported source explanation: canSeeNotes = subscriptions.write all; owner/admin likewise; keys absent for sales/teacher. |
+| Family phones | Owner/admin/coordinator see raw primary_phone, contacts[].phone_e164 and lookup phone_e164 for all families; sales for own families only. Marketing gets 200 family responses without phone fields and lookup 403; teacher 403. |
+| Other resources | Subscriptions, lessons, trials and teachers carry no phone fields for any role in the reported checks. |
+| Lookup privacy | Reported out-of-scope existence disclosure in sales lookup: the reported response was HTTP 200, `exists: true`, `family_id: null` for a fictional out-of-scope contact. It reveals contact existence without exposing the family ID. Reported cause: lookupPhone returns existence even when family visibility is denied. |
+| Sales and marketing operational scope | Sales sees subscriptions, lessons (including note text) and trials across families, including child names and family IDs; no stop/pause notes. Marketing sees all trials. |
+
+**Open product decisions:** whether and for which roles operational cross-family scope, child identity, lesson text, subscription notes, trial rows and contact existence should be exposed; family phone and own-scope requirements must be explicitly confirmed. No policy selected, no approved change, no runtime implementation. Preserve separate findings in §§6.1–6.5; this is scoped evidence, not a blanket pass.
 
 ## 7. Reviewer output and acceptance
 

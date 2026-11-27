@@ -90,7 +90,7 @@ R3-19 adds nine named tests in [accounting-review-7-constraint-overlap.test.ts](
 
 ## R3-20 follow-up: finalize guard and line-reference review
 
-All policies and bounds discussed here remain a **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**. The independent review reports that two edits to the installed 0033 finalize guard left the nine R3-19 cases passing. Two new named tests in [accounting-review-9-finalize-guard.test.ts](../test/accounting-review-9-finalize-guard.test.ts) address those specific gaps.
+All policies and bounds discussed here remain a **proposal by engineer and ChatGPT (delegated by Ahmed, the user; attribution unverified), unconfirmed by owner**. The independent review reports that two edits to the installed 0033 finalize guard left the nine R3-19 cases passing. Two new named tests in [accounting-review-9-finalize-guard.test.ts](../test/accounting-review-9-finalize-guard.test.ts) address those specific gaps.
 
 | Migration:line | Operand | New probe / limit |
 |---|---|---|

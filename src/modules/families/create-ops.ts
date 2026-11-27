@@ -140,7 +140,8 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
     .prepare('SELECT family_id FROM family_contacts WHERE phone_e164 IN (SELECT value FROM json_each(?1)) LIMIT 1')
     .bind(JSON.stringify(contacts.map((c) => c.phone_e164)))
     .first<{ family_id: string }>();
-  if (existing) throw new ApiError('conflict', 'phone already belongs to a card');
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  if (existing) throw new ApiError('conflict', 'الرقم مسجل');
 
   const primary = contacts.find((c) => c.is_primary)!;
   const auto = phoneDefaults(primary.phone_e164);

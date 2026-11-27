@@ -46,7 +46,7 @@ async function commit(tx: Tx): Promise<void> {
     if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized');
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
     if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted');
-    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'phone already belongs to a card');
+    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم مسجل');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
     throw e;
   }
@@ -241,10 +241,11 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
   const [c] = contactsInput([input]);
   c!.is_primary = input.is_primary === true;
-  const owner = await db.prepare('SELECT family_id FROM family_contacts WHERE phone_e164 = ?1').bind(c!.phone_e164).first();
-  if (owner) throw new ApiError('conflict', 'phone already belongs to a card');
+  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  const owner = await db.prepare('SELECT id, family_id, deleted_at, updated_at FROM family_contacts WHERE phone_e164 = ?1').bind(c!.phone_e164).first<Pick<ContactRow, 'id' | 'family_id' | 'deleted_at' | 'updated_at'>>();
+  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', 'الرقم مسجل');
   const at = now.toISOString();
-  const cid = ulid();
+  const cid = owner?.id ?? ulid();
   if (c!.is_primary) {
     tx.run(
       `UPDATE family_contacts SET is_primary = 0, updated_at = ?2 WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL`,
@@ -252,12 +253,23 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
       { entity: 'family_contacts', entityId: familyId, action: 'unset_primary' },
     );
   }
-  tx.run(
-    `INSERT INTO family_contacts (id, family_id, phone_e164, relation, is_primary, has_whatsapp, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)`,
-    [cid, familyId, c!.phone_e164, c!.relation, c!.is_primary ? 1 : 0, c!.has_whatsapp === null ? null : c!.has_whatsapp ? 1 : 0, at, tx.actor],
-    { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: familyId, ...c } },
-  );
+  if (owner) {
+    // Restore only this family's reserved number; tx.expect excludes soft-deleted rows.
+    tx.assert('SELECT 1 FROM family_contacts WHERE id = ?1 AND family_id = ?2 AND phone_e164 = ?3 AND updated_at = ?4 AND deleted_at IS NOT NULL', [cid, familyId, c!.phone_e164, owner.updated_at]);
+    tx.run(
+      `UPDATE family_contacts SET relation = ?2, is_primary = ?3, has_whatsapp = ?4, deleted_at = NULL, updated_at = ?5
+       WHERE id = ?1 AND family_id = ?6 AND updated_at = ?7 AND deleted_at IS NOT NULL`,
+      [cid, c!.relation, c!.is_primary ? 1 : 0, c!.has_whatsapp === null ? null : c!.has_whatsapp ? 1 : 0, at, familyId, owner.updated_at],
+      { entity: 'family_contacts', entityId: cid, action: 'restore', before: { deleted_at: owner.deleted_at }, after: { family_id: familyId, ...c, deleted_at: null } },
+    );
+  } else {
+    tx.run(
+      `INSERT INTO family_contacts (id, family_id, phone_e164, relation, is_primary, has_whatsapp, created_at, created_by, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)`,
+      [cid, familyId, c!.phone_e164, c!.relation, c!.is_primary ? 1 : 0, c!.has_whatsapp === null ? null : c!.has_whatsapp ? 1 : 0, at, tx.actor],
+      { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: familyId, ...c } },
+    );
+  }
   tx.emit('family.updated', { familyId, fields: ['contacts'] });
   await commit(tx);
   return getCard(ctx, familyId);
@@ -307,7 +319,9 @@ export async function updateContact(ctx: Ctx, familyId: string, contactId: strin
   return getCard(ctx, familyId);
 }
 
-/** شيل رقم غلط. الرقم بيرجع متاح (phone_e164 = NULL)، والقيمة القديمة في audit. الأساسي ميتشالش. */
+/** إزالة الرقم غير الأساسي مع الاحتفاظ بحجزه للأسرة؛ إخفاء الهوية يظل يمسحه. */
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+// TODO: admin transfer with a recorded reason (later, no route here).
 export async function removeContact(ctx: Ctx, familyId: string, contactId: string, input: Input) {
   const { tx, now } = ctx;
   const c = await contactOf(ctx, familyId, contactId);
@@ -317,7 +331,7 @@ export async function removeContact(ctx: Ctx, familyId: string, contactId: strin
   tx.expect('family_contacts', contactId, exp);
   invalidateRemovedPhone(tx, contactId, at);
   tx.run(
-    `UPDATE family_contacts SET phone_e164 = NULL, deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
+    `UPDATE family_contacts SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [contactId, at, exp],
     { entity: 'family_contacts', entityId: contactId, action: 'delete', before: { phone_e164: c.phone_e164, relation: c.relation } },
   );
@@ -368,17 +382,35 @@ export async function updateChild(ctx: Ctx, familyId: string, childId: string, i
   return getCard(ctx, familyId);
 }
 
+// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+const CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL = `SELECT 1 WHERE NOT EXISTS (
+  SELECT 1 FROM subscriptions WHERE child_id = ?1 AND deleted_at IS NULL AND status IN ('active', 'paused')
+) AND NOT EXISTS (
+  SELECT 1 FROM lessons l JOIN subscriptions s ON s.id = l.subscription_id
+  WHERE s.child_id = ?1 AND l.deleted_at IS NULL AND l.status = 'scheduled' AND l.starts_at >= ?2
+) AND NOT EXISTS (
+  SELECT 1 FROM trials WHERE child_id = ?1 AND deleted_at IS NULL AND status = 'booked'
+)`;
+const CHILD_BOOKING_CONFLICT = 'أنهِ الاشتراك أو ألغِ الحصة أو التجربة أولاً';
 export async function removeChild(ctx: Ctx, familyId: string, childId: string, input: Input) {
-  const { tx, now } = ctx;
+  const { db, tx, now } = ctx;
   await childOf(ctx, familyId, childId);
   const exp = expected(input.expected_updated_at);
   const at = now.toISOString();
+  const free = () => db.prepare(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL).bind(childId, at).first();
+  if (!await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT);
   tx.expect('children', childId, exp);
+  tx.assert(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL, [childId, at]);
   tx.run(`UPDATE children SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [childId, at, exp], {
     entity: 'children', entityId: childId, action: 'delete',
   });
   tx.emit('family.updated', { familyId, fields: ['children'] });
-  await commit(tx);
+  try {
+    await commit(tx);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'conflict' && !await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT);
+    throw e;
+  }
   return getCard(ctx, familyId);
 }
 

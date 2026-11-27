@@ -1,8 +1,10 @@
 # FX rate decision — USD / EGP (B26 design addendum)
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner.**
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك / proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
 
 الوسم الموحد للاقتراحات؛ أحمد (المستخدم، ليس مالكا قانونيا). مراجعة 011 للنسخة السابقة لا تعني مراجعة هذا التجميع أو اعتماد المالك. هذا النص يحل محل اختيار auto-authoritative feed والإجمالي المحول الاختياري في النسخة السابقة. لا تغيير B26 في سجل المالك، لا runtime أو merge/deploy/spend أو بيانات حقيقية.
+
+مرجع التصميم الوحيد هو [DECISION-DASHBOARD-DESIGN.md](DECISION-DASHBOARD-DESIGN.md) من `pilot/docs-dashboard-all-1` عند `24e1dcdf9a5060c5d873364c41336a223b80028f`، مع تعديلات الاتساق الحالية فقط. الروابط النسبية تشير إلى الملفات الخمسة في نفس commit؛ [DASHBOARD-PHASE1-DTO-SPEC.md](DASHBOARD-PHASE1-DTO-SPEC.md) هو manifest تثبيت محتواها، و[DASHBOARD-PHASE1-API-PERMISSIONS.md](DASHBOARD-PHASE1-API-PERMISSIONS.md) يحدد نطاق API المقترح. لا مرجع تصميم بديل.
 
 ## 1. التوصية بعد مراجعة 011
 
@@ -12,7 +14,7 @@
 
 ## 2. التحقق من الكود الفعلي (static)
 
-مرجع تنفيذ 011 وChatGPT: `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e`. قاعدة FX الأولى: `d3f6c56c271c60d0c8ea94ddbfeab0010c25727a`؛ آخر نسخة FX قبل المراجعة: `074071a6c74d95d87bc6d56934151ec5b804d01c`. CLAUDE.md وTASKS.md وB26 أعيدت قراءتها في مراجعة المصدر. مجموعة التجميع: [DECISION-DASHBOARD-DESIGN.md](DECISION-DASHBOARD-DESIGN.md)، [DASHBOARD-PHASE1-DTO-SPEC.md](DASHBOARD-PHASE1-DTO-SPEC.md)، [DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md](DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md)، [FX-RATE-DECISION.md](FX-RATE-DECISION.md). قاعدة التجميع `pilot/docs-dashboard-merge-1` عند `4b1f5823da6432c5876bc3d3ae9142fc63b0b4aa`؛ مصدر ملحق CAC/LTV `pilot/docs-dashboard-cac-1` عند `a15171778f5dd084920a05b35b6c4f0d50656353`؛ مصدر ملحق FX `pilot/docs-fx-1` عند `5aeef19cccbfd8efb257d711ca2b17386230adc4`. هذه pins تاريخية لمصادر الاستيراد، والروابط النسبية تشير للملفات الأربعة المتسقة في نفس commit. مرجع التنفيذ `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e` لم يتغير. وسم الاقتراح لا يعني مراجعة 011 جديدة لهذه المجموعة أو موافقة المالك. لا تشغيل DB أو اختبارات، ولا ادعاء اختبار الاتصال بالخلاصة.
+مرجع تنفيذ 011 وChatGPT: `6ffdd1165c7a6a023ddc27fd61f7bbeabdf9326e`. مصدر FX المستورد تاريخيًا `5aeef19cccbfd8efb257d711ca2b17386230adc4`؛ آخر نسخة FX قبل المراجعة `074071a6c74d95d87bc6d56934151ec5b804d01c`. مرجع التصميم الوحيد `24e1dcdf9a5060c5d873364c41336a223b80028f`، والمجموعة الحالية [DECISION-DASHBOARD-DESIGN.md](DECISION-DASHBOARD-DESIGN.md)، [DASHBOARD-PHASE1-DTO-SPEC.md](DASHBOARD-PHASE1-DTO-SPEC.md)، [DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md](DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md)، [FX-RATE-DECISION.md](FX-RATE-DECISION.md)، [DASHBOARD-PHASE1-API-PERMISSIONS.md](DASHBOARD-PHASE1-API-PERMISSIONS.md). تثبيتات المحتوى النهائية في manifest مواصفة DTO؛ لا مرجع بديل. CLAUDE.md وTASKS.md وB26 مرجع حاكم. لا تشغيل DB أو اختبار اتصال بالخلاصة ولا مراجعة 011 لهذا التجميع.
 
 | المصدر المثبت | الحقيقة والنتيجة |
 |---|---|
@@ -44,8 +46,10 @@
 
 ## 4. العرض والـDTO (B26/DD-O7)
 
+قرار المهندس الافتراضي غير المؤكد من المالك: قراءة /fx-rate وعرض شريحة السعر الاسترشادي للـowner وadmin فقط، بعد اعتماد العقد المؤجل؛ لا إرسال قيمة أو عرض شريحة لـmarketing أو sales أو coordinator أو teacher. تأكيد السعر owner فقط. لا FX في KPI أو ledger. مسار /fx-rate مؤجل لما بعد المرحلة 1؛ لا DTO جديد ولا تسجيل route في المرحلة الأولى.
+
 - صفوف/أعمدة USD وEGP منفصلة دائمًا. لا عنصر «إجمالي» عبر عملتين، لا مبلغ Equivalent بجوار مبلغ أصلي في نفس الصف، لا مخطط مكدس بمبلغ محول، لا طباعة أو تصدير لقيمة محولة. subtotal داخل كل عملة جائز فقط مع تسميتها بوضوح.
-- chip مستقل في تذييل اللوحة، لا داخل بطاقات المال: «سعر استرشادي: 50 جنيه للدولار — المصدر: مثال وهمي — تاريخ السريان: يوم 1 — غير محاسبي». رقم وهمي فقط. لا يوصف بأنه live tick أو سعر بنك التنفيذ. يعرض المصدر والنوع وتاريخ السريان ووقت التأكيد منفصلًا، و«قديم» عند التقادم. لا طلب خارجي من browser.
+- chip مستقل في تذييل اللوحة للـowner وadmin فقط، لا داخل بطاقات المال: «سعر استرشادي: 50 جنيه للدولار — المصدر: مثال وهمي — تاريخ السريان: يوم 1 — غير محاسبي». رقم وهمي فقط. لا يوصف بأنه live tick أو سعر بنك التنفيذ. يعرض المصدر والنوع وتاريخ السريان ووقت التأكيد منفصلًا، و«قديم» عند التقادم. لا طلب خارجي من browser.
 - DTO المال allowlist: صفوف كل عملة، currency=USD|EGP وحقول مبلغ minor units منفصلة لكل صف. رفض أي aggregation مختلط: يرجع صفين أو unavailable لا مجموعًا. DTO السعر كائن مستقل `{rate, as_of, source, rate_type, stale}` (rate decimal string أو null، as_of تاريخ السريان، source provenance مختصر أو null؛ metadata إضافية عامة محددة مثل confirmed_at ممكنة، لا هوية المستخدم أو evidence خام). لا total/combined/equivalent أو converted_minor في DTOs التقارير؛ أسماء totals الأصلية داخل ledger أحادي العملة لا تُعدّل هنا، الحظر يخص عقد اللوحة الجديد. لا حقل سعر داخل صف مال. لا وصول لمبالغ owner/admin عبر grant تسويق أو sales. عند إعداد النسخة الأصلية لم توجد مواصفة DTO المشار إليها في الفرعين المقروءين؛ في التجميع الحالي تمت مطابقة §1 من [DASHBOARD-PHASE1-DTO-SPEC.md](DASHBOARD-PHASE1-DTO-SPEC.md) مع هذا الملحق. كائن السعر مستقل وخارج مفاتيح المرحلة 1 العشرة، وmissing_fx ليس سببًا فعّالًا أو شرط إتاحة لمؤشر أحادي العملة. لا عقد أو route جديد للسعر هنا.
 - مسارات الترحيل المحاسبي وشاشات الإدارة المالية مثل FQ03 (/billing/correction-invoices) لا تعرض ولا تستخدم السعر الاسترشادي أبدا؛ هذا قيد تصميمي وليس ادعاء اختبار جديد.
 - قاعدة server + UI + export: لا جمع USD وEGP ولا FX ضمن KPI، ومنها CPL/CAC/LTV/ROAS/ROI. اختبار allowlist ومجموعات المفاتيح وfixtures عملتين. لا استنتاج من خلايا حساسة، DD-O7 في وثيقة اللوحة.

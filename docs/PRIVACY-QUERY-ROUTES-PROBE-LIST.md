@@ -1,8 +1,8 @@
 # Privacy query routes — independent reviewer probe list
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner.**
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §6.1 separates historical reports from the newer reported 011 scratch execution. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** Reviewed by ChatGPT only, not an independent human review. Docs only; §§1–6 are source expectations, §6.1 separates historical reports from the newer reported 011 scratch execution. 011-P07 remains partly observed, OPEN for remaining variants and policy. No new 011 sign-off for this document. Use a local isolated fictional database and the application's existing HTTP test harness; never production/staging real data, real sessions, real payment details or live providers. No code, migrations, permissions, behavior, or original tests changed. Do not interpret a proposed field restriction as approved policy.
 
 **Imported document:** copied from `pilot/docs-privacy-3` at `d51dec224a30a60fb56e50e77887e50fb992f2bc` (absent from dashboard-all-1), preserving source expectations and updating only evidence/status and cross-references. Companion [PRIVACY-PROJECTION-DESIGN.md](PRIVACY-PROJECTION-DESIGN.md) is imported from the same pin. No tests or checklist copied.
 
@@ -150,7 +150,7 @@ No accepted query parameter in current base handlers for /health, /auth/me, /use
 
 **Remaining evidence limits:** Q15, Q16 and Q04 — غير متحقق منها من الـ011 / not verified by 011; the original entries below are source characterizations or historical reported claims, not verified execution. Q11 coordinator visibility of family_id was not retested; duplicate-key rejection in reports/meta was not retested. Preserve source expectations; no new runtime result for those cases. Other unreported role/query variants, TARGET policy and independent approval remain open.
 
-**Status:** proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner. No new policy approval; this documentation records evidence only.
+**Status:** proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner. No new policy approval; this documentation records evidence only.
 
 ## 7. Reviewer output and acceptance
 

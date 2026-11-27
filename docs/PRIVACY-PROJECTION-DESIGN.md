@@ -1,8 +1,8 @@
 # Privacy projection design — الأسر والاشتراكات والتجارب والحصص
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك**
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك**
 
-**proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review. لا تغيير للكود أو الـ permissions أو الـ scopes أو البيانات، ولا موافقة على استعمال بيانات حقيقية. الهدف تثبيت عقد HTTP الحالي أولًا، ثم اقتراح allowlists موحدة لا تُنفّذ إلا بعد اعتماد السياسة ومراجعة Claude Code.
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review. لا تغيير للكود أو الـ permissions أو الـ scopes أو البيانات، ولا موافقة على استعمال بيانات حقيقية. الهدف تثبيت عقد HTTP الحالي أولًا، ثم اقتراح allowlists موحدة لا تُنفّذ إلا بعد اعتماد السياسة ومراجعة Claude Code.
 
 **مصدر الوثيقة:** نُقلت من `pilot/docs-privacy-3` عند `d51dec224a30a60fb56e50e77887e50fb992f2bc` لأنها غير موجودة على قاعدة dashboard-all-1؛ نقلنا ملفي التصميم وprobe list فقط مع تصحيح حالة الأدلة والروابط، لا checklist أو اختبارات. الوسم لا يعني مراجعة 011 لهذا الـcommit أو قرار مالك.
 

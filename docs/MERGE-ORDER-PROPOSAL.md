@@ -1,8 +1,8 @@
 # Wahy Academy — merge order proposal
 
-**27 November 2026 — docs-011-gaps-1 (imported detailed proposal).** **proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner.**
+**27 November 2026 — docs-011-gaps-1 (imported detailed proposal).** **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
 
-**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، مراجعة الـ011، غير مؤكد من المالك.** No merge, deployment, source activation, production data or owner approval. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or authorization.
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** No merge, deployment, source activation, production data or owner approval. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or authorization.
 
 ## Evidence and scope
 
@@ -42,6 +42,9 @@ Migration test omission: `pilot/mig-pins-1` at `af934eb352efa7ebb19c8c0ab8efa413
 Steps 1–6 were reported conflict-free, not certified logically correct. Steps 7–15 are the reported conflicting sequence. Steps 16–17 are proposed additions to preserve the latest status and plan. A later authorized selection may integrate the descendant directly where its ancestor is already present; do not count inherited work twice. The four shared web files in steps 8–10 are `src/web/App.tsx`, `src/web/Navigation.tsx`, `src/web/access.ts`, and `src/web/styles.css`.
 
 ## 2. Conflict-resolution instructions
+
+Additional expected documentation conflicts (not replayed): `docs/OWNER-DECISIONS.md` and `docs/OWNER-DECISIONS-AR.md` when reconciling `pilot/docs-owner-decisions-4` (`c2014ddcd995cf6b9cd5adf75ebdbb9dafbdee35`), `pilot/docs-privacy-3` (`d51dec224a30a60fb56e50e77887e50fb992f2bc`) and the label/documentation branches. These are expected overlap risks, not a proven conflict matrix for those exact paths. Preserve the latest Arabic guide, privacy evidence and owner-open decisions; do not overwrite newer rows with older label-only versions. Reconcile OWNER-APPROVAL-CHECKLIST.md as well if changed by privacy-3. Apply the scoped label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`) without claiming review on unreviewed proposals. No Git merge performed. The unique dashboard design baseline is `24e1dcdf9a5060c5d873364c41336a223b80028f`; use the final same-commit document set, never an earlier design as an alternate source.
+
 
 | File / step | Required resolution and why |
 |---|---|

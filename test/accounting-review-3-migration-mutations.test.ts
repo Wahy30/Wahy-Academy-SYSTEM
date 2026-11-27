@@ -464,3 +464,53 @@ it('M60c 0060:7-14 each audit evidence selector ignores decoys independently',as
   for(const index of [1,2])await expect(issueRows(mutated(p,swap(safe,'a.after_json',index)),invalidJson)).rejects.toThrow(/malformed JSON/i);
   expect(await issueRows(p,invalidJson)).toEqual([]);
 },120000);
+
+it('M57/M59i month count range and source/lock correlation decoys (0057:7,13,19; 0059:30,32)',async()=>{
+  for(const [name,key] of [['billing_expense_deferral_first_open','expense_date'],['billing_payroll_deferral_first_open','period_end'],['billing_ad_spend_deferral_first_open','day'],['billing_refund_deferral_period','original_date']] as const){
+    const f=key==='original_date'?refundFixture():deferral(key),p=await when(name);
+    const source=key==='day'?'(SELECT e.day FROM ad_spend_entries e WHERE e.id=candidate.id)':'candidate.'+key;
+    const before=replaceRows(f,'ledger_effective_period_locks',[{period:'2025-12'},...f.ledger_effective_period_locks!.rows]);
+    const after=replaceRows(f,'ledger_effective_period_locks',[...f.ledger_effective_period_locks!.rows,{period:'2026-04'}]);
+    await probe(p,before,rm("l.period>=substr("+source+",1,7) AND "),false);
+    await probe(p,after,rm(" AND l.period<substr(candidate.posting_date,1,7)"),false);
+    if(key==='original_date'){
+      const decoy=replaceRows(f,'period_lock_actions',[{id:'decoy',period:'2026-02',version:9,action:'close'},...f.period_lock_actions!.rows]);
+      await probe(p,decoy,rm(" WHERE a.period=substr(candidate.original_date,1,7)"),false);
+    }
+    if(key==='day'){
+      const wrong=replaceRows(f,'ad_spend_entries',[{id:'other',day:'2027-04-01'},...f.ad_spend_entries!.rows]);
+      // The scalar subquery is repeated in month arithmetic and lock counting.
+      // Each individual correlation is checked against a deliberately first decoy.
+      const anchor=' WHERE e.id=candidate.id';
+      for(let i=0;i<p.split(anchor).length-1;i++)await probe(p,wrong,rm(anchor,i),false);
+    }
+  }
+},120000);
+it('M59j 0059:36-37,47-48 line parent and account/category join predicates',async()=>{
+  for(const [name,activeMode] of [['billing_refund_deferral_lines',false],['billing_refund_active_journal',true]] as const){
+    const f=activeMode?activeRefund():refundFixture(),p=await when(name);
+    for(const index of [0,1]){
+      const row=f.journal_lines!.rows[index]!,wrong=edit(f,'journal_lines',{entry_id:'other'},index);
+      const filler={...row,account_id:'unrelated',category_version_id:null};
+      const fixture=replaceRows(wrong,'journal_lines',[...wrong.journal_lines!.rows,filler]);
+      await probe(p,fixture,rm('l.entry_id='+(activeMode?'j.id':'candidate.journal_id')+' AND ',index));
+    }
+    await probe(p,edit(f,'journal_lines',{account_id:'other'},0),swap('a.id=l.account_id','1'));
+    await probe(p,edit(f,'financial_category_history',{category_id:'other'}),swap('c.id=h.category_id','1'));
+    await probe(p,edit(f,'ledger_accounts',{id:'other'},1),rm('a.id=h.account_id AND '));
+    if(!activeMode){
+      for(const index of [0,1]){
+        const wrong=edit(f,'journal_lines',index===0?{credit:99}:{debit:99},index);
+        const extra={...f.refunds!.rows[0]!,id:'other',amount:99};
+        const decoy=replaceRows(wrong,'refunds',[...f.refunds!.rows,extra]);
+        await probe(p,decoy,rm('r.id=candidate.refund_id AND ',index));
+      }
+    }else{
+      const missing=edit(f,'ledger_cairo_utc_offsets_v1',{start_utc:'2026-03-16T00:00:00.000Z'});
+      await probe(p,missing,rm('candidate.created_at>=c.start_utc AND '));
+      await probe(p,edit(f,'ledger_cairo_utc_offsets_v1',{end_utc:at}),rm(' AND candidate.created_at<c.end_utc'));
+      await probe(p,edit(drop(f,'journal_entries'),'financial_source_types',{active:0}),rm(' AND active=1'),false);
+      await probe(p,edit(drop(f,'journal_entries'),'financial_source_types',{code:'payment'}),rm("code='refund' AND "),false);
+    }
+  }
+},120000);

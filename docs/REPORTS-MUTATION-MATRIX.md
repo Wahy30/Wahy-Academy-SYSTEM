@@ -634,3 +634,21 @@ Masking reasoning for the listed removals (other guards unchanged):
 - Absence conflict: after removing OLD pending, the remaining NEW pending can only be reached from OLD pending under 0109:38–43; the other transition alternatives require erased, cancelled, reviewed or dismissed. A cancelled-to-pending attempt remains rejected (RM-A20-32). Removing the opt-out filter still leaves 0109:44 rejecting pending on an opted-out family; removing the anonymized filter still leaves 0109:34 rejecting a non-erased row on an anonymized family. RM-A20-33/34 verify these rejected operations, not a change of error precedence. These are overlapping-trigger proofs, not CHECK-only proofs.
 
 Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-warning-guard-probes.test.ts`; then rerun the exact independently reviewed variants and record named failing probes or confirmed masking. New probe count: 58 (23 reschedule, 34 absence, one family CHECK; expected full suite 1704). No execution or comprehensive coverage claimed here.
+
+## Reports-21 — priority transition neighbour probes
+
+Seven specific variants of `migrations/0107_priority_suggestions.sql:42–45` from the independent review. Tests: `test/reports-priority-neighbour-probes.test.ts`. Each probe inserts a fictional predecessor through the installed schema, expects the invalid candidate to be rejected by the priority transition guard with no journal change, and inserts a valid control. No installed objects are changed. All seven edits have reachable distinguishing rows; no masking classification is needed for these particular variants.
+
+| File:line | Exact variant | Designated probe and expected distinction |
+|---|---|---|
+| 0107:42 | `p.priority_revision=NEW.priority_revision-1` → `p.priority_revision<=NEW.priority_revision-1` | RM-P21-01: revision 3 after revision 1 is rejected, revision 2 accepted. Line 43 checks latest predecessor, not adjacency; line 5 allows version 2 at revision 3. |
+| 0107:45 | Remove `NEW.priority_reason_key=p.priority_reason_key` in regeneration | RM-P21-02: manual-review reason changes from conflicting_signals to insufficient_signals; both are valid under CHECK 23, unchanged reason is accepted. |
+| 0107:45 | Replace `p.priority_version+1` with `1` | RM-P21-03: version 1 at revision 2 is rejected, version 2 accepted. CHECK 5 permits both values. |
+| 0107:45 | Replace `NEW.priority_policy_json<>p.priority_policy_json` with `1` | RM-P21-04: unchanged policy before expiry is rejected, changed policy before expiry accepted. |
+| 0107:45 | Replace `NEW.created_at>=p.priority_valid_until` with `1` | RM-P21-05: unchanged policy one millisecond before expiry is rejected, unchanged policy at expiry with renewed validity is accepted. |
+| 0107:44 | Replace `p.created_at<=NEW.created_at` with `1` | RM-P21-06: backdated creation is rejected, equal creation time accepted. CHECKs 18–21 constrain the candidate itself, not its predecessor's time. |
+| 0107:45 | Replace `NEW.priority_action='regenerated'` with `1` | RM-P21-07: approval with changed policy and incremented version is rejected, unchanged-policy/unchanged-version approval accepted. CHECKs 27–30 allow the candidate's action/status/outcome; line 46 rejects its changed policy/version, but the edited regeneration alternative would admit it. |
+
+The two edits to the OR expression at line 45 each make it true regardless of policy or expiry; RM-P21-04 and RM-P21-05 are complementary probes, not exclusive mappings. The earlier latest-predecessor masking proof for removal of line 43 assumes exact adjacency at line 42; it does not apply to the relaxed comparison here. These are expected distinctions based on source review, not executed results. No known unpinned item among the seven listed variants by static reasoning; verification remains pending. No claim of complete trigger coverage.
+
+Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-priority-neighbour-probes.test.ts`; apply each listed edit independently and restore after its run. Seven new probes (expected full suite 1711).

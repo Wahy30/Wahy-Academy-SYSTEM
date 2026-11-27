@@ -2,7 +2,7 @@ import type { Me } from '../../../../web/api';
 import { permissionScope } from '../../../../web/access';
 import { HttpError } from '../../../../web/api';
 import { validRange,validMonth } from '../client';
-import type { Currency,Filters,Metric,MetricKey,Period,Scenario } from './types';
+import type { Currency,Filters,Metric,MetricKey,Overdue,Period,Scenario } from './types';
 export const DEFAULT_FILTERS:Filters={from:'2026-10-01',to:'2026-11-01',month:'2026-10'};
 export const CURRENCIES=['USD','EGP'] as const;
 const financial=new Set<MetricKey>(['cash_collections','invoice_collection_rate','overdue_receivables']);
@@ -33,9 +33,9 @@ function meta(c:Currency):Metric[]{
 }
 function finance(c:Currency):Metric[]{
   const usd=c==='USD';
+  const overdue:Overdue=usd?{...base,metric_key:'overdue_receivables',currency:'USD',source:'billing_source',n_unit:'invoice',...sample(0),overdue_amount_minor:0,overdue_invoice_count:0,grace_days:7}:{...base,...missing,metric_key:'overdue_receivables',currency:'EGP',source:'billing_source',n_unit:'invoice',...sample(null),overdue_amount_minor:null,overdue_invoice_count:null,grace_days:null};
   return [{...base,metric_key:'cash_collections',currency:c,source:'billing_source',n_unit:'payment',...sample(usd?22:19),gross_receipts_minor:usd?120000:4200000,recorded_refunds_minor:usd?10000:200000,cash_corrections_minor:0,net_cash_minor:usd?110000:4000000},
-    {...base,metric_key:'invoice_collection_rate',currency:c,source:'billing_source',n_unit:'invoice',...sample(20),due_net_minor:usd?100000:4000000,allocated_cash_net_minor:usd?75000:3000000,noncash_settlement_minor:usd?5000:200000,collection_percent:75},
-    {...base,metric_key:'overdue_receivables',currency:c,source:'billing_source',n_unit:'invoice',...sample(usd?0:null),...(usd?{}:missing),overdue_amount_minor:usd?0:null,overdue_invoice_count:usd?0:null,grace_days:usd?7:null}];
+    {...base,metric_key:'invoice_collection_rate',currency:c,source:'billing_source',n_unit:'invoice',...sample(20),due_net_minor:usd?100000:4000000,allocated_cash_net_minor:usd?75000:3000000,noncash_settlement_minor:usd?5000:200000,collection_percent:75},overdue];
 }
 function fixtures(me:Me):Metric[]{
   const general:Metric[]=[

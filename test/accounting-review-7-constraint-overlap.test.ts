@@ -1,7 +1,7 @@
 // R3-19: built-row overlap probes. Only fictional fixtures; no existing guard is disabled.
 // DDL variants and copied triggers are confined to disposable tables.
 import { it } from 'vitest';
-import { env,expect,stmt,run,ulid,active } from './support/accounting-review-2';
+import { env,expect,stmt,run,ulid,active,resetFamilies } from './support/accounting-review-2';
 const at='2026-03-15T12:00:00.000Z',actor='user:u_admin',day='2026-03-01';
 async function installed(name:string,type='trigger'){
   const r=await stmt('SELECT sql FROM sqlite_master WHERE type=?1 AND name=?2',type,name).first<{sql:string}>();
@@ -103,7 +103,7 @@ it('R3-19e 0030:35 UNIQUE tuple and 0030:91–93 no_replace reject same tuple wi
   });
 });
 it('R3-19f 0030:108–142 / 0033:35–end journal guards reject invalid built headers and lines before deferral',async()=>{
-  await active('payment');
+  await resetFamilies();await active('payment');
   const header=(id:string,source:string,reversal:string|null=null,status='draft')=>run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,'payment',?2,'record',?3,'USD',?4,?5,?6,?7,?8,?7)",id,source,day,reversal,status,status==='posted'?at:null,at,actor);
   const j=ulid(),p=ulid(),cash=ulid();
   await expect(header(ulid(),ulid(),null,'posted')).rejects.toThrow(/ledger_post_conflict/);

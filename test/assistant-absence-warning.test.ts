@@ -1,0 +1,128 @@
+import { env } from 'cloudflare:test';
+import { beforeEach,describe,expect,it } from 'vitest';
+import { assessAbsence,absenceConfig,ABSENCE_SETTINGS,type AttendanceFact,type AttendanceStatus } from '../src/modules/assistant/absence-warning-policy';
+import { evaluateAbsenceWarning,getAbsenceWarning,reviewAbsenceWarning } from '../src/modules/assistant/absence-warning-service';
+import { PRIVACY_REGISTRY } from '../src/worker/privacy';
+import { ctx,input,local,resetAbsences,rows,setting,time,NOW,markMerge,mergeAbsences,eraseAbsences } from './support/absence-warning-harness';
+const W='family_absence_warnings',enable=()=>setting(ABSENCE_SETTINGS.enabled,true);
+const evaluate=(at=NOW,key='demo_a_main',c=ctx(at))=>evaluateAbsenceWarning(local(),c,input(key));
+const read=(at=NOW,key='demo_a_main')=>getAbsenceWarning(local(),ctx(at),input(key));
+const history=()=>rows('SELECT * FROM '+W+' ORDER BY created_at,id');
+const audit=()=>rows("SELECT * FROM audit_log WHERE entity='"+W+"' ORDER BY at,id");
+const decision=(id:string,key='demo_a_main',expected_status='pending',expected_conflict=false,d='reviewed')=>({...input(key),warning_id:id,expected_status,expected_conflict,decision:d});
+const close=(id:string,at=NOW,key='demo_a_main',expected='pending',flag=false,d='reviewed')=>reviewAbsenceWarning(local(),ctx(at,'admin'),decision(id,key,expected,flag,d));
+const fact=(key:string,day:string,status:AttendanceStatus='student_absent',recorded=day):AttendanceFact=>({lessonKey:'demo_'+key,startsAt:time(day),recordedAt:time(recorded),status});
+describe('assistant consecutive absence — synthetic local pilot',()=>{
+ beforeEach(resetAbsences,60000);
+ it('AW-001 threshold 1/2/3, chronological not delivery order, neutral statuses, replay and unknown attendance',()=>{
+  const t=time('2026-11-10'),a=fact('a','2026-11-01','student_absent','2026-11-07'),b=fact('b','2026-11-05'),c=fact('c','2026-11-06');
+  expect(assessAbsence([a],t,2)).toEqual({kind:'not_due'});
+  expect(assessAbsence([b,a],t,2)).toMatchObject({kind:'due',first:a.startsAt,last:b.startsAt});
+  expect(assessAbsence([c,b,a],t,3)).toMatchObject({kind:'due',last:c.startsAt});
+  expect(assessAbsence([a,a,{...a,recordedAt:time('2026-11-08')}],t,2)).toEqual({kind:'not_due'});
+  const neutral=[fact('cancel','2026-11-02','cancelled'),fact('move','2026-11-03','rescheduled'),fact('teacher','2026-11-04','teacher_absent')];
+  expect(assessAbsence([b,...neutral.reverse(),a],t,2)).toMatchObject({kind:'due',first:a.startsAt,last:b.startsAt});
+  expect(assessAbsence([a,...neutral],t,2)).toEqual({kind:'not_due'});
+  expect(assessAbsence([a,fact('held','2026-11-03','held'),b],t,2)).toEqual({kind:'not_due'});
+  expect(assessAbsence([a,fact('unknown','2026-11-03','scheduled','2026-10-31'),b],t,2)).toEqual({kind:'not_due'});
+  expect(assessAbsence([a,b,fact('future','2026-11-11','scheduled','2026-11-01')],t,2)).toMatchObject({kind:'due'});
+  expect(assessAbsence([a,{...a,status:'held'}],t,2)).toEqual({kind:'conflict'});
+  expect(assessAbsence([a,{...b,startsAt:a.startsAt}],t,2)).toEqual({kind:'conflict'});
+  expect(()=>assessAbsence([a,{...b,recordedAt:time('2026-11-11')}],t,2)).toThrow();
+  expect(()=>assessAbsence([a,{...b,recordedAt:time('2026-11-04')}],t,2)).toThrow();
+  expect(()=>assessAbsence([a],t,1)).toThrow();
+ });
+ it('AW-002 disabled, exact namespace and input, local-only, live owner/admin, invalid settings',async()=>{
+  expect(ABSENCE_SETTINGS).toEqual({enabled:'assistant.absence_warning_enabled',threshold:'assistant.absence_warning_threshold'});
+  expect(absenceConfig({enabled:null,threshold:null})).toEqual({enabled:false,threshold:2});
+  await expect(evaluate()).rejects.toMatchObject({code:'forbidden'});await enable();
+  for(const role of ['sales','marketing','coordinator','teacher'] as const)await expect(evaluate(NOW,'demo_a_main',ctx(NOW,role))).rejects.toMatchObject({code:'forbidden'});
+  for(const APP_ENV of ['staging','production'] as const)await expect(evaluateAbsenceWarning({APP_ENV,DB:env.DB},ctx(),input())).rejects.toMatchObject({code:'forbidden'});
+  await expect(evaluate(NOW,'demo_a_main',ctx(NOW,'owner','u_sales'))).rejects.toMatchObject({code:'forbidden'});
+  const c=ctx();await expect(evaluateAbsenceWarning(local(),{...c,auth:{principal:{kind:'service',tokenId:'fake_token',scopes:['reports.read']},permission:'reports.read',scope:'all'}},input())).rejects.toMatchObject({code:'forbidden'});
+  for(const v of [input('real_sub'),input('__proto__'),{...input(),family_id:'aw_demo_a'},{...input(),facts:[]}])await expect(evaluateAbsenceWarning(local(),ctx(),v)).rejects.toMatchObject({code:'validation'});
+  for(const v of [1,11,2.5,'2']){await setting(ABSENCE_SETTINGS.threshold,v);await expect(evaluate()).rejects.toMatchObject({code:'conflict'});}await setting(ABSENCE_SETTINGS.threshold,2);
+  await setting(ABSENCE_SETTINGS.enabled,'true');await expect(evaluate()).rejects.toMatchObject({code:'conflict'});await enable();
+  expect(await evaluate(NOW,'demo_inactive')).toEqual({outcome:'blocked',warning:null});expect(await evaluate(NOW,'demo_c_gap')).toEqual({outcome:'not_due',warning:null});expect(await history()).toHaveLength(0);
+ });
+ it('AW-003 one absent no, two create, three same ID, no other writes or raw evidence in audit',async()=>{
+  await enable();const names=['families','children','subscriptions','lessons','tasks','events','notification_queue','payments','family_reschedule_warnings'],before=await Promise.all(names.map(t=>rows('SELECT * FROM '+t)));
+  expect(await evaluate(time('2026-11-02'))).toEqual({outcome:'not_due',warning:null});
+  const first=await evaluate();expect(first).toMatchObject({outcome:'pending',warning:{status:'pending',threshold:2,as_of:NOW,conflict:false}});
+  expect(await evaluate(time('2026-11-05'))).toEqual(first);expect(await evaluate()).toEqual(first);expect(await read()).toEqual(first.warning);
+  expect(await history()).toHaveLength(1);expect(await audit()).toHaveLength(1);
+  expect(JSON.stringify(await audit())).not.toMatch(/demo_a|absence_warning_(subscription_key|streak_end|threshold|as_of)/);
+  expect(await Promise.all(names.map(t=>rows('SELECT * FROM '+t)))).toEqual(before);
+ });
+ it('AW-004 review does not rearm same streak; intervening held and post-review new absences do',async()=>{
+  await enable();const first=(await evaluate()).warning!;
+  expect(await close(first.id,time('2026-11-03'))).toMatchObject({status:'reviewed'});
+  await expect(close(first.id)).rejects.toMatchObject({code:'conflict'});
+  expect(await evaluate(time('2026-11-05'))).toMatchObject({outcome:'not_due'});
+  expect(await evaluate(time('2026-11-06'))).toMatchObject({outcome:'not_due'});
+  expect(await evaluate(time('2026-11-07'))).toMatchObject({outcome:'not_due'});
+  const second=(await evaluate(time('2026-11-08'))).warning!;expect(second.id).not.toBe(first.id);expect(second).toMatchObject({status:'pending',as_of:time('2026-11-08')});
+  expect(await evaluate(time('2026-11-08'))).toMatchObject({warning:{id:second.id}});expect(await history()).toHaveLength(2);
+ });
+ it('AW-005 post-warning correction flags once without changing receipt; review must acknowledge; conflict scoped to subscription',async()=>{
+  await enable();const key='demo_c_conflict',first=(await evaluate(time('2026-11-02'),key)).warning!;
+  const at=time('2026-11-04');await expect(read(at,key)).rejects.toMatchObject({code:'conflict'});await expect(close(first.id,at,key)).rejects.toMatchObject({code:'conflict'});
+  const r=await evaluate(at,key);expect(r).toEqual({outcome:'conflict',warning:{...first,conflict:true}});
+  expect(await evaluate(at,key)).toEqual(r);expect(await audit()).toHaveLength(2);expect(await history()).toHaveLength(1);
+  expect(await read(at,key)).toEqual(r.warning);await expect(close(first.id,at,key)).rejects.toMatchObject({code:'conflict'});
+  expect(await close(first.id,at,key,'pending',true,'dismissed')).toMatchObject({status:'dismissed',conflict:true});
+  expect(await evaluate(at,key)).toEqual({outcome:'conflict',warning:null});
+  expect(await evaluate(at,'demo_c_gap')).toEqual({outcome:'not_due',warning:null});expect(await history()).toHaveLength(1);
+ });
+ it('AW-006 distinct subscriptions never combine absences; two independent warnings for one family, no transfer',async()=>{
+  await enable();expect(await evaluate(time('2026-11-01'))).toMatchObject({outcome:'not_due'});expect(await evaluate(time('2026-11-01'),'demo_a_sibling')).toMatchObject({outcome:'not_due'});
+  const a=(await evaluate()).warning!;expect(await evaluate(NOW,'demo_a_sibling')).toMatchObject({outcome:'not_due'});
+  const b=(await evaluate(time('2026-11-09'),'demo_a_sibling')).warning!;expect(a.id).not.toBe(b.id);expect(await history()).toHaveLength(2);
+  expect((await read(time('2026-11-09'))).id).toBe(a.id);expect((await read(time('2026-11-09'),'demo_a_sibling')).id).toBe(b.id);
+  await close(a.id,time('2026-11-09'));expect((await read(time('2026-11-09'),'demo_a_sibling')).status).toBe('pending');
+ });
+ it('AW-007 opt-out blocks new/reads/review, local cancellation and explicit review required to rearm',async()=>{
+  await enable();const first=(await evaluate()).warning!;
+  await env.DB.prepare("UPDATE families SET contact_opt_out=1 WHERE id IN ('aw_demo_a','aw_demo_b')").run();
+  await expect(read()).rejects.toMatchObject({code:'forbidden'});await expect(close(first.id)).rejects.toMatchObject({code:'forbidden'});
+  expect(await evaluate()).toEqual({outcome:'blocked',warning:null});expect(await evaluate(NOW,'demo_b_main')).toEqual({outcome:'blocked',warning:null});
+  expect(await history()).toMatchObject([{absence_warning_status:'cancelled'}]);
+  await env.DB.prepare("UPDATE families SET contact_opt_out=0 WHERE id='aw_demo_a'").run();
+  expect(await evaluate()).toEqual({outcome:'review_required',warning:null});
+  await close(first.id,time('2026-11-05'),'demo_a_main','cancelled',false,'dismissed');
+  expect((await evaluate(time('2026-11-08'))).warning!.id).not.toBe(first.id);
+ });
+ it('AW-008 concurrent evaluation/review and live settings/opt-out races are atomic',async()=>{
+  await enable();const a=await Promise.allSettled([evaluate(),evaluate()]);expect(a.some(x=>x.status==='fulfilled')).toBe(true);
+  expect(await history()).toHaveLength(1);expect(await audit()).toHaveLength(1);
+  const id=(await read()).id,b=await Promise.allSettled([close(id),close(id,NOW,'demo_a_main','pending',false,'dismissed')]);expect(b.filter(x=>x.status==='fulfilled')).toHaveLength(1);
+  const c=ctx(),commit=c.tx.commit.bind(c.tx);c.tx.commit=async()=>{await setting(ABSENCE_SETTINGS.threshold,3);return commit();};
+  await expect(evaluate(NOW,'demo_b_main',c)).rejects.toMatchObject({code:'conflict'});await setting(ABSENCE_SETTINGS.threshold,2);
+  const d=ctx(),commit2=d.tx.commit.bind(d.tx);d.tx.commit=async()=>{await env.DB.prepare("UPDATE families SET contact_opt_out=1 WHERE id='aw_demo_b'").run();return commit2();};
+  await expect(evaluate(NOW,'demo_b_main',d)).rejects.toMatchObject({code:'conflict'});expect(await history()).toHaveLength(1);expect(await audit()).toHaveLength(2);
+ });
+ it('AW-009 merge keeps independent subscription histories; A-B-C erasure, all personal fields cleared, restoration rejected',async()=>{
+  await enable();const a=(await evaluate()).warning!,b=(await evaluate(NOW,'demo_b_main')).warning!;
+  await markMerge('aw_demo_b','aw_demo_a');await expect(read()).rejects.toMatchObject({code:'conflict'});
+  await mergeAbsences('aw_demo_b','aw_demo_a');expect((await read()).id).toBe(a.id);expect((await read(NOW,'demo_b_main')).id).toBe(b.id);
+  expect((await history()).filter(x=>x.absence_warning_status==='pending')).toHaveLength(2);
+  await markMerge('aw_demo_a','aw_demo_c');await mergeAbsences('aw_demo_a','aw_demo_c');expect((await history()).every(x=>x.family_id==='aw_demo_c')).toBe(true);
+  await env.DB.prepare("UPDATE families SET anonymized_at=?1,contact_opt_out=1 WHERE id IN ('aw_demo_a','aw_demo_b','aw_demo_c')").bind(time('2026-11-04')).run();
+  await eraseAbsences('aw_demo_c',time('2026-11-04'));await eraseAbsences('aw_demo_c',time('2026-11-04'));
+  const reg=PRIVACY_REGISTRY.family_absence_warnings!;
+  expect((await history()).every(x=>x.absence_warning_status==='erased'&&Object.keys(reg.personal).every(k=>x[k]===null))).toBe(true);
+  await expect(read(time('2026-11-04'))).rejects.toMatchObject({code:'conflict'});
+  for(const col of Object.keys(reg.personal))await expect(env.DB.prepare('UPDATE '+W+' SET '+col+"='Fake again'").run()).rejects.toThrow(/family_anonymized/);
+ });
+ it('AW-010 schema guard and immutable evidence, merge race, classified table',async()=>{
+  await enable();const first=(await evaluate()).warning!;
+  await expect(env.DB.prepare('INSERT OR REPLACE INTO '+W+' SELECT * FROM '+W).run()).rejects.toThrow(/immutable identity/);
+  await expect(env.DB.prepare('DELETE FROM '+W).run()).rejects.toThrow(/immutable identity/);
+  await expect(env.DB.prepare("UPDATE "+W+" SET family_id='aw_demo_b' WHERE id=?1").bind(first.id).run()).rejects.toThrow(/invalid merge/);
+  await expect(env.DB.prepare('UPDATE '+W+' SET absence_warning_threshold=3').run()).rejects.toThrow(/immutable evidence/);
+  const c=ctx(),commit=c.tx.commit.bind(c.tx);c.tx.commit=async()=>{await markMerge('aw_demo_b','aw_demo_a');return commit();};
+  await expect(evaluate(NOW,'demo_b_main',c)).rejects.toMatchObject({code:'conflict'});
+  const cols=await rows<{name:string}>("SELECT name FROM pragma_table_info('family_absence_warnings')"),p=PRIVACY_REGISTRY.family_absence_warnings!;
+  expect(p.owner).toBe('assistant');expect([...p.other,...Object.keys(p.personal)].sort()).toEqual(cols.map(x=>x.name).sort());expect(await history()).toHaveLength(1);
+ });
+});

@@ -135,6 +135,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
      VALUES (?1, 'sub_fx', ?2, 'sc_fx', date('2030-01-01', '+' || ?4 || ' days'), 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'teacher_busy', ?3, 'Fake conflict note', ?3, ?3)`,
     [`lc_fx_${k}`, f, nowIso(), k],
   ],
+  family_absence_warnings: (f,k) => [
+    "INSERT INTO family_absence_warnings(id,family_id,absence_warning_subscription_key,absence_warning_status,absence_warning_threshold,absence_warning_as_of,absence_warning_streak_end,created_at,created_by,updated_at) VALUES(?1,?2,?3,'pending',2,?4,?4,?4,'user:u_admin',?4)",
+    ['aw_fx_'+k,f,'demo_registry_'+k,nowIso()],
+  ],
   family_reschedule_warnings: (f,k) => [
     "INSERT INTO family_reschedule_warnings(id,family_id,reschedule_warning_status,reschedule_warning_threshold,reschedule_warning_window_days,reschedule_warning_as_of,created_at,created_by,updated_at) VALUES(?1,?2,'pending',3,30,?3,?3,'user:u_admin',?3)",
     ['rw_fx_'+k,f,nowIso()],
@@ -150,6 +154,10 @@ const DEPENDENTS = Object.keys(PRIVACY_REGISTRY).filter((t) => t !== 'families' 
 
 const insert = (table: string, familyId: string, k: number) => {
   const [sql, p] = FIXTURES[table]!(familyId, k);
+  if (table === 'family_absence_warnings') return db().batch([
+    db().prepare(sql).bind(...p),
+    db().prepare("UPDATE family_absence_warnings SET absence_warning_conflict_at=?2,updated_at=?2 WHERE id=?1").bind(p[0],p[3]),
+  ]);
   if (table === 'progress_report_versions') return db().batch([
     db().prepare(sql).bind(...p),
     db().prepare("INSERT INTO progress_reports(id,subscription_id,family_id,child_id,teacher_id,month,current_version,revision,status,created_at,updated_at) VALUES(?1,?2,?3,?4,'tch_fx','2030-01',1,1,'draft',?5,?5)").bind(p[1],p[2],familyId,'ch_fx_'+k,p[4]),

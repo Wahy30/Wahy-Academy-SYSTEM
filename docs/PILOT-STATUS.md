@@ -1,6 +1,6 @@
 # Wahy Academy — pilot status
 
-Proposal labels imported from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`): recorded 011 reviews stay separately scoped; no blanket review claim and no owner approval. No Git merge or runtime change.
+Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
 **27 November 2026 — docs-refresh-5 (head snapshot).** Technical snapshot only. Verification and independent review verdicts are reported by the engineer; ChatGPT did not execute a new verification run. أحمد (المستخدم، ليس مالكا قانونيا) supplied the status update. Every row is a proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.
 
@@ -67,6 +67,38 @@ Payroll follow-up (pinned in the table; verification status unchanged): `pilot/s
 Historical credit-note pin: `9934bb6cf0a36eaef2dc4258f8c9ba7d0f6ed4d0` was reported engineer-verified, 011 review pending, with atomic preview-token validation and server routes pending at that point. That label does not verify the replacement head.
 
 **B3f status update (separate branches, not an integrated closure):** Earlier B3f expected-failure and P0 notes in this handoff describe the historical unfenced runner. The new backend head introduces migration `0062_jobs_lease_token.sql`, a fresh acquired lease token, commit-time lease assertion and fenced success/failure updates; stale workers must not commit effects or overwrite the winner. The separate test head exercises the lease-fencing boundary. Both heads are verified by the engineer, 011 review pending. Do not claim B3f resolved on the historical accounting head or in an integrated deployment; review the shared jobs runtime, migration ordering, takeover/rollback and integration before closure. No new test counts or independent-review verdicts are inferred.
+
+## 011 simulation verification — merged tip scratch
+
+**اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك**
+
+**Evidence attribution:** reviewer agent run, scratch merged tip, relayed via the 010 account. Reported checkout: HEAD `6151a4b` plus staged, uncommitted round-7 web diffs; the sim package does not touch those diffs. This is not a pushed commit or clean-tree verification. The short HEAD did not resolve via the GitHub connector; its full SHA and the staged diff contents are unavailable here. No new execution by ChatGPT, and no results attributed to the documentation commit. تحفظات البلاغ حرفيا:
+
+ملف stress كتشغيل واحد لم ينتهِ (حد زمن الأداة ~115 ث) فنجاح التشغيل الواحد غير مؤكد، وكل اختبار على حدة 13/13 نجح؛ حزمة sim ملفا ملفا: academy 1/1, concurrency 12/12, financial-invariants 8/8, performance 3/3, time 1/1, workflow 1/1, privacy 6 نجاح + 3 expected-fail (فجوات معروفة، تُعامل كمفتوحة)، المجموع 32 نجاح + 3 expected-fail و0 فشل غير متوقع؛ لم يُشغَّل npm run test:sim كأمر واحد، ولم تُشغَّل حزمة web على تلك الشجرة.
+
+| Scope (011-reported) | Result | Remaining gate |
+|---|---|---|
+| stress — individual tests | 13/13 passed individually | Single-file run did not finish; whole-file result unconfirmed. |
+| sim — academy | 1/1 | File-by-file execution only. |
+| sim — concurrency | 12/12 | File-by-file execution only. |
+| sim — financial-invariants | 8/8 | File-by-file execution only. |
+| sim — performance | 3/3 | File-by-file execution only. |
+| sim — time | 1/1 | File-by-file execution only. |
+| sim — workflow | 1/1 | File-by-file execution only. |
+| sim — privacy | 6 passed + 3 expected-fail | Three known gaps remain open; not counted as ordinary passes or resolved issues. |
+| sim — file-by-file total | 32 passed + 3 expected-fail; 0 unexpected failures | `npm run test:sim` as one command not run. |
+| web suite | NOT RUN on that tree | Integrated web verification remains pending. |
+
+The stress count is separate from the sim total. These are reported scratch-tree observations, not a reproducible pinned integrated verification, blanket 011 review verdict, independent human/accounting approval, or production readiness. Outstanding: reproduce the complete stress file and single-command sim suite on an identified integration revision, address the three open privacy gaps, and run the web suite on that same revision. Historical pinned statuses above remain unchanged. This status update changes documentation only; it does not commit or push the scratch tree, merge branches, deploy, or authorize production.
+
+## Dashboard explicit release gates — 40a64769e5326646dec2bba832862a9ddca6be73
+
+The release-test configs were directly read at `pilot/test-dashboard-contract-4` @ `40a64769e5326646dec2bba832862a9ddca6be73`. Default worker/web suites are reported green; release suites are expected red today because the proposed dashboard server contract is not implemented. These are reported/expected statuses, not test runs here. Do not count release tests as default-suite successes or weaken/skip them. Explicit commands:
+
+- Web: `npx vitest run --config vitest.web.release.config.ts`
+- Worker: `npx vitest run --config vitest.release.config.ts`
+
+The configs select `src/web/__tests__/dashboard-contract.release.tsx` and `test/dashboard-phase1-release-contract.release.ts` respectively; release verification is a separate mandatory gate before approval. The sim scratch run above did not run the web suite; other reported default-suite green status is not attributed to that tree. No CI dispatch, no production readiness.
 
 ## Integration notes
 

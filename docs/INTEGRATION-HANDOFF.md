@@ -1,6 +1,6 @@
 # Wahy Academy — N4 integration handoff
 
-Proposal labels imported from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`): recorded 011 reviews stay separately scoped; no blanket review claim and no owner approval. No Git merge or runtime change.
+Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
 
 **UNAPPROVED DRAFT — owner to confirm. Money logic reviewed by ChatGPT only, not an independent human review.**
 

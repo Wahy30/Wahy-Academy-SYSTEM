@@ -1,10 +1,16 @@
 # Wahy Academy — merge order proposal
 
+Proposal-label delta from `pilot/docs-label-unify-2` (`b2bc4725f652ba3cda7a92e5e0c746298fa1e431`), reconciled on the current documentation line: the label does not imply a review; record review evidence only where it exists, with the reviewed part/scope and exact SHA (or explicitly unknown SHA). Historical verdicts, pending/unverified attribution, owner decisions and newer evidence are preserved; no Git merge or runtime change.
+
 **27 November 2026 — docs-011-gaps-1 (imported detailed proposal).** **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.**
 
 **اقتراح من المهندس وشات جي بي تي (بتفويض من أحمد، المستخدم)، غير مؤكد من المالك.** No merge, deployment, source activation, production data or owner approval. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا) is not attributed legal ownership or authorization.
 
 ## Evidence and scope
+
+Sibling documentation replay: `pilot/docs-status-sim-1` (`c2368ac6593665fadde88ef8d32951b524f375e0`) and `pilot/docs-011-findings-1` (`e280faca2ae1de0feb2e28b3626641d182c805ec`) have common direct parent `0166d37486dafdf3f382249345b28aad99b3e9b7`. The former adds only the simulation section to PILOT-STATUS.md; the latter changes seven other docs including probe §6.3. Their actual deltas were inspected and the sim insertion was applied onto the findings-based final-2 content with the attribution/tree corrections. No unresolved content conflict in that replay; no Git merge commit, no local git rebase/merge command claimed. The separate five-branch reviewer scratch conflict map was not supplied; reconcile its exact pins and conflict resolutions when available, not assumed verified here.
+
+Label reconciliation: the 10 changed files of `b2bc4725f652ba3cda7a92e5e0c746298fa1e431` were compared with this line. Nine differ by content; OWNER-DECISIONS-AR.md was already identical before this task. The substantive label delta was already carried forward; retain current rows and historical evidence, add the clarified header note and Q32 proposal label without restoring unverified attribution as fact. Keep newer DECISIONS.md attribution caveats, the detailed 0–19 merge plan (including mig-pins), newer status inventory and payment-gateway attribution caveat rather than older parallel full-file versions. No Git merge or history rewrite. The Arabic note is aligned with the same rule.
 
 The dashboard-all-1 base carried the older 16-line status-only proposal (blob `28a35c093285e691485326b11818dcafc5a89229`), without §2.1. This file imports the detailed proposal from `pilot/docs-merge-order-1` at `04f9c27e418e1c7d387105f8408d5320e77c28b5` to preserve the actual order and predicates, and adds the 011 gap notes below. Earlier scratch evidence is historical and not newly executed; the unified label is not a new review verdict.
 

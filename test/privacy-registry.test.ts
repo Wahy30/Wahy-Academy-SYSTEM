@@ -112,8 +112,8 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
   ],
   lessons: (f, k) => [
     `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, note, created_at, updated_at)
-     VALUES (?1, 'sub_fx', ?2, 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'Fake lesson note', ?3, ?3)`,
-    [`ls_fx_${k}`, f, nowIso()],
+     VALUES (?1, 'sub_fx', ?2, 'tch_fx', ?4, 30, 'Fake lesson note', ?3, ?3)`,
+    [`ls_fx_${k}`, f, nowIso(), `2030-01-02T${String(8 + k).padStart(2, '0')}:00:00.000Z`],
   ],
   // مراجعة PR #8: ملاحظة الإيقاف/الإيقاف المؤقت (الطفل من fixture الأطفال لنفس الكارت).
   subscriptions: (f, k) => [

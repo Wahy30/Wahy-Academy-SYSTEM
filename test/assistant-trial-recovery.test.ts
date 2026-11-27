@@ -42,7 +42,7 @@ describe('assistant trial recovery — closed fictional read-only pilot',()=>{
   const a=trial('a',DAY_MS,'no_show','demo_b',DAY_MS),b=trial('b',DAY_MS,'no_show','demo_a',DAY_MS);
   await expect(classify(fixture([a,b]))).rejects.toMatchObject({code:'conflict'});
   const root=trial('root',DAY_MS,'no_show'),next=trial('next',2*DAY_MS,'attended',root.id,DAY_MS);
-  for(const list of [[next],[root,next,{...next,id:'demo_branch'}],[root,{...next,child_id:'demo_other'}],[root,{...root,status:'cancelled'}]])await expect(classify(fixture(list))).rejects.toMatchObject({code:'conflict'});
+  for(const list of [[next],[root,next,{...next,id:'demo_branch'}],[root,{...next,child_id:'demo_other'}],[root,{...root,status:'cancelled' as const}]])await expect(classify(fixture(list))).rejects.toMatchObject({code:'conflict'});
   expect((await classify(fixture([root,root,next,next]))).get(family.id)).toBe('recovered');
   // A booked successor can itself be rescheduled to an earlier future slot; follow links, not start-time sorting.
   const postponed=trial('postponed',10*DAY_MS,'rescheduled',root.id,2*DAY_MS),earlier=trial('earlier',5*DAY_MS,'attended',postponed.id,3*DAY_MS);

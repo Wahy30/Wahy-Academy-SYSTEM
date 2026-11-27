@@ -626,3 +626,17 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 }
 
 .billing-desktop-rows .billing-truncated-id,.followup-desktop .followup-truncated-id { max-inline-size:min(100%,11rem); }
+
+/* Invoice corrections pilot */
+.correction-screen { max-width:72rem; margin-inline:auto; display:grid; gap:1rem; min-width:0; color:var(--ink); overflow-wrap:anywhere; }
+.correction-screen .screen-heading { margin:0; } .correction-screen .screen-heading p,.correction-note { color:var(--muted); font-size:13px; margin:.25rem 0; }
+.correction-panel,.correction-card,.correction-state { display:grid; gap:.8rem; min-width:0; padding:clamp(.75rem,2vw,1.2rem); background:var(--surface); border:1px solid var(--border); border-radius:14px; }
+.correction-screen h3,.correction-screen h4,.correction-state p { margin:0; } .correction-state[role=alert] { border-color:var(--gold); }
+.correction-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; } .correction-screen fieldset { display:grid; gap:.8rem; border:0; padding:0; margin:0; min-width:0; }
+.correction-screen label { display:grid; gap:.3rem; min-width:0; } .correction-screen input,.correction-screen select { width:100%; min-width:0; box-sizing:border-box; min-height:44px; color:var(--ink); border-color:var(--border); }
+.correction-screen button { min-height:44px; white-space:normal; } .correction-screen .correction-secondary { color:var(--primary); border:1px solid var(--border); background:var(--surface); }
+.correction-actions { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; } .correction-actions button { flex:0 1 auto; }
+.correction-screen dl { display:grid; gap:.4rem; margin:0; } .correction-screen dl>div { display:flex; gap:.5rem; justify-content:space-between; align-items:baseline; flex-wrap:wrap; } .correction-screen dd { margin:0; min-width:0; font-variant-numeric:tabular-nums; }
+.correction-screen .correction-id { color:var(--muted); font-size:13px; direction:ltr; unicode-bidi:isolate; overflow-wrap:anywhere; } .correction-screen details summary { min-height:44px; box-sizing:border-box; padding-block:.55rem; cursor:pointer; color:var(--primary); font-size:13px; }
+.correction-warn { background:var(--neutral-soft); padding:.8rem; border-radius:10px; margin:0; } .correction-total { background:var(--success-soft); color:var(--primary); border-radius:10px; padding:.85rem; font-weight:700; }
+@media(max-width:640px){ .correction-grid { grid-template-columns:minmax(0,1fr); } .correction-actions button { flex:1 1 100%; } .correction-screen .screen-heading h2 { font-size:24px; } }

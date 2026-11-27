@@ -1,0 +1,10 @@
+import type { Currency } from '../../../../contracts/types';
+export type Operation='void'|'credit';
+export type InvoiceChoice={id:string;family_id:string;family_name:string|null;status:'open'|'partial'|'paid';currency:Currency|null;total:number|null;period_start:string;period_end:string;draft_id:string|null;void_allowed:boolean;credit_allowed:boolean;creditable_amount:number|null};
+export type Reason={code:string;label:string};
+export type Choices={rows:InvoiceChoice[];next_cursor:string|null;credit_reasons:Reason[]|null};
+export type Intent={operation:Operation;invoice_id:string;draft_id:string;currency:Currency;amount:number;reason_code:string};
+export type JournalLine={account_id:string;account_label:string|null;category_version_id:string|null;reverses_line_id:string|null;role:'returns'|'receivable'|'family_credit'|null;currency:Currency;debit:number;credit:number};
+export type Preview=Intent&{note_id:string|null;posting_date:string;preview_token:string;debt_reduction:number|null;credit_amount:number|null;lines:JournalLine[]};
+export type Note={id:string;invoice_id:string;currency:Currency;amount:number;reason_code:string;status:'draft'|'confirmed'|'cancelled';version:number;debt_reduction:number;credit_amount:number;journal_id:string|null};
+export type Receipt={operation:'void';invoice_id:string}|{operation:'credit';credit_note_id:string;debt_reduction:number;credit_amount:number;journal_id:string};

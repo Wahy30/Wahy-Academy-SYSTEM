@@ -15,6 +15,7 @@ export const PAGES = [
   { key: 'subscriptions', label: 'الاشتراكات' },
   { key: 'lessons', label: 'الحصص' },
   { key: 'billing', label: 'الفواتير والمدفوعات' },
+  { key: 'creditNote', label: 'الإلغاء والإشعارات الدائنة' },
   { key: 'reports', label: 'التقارير' },
   { key: 'users', label: 'المستخدمين' },
   { key: 'settings', label: 'الإعدادات' },
@@ -32,6 +33,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';
     case 'students': { const scope=permissionScope(me,'subscriptions.read'); return scope==='all'||scope==='own'; }
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
+    case 'creditNote': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';
     case 'users': return can(me, 'users.manage');

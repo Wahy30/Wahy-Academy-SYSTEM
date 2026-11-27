@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState,type KeyboardEvent } from 'react';
 import { canOpenPage,PAGES,type Page } from './access';
 import { ROLE_LABELS,type Me } from './api';
-const groups:readonly {label:string;pages:readonly Page[]}[]=[{label:'الرئيسية',pages:['home']},{label:'الأسر والعملاء',pages:['families']},{label:'المبيعات',pages:['pipeline','funnel','followup']},{label:'التشغيل',pages:['teachers','students','trials','subscriptions','lessons']},{label:'المالية',pages:['billing']},{label:'التقارير',pages:['reports']},{label:'المزيد',pages:['users','settings','imports','account']}];
+const groups:readonly {label:string;pages:readonly Page[]}[]=[{label:'الرئيسية',pages:['home']},{label:'الأسر والعملاء',pages:['families']},{label:'المبيعات',pages:['pipeline','funnel','followup']},{label:'التشغيل',pages:['teachers','students','trials','subscriptions','lessons']},{label:'المالية',pages:['billing','creditNote']},{label:'التقارير',pages:['reports']},{label:'المزيد',pages:['users','settings','imports','account']}];
 export function Navigation({me,page,onNavigate,onLogout}:{me:Me;page:Page;onNavigate:(page:Page)=>void;onLogout:()=>void}){
   const [drawer,setDrawer]=useState(false),header=useRef<HTMLElement>(null),menu=useRef<HTMLButtonElement>(null),nav=useRef<HTMLElement>(null);
   const closeGroups=()=>nav.current?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(d=>{d.open=false;});

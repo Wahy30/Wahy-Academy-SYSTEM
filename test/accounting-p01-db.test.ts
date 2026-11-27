@@ -25,8 +25,8 @@ it('P01 DB rejects unapproved labels and external receipt refs; only determinist
  const stable=await snap();await expect(row(id,2,'cancelled','software_provider','hosting_service','receipt_'+id).run()).rejects.toThrow(/billing_expense_conflict/);expect(await snap()).toEqual(stable);
  await row(id,2,'cancelled','software_provider','software_subscription','receipt_'+id).run();
  const old=ulid();await historical(old);const prior=await stmt('SELECT * FROM expense_history WHERE expense_id=?1 AND version=1',old).first();
- for(const args of [['Fake Person','fictional.person@example.test','2025550199',100],['software_provider','software_subscription',null,100],['legacy_payee','legacy_description',null,101]] as const){
-  const before=await snap();await expect(row(old,2,'cancelled',...args).run()).rejects.toThrow(/billing_expense_conflict/);expect(await snap()).toEqual(before);
+ for(const [payee,description,receipt,amount] of [['Fake Person','fictional.person@example.test','2025550199',100],['software_provider','software_subscription',null,100],['legacy_payee','legacy_description',null,101]] as const){
+  const before=await snap();await expect(row(old,2,'cancelled',payee,description,receipt,amount).run()).rejects.toThrow(/billing_expense_conflict/);expect(await snap()).toEqual(before);
  }
  await row(old,2,'cancelled','legacy_payee','legacy_description',null).run();
  expect(await stmt('SELECT * FROM expense_history WHERE expense_id=?1 AND version=1',old).first()).toEqual(prior);

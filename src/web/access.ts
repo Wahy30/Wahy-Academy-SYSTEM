@@ -36,7 +36,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'students': { const scope=permissionScope(me,'subscriptions.read'); return scope==='all'||scope==='own'; }
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
-    case 'payroll': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all';
+    case 'payroll': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'payrollRead': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';

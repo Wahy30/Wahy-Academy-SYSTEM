@@ -8,16 +8,17 @@ import { cairoToday } from '../../../shared/time';
 import { CURRENCIES } from '../../../contracts/types';
 import { listTeachers,type Teacher } from '../../teachers/ui/client';
 import { Money,Pager } from './parts';
-import { canReadPayroll,canManagePayroll,canReadOwnPayroll,listPayroll,listOwnPayroll,payrollDetail,payrollCategories,parsePayrollInput,draftAttempt,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,cancelReasons,unavailable,type PayrollFacts,type PayrollRow,type PayrollDetail,type PayrollDraftInput,type CancelReason } from './payroll-client';
-type Load<T>={kind:'data';data:T}|{kind:'unavailable'};
+import { canReadPayroll,canManagePayroll,canReadOwnPayroll,listPayroll,listOwnPayroll,payrollDetail,payrollCategories,parsePayrollInput,draftAttempt,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,cancelReasons,unavailable,NoLinkedTeacher,type PayrollFacts,type PayrollRow,type PayrollDetail,type PayrollDraftInput,type CancelReason } from './payroll-client';
+type Load<T>={kind:'data';data:T}|{kind:'unavailable'}|{kind:'not_teacher'};
 function useLoad<T>(key:string|null,load:(signal:AbortSignal)=>Promise<T>){
-  return useResource<Load<T>>(key,async s=>{try{return {kind:'data',data:await load(s)};}catch(e){if(unavailable(e))return {kind:'unavailable'};throw e;}});
+  return useResource<Load<T>>(key,async s=>{try{return {kind:'data',data:await load(s)};}catch(e){if(e instanceof NoLinkedTeacher)return {kind:'not_teacher'};if(unavailable(e))return {kind:'unavailable'};throw e;}});
 }
 function data<T>(r:Resource<Load<T>>):T|undefined{return r.status==='ready'&&r.data.kind==='data'?r.data.data:undefined;}
 function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>غير متاح حاليًا</strong><p>{children??'تعذر الوصول لبيانات المرتبات. تحقق من الصلاحيات أو اكتمال الربط أو الاتصال.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة المحاولة</button>}</div>;}
 function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
   if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
   if(resource.status!=='ready')return <LoadingState/>;
+  if(resource.data.kind==='not_teacher')return <EmptyState message="مش مدرس — لا يوجد ملف مدرس مرتبط بحسابك."/>;
   return resource.data.kind==='unavailable'?<Unavailable retry={reload}/>:<>{children(resource.data.data)}</>;
 }
 const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغى',voided:'معكوس'};

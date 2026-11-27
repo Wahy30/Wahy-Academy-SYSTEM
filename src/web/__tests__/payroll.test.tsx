@@ -2,7 +2,8 @@ import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Payroll } from '../../modules/billing/ui/Payroll';
-import { canManagePayroll,canReadOwnPayroll,createPayrollDraft,draftAttempt,listOwnPayroll,listPayroll,parsePayrollInput,type PayrollFacts,type PayrollRow,type ConfirmBlock } from '../../modules/billing/ui/payroll-client';
+import { canManagePayroll,canReadOwnPayroll,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,payrollDetail,draftAttempt,listOwnPayroll,listPayroll,parsePayrollInput,type PayrollFacts,type PayrollRow,type ConfirmBlock } from '../../modules/billing/ui/payroll-client';
+import { cairoToday } from '../../shared/time';
 import { moneyText } from '../../modules/billing/ui/money';
 import { canOpenPage } from '../access';
 import { Navigation } from '../Navigation';
@@ -17,7 +18,7 @@ const confirmed:PayrollRow={...draft,version:2,status:'confirmed',posting_date:f
 const response=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
 function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 describe('manual payroll pilot (proposed routes, fake transport)',()=>{
-  let host:HTMLDivElement,root:Root,rows:PayrollRow[],current:PayrollRow,block:ConfirmBlock|null,transport:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>,writeOverride:((path:string,init?:RequestInit)=>Promise<Response>|undefined)|undefined,listFailure:number|'network'|null;
+  let host:HTMLDivElement,root:Root,rows:PayrollRow[],current:PayrollRow,block:ConfirmBlock|null,transport:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>,writeOverride:((path:string,init?:RequestInit)=>Promise<Response>|undefined)|undefined,listFailure:number|'network'|null,profileMissing:boolean;
   const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s);
   async function click(s:string){const b=button(s);expect(b,s).toBeDefined();await act(async()=>b!.click());}
   async function render(actor:Me=me('admin'),mode:'manage'|'read'|'own'='manage'){await act(async()=>root.render(<Payroll me={actor} mode={mode}/>));}
@@ -29,17 +30,17 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   }
   async function fill(){await change('المدرس',teacherId);await change('تصنيف المصروف','salary');await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await change('المبلغ','4500.01');await change('العملة','EGP');}
   beforeEach(()=>{
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);rows=[];current=draft;block=null;writeOverride=undefined;listFailure=null;
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);rows=[];current=draft;block=null;writeOverride=undefined;listFailure=null;profileMissing=false;
     transport=vi.fn(async(url:string,init?:RequestInit)=>{
       const p=new URL(url,'https://fictional.test').pathname;
       if(p==='/api/teachers')return response({teachers:[teacher]});
-      if(p==='/api/teachers/me')return response({teacher,availability:[]});
+      if(p==='/api/teachers/me')return profileMissing?response({error:{code:'not_found'}},404):response({teacher,availability:[]});
       if(p==='/api/billing/payroll/categories')return response({rows:[{code:'salary',label:'أجور المدرسين'}]});
       if(init?.method==='POST'||init?.method==='PATCH'){
         const special=writeOverride?.(p,init);if(special)return special;
         if(p==='/api/billing/payroll'){current=draft;rows=[current];return response({payroll_id:id,version:1});}
         if(p.endsWith('/confirm')){current=confirmed;rows=[current];return response({payroll_id:id,version:2,journal_id:journal});}
-        if(p.endsWith('/cancel')){current={...draft,status:'cancelled',version:2};rows=[current];return response({payroll_id:id,version:2});}
+        if(p.endsWith('/cancel')){const payload=JSON.parse(String(init.body));current={...current,status:'cancelled',version:payload.expected_version+1};rows=[current];return response({payroll_id:id,version:current.version});}
         if(init.method==='PATCH'){const payload=JSON.parse(String(init.body));current={...draft,...payload.payroll,version:2};rows=[current];return response({payroll_id:id,version:2});}
       }
       if(p==='/api/billing/payroll'||p==='/api/billing/payroll/mine'){
@@ -94,5 +95,47 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   it('revises draft using expected version and cancels with an explicit reason',async()=>{
     rows=[draft];await render();await click('عرض التفاصيل');await click('تعديل المسودة');await change('المبلغ','5000');await click('مراجعة المسودة');await click('حفظ المسودة');expect(body(writes()[0]!)).toEqual({payroll_id:id,expected_version:1,payroll:{...facts,amount:500000}});
     await click('إلغاء المسودة');await change('سبب الإلغاء','correction');await click('إلغاء المسودة');expect(body(writes()[1]!)).toEqual({payroll_id:id,expected_version:2,reason_code:'correction'});expect(button('تعديل المسودة')).toBeUndefined();
+  });
+
+  it('requires billing.recordPayment in addition to payroll.manage for every write and manage entry',async()=>{
+    const actor={...me('admin'),permissions:me('admin').permissions.filter(p=>p!=='billing.recordPayment')},s=new AbortController().signal;
+    expect(canManagePayroll(actor)).toBe(false);expect(canOpenPage(actor,'payroll')).toBe(false);expect(canOpenPage(actor,'payrollRead')).toBe(true);
+    await render(actor);expect(button('+ استحقاق جديد')).toBeUndefined();expect(transport).not.toHaveBeenCalled();
+    for(const call of [()=>createPayrollDraft(actor,{payroll:facts,idempotency_key:key},s),()=>revisePayrollDraft(actor,draft,facts,s),()=>confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s),()=>cancelPayrollDraft(actor,draft,'correction',s)])await expect(call()).rejects.toMatchObject({status:403});
+    expect(transport).not.toHaveBeenCalled();rows=[draft];await render(actor,'read');await click('عرض التفاصيل');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();
+  });
+  it('treats teachers/me 404 as no linked teacher without requesting payroll',async()=>{
+    profileMissing=true;await render(me('teacher'),'own');expect(host.textContent).toContain('مش مدرس');expect(host.textContent).not.toContain('غير متاح حاليًا');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me']);
+  });
+  it('treats mine 404 as unavailable, not no linked teacher or an empty list',async()=>{
+    listFailure=404;await render(me('teacher'),'own');expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('مش مدرس');expect(host.textContent).not.toContain('لا توجد استحقاقات');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me','/api/billing/payroll/mine?limit=25']);
+  });
+  it('rejects missing, malformed and non-v4 create keys before transport',async()=>{
+    const s=new AbortController().signal;
+    for(const bad of ['',undefined,null,'00000000-0000-1000-8000-000000000001','00000000-0000-4000-7000-000000000001'])await expect(createPayrollDraft(me('admin'),{payroll:facts,idempotency_key:bad as string},s)).rejects.toMatchObject({status:400});
+    expect(transport).not.toHaveBeenCalled();await expect(createPayrollDraft(me('admin'),{payroll:facts,idempotency_key:key},s)).resolves.toEqual({payroll_id:id,version:1});
+  });
+  it('rejects raw noninteger or missing amounts/currencies and future period end; accepts Cairo today',async()=>{
+    const s=new AbortController().signal,today=cairoToday(new Date()),valid={...facts,period_start:today,period_end:today};
+    for(const bad of [{amount:1.5},{amount:-0},{amount:0},{amount:Number.MAX_SAFE_INTEGER+1},{amount:'100'},{currency:undefined},{currency:'EUR'},{period_end:'9999-12-31'}])await expect(createPayrollDraft(me('admin'),{payroll:{...valid,...bad} as PayrollFacts,idempotency_key:key},s)).rejects.toMatchObject({status:400});
+    expect(transport).not.toHaveBeenCalled();await createPayrollDraft(me('admin'),{payroll:valid,idempotency_key:key},s);expect(body(writes()[0]!).payroll).toEqual(valid);
+  });
+  it('accepts touching inclusive overlap dates in detail and blocks confirm with 409 without POST',async()=>{
+    const s=new AbortController().signal;
+    for(const b of [{kind:'overlap',period_start:'2025-12-01',period_end:facts.period_start},{kind:'overlap',period_start:facts.period_end,period_end:'2026-02-28'}] as const){
+      block=b;const d=await payrollDetail(me('admin'),id,s);expect(d.confirmation_block).toEqual(b);await expect(confirmPayrollDraft(me('admin'),d,s)).rejects.toMatchObject({status:409,code:'conflict'});
+    }expect(writes()).toHaveLength(0);
+  });
+  it('maps known and concurrent closed period to conflict 409 and displays the refreshed block',async()=>{
+    const s=new AbortController().signal;await expect(confirmPayrollDraft(me('admin'),{row:draft,confirmation_block:{kind:'closed_period'}},s)).rejects.toMatchObject({status:409,code:'conflict'});expect(writes()).toHaveLength(0);
+    rows=[draft];await render();await click('عرض التفاصيل');await click('مراجعة الاعتماد');
+    writeOverride=async()=>{block={kind:'closed_period'};return response({error:{code:'conflict',message:'private lock details'}},409);};
+    await click('اعتماد الاستحقاق');expect(host.textContent).toContain('الفترة المحاسبية مغلقة');expect(host.textContent).not.toContain('private lock details');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(body(writes()[0]!).deferral_reason).toBeNull();
+  });
+  it('uses the selected payroll ID in both dynamic path and body for all client actions',async()=>{
+    const s=new AbortController().signal,actor=me('admin');await revisePayrollDraft(actor,draft,{...facts,amount:500000},s);
+    await confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s);
+    await cancelPayrollDraft(actor,draft,'correction',s);
+    expect(writes().map(c=>[c[0],body(c).payroll_id])).toEqual([['/api/billing/payroll/'+id,id],['/api/billing/payroll/'+id+'/confirm',id],['/api/billing/payroll/'+id+'/cancel',id]]);
   });
 });

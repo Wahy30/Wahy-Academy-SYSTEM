@@ -138,6 +138,16 @@ describe('Phase H unified ledger reports and close',()=>{
     const trial=await report('trial_balance','USD','2026-01-01','2026-02-28');expect(trial.rows.find(x=>x.account_code==='expense_payable')?.normal_balance).toBe(0);
     const income=await report('income_statement','USD','2026-01-01','2026-02-28'),sources=await report('source_totals','USD','2026-01-01','2026-02-28');expect(income.rows.find(x=>x.account_type==='expense')?.normal_balance).toBe(0);expect(sources.rows.find(x=>x.source_type==='expense')?.normal_balance).toBe(0);
   });
+  it('rejects duplicate invoice allocations both at payment input and in the database',async()=>{
+    await enable('invoice');const f=await fixture('USD','+12125550184'),d=await createInvoiceDraft(ctx(admin),f.body),i=await confirmInvoiceDraft(ctx(admin),{draft_id:d.draft_id});
+    await rejected(()=>record(ctx(admin),{family_id:f.f,amount:100,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i.invoice_id,amount:60},{invoice_id:i.invoice_id,amount:40}]}),'validation');
+    const p=ulid(),key=crypto.randomUUID().replace(/-/g,'').repeat(2);
+    await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',100,'USD',?3,?4,?4,?3,?3,'user:u_admin')",p,f.f,at,key);
+    const insert=(amount:number)=>run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',?4,'partial',?5,?5,'user:u_admin')",ulid(),p,i.invoice_id,amount,at);
+    await insert(60);await run("UPDATE invoices SET status='partial' WHERE id=?1",i.invoice_id);
+    await expect(insert(40)).rejects.toThrow(/UNIQUE constraint failed: payment_allocations.payment_id, payment_allocations.invoice_id/);
+    expect((await rows('payment_allocations')).filter(a=>a.payment_id===p)).toEqual([expect.objectContaining({amount:60,invoice_id:i.invoice_id})]);
+  });
   it('keeps draft journals out of totals, reports global blockers and enforces hard selection and safe-integer limits',async()=>{
     await enable('expense_payment');const db=env.DB;
     const insert=(id:string,source:string,d='2026-01-14')=>db.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,'expense_payment',?2,'pay',?3,'USD','draft',?4,'user:u_admin',?4)").bind(id,source,d,at);

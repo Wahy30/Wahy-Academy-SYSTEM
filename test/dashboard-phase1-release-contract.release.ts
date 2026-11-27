@@ -180,7 +180,7 @@ it.sequential('DC-T06 release: registered real HTTP aggregate DTOs, explicit cur
  }
 },120000);
 
-// DD-O7: proposed owner decisions, NOT approved policy. Real in-process HTTP
+// DD-O7: PROPOSAL / OPEN, owner unconfirmed; not approved policy. Real in-process HTTP
 // against isolated fictional D1 only. Existing release tests above are unchanged.
 import { createCard, n as ddCount } from './support/families-harness';
 import { addDays, CAIRO_TZ, cairoToday, zonedToUtc } from '../src/shared/time';
@@ -217,7 +217,7 @@ async function ddImport(child_id:string,teacher_id:string,agreed_amount:number,p
  const subscription=await sql('SELECT agreed_amount,source,price_list_id FROM subscriptions WHERE child_id=?1',child_id).first();
  expect(subscription).toMatchObject({agreed_amount,source:'import',price_list_id:null});return outcome!;
 }
-it.sequential('DD-O7.1 OPEN: both referral families must be in sales own scope; owner/admin controls',async()=>{
+it.sequential('DD-O7.1 PROPOSAL / OPEN (owner unconfirmed): both referral families in sales own scope; proposed 404 and no write',async()=>{
  await fresh();
  // u_sales is the fictional sales_other relative to a family owned by u_sales2.
  const own=await ddFamily('+12125550131'),foreign=await ddFamily('+12125550132','u_sales2');
@@ -227,40 +227,58 @@ it.sequential('DD-O7.1 OPEN: both referral families must be in sales own scope; 
   expect((await post(role,referrer,target)).status,'allowed referral: '+role).toBe(201);
   expect(await ddCount('SELECT COUNT(*) AS n FROM referrals WHERE referrer_family_id=?1 AND referred_family_id=?2',referrer,target)).toBe(1);
  }
+ // The exact denial status (404) is a proposal, not specified by the decision table.
  const rejected=await post('sales',foreign,targets[3]!);
  expect({status:rejected.status,rows:await ddCount('SELECT COUNT(*) AS n FROM referrals WHERE referred_family_id=?1',targets[3]!)}).toEqual({status:404,rows:0});
 },120000);
-it.sequential('DD-O7.2 OPEN proposal: sales and coordinator retain lesson visibility; redact lesson notes for sales only',async()=>{
+async function ddLessonFixture(){
  await fresh();await ddSeedPrices();const teacher=await ddTeacher(),a=await ddChild('+12125550141'),b=await ddChild('+12125550142','u_sales2');
- const ids=[await ddSubscription(a.childId,teacher,'18:00'),await ddSubscription(b.childId,teacher,'20:00')];
- for(const id of ids){expect(await ddCount('SELECT COUNT(*) AS n FROM lessons WHERE subscription_id=?1',id)).toBeGreaterThan(0);await run('UPDATE lessons SET note=?1 WHERE subscription_id=?2',DD_NOTE,id);}
- const admin=await req('GET','/lessons','admin');expect(admin.status).toBe(200);expect(admin.json.lessons.length).toBeGreaterThan(0);
- const expectedIds=admin.json.lessons.map((r:Row)=>r.id).sort();expect(new Set(admin.json.lessons.map((r:Row)=>r.subscription_id))).toEqual(new Set(ids));
+ const own=await ddSubscription(a.childId,teacher,'18:00'),other=await ddSubscription(b.childId,teacher,'20:00');
+ for(const id of [own,other]){expect(await ddCount('SELECT COUNT(*) AS n FROM lessons WHERE subscription_id=?1',id)).toBeGreaterThan(0);await run('UPDATE lessons SET note=?1 WHERE subscription_id=?2',DD_NOTE,id);}
+ const admin=await req('GET','/lessons','admin');expect(admin.status).toBe(200);
+ const rows=admin.json.lessons as Row[];expect(new Set(rows.map(r=>r.subscription_id))).toEqual(new Set([own,other]));expect(rows.every(r=>r.note===DD_NOTE)).toBe(true);
+ return {own,other,rows};
+}
+const ddLessonIds=(rows:Row[])=>rows.map(r=>r.id).sort();
+it.sequential('DD-O7.2a PROPOSAL / OPEN (owner unconfirmed): lesson row scope, sales own versus coordinator all',async()=>{
+ const {own,rows}=await ddLessonFixture(),ownRows=rows.filter(r=>r.subscription_id===own);
+ expect(ownRows.length).toBeGreaterThan(0);expect(ownRows.length).toBeLessThan(rows.length);
  for(const role of ['coordinator','sales'] as const){
-  const r=await req('GET','/lessons',role);expect(r.status).toBe(200);expect(r.json.lessons.map((l:Row)=>l.id).sort()).toEqual(expectedIds);
-  expect(r.json.lessons.every((l:Row)=>role==='sales'?ddHidden(l.note):l.note===DD_NOTE),'proposed note visibility: '+role).toBe(true);
+  const r=await req('GET','/lessons',role);expect(r.status).toBe(200);
+  expect(ddLessonIds(r.json.lessons),'proposed row scope: '+role).toEqual(ddLessonIds(role==='sales'?ownRows:rows));
  }
 },120000);
-it.sequential('DD-O7.3 OPEN proposal: detailed Meta spend audience is owner/admin only (not approved)',async()=>{
+it.sequential('DD-O7.2b PROPOSAL / OPEN (owner unconfirmed): lesson note visibility independent of row scope (Q23)',async()=>{
+ const {own,rows}=await ddLessonFixture(),ownIds=ddLessonIds(rows.filter(r=>r.subscription_id===own));
+ for(const role of ['coordinator','sales'] as const){
+  const r=await req('GET','/lessons?subscription_id='+own,role);expect(r.status).toBe(200);
+  const visible=r.json.lessons as Row[];expect(ddLessonIds(visible),'own lesson positive control').toEqual(ownIds);
+  expect(visible.every(l=>role==='sales'?ddHidden(l.note):l.note===DD_NOTE),'proposed note visibility: '+role).toBe(true);
+ }
+},120000);
+it.sequential('DD-O7.3 PROPOSAL / OPEN (owner unconfirmed): detailed Meta spend audience owner/admin only',async()=>{
  await fresh();const sample={date:'2026-01-01',account:'egp',currency:'EGP',spend:10000,spend_charged:11700,egp_per_usd:'50.1200',impressions:20,conversations:3,leads:1};
  expect((await req('POST','/meta/spend','owner',sample)).status).toBe(200);
+ // The decision table does not define the read audience. Alternative field-level
+ // access/redaction (including a possible fields selector) is NOT tested here.
  const route='/meta/spend?from=2026-01-01&to=2026-02-01';
  for(const role of ['owner','admin'] as const){const r=await req('GET',route,role);expect(r.status).toBe(200);expect(r.json.rows).toHaveLength(1);expect(r.json.rows[0]).toMatchObject({spend_charged:11700,egp_per_usd:'50.1200'});}
  for(const role of ['sales','marketing','coordinator','teacher'] as const)expect.soft((await req('GET',route,role)).status,'proposed audience: '+role).toBe(403);
 },120000);
-it.sequential('DD-O7.4 OPEN proposal: phone lookup must not disclose out-of-scope family existence',async()=>{
+it.sequential('DD-O7.4 PROPOSAL / OPEN (owner unconfirmed): phone lookup must not disclose out-of-scope family existence',async()=>{
  await fresh();const ownPhone='+12125550151',otherPhone='+12125550152',own=await ddFamily(ownPhone),other=await ddFamily(otherPhone,'u_sales2');
  const lookup=(phone:string,role:Role)=>req('GET','/families/lookup?phone='+encodeURIComponent(phone),role);
  const a=await lookup(ownPhone,'sales'),b=await lookup(otherPhone,'admin');expect(a.status).toBe(200);expect(a.json).toMatchObject({exists:true,family_id:own});expect(b.status).toBe(200);expect(b.json).toMatchObject({exists:true,family_id:other});
  const r=await lookup(otherPhone,'sales');expect(r.status===404||(r.status===200&&r.json.exists===false&&r.json.family_id==null),'proposed own-scope existence privacy').toBe(true);
 },120000);
-it.sequential('DD-O7.5a OPEN proposal: marketing family views redact email and child notes',async()=>{
+it.sequential('DD-O7.5a PROPOSAL / OPEN (owner unconfirmed): marketing family views redact email and child notes',async()=>{
  await fresh();const f=await ddChild('+12125550161'),path='/families/'+f.familyId;
  const a=await req('GET',path,'admin');expect(a.status).toBe(200);expect(a.json.family.email).toBe(DD_EMAIL);expect(a.json.children[0].notes).toBe(DD_CHILD_NOTE);
+ // Coverage gap: parent/family notes, referrals and qualification answers are NOT tested here.
  const m=await req('GET',path,'marketing');expect(m.status).toBe(200);expect(m.json.children).toHaveLength(1);
  expect.soft(ddHidden(m.json.family.email),'proposed email redaction').toBe(true);expect.soft(ddHidden(m.json.children[0].notes),'proposed child note redaction').toBe(true);
 },120000);
-it.sequential('DD-O7.5b OPEN proposal: marketing trial views redact report and group-link details',async()=>{
+it.sequential('DD-O7.5b PROPOSAL / OPEN (owner unconfirmed): marketing trial views redact report and link-sent metadata',async()=>{
  await fresh();const f=await ddChild('+12125550162'),teacher_id=await ddTeacher(),starts_at=zonedToUtc(addDays(cairoToday(new Date()),14),'18:00',CAIRO_TZ).toISOString();
  const booked=await req('POST','/trials','admin',{child_id:f.childId,teacher_id,starts_at,duration_min:30});expect(booked.status).toBe(201);
  const tr=booked.json.trial,path='/trials/'+tr.id;
@@ -269,30 +287,48 @@ it.sequential('DD-O7.5b OPEN proposal: marketing trial views redact report and g
  const a=await req('POST',path+'/attendance','admin',{status:'attended',expected_updated_at:group.json.trial.updated_at});expect(a.status).toBe(200);
  const report=await req('POST',path+'/report','admin',{level_key:'beginner',plan:DD_PLAN,lessons_per_week:2,expected_updated_at:a.json.trial.updated_at});expect(report.status).toBe(200);
  const admin=await req('GET',path,'admin');expect(admin.status).toBe(200);expect(admin.json.trial.report.plan).toBe(DD_PLAN);expect(typeof admin.json.trial.group_link_sent_at).toBe('string');
- // Current DTO has group-link timestamps, not an actual URL. Proposed
- // suppression includes the sent timestamp; owner must confirm metadata policy.
+ // No group_link URL exists in the current DTO; it is NOT tested. The positive
+ // admin control above proves group_link_sent_at exists before testing redaction.
  const marketing=await req('GET',path,'marketing');expect(marketing.status).toBe(200);
  expect.soft(ddHidden(marketing.json.trial.report),'proposed report redaction').toBe(true);
- expect.soft(ddHidden(marketing.json.trial.group_link),'proposed link redaction').toBe(true);
  expect.soft(ddHidden(marketing.json.trial.group_link_sent_at),'proposed link metadata redaction').toBe(true);
 },120000);
-it.sequential('DD-O7.6 OPEN: primary authentication alone must not replenish the per-user second-factor failure budget',async()=>{
+it.sequential('DD-O7.6 PROPOSAL / OPEN (owner unconfirmed): shared login_attempts counter reset regression probe only',async()=>{
  await fresh();const u=await ddSeedUser('admin',{totp:true}),key=await usernameKey(u.username),stamp=new Date().toISOString();
- // Synthetic prior failure ledger in the local DB; no multi-request bypass
- // sequence or network variation. Adapter uses current shared counter schema;
- // if counters are split, replace this fixture with the dedicated MFA ledger.
+ // Regression probe of the current shared login_attempts schema only. It does
+ // not prove an MFA-specific counter, cumulative ceiling, HTTP 429, or a
+ // separate no-reset control. Replace the fixture if counters are separated.
  await run('INSERT INTO login_attempts(id,key_hash,fail_count,first_fail_at,created_at,updated_at) VALUES(?1,?2,4,?3,?3,?3)',ulid(),key,stamp);
  const r=await ddAuthSend('POST','/auth/login',{body:{username:u.username,password:DD_FAKE_PW}});
  expect(r.status).toBe(200);expect(r.json.next).toBe('totp');
  const after=await sql('SELECT fail_count FROM login_attempts WHERE key_hash=?1',key).first<{fail_count:number}>();
- expect(after?.fail_count,'prior MFA failure budget must survive primary authentication').toBe(4);
+ expect(after?.fail_count,'proposed shared counter retention after primary authentication').toBe(4);
 },120000);
-it.each([0,4200])('DD-O7.7a OPEN proposal: imported amount %i differing from effective list price has distinct reason',async agreed_amount=>{
+it.sequential('DD-O7.7a PROPOSAL / OPEN (owner unconfirmed): positive imported price mismatch has a distinct reason (Q9)',async()=>{
+ const agreed_amount=4200;
  await fresh();await ddPrice();const teacher=await ddTeacher(),a=await ddChild('+12125550171'),b=await ddChild('+12125550172');
  const mismatch=await ddImport(a.childId,teacher,agreed_amount),missing=await ddImport(b.childId,teacher,4800,'pkg_m45_w2','20:00');
+ // No proposed enum names or total number of reason keys are fixed here.
  expect(missing.reason_key,'missing list positive control').toBe('no_list_price');expect(typeof mismatch.reason_key).toBe('string');expect(mismatch.reason_key).not.toBe(missing.reason_key);
 },120000);
-it.sequential('DD-O7.7b OPEN proposal: new_hours counts new manual business, not source=import',async()=>{
+it.sequential('DD-O7.7a-zero PROPOSAL / OPEN (owner unconfirmed): neutral zero/free import outcome control (Q9)',async()=>{
+ await fresh();await ddPrice();const teacher_id=await ddTeacher(),{childId:child_id}=await ddChild('+12125550175');
+ const session=await req('POST','/imports','admin',{});expect(session.status).toBe(201);
+ const staged=await req('POST','/imports/'+session.json.id+'/subscriptions','admin',{row_number:1,cells:{child_id,teacher_id,package_id:'pkg_m30_w2',agreed_amount:0,currency:'USD',start_date:'2020-06-01',tz:CAIRO_TZ,schedules:ddSchedules()}});
+ // Zero/free eligibility and any review flag or reason taxonomy are undecided.
+ // Controlled rejection or successful preservation of zero are both allowed;
+ // a crash, unexpected outcome, duplicate or silent amount substitution is not.
+ if(staged.status!==202){
+  expect([400,409,422],'controlled staging rejection').toContain(staged.status);
+  expect(await ddCount('SELECT COUNT(*) AS n FROM subscriptions WHERE child_id=?1',child_id)).toBe(0);return;
+ }
+ expect(await runJobBatch(env,frt,staged.json.job_id)).toBe('done');
+ const outcome=await sql('SELECT status FROM import_subscription_rows WHERE id=?1',staged.json.id).first<{status:string}>();
+ const {results}=await sql('SELECT agreed_amount,source FROM subscriptions WHERE child_id=?1',child_id).all();
+ expect(['succeeded','failed']).toContain(outcome?.status);
+ if(outcome?.status==='succeeded')expect(results).toEqual([{agreed_amount:0,source:'import'}]);else expect(results).toEqual([]);
+},120000);
+it.sequential('DD-O7.7b PROPOSAL / OPEN (owner unconfirmed): new_hours counts new manual business, not source=import',async()=>{
  await fresh();const teacher=await ddTeacher(),a=await ddChild('+12125550173'),b=await ddChild('+12125550174');await ddImport(a.childId,teacher,4800);
  const stamp=new Date().toISOString();
  // Valid historical manual subscription fixture; hours reporting is subscription based.

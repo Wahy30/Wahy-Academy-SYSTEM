@@ -1,6 +1,8 @@
 # Payment gateway extension — future option
 
-**UNCONFIRMED — owner to confirm. Reviewed by ChatGPT only, not an independent human review.**
+The proposal label does not imply 011 review. Record `reviewed by the 011` only as separately supported evidence for the actual reviewed scope/pin; historical reviewer verdicts and explicit pending/unverified statuses remain unchanged.
+
+**proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner.** Reviewed by ChatGPT only, not an independent human review; no recorded 011 review of this proposal.
 
 Design note only, based on the finance pilot at `2f5216c`. No provider is selected, no integration is authorized, and no money path is enabled. See [DECISIONS.md](DECISIONS.md), especially Q8, Q10, Q11, Q13, Q16 and Q31, and CLAUDE.md sections 4, 8 and 10.
 
@@ -24,7 +26,7 @@ Deduplicate the provider's stable event and transaction identities before creati
 - **Option A — human review:** a human owner/admin confirms or rejects using the current review workflow. This preserves the current confirmation authorization and is the only behavior permitted by today's code.
 - **Option B — automated confirmation:** a separately authorized gateway-specific decision path, only after explicit owner approval and Claude Code's contract/security review. It must still create a request first and use the same atomic confirmation checks, with attributable audit, reconciliation and duplicate protection. It must not weaken human self-decision rules or open the direct path.
 
-أحمد (المستخدم، ليس مالكا قانونيا) selected option A as the temporary test-environment default (Q32 in DECISIONS.md); owner unconfirmed. Option B remains disabled. Until owner approval and Claude Code's review, no automated confirmation or live integration is authorized; changing a setting must not enable it.
+أحمد (المستخدم، ليس مالكا قانونيا) selected option A as the temporary test-environment default (Q32 in DECISIONS.md); proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner. Option B remains disabled. Until owner approval and Claude Code's review, no automated confirmation or live integration is authorized; changing a setting must not enable it.
 
 ## 3. Claude Code ownership / prerequisites
 

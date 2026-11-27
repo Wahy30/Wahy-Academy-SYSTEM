@@ -1,5 +1,7 @@
 # Accounting constraint coverage — 0045–0061 (R3-17)
 
+The proposal label does not imply 011 review. Record `reviewed by the 011` only as separately supported evidence for the actual reviewed scope/pin; historical reviewer verdicts and explicit pending/unverified statuses remain unchanged.
+
 Status wording is the unified proposal label requested for this document, not evidence of a new 011 review, an exact-SHA sign-off, historical delegation, legal ownership or production approval. Existing review scopes, unverified attributions, pending decisions and verification evidence remain unchanged.
 
 Technical review inventory only. No owner approval, production change or qualified accounting/legal review is implied. Money logic reviewed by ChatGPT only, not an independent human review. Baseline: engineer reported 1719 tests including src at the preceding R3-16 head. New probes are authored for engineer execution; no new runtime count or successful execution is asserted.
@@ -88,7 +90,7 @@ R3-19 adds nine named tests in [accounting-review-7-constraint-overlap.test.ts](
 
 ## R3-20 follow-up: finalize guard and line-reference review
 
-All policies and bounds discussed here remain a **proposal by engineer and ChatGPT (delegated by Ahmed, the user), reviewed by the 011, unconfirmed by owner**. The independent review reports that two edits to the installed 0033 finalize guard left the nine R3-19 cases passing. Two new named tests in [accounting-review-9-finalize-guard.test.ts](../test/accounting-review-9-finalize-guard.test.ts) address those specific gaps.
+All policies and bounds discussed here remain a **proposal by engineer and ChatGPT (delegated by Ahmed, the user), unconfirmed by owner**. The independent review reports that two edits to the installed 0033 finalize guard left the nine R3-19 cases passing. Two new named tests in [accounting-review-9-finalize-guard.test.ts](../test/accounting-review-9-finalize-guard.test.ts) address those specific gaps.
 
 | Migration:line | Operand | New probe / limit |
 |---|---|---|

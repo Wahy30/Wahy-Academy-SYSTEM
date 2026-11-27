@@ -8,6 +8,7 @@ import { MODULES } from '../src/worker/modules';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
 import { clearProgressReportFixtures } from './support/progress-reports-harness';
 beforeEach(async()=>{await env.DB.batch(['referral_asks','referral_contact_preferences'].map(t=>env.DB.prepare('DELETE FROM '+t)));});
+beforeEach(async()=>{const t=await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='testimonial_no_delete'").first<{sql:string}>();if(!t?.sql)throw Error('missing testimonial guard');await env.DB.batch([env.DB.prepare('DROP TRIGGER testimonial_no_delete'),env.DB.prepare('DELETE FROM testimonial_consents'),env.DB.prepare(t.sql)]);});
 beforeEach(clearProgressReportFixtures);
 
 // Task 8a fixture cleanup (before existing family FK reset).
@@ -136,6 +137,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
   referral_contact_preferences: (f,k) => [
     "INSERT INTO referral_contact_preferences(id,family_id,referral_consent_state,referral_consent_method,recorded_at,recorded_by,created_at,updated_at) VALUES(?1,?2,'granted','call',?3,'u_admin',?3,?3)",
     ['rcp_fx_'+k,f,nowIso()],
+  ],
+  testimonial_consents: (f,k) => [
+    "INSERT INTO testimonial_consents(id,family_id,testimonial_scope_key,testimonial_quote_text,testimonial_evidence_ref,testimonial_method,consent_given_at,recorded_by,created_at,updated_at) VALUES(?1,?2,'ads','Fake testimonial','fake_evidence','form',?3,'u_admin',?3,?3)",
+    ['tc_fx_'+k,f,nowIso()],
   ],
   lesson_conflicts: (f, k) => [
     `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, opened_at, note, created_at, updated_at)

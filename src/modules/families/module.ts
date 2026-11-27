@@ -1,6 +1,6 @@
 // وحدة families (CLAUDE.md §٨): كارت العميل — الكارت، الأرقام والدمج، المصدر وخريطة الرسائل الجاهزة،
 // التأهيل، الاعتراضات، الترشيحات، «عملاء ضايعين»، opt-out، وإخفاء الهوية.
-// (referral_asks و testimonial_consents مرحلة ٢ — بيتضافوا هنا لما ييجوا.)
+// Phase 2: referral asks and testimonial consent foundations (service-only pilots).
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { stageFamily, stageChild, familyImportStatus, childImportStatus, importFamily, importChild, familyImportCleanup } from './import-service';
@@ -39,9 +39,9 @@ export const def: ModuleDef = {
   ],
   tables: [
     'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
-    'ads_attribution', 'preapproved_map', 'referrals', 'import_family_rows', 'import_child_rows', 'referral_asks', 'referral_contact_preferences',
+    'ads_attribution', 'preapproved_map', 'referrals', 'import_family_rows', 'import_child_rows', 'referral_asks', 'referral_contact_preferences', 'testimonial_consents',
   ],
-  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized'],
+  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'consent.testimonialGiven', 'consent.testimonialWithdrawn'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
   handles: { 'family.stageChanged': 'onStageChanged' },
 };

@@ -5,25 +5,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isFamilySubject, PRIVACY_REGISTRY as ALL_REGISTRY } from '../src/worker/privacy';
 import { PERSONAL_FIELDS } from '../src/worker/personal-fields';
 import { MODULES } from '../src/worker/modules';
-import { createCard, n, req, resetFamilies } from './support/families-harness';
-import { clearProgressReportFixtures } from './support/progress-reports-harness';
-beforeEach(async()=>{await env.DB.batch(['referral_asks','referral_contact_preferences'].map(t=>env.DB.prepare('DELETE FROM '+t)));});
-beforeEach(async()=>{const t=await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='testimonial_no_delete'").first<{sql:string}>();if(!t?.sql)throw Error('missing testimonial guard');await env.DB.batch([env.DB.prepare('DROP TRIGGER testimonial_no_delete'),env.DB.prepare('DELETE FROM testimonial_consents'),env.DB.prepare(t.sql)]);});
-beforeEach(clearProgressReportFixtures);
-
-// Task 8a fixture cleanup (before existing family FK reset).
-beforeEach(async () => {
-  await env.DB.batch(['import_child_rows','import_family_rows','import_teacher_rows'].map(table=>env.DB.prepare('DELETE FROM '+table)));
-  await env.DB.prepare("DELETE FROM imports WHERE id='import_fx'").run();
-});
-// 3A fixture cleanup, before the family FK reset; drop/delete/restore atomically in one test-only batch.
-beforeEach(async () => {
-  const names=['billing_request_allocation_no_delete','billing_request_no_delete'];
-  const trgs=await Promise.all(names.map(name=>env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
-  if(trgs.some(t=>!t?.sql))throw new Error('missing billing request delete guard');
-  await env.DB.batch([...names.map(name=>env.DB.prepare('DROP TRIGGER '+name)),env.DB.prepare('DELETE FROM payment_request_allocations'),env.DB.prepare('DELETE FROM payment_requests'),...trgs.map(t=>env.DB.prepare(t!.sql))]);
-});
-beforeEach(resetFamilies);
+import { createCard, n, req } from './support/families-harness';
+import { resetFreshFamilyDb } from './support/fresh-family-db';
+beforeEach(resetFreshFamilyDb,60000);
 // مهمة ٦: fixture التجارب محتاج مدرس (FK) — بيتعمل بعد resetFamilies.
 beforeEach(async () => {
   await env.DB.prepare(`INSERT INTO teachers (id, name, gender, max_weekly_minutes, created_at, updated_at) VALUES ('tch_fx', 'Fake Teacher', 'male', 600, ?1, ?1)`)
@@ -137,6 +121,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
   referral_contact_preferences: (f,k) => [
     "INSERT INTO referral_contact_preferences(id,family_id,referral_consent_state,referral_consent_method,recorded_at,recorded_by,created_at,updated_at) VALUES(?1,?2,'granted','call',?3,'u_admin',?3,?3)",
     ['rcp_fx_'+k,f,nowIso()],
+  ],
+  audience_contact_preferences: (f,k) => [
+    "INSERT INTO audience_contact_preferences(id,family_id,audience_consent_state,audience_consent_method,audience_consent_evidence_ref,audience_purpose_key,audience_recorded_at,audience_recorded_by,created_at,updated_at) VALUES(?1,?2,'granted','form','fake_audience_evidence','marketing_audience',?3,'u_admin',?3,?3)",
+    ['aud_fx_'+k,f,nowIso()],
   ],
   testimonial_consents: (f,k) => [
     "INSERT INTO testimonial_consents(id,family_id,testimonial_scope_key,testimonial_quote_text,testimonial_evidence_ref,testimonial_method,consent_given_at,recorded_by,created_at,updated_at) VALUES(?1,?2,'ads','Fake testimonial','fake_evidence','form',?3,'u_admin',?3,?3)",

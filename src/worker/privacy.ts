@@ -128,6 +128,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   progress_report_versions: { owner: 'subscriptions', appendOnly: true, personal: { memorized_from:N,memorized_to:N,report_level_key:N,rating:N,surah_completed:N,teacher_notes:N }, other: [...BASE,'report_id','subscription_id','family_id','month','version','correction_reason_key'] },
   referral_asks: { owner: 'families', personal: { referral_trigger_key:N,referral_trigger_ref_id:N,referral_report_version:N,referral_outcome:N }, other: [...BASE,'family_id','status','asked_at','asked_by','referral_delivery_kind','revision'] },
   referral_contact_preferences: { owner: 'families', personal: { referral_consent_state:N,referral_consent_method:N }, other: [...BASE,'family_id','recorded_at','recorded_by','revision'] },
+  audience_contact_preferences: { owner:'families', appendOnly:true, personal:{audience_consent_state:N,audience_consent_method:N,audience_consent_evidence_ref:N}, other:[...BASE,'family_id','audience_purpose_key','audience_revision','audience_recorded_at','audience_recorded_by','audience_withdrawn_at','audience_withdrawn_by'] },
+  segments: { owner:'conversations', personal:{}, other:[...BASE,'audience_segment_key','audience_filter_key','audience_filter_value','audience_revision'] },
   testimonial_consents: { owner: 'families', appendOnly: true, personal: { testimonial_scope_key:N,testimonial_quote_text:N,testimonial_evidence_ref:N,testimonial_method:N }, other: [...BASE,'family_id','child_id','consent_given_at','recorded_by','withdrawn_at','withdrawn_by','revision'] },
   lesson_conflicts: {
     // تضارب التوليد (M-03): ملاحظة الحل نص حر ← شخصي (trigger 0017).

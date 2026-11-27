@@ -39,7 +39,7 @@ export const def: ModuleDef = {
   ],
   tables: [
     'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
-    'ads_attribution', 'preapproved_map', 'referrals', 'import_family_rows', 'import_child_rows', 'referral_asks', 'referral_contact_preferences', 'testimonial_consents',
+    'ads_attribution', 'preapproved_map', 'referrals', 'import_family_rows', 'import_child_rows', 'referral_asks', 'referral_contact_preferences', 'testimonial_consents', 'audience_contact_preferences',
   ],
   emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'consent.testimonialGiven', 'consent.testimonialWithdrawn'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.

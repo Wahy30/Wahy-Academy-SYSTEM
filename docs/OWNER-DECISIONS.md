@@ -1425,8 +1425,21 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 | Open item | Relayed finding / decision boundary |
 |---|---|
 | Terminal billing merge event / recovery | 256/265 [run] pre-move operations fail closed, atomic move in tested failure, recovery before terminal failure. 257 [run] dead event revival, ten failing calls and one alert; after final failure and cause removal no requeue, rows stranded on merged family. No supported manual retry [read]. Decide recovery and stale lease fencing; no repair authorized. |
-| Merge and refund continuity | 247 [run] existing refund authorization remains usable after ownership moves; reversal either order succeeds. 256 window duration about five crons [inferred], not production measurement; truly overlapping stale authorization not run. |
+| Merge and refund continuity | 247 [run] existing refund authorization remains usable after ownership moves; reversal either order succeeds. 266 [run] existing authorization recording refused pre-move; same key books once after move. 267/272 [run] merge cron 6 (+36 min test clock) behind 55 older poison, cron 1 behind later-dated poison; not production measurement. Truly overlapping stale authorization not run. |
 | Audit and anonymized requests | 250 [run] per-table move audit, no individual row IDs; payments audit not run. 252/253 pending request after anonymization remains pending and unconfirmable; cleanup not run. Decide traceability and cleanup. |
 | Draft collision / UI | 251 [run] cancel then new draft supported; 261 closed-period loser may defer; 270 no eligible day generic invoice conflict, cancellation works. Propose specific message and guided path; no decision. |
-| Period races and currency | 255/258/259 modelled, not D1; SC5 mechanism not fully explained, not real parallel. 260 partial mixed-family reversal/credit note; refunds and after-merge variant not run. |
+| Period races and currency | 255/258/259 modelled, not D1; SC5 mechanism not fully explained, not real parallel. 260 partial mixed-family reversal/credit note; 269 [run] mixed-family merged refunds and cash_correction per currency; credit lots/refunds across double merge not run. |
 | Privacy and remaining coverage | 262/271 note markers absent from tested audit/events/tasks etc except own live row; failing merge alert event ID only, payload two family IDs. Other event types not scanned. 248/249 ranked gaps remain, real D1/real kill priority. |
+
+## Owner decision follow-up — Parts 266–278 (unconfirmed by owner)
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fictional data, not D1. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+| Open item | Relayed findings / decision boundary |
+|---|---|
+| Outbox ordering and alert flood | 267/272 [read+run] 50 oldest eligible events, no type filter or priority; 55 older poison -> 50 alerts on cron 5, merge cron 6 (+36 minutes test clock); later poison -> merge cron 1. Other types similarly delayed [inferred]. Fairness and alert flood undecided. |
+| Reopen and deferred refund | 268/273 [run] modelled, not D1; reopen first stale backfill refuses, reverse order backfill defers to Feb 1 then reopen succeeds; reconcile 0, replay idempotent. Whether to move refund back undecided. |
+| Merge-window wording and correction | 266 [run] existing refund recording fails closed, same key works after move; 274/276 [run] reversal/credit operations use differing unavailable/conflict messages, not merge-in-progress text. The "reviewed correction" path not found; decide messages and review correction lifecycle, no policy selected. |
+| Mixed-currency and chain | 269 [run] merged mixed-currency refund/cash_correction separated; 275 chain A→C→D confirmed by re-read, credit lots/refunds across double merge not run. |
+| Event privacy | 277 [run] long fake payload text only in events in tested fixture, alert title event ID; last_error could retain payload-bearing error [inferred]. Decide retention/error sanitization; other handler types untested. |
+| Coverage scope | 278 [run] reviewer-reported identical EGP reruns 265/266/273/259/270/261, logs not seen. No money 267/272/277; EGP not run 256/257/258/268/271/274/276. |

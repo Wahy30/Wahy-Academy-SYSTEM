@@ -18,6 +18,7 @@ it('A01 final pending check rejects a row arriving after the first empty check, 
   const id=ulid(),real=env.DB,probe=Object.create(real) as D1Database;
   const row=()=>stmt('SELECT id,after_json,redaction_id,redacted_at FROM audit_log WHERE entity=?1 AND entity_id=?2',entity,id).first<{id:string;after_json:string;redaction_id:string|null;redacted_at:string|null}>();
   let checks=0,inserted=false;
+  probe.batch=real.batch.bind(real);
   probe.prepare=(sql:string)=>{
     const prepared=real.prepare(sql);if(!pendingQuery(sql))return prepared;
     return new Proxy(prepared,{get(t,k){

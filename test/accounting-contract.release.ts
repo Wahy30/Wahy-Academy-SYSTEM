@@ -1,14 +1,11 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// Expected on cb78df75: 8 failed / 1 passed (probe 3), 9 total, 0 skipped; NOT executed.
+// Expected on cb78df75: 8 failed / 5 passed (AC-03 and four controls), 13 total, 0 skipped; NOT executed.
 // Probes 5-9 represent OPEN owner decisions, not permission or production policy changes.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
 import { env,expect,resetFamilies,ctx,admin,owner,active,invoice,receipt,close,snapshot,stmt,run,rows,jan,mar,ulid,teacher,refundGate } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
 import { ApiError,type Principal } from '../src/contracts/api';
-import { authorize } from '../src/worker/rbac';
-import { TxImpl } from '../src/worker/tx';
-import { def } from '../src/modules/billing/module';
 import type { Ctx } from '../src/modules/billing/service';
 import { record } from '../src/modules/billing/service';
 import { createCreditNote,confirmCreditNote,readFamilyCredit } from '../src/modules/billing/credit-notes';
@@ -44,7 +41,7 @@ async function creditFixture(phone:string){
 }
 const expenseVoid=(expense_id:string)=>voidExpense(c(),{expense_id,expected_version:2,reason_code:'correction'});
 async function expense(){
- const e=await createExpense(c(),{expense:{category_code:'software',currency:'USD',amount:1000,expense_date:day,payee_label:'fictional_provider',description:'fictional_software',receipt_ref:null},idempotency_key:key()});
+ const e=await createExpense(c(),{expense:{category_code:'software',currency:'USD',amount:1000,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:key()});
  await confirmExpense(c(),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});return e.expense_id;
 }
 async function payrollDraft(teacher_id:string,currency:'USD'|'EGP'='USD'){
@@ -54,9 +51,18 @@ const confirmSalary=(payroll_id:string)=>confirmPayroll(c(),{payroll_id,expected
 async function payroll(t:string,currency:'USD'|'EGP'='USD'){const id=await payrollDraft(t,currency);await confirmSalary(id);return id;}
 const salaryVoid=(payroll_id:string)=>voidPayroll(c(),{payroll_id,expected_version:2,reason_code:'correction'});
 function teacherCtx(userId:string):Ctx{
- const p:Principal={kind:'user',userId,role:'teacher'};
- // Actual current payroll.read:own grant, not a forged billing.recordPayment grant.
- return {db:env.DB,now:jan,auth:authorize(p,'payroll.read')!,tx:new TxImpl({db:env.DB,module:def,actor:'user:'+userId,now:()=>jan})};
+ // Same authorize/TxImpl path as the original accounting harness; no grant is fabricated.
+ const p:Principal={kind:'user',userId,role:'teacher'};return ctx(p,env.DB,jan);
+}
+// Capture domain rejections from both authorization and service execution.
+// Unexpected runtime errors remain failures, not business-policy evidence.
+async function attempt<T>(action:()=>Promise<T>){
+ try{return {ok:true as const,value:await action()};}
+ catch(e){expect(e,'expected a domain error rather than a fixture/runtime exception').toBeInstanceOf(ApiError);const err=e as ApiError;return {ok:false as const,error:{code:err.code,message:err.message}};}
+}
+function accepted<T>(r:Awaited<ReturnType<typeof attempt<T>>>,message:string):T{
+ if(!r.ok){expect(r.error,message).toBeNull();throw new Error('unreachable after assertion');}
+ return r.value;
 }
 async function linkedTeacher(userId:string){
  const id=await teacher();await run('UPDATE teachers SET user_id=?2 WHERE id=?1',id,userId);return id;
@@ -69,7 +75,7 @@ async function sourceActive(source_type:string,value:boolean){
 const posted=async(type:string,id:string)=>(await stmt("SELECT id,currency,status FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND status='posted'",type,id).all()).results;
 // Once per isolated Workers test file, as in the accounting-review harness. Unique
 // fixtures per probe; no disabling integrity triggers, remote DB, or production seed.
-beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','credit_application','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal','payment_reversal','refund');},timeout);
+beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','credit_application','expense','expense_payment','payroll_accrual','payroll_payment','journal_reversal','payment_reversal','refund');await refundGate();expect(await close('2025-12',mar)).toMatchObject({locked:true});},timeout);
 it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from excess credit lot balance',async()=>{
  const {f,lot}=await creditFixture('+12025550101'),id=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;
  expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000});
@@ -103,10 +109,15 @@ it.sequential('AC-04 '+proposal+': teacher can read only own payroll via current
  expect(await readPayroll(c(),id)).toMatchObject({payroll:{teacher_id:t,amount:1000}});
  expect(await readPayroll(c(),otherId)).toMatchObject({payroll:{teacher_id:other,amount:1000}});
  // Run both negative controls before the expected-red own-read assertions.
- await rejection(()=>readPayroll(teacherCtx('u_teacher2'),id),['forbidden','not_found','conflict']);
- await rejection(()=>readPayroll(teacherCtx('u_teacher'),otherId),['forbidden','not_found','conflict']);
- expect(await readPayroll(teacherCtx('u_teacher'),id)).toMatchObject({payroll:{teacher_id:t,amount:1000}});
- expect(await readPayroll(teacherCtx('u_teacher2'),otherId)).toMatchObject({payroll:{teacher_id:other,amount:1000}});
+ await rejection(async()=>readPayroll(teacherCtx('u_teacher2'),id),['forbidden','not_found','conflict']);
+ await rejection(async()=>readPayroll(teacherCtx('u_teacher'),otherId),['forbidden','not_found','conflict']);
+ // Currently the original billing.recordPayment authorization may reject the
+ // teacher before readPayroll/ledgerAuth. This is a boundary probe, not proof
+ // of a working teacher endpoint or service-level row filtering.
+ const own=await attempt(async()=>readPayroll(teacherCtx('u_teacher'),id)),otherOwn=await attempt(async()=>readPayroll(teacherCtx('u_teacher2'),otherId));
+ const result=accepted(own,'proposed own-payroll read is unavailable at the current accounting boundary');
+ expect(result).toMatchObject({payroll:{teacher_id:t,amount:1000}});
+ expect(accepted(otherOwn,'proposed second teacher own-payroll read')).toMatchObject({payroll:{teacher_id:other,amount:1000}});
 },timeout);
 it.sequential('AC-05 '+proposal+': reviewed payment correction with a confirmed credit note',async()=>{
  const f=await family('+12025550105'),id=(await invoice(f)).id,p=await pay(f,id,400),n=await note(id,100);
@@ -116,47 +127,88 @@ it.sequential('AC-05 '+proposal+': reviewed payment correction with a confirmed 
  // Proposed successful reviewed correction contract, not approval of a particular
  // accounting algorithm. Existing service refuses with "requires reviewed correction".
  // No alternate service, correction order or review protocol is invented.
- const r=await reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()});
+ const before=await financial(),result=await attempt(()=>reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()}));
+ if(!result.ok){expect(result.error.code).toBe('conflict');expect(await financial()).toEqual(before);}
+ const r=accepted(result,'proposed reviewed correction not available for payment with confirmed credit note');
  expect(await rows('payments')).toEqual(payments);expect(await rows('payment_allocations')).toEqual(allocations);expect(await rows('credit_note_history')).toEqual(notes);
  expect(await stmt('SELECT id FROM payment_reversal_receipts WHERE id=?1',r.payment_reversal_id).first()).toEqual({id:r.payment_reversal_id});
  expect(await posted('payment_reversal',r.payment_reversal_id)).toHaveLength(1);
  expect(await stmt("SELECT id FROM audit_log WHERE entity='payment_reversals' AND entity_id=?1",r.payment_reversal_id).first()).not.toBeNull();
 },timeout);
-// Execute the closed-period probe before the disabled-source probe; an intentionally
-// red orphan refund must not contaminate the period-lock setup.
-it.sequential('AC-07 '+proposal+': issueInvoice with simulated clock in a closed period leaves no unposted invoice',async()=>{
- const f=await family('+12025550107'),t=await teacher(),child=ulid(),sub=ulid(),clock=new Date('2025-12-15T12:00:00.000Z'),stamp=clock.toISOString();
- await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fictional contract child',?3,?3)",child,f,stamp);
- await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2025-12-01','Africa/Cairo',?5,?5)",sub,child,f,t,stamp);
- expect(await close('2025-12',mar)).toMatchObject({locked:true});
- const before=await financial(),input={family_id:f,period_start:'2025-12-01',period_end:'2026-01-01',due_date:'2025-12-15',currency:'USD',subtotal:1000,discount_total:0,total:1000,idempotency_key:key(),lines:[{subscription_id:sub,currency:'USD',amount:1000,discount_amount:0}]};
- let result:Awaited<ReturnType<typeof issueInvoice>>;try{result=await issueInvoice(ctx(admin,env.DB,clock),input);}catch(e){expect(e).toBeInstanceOf(ApiError);expect((e as ApiError).code).toBe('conflict');expect(await financial()).toEqual(before);return;}
- expect(await stmt('SELECT id FROM invoices WHERE family_id=?1',f).first()).toEqual({id:result.invoice_id});
- expect(await posted('invoice',result.invoice_id),'accepted historical invoice must have a synchronous posted journal').toHaveLength(1);
+it.sequential('AC-05-control '+proposal+': ordinary payment reversal without credit note remains supported',async()=>{
+ const f=await family('+12025550115'),id=(await invoice(f)).id,p=await pay(f,id,400);
+ const r=await reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()});
+ expect(await stmt('SELECT id FROM payment_reversal_receipts WHERE id=?1',r.payment_reversal_id).first()).toEqual({id:r.payment_reversal_id});
+ expect(await posted('payment_reversal',r.payment_reversal_id)).toHaveLength(1);
+ expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000,notes:[]});
+},timeout);
+async function refundInput(phone:string,managed:boolean){
+ const f=await family(phone),id=(await invoice(f,'USD',managed)).id,p=await record(ctx(),receipt(f,id,400));
+ expect(await posted('payment',p.payment_id)).toHaveLength(1);
+ const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();if(!a)throw Error('missing fictional allocation');
+ return {payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:100}],idempotency_key:key(),requester_user_id:'u_admin'};
+}
+it.sequential('AC-06-control '+proposal+': managed unlinked refund is rejected; enabled legacy refund posts',async()=>{
+ const managed=await refundInput('+12025550116',true);
+ const denied=await rejection(()=>createRefundApproval(ctx(owner),managed));expect(denied.message).toMatch(/refund approval conflicts/);
+ const legacy=await refundInput('+12025550117',false),approval=await createRefundApproval(ctx(owner),legacy);
+ const r=await recordRefund(ctx(),{approval_id:approval.approval_id,idempotency_key:legacy.idempotency_key});
+ expect(await posted('refund',r.refund_id)).toHaveLength(1);
 },timeout);
 it.sequential('AC-06 '+proposal+': disabled refund source must reject atomically or synchronously post',async()=>{
- await refundGate();const f=await family('+12025550106'),id=(await invoice(f)).id,p=await pay(f,id,400);
- const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();if(!a)throw Error('missing fictional allocation');
- const input={payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:100}],idempotency_key:key(),requester_user_id:'u_admin'};
- const approval=await createRefundApproval(ctx(owner),input);await sourceActive('refund',false);
+ // Legacy invoices allow unlinked refunds; managed invoices require a credit lot.
+ // Match the original accounting-review-2 legacy-refund fixture and clock.
+ const input=await refundInput('+12025550106',false);
+ const approval=accepted(await attempt(()=>createRefundApproval(ctx(owner),input)),'legacy refund approval fixture must succeed before testing disabled source');
+ expect(await stmt('SELECT id FROM refund_approvals WHERE id=?1',approval.approval_id).first()).toEqual({id:approval.approval_id});
+ await sourceActive('refund',false);
  try{
   expect(await stmt("SELECT active FROM financial_source_types WHERE code='refund'").first()).toEqual({active:0});
-  const before=await financial();let result:Awaited<ReturnType<typeof recordRefund>>;
-  try{result=await recordRefund(ctx(),{approval_id:approval.approval_id,idempotency_key:input.idempotency_key});}
-  catch(e){expect(e).toBeInstanceOf(ApiError);expect((e as ApiError).code).toBe('conflict');expect(await financial()).toEqual(before);return;}
-  expect(await stmt('SELECT amount,currency FROM refunds WHERE id=?1',result.refund_id).first()).toEqual({amount:100,currency:'USD'});
-  expect(await posted('refund',result.refund_id),'accepted refund must have a synchronous posted journal').toHaveLength(1);
+  const before=await financial(),result=await attempt(()=>recordRefund(ctx(),{approval_id:approval.approval_id,idempotency_key:input.idempotency_key}));
+  if(!result.ok){expect(result.error.code).toBe('conflict');expect(await financial(),'controlled refusal must be atomic').toEqual(before);return;}
+  const r=result.value;expect(await stmt('SELECT amount,currency FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({amount:100,currency:'USD'});
+  expect(await posted('refund',r.refund_id),'proposal unmet: accepted refund has no synchronous posted journal').toHaveLength(1);
  }finally{await sourceActive('refund',true);}
 },timeout);
 it.sequential('AC-08 '+proposal+': one invoice per currency for the same family and period',async()=>{
  const f=await family('+12025550108'),usd=(await invoice(f,'USD')).id;
- expect(await posted('invoice',usd)).toHaveLength(1);const egp=(await invoice(f,'EGP')).id;
+ expect(await posted('invoice',usd)).toHaveLength(1);
+ const result=await attempt(()=>invoice(f,'EGP'));if(!result.ok){expect(result.error.code).toBe('conflict');expect((await stmt('SELECT id FROM invoices WHERE family_id=?1',f).all()).results).toEqual([{id:usd}]);}
+ const egp=accepted(result,'proposed separate currency invoice not available for the same family and period').id;
  expect(egp).not.toBe(usd);expect(await posted('invoice',egp)).toHaveLength(1);
  expect((await stmt("SELECT currency,total FROM invoices WHERE family_id=?1 AND period_start='2026-01-01' AND period_end='2026-02-01' ORDER BY currency",f).all()).results).toEqual([{currency:'EGP',total:1000},{currency:'USD',total:1000}]);
+},timeout);
+it.sequential('AC-08-control '+proposal+': duplicate same-currency invoice period remains rejected',async()=>{
+ const f=await family('+12025550118'),usd=(await invoice(f,'USD')).id,result=await attempt(()=>invoice(f,'USD'));
+ expect(result.ok,'same-currency overlap remains forbidden').toBe(false);
+ if(!result.ok){expect(result.error).toMatchObject({code:'conflict',message:expect.stringContaining('invoice period already issued')});}
+ expect((await stmt('SELECT id FROM invoices WHERE family_id=?1',f).all()).results).toEqual([{id:usd}]);
+ expect(await posted('invoice',usd)).toHaveLength(1);
 },timeout);
 it.sequential('AC-09 '+proposal+': overlapping teacher payroll periods in different currencies',async()=>{
  const t=await teacher(),usd=await payrollDraft(t,'USD'),egp=await payrollDraft(t,'EGP');await confirmSalary(usd);
  expect(await readPayroll(c(),usd)).toMatchObject({payroll:{teacher_id:t,currency:'USD',status:'confirmed'}});
- await confirmSalary(egp);expect(await readPayroll(c(),egp)).toMatchObject({payroll:{teacher_id:t,currency:'EGP',status:'confirmed'}});
+ const before=await financial(),result=await attempt(()=>confirmSalary(egp));
+ if(!result.ok){expect(result.error.code).toBe('conflict');expect(await financial()).toEqual(before);}
+ accepted(result,'proposed different-currency overlapping payroll confirmation not available');
+ expect(await readPayroll(c(),egp)).toMatchObject({payroll:{teacher_id:t,currency:'EGP',status:'confirmed'}});
  expect(await posted('payroll_accrual',usd)).toHaveLength(1);expect(await posted('payroll_accrual',egp)).toHaveLength(1);
+},timeout);
+it.sequential('AC-09-control '+proposal+': overlapping same-currency payroll remains rejected',async()=>{
+ const t=await teacher(),first=await payrollDraft(t,'USD'),second=await payrollDraft(t,'USD');await confirmSalary(first);
+ const denied=await rejection(()=>confirmSalary(second));expect(denied.message).toMatch(/payroll period overlaps/);
+ expect(await readPayroll(c(),first)).toMatchObject({payroll:{teacher_id:t,currency:'USD',status:'confirmed'}});
+ expect(await posted('payroll_accrual',first)).toHaveLength(1);expect(await posted('payroll_accrual',second)).toHaveLength(0);
+},timeout);
+// The period was closed before any probe wrote accounting facts, because closing
+// is a global reconciliation gate. Run orphan-producing historical issuance last.
+it.sequential('AC-07 '+proposal+': issueInvoice with simulated clock in a closed period leaves no unposted invoice',async()=>{
+ const f=await family('+12025550107'),t=await teacher(),child=ulid(),sub=ulid(),clock=new Date('2025-12-15T12:00:00.000Z'),stamp=clock.toISOString();
+ await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fictional contract child',?3,?3)",child,f,stamp);
+ await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2025-12-01','Africa/Cairo',?5,?5)",sub,child,f,t,stamp);
+ expect(await stmt("SELECT period FROM ledger_effective_period_locks WHERE period='2025-12'").first()).toEqual({period:'2025-12'});
+ const before=await financial(),input={family_id:f,period_start:'2025-12-01',period_end:'2026-01-01',due_date:'2025-12-15',currency:'USD',subtotal:1000,discount_total:0,total:1000,idempotency_key:key(),lines:[{subscription_id:sub,currency:'USD',amount:1000,discount_amount:0}]};
+ let result:Awaited<ReturnType<typeof issueInvoice>>;try{result=await issueInvoice(ctx(admin,env.DB,clock),input);}catch(e){expect(e).toBeInstanceOf(ApiError);expect((e as ApiError).code).toBe('conflict');expect(await financial()).toEqual(before);return;}
+ expect(await stmt('SELECT id FROM invoices WHERE family_id=?1',f).first()).toEqual({id:result.invoice_id});
+ expect(await posted('invoice',result.invoice_id),'accepted historical invoice must have a synchronous posted journal').toHaveLength(1);
 },timeout);

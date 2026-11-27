@@ -1,4 +1,4 @@
-# Privacy query routes — reviewer agent run relayed via the 010 account probe list
+# Privacy query routes — relayed reviewer run, not independently verified by the engineer probe list
 
 **Delegation attribution — unverified:** the retained wording `delegated by Ahmed, the user` is an unverified attribution, not evidence of a historical delegation, legal ownership, authorization or owner approval. Review evidence is separate and scoped to the actual run/review and SHA, or explicitly unknown SHA.
 
@@ -703,7 +703,7 @@ Open owner decisions: keep manual payroll or approve a rate/hour formula; define
 
 #### S2 relay 159 — wrong-entry correction for payroll and expenses (PARTIAL)
 
-**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor. [run] This part is partial: wrong-month and close/reopen cases were not in 159; see later 159b separately.
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor. [run] This part is partial: wrong-month and close/reopen cases were not in 159; see later 159b separately.
 
 | Area | Reported evidence |
 |---|---|
@@ -715,7 +715,7 @@ Open owner decisions: keep manual payroll or approve a rate/hour formula; define
 
 #### S2 relay 159b — wrong month and closed-period correction
 
-**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor. [run] Distinct follow-up to partial 159.
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor. [run] Distinct follow-up to partial 159.
 
 | Area | Reported evidence |
 |---|---|
@@ -784,7 +784,7 @@ Open owner/legal decisions: retained financial facts after family erasure (exist
 
 #### S2 relay 160 — anonymise and merge with money history
 
-**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor.
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; service level, USD and EGP; reported observations, no new execution by this editor.
 
 | Check | Reported observation |
 |---|---|
@@ -796,7 +796,7 @@ Open owner/legal decisions: retained financial facts after family erasure (exist
 
 #### S2 relay 160b notes [run]
 
-Same pin, scratch and fake data. Earlier "ZZ" hits were fixture ULIDs; with strict markers none leaked in the exercised search. A refund on a payment of a managed draft-confirmed invoice rejected "refund approval conflicts with existing records" in USD and EGP; legacy-issued invoice refund works. Confirmed [read] in Part 168: DB trigger billing_credit_refund_approvals_guard (0038) rejects a no-lot refund approval on a managed invoice. Managed route: credit note → lot → lot refund; generic fallback "refund approval conflicts with existing records" also covers other conflicts. By design, not a money defect in this probe; message improvement and policy remain open. See §6.14.39; 160b observation remains historical. Not tested: payment_requests.reason_note PII path (billing_request_unavailable guard); merge chains A←B←C (existing tests only, not rerun). Do not infer blanket erasure or refund correctness.
+Same pin, scratch and fake data. Earlier "ZZ" hits were fixture ULIDs; with strict markers none leaked in the exercised search. A refund on a payment of a managed draft-confirmed invoice rejected "refund approval conflicts with existing records" in USD and EGP; legacy-issued invoice refund works. Confirmed [read] in Part 168: DB trigger billing_credit_refund_approvals_guard (0038) rejects a no-lot refund approval on a managed invoice. Managed route: credit note → lot → lot refund; generic fallback "refund approval conflicts with existing records" reported as a generic fallback; comparison with an actual duplicate request was not run. By design, not a money defect in this probe; message improvement and policy remain open. See §6.14.39; 160b observation remains historical. Not tested: payment_requests.reason_note PII path (billing_request_unavailable guard); merge chains A←B←C (existing tests only, not rerun). Do not infer blanket erasure or refund correctness.
 
 ### 6.14.16 Accounting concurrency guards — S2 relay 123
 
@@ -866,7 +866,7 @@ Reported review of docs-final-17 through docs-final-19: matches reported runs; n
 
 ### 6.14.21 Data-bearing SQLite migration path — S2 relays 127/127b
 
-**Evidence boundary:** reviewer agent run relayed via the 010 account, scratch, fake data, read-only repository review; no repository change in the reported work. Suffix 127b is a relay label only; no separate reviewer verification established. Upgrade baseline merge-base `109ef32824321c3cee243db9acf149300dfa782c`, migrations 0001–0027 [run]; main `6ab5cc808ad95ea92063d8247ff1fc330405f6b7` has no migrations directory [run], not a valid upgrade baseline. Target accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, migrations 0001–0061; 34 additional migrations 0028–0061. Method: ordinary SQLite (Python sqlite3 3.37.2 and CLI), not D1, no Wrangler migration runner or d1_migrations ledger. Earlier reported 3310 tests apply all 61 migrations from empty D1 on workerd; this is a distinct data-bearing SQLite path, not that D1 run.
+**Evidence boundary:** relayed reviewer run, not independently verified by the engineer, scratch, fake data, read-only repository review; no repository change in the reported work. Suffix 127b is a relay label only; no separate reviewer verification established. Upgrade baseline merge-base `109ef32824321c3cee243db9acf149300dfa782c`, migrations 0001–0027 [run]; main `6ab5cc808ad95ea92063d8247ff1fc330405f6b7` has no migrations directory [run], not a valid upgrade baseline. Target accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, migrations 0001–0061; 34 additional migrations 0028–0061. Method: ordinary SQLite (Python sqlite3 3.37.2 and CLI), not D1, no Wrangler migration runner or d1_migrations ledger. Earlier reported 3310 tests apply all 61 migrations from empty D1 on workerd; this is a distinct data-bearing SQLite path, not that D1 run.
 
 | Check | Reported evidence |
 |---|---|
@@ -947,7 +947,7 @@ No test edits, contract approval or fix in this documentation. Contract failures
 | B — deferred receipt | Payment backfill succeeds, posted 2026-02-01 (first open day), payment_posting_deferrals record closed_period_late_receipt, original 2026-01-22; valid deferral. |
 | B — consequence | Receipt journal without invoice journal leaves negative receivables; February close blocked by global invoice/missing gate. Confirms release sequencing risk and AC-07. |
 
-Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund posting, and Part 139 [run] exercises owner reopen/backfill/reclose in EGP (below). These are separate from 134. Part 150/150b [run] extends the orphan/recovery checks; Part 151 [run] covers legacy refund dated in a closed month (USD/EGP) via closed_period_late_refund. Part 170 [run] covers credit-kind refund closed-month refusal; Parts 170b/174 [run] cover reopening original January after legacy refund deferral (journal unchanged in 170b; 174 detailed relay not supplied). See §§6.14.41–42; remaining replay/reopen-March variants not run. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; include legacy refunds, test source activation and closed-period issuance policy (150–151), and verify receivables/cash completeness rather than balanced:true alone. Validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
+Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund posting, and Part 139 [run] exercises owner reopen/backfill/reclose in EGP (below). These are separate from 134. Part 150/150b [run] extends the orphan/recovery checks; Part 151 [run] covers legacy refund dated in a closed month (USD/EGP) via closed_period_late_refund. Part 170 [run] covers credit-kind refund closed-month refusal; Parts 170b/174 [run] cover reopening original January after legacy refund deferral (journal unchanged in 170b; 174 br2 and 186 CA-1 confirm replay across reopened/closed months). See §§6.14.41–42; 174 br2 and 186 CA-1 now cover the replay/reopen variants described in their sections. Proposed go-live acceptance gate: approved backfill of every historical invoice and receipt, with reconciliation and review of all residual issues, before first period close; include legacy refunds, test source activation and closed-period issuance policy (150–151), and verify receivables/cash completeness rather than balanced:true alone. Validate actual D1 upgrade and post-upgrade application separately. Owner/engineer to decide rollout ordering; no selection or activation. Earlier 129b closed-period backfill coverage gap superseded only for these 134 variants.
 
 #### S2 relays 138/139 — EGP legacy posting and owner reopen/backfill/reclose (follow-up to 134)
 
@@ -959,11 +959,11 @@ Coverage follow-up: Part 138 [run] exercises EGP legacy invoice/payment/refund p
 | 138 — January locked | Invoice backfill denied as in USD; payment deferred to 2026-02-01 with closed_period_late_receipt; refund posted 2026-03-10. February close denied while invoice remains missing. No EGP-specific difference observed. |
 | 139 — recovery | February close denied while invoice missing. Owner reopens January (v1 → v2); invoice backfill succeeds, posting 15 January; no reconciliation issues. Owner recloses January (v3); trial balance 3110/3110, receivables 1100 = 2000 - 500 - 400. Payment remains deferred to 1 February. |
 
-Coverage update: Part 151 [run] exercises valid legacy closed-period refund deferral in USD and EGP. EGP legacy void/refund-kind invalid-source cases remain untested; the invalid-source blockers remain distinct. Subsequent 170 and 170b/174 [run] cover credit-kind refund refusal and reopening January after legacy deferral; see 174 for coverage attribution limits. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
+Coverage update: Part 151 [run] exercises valid legacy closed-period refund deferral in USD and EGP. EGP legacy void/refund-kind invalid-source cases remain untested; the invalid-source blockers remain distinct. Subsequent 170 and 170b/174 [run] cover credit-kind refund refusal and reopening January after legacy deferral; see 174 br2 and 186 CA-1 for later replay/reopen coverage. Open owner/engineer question: whether a legacy refund should post on application recording date rather than original date.
 
 **Recovery rule (observed in 139; business policy not decided): owner reopens, then backfills, then recloses.** Owner-only period lock authority, not admin. [inferred] During reopening other January entries may change, previously captured January reports may become stale; existing payment deferral remains (observed). Require reviewed controls for reopening and renewed reporting/reconciliation. This recovery does not resolve legacy void/refund-kind blockers in 129c/129d, which remain open. No recovery procedure approved for real data.
 
-**Evidence for 129d and 132–134:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة).
+**Evidence for 129d and 132–134:** relayed reviewer run, not independently verified by the engineer; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels; no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. المستخدم (ملكيته القانونية غير مثبتة).
 
 ### 6.14.28 Second randomized financial smoke — S2 relays 135/135b
 
@@ -984,11 +984,11 @@ The second campaign covers expenses, payroll, refunds, close/reopen with late en
 
 Coverage update: Part 140 used single-threaded Node and separate SQLite connections; Part 152 [run] extends to three-way orders and a second mid-validation hook (see §6.14.33). Seven named scenarios in 140, not eight; 152 has its own counts. SQLite, not D1; no actual parallel execution or Cloudflare D1 production concurrency verification. No new test execution by this editor.
 
-**Evidence for 135/135b, 138–140:** reviewer agent run relayed via the 010 account; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
+**Evidence for 135/135b, 138–140:** relayed reviewer run, not independently verified by the engineer; scratch; fake data; internal consistency, not owner-approved accounting policy. Transport labels, no raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ### 6.14.30 Orphan financial facts (AC-06/AC-07) — S2 relay 150
 
-**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. [run] Reported results, not a new execution by this editor.
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. [run] Reported results, not a new execution by this editor.
 
 | Case | Reported observation [run] |
 |---|---|
@@ -1017,7 +1017,7 @@ Coverage update: Part 140 used single-threaded Node and separate SQLite connecti
 
 ### 6.14.32 Legacy refund deferral in a closed month — S2 relay 151
 
-[run] Same accounting pin and fictional scratch, reached through simulated clock only. Legacy refund dated January 25 in locked January: backfill succeeds in USD and EGP, posting 2026-02-01 with closed_period_late_refund deferral rows retaining original date. Idempotent replay succeeds. Reported trial balances USD 1620/1620 and EGP 1590/1590; refund does not reopen receivable, February close succeeds. **Later coverage [run]:** Part 170 covers credit-kind refund; Parts 170b/174 cover reopening January after legacy refund deferral (174 coverage reported, detailed relay not supplied). Not run: reopen January then replay legacy backfill; reopen March after deferral. This covers the valid legacy case previously source-read only in 138; it does not resolve invalid legacy refund-kind facts in 129c/129d. No policy approval.
+[run] Same accounting pin and fictional scratch, reached through simulated clock only. Legacy refund dated January 25 in locked January: backfill succeeds in USD and EGP, posting 2026-02-01 with closed_period_late_refund deferral rows retaining original date. Idempotent replay succeeds. Reported trial balances USD 1620/1620 and EGP 1590/1590; refund does not reopen receivable, February close succeeds. **Later coverage [run]:** Part 170 covers credit-kind refund; Parts 170b/174 cover reopening January after legacy refund deferral (174 br2 replay/reopen evidence now supplied). Later [run] Part 174 br2: replay after reopening the original, deferral and intervening months leaves the journal unchanged; Part 186 CA-1: 18 replays across tested clocks, including closed deferral month, all inserted:false; reopen/replay/reclose February also leaves it unchanged. This covers the valid legacy case previously source-read only in 138; it does not resolve invalid legacy refund-kind facts in 129c/129d. No policy approval.
 
 ### 6.14.33 Three-way interleave and second validation hook — S2 relay 152
 
@@ -1025,11 +1025,11 @@ Coverage update: Part 140 used single-threaded Node and separate SQLite connecti
 
 [run] 36/36 invariant checks held: no negative lot or excess allocation; balanced journals; receivable equals outstanding, family_credit equals lots, reconcile zero. Zero runtime errors, zero "database is locked". The tested refusal followed a credit application (no credit note existed) [run]: "payment allocation requires reviewed correction". [read] payment-reversals.ts approximately line 55; Part 169 [run] exact refusal triggers: any legacy invoice leg, any confirmed credit note, or any credit application. Draft-only note, partial payment and split over managed invoices reverse successfully in tested cases. Part 169 supersedes Part 162 flag 1. This corrects the 152 fixture attribution, not the separate earlier 109c credit-note observation. Five different refusal texts reported for a common race. [inferred] Proposed UI response for conflict cases: one generic "refresh and retry" message with refreshed state, without masking non-conflict validation errors or bypassing idempotency. No UI implementation or approved choice.
 
-Limits: SQLite harness only, no actual parallelism, no D1 behavior tested; no production concurrency guarantee. Part 152 extends 140's earlier coverage with three-way ordering and a second hook; both use SQLite, not D1. Evidence: reviewer agent run relayed via the 010 account; fake data; scratch; transport labels; no raw logs or rerun by this editor. **اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Money logic reviewed by ChatGPT only, not an independent human review.
+Limits: SQLite harness only, no actual parallelism, no D1 behavior tested; no production concurrency guarantee. Part 152 extends 140's earlier coverage with three-way ordering and a second hook; both use SQLite, not D1. Evidence: relayed reviewer run, not independently verified by the engineer; fake data; scratch; transport labels; no raw logs or rerun by this editor. **اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** Money logic reviewed by ChatGPT only, not an independent human review.
 
 ### 6.14.34 Reports vs direct SQL at scale — S2 relay 161 [run]
 
-**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; service level, plain SQLite NOT D1, fake data. Smoke/scale test, not proof.
+**اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك.** relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; service level, plain SQLite NOT D1, fake data. Smoke/scale test, not proof.
 
 | Seed | Operations |
 |---|---:|
@@ -1048,15 +1048,15 @@ Same pin, scratch, fake data, plain SQLite not D1. The ledger report reads at mo
 
 ### 6.14.36 Failed background events — S2 relay Part 165 (Q4)
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
-Q4 in the owner page corresponds to this outbox item [inferred by the reviewer; confirmed against the doc text by the engineer]. [run] Each handler failure counts as one try; fifth failure marks event failed, attempts 5, creates exactly one alert task for admin role or configured system-alert assignee. No sixth try or further automatic notification observed. Success on fifth try after four failures marks done, attempts 4, no alert. [read] Scheduled retries have no additional waiting/backoff between eligible cycles; roughly four job cycles/about 20 minutes is an estimate from the job header, not timed. After the cause is resolved a terminal event remains failed; no supported manual retry or requeue route/function [read]; direct database work is not a supported operator recovery path. Jobs also use limit five [read]. Notification cap configurable [read, not run].
+Q4 in the owner page corresponds to this outbox item [inferred by the reviewer; unverified claim, not independently verified by the engineer]. [run] Each handler failure counts as one try; fifth failure marks event failed, attempts 5, creates exactly one alert task for admin role or configured system-alert assignee. No sixth try or further automatic notification observed. Success on fifth try after four failures marks done, attempts 4, no alert. [read] Scheduled retries have no additional waiting/backoff between eligible cycles; roughly four job cycles/about 20 minutes is an estimate from the job header, not timed. After the cause is resolved a terminal event remains failed; no supported manual retry or requeue route/function [read]; direct database work is not a supported operator recovery path. Jobs also use limit five [read]. Notification cap configurable [read, not run].
 
 Owner wording: no waiting between tries, no manual retry, alert only. Open decision, no choice: retain behavior or approve controlled backoff/retry and recovery. No production retry timing claim.
 
 ### 6.14.37 Invoice status after credit note — S2 relay Part 166 (Q12/Q13)
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
 | Scenario | Reported result [run] |
 |---|---|
@@ -1070,15 +1070,15 @@ Evidence: reviewer agent run relayed via the 010 account; scratch copy of accoun
 
 ### 6.14.38 Credit application limit messages — S2 relay Part 167 (Q15)
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
 [run] Exceeding lot only, invoice only, or both: same conflict code and message "credit or invoice balance exceeded", no amounts or indication which limit. Zero amount "positive integer minor units required"; exact lot amount succeeds. [read] credit-applications.ts approximately 23. [read, not run in 167] Note above invoice total "credit note exceeds invoice total"; beyond creditable "creditable balance exceeded". Reviewer opinion: separating the limit messages is a message-only change and inexpensive, not a verified estimate or approved design. Owner decides; scope-safe messages and correct limits must remain intact.
 
 ### 6.14.39 Managed-invoice refund guard — S2 relay Part 168 (Q19)
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
-BY DESIGN according to the reported source review and service controls; generic error obscures reason. [read] billing_credit_refund_approvals_guard (0038 approximately 227) rejects approval without credit lot for invoice with confirmed invoice-draft history; refunds.ts approximately 103 maps the guard to "refund approval conflicts with existing records", also used for an actual duplicate. Intended managed route: credit note → credit lot → lot refund. [read] Related guards reject direct refund against an invoice with confirmed credit note (0037 approximately 118) and approval on an already reversed payment (0038).
+BY DESIGN according to the reported source review and service controls; generic error obscures reason. [read] billing_credit_refund_approvals_guard (0038 approximately 227) rejects approval without credit lot for invoice with confirmed invoice-draft history; refunds.ts approximately 103 maps the guard to "refund approval conflicts with existing records", the reviewer reports that it resembles the duplicate-request text; that comparison was not run. Intended managed route: credit note → credit lot → lot refund. [read] Related guards reject direct refund against an invoice with confirmed credit note (0037 approximately 118) and approval on an already reversed payment (0038).
 
 | Scenario | Reported result [run] |
 |---|---|
@@ -1092,41 +1092,41 @@ BY DESIGN according to the reported source review and service controls; generic 
 
 ### 6.14.40 Payment reversal eligibility — S2 relay Part 169 (supersedes Part 162 flag 1)
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
 [read] payment-reversals.ts approximately line 55 checks eligibility per allocation; one failing allocation refuses the whole payment. [run] Actual triggers of "payment allocation requires reviewed correction": legacy/non-managed invoice; any CONFIRMED credit note (surplus or debt-reduction); any credit application. A payment split over legacy and managed invoices is refused in full. [run] NOT triggers: partial payment (two payments, reverse one succeeds), split across managed invoices, draft credit note (reversal succeeds; subsequent confirmation not run in 169, later 173 [run]). Control: managed invoice without corrections reverses successfully and returns open.
 
-[read] Partial/short allocation is an invariant-breach check only, not an observed refusal trigger in these runs. Other function texts [read]: "refunded payment cannot be reversed", "original payment period locked or unavailable", "payment must reconcile before reversal". Plain owner wording: a payment on a legacy invoice, or on an invoice that already has a credit note or an applied credit, cannot be reversed in the app at all (credit note here means confirmed; draft is distinct). Open payment-correction decision; no choice.
+[read] Partial/short allocation is an invariant-breach check only, not an observed refusal trigger in these runs. Fourth reversal blocker [run] Part 186b: a refunded payment cannot be reversed ("refunded payment cannot be reversed"), observed after a credit-lot refund. Other function texts [read]: "original payment period locked or unavailable", "payment must reconcile before reversal". Plain owner wording: a payment on a legacy invoice, on an invoice that already has a confirmed credit note or an applied credit, or a payment already refunded, cannot be reversed in the app at all (draft note is distinct). Open payment-correction decision; no choice.
 
 ### 6.14.41 Credit-kind refund in a closed month — S2 relay Part 170
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
 [run] Managed invoice, lot from credit note: simulated clock in closed January rejects with conflict "correction accounting period locked", no deferral; open February succeeds on call day, zero deferral rows, original payment/note's closed period does not matter. Closed February rejects with same text; March clock succeeds. Refund source must be ON, else "correction ledger source disabled"; legacy direct refund can be accepted when source OFF, as in AC-06 (not evidence of completeness).
 
-[run] Owner reopens January with February still closed (v2); credit refund at Jan 25 posts 2026-01-25, reconcile zero, trial balance equal; January reclose v3 succeeds. [inferred] Back-dated entry may change cumulative closing balances through already-closed February; later 172 [run] measures the effect. Should reopening check later periods? Open owner decision. Legacy refund deferral followed by reopen covered separately in 170b. No owner choice.
+[run] Owner reopens January with February still closed (v2); credit refund at Jan 25 posts 2026-01-25, reconcile zero, trial balance equal; January reclose v3 succeeds. [inferred] An entry posted into a reopened month may change cumulative closing balances through already-closed February; later 172 [run] measures the effect. Should reopening check later periods? Open owner decision. Legacy refund deferral followed by reopen covered separately in 170b. No owner choice.
 
 ### 6.14.42 Legacy refund deferral and reopening original period — S2 relay Part 170b
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
-[run] Legacy paid invoice, January and February closed; with refund source OFF legacy refund recorded at simulated Jan 25; source ON and backfill: posting 2026-03-01, first open day, not Feb 1; reason closed_period_late_refund, original_date 2026-01-25, one deferral per currency. Owner reopens January: deferrals unchanged, journal remains March 1, reconcile zero, trial balance equal; reclose succeeds. [inferred] Existing deferral permanent in tested reopen path, not re-dated by original-month reopen. Not run: reopen January then replay backfill; reopen March after deferral. Q14 distinction: legacy refund in closed month defers; credit-kind refund refused. No policy chosen.
+[run] Legacy paid invoice, January and February closed; with refund source OFF legacy refund recorded at simulated Jan 25; source ON and backfill: posting 2026-03-01, first open day, not Feb 1; reason closed_period_late_refund, original_date 2026-01-25, one deferral per currency. Owner reopens January: deferrals unchanged, journal remains March 1, reconcile zero, trial balance equal; reclose succeeds. [inferred] Existing deferral permanent in tested reopen path, not re-dated by original-month reopen. Later [run] Part 174 br2 covers replay with original/deferral/intervening months reopened; Part 186 CA-1 covers replay while the deferral month is closed and after reopening/reclosing February. No journal moved. Q14: legacy refund recorded with source OFF and subsequently backfilled can defer; direct legacy refund with source ON in a closed clock month is refused "closed refund period requires authorized legacy deferral" (185); credit-kind refund refused, no deferral. The target first day must already have arrived, as in 185/186b. No policy chosen.
 
 ### 6.14.43 Correction to Part 170 fixture — S2 relay Part 171
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
 [run] Reported correction: probe step A3b ran twice, resulting in two real separate credit refunds of 50 on March 10. Final credit 80 is consistent with both recorded refunds; without duplicate it would be 130. Do not treat the repeats as harmless, or as an idempotency success. Conclusions of 170 on period behavior unaffected. No claim about real data or approved policy.
 
-### 6.14.44 Back-dating with a later closed period — S2 relay Part 172
+### 6.14.44 Postings into a reopened month with a later closed period — S2 relay Part 172
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
-[run] January and February closed; owner reopens January while February stays closed. Credit-kind refund 20 at Jan 25 and payment 500 with paid_at Jan 28 succeed; reconcile zero; reclose January succeeds; further January refund after reclose refused "correction accounting period locked". Live cumulative balances through Feb 28 changed: family_credit -200 → -180, receivable 1000 → 500; February's own window trial balance unchanged. [inferred] Reports computed live, no closing snapshot found. [read] changePeriodLock checks named month; posting checks posting day's month (ledger-periods.ts approximately 23–31). Reconcile remains complete and balanced; design gap, not corruption. Possible owner rules, neither chosen: require later months reopened before earlier reopen, or post late items to first open day. Not run: invoice, credit note, expense/payroll back-dating, February reopen while January open, income-statement effect. Fixture quirk: "Feb invoice" issued Jan 15. Later Parts 182/183 [run] extend this finding with 55 moving steps and 71 closed-month cumulative movements in a 720-step SQLite smoke campaign; zero changes to own closed-month windows. See §§6.14.48–49 for limits; not production D1 verification. No policy approved.
+[run] January and February closed; owner reopens January while February stays closed. Credit-kind refund 20 at Jan 25 and payment 500 with paid_at Jan 28 succeed; reconcile zero; reclose January succeeds; further January refund after reclose refused "correction accounting period locked". Live cumulative balances through Feb 28 changed: family_credit -200 → -180, receivable 1000 → 500; February's own window trial balance unchanged. [inferred] Reports computed live, no closing snapshot found. [read] changePeriodLock checks named month; posting checks posting day's month (ledger-periods.ts approximately 23–31). Reconcile remains complete and balanced; design gap, not corruption. Possible owner rules, neither chosen: require later months reopened before earlier reopen, or post late items to first open day. Later [run] Parts 182/185 extend the random coverage; 186 CA-2 covers note, payment, application and lot refund posted into a reopened March while April is closed: April cumulative balances changed, April own window unchanged. 174 br2 also covers reopening intervening/deferral months after legacy refund deferral. 187/187b covers expense/payroll closed-period behavior separately, not the same reopened-March fixture. Invoice and expense/payroll postings into that reopened-month scenario, and income-statement effect, remain untested. Fixture quirk: "Feb invoice" issued Jan 15. Later Parts 182/183 [run] extend this finding with 55 moving steps and 71 closed-month cumulative movements in a 720-step SQLite smoke campaign; zero changes to own closed-month windows. See §§6.14.48–49 for limits; not production D1 verification. No policy approved.
 
 ### 6.14.45 Confirming a draft note after payment reversal — S2 relay Part 173
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; USD and EGP same reported behavior; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data; internal consistency, not owner-approved accounting policy. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No raw logs or rerun by this editor.
 
 [run] Managed invoice 1000 paid, draft note created while paid, payment reversed, then draft confirmed.
 
@@ -1140,9 +1140,9 @@ Evidence: reviewer agent run relayed via the 010 account; scratch copy of accoun
 
 ### 6.14.46 Part 174 — reopening January after deferral (coverage note)
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice, raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice, raw logs or rerun by this editor.
 
-[run] The current relay explicitly reports reopening January after a deferral as now exercised (Parts 170, 174). The detailed Part 174 relay, amounts and exact assertions were not supplied; do not attribute additional results to it. Part 170b separately records the legacy deferral remaining unchanged after reopening January. Credit-kind refund in a closed month was separately exercised in Part 170. TODO: obtain exact Part 174 evidence and limits before claiming more. The 170b reopen-then-replay and reopen-March variants remain not run on the evidence supplied.
+[run] Later relay 189b supplies Part 174 br2: Jan and Feb closed, legacy refund deferred to Mar 1; reopening the original, deferral (March) and intervening (February) months and replaying the backfill returned inserted:false; refund stayed on March 1, reconcile zero. Part 170b separately records original-month reopen without moving the journal; Part 186 CA-1 adds replay with closed deferral month and after February reopen/reclose. No additional amounts or assertions supplied for 174 beyond these facts.
 
 ### 6.14.47 Part 175 — evidence pending (TODO)
 
@@ -1150,7 +1150,7 @@ Numbered section reserved because Part 175 is requested in the documentation ind
 
 ### 6.14.48 Part 182 — richer randomized closed-month run [run]
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice, raw logs or rerun by this editor.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice, raw logs or rerun by this editor.
 
 Service-only SQLite, not D1. Eight seeds 101–108 × 90 steps = 720. Seeded managed invoices with credit notes/lots and legacy invoice + pending legacy refund. Steps: pay, note, revpay, crefund, apply, legacy refund, legacy payment, backfill, newfam, owner close/reopen Jan–Apr, random clock. [run] Zero reported invariant violations: reconcile zero beyond pending legacy refunds; always balanced; closed-month OWN window changed zero times. Live cumulative closing balances of already-closed months moved in 55 steps (71 month-moves); one step may move several later closed months.
 
@@ -1166,15 +1166,49 @@ Service-only SQLite, not D1. Eight seeds 101–108 × 90 steps = 720. Seeded man
 | 108 | 4 |
 | Total | 55 |
 
-This extends the Part 172 observation beyond a single targeted smoke fixture; still a smoke test, not proof or a production D1 claim. No individual step list retained.
+This extends the Part 172 observation beyond a single targeted smoke fixture; still a smoke test, not proof or a production D1 claim. No individual step list retained. Part 185/185b is a separate 720-step campaign with three actual deferrals; see §6.14.50.
 
 ### 6.14.49 Part 183 — randomized movement attribution and limitations
 
-Evidence: reviewer agent run relayed via the 010 account; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice, raw logs or rerun by this editor. Same combined 182/183 campaign; no separate additional run count asserted.
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice, raw logs or rerun by this editor. Same combined 182/183 campaign; no separate additional run count asserted.
 
 [run] Movement step kinds: note, crefund, lrefund (legacy direct refund with source ON, about 17 of the 55), pay, apply, revpay (cash_correction, one), newfam (seed helper dates January regardless of clock, weak evidence). [inferred] From the reviewer's parse, every moved step had posting month P <= moved closed month M, none later; not an independently executed assertion.
 
 [run] Pending legacy refunds blocked close, so all backfills ran before any close and posted to January; legacy backfill/deferral after close not really exercised in this campaign. No-op reopen of an open month returns OK. Snapshot aggregates all families; no family-by-family immutability assertion. [inferred] Live cumulative balances can change while a closed month's own window and reconciliation stay intact; reinforces 172's design/policy gap, not corruption. Decisions on later-period checks, first-open-day posting and closing snapshot/report policy remain open. No owner choice.
+
+### 6.14.50 Part 185/185b — second randomized closed-period run [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice. SQLite service-only, not D1. Jan CLOSED first, refund source OFF until planned activation. Eight seeds 111–118 × 90 steps (720). Deferrals exercised three times: 111 step 88 (refund Jan 6, clock Feb 24 → Feb 1); 113 steps 39/52 (Jan 14 → Feb 1). Before activation "legacy source disabled" (30 cases); 113 step 42 (Jan 14 refund, Jan 15 clock still closed) "no eligible next open period within review limit". [read] ledger-deferral.ts lines 6–17: target = first day of first open month after original month, <= Cairo clock day, bounded review horizon; if not eligible, no partial row. [run] Source ON, closed clock month: legacy direct refund refused "closed refund period requires authorized legacy deferral" (14 cases); note/apply/lot refund "correction accounting period locked"; payment reversal "original payment period locked or unavailable"; new invoice "invoice period locked". Source OFF: legacy refund accepted with zero journals (AC-06). No money moved on refusals.
+
+[run] Closed-month own windows never changed; cumulative closing balances moved in 35 steps (111:1, 114:18, 115:7, 118:9; 112/113/116/117:0). [inferred] Same rule as 182: posting after close, posting month <= moved closed month, never later. Deferral itself caused no drift in these cases: posted on first open day after all closed months. Seed 114 step 58 backfill posted into reopened January on original date and moved closed March; the reopen plus posting caused movement, not the deferral. Zero violations, balanced throughout, reconcile zero beyond pending refunds. Thin coverage (3 deferrals in 8 seeds); only Jan initially closed, close often refused while refund pending, flag leaves Jan-dated refunds unposted until backfill. Smoke test only.
+
+### 6.14.51 Part 186 — replay and postings into a reopened month [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice. USD and EGP, SQLite scratch.
+
+CA-1: Jan closed; legacy refunds 200 dated Jan 25 deferred to Feb 1; owner closes Feb. Replays of invoice/payment/refund across both currencies at Mar 10, Feb 15 (closed deferral month) and Jan 25: 18 calls OK inserted:false, same journal IDs, no duplicate deferral, sums unchanged, zero issues, balanced trial balance. Reopen Feb + replay: nothing moved; reclose OK. Idempotent in every tested state.
+
+CA-2: March reopened while April closed. Credit note 300, payment 200, application 100, lot refund 50, clock in March; journals posted in March. Each changed March window (expected) and April cumulative closing balances; April own window unchanged. Reclose March OK, zero issues. Same rule as 172/182/185, no new rule.
+
+### 6.14.52 Part 186b — reversal and closed-period refusal controls [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice. One family per currency, SQLite scratch only. After credit-lot refund, reversing January payment refused "refunded payment cannot be reversed": fourth reversal blocker alongside legacy invoice leg, confirmed credit note, applied credit (169). Credit note clock Apr 5 with April closed refused "correction accounting period locked". Payment 100 at Apr 5, April closed, no eligible open month yet: "no eligible next open period within review limit", not a lock error. [read] ledger-deferral.ts applies the same first-open-month first day <= clock day rule to payment deferral. No journals or windows changed on refusals.
+
+### 6.14.53 Part 187/187b — expense/payroll void, payment and confirmation in closed periods [run]
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch copy of accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. No owner choice. USD and EGP identical in these reported cases; service only.
+
+| Case | Reported result |
+|---|---|
+| Unpaid confirmed expense, March open | Void correction succeeds, reversal dated clock day, original stays Mar 1. Exact replay succeeds; second void with other reason refused "confirmed expense unavailable for void"; invalid reason "accounting reason not allowed for operation". [read] accounting-reasons.ts expense_void: correction, duplicate, expense_cancelled. Owner void with expense_cancelled succeeds, voided. |
+| Paid 300 of 1000 | "paid expense cannot be voided". |
+| Void before posting date | Feb 20 clock, Mar 1 posting, Feb open: "expense void period locked or unavailable" / "payroll void period locked or unavailable"; no lock required. Same texts when today's month closed. Guard covers both clock before posting and today's month closed. |
+| Original month closed, today open | March closed, Apr 5 clock: void succeeds, reversal Apr 5, March unchanged. Expense void guard now [run]. [inferred] One generic UI text covers two causes. |
+| Payment date in closed month | Expense 700 dated Mar 20 at Apr 5 refused "expense payment period locked"; payroll "payroll payment period locked". Guard uses payment_date, not clock. Apr 2/3 payment dates in open April succeed, journal on payment date. Paying March document in April is allowed. |
+| Future payment date | Mar 12 at Mar 10 clock: "expense date is in the future" / "payroll date is in the future". |
+| Confirm expense in closed month | Mar 20 expense confirmed Apr 5 without reason refused "expense period locked; explicit deferral required"; late_expense succeeds, journal Apr 1 first open month. [read] only expense deferral reason late_expense; payroll late_salary. |
+
+Owner-page contrast: late PAYMENT in closed month refused; payment dated in open month accepted. Late CONFIRM can defer with allowed late_expense / late_salary. Part 177 rows now [run] as relayed by 187/187b (original detailed Part 177 relay not supplied). Do not infer additional cases. No owner choice.
 
 ## 7. Reviewer output and acceptance
 

@@ -1,15 +1,21 @@
 // Release-only accounting contract, fictional local D1 fixtures. No owner approval.
-// executed on cb78df75 in a relayed reviewer run, not independently verified by the engineer: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded"); AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT. AC-17, AC-18 and AC-20 NOT executed by ChatGPT; expected green controls reflect one reported run only, not independent verification. Contract-7 before this commit: 23 tests, 11 red, 12 green (reported counts; AC-17/18 observed controls, AC-20 open proposal); contract-8: 27 tests, expected 12 red, 15 green, AC-21..AC-24 NOT executed by ChatGPT. AC-19 intentionally absent (duplicate of AC-15).
+// executed on cb78df75 in a relayed reviewer run, not independently verified by the engineer: 13 tests, 8 red, 5 green; then a local scratch run of the 15-test file by the engineer: 10 red, 5 green, typecheck 0, the two new probes fail on the proposed assertion (Part 172: family_credit -180 vs -200; Part 173 S2: apply refused "credit or invoice balance exceeded"); AC-12..AC-16: observed in a relayed reviewer run, NOT executed by ChatGPT. AC-17, AC-18 and AC-20 NOT executed by ChatGPT; expected green controls reflect one reported run only, not independent verification. Contract-7 before this commit: 23 tests, 11 red, 12 green (reported counts; AC-17/18 observed controls, AC-20 open proposal); contract-8: AC-21..24 executed in an engineer scratch run (27 tests, 12 red, 15 green), not by ChatGPT. AC-19 intentionally absent (duplicate of AC-15). Contract-9: 33 tests, expected 12 red, 21 green; AC-25..30 NOT executed by ChatGPT.
 // all probes marked PROPOSAL are open owner decisions; controls are not. No owner policy is approved here.
-// File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-21..24, AC-01..06, AC-08/09 (including controls), AC-07 last (preclosed December; global reconciliation gate).
-// AC-10/AC-11 assert the PROPOSAL, not current behavior; red means policy undecided, not proof of a defect. AC-19 omitted: duplicates AC-15.
+// File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-21..24, AC-25..30, AC-01..06, AC-08/09 (including controls), AC-07 last (preclosed December; global reconciliation gate).
+// AC-10/AC-11 assert the PROPOSAL, not current behavior; red means policy undecided, not proof of a defect. AC-19 omitted: duplicates AC-15. AC-21..24: engineer scratch run, not ChatGPT; later probes are unexecuted here. [run] = relayed reviewer evidence; [modeled] = sequential/stale-read model, not D1; [inferred] = not measured.
 // Reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
 import { env,expect,resetFamilies,ctx,admin,owner,active,invoice,receipt,close,snapshot,stmt,run,rows,jan,mar,ulid,teacher,refundGate } from './support/accounting-review-2';
-import { createCard } from './support/families-harness';
+import { createCard,req } from './support/families-harness';
+import { demo,listener,setupDemoTables } from './support/harness';
+import { buildRuntime } from '../src/worker/registry';
+import { TxImpl } from '../src/worker/tx';
+import { dispatchEvent,EVENT_LEASE_MS } from '../src/worker/outbox';
+import { MAX_EVENT_ATTEMPTS } from '../src/contracts/events';
+import type { EventHandler } from '../src/contracts/module';
 import { ApiError,type Principal } from '../src/contracts/api';
 import type { Ctx } from '../src/modules/billing/service';
-import { record } from '../src/modules/billing/service';
+import { record,planPayment,paymentIdentity } from '../src/modules/billing/service';
 import { createCreditNote,confirmCreditNote,readFamilyCredit } from '../src/modules/billing/credit-notes';
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
 import { createExpense } from '../src/modules/billing/expenses';
@@ -325,8 +331,9 @@ async function withLegacyRefundRow(family_id:string,action:(id:string)=>Promise<
   expect(await stmt('SELECT id FROM payments WHERE id=?1',id).first()).toBeNull();
  }
 }
-// OBSERVED control (Part 207/220): relayed reviewer run, not independently verified by the engineer; not executed by ChatGPT.
-it.sequential('AC-21 OBSERVED control: legacy refund-kind payment blocks refunds only in its own family',async()=>{
+// OBSERVED control (Parts 207/220/242): [run] relayed reviewer evidence; this probe executed in an engineer scratch run, not by ChatGPT.
+// Own-family-only holds without a merge. After a real merge the refund-kind row/lineage blocks the target family too (Part 242 [run]); this existing probe does not exercise that merge.
+it.sequential('AC-21 OBSERVED control: without a merge, legacy refund-kind payment blocks refunds only in its own family',async()=>{
  const same=await refundInput('+12025550191',false),other=await refundInput('+12025550192',false);
  const familyOf=async(payment_id:string)=>{const p=await stmt('SELECT family_id FROM payments WHERE id=?1',payment_id).first<{family_id:string}>();if(!p)throw Error('missing fictional payment');return p.family_id;};
  const own=await familyOf(same.payment_id),foreign=await familyOf(other.payment_id);expect(own).not.toBe(foreign);
@@ -389,6 +396,126 @@ it.sequential('AC-24 '+proposal+': partly credited invoice is not proposed overd
  const before=await financial(),plan=planOverdueMarkers([credited],mar,settings);
  expect(await financial()).toEqual(before);
  expect(plan.markers.filter(m=>m.item_id===id&&m.marker==='overdue'),'Part 208 proposal: do not propose overdue from status alone after partial credit').toEqual([]);
+},timeout);
+// Real local merge request + existing dispatcher via the families harness.
+// [run] relayed reviewer Parts 247/251; not a true parallel merge or a delayed-handler window.
+async function contractMerge(source:string,target:string){
+ const stamp=async(id:string)=>{const r=await stmt('SELECT updated_at FROM families WHERE id=?1',id).first<{updated_at:string}>();if(!r)throw Error('missing fictional family');return r.updated_at;};
+ const result=await req('POST','/families/'+target+'/merge','admin',{source_family_id:source,expected_updated_at:await stamp(target),source_expected_updated_at:await stamp(source)});
+ expect(result.status).toBe(200);expect(await stmt('SELECT merged_into_id FROM families WHERE id=?1',source).first()).toEqual({merged_into_id:target});
+ const event=await stmt("SELECT id,status FROM events WHERE name='family.merged' AND json_extract(payload_json,'$.sourceFamilyId')=?1 AND json_extract(payload_json,'$.targetFamilyId')=?2",source,target).first<{id:string;status:string}>();
+ expect(event?.status).toBe('done');expect(await stmt("SELECT handler FROM event_handlers_done WHERE event_id=?1 AND handler='billing.onFamilyMerged'",event!.id).first()).toEqual({handler:'billing.onFamilyMerged'});
+}
+async function draftForPeriod(family_id:string,subscription_id:string,period_start:string,period_end:string){
+ const discount={mode:'amount',value:0};
+ return createInvoiceDraft(c(),{family_id,period_start,period_end,due_date:period_start,currency:'USD',discount,lines:[{subscription_id,currency:'USD',amount:1000,discount}]});
+}
+const subscriptionOf=async(id:string)=>{const r=await stmt('SELECT subscription_id FROM invoice_lines WHERE invoice_id=?1',id).first<{subscription_id:string}>();if(!r)throw Error('missing fictional invoice line');return r.subscription_id;};
+// OBSERVED control [run] Part 251; relayed reviewer run, not independently verified by the engineer; NOT executed by ChatGPT.
+it.sequential('AC-25 OBSERVED control: same-period draft collision after merge leaves loser draft open',async()=>{
+ const source=await family('+12025550125'),target=await family('+12025550126');
+ const si=(await invoice(source,'USD',true,'2026-02-01','2026-03-01')).id,ti=(await invoice(target,'USD',true,'2026-03-01','2026-04-01')).id;
+ const loser=await draftForPeriod(source,await subscriptionOf(si),'2026-01-01','2026-02-01'),winner=await draftForPeriod(target,await subscriptionOf(ti),'2026-01-01','2026-02-01');
+ await contractMerge(source,target);
+ const w=await confirmInvoiceDraft(c(),{draft_id:winner.draft_id});expect(await posted('invoice',w.invoice_id)).toHaveLength(1);
+ const err=await rejection(()=>confirmInvoiceDraft(c(),{draft_id:loser.draft_id}));expect(err.message).toContain('invoice period already issued');
+ expect(await stmt('SELECT d.family_id,h.status FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1',loser.draft_id).first()).toEqual({family_id:target,status:'draft'});
+ expect(await stmt("SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1 AND period_start='2026-01-01' AND period_end='2026-02-01'",target).first()).toEqual({n:1});
+},timeout);
+// OBSERVED control [run] Parts 247/256; relayed reviewer run, not independently verified by the engineer; NOT executed by ChatGPT.
+it.sequential('AC-26 OBSERVED control: reversal after merge uses target family when January is open and refuses when closed',async()=>{
+ const fixture=async(s:string,t:string)=>{
+  const source=await family(s),target=await family(t),id=(await invoice(source)).id,p=await pay(source,id,400);
+  await contractMerge(source,target);
+  expect(await stmt('SELECT family_id FROM payments WHERE id=?1',p.payment_id).first()).toEqual({family_id:target});
+  expect(await stmt('SELECT family_id FROM invoices WHERE id=?1',id).first()).toEqual({family_id:target});
+  return {target,id,payment_id:p.payment_id};
+ };
+ const open=await fixture('+12025550127','+12025550128'),closed=await fixture('+12025550129','+12025550130');
+ const reverse=(payment_id:string)=>reversePayment(c(),{payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:key()});
+ const r=await reverse(open.payment_id);expect(await posted('payment_reversal',r.payment_reversal_id)).toHaveLength(1);
+ expect(r.credit_lot_id).toBeTruthy();expect(await readFamilyCredit(c(),{family_id:open.target,currency:'USD'})).toMatchObject({balance:400,lots:[{id:r.credit_lot_id,balance:400}]});
+ expect(await readInvoiceCredit(c(),open.id)).toMatchObject({outstanding:1000});
+ await observedClosedJan(async()=>{const err=await rejection(()=>reverse(closed.payment_id));expect(err.message).toContain('original payment period locked or unavailable');});
+},timeout);
+// PROPOSAL / OPEN: mixed-currency regression, not claimed as a reviewer run; NOT executed by ChatGPT.
+it.sequential('AC-27 '+proposal+': mixed currency duplicate receipts and cross-currency credit application',async()=>{
+ const f=await family('+12025550131'),usd=(await invoice(f)).id,egp=(await invoice(f,'EGP',true,'2026-02-01','2026-03-01')).id;
+ const u={...receipt(f,usd,1000,'USD'),paid_at:at,txn_ref:key()},e={...receipt(f,egp,100,'EGP'),paid_at:at,txn_ref:key()};
+ const pu=await record(c(),u),pe=await record(c(),e);expect(pu.payment_id).not.toBe(pe.payment_id);
+ const before=await financial();expect(await record(c(),u)).toEqual(pu);expect(await record(c(),e)).toEqual(pe);expect(await financial()).toEqual(before);
+ const dupKey=await rejection(()=>record(c(),{...e,idempotency_key:u.idempotency_key}));expect(dupKey.message).toContain('idempotency key already used for a different payment');
+ const dupRef=await rejection(()=>record(c(),{...e,idempotency_key:key(),txn_ref:u.txn_ref}));expect(dupRef.message).toContain('payment conflicts with existing records');
+ const n=await note(usd,200);expect(n).toMatchObject({debt_reduction:0,credit_amount:200});
+ const credit=await readFamilyCredit(c(),{family_id:f,currency:'USD'});expect(credit.balance).toBe(200);expect(credit.lots).toHaveLength(1);
+ const lot=credit.lots[0]!.id;
+ for(const currency of ['USD','EGP']){const err=await rejection(()=>applyCredit(c(),{origin_id:lot,invoice_id:egp,amount:100,currency,idempotency_key:key()}));expect(err.message).toContain('credit or invoice unavailable');}
+ expect(await readInvoiceCredit(c(),egp)).toMatchObject({outstanding:900});expect(await readCreditOrigin(c(),lot)).toMatchObject({lot:{balance:200}});
+},timeout);
+// Existing demo tables and real dispatcher; scoped event IDs avoid draining
+// unrelated accounting events into a synthetic runtime.
+const contractOutbox=(onCreated:EventHandler<'family.created'>)=>buildRuntime([demo,{...listener,def:{...listener.def,emits:['family.created']},handlers:{onCreated}}]);
+async function contractEvent(){
+ const tx=new TxImpl({db:env.DB,module:demo.def,actor:'user:u_admin',now:()=>mar}),id=tx.emit('family.created',{familyId:ulid()});await tx.commit();return id;
+}
+const contractEffect=(event_id:string)=>stmt('SELECT COUNT(*) AS n FROM demo_effects WHERE event_id=?1',event_id).first();
+const contractEventState=(id:string)=>stmt('SELECT status,attempts FROM events WHERE id=?1',id).first();
+const contractAlert=(id:string)=>stmt('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1','event_failed:'+id).first();
+// OBSERVED control [modeled] Part 239; relayed reviewer run, not independently verified by the engineer. Modelled, not D1; NOT executed by ChatGPT.
+it.sequential('AC-28 OBSERVED control: modelled, not D1 — two failing events do not block a successful chain and each alerts once',async()=>{
+ await setupDemoTables();const a=await contractEvent(),b=await contractEvent(),root=await contractEvent(),calls=new Map<string,number>();let child:string|null=null;
+ const rt=contractOutbox(async(event,h)=>{
+  calls.set(event.id,(calls.get(event.id)??0)+1);
+  if(event.id===a||event.id===b)throw Error('fictional handler failure');
+  h.tx.run('INSERT INTO demo_effects(id,event_id) VALUES(?1,?2)',[ulid(),event.id],{entity:'demo_effects',entityId:event.id,action:'create'});
+  if(event.id===root)child=h.tx.emit('family.created',{familyId:ulid()});
+ });
+ for(let i=1;i<=MAX_EVENT_ATTEMPTS;i++){
+  const clock=new Date(mar.getTime()+i*300000);
+  for(const id of [a,b])expect(await dispatchEvent(env,rt,id,clock)).toBe(i===MAX_EVENT_ATTEMPTS?'failed':'retry');
+  if(i===1){expect(await dispatchEvent(env,rt,root,clock)).toBe('done');expect(child).toBeTruthy();expect(await contractEventState(child!)).toMatchObject({status:'done'});}
+ }
+ for(const id of [a,b]){expect(await contractEventState(id)).toEqual({status:'failed',attempts:MAX_EVENT_ATTEMPTS});expect(calls.get(id)).toBe(MAX_EVENT_ATTEMPTS);expect(await contractAlert(id)).toEqual({n:1});expect(await contractEffect(id)).toEqual({n:0});expect(await dispatchEvent(env,rt,id,new Date(mar.getTime()+3600000))).toBe('skipped');}
+ for(const id of [root,child!]){expect(await contractEffect(id)).toEqual({n:1});expect(await contractAlert(id)).toEqual({n:0});expect(calls.get(id)).toBe(1);}
+},timeout);
+// PROPOSAL / OPEN [modeled]: Part 255 describes stale period writers, not this
+// invoice case. Six staged payments below share the same invoice snapshot;
+// commits are sequential, modelled, not D1; NOT executed by ChatGPT.
+it.sequential('AC-29 '+proposal+': modelled, not D1 — six stale writers on one invoice commit once and losers receive retriable conflicts',async()=>{
+ const f=await family('+12025550132'),id=(await invoice(f)).id;
+ const writers=await Promise.all(Array.from({length:6},async()=>{
+  const context=c(),input={...receipt(f,id,100),currency:'USD' as const,paid_at:at,txn_ref:null};
+  const planned=await planPayment(context,input,await paymentIdentity(input));return {context,input,planned};
+ }));
+ expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000});expect(await stmt('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f).first()).toEqual({n:0});
+ await writers[0]!.context.tx.commit();
+ for(const w of writers.slice(1)){const err=await rejection(()=>w.context.tx.commit());expect(err.message).toContain('record changed since you loaded it; reload');}
+ expect(await stmt('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f).first()).toEqual({n:1});expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:900});
+ expect(await posted('payment',writers[0]!.planned.payment_id)).toHaveLength(1);
+ // A fresh read and retry (outside the six-stale-writer phase) is possible.
+ const retried=await record(c(),writers[1]!.input);expect(await posted('payment',retried.payment_id)).toHaveLength(1);expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:800});
+},timeout);
+// OBSERVED control [modeled] Part 254; relayed reviewer run, not independently verified by the engineer. Modelled, not D1; NOT executed by ChatGPT.
+it.sequential('AC-30 OBSERVED control: modelled, not D1 — handler body runs twice after two-minute lease, DB effect once',async()=>{
+ await setupDemoTables();const id=await contractEvent();expect(EVENT_LEASE_MS).toBe(120000);
+ let entered!:()=>void,release!:()=>void,calls=0;
+ const started=new Promise<void>(resolve=>{entered=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
+ const rt=contractOutbox(async(event,h)=>{
+  calls++;h.tx.run('INSERT INTO demo_effects(id,event_id) VALUES(?1,?2)',[ulid(),event.id],{entity:'demo_effects',entityId:event.id,action:'create'});
+  if(calls===1){entered();await gate;}
+ });
+ const first=dispatchEvent(env,rt,id,mar);
+ try{
+  await Promise.race([started,first.then(()=>{throw Error('first handler did not reach gate');})]);
+  expect(await dispatchEvent(env,rt,id,new Date(mar.getTime()+EVENT_LEASE_MS-1))).toBe('skipped');
+  expect(await dispatchEvent(env,rt,id,new Date(mar.getTime()+EVENT_LEASE_MS+1))).toBe('done');
+  expect(calls).toBe(2);expect(await contractEffect(id)).toEqual({n:1});
+ }finally{release();await first;}
+ expect(await contractEffect(id)).toEqual({n:1});expect(await stmt('SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1',id).first()).toEqual({n:1});
+ expect(await contractEventState(id)).toMatchObject({status:'done'});
+ // No real kill or clock wait. Part 257 [run] stale failure revival and
+ // stranded billing rows are separate observations; not exercised here.
+ // Approximate non-DB effect multiplication is [inferred], not measured.
 },timeout);
 // differs from proposal = open policy, not a data problem
 it.sequential('AC-01 '+proposal+': distinguish excess invoice balance from excess credit lot balance',async()=>{

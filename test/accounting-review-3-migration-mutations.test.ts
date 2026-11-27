@@ -493,7 +493,7 @@ it('M59j 0059:36-37,47-48 line parent and account/category join predicates',asyn
       const row=f.journal_lines!.rows[index]!,wrong=edit(f,'journal_lines',{entry_id:'other'},index);
       const filler={...row,account_id:'unrelated',category_version_id:null};
       const fixture=replaceRows(wrong,'journal_lines',[...wrong.journal_lines!.rows,filler]);
-      await probe(p,fixture,rm('l.entry_id='+(activeMode?'j.id':'candidate.journal_id')+' AND ',index));
+      await probe(p,fixture,activeMode?rm('l.entry_id=j.id AND ',index):swap('JOIN journal_lines l ON l.entry_id=candidate.journal_id','JOIN journal_lines l ON 1',index));
     }
     await probe(p,edit(f,'journal_lines',{account_id:'other'},0),swap('a.id=l.account_id','1'));
     await probe(p,edit(f,'financial_category_history',{category_id:'other'}),swap('c.id=h.category_id','1'));

@@ -18,7 +18,7 @@ describe('Phase 1 decision dashboard — fictional only',()=>{
  const card=(k:MetricKey,c='none')=>host.querySelector<HTMLElement>('[data-metric="'+k+'"][data-currency="'+c+'"]');
  const main=(k:MetricKey,c='none')=>card(k,c)?.querySelector('.decision-value')?.textContent;
  const change=async(el:HTMLInputElement|HTMLSelectElement,v:string)=>{await act(async()=>{const proto=el instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLSelectElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
- const scenario=async(v:string)=>change(host.querySelector('select')!,v);
+ const scenario=async(v:string)=>{host.querySelector<HTMLDetailsElement>('.decision-dev-drawer')!.open=true;await change(host.querySelector('.decision-dev-drawer select')!,v);};
  it('uses all ten exact metric keys and independent currency rows with no mixed total or FX',async()=>{
    const fetch=vi.fn();vi.stubGlobal('fetch',fetch);host.style.width='390px';await render();
    expect(host.querySelector('.decision-screen')?.getAttribute('dir')).toBe('rtl');expect(host.textContent).toContain('معاينة تصميم · بيانات وهمية');expect(host.textContent).toContain('غير مؤكد من المالك');expect(host.textContent).not.toContain('إجمالي');expect(host.textContent).not.toContain('سعر إرشادي');expect(host.querySelector('table')).toBeNull();

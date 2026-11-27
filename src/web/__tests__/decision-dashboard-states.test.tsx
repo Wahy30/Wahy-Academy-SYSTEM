@@ -18,7 +18,7 @@ describe('Decision dashboard 2 — informational rate and independent section st
  const footer=()=>host.querySelector<HTMLElement>('.decision-footer')!;
  const cards=()=>Array.from(host.querySelectorAll('.decision-metric'),el=>el.textContent);
  const change=async(el:HTMLSelectElement,value:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
- const choose=async(key:string,value:string)=>change(section(key).querySelector('select')!,value);
+ const choose=async(key:string,value:string)=>{host.querySelector<HTMLDetailsElement>('.decision-dev-drawer')!.open=true;await change(host.querySelector<HTMLSelectElement>('[data-preview-section="'+key+'"]')!,value);};
  it('shows a missing rate by default; a supplied rate changes only the standalone informational footer',async()=>{
   const load=vi.fn(loadDashboardDemo),fetch=vi.fn();vi.stubGlobal('fetch',fetch);await render(null,load);
   expect(footer().textContent).toContain('سعر الصرف غير متاح');expect(footer().textContent).toContain('لا يدخل في أي حساب');const before=cards();expect(before).toHaveLength(15);

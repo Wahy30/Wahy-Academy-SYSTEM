@@ -87,3 +87,52 @@ for(const kind of ['reschedule','absence'] as const){
 it('RM-F20-01 CHECK requires deletion for merged family',async()=>{
  const good={...familyRow('demo_copy'),merged_into_id:B,deleted_at:later};await checkRows('families',good,[{...good,deleted_at:null}]);
 });
+
+// Reports-22: named CHECK probes on complete fictional rows, without trigger interference.
+const rw22='family_reschedule_warnings',aw22='family_absence_warnings';
+const row22=(table:string):Row=>({...base(table),id:'demo_check',family_id:A,created_by:'user:u_owner'});
+const fields22=(kind:'reschedule'|'absence',p:Row):Row=>Object.fromEntries(Object.entries(p).map(([key,value])=>[kind+'_warning_'+key,value]));
+const r22=(p:Row)=>fields22('reschedule',p),a22=(p:Row)=>fields22('absence',p);
+const review22={reviewed_at:at,reviewed_by:'u_owner'};
+const clear22={threshold:null,window_days:null,as_of:null};
+const merged22=async()=>{const good={...familyRow('demo_copy'),merged_into_id:B,deleted_at:later};await checkRows('families',good,[{...good,deleted_at:null}]);};
+it('RM-C22-01 0108:22 CHECK 0108:13 and 0108:10 reject reviewed pending and backdated update rows',async()=>{
+ const good=row22(rw22);
+ await checkRows(rw22,good,[{...good,...r22(review22)},{...good,updated_at:earlier}]);
+});
+it('RM-C22-02 0108:28 CHECK 0108:14 rejects non-erased rows with all evidence cleared',async()=>{
+ const good=row22(rw22);
+ await checkRows(rw22,good,['pending','cancelled','superseded','reviewed','dismissed'].map(status=>({...good,...r22({status,...clear22,...(['reviewed','dismissed'].includes(status)?review22:{})})})));
+});
+it('RM-C22-03 0108:28 CHECK 0108:14 rejects erased rows retaining individual evidence fields',async()=>{
+ const initial=row22(rw22),good={...initial,...r22({status:'erased',...clear22})};
+ await checkRows(rw22,good,Object.keys(clear22).map(key=>({...good,...r22({[key]:initial['reschedule_warning_'+key]!})})));
+});
+it('RM-C22-04 0108:30 CHECK 0108:14 rejects non-erased as_of unequal to created_at or NULL',async()=>{
+ const good=row22(rw22);await checkRows(rw22,good,[{...good,...r22({as_of:earlier})},{...good,...r22({as_of:null})}]);
+});
+it('RM-C22-05 0108:35 CHECK 0108:13 and 0007:44 reject incompatible review statuses and merged undeleted family',async()=>{
+ const good={...row22(rw22),...r22({status:'reviewed',...review22})};
+ await checkRows(rw22,good,['pending','cancelled','superseded'].map(status=>({...good,...r22({status})})));await merged22();
+});
+it('RM-C22-06 0109:36 CHECK 0109:18 rejects non-erased as_of unequal to created_at or NULL',async()=>{
+ const good=row22(aw22);await checkRows(aw22,good,[{...good,...a22({as_of:earlier})},{...good,...a22({as_of:null})}]);
+});
+it('RM-C22-07 0109:41 CHECK 0109:17 rejects cancelled with review and decisions without review',async()=>{
+ const good={...row22(aw22),...a22({status:'cancelled'})};
+ await checkRows(aw22,good,[{...good,...a22(review22)},...['reviewed','dismissed'].map(status=>({...good,...a22({status})}))]);
+});
+it('RM-C22-08 0109:42 CHECK 0109:17 and 0007:44 reject incompatible review statuses and merged undeleted family',async()=>{
+ const good={...row22(aw22),...a22({status:'reviewed',...review22})};
+ await checkRows(aw22,good,['pending','cancelled'].map(status=>({...good,...a22({status})})));await merged22();
+});
+it('RM-C22-09 0108:26 CHECK 0108:10 rejects non-NULL deleted_at',async()=>{
+ const good=row22(rw22);await checkRows(rw22,good,[{...good,deleted_at:later}]);
+});
+it('RM-C22-10 0109:32 CHECK 0109:13 rejects non-NULL deleted_at',async()=>{
+ const good=row22(aw22);await checkRows(aw22,good,[{...good,deleted_at:later}]);
+});
+it('RM-C22-11 0108:34 CHECK 0108:13 rejects cancelled or superseded with review and decisions without review',async()=>{
+ const good={...row22(rw22),...r22({status:'cancelled'})};
+ await checkRows(rw22,good,[...['cancelled','superseded'].map(status=>({...good,...r22({status,...review22})})),...['reviewed','dismissed'].map(status=>({...good,...r22({status})}))]);
+});

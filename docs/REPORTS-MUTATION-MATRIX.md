@@ -652,3 +652,5 @@ Seven specific variants of `migrations/0107_priority_suggestions.sql:42–45` fr
 The two edits to the OR expression at line 45 each make it true regardless of policy or expiry; RM-P21-04 and RM-P21-05 are complementary probes, not exclusive mappings. The earlier latest-predecessor masking proof for removal of line 43 assumes exact adjacency at line 42; it does not apply to the relaxed comparison here. These are expected distinctions based on source review, not executed results. No known unpinned item among the seven listed variants by static reasoning; verification remains pending. No claim of complete trigger coverage.
 
 Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-priority-neighbour-probes.test.ts`; apply each listed edit independently and restore after its run. Seven new probes (expected full suite 1711).
+
+Reports-22: each named RM-C22 CHECK probe in `test/reports-warning-guard-probes.test.ts` proves the table CHECK rejects the row, not that the trigger line is needed.

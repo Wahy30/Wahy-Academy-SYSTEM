@@ -315,9 +315,9 @@ describe('الأطفال والتأهيل والاعتراضات والترشي�
     const ref = r.json.referral;
     const body = { reward_status: 'approved', reward_value: 2000, reward_currency: 'USD', expected_updated_at: ref.updated_at };
     expect((await req('PATCH', `/referrals/${ref.id}/reward`, 'sales', body)).status).toBe(403);
-    const ok = await req('PATCH', `/referrals/${ref.id}/reward`, 'admin', body);
-    expect(ok.json.referral).toMatchObject({ reward_status: 'approved', approved_by: 'u_admin', reward_value: 2000 });
-    expect((await req('PATCH', `/referrals/${ref.id}/reward`, 'admin', { reward_status: 'approved', reward_value: 1, reward_currency: 'USD', expected_updated_at: ok.json.referral.updated_at })).status).toBe(409);
+    const ok = await req('PATCH', `/referrals/${ref.id}/reward`, 'owner', body);
+    expect(ok.json.referral).toMatchObject({ reward_status: 'approved', approved_by: 'u_owner', reward_value: 2000 });
+    expect((await req('PATCH', `/referrals/${ref.id}/reward`, 'owner', { reward_status: 'approved', reward_value: 1, reward_currency: 'USD', expected_updated_at: ok.json.referral.updated_at })).status).toBe(409);
   });
 
   it('خريطة الرسائل الجاهزة: الإدارة بتضيف، والكارت بياخد أول لمسة منها', async () => {

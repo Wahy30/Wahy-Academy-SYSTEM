@@ -12,6 +12,13 @@ export function Result<T>({resource,reload,children}:{resource:Resource<T>;reloa
   return <LoadingState/>;
 }
 export function Table({label,children}:{label:string;children:ReactNode}){return <div className="billing-scroll" role="region" aria-label={label} tabIndex={0}><DataTable label={label}>{children}</DataTable></div>;}
+// CSS selects exactly one presentation; both use the same row values and actions.
+export type ResponsiveRow={id:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode};
+export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[]}){
+  return <><div className="billing-desktop-rows"><Table label={label}><thead><tr><th scope="col">{headingLabel}</th>{columns.map(c=><th key={c} scope="col">{c}</th>)}{actionLabel&&<th scope="col">{actionLabel}</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.heading}</td>{columns.map((c,i)=><td key={c}>{r.values[i]}</td>)}{actionLabel&&<td>{r.action??'—'}</td>}</tr>)}</tbody></Table></div>
+    <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
+}
+export function UnavailableInline(){return <span className="billing-unavailable-inline">غير متاح</span>;}
 export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){
   return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG')}</span><button type="button" className="billing-secondary" disabled={!next} onClick={()=>{if(next)onNext(next);}}>التالية</button></div>;
 }

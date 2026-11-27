@@ -56,6 +56,7 @@ No new permission key; `permissions.ts` unchanged. `jobs.ts` untouched.
 - **D3 INV-06 owner override:** if the draft has `owner_override` ≠ 0 (null included), a non-owner confirm that is within that actor's cap → **403** (see D3b for the order) `owner override confirmation required`, even after the cap is raised. Cap exceeded at confirm → 400 `invoice discount cap exceeded`. **Closed period → 409 (addendum 2 #3):** the journal insert trigger rejects posting into a locked month (`ledger_post_conflict`). The service already maps that to 409, and a test confirms no invoice/journal/history is written.
 - **D4 Ad spend (AC-AD0):** owner only. Admin and marketing get a clean 403 on both routes; `ledgerAuth` is not widened. When access is denied the server returns 403, never `can_enter_manual:false` with empty rows (AC-G05: no fake empty when denied). The client treats either as unavailable. `campaign_key` must be `'account'`. The account label is `platform · currency` and never shows the external account id. No Meta write and no dual-write. Reconciling ad spend between Meta and the ledger is still open.
 - **D5 Payroll period (addendum 2 #4):** the routes enforce **strict `period_end > period_start`** on create, revise and confirm. **Mismatch to flag:** the payroll client (47d242a6) and the direct service `payrollFacts` still accept `start <= end`. The service was not changed, so existing callers and tests keep their behaviour. The UI and service need to be aligned after an owner decision. Reads still show historical same-day rows.
+- **D5a Strict period kept (message 2) — technical decision, owner unconfirmed:** the routes stay strict `end > start`, and the payroll screen will be aligned by the screen lane. **An equal-date draft created by an older client (or by the direct service) cannot be confirmed through PAY-07: it gets 400 `payroll period must end after it starts`.** An already-confirmed historical equal-date document still replays its original confirmation, because the strict rule applies only to drafts.
 - **D6 Payroll own (PAY-02):** dedicated query. Requirements: teacher role with payroll.read=own, an active users row, no open `teacher_suspensions`, and exactly one active linked teacher. Missing or disabled link → 404; inactive user or open suspension → 403. The scope is applied in SQL before pagination, rows are confirmed/voided only, and no caller-supplied teacher_id is accepted.
 - **D7 Balances:** `paid_amount`/`outstanding` are numbers only for confirmed records, otherwise null (`payment_status: not_payable` for expenses). They are never shown as a fake zero.
 - **D8 Shared SQL:** to reuse code instead of copying it, `EXPENSE_CATEGORY_LIST_SQL` is built from the same fragments as `expenseCategory`, and `PAYROLL_OVERLAP_SQL` is exported from `payroll-ledger.ts` with identical text. ConfirmBlock and confirm both use it.
@@ -92,6 +93,26 @@ All seven routes use route key `billing.recordPayment` and gate **C**, which is 
 - **D12 CN-06 replay:** if the note is already confirmed, a token for that note and actor returns the stored result, but only if its reviewed split matches the stored debt/credit. Otherwise → 409.
 - **D13 CN-01 flags are hints:** `void_allowed`/`credit_allowed`/`creditable_amount` use the same predicates, but the preview is authoritative. `credit_reasons` comes from `finance.credit_note_reason_codes`, with fixed Arabic labels for the default codes (otherwise label = code), and is `null` if the setting is invalid. `family_name` is the card's parent name; no phone or email is returned.
 - **D14 Service exports (no logic change):** `UNPAID` (invoice-lifecycle.ts), `MANAGED`/`REFUNDED`/`CREDITED`/`reason` (credit-notes.ts), and `readCreditReasons` (extracted from `reason()`) are now exported. In correction-common.ts the mapping SQL was extracted, with identical text, into `correctionMapping`/`correctionAccount`; `stageCorrection` still uses it. Two read-only SQL strings in the adapter mirror service text: the original journal lookup and the payment-reconciled predicate.
+
+## Group C review tests (message 2)
+
+`test/finance-routes-payroll-review.test.ts` has one single-layer test per guard:
+1. own-scope check (`auth.scope` and the SQL `teacher_id` filter)
+2. teacher-role check
+3. link guard (0 links and 2 links → 404)
+4. cursor validation
+5. strict period on confirm
+6. the non-draft confirm guard
+7. bindId required on confirm
+8. no `posting_date` leak for drafts
+9. the paid-balance check
+
+It also pins that /mine is scoped in SQL before pagination: newer rows from another teacher never shorten the teacher's own page.
+
+Each guard was removed one at a time and the suite was re-run; all 10 removals (1 has two) failed a test.
+
+- **One non-test change:** `ownTeacher(c, lookup = scopeFor)` now takes an optional grant lookup, with the default unchanged. Without it the role check (2) cannot be isolated: with the real grants it is masked by `scopeFor` and by the users-row role.
+- **Read stubs:** the DB already enforces no `posting_date` on drafts (CHECK) and a single teacher per user (`teachers.user_id` UNIQUE). Tests (3, two links), (8) and (9) use a read stub to isolate the adapter's own defense-in-depth layer.
 
 ## Finding (addendum 2 #5) — `enterManualAdSpend` lock check and ledger posting
 

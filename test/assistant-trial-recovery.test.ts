@@ -49,8 +49,24 @@ describe('assistant trial recovery — closed fictional read-only pilot',()=>{
   expect((await classify(fixture([earlier,root,postponed]))).get(family.id)).toBe('recovered');
   await expect(classify(fixture([root,{...next,created_at:instant(DAY_MS-1)}]))).rejects.toMatchObject({code:'conflict'});
  });
- it('TR-004 shared pending predicate matches independent frozen pre-refactor SQL including deleted successors',async()=>{
+ it('TR-010 equal-time missed roots choose the lowest id independently of input order',async()=>{
+  const a=trial('a_root',DAY_MS,'no_show'),z=trial('z_root',DAY_MS,'no_show'),next=trial('a_success',2*DAY_MS,'attended',a.id,DAY_MS);
+  for(const list of [[z,a,next],[a,z,next]])expect((await classify(fixture(list))).get(family.id)).toBe('recovered');
+  const other=trial('z_success',2*DAY_MS,'attended',z.id,DAY_MS);
+  for(const list of [[z,a,other],[a,z,other]])expect((await classify(fixture(list))).get(family.id)).toBe('no_rebook');
+ });
+ it('TR-011 cycle rejection is an explicit conflict before a test-only read budget is exhausted',async()=>{
+  const a=trial('cycle_a',DAY_MS,'no_show','demo_cycle_b',DAY_MS),b=trial('cycle_b',DAY_MS,'no_show',a.id,DAY_MS);
+  const projection=await projectRecovery(env.DB,fixture([a,b]));
+  // Bound synchronous traversal even if the cycle check is removed; do not patch global prototypes.
+  let reads=0;const budget=100*projection.trials.length;
+  const guarded=projection.trials.map(row=>({...row,get id(){if(++reads>budget)throw new Error('test cycle read budget exhausted');return row.id;}}));
+  let error:unknown;try{classifyRecovery({...projection,trials:guarded},14);}catch(e){error=e;}
+  expect(error).toMatchObject({code:'conflict'});expect(reads).toBeLessThanOrEqual(budget);
+ });
+ it('TR-004 shared pending predicate matches pre-refactor SQL (identical after whitespace collapse) including deleted successors',async()=>{
   const f=recoveryFixture('demo_boundary'),projection=await projectRecovery(env.DB,f);
+  // Original SQL copied from 6a86bfb; identical after whitespace collapse, not byte-identical.
   const legacy="SELECT 1 FROM trials WHERE id = ?1 AND status = 'no_show' AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM trials r WHERE r.rescheduled_from_id = ?1)";
   const cte="WITH trials AS (SELECT json_extract(value,'$.id') id,json_extract(value,'$.status') status,json_extract(value,'$.deleted_at') deleted_at,json_extract(value,'$.rescheduled_from_id') rescheduled_from_id FROM json_each(?2)) ";
   const facts=JSON.stringify([...f.trials,{...f.trials[0]!,id:'demo_deleted_no_show',rescheduled_from_id:null,deleted_at:RECOVERY_FROM}]);

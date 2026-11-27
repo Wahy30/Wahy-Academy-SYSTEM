@@ -442,6 +442,19 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Recommendation:** Complete BILL-IMM-03 with sanctioned exceptions; never directly edit/delete confirmed financial facts.
 
+**Remaining allocation gap (2026-11-27; independent reviewer feedback on AUD-003/004, de6c8b7 and 35cf98c):** Migrations 0047 and 0048 prevent UPDATE of invoice_id and invoice_status_after respectively, but ordinary recorded payment_allocations are not yet append-only. **Allocations can still be moved via delete+insert until A06 is decided.** DELETE, DELETE followed by re-INSERT, or INSERT OR REPLACE can remove or replace an allocation where existing credit-note/reversal and INSERT constraints permit; amount and deleted_at remain mutable in those cases. Passing the two UPDATE probes does not close these paths.
+
+**Proposed A06 fix (not yet approved):** Once a payment is confirmed/recorded, its allocation must remain a permanent financial fact. Add DB append-only guards that reject DELETE and replacement (including INSERT OR REPLACE by existing ID or payment/invoice key), and reject changes to amount and deleted_at. Prevent equivalent identity changes through id, payment_id or currency; retain the 0047/0048 guards. Do not depend on SQLite replacement firing DELETE triggers. Define the confirmation boundary explicitly, covering direct recorded payments as well as confirmed payment requests; review any genuinely unconfirmed fixture/staging path separately. Correct errors with authorized reversal/correction records, not by editing or hiding the old allocation. Keep live invoice settlement status and approved canonical family ownership changes distinct from immutable allocation facts. Do not rewrite existing rows; flag historical discrepancies for reviewed correction. Require negative raw SQL tests for DELETE, delete/re-insert, REPLACE, amount and deleted_at, and positive normal payment, replay, reversal and merge tests.
+
+**Existing deliberate corruption fixtures to review before A06 (line numbers at 849c4f0):**
+- `test/billing-ledger-legacy.test.ts:198` — changes allocation amount to detect historical reconciliation drift.
+- `test/billing-invoice-lifecycle.test.ts:289` — soft-deletes allocation to test payment-link filtering independently of payment deletion.
+- `test/billing-requests-hardening2.test.ts:124,127–128` — swaps allocation amounts or deletes/re-inserts a deliberately mismatched unconfirmed payment-request fixture for the positive confirmation control.
+- `test/billing-refunds.test.ts:254` — deletes allocation before intentionally corrupting original payment currency to test refund replay rejection.
+- Also review test teardown DELETEs (including `test/billing-ledger-reports-hardening.test.ts:79`), separately from deliberate corruption. Sweep all tests/support before any A06 migration. Use isolated historical fixtures or explicitly approved setup adaptations, preserve assertions unless the owner explicitly approves a changed invariant expectation, and restore all guards. No production bypass.
+
+**Decision remains open:** A06 requires explicit owner approval of the append-only boundary, correction/retention rules and fixture adaptations before implementation.
+
 **Risk / status:** Critical; unconfirmed, owner to confirm.
 
 **Reference:** D Q11; H billing gap BILL-IMM-03, phases A–D; docs/M03-BILLING-IMMUTABILITY-DRAFT.sql.

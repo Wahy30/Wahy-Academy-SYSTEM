@@ -19,6 +19,7 @@ import { changePeriodLock,readPeriodState } from '../../src/modules/billing/ledg
 import { backfillLedgerSource,reconcileLedger } from '../../src/modules/billing/ledger-reconciliation';
 import { readInvoiceCredit } from '../../src/modules/billing/credit-applications';
 import { postJournal } from '../../src/modules/billing/ledger-posting';
+import { trialReports,financialReports,journalDrillDown,cleanChecklist,blockedChecklist } from './finance-reports';
 import { ctx,seed,setDay,today,instant,key,rows,one,replay,rejected,snapshot,Oracle,type Fixture,type Money } from './finance-harness';
 
 interface Invoice {id:string;currency:Money;outstanding:number;fixture:Fixture;total:number}
@@ -145,7 +146,12 @@ describe.sequential('Phase I: three-month fictional finance simulation',()=>{
     expect(await readPeriodState(ctx('owner'),'2026-01')).toMatchObject({locked:true,version:1});expect(await readPeriodState(ctx('owner'),'2026-02')).toMatchObject({locked:true,version:1});expect(await readPeriodState(ctx('owner'),'2026-03')).toMatchObject({locked:false,version:0});
     await oracle.check('final before adversarial closed-period probe');
   });
-  phase('SIM-FIN-009','legacy closed-period receipt retains source, refuses ledger posting and blocks close',9,async()=>{
+  // Keep Phase H settled read checks before the intentionally dirty legacy receipt, regardless of ID order.
+  phase('SIM-FIN-010','Phase H trial balances and bounded pagination against scenario oracle',9,()=>trialReports(oracle));
+  phase('SIM-FIN-011','Phase H income, cash, source and cumulative control balances per currency',10,financialReports);
+  phase('SIM-FIN-012','Phase H every journal drill-down, trace references and redaction',11,journalDrillDown);
+  phase('SIM-FIN-013','Phase H clean close checklist, owner versus admin actions',12,cleanChecklist);
+  phase('SIM-FIN-009','legacy closed-period receipt retains source, refuses ledger posting and blocks close',13,async()=>{
     // Phase B intentionally keeps legacy writers unchanged. This terminal probe must not reopen or shift a locked period.
     const v={family_id:usd.family_id,currency:'USD',amount:1,paid_at:'2026-01-31T12:00:00.000Z',idempotency_key:key(),allocations:[{invoice_id:janUSD.id,amount:1}]};
     const ledger=async():Promise<unknown[]>=>Promise.all(['journal_entries','journal_lines','period_lock_actions','period_locks'].map(t=>rows('SELECT * FROM '+t+' ORDER BY id')));
@@ -167,4 +173,5 @@ describe.sequential('Phase I: three-month fictional finance simulation',()=>{
     expect(await readPeriodState(ctx('owner'),'2026-02')).toEqual({period:'2026-02',version:1,locked:true});expect(await readPeriodState(ctx('owner'),'2026-03')).toEqual({period:'2026-03',version:0,locked:false});
     console.log(JSON.stringify({phase:'I',id:'SIM-FIN-009',outcome:'documented_legacy_gap',issue,closed_periods_unchanged:true,posting_deferred:false}));
   });
+  phase('SIM-FIN-014','Phase H global close blocked while posted-only balances remain unchanged',14,()=>blockedChecklist(oracle));
 });

@@ -24,8 +24,8 @@ export function setDay(value:string):void{if(value<day)throw Error('business clo
 export const today=():string=>day;
 export const instant=():string=>day+'T12:00:00.000Z';
 export function key():string{return 'f1000000-0000-4000-8000-'+String(++serial).padStart(12,'0');}
-export function ctx(role:'owner'|'admin'='admin'):Ctx{
-  const userId=role==='owner'?'u_owner':'u_admin',p:Principal={kind:'user',userId,role},now=new Date(instant());
+export function ctx(role:'owner'|'admin'|'sales'='admin'):Ctx{
+  const userId=role==='owner'?'u_owner':role==='admin'?'u_admin':'u_sales',p:Principal={kind:'user',userId,role},now=new Date(instant());
   return {db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:`user:${userId}`,now:()=>now})};
 }
 export async function seed():Promise<Fixture[]>{
@@ -51,7 +51,7 @@ const tables=['invoices','invoice_lines','invoice_issuances','invoice_drafts','i
 export async function snapshot():Promise<unknown[]>{return Promise.all([...tables.map(t=>rows('SELECT * FROM '+t+' ORDER BY id')),rows('SELECT * FROM event_handlers_done ORDER BY event_id,handler')]);}
 export async function replay<T>(fn:()=>Promise<T>,expected:T):Promise<void>{const before=await snapshot();expect(await fn()).toEqual(expected);expect(await snapshot()).toEqual(before);}
 export async function rejected(fn:()=>Promise<unknown>,code='conflict'):Promise<void>{const before=await snapshot();await expect(fn()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
-interface Balance {period:string;currency:Money;account_id:string;debit:number;credit:number}
+export interface Balance {period:string;currency:Money;account_id:string;debit:number;credit:number}
 interface Line extends Balance {entry_id:string;header_currency:Money;status:string}
 interface Doc {id:string;currency:Money;outstanding:number}
 type JournalLeg=readonly [account:string,debit:number,credit:number];
@@ -70,6 +70,7 @@ export class Oracle {
   adSpend(currency:Money,delta:number,postingDay:string):void{
     this.ad[currency]+=delta;const d=Math.max(delta,0),c=Math.max(-delta,0);this.post(currency,[['ads',d,c],['expense_payable',c,d]],postingDay);
   }
+  expectedBalances():Balance[]{return sorted(this.expected).map(b=>({...b}));}
   async check(label:string):Promise<void>{
     const lines=await rows<Line>("SELECT l.entry_id,substr(j.posting_date,1,7) AS period,l.currency,j.currency AS header_currency,j.status,l.account_id,l.debit,l.credit FROM journal_lines l JOIN journal_entries j ON j.id=l.entry_id ORDER BY l.id");
     const headers=await rows<{id:string;status:string;currency:Money}>('SELECT id,status,currency FROM journal_entries ORDER BY id');

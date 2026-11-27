@@ -611,21 +611,38 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** [Finance simulation SIM-FIN-009](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/pilot/finance-sim/docs/FINANCE-SIMULATION-REPORT.md); billing/service.ts (checkPayment, record and payment staging), billing/ledger-legacy.ts (postingDate, stageLegacy), billing/ledger-reconciliation.ts (backfillLedgerSource), billing/ledger-periods.ts, migration 0033. Related A04/A07/A08/A09, B12/B14. Implementation: Claude Code or later accounting phase; H SIM-FIN-009 handoff.
 
+
+### A20 (AUD-013) — Approve the allowed accounting correction and deferral reason codes.
+
+**Today:** Credit notes have a validated reason-list setting and some other workflows already use fixed reasons. Expense/payroll cancellation, void and deferral and certain ad-spend reason paths currently validate code syntax rather than an approved business allowlist. The owner reported that the AUD-013 fictional numeric reason passed entry and was stored. This is an open policy gate, not evidence of a violated approved catalog.
+
+**Why it matters:** A syntactically valid but unapproved reason may undermine consistent correction review or carry personal data into immutable financial history and reports.
+
+**If changed:** Choose (a) a small fixed operation-specific catalog, or (b) an owner-managed audited catalog with activation/deactivation and stable historical keys. Confirm the actual allowed codes for each operation; existing approved credit-note/refund/payment-reversal reason rules are not automatically replaced. No arbitrary text in reason-code fields and no retroactive rewrite of stored reasons; review authorized exact replay of historical values separately from acceptance of new operations.
+
+**Recommendation:** Start with a small operation-specific allowlist, preserving existing reason semantics and stable historical evidence; add managed settings only after explicit approval. Obtain owner/accountant agreement on exact values before implementation, and qualified privacy review of any exceptional text field.
+
+**Risk / status:** Policy; unconfirmed, owner to confirm. AUD-013 remains an expected-failure acceptance gate until approved and implemented.
+
+**Reference:** H AUD-013; billing/ledger-common.ts:12, expense-ledger.ts:73, ledger-reports.ts:76–80; related B21/B23/A08/A12/A15/P01. [Evidence probe at 3642ef9](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/3642ef9ed4ddc726a4720d3ff5c6bc11f42476b1/test/accounting-invariants.test.ts).
+
 ## 3. Privacy, legal, security and access
 
 <a name="decision-p01"></a>
 
-### P01 (phase E) — Approve what may be entered in expense payee and description fields.
+### P01 (phase E / AUD-014) — Approve what may be entered in expense payee and description fields.
 
-**Today:** Only nonpersonal operational labels; classified other, immutable and no family link. Syntax validation is not PII detection. Receipt reference opaque non-URL token; no files, names, contacts, bank/card data or secrets.
+**Today:** Intended policy is nonpersonal operational labels; classified other, immutable and no family link. Syntax validation is not PII detection; the owner reported AUD-014 accepted and stored a fictional personal-text example. Receipt reference opaque non-URL token; no files, names, contacts, bank/card data or secrets. Owner/admin expense detail intentionally includes operational labels; ledger drill-down omits them.
 
-**Why it matters:** Accidental personal data may become permanently embedded in history. **If changed:** Personal payees require privacy-aware identity storage and reviewed redaction process.
+**Why it matters:** Accidental personal data may become permanently embedded in history.
 
-**Recommendation:** Use controlled nonpersonal labels, owner/admin-only approved reads; no real expense entry until entry and accidental-PII controls exist.
+**If changed:** Choose the entry boundary: controlled nonpersonal catalog labels (recommended) or a separately reviewed operational-text process with demonstrable privacy controls. If natural-person payees are actually required, approve a separate privacy-aware identity design, retention and legal redaction procedure; do not place them in immutable labels. Confirm who manages the permitted labels and how accidental personal text in existing history is escalated and remediated without rewriting financial facts.
 
-**Risk / status:** Critical; unconfirmed, owner to confirm.
+**Recommendation:** Use controlled nonpersonal labels, owner/admin-only approved reads; no real expense entry until entry and accidental-PII controls exist. A regex alone is not a reliable PII detector. No ad hoc erasure of financial history; qualified privacy/legal review and owner approval required.
 
-**Reference:** D phase E privacy entry; H phase E; src/worker/privacy.ts; billing/expenses.ts.
+**Risk / status:** Critical privacy policy; unconfirmed, owner to confirm. AUD-014 remains an expected-failure acceptance gate until approved and implemented.
+
+**Reference:** D phase E privacy entry; H phase E / AUD-014; src/worker/privacy.ts; billing/expenses.ts:19–22,33. [Evidence probe at 3642ef9](https://github.com/ahmedprofservices-droid/wahy-academy-system/blob/3642ef9ed4ddc726a4720d3ff5c6bc11f42476b1/test/accounting-invariants.test.ts).
 
 ### P02 (Q11 / merge) — Approve moving the family reference on posted invoices and payments when duplicate families merge.
 

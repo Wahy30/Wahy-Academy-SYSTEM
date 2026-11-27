@@ -538,3 +538,22 @@ At baseline, `migrations/0027_notification_foundation.sql:4–6` excludes assist
 RM-WB-05 and RM-WB-06 require the exact overlap rejection for candidates Nov 08–15 and Nov 15–22 against Nov 09–16, and assert the ledger remains unchanged. All dates are fictional catalog weeks in November 2026. The gapped witnesses distinguish comparison removal from inclusive-boundary mutation; adjacency also kills removal of the corresponding comparison, so these are designated witnesses, not exclusive kills.
 
 Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-weekly-release-boundaries.test.ts`; then apply each of the four mutations independently to the real migration, rerun, and restore. Expected kills only; execution not performed in this review.
+
+## Reports-17 — priority review transition operands
+
+`migrations/0107_priority_suggestions.sql:46`, review alternative of the fourth CASE WHEN in `priority_history_insert_guard`. A human decision must preserve the proposed snapshot rather than silently change its evidence or decide an already closed revision. `test/reports-priority-review-operands.test.ts` uses the installed trigger, fictional staff and catalog rows, with one invalid transition per named test; each requires the exact `priority transition` error, an unchanged journal, and a valid subsequent insert. No service validation or DDL edits.
+
+| Remove the named conjunct at line 46 (one at a time) | Designated failing test (expected) |
+|---|---|
+| `NEW.priority_action IN ('approved','rejected','reviewed')` | RM-PR-01 review branch requires decision action |
+| `p.priority_status='pending'` | RM-PR-02 review requires pending predecessor |
+| `NEW.priority_version=p.priority_version` | RM-PR-03 review preserves version |
+| `NEW.priority_policy_json=p.priority_policy_json` | RM-PR-04 review preserves policy |
+| `NEW.priority_reason_key=p.priority_reason_key` | RM-PR-05 review preserves reason |
+| `NEW.priority_score IS p.priority_score` | RM-PR-06 review preserves score |
+| `NEW.priority_value IS p.priority_value` | RM-PR-07 review preserves value |
+| `NEW.priority_valid_until=p.priority_valid_until` | RM-PR-08 review preserves validity deadline |
+
+The ninth conjunct, `NEW.priority_outcome=p.priority_outcome`, is masked by the fixture-key match at line 42 and the exhaustive fixture/outcome CHECKs at lines 25–26: every valid key fixes the outcome, so changing it alone is impossible under the installed schema. Do not count it as a real single-mutant kill. RM-PR-05 uses a manual-review fixture to change the reason independently of outcome; RM-PR-01 uses a same-version, unchanged-policy, unexpired regeneration to isolate the decision-action predicate from the regeneration alternative; RM-PR-02 first approves, then attempts rejection at the next revision (no UNIQUE collision), with a valid regeneration as the positive control. The remaining witnesses change exactly one allowed snapshot field.
+
+Engineer verification: `npm run typecheck`; `npx --no-install vitest run test/reports-priority-review-operands.test.ts`; remove each listed conjunct independently in the real migration and restore after each run. Expected kills only; execution not performed in this review.

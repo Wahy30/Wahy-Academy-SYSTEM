@@ -1,0 +1,112 @@
+import { useEffect,useRef,useState,type FormEvent,type ReactNode } from 'react';
+import type { Me } from '../../../web/api';
+import { accessKey } from '../../../web/access';
+import { EmptyState,ErrorState,LoadingState,PageHeader,StatusBadge } from '../../../web/components';
+import { formatDate,todayInCairo } from '../../../web/format';
+import { useResource,type Resource } from '../../../web/useResource';
+import { useMutation } from '../../../web/useMutation';
+import { CURRENCIES,type Currency } from '../../../contracts/types';
+import { Money,Unavailable } from './parts';
+import { parseMinor } from './money';
+import { expenseGrant,adGrant,payees,descriptions,cancelReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,readExpense,execute,load,validFacts,type Loaded,type Category,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend } from './expense-client';
+type Tab='expense'|'ad';
+type ExpenseInput={category:string;payee:string;description:string;currency:Currency|'';amount:string;date:string;receipt:boolean};
+type AdInput={account:string;day:string;amount:string;kind:'base'|'adjustment';reason:string};
+const initialExpense=():ExpenseInput=>({category:'',payee:'',description:'',currency:'',amount:'',date:todayInCairo(),receipt:false});
+const initialAd=():AdInput=>({account:'',day:todayInCairo(),amount:'',kind:'base',reason:''});
+const states={draft:'مسودة محفوظة',confirmed:'مصروف مؤكد',cancelled:'مسودة ملغاة',voided:'مصروف معكوس'};
+const payments={paid:'مدفوع',partial:'مدفوع جزئيًا',unpaid:'غير مدفوع',not_payable:'غير مستحق للسداد'};
+const intentTitle={create:'تأكيد حفظ مسودة المصروف',revise:'تأكيد تعديل المسودة',confirm:'تأكيد ترحيل المصروف',cancel:'تأكيد إلغاء المسودة',ad:'تأكيد تسجيل الصرف الإعلاني'};
+const catLabel=(list:Category[],key:string)=>list.find(c=>c.code===key)?.label??'غير متاح';
+const expenseInput=(r:ExpenseView):ExpenseInput=>({category:r.category_code,payee:r.payee_label,description:r.description,currency:r.currency,amount:minorInput(r.amount),date:r.expense_date,receipt:r.receipt_ref!==null});
+function Options({items}:{items:Record<string,string>}){return <><option value="">اختار</option>{Object.entries(items).map(([k,v])=><option key={k} value={k}>{v}</option>)}</>;}
+function UnavailablePanel({message,retry}:{message:string;retry?:()=>void}){return <div className="expense-state" role="alert"><Unavailable>{message}</Unavailable>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة التحقق</button>}</div>;}
+function ResourceView<T>({resource,reload,children}:{resource:Resource<Loaded<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
+ if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
+ if(resource.status!=='ready')return <LoadingState/>;
+ const data=resource.data;
+ return data.kind==='ready'?<>{children(data.value)}</>:data.kind==='unavailable'?<UnavailablePanel message={data.message} retry={reload}/>:<ErrorState message={data.message} retry={reload}/>;
+}
+function FieldValues({items}:{items:readonly [string,ReactNode][]}){return <dl className="expense-values">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;}
+function Identifiers({items}:{items:readonly [string,string|null][]}){return <details className="expense-identifiers"><summary>تفاصيل المعرّفات</summary>{items.map(([label,id])=><div key={label}>{label}: {id?<bdi dir="ltr" className="billing-id">{id}</bdi>:'غير متاح'}</div>)}</details>;}
+function Facts({facts,label}:{facts:ExpenseFacts|ExpenseView;label:string}){return <FieldValues items={[[ 'التصنيف',label],['الجهة المستفيدة',optionLabel(payees,facts.payee_label)],['الوصف',optionLabel(descriptions,facts.description)],['تاريخ المصروف (القاهرة)',formatDate(facts.expense_date)],['مرجع إيصال داخلي',facts.receipt_ref?'مطلوب / محفوظ':'غير مضاف']]}/>;}
+export function Expenses({me}:{me:Me}){
+ if(!expenseGrant(me)&&!adGrant(me))return <UnavailablePanel message="القسم غير متاح لحسابك."/>;
+ return <Screen key={me.user.id+accessKey(me)} me={me}/>;
+}
+function Screen({me}:{me:Me}){
+ const [tab,setTab]=useState<Tab>(expenseGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[reconcile,setReconcile]=useState(false);
+ const mutation=useMutation(),heading=useRef<HTMLHeadingElement>(null),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
+ const catalog=useResource(tab==='expense'&&expenseGrant(me)?'expense-catalog':null,s=>load(()=>categories(me,s)));
+ const adCatalog=useResource(tab==='ad'&&adGrant(me)?'ad-catalog':null,s=>load(()=>accounts(me,s)));
+ const stored=useResource(tab==='expense'&&record?JSON.stringify([record.expense_id,record.version]):null,s=>load(async()=>{if(!record)throw Error('missing record');const x=await readExpense(me,record.expense_id,record.version,s);if(record.terminal&&x.status==='draft')throw Error('unexpected draft');return x;}));
+ const cats=catalog.resource.status==='ready'&&catalog.resource.data.kind==='ready'?catalog.resource.data.value:[],adAccounts=adCatalog.resource.status==='ready'&&adCatalog.resource.data.kind==='ready'?adCatalog.resource.data.value:[];
+ const row=stored.resource.status==='ready'&&stored.resource.data.kind==='ready'?stored.resource.data.value:null,chosen=adAccounts.find(a=>a.id===ad.account),busy=mutation.pending||mutation.uncertain||reconcile;
+ useEffect(()=>{if(review)heading.current?.focus();},[review]);
+ function start(i:Intent){if(reviewRef.current||busy)return;setFeedback(null);setRetryChecked(false);reviewRef.current=i;setReview(i);}
+ function clearReview(){if(busy)return;reviewRef.current=null;setReview(null);setFeedback(null);}
+ function switchTab(next:Tab){if(busy||reviewRef.current)return;setTab(next);setFeedback(null);}
+ function prepareExpense(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;setFeedback(null);const n=parseMinor(input.amount);
+  if(n===null||!input.currency||!cats.some(c=>c.code===input.category)||!validDay(input.date)){setFeedback({unavailable:false,message:'راجع التصنيف والعملة والمبلغ والتاريخ؛ التاريخ المستقبلي غير مسموح.'});return;}
+  const facts:ExpenseFacts={category_code:input.category,payee_label:input.payee,description:input.description,currency:input.currency,amount:n,expense_date:input.date,receipt_ref:input.receipt?'internal_receipt':null};
+  if(!validFacts(facts)||record&&(!row||row.status!=='draft'||record.terminal)){setFeedback({unavailable:false,message:'راجع بيانات المسودة وحالتها الحالية.'});return;}
+  try{start(record&&row?{kind:'revise',facts,id:row.expense_id,version:row.version}:{kind:'create',facts,key:crypto.randomUUID()});}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية.'});}
+ }
+ function prepareAd(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;setFeedback(null);const n=parseSpendMinor(ad.amount,ad.kind);
+  if(!chosen||!validDay(ad.day)||n===null||ad.kind==='base'&&chosen.sync_start_date!==null&&ad.day>=chosen.sync_start_date||ad.kind==='adjustment'&&!Object.hasOwn(adReasons,ad.reason)){setFeedback({unavailable:false,message:'راجع الحساب واليوم والمبلغ ونوع السجل. بعد بدء المزامنة لا يُسمح بسجل أساسي يدوي؛ التسوية تحتاج سببًا ومبلغًا غير صفري.'});return;}
+  try{start({kind:'ad',spend:{account_id:chosen.id,day:ad.day,campaign_key:'account',currency:chosen.currency,amount:n,kind:ad.kind,reason_code:ad.kind==='base'?null:ad.reason,idempotency_key:crypto.randomUUID()}});}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية.'});}
+ }
+ async function send(){
+  const i=reviewRef.current;if(!i||mutation.pending||reconcile)return;
+  if(mutation.uncertain){if(!retryChecked)return;mutation.resetAfterReview();}
+  setRetryChecked(false);setFeedback(null);
+  const result=await mutation.run(s=>execute(me,i,s));
+  if(result.status==='success'){
+   uncertainRef.current=false;reviewRef.current=null;setReview(null);
+   if(result.data.kind==='expense'){setRecord({...result.data.ack,terminal:result.data.terminal});setEditing(false);setCancelReason('');stored.reload();}
+   else if(i.kind==='ad')setAdReceipt({spend:i.spend,entry_id:result.data.entry_id,label:adAccounts.find(a=>a.id===i.spend.account_id)?.label??'غير متاح'});
+  }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية غير مؤكدة أو الاتصال غير متاح. راجع السجل قبل إعادة نفس الطلب، ولا تنشئ طلبًا آخر.'});}
+  else if(result.status==='error'){
+   if(uncertainRef.current){setReconcile(true);setFeedback({unavailable:true,message:'لم تتأكد نتيجة المحاولة السابقة. راجع السجل مع الإدارة قبل أي عملية جديدة.'});return;}
+   setFeedback({unavailable:result.code==='forbidden'||result.code==='not_found'||result.code==='csrf',message:result.code==='conflict'?'الفترة المحاسبية مغلقة أو العملية متعارضة مع الحالة الحالية. راجع البيانات؛ لا يوجد تأجيل تلقائي.':result.message});
+   if(result.code==='conflict'&&record)stored.reload();
+  }
+ }
+ function newExpense(){if(busy||reviewRef.current)return;setRecord(null);setInput(initialExpense());setEditing(true);setFeedback(null);}
+ const showFeedback=feedback&&(feedback.unavailable?<UnavailablePanel message={feedback.message}/>:<ErrorState message={feedback.message}/>);
+ const editable=expenseGrant(me)&&(!record||row?.status==='draft'&&!record.terminal);
+ function renderReview(i:Intent){
+  const isAd=i.kind==='ad',f=i.kind==='create'||i.kind==='revise'?i.facts:i.kind==='ad'?null:i.row,spend=i.kind==='ad'?i.spend:null;
+  const amount=spend?.amount??f?.amount,currency=spend?.currency??f?.currency;
+  return <section className="billing-panel expense-review" aria-label="مراجعة العملية"><h3 tabIndex={-1} ref={heading}>{intentTitle[i.kind]}</h3><p className="hint">راجع القيمة والعملة والبيانات قبل إرسال الطلب.</p><div className="expense-total"><span>المبلغ بالعملة المختارة</span><Money amount={amount} currency={currency}/></div>
+   {f&&<Facts facts={f} label={catLabel(cats,f.category_code)}/>}
+   {spend&&<FieldValues items={[[ 'الحساب',adAccounts.find(a=>a.id===spend.account_id)?.label??'غير متاح'],['اليوم (القاهرة)',formatDate(spend.day)],['نوع السجل',spend.kind==='base'?'إجمالي أساسي':'تسوية'],['السبب',spend.reason_code?optionLabel(adReasons,spend.reason_code):'غير مطلوب']]}/>}
+   {i.kind==='cancel'&&<p>سبب الإلغاء: {optionLabel(cancelReasons,i.reason)}</p>}
+   <p className="billing-notice">{isAd?'تسجيل سجل صرف فقط؛ ترحيل دفتر الأستاذ ليس ضمن هذه العملية.':i.kind==='confirm'?'سيُسجل المصروف مقابل التزام مستحق؛ لن يتم سداد نقدي. بعد التأكيد لا يمكن تعديل المصروف.':i.kind==='cancel'?'إلغاء المسودة فقط، دون ترحيل.':'حفظ مسودة فقط، دون ترحيل أو سداد.'}</p>
+   {showFeedback}{mutation.uncertain&&!reconcile&&<label className="billing-check"><input type="checkbox" checked={retryChecked} onChange={e=>setRetryChecked(e.target.checked)}/>راجعت السجل وأريد إعادة نفس الطلب بنفس البيانات والمعرّف</label>}
+   {reconcile&&record&&<button type="button" className="billing-secondary" onClick={stored.reload}>إعادة قراءة السجل</button>}
+   <div className="screen-actions"><button type="button" className="primary-action" disabled={mutation.pending||reconcile||mutation.uncertain&&!retryChecked} onClick={()=>void send()}>{mutation.pending?'جاري الإرسال…':mutation.uncertain?'إعادة نفس الطلب':i.kind==='confirm'?'تأكيد الترحيل':i.kind==='cancel'?'تأكيد الإلغاء':isAd?'تأكيد تسجيل الصرف':'حفظ المسودة'}</button><button type="button" className="billing-secondary" disabled={busy} onClick={clearReview}>رجوع</button></div>
+  </section>;
+ }
+ return <section className="billing-screen expense-screen" dir="rtl"><PageHeader title="المصروفات والصرف الإعلاني"><p className="billing-intro">تسجيل المصروفات ومراجعتها، والصرف اليدوي لكل حساب وعملة. تسجيل السداد خارج نطاق هذه الشاشة.</p></PageHeader>
+ <nav className="billing-tabs" aria-label="أقسام المصروفات"><button type="button" aria-pressed={tab==='expense'} disabled={busy||!!review} onClick={()=>switchTab('expense')}>المصروفات العامة</button><button type="button" aria-pressed={tab==='ad'} disabled={busy||!!review} onClick={()=>switchTab('ad')}>الصرف الإعلاني</button></nav>
+ {review?renderReview(review):tab==='expense'?(!expenseGrant(me)?<UnavailablePanel message="إدارة المصروفات غير متاحة لحسابك."/>:<>
+  {record&&<ResourceView resource={stored.resource} reload={stored.reload}>{r=><article className="billing-panel expense-record"><header className="billing-panel-heading"><h3>{states[r.status]}</h3><p>الحالة والمبالغ من السجل المقروء من السيرفر.</p></header><div className="expense-total"><span>قيمة المصروف</span><Money amount={r.amount} currency={r.currency}/></div><Facts facts={r} label={catLabel(cats,r.category_code)}/><FieldValues items={[[ 'حالة السداد',r.payment_status?payments[r.payment_status]:'غير متاح'],['المبلغ المسدد',<Money amount={r.paid_amount} currency={r.currency}/>],['المتبقي',<Money amount={r.outstanding} currency={r.currency}/>],['تاريخ الترحيل',r.posting_date?formatDate(r.posting_date):'غير متاح']]}/><Identifiers items={[[ 'معرّف المصروف',r.expense_id],['معرّف القيد',r.journal_id],['مرجع الإيصال',r.receipt_ref]]}/>
+   {r.status==='draft'&&!record.terminal&&!editing?<ResourceView resource={catalog.resource} reload={catalog.reload}>{list=><div className="expense-draft-actions"><div className="screen-actions"><button type="button" className="primary-action" disabled={busy||!list.some(c=>c.code===r.category_code)||!validDay(r.expense_date)} onClick={()=>start({kind:'confirm',row:r})}>مراجعة ترحيل المصروف</button><button type="button" className="billing-secondary" disabled={busy} onClick={()=>{setInput(expenseInput(r));setEditing(true);setFeedback(null);}}>تعديل المسودة</button></div><div className="expense-cancel"><label>سبب إلغاء المسودة<select value={cancelReason} onChange={e=>setCancelReason(e.target.value)}><Options items={cancelReasons}/></select></label><button type="button" className="billing-secondary" disabled={busy||!Object.hasOwn(cancelReasons,cancelReason)} onClick={()=>start({kind:'cancel',row:r,reason:cancelReason})}>مراجعة الإلغاء</button></div></div>}</ResourceView>:r.status!=='draft'?<><p className="hint">السجل غير قابل للتعديل. التصحيح بمسار عكس مستقل إن كان مسموحًا.</p><button type="button" className="billing-secondary" onClick={newExpense}>مصروف جديد</button></>:null}
+   </article>}</ResourceView>}
+  {editing&&editable&&<section className="billing-panel billing-form"><header className="billing-panel-heading"><h3>{record?'تعديل بيانات المسودة':'تسجيل مصروف جديد'}</h3><p>البيانات تبقى محلية لحين تأكيد حفظ المسودة. لا تكتب بيانات شخصية.</p></header><ResourceView resource={catalog.resource} reload={catalog.reload}>{list=>list.length?<form onSubmit={prepareExpense} autoComplete="off"><fieldset disabled={busy}><legend>بيانات المصروف</legend><div className="billing-fields">
+   <label>تصنيف المصروف<select required value={input.category} onChange={e=>setInput(v=>({...v,category:e.target.value}))}><option value="">اختار</option>{list.map(c=><option value={c.code} key={c.code}>{c.label}</option>)}</select></label>
+   <label>الجهة المستفيدة<select required value={input.payee} onChange={e=>setInput(v=>({...v,payee:e.target.value}))}><Options items={payees}/></select></label>
+   <label>العملة<select required value={input.currency} onChange={e=>setInput(v=>({...v,currency:e.target.value as Currency|''}))}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></label>
+   <label>المبلغ<input required inputMode="decimal" dir="ltr" value={input.amount} onChange={e=>setInput(v=>({...v,amount:e.target.value}))}/></label>
+   <label>تاريخ المصروف (القاهرة)<input required type="date" max={todayInCairo()} value={input.date} onChange={e=>setInput(v=>({...v,date:e.target.value}))}/></label>
+   <label>وصف المصروف<select required value={input.description} onChange={e=>setInput(v=>({...v,description:e.target.value}))}><Options items={descriptions}/></select></label>
+   <label className="billing-check billing-full"><input type="checkbox" checked={input.receipt} onChange={e=>setInput(v=>({...v,receipt:e.target.checked}))}/>مرجع إيصال داخلي (اختياري)</label>
+   </div></fieldset>{showFeedback}<div className="billing-form-footer"><Money amount={parseMinor(input.amount)} currency={input.currency}/><div className="screen-actions"><button type="submit" className="primary-action" disabled={busy}>مراجعة المصروف</button>{record&&<button type="button" className="billing-secondary" onClick={()=>{setEditing(false);setFeedback(null);}}>إلغاء التعديل المحلي</button>}</div></div></form>:<EmptyState message="لا توجد تصنيفات مصروفات نشطة متاحة من السيرفر."/>}</ResourceView></section>}
+ </>):(!adGrant(me)?<UnavailablePanel message="إدخال الصرف الإعلاني غير متاح لحسابك وفق الصلاحيات الحالية."/>:adReceipt?<article className="billing-panel expense-record" role="status"><h3>تم تسجيل سجل الصرف الإعلاني</h3><div className="expense-total"><Money amount={adReceipt.spend.amount} currency={adReceipt.spend.currency}/></div><FieldValues items={[[ 'الحساب',adReceipt.label],['اليوم',formatDate(adReceipt.spend.day)],['الترحيل للدفتر','غير متاح']]}/><p>هذا إقرار بتسجيل السجل فقط، وليس تأكيدًا للترحيل أو السداد.</p><Identifiers items={[[ 'معرّف السجل',adReceipt.entry_id]]}/><button type="button" className="billing-secondary" onClick={()=>{setAdReceipt(null);setAd(initialAd());}}>سجل صرف جديد</button></article>:<section className="billing-panel billing-form"><header className="billing-panel-heading"><h3>إدخال الصرف الإعلاني اليدوي</h3><p>إجمالي يومي للحساب؛ العملة ثابتة من الحساب. لا اتصال بمنصة الإعلان ولا ترحيل تلقائي.</p></header><ResourceView resource={adCatalog.resource} reload={adCatalog.reload}>{list=>list.length?<form onSubmit={prepareAd}><fieldset disabled={busy}><legend>بيانات الصرف</legend><div className="billing-fields">
+  <label>الحساب الإعلاني<select required value={ad.account} onChange={e=>setAd(v=>({...v,account:e.target.value}))}><option value="">اختار الحساب</option>{list.map(a=><option value={a.id} key={a.id}>{a.label} · {a.currency}</option>)}</select></label><label>العملة<input readOnly value={chosen?.currency??'غير متاح'}/></label>
+  <label>اليوم (القاهرة)<input required type="date" max={todayInCairo()} value={ad.day} onChange={e=>setAd(v=>({...v,day:e.target.value}))}/></label><label>نوع السجل<select value={ad.kind} onChange={e=>setAd(v=>({...v,kind:e.target.value as AdInput['kind'],reason:''}))}><option value="base">إجمالي أساسي</option><option value="adjustment">تسوية</option></select></label>
+  <label>المبلغ<input required dir="ltr" inputMode="decimal" value={ad.amount} onChange={e=>setAd(v=>({...v,amount:e.target.value}))}/></label>{ad.kind==='adjustment'&&<label>سبب التسوية<select required value={ad.reason} onChange={e=>setAd(v=>({...v,reason:e.target.value}))}><Options items={adReasons}/></select></label>}
+  </div><p className="hint">التسوية تعديل موجب أو سالب غير صفري لسجل أساسي موجود. المبلغ الأساسي يمكن أن يكون صفرًا فعليًا.</p></fieldset>{showFeedback}<div className="billing-form-footer"><Money amount={parseSpendMinor(ad.amount,ad.kind)} currency={chosen?.currency}/><button type="submit" className="primary-action" disabled={busy}>مراجعة الصرف</button></div></form>:<EmptyState message="لا توجد حسابات إعلانية نشطة متاحة من السيرفر."/>}</ResourceView></section>)}
+ </section>;
+}

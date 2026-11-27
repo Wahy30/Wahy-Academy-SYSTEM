@@ -626,3 +626,22 @@ bdi,[dir=ltr] { unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 }
 
 .billing-desktop-rows .billing-truncated-id,.followup-desktop .followup-truncated-id { max-inline-size:min(100%,11rem); }
+
+/* Expense pilot: use billing tokens, wrap values rather than clipping, no horizontal table. */
+.expense-screen .expense-record,.expense-screen .expense-review,.expense-screen .expense-state{display:grid;gap:1rem;min-width:0;overflow-wrap:anywhere}
+.expense-screen .expense-state{background:var(--neutral-soft);border:1px solid var(--border);border-radius:12px;padding:1rem;justify-items:start}
+.expense-screen .expense-state .billing-unavailable{max-width:100%;border:0;padding:0}
+.expense-screen .expense-total{display:grid;gap:.25rem;padding:1rem;background:var(--neutral-soft);border:1px solid var(--border);border-radius:12px}
+.expense-screen .expense-total>span{color:var(--muted);font-size:13px}
+.expense-screen .expense-total .billing-money{font-size:clamp(1.3rem,4vw,1.9rem)}
+.expense-screen .billing-money{white-space:normal;overflow-wrap:anywhere}
+.expense-screen .expense-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;margin:0}
+.expense-screen .expense-values>div{display:grid;gap:.3rem;min-width:0;border-bottom:1px solid var(--border);padding:.5rem 0}
+.expense-screen .expense-values dt{color:var(--muted);font-size:13px}
+.expense-screen .expense-values dd{margin:0;overflow-wrap:anywhere}
+.expense-screen .expense-identifiers{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.expense-screen .expense-identifiers summary{cursor:pointer}
+.expense-screen .expense-draft-actions{display:grid;gap:.75rem}
+.expense-screen .expense-cancel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.75rem;align-items:end}
+.expense-screen .expense-review .screen-actions{flex-wrap:wrap}
+@media(max-width:640px){.expense-screen .expense-values,.expense-screen .expense-cancel{grid-template-columns:minmax(0,1fr)}.expense-screen .screen-actions>button{flex:1 1 auto}.expense-screen .billing-form-footer .screen-actions{width:100%}}

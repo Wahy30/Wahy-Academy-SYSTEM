@@ -1,6 +1,6 @@
 // AUD-011b: tests only, fictional audit fixtures. Design agreed by engineer, ChatGPT and Main; owner unconfirmed.
 // Money logic reviewed by ChatGPT only, not an independent human review.
-// Finding | Current source | Acceptance (expected failure at baseline 289fd22)
+// Finding | Current source | Acceptance (engineer reproduced baseline failures at 6acf47f; regression tests now ordinary)
 // AUD-011b-B1 | audit-redaction.ts:75-87 | SQL reads at most 100 audit rows per page, keyset (at,id), no OFFSET.
 // AUD-011b-B2 | audit-redaction.ts:75-123 | after interruption, committed pages are not rewritten or counted twice.
 // No proposed runtime APIs are mocked. Only the existing real D1 read/batch boundary is observed/interrupted.
@@ -18,12 +18,12 @@ type Read={sql:string;size:number};
 const auditRows=async(id:string)=>(await stmt('SELECT id,actor,user_id,entity,entity_id,action,at,request_id,before_json,after_json,redaction_id,redacted_at FROM audit_log WHERE entity=?1 AND entity_id=?2 ORDER BY at,id',entity,id).all<AuditRow>()).results;
 const permits=async(id:string)=>(await stmt('SELECT status,rows_redacted FROM audit_redactions WHERE EXISTS(SELECT 1 FROM json_each(targets_json) WHERE value=?1) ORDER BY id',entity+':'+id).all<{status:string;rows_redacted:number}>()).results;
 beforeAll(async()=>{await resetFamilies();},timeout);
-async function seed(id:string,n:number){
+async function seed(id:string,n:number,stamp=at){
   // Historical audit-only fixture, like test/audit-redaction.test.ts; entity_id is an opaque synthetic reference.
   // All rows share an exact timestamp to require the id tie-breaker at page boundaries.
   for(let offset=0;offset<n;offset+=50){
     const batch:D1PreparedStatement[]=[];
-    for(let k=offset;k<Math.min(n,offset+50);k++)batch.push(auditStatement(env.DB,{actor:'user:u_admin',userId:'u_admin',requestId:null,at,entity,entityId:id,action:'update',before:{reason_note:'Fake before '+k,amount:k+1},after:{reason_note:'Fake after '+k,amount:k+1}}));
+    for(let k=offset;k<Math.min(n,offset+50);k++)batch.push(auditStatement(env.DB,{actor:'user:u_admin',userId:'u_admin',requestId:null,at:stamp,entity,entityId:id,action:'update',before:{reason_note:'Fake before '+k,amount:k+1},after:{reason_note:'Fake after '+k,amount:k+1}}));
     await env.DB.batch(batch);
   }
 }
@@ -55,7 +55,7 @@ function exactErasure(before:AuditRow[],after:AuditRow[],n:number){
 }
 for(const n of [0,1,100,101,500,501,1001])describe('AUD-011b B1 — '+n+' audit rows on one target',()=>{
   let id:string,other:string,before:AuditRow[],after:AuditRow[],unrelated:AuditRow[],observed:ReturnType<typeof observe>,result:Awaited<ReturnType<typeof redactAudit>>;
-  // Setup and actual helper execution are outside it.fails: fixture/runtime errors must not masquerade as a known gap.
+  // Exercise the actual helper and D1 before checking the regression assertions.
   beforeAll(async()=>{
     id=ulid();other=ulid();await seed(id,n);await seed(other,1);
     before=await auditRows(id);unrelated=await auditRows(other);observed=observe();
@@ -67,7 +67,7 @@ for(const n of [0,1,100,101,500,501,1001])describe('AUD-011b B1 — '+n+' audit 
     expect(observed.reads.length).toBeGreaterThan(0);
     if(n<=100)expect(Math.max(...observed.reads.map(r=>r.size))).toBeLessThanOrEqual(100);
   },timeout);
-  if(n>100)it.fails('AUD-011b-B1: actual audit SELECT pages stay <=100 with keyset, no OFFSET',()=>{
+  if(n>100)it('AUD-011b-B1: actual audit SELECT pages stay <=100 with keyset, no OFFSET',()=>{
     expect(observed.reads.length).toBeGreaterThan(0);
     expect(observed.reads.map(r=>r.size),'unbounded audit-row read at baseline').not.toContain(n);
     expect(Math.max(...observed.reads.map(r=>r.size))).toBeLessThanOrEqual(100);
@@ -92,8 +92,22 @@ describe('AUD-011b B2 — interruption after two committed pages',()=>{
     expect(initialPermits.reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(committed);
     exactErasure(before,after,n);expect(finalPermits.every(p=>p.status==='closed')).toBe(true);expect(await auditRows(other)).toEqual(unrelated);
   },timeout);
-  it.fails('AUD-011b-B2: retry does not rewrite committed pages or count progress twice',()=>{
+  it('AUD-011b-B2: retry does not rewrite committed pages or count progress twice',()=>{
     expect({committedPermits:after.slice(0,committed).map(r=>r.redaction_id),totalProcessed:finalPermits.reduce((sum,p)=>sum+p.rows_redacted,0)},'retry must resume from committed progress').toEqual({committedPermits:partial.slice(0,committed).map(r=>r.redaction_id),totalProcessed:n});
   });
 });
+it('AUD-011b B2: a late row behind the durable cursor is not skipped on retry',async()=>{
+  const id=ulid();await seed(id,101);
+  const original=await auditRows(id);
+  await expect(redactAudit(observe(2).db,request(id))).rejects.toThrow(/fictional AUD-011b interruption/);
+  const partial=await auditRows(id);
+  exactErasure(original.slice(0,100),partial.slice(0,100),100);
+  expect(partial.slice(100)).toEqual(original.slice(100));
+  await seed(id,1,'2026-01-14T12:00:00.000Z');
+  const late=(await auditRows(id))[0]!;
+  const resumed=await redactAudit(observe().db,request(id)),after=await auditRows(id);
+  expect(resumed.rows).toBe(2);exactErasure([late,...original],after,102);
+  expect(after.slice(1,101)).toEqual(partial.slice(0,100));
+  expect((await permits(id)).reduce((sum,p)=>sum+p.rows_redacted,0)).toBe(102);
+},timeout);
 // B6: retain test/accounting-review-3-invariants.test.ts R3-04 unchanged; run it alongside this suite.

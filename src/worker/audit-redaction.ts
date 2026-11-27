@@ -72,54 +72,82 @@ export async function redactAudit(db: D1Database, r: RedactionRequest): Promise<
   const targets = [...new Set(r.targets.map((t) => `${t.entity}:${t.entityId}`))];
   const at = (r.now ?? new Date()).toISOString();
 
-  const { results } = await db
-    .prepare(
-      `SELECT id, before_json, after_json FROM audit_log
-       WHERE (entity || ':' || entity_id) IN (SELECT value FROM json_each(?1)) ORDER BY at, id`,
-    )
-    .bind(JSON.stringify(targets))
-    .all<{ id: string; before_json: string | null; after_json: string | null }>();
+  // Closed permits and the immutable row keys are durable checkpoints. Scope/field matching
+  // recovers the high-water key without another table; verify from the beginning on resume
+  // because late audit rows can have older timestamps and other redactors can overlap.
+  const targetJson = JSON.stringify(targets), fieldJson = JSON.stringify(fields);
+  type Cursor = { at: string; id: string };
+  type Row = Cursor & { before_json: string | null; after_json: string | null; redaction_id: string | null; closed: number };
+  const scope = "(a.entity || ':' || a.entity_id) IN (SELECT value FROM json_each(?1))";
+  const saved = await db.prepare(
+    `SELECT a.at,a.id FROM audit_log a JOIN audit_redactions p ON p.id=a.redaction_id
+     WHERE ${scope} AND p.status='closed' AND p.targets_json=?1 AND p.fields_json=?2
+     ORDER BY a.at DESC,a.id DESC LIMIT 1`,
+  ).bind(targetJson, fieldJson).first<Cursor>();
+  let firstId = '', rows = 0;
 
-  let firstId = '';
-  let rows = 0;
-  // تصريح واحد على الأقل (حتى لو مفيش سطور) عشان العملية نفسها تتسجل.
-  for (let i = 0; i === 0 || i < results.length; i += REDACTION_CHUNK) {
-    const chunk = results.slice(i, i + REDACTION_CHUNK);
+  async function commitPage(chunk: Row[]) {
     const id = ulid();
-    if (!firstId) firstId = id;
-    const res = await db.batch([
-      db
-        .prepare(
-          `INSERT INTO audit_redactions (id, targets_json, fields_json, reason, requested_by, status, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, 'open', ?6, ?6)`,
-        )
-        .bind(id, JSON.stringify(targets), JSON.stringify(fields), r.reason, r.actor, at),
-      ...chunk.map((row) =>
-        db
-          .prepare('UPDATE audit_log SET before_json = ?2, after_json = ?3, redaction_id = ?4, redacted_at = ?5 WHERE id = ?1')
-          .bind(row.id, scrubJsonText(row.before_json, set), scrubJsonText(row.after_json, set), id, at),
-      ),
-      db
-        .prepare(
-          `UPDATE audit_redactions SET status = 'closed', updated_at = ?2,
-             rows_redacted = (SELECT COUNT(*) FROM audit_log WHERE redaction_id = ?1)
-           WHERE id = ?1`,
-        )
-        .bind(id, at),
+    // Guard the observed redaction version in the same transaction. A concurrent redactor
+    // changes redaction_id; do not overwrite its work or count a stale page as completed.
+    const guard = chunk.length ? [db.prepare(
+      `INSERT INTO tx_guards(ok) SELECT NULL WHERE EXISTS (
+         SELECT 1 FROM json_each(?1) j LEFT JOIN audit_log a ON a.id=json_extract(j.value,'$[0]')
+         WHERE a.id IS NULL OR a.redaction_id IS NOT json_extract(j.value,'$[1]'))`,
+    ).bind(JSON.stringify(chunk.map(row => [row.id,row.redaction_id])))] : [];
+    await db.batch([
+      ...guard,
+      db.prepare(
+        `INSERT INTO audit_redactions (id, targets_json, fields_json, reason, requested_by, status, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'open', ?6, ?6)`,
+      ).bind(id, targetJson, fieldJson, r.reason, r.actor, at),
+      ...chunk.map(row => db.prepare(
+        'UPDATE audit_log SET before_json = ?2, after_json = ?3, redaction_id = ?4, redacted_at = ?5 WHERE id = ?1',
+      ).bind(row.id, scrubJsonText(row.before_json, set), scrubJsonText(row.after_json, set), id, at)),
+      db.prepare(
+        `UPDATE audit_redactions SET status = 'closed', updated_at = ?2,
+           rows_redacted = (SELECT COUNT(*) FROM audit_log WHERE redaction_id = ?1)
+         WHERE id = ?1`,
+      ).bind(id, at),
       auditStatement(db, {
-        actor: r.actor,
-        userId: r.userId,
-        requestId: null,
-        at,
-        entity: 'audit_log',
-        entityId: id,
-        action: 'redact',
-        // من غير قيم شخصية: الأهداف (معرفات) والحقول والسبب بس.
+        actor: r.actor, userId: r.userId, requestId: null, at, entity: 'audit_log', entityId: id, action: 'redact',
+        // No snapshots or personal values in the receipt.
         after: { redactionId: id, targets, fields, reason: r.reason },
       }),
     ]);
-    for (let k = 1; k <= chunk.length; k++) rows += res[k]!.meta.changes ?? 0;
+    if (!firstId) firstId = id;
+    rows += chunk.length;
   }
+
+  async function scan(from: Cursor | null): Promise<number> {
+    let cursor = from, seen = 0;
+    for (;;) {
+      const page: Row[] = (await db.prepare(
+        `SELECT a.at,a.id,a.before_json,a.after_json,a.redaction_id,COALESCE(p.status='closed',0) AS closed
+         FROM audit_log a LEFT JOIN audit_redactions p ON p.id=a.redaction_id
+         WHERE ${scope} AND (?2 IS NULL OR (a.at,a.id)>(?2,?3))
+         ORDER BY a.at,a.id LIMIT ${REDACTION_CHUNK}`,
+      ).bind(targetJson, cursor?.at ?? null, cursor?.id ?? null).all<Row>()).results;
+      if (!page.length) return seen;
+      // A closed permit alone is not sufficient: verify the current JSON against the requested
+      // fields, including overlapping earlier erasures. First-time nonpersonal rows still get a receipt.
+      const pending = page.filter(row => !row.closed || scrubJsonText(row.before_json,set) !== row.before_json || scrubJsonText(row.after_json,set) !== row.after_json);
+      if (pending.length) await commitPage(pending);
+      seen += page.length;
+      const last = page[page.length-1]!;
+      cursor = { at:last.at,id:last.id };
+      if (page.length < REDACTION_CHUNK) return seen;
+    }
+  }
+
+  if (saved) await scan(saved);
+  // Full bounded verification catches holes and rows added behind the saved cursor. The
+  // append-only row count also detects a late insertion behind this verification pass.
+  const seen = await scan(null);
+  const total = await db.prepare(`SELECT COUNT(*) AS n FROM audit_log a WHERE ${scope}`).bind(targetJson).first<{n:number}>();
+  if (!total || total.n !== seen) throw new Error('audit redaction scope changed; retry');
+  // Preserve the existing audit receipt for an empty/no-new-work request.
+  if (!firstId) await commitPage([]);
   return { redactionId: firstId, rows };
 }
 

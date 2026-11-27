@@ -1,9 +1,24 @@
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED.
-import type { EventHandler } from '../../contracts/module';
+import type { EventHandler,HandlerTx } from '../../contracts/module';
+import { conflict } from './validation';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, mergePath } from '../families/queries';
 import { redactAudit } from '../../worker/audit-redaction';
 
-const noteTargets=async(db:D1Database,familyId:string)=>(await db.prepare('SELECT id FROM payment_requests WHERE family_id IN '+FAMILY_AND_MERGED_SQL+' AND reason_note IS NOT NULL').bind(familyId).all<{id:string}>()).results.map(r=>({entity:'payment_requests',entityId:r.id}));
+// Keep target reads and redaction target sets small. The runtime still owns the source-row commit.
+const NOTE_SCOPE=' FROM payment_requests WHERE family_id IN '+FAMILY_AND_MERGED_SQL+' AND reason_note IS NOT NULL AND (?2 IS NULL OR id>?2)';
+async function redactNotes(db:D1Database,tx:HandlerTx,now:Date,familyId:string){
+  let cursor:string|null=null,found=false;
+  for(;;){
+    const page=(await db.prepare('SELECT id'+NOTE_SCOPE+' ORDER BY id LIMIT 100').bind(familyId,cursor).all<{id:string}>()).results;
+    if(!page.length){tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1'+NOTE_SCOPE+')',[familyId,cursor]);return found;}
+    const last=page[page.length-1]!.id,ids=page.map(r=>r.id);
+    await redactAudit(db,{targets:ids.map(entityId=>({entity:'payment_requests',entityId})),fields:['reason_note'],reason:'erasure_request',actor:tx.actor,userId:null,now});
+    // A late merged descendant may introduce notes even behind the cursor. Fail the source write
+    // rather than clear a note whose audit was not redacted; retry from the beginning.
+    tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1'+NOTE_SCOPE+' AND id<=?3 AND id NOT IN (SELECT value FROM json_each(?4)))',[familyId,cursor,last,JSON.stringify(ids)]);
+    found=true;cursor=last;
+  }
+}
 export const onFamilyMerged:EventHandler<'family.merged'>=async(event,{env,tx,now})=>{
   const source=event.payload.sourceFamilyId,path=await mergePath(env.DB,source),final=path[path.length-1]!;
   if(final===source)return;
@@ -19,8 +34,7 @@ export const onFamilyMerged:EventHandler<'family.merged'>=async(event,{env,tx,no
       // A late erasure changes this snapshot; retry instead of moving free text to a closed family.
       tx.assert('SELECT 1 FROM families WHERE id=?1 AND anonymized_at IS ?2',[final,target!.anonymized_at]);
       if(target!.anonymized_at!==null){
-        const targets=await noteTargets(env.DB,source);
-        if(targets.length)await redactAudit(env.DB,{targets,fields:['reason_note'],reason:'erasure_request',actor:tx.actor,userId:null,now});
+        await redactNotes(env.DB,tx,now,source);
         clear=',reason_note=NULL';
       }
     }
@@ -30,9 +44,10 @@ export const onFamilyMerged:EventHandler<'family.merged'>=async(event,{env,tx,no
 };
 // Only free text is erased; financial facts and decision timestamps remain intact.
 export const onFamilyAnonymized:EventHandler<'family.anonymized'>=async(event,{env,tx,now})=>{
-  const familyId=event.payload.familyId,targets=await noteTargets(env.DB,familyId);
-  if(!targets.length)return;
-  await redactAudit(env.DB,{targets,fields:['reason_note'],reason:'erasure_request',actor:tx.actor,userId:null,now});
+  const familyId=event.payload.familyId,erased='SELECT 1 FROM families WHERE id=?1 AND anonymized_at IS NOT NULL';
+  if(!await env.DB.prepare(erased).bind(familyId).first())return conflict('family erasure unavailable');
+  tx.assert(erased,[familyId]);
+  if(!await redactNotes(env.DB,tx,now,familyId))return;
   tx.run('UPDATE payment_requests SET reason_note=NULL WHERE family_id IN '+FAMILY_AND_MERGED_SQL+' AND reason_note IS NOT NULL',[familyId],
     {entity:'payment_requests',entityId:familyId,action:'anonymize',after:{cleared:['reason_note']}});
 };

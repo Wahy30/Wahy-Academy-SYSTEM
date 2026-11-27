@@ -123,10 +123,11 @@ describe('Dashboard phase 1 — local fixture contract (no backend implementatio
  // screen-dashboard-3 retains a local fixture loader; these tests exercise
  // actual preview behavior for the six backlog items, not the missing server
  // rules. Keep each original TODO until its real implementation exists.
- it('DC-T01-preview: legacy coverage never publishes a paid-family value and respects the narrower current grants',async()=>{
+ it('DC-T01-preview: unavailable coverage never publishes a cohort value and respects the narrower preview grants',async()=>{
   for(const role of ['owner','admin'] as const){
    const me=actor(role),rows=await load(role),coverage=find(rows,'attribution_coverage');
-   expect(coverage.source).toBe('attribution_payment');expect(Object.keys(coverage).sort()).toEqual([...common,...legacyCoverage].sort());assertUnavailable(coverage);
+   expect(Object.keys(coverage).sort()).toEqual([...common,...fields(coverage)].sort());
+   expect(values(coverage).source).toBe(Object.hasOwn(coverage,'eligible_paid_families')?'attribution_payment':'attribution_acquisition');assertUnavailable(coverage);
    expect(coverage.reason_code).toBe('incomplete_attribution');
    for(const grant of ['families.read','billing.read']){
     const restricted={...me,permissions:me.permissions.filter(p=>p!==grant)},result=await loadDashboardDemo(restricted,DEFAULT_FILTERS,'sample',new AbortController().signal);
@@ -142,7 +143,8 @@ describe('Dashboard phase 1 — local fixture contract (no backend implementatio
    await act(async()=>root.render(<DecisionDashboard me={actor('owner')}/>));
    const card=host.querySelector<HTMLElement>('[data-metric="attribution_coverage"]');expect(card).not.toBeNull();
    expect(card!.querySelector('.decision-value')?.textContent).toBe('غير متاح');
-   const details=Array.from(card!.querySelectorAll('.decision-facts dd'),el=>el.textContent);expect(details).toHaveLength(6);expect(details.every(v=>v==='غير متاح')).toBe(true);
+   const fixture=find(await load('owner'),'attribution_coverage');
+   const details=Array.from(card!.querySelectorAll('.decision-facts dd'),el=>el.textContent);expect(details).toHaveLength(Object.hasOwn(fixture,'eligible_paid_families')?6:7);expect(details.every(v=>v==='غير متاح')).toBe(true);
    expect(card!.querySelector('footer')?.textContent).toContain('العينة (n): غير متاح');expect(card!.textContent).toContain('حجم العينة غير متاح');expect(card!.textContent).not.toContain('عينة صغيرة');
    // Positive control: a real known small sample elsewhere is not hidden by
    // simply hiding every warning or every number in every metric.
@@ -200,12 +202,16 @@ describe('Dashboard phase 1 — local fixture contract (no backend implementatio
    expect(fetch).not.toHaveBeenCalled();
   }finally{vi.unstubAllGlobals();}
  });
- // Pending implementation: no fabricated aggregate function or test-only
- // suppression algorithm that would pass independently of the production code.
- it.todo('DC-T01 acquisition coverage: eligible_families + referral_families, attribution_acquisition source, no paid-family denominator (screen still on old unavailable DTO)');
- it.todo('DC-T02 k=20 release rule: n=null/0/1/19 withheld; n=20 all matched and n=40 split 20+20 releasable; 19+1 and 99+1 withheld with n, all counts, ratio and small_sample null (no coverage aggregator/suppressor; owner decision pending)');
- it.todo('DC-T03 complementary suppression: no inference from overlapping windows, totals, revisions, roles or exports; fixed completed month snapshot (no approved release layer)');
- it.todo("DC-T04 cash receipts: seed payment and refund kinds plus deleted payment and split allocations; gross_receipts_minor and n count only live kind='payment' once per receipt/currency (no dashboard cash query)");
- it.todo("DC-T05 invoice collection numerator: exclude allocations linked to kind='refund', distinguish noncash credit and corrections (no dashboard collection query or approved cutoff)");
- it.todo('DC-T06 server HTTP aggregate contract: strict DTO keys/currencies, unavailable reason/null, safe integer minor units/no -0, authorization and no mixed totals (no registered dashboard aggregate route)');
+ // RED acceptance tests: the new acquisition contract is proposed, not
+ // implemented or approved on this checkout. The other five targets exercise
+ // real HTTP in test/dashboard-phase1-release-contract.test.ts, not mocks.
+ it('DC-T01 release: acquisition coverage must use the corrected schema, never a paid-family denominator',async()=>{
+  for(const role of ['owner','admin'] as const)for(const scenario of ['sample','unavailable'] as const){
+   const row=find(await load(role,scenario),'attribution_coverage');
+   expect(Object.keys(row).sort(),'corrected acquisition DTO not yet implemented').toEqual([...common,...specific.attribution_coverage].sort());
+   expect(values(row).source).toBe('attribution_acquisition');expect(row.n_unit).toBe('family');expect(row.currency).toBeNull();
+   expect(Object.hasOwn(row,'eligible_paid_families')).toBe(false);
+   if(row.availability==='unavailable')assertUnavailable(row);
+  }
+ });
 });

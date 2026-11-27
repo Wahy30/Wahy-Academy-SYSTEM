@@ -416,6 +416,8 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Reference:** H phases B/H, refund primitive; billing/ledger-legacy.ts.
 
+**Owner-approved technical maintenance note (2026-11-27, AUD-002):** The versioned read-only Cairo ledger calendar uses Intl Africa/Cairo data, with UTC coverage 1970-01-01 inclusive through the end of 2050 (2051-01-01T00:00:00.000Z exclusive). Dates outside coverage fail closed in the legacy posting adapter and are reconciliation mismatches for existing posted journals; do not guess an offset, rewrite historical journal dates, or automatically reopen periods. Extend the calendar with a new reviewed migration **before 2050**, and review changes to IANA tzdata/Egyptian law sooner if needed; rerun every interval boundary and ±1-second parity test against time.ts. This is approval of the technical maintenance requirement only, not approval of A04's unresolved refund-effective-date policy, source activation, or production.
+
 <a name="decision-a05"></a>
 
 ### A05 (phase A/B) — Approve activation of financial posting types individually.

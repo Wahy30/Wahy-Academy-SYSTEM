@@ -278,13 +278,13 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
     const id=await duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:600,currency:'EGP'}),before=await ledger();
     expect(await dispatch(id)).toBe('retry');expect(await handled(id,'payment')).toBe(false);expect(await journal('payment',f.payment)).toBeNull();expect(await ledger()).toEqual(before);
   });
-  it('rejects a replay on the wrong exact Cairo day even when SQL accepts the alternate offset',async()=>{
+  it('rejects a replay on the wrong exact Cairo day and flags SQL reconciliation mismatch',async()=>{ // AUD-002: SQL now validates the exact Cairo day.
     const f=await fixture();await enable('payment');
     // January Cairo is UTC+2: 21:30 is still Jan 15; raw journal fixture uses Jan 16 (+3).
     await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",f.payment);
     await rawJournal('payment',f.payment,'record',600);
-    expect((await reconcile()).issues.filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([]);
-    const before=await snapshot();await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict',message:'legacy posting date differs'});expect(await snapshot()).toEqual(before);
+    expect((await reconcile()).issues.filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([{source_type:'payment',source_id:f.payment,issue:'amount_mismatch'}]); // AUD-002: wrong historical day is a mismatch.
+    const before=await snapshot();await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict',message:'legacy source has reconciliation differences'});expect(await snapshot()).toEqual(before); // AUD-002: reconciliation rejects before replay.
   });
   it('rejects a disabled source even on exact posted replay and when disabled after a concurrent winner',async()=>{
     const f=await fixture();await enable('invoice');await enable('payment');await backfill('invoice',f.invoice);

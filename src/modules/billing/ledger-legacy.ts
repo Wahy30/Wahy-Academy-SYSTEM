@@ -21,10 +21,12 @@ export async function sourceEnabled(db:D1Database,type:LegacyType){
 }
 export const document=(db:D1Database,type:LegacyType,id:string)=>db.prepare('SELECT * FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2').bind(type,id).first<LegacyDocument>();
 export const sourceIssues=async(db:D1Database,type:LegacyType,id:string)=>(await db.prepare('SELECT issue FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2').bind(type,id).all<{issue:LegacyIssue['issue']}>()).results.map(r=>r.issue);
-function postingDate(instant:string){
+async function postingDate(db:D1Database,instant:string){
   const d=new Date(instant);
   if(!Number.isFinite(d.getTime())||d.toISOString()!==instant)return conflict('invalid legacy accounting timestamp');
-  const day=cairoToday(d);if(!isIsoDate(day))return conflict('invalid legacy posting day');return day;
+  const day=cairoToday(d);if(!isIsoDate(day))return conflict('invalid legacy posting day');
+  const calendar=await db.prepare("SELECT date(?1,printf('%+d minutes',offset_minutes)) AS day FROM ledger_cairo_utc_offsets_v1 WHERE ?1>=start_utc AND ?1<end_utc").bind(instant).first<{day:string|null}>();
+  if(!calendar||calendar.day!==day)return conflict('Cairo accounting calendar unavailable or differs');return day;
 }
 async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
   const sql=line.is_category===1?"SELECT a.id AS account_id,h.id AS category_version_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND h.active=1 AND a.active=1 AND h.version=(SELECT MAX(h2.version) FROM financial_category_history h2 WHERE h2.category_id=c.id) AND a.account_type=c.category_type"
@@ -38,7 +40,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   if(!d||d.valid!==1||(expected&&(d.amount!==expected.amount||d.currency!==expected.currency)))return conflict('legacy source facts invalid');
   const issues=await sourceIssues(ctx.db,type,id);
   if(issues.some(i=>i!=='missing'))return conflict('legacy source has reconciliation differences');
-  const day=postingDate(d.instant);
+  const day=await postingDate(ctx.db,d.instant);
   if(!issues.includes('missing')){
     const saved=await ctx.db.prepare("SELECT id,posting_date FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND status='posted'").bind(type,id,d.posting_kind).first<{id:string;posting_date:string}>();
     if(!saved||saved.posting_date!==day)return conflict('legacy posting date differs');
@@ -88,5 +90,5 @@ export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{curr
   const d:LegacyDocument={source_type:'invoice',source_id:id,posting_kind:'issue',currency:v.currency,instant:ctx.now.toISOString(),amount:v.total,gross:v.subtotal,discount:v.discount_total,valid:1};
   const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,debit,credit,currency:v.currency});
   const lines=[l('receivable',0,v.total,0),l('tuition',1,0,v.subtotal)];if(v.discount_total>0)lines.push(l('discount',1,v.discount_total,0));
-  return stageMappedLegacy(ctx,d,postingDate(d.instant),lines);
+  return stageMappedLegacy(ctx,d,await postingDate(ctx.db,d.instant),lines);
 }

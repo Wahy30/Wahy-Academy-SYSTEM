@@ -1402,5 +1402,18 @@ Evidence: relayed reviewer run, not independently verified by the engineer; scra
 | 8 credit expiry | 209 [run] 300→200→100→0 over ten simulated years; [read] no expiry column; decide expiry/unapply. |
 | 12/13 credit note / overdue | 208 [run] paid no payment/no overdue marker; reason explanation not confirmed (no reason field in tested view); partial flagged by status/date, not amount; choose policy. |
 | 14 periods | 193/203/204 [run] family SQL check, deferral replay, invoice back-dating; 194/205 smoke; 213 shared refusal includes expense/payroll confirm with late_expense/late_salary (15+18 in 194), payments in locked month refused separately. No closing snapshot or reopen policy chosen. |
-| Catalog / privacy | 191 equal 9/12; 206 [run] 17 isolated CANCELLED cases only, other 22 triggers removed; actual migration and confirmed/voided not proven. |
+| Catalog / privacy | 191 equal 9/12; 206/219 [run] 17 cases x 3 statuses (cancelled, confirmed, voided) with other triggers removed; real confirm/void service path not run in isolated probe; actual migration not proven. 230/231 separate simulated legacy service/reader coverage, raw v1 retained. |
 | Concurrency | 217 [run] modelled stale-read SQLite interleaving, not D1 or real parallel; no general guarantee. |
+
+## Owner decision follow-up — Parts 219–243 (unconfirmed by owner)
+
+Evidence: relayed reviewer run, not independently verified by the engineer; scratch, fake data. اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك. Money logic reviewed by ChatGPT only, not an independent human review. No owner choice.
+
+| Open item | Relayed findings and decision boundary |
+|---|---|
+| Legacy invalid-source / DD-O7 | 220/226/242 [run] family-wide block across invoices and raw 2–3 hops, soft-delete does not clear; real merge widens to target book. Global close block separate (207); raw removal is not approved remediation. Decide historical treatment. |
+| Expense metadata / retention | 219 isolated 17 x 3 status cases; 222 fixed catalog max 22 and 500/501 boundary; 230/231 simulated v1 raw text and receipt remain, sampled service readers hide them. 232 payroll legacy reason code visible in history. No HTTP/backup privacy assurance; retention after erasure undecided. |
+| Periods and date messages | 221/229 [run] Cairo midnight payroll posting, runtime timezone data; payment before posting date gives generic unavailable text. 234 proposed invoice→payment→refund backfill before first close; no ordering policy approved. |
+| Retry UX / races | 224/225/228/233/234/238/240 [run] modelled stale-read interleaving on SQLite, not D1, not real parallel; up to six writers in selected cases; payments may reject despite sufficient room, no general guarantee. Decide retry UX, not relaxed guards. |
+| Outbox | 227/239 [run] sibling handlers and child events proceed, failing event retries, one alert per terminal failure, no duplicate checked DB effect. Non-DB idempotency and recovery unresolved. |
+| Merge / reversal / drafts | 235/241/242/243 [run] real ownership moves, separate currencies and period guards, pending requests and drafts moved, same-period draft loser stays open at confirmation conflict; no guided UI path confirmed, inferred only. Decide conflict handling; merge races untested. |

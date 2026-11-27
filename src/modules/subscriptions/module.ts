@@ -2,7 +2,7 @@
 // الإيقاف المؤقت والإيقاف، تغيير الباقة كسطر جديد، وتنبيه حد ساعات المدرس، وتضارب التوليد (lesson_conflicts — M-03).
 // ملكية البيانات: الكاتب الوحيد لـ packages و subscriptions و schedules و lessons (privacy.ts: subscriptions و lessons subject family —
 // ملاحظة الحصة شخصية). price_list: الجدول اتعمل هنا (migration 0016 + seed) والكاتب بتاعه billing (مهمة ٩) — هنا قراءة بس.
-// progress_reports (مرحلة ٢) هيتضاف هنا لما يتبني.
+// Progress report pointer and immutable versions (service-only pilot).
 // الدمج والإخفاء: handlers.ts. المهام (حد الساعات) في وحدة tasks من الحدث. مفيش مهام تواصل من هنا.
 // الصلاحيات (CLAUDE.md §١١): الإدارة والتنسيق كامل · المبيعات قراءة · التسويق أرقام مجمعة · المدرس طلابه بس + تسجيل الحضور.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
@@ -38,10 +38,10 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/lesson-conflicts', handler: 'conflicts', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lesson-conflicts/:id/resolve', handler: 'resolveConflict', permission: 'subscriptions.write' },
   ],
-  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows'],
+  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows', 'progress_reports', 'progress_report_versions'],
   emits: [
     'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped', 'subscription.pauseHold',
-    'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
+    'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity', 'progressReport.submitted', 'progressReport.sent',
   ],
   handles: {
     'family.merged': 'onFamilyMerged',

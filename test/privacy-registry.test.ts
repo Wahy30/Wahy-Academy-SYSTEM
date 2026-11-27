@@ -6,6 +6,8 @@ import { isFamilySubject, PRIVACY_REGISTRY as ALL_REGISTRY } from '../src/worker
 import { PERSONAL_FIELDS } from '../src/worker/personal-fields';
 import { MODULES } from '../src/worker/modules';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
+import { clearProgressReportFixtures } from './support/progress-reports-harness';
+beforeEach(clearProgressReportFixtures);
 
 // Task 8a fixture cleanup (before existing family FK reset).
 beforeEach(async () => {
@@ -122,6 +124,10 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
      VALUES (?1, ?2, ?3, 'tch_fx', 'pkg_m30_w2', 1000, 'USD', 'stopped', '2030-01-01', '2030-02-01', 'other', 'Fake stop note', 'Fake pause note', 'Africa/Cairo', ?4, ?4)`,
     [`sub_fx_${k}`, `ch_fx_${k}`, f, nowIso()],
   ],
+  progress_report_versions: (f,k) => [
+    "INSERT INTO progress_report_versions(id,report_id,subscription_id,family_id,month,version,memorized_from,memorized_to,level_key,rating,surah_completed,teacher_notes,created_at,updated_at) VALUES(?1,?2,?3,?4,'2030-01',1,'surah:2:1','surah:2:5','beginner',4,0,'Fake report note',?5,?5)",
+    ['progress_version_fx_'+k,'progress_report_fx_'+k,'sub_fx_'+k,f,nowIso()],
+  ],
   lesson_conflicts: (f, k) => [
     `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, opened_at, note, created_at, updated_at)
      VALUES (?1, 'sub_fx', ?2, 'sc_fx', date('2030-01-01', '+' || ?4 || ' days'), 'tch_fx', '2030-01-02T18:00:00.000Z', 30, 'teacher_busy', ?3, 'Fake conflict note', ?3, ?3)`,
@@ -138,6 +144,10 @@ const DEPENDENTS = Object.keys(PRIVACY_REGISTRY).filter((t) => t !== 'families' 
 
 const insert = (table: string, familyId: string, k: number) => {
   const [sql, p] = FIXTURES[table]!(familyId, k);
+  if (table === 'progress_report_versions') return db().batch([
+    db().prepare(sql).bind(...p),
+    db().prepare("INSERT INTO progress_reports(id,subscription_id,family_id,child_id,teacher_id,month,current_version,revision,status,created_at,updated_at) VALUES(?1,?2,?3,?4,'tch_fx','2030-01',1,1,'draft',?5,?5)").bind(p[1],p[2],familyId,'ch_fx_'+k,p[4]),
+  ]);
   if (table === 'payment_requests') {
     return db().batch([
       db().prepare(sql).bind(...p),

@@ -124,6 +124,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'end_date', 'paused_at', 'pause_return_date', 'pause_id', 'pause_hold_until', 'pause_warning_on', 'pause_warned_at', 'pause_released_on', 'stop_reason_key', 'replaces_subscription_id', 'schedule_tz', 'lessons_generated_until',
     ],
   },
+  progress_reports: { owner: 'subscriptions', personal: {}, other: [...BASE,'subscription_id','family_id','child_id','teacher_id','month','current_version','revision','status','submitted_at','reviewed_at','reviewed_by','sent_to_parent_at','sent_by'] },
+  progress_report_versions: { owner: 'subscriptions', appendOnly: true, personal: { memorized_from:N,memorized_to:N,level_key:N,rating:N,surah_completed:N,teacher_notes:N }, other: [...BASE,'report_id','subscription_id','family_id','month','version','correction_reason_key'] },
   lesson_conflicts: {
     // تضارب التوليد (M-03): ملاحظة الحل نص حر ← شخصي (trigger 0017).
     owner: 'subscriptions',

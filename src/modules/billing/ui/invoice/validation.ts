@@ -1,7 +1,7 @@
 import { isIsoDate } from '../../../../shared/time';
 import { todayInCairo } from '../../../../web/format';
 import { validId,validCurrency } from '../client';
-import type { DraftInput,Facts,Discount,Policy } from './types';
+import type { DraftInput,DraftView,Facts,Discount,Policy } from './types';
 export const minor=(v:unknown,min=0):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&!Object.is(v,-0);
 export const cap=(v:unknown):v is number=>minor(v)&&v<=10000;
 export function decimalMinor(input:string):number|null{
@@ -13,13 +13,25 @@ export function decimalText(n:number){const b=BigInt(n);return String(b/100n)+'.
 export const percent=(n:number)=>decimalText(n)+'%';
 export function currentPeriod(now=new Date()){const start=todayInCairo(now).slice(0,7)+'-01',end=new Date(Date.UTC(Number(start.slice(0,4)),Number(start.slice(5,7)),1)).toISOString().slice(0,10);return {start,end};}
 export const overlaps=(start:string,end:string|null,from:string,to:string)=>isIsoDate(from)&&isIsoDate(to)&&from<to&&start<to&&(end===null||end>from)&&(end===null||end>start);
+export function dateProblem(from:string,to:string,due:string):string|null{
+  if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ويجب أن يكون تاريخًا صالحًا.';
+  if(!isIsoDate(from)||!isIsoDate(to)||to<=from)return 'نهاية الفترة يجب أن تكون بعد البداية، والتاريخان صالحان.';
+  return null;
+}
+export const CAP_EXCEEDED='إجمالي الخصم يتجاوز الحد المسموح للحساب الحالي. راجع المسودة وسياسة الخصم.';
+export function confirmationProblem(draft:DraftView,policy:Policy):string|null{
+  if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps)||!minor(draft.subtotal,1)||!minor(draft.discount_total)||draft.discount_total>draft.subtotal)return 'بيانات الخصم غير متاحة للتحقق.';
+  if(BigInt(draft.discount_total)*10000n>BigInt(draft.subtotal)*BigInt(policy.cap_bps))return CAP_EXCEEDED;
+  if(policy.actor_role==='admin'&&draft.owner_override!==0)return draft.owner_override===1?'المسودة تتضمن تجاوزًا خاصًا بحد المالك؛ لا يمكن للإدارة تأكيدها.':'تعذر التحقق من تجاوز حد المالك؛ لا يمكن للإدارة تأكيد المسودة.';
+  return null;
+}
 type Preview={ok:true;facts:Facts}|{ok:false;message:string};
 const fail=(message:string):Preview=>({ok:false,message});
 const discountOk=(d:Discount)=>minor(d.value)&&(d.mode==='amount'||d.mode==='bps'&&d.value<=10000);
 function discountAmount(d:Discount,base:number){return d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);}
 export function preview(input:DraftInput,policy:Policy):Preview{
   if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم غير متاحة.');
-  if(!validId(input.family_id)||!isIsoDate(input.period_start)||!isIsoDate(input.period_end)||input.period_start>=input.period_end||!isIsoDate(input.due_date))return fail('راجع الأسرة والفترة وتاريخ الاستحقاق.');
+  const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(!validId(input.family_id))return fail('راجع الأسرة.');
   if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('لا يمكن جمع اشتراكات بعملات مختلفة في فاتورة واحدة.');
   if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختر من اشتراك واحد إلى ٢٠ اشتراكًا وراجع الخصم.');
   const seen=new Set<string>();let subtotal=0,lineTotal=0;

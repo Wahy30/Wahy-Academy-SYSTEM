@@ -4,10 +4,10 @@ import { listFamilies,getFamily } from '../../../families/ui/client';
 import { PACKAGE_LABELS,LIST_LIMIT_MAX } from '../../../subscriptions/keys';
 import { isIsoDate } from '../../../../shared/time';
 import { validId,validCurrency } from '../client';
-import { cap,minor,preview,sameFacts } from './validation';
+import { cap,minor,preview,sameFacts,confirmationProblem } from './validation';
 import type { DraftInput,DraftView,FamilyChoice,FamilyData,InvoiceSubscription,Policy,Reason } from './types';
 const denied=()=>new HttpError(403,'forbidden'),bad=()=>new HttpError(500,'internal');
-async function request<T>(method:string,path:string,body:unknown,signal:AbortSignal):Promise<T>{try{return await api<T>(method,path,body,signal);}catch(e){if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===403&&e.code!=='csrf')throw new HttpError(403,'forbidden');if(e instanceof HttpError&&e.status===409)throw new HttpError(409,'conflict');throw e;}}
+async function request<T>(method:string,path:string,body:unknown,signal:AbortSignal):Promise<T>{try{return await api<T>(method,path,body,signal);}catch(e){if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===403&&e.code!=='csrf')throw new HttpError(403,'forbidden');if(e instanceof HttpError&&e.status===409)throw new HttpError(409,'conflict');if(e instanceof HttpError&&e.status===400)throw new HttpError(400,'validation');throw e;}}
 const guard=(me:Me)=>{if(!canOpenPage(me,'issueInvoice'))throw denied();};
 const text=(v:unknown)=>typeof v==='string'&&v.trim()?v:null;
 const object=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
@@ -39,7 +39,14 @@ function ack(r:unknown,key:'draft_id'|'invoice_id'){const o=object(r),id=o?.[key
 export async function saveDraft(me:Me,input:DraftInput,p:Policy,signal:AbortSignal){guard(me);if(!preview(input,p).ok)throw new HttpError(400,'validation');return ack(await request<unknown>('POST','/billing/invoice-drafts',input,signal),'draft_id');}
 export async function reviseDraft(me:Me,id:string,input:DraftInput,p:Policy,reason:Reason,signal:AbortSignal){guard(me);if(!preview(input,p).ok)throw new HttpError(400,'validation');return ack(await request<unknown>('POST',path(id)+'/revise',{reason_code:reason,draft:input},signal),'draft_id');}
 export async function cancelDraft(me:Me,id:string,reason:Reason,signal:AbortSignal){guard(me);const result=ack(await request<unknown>('POST',path(id)+'/cancel',{reason_code:reason},signal),'draft_id');if(result!==id)throw bad();return result;}
-export async function confirmDraft(me:Me,id:string,signal:AbortSignal){guard(me);return ack(await request<unknown>('POST',path(id)+'/confirm',{},signal),'invoice_id');}
+// Only fixed local messages, never arbitrary server error text.
+export class InvoiceConfirmValidation extends HttpError {constructor(readonly safeMessage:string){super(400,'validation');}}
+export async function confirmDraft(me:Me,draft:DraftView,signal:AbortSignal){
+  guard(me);if(draft.status!=='draft'||!validId(draft.id))throw new HttpError(409,'conflict');
+  const current=await policy(me,signal),problem=confirmationProblem(draft,current);if(problem)throw new InvoiceConfirmValidation(problem);
+  try{return ack(await request<unknown>('POST',path(draft.id)+'/confirm',{},signal),'invoice_id');}
+  catch(e){if(e instanceof HttpError&&e.status===400)throw new InvoiceConfirmValidation('رفض الخادم تأكيد المسودة: راجع حد الخصم المسموح للحساب الحالي؛ قد يكون الخصم تجاوز السقف أو توجد بيانات غير صالحة.');throw e;}
+}
 export async function readDraft(me:Me,id:string,signal:AbortSignal):Promise<DraftView>{
   guard(me);const r=await api<DraftView>('GET',path(id),undefined,signal);
   if(!r||r.id!==id||!['draft','superseded','cancelled','confirmed','voided','returned'].includes(r.status)||!minor(r.version,1)||!cap(r.cap_bps)||!Array.isArray(r.lines)||!r.lines.every(l=>l&&typeof l==='object')||(r.invoice_id!==null&&!validId(r.invoice_id))||(r.status==='confirmed'&&!r.invoice_id))throw bad();

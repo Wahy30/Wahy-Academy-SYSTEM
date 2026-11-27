@@ -54,8 +54,8 @@ export async function revisePayroll(ctx:Ctx,input:unknown){
 export async function cancelPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),why=code(v.reason_code),e=await payrollState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {payroll_id:id,version:e.version};
-  requireAccountingReason('payroll_cancel',why);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
+  requireAccountingReason('payroll_cancel',why);
   guardActor(ctx,actor);guardPayroll(ctx,e);stagePayrollHistory(ctx,id,version+1,'cancelled',e,null,null,null,why);await commitPayroll(ctx);return {payroll_id:id,version:version+1};
 }
 export async function payrollPaid(db:D1Database,id:string){

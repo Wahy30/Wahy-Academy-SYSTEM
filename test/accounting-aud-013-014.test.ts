@@ -44,7 +44,7 @@ it('AUD-013 A20 policy gate: rejects a synthetic phone-like reason code',async()
   expect.soft(safeRefusal(err),'unapproved numeric reason').toBe(true);
   expect(await count('SELECT COUNT(*) AS n FROM expense_history WHERE expense_id=?1 AND reason_code=?2',reasonExpense,fake),'AUD-013 numeric reason persisted').toBe(0);
 },timeout);
-it.fails('AUD-014 P01 policy gate: refuses synthetic personal text before immutable storage',async()=>{
+it('AUD-014 P01 policy gate: refuses synthetic personal text before immutable storage',async()=>{
   // example.test is fictional; this is not a complete PII detector.
   const fake='fictional.person@example.test',err=await capture(()=>createExpense(ctx(),{expense:{...expenseFacts,description:fake},idempotency_key:crypto.randomUUID()}));
   expect.soft(safeRefusal(err),'P01 synthetic personal text must not enter history').toBe(true);

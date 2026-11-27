@@ -27,8 +27,8 @@ async function readReplay(ctx:Ctx,e:PayrollState){if(!await ctx.db.prepare(VALID
 export async function confirmPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','deferral_reason']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await payrollState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
-  if(reason!==null)requireAccountingReason('payroll_defer',reason);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
+  if(reason!==null)requireAccountingReason('payroll_defer',reason);
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');
   if(reason===null&&await isPeriodLocked(ctx.db,e.period_end))return conflict('payroll period locked; explicit deferral required');
@@ -71,8 +71,8 @@ interface OriginalLine{id:string;account_id:string;category_version_id:string|nu
 export async function voidPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=code(v.reason_code),e=await payrollState(ctx.db,id);
   if(e?.status==='voided'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
-  requireAccountingReason('payroll_void',reason);
   if(!e||e.status!=='confirmed'||e.version!==version||!e.journal_id||!e.category_version_id||!e.posting_date)return conflict('confirmed payroll unavailable for void');
+  requireAccountingReason('payroll_void',reason);
   if(await payrollPaid(ctx.db,id)!==0)return conflict('paid payroll cannot be voided');
   await guardOriginal(ctx,e);await enabledSource(ctx,'journal_reversal');
   const day=cairoToday(ctx.now);if(day<e.posting_date||await isPeriodLocked(ctx.db,day))return conflict('payroll void period locked or unavailable');

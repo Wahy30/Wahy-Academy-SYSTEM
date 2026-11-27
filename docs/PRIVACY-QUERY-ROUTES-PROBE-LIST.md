@@ -701,7 +701,7 @@ Open owner decisions: keep manual payroll or approve a rate/hour formula; define
 
 ### 6.14.10 Wrangler offline dry-run — S2 relay 116 (follow-up to 113)
 
-[run] Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: wrangler deploy --dry-run, no login or network, nothing deployed. Default, -e staging and -e production each exit 0; Total Upload 575.60 KiB, gzip 138.39 KiB. Bindings use fictional D1 identifiers from wrangler.toml. This demonstrates bundle construction only, not actual deployment, valid live bindings, D1 migration or runtime readiness. Lint remains a verification gap.
+[run] Reported accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`: wrangler deploy --dry-run, no login or network, nothing deployed. Default, -e staging and -e production each exit 0; Total Upload 575.60 KiB, gzip 138.39 KiB. Bindings use placeholder D1 identifiers from wrangler.toml: all-zero UUID for local default only, REPLACE_WITH_STAGING_D1_ID and REPLACE_WITH_PRODUCTION_D1_ID for staging/production (configuration source checked by this editor). This demonstrates bundle construction only, not actual deployment, valid live bindings, D1 migration or runtime readiness. Lint remains a verification gap.
 
 ### 6.14.11 Credit lots and applications — S2 relays 115 and 117
 
@@ -727,7 +727,7 @@ Part 117 closes the earlier source-only invoice-cap check; preserve the distinct
 
 The 19 numbered behaviours with their exact reported evidence tags are recorded separately in [OWNER-DECISIONS-AR.md](OWNER-DECISIONS-AR.md#سلوكيات-118a118b--19-بندا-للمالك-والمهندس). They overlap the existing decision register; not 19 distinct newly discovered defects or owner decisions. Relay 118a row 1 refers to 11 source flags seeded inactive in migration 0031, not the full final schema count. Editor's separate source read on `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49` confirms 0031_ledger_seed.sql contains those 11 inactive rows and 0042_expense_posting.sql adds expense_payment inactive, so the earlier 12 total remains consistent; no seed execution by this editor.
 
-[read] Relay 118c/118c2: billing/module.ts has 11 routes only, no /ledger, /expenses or /payroll; reports /funnel, /hours, /stop-reasons; teachers GET/POST /teachers/:id/rates; no billing screens in src/web at this pin. All new accounting stages A–F are service-only, need ledgerAuth integration and explicit endpoint inventory/contracts. The accounting business probes in 109–117 were through service layer, not HTTP; the separate 112d route-absence gates and 113/116 compilation/build/dry-run checks are not service business probes. No UI integration pass inferred. 118a/b tags record that relay's scope; earlier reported runs remain historical, not fresh execution by 118. All policy choices remain open.
+[read] Relay 118c/118c2: billing/module.ts has 11 routes only, no /ledger, /expenses or /payroll; reports /funnel, /hours, /stop-reasons; teachers GET/POST /teachers/:id/rates (payroll.read/manage; rate catalog, not payroll documents); no billing screens in src/web at this pin. All new accounting stages A–F are service-only, need ledgerAuth integration and explicit endpoint inventory/contracts. The accounting business probes in 109–117 were through service layer, not HTTP; the separate 112d route-absence gates and 113/116 compilation/build/dry-run checks are not service business probes. No UI integration pass inferred. 118a/b tags record that relay's scope; earlier reported runs remain historical, not fresh execution by 118. All policy choices remain open.
 
 **Evidence for 115/115b/116/117/118a/b/c/c2:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Accounting base `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; transport labels, no raw logs or rerun by this editor. DD-O7 unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
@@ -775,6 +775,51 @@ No double spend observed in these bounded tests. Loser receives a conflict rathe
 Reviewer agent run, scratch, relayed via the 010 account; review of docs-final-12 through docs-final-17. Reported verdict: accurate, conservative wording in compared items, no incorrect number found, no owner choice selected. 390/141/114 reproduced [run], different measurement scopes retained. Historical 33-row owner table reviewed in that scope was unconfirmed/open; this is not the count of the current expanded register. Six-run grouping, refund amounts in §6.13, SQLite schema/migration counts including 61/82/497 and 0054–0061, and period-lock rows in §6.14.3 were not re-run by the reviewer agent run. Historical evidence retained, not new execution; row-level tags added. Five delegation labels in the inclusive final-12 through final-17 changes are now attributed to Ahmed, unverified, rather than a verified delegation. The test limitations of 7.2a/b, 7.3 and 7.6 are recorded in §6.14.6.
 
 **Evidence for 119a/b, 121–123:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Accounting evidence base `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; 119 is documentation review. All labels are transport labels. No raw logs or rerun by this editor. DD-O7 open, unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review. أحمد (المستخدم، ليس مالكا قانونيا).
+
+### 6.14.18 Service authorization matrix — S2 relays 124/124b, corrected by 124c/124c2
+
+**Evidence:** [run] 71 tested functions exactly (69 billing + 2 meta); 24 internal helpers excluded, not enumerated in the test total. Accounting-review-11 `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`, fictional scratch. Empty-input authorization probes: o = passed authorization gate only, F = denied. Do not read o as a successful business operation. Final matrix supersedes preliminary approximate group counts and the misleading empty-input outcomes for two ad-spend operations; the reported corrected checks with well-formed inputs deny sales. No fresh run by this editor.
+
+| Group (final 124c) | Owner | Admin | Sales | Marketing | Coordinator | Teacher |
+|---|---|---|---|---|---|---|
+| Ledger ad-spend, credit/credit notes, expenses, invoice drafts, issue/confirm, reports, journals, reconcile, backfill, reversal, payroll, payment-request decisions and direct receipt recording | o | o | F | F | F | F |
+| Owner-only: create/edit ledger account, create/revise financial category, register/activate source, changePeriodLock | o | F | F | F | F | F |
+| createRequest, listMyRequests | o | o | o | F | F | F |
+| listRequests, billing service.list (billing.read), rejection reasons list/create/patch (settings.manage) | o | o | F | F | F | F |
+| createRefundApproval, recordRefund | o (disabled gate) | o (disabled gate) | F | F | F | F |
+| Meta ad-spend ingest | o | F | F | o | F | F |
+| Meta ad-spend list | o | o | o | o | F | F |
+
+[run] ledgerAuth gates owner/admin; sales is denied by role despite billing.recordPayment; marketing/coordinator/teacher fail earlier RBAC. issueInvoice, decide and record use specific owner/admin gates. Period close/reopen owner only. Refunds-disabled blocks owner/admin by default; sales with enabled refund gate not exercised in this matrix (earlier 101 service success is separate evidence). Admin denied Meta ingest; marketing can ingest Meta but not ledger ad-spend. [read] Service-token principal fails ledgerAuth; not executed. Comments in permissions.ts describing "owner decision" are repository assertions, not independently established owner evidence. Ledger/report read services have no own/team row scope for authorized principals; this is a service boundary, not new HTTP exposure (11 legacy billing routes). Neither a complete route authorization test nor a successful financial write is established by empty-input checks.
+
+[read] 124c2: planOverdueMarkers and planReviewMarkers are pure; internal DB read helpers require the caller's authorization and scope checks. Reported helper inventory includes expensePaid, sourceEnabled, isPeriodLocked, payrollPaid, invoiceRows, byKey, paymentView, listRows, allocationLimit, creditLot, expenseState, draftRow, document, readOverdueSettings, payrollState, readReviewMarkerSettings. These are internal helpers, not public endpoints, and must not be used as stand-alone authorization boundaries.
+
+**Route-author acceptance checklist (proposed, not implemented):**
+- Authorize the human/service principal and required permission before calling any internal helper or returning any data; verify role checks using valid-shaped inputs, not only validation failures.
+- Apply canonical family/ownership scope on every family-specific query and response projection, especially invoice/payment/list reads; explicitly approve and document any all-scope administrative/report view.
+- Deny by default; test allowed and denied roles, service-token rejection, cross-family isolation and non-disclosing errors with fictional fixtures. Do not expose internal helpers directly; keep the service's defensive checks and revalidate at commit where required.
+
+Open DD-O7: whether admin may close/reopen periods, ingest Meta ad-spend or issue refunds under dual approval; whether sales remains limited to payment requests rather than direct receipt/ledger writes. No authority expansion selected.
+
+### 6.14.19 Monetary boundaries, rounding and currencies — S2 relays 125/125b
+
+[read] contracts/types.ts approximately line 15: USD and EGP only. Integer minor units; no conversion, FX or currency-specific fractional scale in billing logic (exchange_rates later phase). Mixed currencies rejected, never implicitly converted.
+
+| Check | Reported result (unconfirmed by owner) |
+|---|---|
+| Invalid amounts [run] | Invoice item 0, -1, 10.5, NaN, Infinity, string "100", 2^53, -0, null rejected ("invalid invoice minor amount"); two items whose sum exceeds safe integer rejected. Payment/credit note/credit application zero, negative, fraction or string rejected; credit note 1001 against 1000 rejected. |
+| Discount rounding [run] | Basis points, integer half-up: 1005 at 0.05% -> discount 1; 1001 at 33.33% -> 334 (exact 333.6333, reported approx 333.63); 3 at 50% -> discount 2, total 1 (exact 1.5); 1 at 50% rejected "total must be positive". 100% and amount discount exceeding item rejected. |
+| Safe-integer edges [run] | Invoice 2^53-1 drafted, confirmed and paid in two payments; paid, allocated equals total; one extra rejected. Credit note 2^53-1 confirmed; 2^53 rejected. Two families each with invoice/payment 2^53-1 cause ledger report to reject "ledger report total exceeds safe integer", fail closed without a wrong total. |
+| Currency isolation [run] | USD payment to EGP invoice and reverse, mixed-currency allocations, wrong-currency credit note, EGP lot against USD invoice rejected; payment allocation error "invoice cannot accept allocation". Family credit reads per currency. |
+| Refund currency [read] | refunds.ts approximately 22–23 rechecks payment ID, family, currency and amount; wrong-currency refund not executed in 125 (disabled gate and distinct actors required). Earlier 101b is separate reported run evidence. |
+
+[inferred] Half-up discount can favor the customer by up to half a minor unit per line at a tie; invoice total cannot reach zero. No approved written rounding policy established. Synthetic safe-integer boundary is impractical in normal business (approximately 90 trillion major units assuming 100 minor units per major unit); actual Cloudflare D1 number handling not exercised, local D1 only. No single-currency-per-family constraint: a family can have USD and EGP invoices in different periods (Part 109b item 3, not Part 112). Owner decisions: confirm rounding rule and minor-unit scale for each currency; no FX or monetary change approved.
+
+### 6.14.20 Documentation review — S2 relays 126/126b
+
+Reported review of docs-final-17 through docs-final-19: matches reported runs; no claim of a passing lint run, no named executor identity, no decision marked approved in reviewed items. Corrections applied to the 118 table's attribution (منسوب لأحمد، غير محقق), remove stale decision-register count in that introduction, placeholder D1 wording, distinguish teacher rates from payroll documents, and label the 11+1=12 source seed count as [read]. 125b reference corrected to Part 109b item 3. 124c replaces all preliminary group counts with the exact 71 tested total. No approval, new execution or independent human review.
+
+**Evidence for 124–126b:** reviewer agent run, scratch, relayed via the 010 account; fake data; internal consistency, not owner-approved accounting policy. Accounting pin `cb78df75066c6f5c4e86beb7d6cebb5a0c878b49`; transport labels, no raw logs or rerun by this editor. DD-O7 unconfirmed by owner; delegation unverified. Money logic reviewed by ChatGPT only, not an independent human review.
 
 ## 7. Reviewer output and acceptance
 

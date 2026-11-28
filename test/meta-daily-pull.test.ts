@@ -80,6 +80,18 @@ describe('fake daily Meta spend, existing manual/CSV store',()=>{
       await env.DB.batch([...names.map(n=>env.DB.prepare('DROP TRIGGER '+n)),env.DB.prepare('DELETE FROM ad_spend_account_history WHERE account_id=?1').bind(account_id),env.DB.prepare('DELETE FROM ad_spend_accounts WHERE id=?1').bind(account_id),...defs.map(d=>env.DB.prepare(d!.sql)),env.DB.prepare("DELETE FROM users WHERE id='u_meta_fake'")]);
     }
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('failed and soft-deleted jobs permanently reserve the account/date key',async()=>{
+    const client=new FakeMetaInsightsClient(new Error('fictional failure')),rt=runtime(client),id=await queue(rt);
+    await exhaust(rt,id);
+    for(const deleted of [false,true]){
+      if(deleted)await env.DB.prepare('UPDATE jobs SET deleted_at=?2 WHERE id=?1').bind(id,now.toISOString()).run();
+      expect(await queue(rt)).toBe(id);
+      await expect(env.DB.prepare("INSERT INTO jobs(id,type,payload_json,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,'queued',?4,'cron:daily',?4)").bind(ulid(),META_PULL_JOB,JSON.stringify({account:'usd',date}),now.toISOString()).run()).rejects.toThrow(/UNIQUE constraint failed: index ['"]idx_jobs_meta_daily_account_date['"]/i);
+      expect((await jobs()).results).toMatchObject([{id,status:'failed',attempts:MAX_JOB_ATTEMPTS}]);
+    }
+    expect(client.calls).toHaveLength(MAX_JOB_ATTEMPTS);
+  });
   it('D1 rejects a second scheduled account/date key even outside scheduler',async()=>{
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const rt=runtime(new FakeMetaInsightsClient(sample)),id=await queue(rt),duplicate=ulid();

@@ -1,6 +1,7 @@
 // منطق وحدة pipeline — الكاتب الوحيد لـ stage_history.
 // families.stage_key cache: وحدة families بتحدّثه من الحدث family.stageChanged (مش كتابة مباشرة من هنا).
 // مفيش log لأي بيانات شخصية.
+import { normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { STAGE_KEYS, type StageKey } from '../../contracts/types';
@@ -159,12 +160,8 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
 
   // الملاحظة نص حر: مبتدخلش في حمولة الأحداث، وبتتمسح في إخفاء الهوية (handlers.ts).
   // TODO(الواجهة): تحذير جنب الخانة «متكتبش اسم أو رقم تليفون هنا».
-  let note: string | null = null;
-  if (input.note !== undefined && input.note !== null) {
-    if (typeof input.note !== 'string') fail('note must be text');
-    note = (input.note as string).trim() || null;
-    if (note && note.length > 1000) fail('note too long (max 1000)');
-  }
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const note=normalizedText(input.note,'note',1000,false,false);
 
   const current = await computeStage(db, familyId);
   if (current.last_history_id !== expected) throw new ApiError('conflict', 'card moved since you loaded the board; reload');

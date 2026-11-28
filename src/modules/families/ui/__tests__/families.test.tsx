@@ -21,7 +21,8 @@ const contact:Contact={id:'fictional-contact',phone_e164:phone,relation:'father'
 const card=(patch:Partial<Family>={}):FamilyCard=>({family:family(patch),contacts:[contact],children:[{id:'fictional-child',name:'طفل تجريبي',birth_year:2015,age_at:9,age_recorded_at:stamp,level_key:'beginner',goal_key:'tajweed',teacher_gender_pref:null,notes:hidden,updated_at:stamp}],qualification_answers:[{id:'fictional-answer',question_key:'email',answer:hidden,updated_at:stamp}],objections:[{id:'fictional-objection',objection_key:'price',note:hidden,at:stamp}]});
 const staff:Staff[]=[{id:other,name:'موظف تجريبي آخر',role:'sales',active:true},{id:'fictional-inactive',name:'غير فعال',role:'sales',active:false},{id:'fictional-teacher',name:'مدرس تجريبي',role:'teacher',active:true}];
 const future=()=>cairoDateTimeInput(new Date(Date.now()+86400000).toISOString());
-const validDraft=()=>({...familyDraft(me('sales')),source_key:'website',next_step:'متابعة تجريبية',next_step_at:future(),contacts:[{phone,relation:'father',has_whatsapp:'' as const}]});
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const validDraft=()=>({...familyDraft(me('sales')),parent_name:'اسم تجريبي',source_key:'website',next_step:'متابعة تجريبية',next_step_at:future(),contacts:[{phone,relation:'father',has_whatsapp:'' as const}]});
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 const signal=()=>new AbortController().signal;
 describe('families sales guards',()=>{
@@ -81,7 +82,8 @@ describe('families sales guards',()=>{
   });
   it('requires_family_creation_fields',()=>{
     const d=validDraft();expect(buildFamilyBody(me('sales'),d,labels,[])).not.toBeNull();
-    for(const patch of [{source_key:''},{next_step:''},{next_step_at:''},{assignee_id:''},{contacts:[]},{next_step_at:'2020-01-01T12:00'}])expect(buildFamilyBody(me('sales'),{...d,...patch},labels,[])).toBeNull();
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    for(const patch of [{parent_name:''},{parent_name:'\u200b\u202e'},{source_key:''},{next_step:''},{next_step_at:''},{assignee_id:''},{contacts:[]},{next_step_at:'2020-01-01T12:00'}])expect(buildFamilyBody(me('sales'),{...d,...patch},labels,[])).toBeNull();
     expect(familyDraft(me('sales')).priority).toBe('');expect(familyDraft(me('sales')).source_key).toBe('');
   });
   it('rejects_duplicate_normalized_contacts_and_invalid_primary',()=>{
@@ -90,7 +92,7 @@ describe('families sales guards',()=>{
   });
   it('does_not_open_out_of_scope_duplicate',async()=>{
     duplicate={exists:true,family_id:null,phone_e164:phone};
-    await render('sales');await click('إضافة أسرة');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
+    await render('sales');await click('إضافة أسرة');await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     expect(requests('GET','/api/families/lookup')).toHaveLength(1);expect(requests('POST','/api/families')).toHaveLength(0);
     expect(host.textContent).toContain('الرقم مرتبط بأسرة بالفعل');expect(button('فتح الأسرة الموجودة')).toBeUndefined();

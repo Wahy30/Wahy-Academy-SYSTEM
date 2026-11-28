@@ -6,6 +6,7 @@
 // - «المدرس/الطفل مشغول» من الواجهة المشتركة src/worker/teacher-busy.ts (قبل الكتابة + tx.assert جوه نفس الـ batch).
 // - قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت ← tx.expect + `WHERE updated_at = ?`.
 // - مفيش مهام هنا (tasks بتعملها من الأحداث). مفيش log لأي بيانات شخصية.
+import { normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
@@ -48,11 +49,8 @@ function utcInstant(v: unknown, field: string): Date {
   return d;
 }
 function note(v: unknown): string | null {
-  if (v === undefined || v === null) return null;
-  if (typeof v !== 'string') fail('note must be text');
-  const t = (v as string).trim();
-  if (t.length > NOTE_MAX) fail(`note too long (max ${NOTE_MAX})`);
-  return t || null;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  return normalizedText(v,'note',NOTE_MAX,false,false);
 }
 const party = (v: unknown): ChangedByParty => oneOf(v, CHANGED_BY_PARTY_KEYS, 'changed_by_party');
 

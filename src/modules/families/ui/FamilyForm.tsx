@@ -1,3 +1,4 @@
+import { normalizedText } from '../../../shared/text';
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { LabelSelect, ErrorState, LoadingState } from '../../../web/components';
@@ -14,6 +15,8 @@ export function familyDraft(me: Me,f?: Family): FamilyDraft {
 }
 const optional = (s: string) => s.trim() || null;
 export function buildFamilyBody(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: readonly Staff[],original?: Family,now = Date.now()): Record<string,unknown> | null {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if(!original||d.parent_name!==(original.parent_name??'')){try{normalizedText(d.parent_name,'parent_name',120,true);}catch{return null;}}
   if (!d.next_step.trim() || !labels.sources.some(s=>s.key===d.source_key) || !assignmentAllowed(me,d.assignee_id,staff,original?.assignee_id)) return null;
   if (d.priority && !(PRIORITIES as readonly string[]).includes(d.priority)) return null;
   const dateChanged = !original || d.next_step_at !== cairoDateTimeInput(original.next_step_at);
@@ -52,7 +55,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
     {invalid&&<ErrorState message="راجع الحقول المطلوبة والأرقام والموعد والمسؤول."/>}
     <fieldset disabled={busy}><div className="sales-fields">
-      <label>اسم ولي الأمر<input maxLength={120} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/></label>
+      <label>اسم ولي الأمر<input required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/></label>
       <label>البريد الإلكتروني<input type="email" dir="ltr" maxLength={200} value={draft.email} onChange={e=>change('email',e.target.value)}/></label>
       <label>كود الدولة (ISO)<input maxLength={2} dir="ltr" value={draft.country} onChange={e=>change('country',e.target.value.toUpperCase())}/></label>
       <label>الولاية / المدينة<input maxLength={120} value={draft.state_city} onChange={e=>change('state_city',e.target.value)}/></label>

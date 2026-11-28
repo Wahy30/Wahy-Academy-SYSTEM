@@ -1,3 +1,4 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -12,7 +13,7 @@ export function FamilyChildPicker({me,familyId,childId,family,busy,onFamily,onCh
     <label>بحث عن أسرة<input disabled={busy} value={search} onChange={e=>setSearch(e.target.value)}/></label>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {page&&<><label>الأسرة<select required disabled={busy} value={familyId} onChange={e=>onFamily(e.target.value)}><option value="">اختار الأسرة</option>
-      {familyId&&!rows.some(f=>f.id===familyId)&&<option dir="auto" value={familyId}>{family?.parent_name??'الأسرة المختارة'}</option>}
+      {familyId&&!rows.some(f=>f.id===familyId)&&<option dir="auto" value={familyId}>{family ? (family.parent_name??'بدون اسم') : 'الأسرة المختارة'}</option>}
       {rows.filter(f=>f.id===familyId||(f.parent_name??'').includes(search.trim())).map(f=><option dir="auto" key={f.id} value={f.id}>{f.parent_name??'أسرة بدون اسم'} · {f.id}</option>)}</select></label>
       <div className="screen-actions"><button type="button" className="link" disabled={busy||cursors.length<=1} onClick={()=>setCursors(c=>c.slice(0,-1))}>السابق</button><button type="button" className="link" disabled={busy||!page.next_cursor} onClick={()=>{const next=page.next_cursor;if(next&&!cursors.includes(next))setCursors(c=>[...c,next]);}}>التالي</button></div>
       {!rows.length&&<EmptyState message="مفيش أسر في الصفحة دي."/>}</>}

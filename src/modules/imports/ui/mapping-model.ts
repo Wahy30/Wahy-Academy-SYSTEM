@@ -8,7 +8,8 @@ export type Sheet = { sheet: string; data: Cell[][] };
 export type Binding = Record<string, number>;
 export type Mapping = { version: 1; kind: ImportKind; headerRow: number; width: number; bindings: Binding; moneyUnit: '' | 'major' | 'minor'; dateFormat: '' | 'iso' | 'excel'; listFormat: '' | 'json' | 'comma' };
 export type Selection = { sheetIndex: number; mapping: Mapping };
-export const REQUIRED: Record<ImportKind, readonly string[]> = { teachers: ['name','gender','max_weekly_minutes'], families: ['phone','source_key','assignee_id','next_step','next_step_at'], children: ['family_row_number','name'], subscriptions: ['package_id','agreed_amount','currency','start_date','tz','schedules'] };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const REQUIRED: Record<ImportKind, readonly string[]> = { teachers: ['name','gender','max_weekly_minutes'], families: ['parent_name','phone','source_key','assignee_id','next_step','next_step_at'], children: ['family_row_number','name'], subscriptions: ['package_id','agreed_amount','currency','start_date','tz','schedules'] };
 export const FIELDS = (kind: ImportKind) => Object.keys(COLUMN_MAPPING[kind]);
 export const blank = (v: Cell | undefined) => v == null || (typeof v === 'string' && !v.trim());
 export const widthOf = (sheet: Sheet) => sheet.data.reduce((n,r) => Math.max(n,r.length),0);

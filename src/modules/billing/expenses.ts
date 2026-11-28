@@ -1,4 +1,5 @@
 // Phase E: immutable expense drafts, no payment execution outside the posting adapter.
+import { hasControl } from '../../shared/text';
 import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
@@ -18,7 +19,7 @@ export const expenseConflict=(e:unknown)=>ledgerConflict(e)||/billing_expense_co
 export async function commitExpense(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(expenseConflict(e))return conflict('expense changed; retry exact request');throw e;}}
 export function expenseVersion(v:unknown){return amount(v);}
 export function expenseDay(ctx:Ctx,v:unknown){const d=date(v);if(d>cairoToday(ctx.now))return invalid('expense date is in the future');return d;}
-function textField(v:unknown,max:number){if(typeof v!=='string'||v.trim()!==v||v.length>max||/[\x00-\x1f\x7f]/.test(v))return invalid('invalid non-personal expense description');return v;}
+function textField(v:unknown,max:number){if(typeof v!=='string'||v.trim()!==v||v.length>max||hasControl(v))return invalid('invalid non-personal expense description');return v;}
 function receipt(v:unknown){if(v===null)return null;if(typeof v!=='string'||!/^[a-zA-Z0-9_:-]{1,128}$/.test(v))return invalid('invalid opaque receipt reference');return v;}
 export function expenseFacts(ctx:Ctx,input:unknown):ExpenseFacts{
   const v=fields(input,FACTS);return {category_code:code(v.category_code),currency:currency(v.currency),amount:amount(v.amount),expense_date:expenseDay(ctx,v.expense_date),payee_label:label(v.payee_label),description:textField(v.description,500),receipt_ref:receipt(v.receipt_ref)};

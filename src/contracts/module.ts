@@ -92,6 +92,8 @@ export interface RequestVars {
   auth: Authorization | null;
   /** Tx مربوط بالوحدة صاحبة الـ route وبالـ principal. */
   tx: Tx;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  registeredJobNames?: readonly string[];
 }
 
 export type AppEnv = { Bindings: Env; Variables: RequestVars };

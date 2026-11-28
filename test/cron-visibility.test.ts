@@ -32,6 +32,35 @@ function runtime() {
 }
 describe('cron visibility through the registered health route',()=>{
   beforeEach(resetCronFixtures);afterEach(resetCronFixtures);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('health diagnostics expose only registered job names and counts, preserve unknowns and reject scoped service tokens',async()=>{
+    const done=async()=>({cursor:null,done:true,processed:0});
+    const probe:ModuleImpl={def:{name:'healthProbe',routes:[],tables:[],emits:[],handles:{}},api:{},jobs:{'healthProbe.failed':done,'healthProbe.clean':done,'healthProbe.unseen':done}};
+    const rt=buildRuntime([core,probe]),stamp=clock(0.01).toISOString(),secret='Fake confidential job text',unknown='Fake unknown job type',ids:string[]=[];
+    const add=async(type:string,status:string,deleted:string|null=null)=>{
+      const id=ulid();ids.push(id);
+      await env.DB.prepare('INSERT INTO jobs(id,type,status,payload_json,cursor,error,created_at,updated_at,deleted_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)').bind(id,type,status,JSON.stringify({note:secret}),secret,secret,stamp,deleted).run();
+    };
+    try{
+      for(const auth of [{},{role:'sales' as const},{role:'marketing' as const},{role:'coordinator' as const},{role:'teacher' as const},{token:'system.health'}]){
+        const res=await call(rt,'POST',path,auth);expect(res.status).toBe(Object.keys(auth).length?403:401);
+        expect(await count("SELECT COUNT(*) AS n FROM settings WHERE key='system.last_health_check'")).toBe(0);
+      }
+      const empty=await call(rt,'POST',path,{role:'admin'});expect(empty.status).toBe(200);
+      expect(await empty.json()).toMatchObject({cron:{every5m:{at:null,last_success_at:null,duration_ms:null},daily:{at:null,last_success_at:null,duration_ms:null}},failed_jobs_by_name:{'healthProbe.failed':null,'healthProbe.clean':null,'healthProbe.unseen':null}});
+      const fresh=clock(0.01),daily=clock(20);await handleScheduled(CRON_DAILY,env,rt,daily);await handleScheduled(CRON_EVERY_5_MIN,env,rt,fresh);
+      await add('healthProbe.failed','failed');await add('healthProbe.failed','failed');await add('healthProbe.failed','running');await add('healthProbe.failed','failed',stamp);
+      await add('healthProbe.clean','done');await add(unknown,'failed');
+      for(const role of ['owner','admin'] as const){
+        const res=await call(rt,'POST',path,{role});expect(res.status).toBe(200);const raw=await res.text(),body=JSON.parse(raw);
+        expect(body.cron).toMatchObject({every5m:{at:fresh.toISOString(),last_success_at:fresh.toISOString()},daily:{at:daily.toISOString(),last_success_at:daily.toISOString()}});
+        expect(body.failed_jobs_by_name).toEqual({'healthProbe.failed':2,'healthProbe.clean':0,'healthProbe.unseen':null});
+        expect(body.unregistered_failed_job_count).toBe(1);
+        expect(raw).not.toContain(secret);expect(raw).not.toContain(unknown);expect(raw).not.toContain('payload_json');expect(raw).not.toContain('"cursor"');
+      }
+      const publicHealth=await call(rt,'GET','/api/health',{});expect(publicHealth.status).toBe(200);expect(await publicHealth.json()).toEqual({ok:true});
+    }finally{for(const id of ids)await env.DB.prepare('DELETE FROM jobs WHERE id=?1').bind(id).run();}
+  });
   it('owner and admin read fresh attempt, result and duration; an old daily run does not create a two-hour alert',async()=>{
     const {rt}=runtime(),fresh=clock(0.01),daily=clock(20);
     await handleScheduled(CRON_DAILY,env,rt,daily);

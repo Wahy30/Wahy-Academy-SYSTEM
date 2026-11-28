@@ -54,3 +54,14 @@ export async function checkCronHealth(db: D1Database, now: Date, actor: ActorRef
   }
   return health;
 }
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Use registered names only (raw unknown types may contain text); no payload, cursor or error is read.
+// Missing history or registry is unknown, not zero; an observed type with no failures is a known zero.
+export async function readFailedJobCounts(db: D1Database, names: readonly string[] | undefined) {
+  if (!names) return {failed_jobs_by_name: null, unregistered_failed_job_count: null};
+  const rows = (await db.prepare("SELECT type, SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed_count FROM jobs WHERE deleted_at IS NULL GROUP BY type").all<{type:string;failed_count:number}>()).results;
+  const counts = new Map(rows.map(r => [r.type, r.failed_count]));
+  const known = new Set(names);
+  return {failed_jobs_by_name: Object.fromEntries(names.map(name => [name, counts.get(name) ?? null])), unregistered_failed_job_count: rows.reduce((n,r) => n + (known.has(r.type) ? 0 : r.failed_count), 0)};
+}

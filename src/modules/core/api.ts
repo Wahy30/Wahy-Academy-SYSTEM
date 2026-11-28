@@ -1,7 +1,7 @@
 // routes وحدة core → service (مفيش منطق هنا).
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
-import { recordHealthCheck, checkCronHealth } from './service';
+import { recordHealthCheck, checkCronHealth, readFailedJobCounts } from './service';
 import { ApiError } from '../../contracts/api';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, listUsers, resetPassword, resetTwoFactor, updateUser } from './users';
@@ -22,8 +22,10 @@ export const health: RouteHandler = async (c) => {
 /** POST /api/system/health-check — المالك والإدارة: الـ API بيكتب ويقرا في D1 (ومتسجل في audit). */
 export const healthCheck: RouteHandler = async (c) => {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const p = c.var.principal;
+  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
   const now = new Date(), db = await recordHealthCheck(c.env.DB, c.var.tx, now);
-  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await checkCronHealth(c.env.DB, now, c.var.tx.actor), dead_event_count: await countDeadEvents(c.env.DB) });
+  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await checkCronHealth(c.env.DB, now, c.var.tx.actor), dead_event_count: await countDeadEvents(c.env.DB), ...await readFailedJobCounts(c.env.DB, c.var.registeredJobNames) });
 };
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

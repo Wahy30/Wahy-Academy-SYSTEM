@@ -50,6 +50,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   const resolvePrincipal = opts.resolvePrincipal ?? noAuth;
   const now = opts.now ?? (() => new Date());
   const app = new Hono<AppEnv>();
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const registeredJobNames = [...rt.jobs.keys()].sort();
 
   app.onError((err, c) => {
     if (err instanceof ApiError) {
@@ -109,6 +111,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       c.set('principal', principal);
       c.set('auth', auth);
       c.set('tx', tx);
+      c.set('registeredJobNames', registeredJobNames);
       if (guard && !csrfExempt) await guard(c);
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       // Keep guard precedence (contracts/module.ts:94; public-guarded.test.ts:73-114).

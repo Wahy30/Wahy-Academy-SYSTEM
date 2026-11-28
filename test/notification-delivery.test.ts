@@ -511,6 +511,31 @@ describe('Part 612 stored reminder instants across Cairo DST',()=>{
   });
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Second day AFTER the transition date (+2 calendar days), not a new calendar-day lead policy.
+  it.each([
+    {day:'2026-04-26',next:'2026-04-27',utc:'2026-04-26T15:00:00.000Z',lead:24,kind:'trial_reminder_24h'},
+    {day:'2026-04-26',next:'2026-04-27',utc:'2026-04-26T15:00:00.000Z',lead:1,kind:'trial_reminder_1h'},
+    {day:'2026-11-01',next:'2026-11-02',utc:'2026-11-01T16:00:00.000Z',lead:24,kind:'trial_reminder_24h'},
+    {day:'2026-11-01',next:'2026-11-02',utc:'2026-11-01T16:00:00.000Z',lead:1,kind:'trial_reminder_1h'},
+  ] as const)('$day: $kind retains Cairo 18:00 two days after DST change',async({day,next,utc,lead,kind})=>{
+    const due=cairoInstant(day,'18:00'),trialStart=cairoInstant(lead===24?next:day,lead===24?'18:00':'19:00');
+    expect(iso(due)).toBe(utc);expect(trialStart-due).toBe(lead*60*minute);
+    const x=await fixture(iso(trialStart)),fake=new Fake();
+    await run("UPDATE families SET timezone='Africa/Cairo' WHERE id=?1",x.f);
+    const expected={kind,scheduled_at:utc,next_attempt_at:utc,expires_at:iso(trialStart)};
+    const planned=await plan(x,due-10*minute);
+    expect(planned.rows).toHaveLength(1);expect(planned.rows[0]).toMatchObject(expected);
+    const pending=await queue();expect(pending).toHaveLength(1);expect(pending[0]).toMatchObject({...expected,status:'pending'});
+    expect(cairoWall(Date.parse(String(pending[0]!.scheduled_at)))).toBe(day+'T18:00');
+    expect(await drain(context(due-1),fake)).toEqual(noWork);expect(fake.calls).toEqual([]);
+    expect(await drain(context(due),fake)).toEqual({...noWork,sent:1});
+    expect(fake.calls).toHaveLength(1);expect(fake.calls[0]).toMatchObject({kind,scheduled_at:utc,expires_at:iso(trialStart)});
+    expect(cairoWall(Date.parse(fake.calls[0]!.scheduled_at))).toBe(day+'T18:00');
+    expect(await item(String(pending[0]!.id))).toMatchObject({status:'sent',scheduled_at:utc,expires_at:iso(trialStart)});
+    expect(await drain(context(due),fake)).toEqual(noWork);expect(fake.calls).toHaveLength(1);
+  });
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it.each(['enqueue','dispatch','after-claim'] as const)('later start under same trial ID invalidates an old stored instant at %s',async phase=>{
     const x=await seed(),fake=new Fake(),ctx=context(),moved=iso(Date.parse(start)+60*minute);
     const change=()=>run('UPDATE trials SET starts_at=?2 WHERE id=?1',x.t,moved);

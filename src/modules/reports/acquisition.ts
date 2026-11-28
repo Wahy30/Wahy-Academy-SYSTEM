@@ -13,9 +13,12 @@ const midnight=(day:string)=>zonedToUtc(day,'00:00',CAIRO_TZ).toISOString();
 // DD-O1/O2 defer the qualifying receipt/merge/refund policy; Phase 1 makes no payment reads.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const FAMILY_ROOTS_CTE = "WITH RECURSIVE family_roots(id,family_id) AS (SELECT id,id FROM families WHERE merged_into_id IS NULL UNION SELECT f.id,r.family_id FROM families f JOIN family_roots r ON f.merged_into_id=r.id)";
-const BASE = FAMILY_ROOTS_CTE + ", " +
-"touch_rank AS (SELECT m.family_id,a.ad_account,NULLIF(a.campaign_id,'') AS campaign_id,ROW_NUMBER() OVER (PARTITION BY m.family_id ORDER BY a.clicked_at,a.id) AS rn FROM ads_attribution a JOIN family_roots m ON m.id=a.family_id WHERE a.touch='first' AND a.deleted_at IS NULL), " +
-"first_touch AS (SELECT family_id,ad_account,campaign_id FROM touch_rank WHERE rn=1), ";
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Optional cutoff for internal cohort reads; existing activity query keeps its original behavior.
+export const firstTouchCte=(asOf=false)=>FAMILY_ROOTS_CTE + ", " +
+"touch_rank AS (SELECT m.family_id,a.ad_account,NULLIF(a.campaign_id,'') AS campaign_id,ROW_NUMBER() OVER (PARTITION BY m.family_id ORDER BY a.clicked_at,a.id) AS rn FROM ads_attribution a JOIN family_roots m ON m.id=a.family_id WHERE a.touch='first' AND a.deleted_at IS NULL"+(asOf?" AND a.clicked_at<?1 AND a.created_at<?1":"") + "), " +
+"first_touch AS (SELECT family_id,ad_account,campaign_id FROM touch_rank WHERE rn=1)";
+const BASE = firstTouchCte()+", ";
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // D01/D02/D06/D07: independent facts, not a spend-to-trial fanout. Keep campaign/account/day aggregates internal until a dimension contract is approved.
 const statuses=['attended','no_show','cancelled','rescheduled','booked'] as const;

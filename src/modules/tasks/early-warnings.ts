@@ -51,7 +51,7 @@ export const onLessonScheduleChanged: EventHandler<'lesson.cancelled' | 'lesson.
   const args = [f.id, since(now.toISOString()), now.toISOString(), threshold];
   const current = (await db.prepare(FAMILY_CHANGE_WINDOW_SQL).bind(...args).all<{ id: string; at: string }>()).results;
   if (current.length !== threshold) return;
-  const anchor = current[current.length - 1]!;
+  const anchor = current[0]!; // newest change in the window: a later change after a closed warning gets a new dedupe key
   if (!await db.prepare(NO_OPEN_WARNING).bind(f.id).first()) return;
   tx.assert(NUMBER_SETTING_EQUALS_SQL, [COUNT_SETTING, COUNT_DEFAULT, threshold]);
   tx.assert(`SELECT COUNT(*) FROM (${FAMILY_CHANGE_WINDOW_SQL}) HAVING COUNT(*)=?4 AND SUM(CASE WHEN id=?5 AND at=?6 THEN 1 ELSE 0 END)=1`, [...args, anchor.id, anchor.at]);

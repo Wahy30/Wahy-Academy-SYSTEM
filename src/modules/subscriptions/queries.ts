@@ -161,7 +161,7 @@ const FAMILY_CHANGE_FROM = `FROM lessons l JOIN audit_log a ON a.entity='lessons
 export async function familyChangeTime(db: D1Database, lessonId: string): Promise<string|null> {
   return (await db.prepare(`SELECT MIN(a.at) AS at ${FAMILY_CHANGE_FROM} AND l.id=?1`).bind(lessonId).first<{at:string|null}>())?.at ?? null;
 }
-export const FAMILY_CHANGE_WINDOW_SQL = `SELECT l.id,MIN(a.at) AS at ${FAMILY_CHANGE_FROM} AND l.family_id IN ${FAMILY_AND_MERGED_SQL} AND a.at>?2 AND a.at<=?3 GROUP BY l.id ORDER BY at,l.id LIMIT ?4`;
+export const FAMILY_CHANGE_WINDOW_SQL = `SELECT l.id,MIN(a.at) AS at ${FAMILY_CHANGE_FROM} AND l.family_id IN ${FAMILY_AND_MERGED_SQL} AND a.at>?2 AND a.at<=?3 GROUP BY l.id ORDER BY at DESC,l.id DESC LIMIT ?4`;
 
 // ---------- «المدرس/الطفل مشغول» (src/worker/teacher-busy.ts) ----------
 

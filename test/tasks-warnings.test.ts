@@ -62,6 +62,8 @@ describe('P1-T11-04 academic warnings',()=>{
     await db.prepare('UPDATE lessons SET updated_at=?1 WHERE family_id=?2').bind(at(),a.f).run();
     const e=await change(a,'family',-6); expect(await rows(a.f,'early_warning_reschedules')).toHaveLength(1);
     await replay(e,'tasks.onLessonScheduleChanged'); await change(a,'family',-5); expect(await rows(a.f,'early_warning_reschedules')).toHaveLength(1);
+    await db.prepare("UPDATE tasks SET status='done' WHERE family_id=?1 AND type_key='early_warning_reschedules'").bind(a.f).run();
+    await change(a,'family',-4); expect(await rows(a.f,'early_warning_reschedules')).toHaveLength(2);
   });
 });
 

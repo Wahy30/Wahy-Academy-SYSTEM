@@ -8,7 +8,9 @@ import { monthlyRevenue } from '../src/modules/reports/service';
 import { record } from '../src/modules/billing/service';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { createCard } from './support/families-harness';
-import { env,expect,resetFamilies,admin,owner,ctx,run,stmt,ulid,receipt,refundGate,snapshot } from './support/accounting-review-2';
+import { reversePayment } from '../src/modules/billing/payment-reversals';
+import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { active,invoice as managedInvoice,env,expect,resetFamilies,admin,owner,ctx,run,stmt,ulid,receipt,refundGate,snapshot } from './support/accounting-review-2';
 
 beforeAll(resetFamilies,120000);
 let phone=180;const phoneNext=()=>'+1202555'+String(++phone).padStart(4,'0');
@@ -75,4 +77,15 @@ it('P1-T09-13: only active human owner/admin may read monthly revenue',async()=>
   await run("UPDATE users SET active=0 WHERE id='u_admin'");
   try{await expect(read('2026-01')).rejects.toMatchObject({code:'forbidden'});}
   finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}
+});
+
+it('P1-T09-13: a sealed payment reversal makes the month unavailable instead of overstating revenue',async()=>{
+  await active('invoice','payment','payment_reversal');
+  const f=(await createCard(phoneNext())).family.id,j=await managedInvoice(f),at=new Date('2026-10-05T12:00:00.000Z');
+  const p=await record(ctx(admin,env.DB,new Date('2026-09-10T12:00:00.000Z')),{...receipt(f,j.id,500,'USD'),paid_at:'2026-09-10T12:00:00.000Z'});
+  await backfillLedgerSource(ctx(admin,env.DB,at),{source_type:'payment',source_id:p.payment_id});
+  await reversePayment(ctx(admin,env.DB,at),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  await expect(read('2026-09')).rejects.toMatchObject({code:'conflict'});
+  await expect(read('2026-10')).rejects.toMatchObject({code:'conflict'});
+  await expect(read('2026-08')).resolves.toMatchObject({month:'2026-08'});
 });

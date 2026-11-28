@@ -50,6 +50,8 @@ export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Pr
         SELECT currency,0,amount,0 FROM refunds WHERE created_at>=?1 AND created_at<?2
         UNION ALL
         SELECT currency,0,0,1 FROM payments WHERE kind='refund' AND deleted_at IS NULL AND ((paid_at>=?1 AND paid_at<?2) OR (created_at>=?1 AND created_at<?2))
+        UNION ALL
+        SELECT p.currency,0,0,1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id JOIN payments p ON p.id=r.payment_id WHERE (p.paid_at>=?1 AND p.paid_at<?2) OR (s.created_at>=?1 AND s.created_at<?2)
       ) GROUP BY currency`).bind(from,to).all<{currency:Currency;gross_received:string;refunded:string;legacy:number}>();
     if(results.some(r=>!CURRENCIES.includes(r.currency)||r.legacy!==0))return conflict('monthly revenue contains unsupported financial facts');
     return CURRENCIES.map(currency=>{

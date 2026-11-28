@@ -476,9 +476,9 @@ async function contractEvent(){
 }
 const contractEffect=(event_id:string)=>stmt('SELECT COUNT(*) AS n FROM demo_effects WHERE event_id=?1',event_id).first();
 const contractEventState=(id:string)=>stmt('SELECT status,attempts FROM events WHERE id=?1',id).first();
-const contractAlert=(id:string)=>stmt('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1','event_failed:'+id).first();
-// OBSERVED control [modeled] Part 239: green at head (engineer local run; also a relayed reviewer run); modelled, not D1.
-it.sequential('AC-28 OBSERVED control: modelled, not D1 — two failing events do not block a successful chain and each alerts once',async()=>{
+const contractAlert=()=>stmt('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1','event_failed:handler_failure:2026-03-10').first();
+// Part 239 previously expected one alert per event; grouped daily alert is a new proposal, not run.
+it.sequential('AC-28 control: modelled, not D1 — two failing events do not block a successful chain and share one daily alert',async()=>{
  await setupDemoTables();const a=await contractEvent(),b=await contractEvent(),root=await contractEvent(),calls=new Map<string,number>();let child:string|null=null;
  const rt=contractOutbox(async(event,h)=>{
   calls.set(event.id,(calls.get(event.id)??0)+1);
@@ -487,12 +487,13 @@ it.sequential('AC-28 OBSERVED control: modelled, not D1 — two failing events d
   if(event.id===root)child=h.tx.emit('family.created',{familyId:ulid()});
  });
  for(let i=1;i<=MAX_EVENT_ATTEMPTS;i++){
-  const clock=new Date(mar.getTime()+i*300000);
+  const clock=new Date(mar.getTime()+[5,10,20,40,80][i-1]!*60_000);
   for(const id of [a,b])expect(await dispatchEvent(env,rt,id,clock)).toBe(i===MAX_EVENT_ATTEMPTS?'failed':'retry');
   if(i===1){expect(await dispatchEvent(env,rt,root,clock)).toBe('done');expect(child).toBeTruthy();expect(await contractEventState(child!)).toMatchObject({status:'done'});}
  }
- for(const id of [a,b]){expect(await contractEventState(id)).toEqual({status:'failed',attempts:MAX_EVENT_ATTEMPTS});expect(calls.get(id)).toBe(MAX_EVENT_ATTEMPTS);expect(await contractAlert(id)).toEqual({n:1});expect(await contractEffect(id)).toEqual({n:0});expect(await dispatchEvent(env,rt,id,new Date(mar.getTime()+3600000))).toBe('skipped');}
- for(const id of [root,child!]){expect(await contractEffect(id)).toEqual({n:1});expect(await contractAlert(id)).toEqual({n:0});expect(calls.get(id)).toBe(1);}
+ for(const id of [a,b]){expect(await contractEventState(id)).toEqual({status:'failed',attempts:MAX_EVENT_ATTEMPTS});expect(calls.get(id)).toBe(MAX_EVENT_ATTEMPTS);expect(await contractEffect(id)).toEqual({n:0});expect(await dispatchEvent(env,rt,id,new Date(mar.getTime()+85*60_000))).toBe('skipped');}
+ expect(await contractAlert()).toEqual({n:1});
+ for(const id of [root,child!]){expect(await contractEffect(id)).toEqual({n:1});expect(await contractEventState(id)).toEqual({status:'done',attempts:0});expect(calls.get(id)).toBe(1);}
 },timeout);
 // PROPOSAL, green control [modeled]: green at head (engineer local run; also a relayed reviewer run). Part 254 describes stale close/reopen writers, not this invoice case.
 // Six staged payments share the same invoice snapshot; commits are sequential, modelled, not D1.

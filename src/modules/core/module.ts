@@ -17,6 +17,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/imports/:importId/report', handler: 'importReport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method: 'POST', path: '/system/outbox/:id/requeue', handler: 'outboxRequeue', permission: 'system.health' },
     // الدخول (عام بكتابة ← public_guarded + rate limit؛ الـ CSRF same-origin شغال عليها)
     { method: 'POST', path: '/auth/login', handler: 'authLogin', permission: PUBLIC_GUARDED, guard: 'login_rate_limit' },
     { method: 'POST', path: '/auth/2fa/verify', handler: 'authVerify2fa', permission: PUBLIC_GUARDED, guard: 'login_rate_limit' },

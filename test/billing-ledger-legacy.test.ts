@@ -61,7 +61,7 @@ async function eventId(name:EventName){
 async function duplicateEvent<N extends EventName>(name:N,payload:EventPayloads[N]){
   const c=ctx(),id=c.tx.emit(name,payload);await c.tx.commit();return id;
 }
-const dispatch=(id:string)=>dispatchEvent(env,rt,id,now);
+const dispatch=(id:string)=>dispatchEvent(env,rt,id,now), retry=(id:string)=>dispatchEvent(env,rt,id,new Date(now.getTime()+5*60_000));
 const eventName={invoice:'invoice.issued',payment:'payment.recorded',refund:'payment.refunded'} as const;
 const handlerKey={invoice:'billing.onLedgerInvoiceIssued',payment:'billing.onLedgerPaymentRecorded',refund:'billing.onLedgerPaymentRefunded'} as const;
 const kind={invoice:'issue',payment:'record',refund:'refund'} as const;
@@ -130,14 +130,14 @@ describe('legacy outbox posting adapters',()=>{
     const f=await fixture();await enable(type);await lockRaw();const id=await eventId(eventName[type]),before=await ledger();
     expect(await dispatch(id)).toBe('retry');expect(await handled(id,type)).toBe(false);expect(await ledger()).toEqual(before);
     expect(await reopen()).toEqual({period:'2026-01',version:1,locked:false});expect(await isPeriodLocked(env.DB,day)).toBe(false);
-    expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await journal(type,f[type])).toBeTruthy();
+    expect(await retry(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await journal(type,f[type])).toBeTruthy();
   });
   it.each(TYPES)('%s finalization failure rolls back lines, journal and audit, not handler completion; retry works',async(type)=>{
     const f=await fixture();await enable(type);const id=await eventId(eventName[type]),before=await ledger(),source=await facts();
     await run("CREATE TRIGGER test_legacy_fail BEFORE UPDATE ON journal_entries WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT,'test legacy rollback'); END");
     try{expect(await dispatch(id)).toBe('retry');expect(await handled(id,type)).toBe(false);expect(await ledger()).toEqual(before);expect(await facts()).toEqual(source);}
     finally{await run('DROP TRIGGER test_legacy_fail');}
-    expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await journal(type,f[type])).toBeTruthy();
+    expect(await retry(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await journal(type,f[type])).toBeTruthy();
   });
   it('same-amount partial refunds use distinct refund IDs, not payment ID or event ordering',async()=>{
     const f=await fixture(),second=await f.addRefund();await enable('refund');
@@ -151,7 +151,7 @@ describe('legacy outbox posting adapters',()=>{
   it('ambiguous refund fanout above bound fails closed until historical backfill resolves it',async()=>{
     const f=await fixture(),second=await f.addRefund(),third=await f.addRefund();await enable('refund');const id=await eventId('payment.refunded'),before=await ledger();
     expect(await dispatch(id)).toBe('retry');expect(await handled(id,'refund')).toBe(false);expect(await ledger()).toEqual(before);
-    await backfill('refund',f.refund);expect(await dispatch(id)).toBe('done');
+    await backfill('refund',f.refund);expect(await retry(id)).toBe('done');
     expect((await rows('journal_entries')).map(x=>x.source_id).sort()).toEqual([f.refund,second,third].sort());
   });
   it('enabled event with mismatching payload fails rather than posting fabricated facts',async()=>{

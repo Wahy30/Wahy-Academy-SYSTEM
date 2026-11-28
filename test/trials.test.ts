@@ -12,6 +12,12 @@ const NY = 'America/New_York';
 const DAY = addDays(localDate(new Date()), 14); // تاريخ جاي بتوقيت القاهرة
 const at = (time: string, date = DAY) => zonedToUtc(date, time, CAIRO_TZ).toISOString();
 const flush = () => runOutbox(env, frt, new Date());
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+async function retryTrialEvent(name: string, trialId: string) {
+  const ev = await env.DB.prepare('SELECT status, attempts, next_attempt_at FROM events WHERE name = ?1 AND payload_json LIKE ?2').bind(name, `%${trialId}%`).first<{status:string;attempts:number;next_attempt_at:string|null}>();
+  expect(ev).toMatchObject({status:'failed',attempts:1,next_attempt_at:expect.any(String)});
+  await runOutbox(env, frt, new Date(ev!.next_attempt_at!));
+}
 
 async function teacher(over: Record<string, unknown> = {}, fullDay = false) {
   const r = await req('POST', '/teachers', 'admin', {
@@ -413,7 +419,7 @@ describe('التذكيرات (٢٤س وساعة) كمهام + الإلغاء ل�
     });
     expect(r.status).toBe(201);
     const id = r.json.trial.id;
-    await flush();
+    await retryTrialEvent('trial.booked', id);
     expect((await trialRow(id)).status).toBe('cancelled');
     expect(await tasksOf(f.familyId)).toEqual([]);
     // أول تشغيلة اترفضت (tx.assert) والإعادة شافت الحالة الحالية (cancelled) وخلصت من غير مهام
@@ -586,6 +592,7 @@ describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزام�
     const b = await attendedTrial('+12125550902', 'attended', (id: string) => ({
       DB: raceDbOn('INSERT INTO tasks', `UPDATE trials SET offer_sent_at = '2026-01-01T00:00:00.000Z' WHERE id = '${id}'`),
     }), 'u_teacher2');
+    await retryTrialEvent('trial.attended', b.tr.id);
     expect(await ofType(b.f.familyId, 'trial_offer')).toEqual([]);
     expect(await evOf('trial.attended', b.tr.id)).toMatchObject({ status: 'done', attempts: 1 });
   });
@@ -604,6 +611,7 @@ describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزام�
       DB: raceDbOn('INSERT INTO tasks', `INSERT INTO trials (id, child_id, family_id, teacher_id, starts_at, duration_min, status, rescheduled_from_id, created_at, updated_at)
         VALUES ('tr_alt_fx', '${f.childId}', '${f.familyId}', '${t}', '${alt}', 30, 'booked', '${id}', '${new Date().toISOString()}', '${new Date().toISOString()}')`),
     }), 'u_teacher2');
+    await retryTrialEvent('trial.noShow', b.tr.id);
     expect(await ofType(b.f.familyId, 'rebook_trial')).toEqual([]);
     expect(await evOf('trial.noShow', b.tr.id)).toMatchObject({ status: 'done', attempts: 1 });
   });

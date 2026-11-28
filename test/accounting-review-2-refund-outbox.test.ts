@@ -46,8 +46,10 @@ it('R2-06 actual refund outbox handler cannot authorize deferral; retry and dupl
  expect(await journal('refund',r.refund_id)).toMatchObject({posting_date:'2026-04-01',currency:'USD'});
  expect(await stmt('SELECT journal_id,original_date,posting_date,reason_code FROM refund_posting_deferrals WHERE refund_id=?1',r.refund_id).first()).toEqual({journal_id:j.journal_id,original_date:'2026-03-10',posting_date:'2026-04-01',reason_code:'closed_period_late_refund'});
  await close('2026-04',apr);const stable=await financial();
- expect(await dispatchEvent(env,rt,event.id,apr)).toBe('done');expect(await done(event.id)).toEqual({handler});expect(await financial()).toEqual(stable);
+ const retryAt=new Date(apr.getTime()+5*60_000);
  expect(await dispatchEvent(env,rt,event.id,apr)).toBe('skipped');expect(await financial()).toEqual(stable);
+ expect(await dispatchEvent(env,rt,event.id,retryAt)).toBe('done');expect(await done(event.id)).toEqual({handler});expect(await financial()).toEqual(stable);
+ expect(await dispatchEvent(env,rt,event.id,retryAt)).toBe('skipped');expect(await financial()).toEqual(stable);
  const c=ctx(owner,env.DB,apr),duplicate=c.tx.emit('payment.refunded',JSON.parse(event.payload_json) as EventPayloads['payment.refunded']);await c.tx.commit();
  const duplicateBaseline=await financial();expect(await dispatchEvent(env,rt,duplicate,apr)).toBe('done');expect(await done(duplicate)).toEqual({handler});expect(await financial()).toEqual(duplicateBaseline);
  expect(await issues()).toEqual([]);expect(await stmt("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='refund' AND source_id=?1",r.refund_id).first()).toEqual({n:1});

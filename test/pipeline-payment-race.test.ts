@@ -16,7 +16,7 @@ const stamp=async(f:string)=>(await env.DB.prepare('SELECT updated_at FROM famil
 async function merge(source:string,target:string){
   const r=await req('POST','/families/'+target+'/merge','admin',{source_family_id:source,expected_updated_at:await stamp(target),source_expected_updated_at:await stamp(source)});expect(r.status).toBe(200);
 }
-const event=()=>env.DB.prepare("SELECT id,status,attempts,last_error FROM events WHERE name='payment.recorded'").first<{id:string;status:string;attempts:number;last_error:string|null}>();
+const event=()=>env.DB.prepare("SELECT id,status,attempts,last_error,next_attempt_at FROM events WHERE name='payment.recorded'").first<{id:string;status:string;attempts:number;last_error:string|null;next_attempt_at:string|null}>();
 const marker=(id:string)=>count("SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1 AND handler='pipeline.onPaymentRecorded'",id);
 const paid=async()=>(await env.DB.prepare("SELECT * FROM stage_history WHERE to_stage_key='paid' ORDER BY id").all()).results;
 const changed=async()=>(await env.DB.prepare("SELECT payload_json FROM events WHERE name='family.stageChanged' AND emitted_by=?1 ORDER BY id").bind(actor).all<{payload_json:string}>()).results;
@@ -72,7 +72,9 @@ describe('payment event merge resolution with real HTTP and outbox',()=>{
     expect(await marker(e.id)).toBe(0);expect(await paid()).toEqual([]);expect(await changed()).toEqual([]);
     expect(await conversionAudits()).toEqual(auditBefore);
     const before=await money();
-    expect(await dispatchEvent(env,frt,e.id)).toBe('done');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    expect(e.next_attempt_at).toEqual(expect.any(String));
+    expect(await dispatchEvent(env,frt,e.id,new Date(e.next_attempt_at!))).toBe('done');
     expect(await event()).toMatchObject({status:'done',attempts:1,last_error:null});expect(await marker(e.id)).toBe(1);
     expect(await money()).toEqual(before);await assertPaid(d,auditBefore);
     expect(await dispatchEvent(env,frt,e.id)).toBe('skipped');await assertPaid(d,auditBefore);

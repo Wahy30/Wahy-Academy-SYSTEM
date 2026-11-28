@@ -87,7 +87,9 @@ export const scheduleFunnelBackfill:DailyHook=async({env,tx,today})=>{
   const last=shift(today,-1),args=[DAILY_STATS_JOB,last];
   if(await env.DB.prepare(activeSweep).bind(...args).first())return;
   const oldest=await env.DB.prepare('SELECT at FROM stage_history ORDER BY at LIMIT 1').first<{at:string}>();
-  const floor=shift(today,-MAX_DAYS),first=oldest?cairoToday(new Date(oldest.at)):floor;
+  const floor=shift(today,-MAX_DAYS),oldestAt=oldest?new Date(oldest.at):null;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it. A malformed stage_history.at must not stop the sweep: fall back to the floor.
+  const first=oldestAt&&!Number.isNaN(oldestAt.getTime())?cairoToday(oldestAt):floor;
   tx.assert('SELECT 1 WHERE NOT EXISTS ('+activeSweep+')',args);
   tx.enqueueJob(DAILY_STATS_JOB,{first:first<floor?first:floor,last});
 };

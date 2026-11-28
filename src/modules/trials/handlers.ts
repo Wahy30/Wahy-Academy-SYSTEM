@@ -31,15 +31,28 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   );
 };
 
-/** إخفاء الهوية: خطة المدرس (نص حر) بتتمسح هنا وفي audit_log، على الكارت وكل الكروت اللي اتدمجت فيه. المواعيد والحالات بتفضل للتقارير. */
+/** إخفاء الهوية: خطة المدرس بتتمسح هنا وفي audit_log على الكارت وكل أسلافه؛ التواريخ والحالات التاريخية بتفضل للتقارير. */
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Supersedes the blanket status preservation in the base handlers.ts:34 only for future booked trials.
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
-  const { familyId } = event.payload;
-  const { results } = await env.DB.prepare(`SELECT id FROM trials WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId).all<{ id: string }>();
+  const { familyId } = event.payload, at = now.toISOString();
+  // Use the erasure event time so a delayed handler still cancels a trial that was future at erasure.
+  const future = "status = 'booked' AND deleted_at IS NULL AND starts_at > ?2";
+  const dirty = "report_plan IS NOT NULL AND report_plan <> '" + REDACTED + "'";
+  const { results } = await env.DB.prepare(`SELECT id, family_id, updated_at, CASE WHEN ${future} THEN 1 ELSE 0 END AS cancel_booked, CASE WHEN ${dirty} THEN 1 ELSE 0 END AS needs_redaction FROM trials WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId, event.at).all<{ id: string; family_id: string; updated_at: string; cancel_booked: number; needs_redaction: number }>();
   if (!results.length) return;
   await redactAudit(env.DB, { targets: results.map((r) => ({ entity: 'trials', entityId: r.id })), reason: 'family anonymized', actor: tx.actor, userId: null, now });
-  tx.run(
-    `UPDATE trials SET report_plan = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND report_plan IS NOT NULL AND report_plan <> '${REDACTED}'`,
-    [familyId, now.toISOString()],
+  if (results.some(r => r.needs_redaction && !r.cancel_booked)) tx.run(
+    `UPDATE trials SET report_plan = '${REDACTED}', updated_at = ?3 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${dirty} AND NOT (${future})`,
+    [familyId, event.at, at],
     { entity: 'trials', entityId: familyId, action: 'anonymize', after: { cleared: ['report_plan'], rows: results.length } },
   );
+  for (const r of results.filter(r => r.cancel_booked)) {
+    tx.expect('trials', r.id, r.updated_at);
+    tx.assert(`SELECT 1 FROM trials WHERE id = ?1 AND ${future} AND family_id = ?3`, [r.id, event.at, r.family_id]);
+    tx.run(`UPDATE trials SET status = 'cancelled', report_plan = CASE WHEN report_plan IS NOT NULL THEN '${REDACTED}' ELSE NULL END, updated_at = ?2 WHERE id = ?1`, [r.id, at], {
+      entity: 'trials', entityId: r.id, action: 'cancel', before: { status: 'booked' }, after: { status: 'cancelled', reason: 'family_anonymized' },
+    });
+    tx.emit('trial.cancelled', { trialId: r.id, familyId: r.family_id });
+  }
 };

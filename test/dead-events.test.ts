@@ -84,7 +84,7 @@ it('requeue clears expired locks, rejects live locks without audit, and uses the
   for(const [id,role] of [[expired,'owner'],[boundary,'admin']] as const){
     const res=await requeue(id,role);expect(res.status).toBe(200);expect(await res.json()).toEqual({ok:true});
     expect(await row(id)).toEqual({status:'pending',attempts:0,locked_until:null,next_attempt_at:null,failure_kind:null,last_error:null,updated_at:now.toISOString()});
-    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='events' AND entity_id=?1 AND action='requeue' AND actor=?2",id,'user:'+role)).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='events' AND entity_id=?1 AND action='requeue' AND actor=?2",id,'user:u_'+role)).toBe(1);
   }
   expect(await count('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore+2);
 });

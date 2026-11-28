@@ -7,7 +7,9 @@ import { stageTrialReminderBatch } from '../src/modules/tasks/notification-enque
 import { def as tasks } from '../src/modules/tasks/module';
 import { TxImpl } from '../src/worker/tx';
 import { ulid } from '../src/shared/ulid';
-import { createCard, resetFamilies } from './support/families-harness';
+import { createCard, frt, req, resetFamilies } from './support/families-harness';
+import { addDays, CAIRO_TZ, localDate } from '../src/shared/time';
+import { dispatchEvent } from '../src/worker/outbox';
 
 const base='2026-01-15T14:00:00.000Z',start='2026-01-16T14:00:00.000Z',ms=Date.parse(base),minute=60_000;
 const iso=(n:number)=>new Date(n).toISOString(),clock=(n=ms)=>new Date(n);
@@ -73,6 +75,40 @@ const lease=async(id:string,attempts=1,until=iso(ms+LEASE_MS))=>{
 const gate=()=>{let release!:()=>void;const wait=new Promise<void>(resolve=>{release=resolve;});return {wait,release};};
 describe('N3 delivery state machine with fake adapter only',()=>{
   beforeEach(async()=>{await clean();await resetFamilies();});afterEach(clean);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('real family erasure blocks a queued reminder before delayed outbox handlers run',async()=>{
+    const phone='+12125550180',parent='Fake Erasure Parent',childName='Fake Erasure Child';
+    const f=(await createCard(phone,{parent_name:parent,language:'en',timezone:'America/New_York',contacts:[{phone,relation:'mother',has_whatsapp:true}]})).family.id;
+    const child=await req('POST','/families/'+f+'/children','admin',{name:childName});expect(child.status).toBe(201);
+    const childId=child.json.children[0].id as string;
+    const teacher=await req('POST','/teachers','admin',{name:'Fake Erasure Teacher',gender:'female',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,user_id:'u_teacher'});expect(teacher.status).toBe(201);
+    const teacherId=teacher.json.teacher.id as string,day=addDays(localDate(new Date(),CAIRO_TZ),14),trialStart=day+'T14:00:00.000Z',due=Date.parse(trialStart)-24*60*minute;
+    for(let weekday=0;weekday<7;weekday++)expect((await req('POST','/teachers/'+teacherId+'/availability','admin',{weekday,start_local:'00:00',end_local:'24:00'})).status).toBe(201);
+    // Test seam: defer only event claims; real route transactions, audit and database guards still execute.
+    const real=env.DB,proxy=Object.create(real) as D1Database;
+    proxy.prepare=sql=>sql.includes('UPDATE events SET locked_until = ?2, updated_at = ?3')
+      ?real.prepare('SELECT id FROM events WHERE id=?1 AND ?2 IS NULL AND ?3 IS NULL AND ?4 IS NULL')
+      :real.prepare(sql);
+    proxy.batch=real.batch.bind(real);
+    const booked=await req('POST','/trials','sales',{child_id:childId,teacher_id:teacherId,starts_at:trialStart,duration_min:30},{DB:proxy});expect(booked.status).toBe(201);
+    const t=booked.json.trial.id as string;
+    const event=async(name:string)=>env.DB.prepare('SELECT id,status,payload_json FROM events WHERE name=?1 AND json_extract(payload_json,\'$.familyId\')=?2').bind(name,f).first<{id:string;status:string;payload_json:string}>();
+    const booking=await event('trial.booked');expect(booking?.status).toBe('pending');expect(JSON.parse(booking!.payload_json)).toEqual({trialId:t,familyId:f,childId,teacherId,startsAt:trialStart});
+    const planned=await plan({f,t},due);expect(planned.rows).toHaveLength(1);
+    const q=(await queue())[0]!;expect(q).toMatchObject({family_id:f,trial_id:t,status:'pending',attempts:0,kind:'trial_reminder_24h'});
+    const noPersonal=(value:unknown)=>{const json=JSON.stringify(value);for(const v of [parent,childName,phone,phone.slice(1),'fake.parent@example.test'])expect(json).not.toContain(v);};
+    noPersonal(booking!.payload_json);noPersonal(planned.rows);noPersonal(q);
+    const current=await env.DB.prepare('SELECT updated_at FROM families WHERE id=?1').bind(f).first<{updated_at:string}>();
+    expect((await req('POST','/families/'+f+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:current!.updated_at},{DB:proxy})).status).toBe(200);
+    const erased=await event('family.anonymized');expect(erased?.status).toBe('pending');expect(JSON.parse(erased!.payload_json)).toEqual({familyId:f});
+    expect(await item(q.id as string)).toMatchObject({status:'pending',attempts:0});
+    const fake=new Fake();expect(await drain(context(due),fake)).toEqual({...noWork,cancelled:1});expect(fake.calls).toEqual([]);
+    expect(await item(q.id as string)).toMatchObject({status:'cancelled',attempts:0,last_error_code:'family_unavailable',external_id:null});
+    expect(await dispatchEvent(env,frt,booking!.id)).toBe('done');expect(await dispatchEvent(env,frt,erased!.id)).toBe('done');
+    expect(await drain(context(due),fake)).toEqual(noWork);expect(fake.calls).toEqual([]);
+    noPersonal((await env.DB.prepare('SELECT payload_json FROM events WHERE instr(payload_json,?1)>0').bind(f).all()).results);noPersonal(await item(q.id as string));
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE family_id=?1 AND status='open'").bind(f).first())?.n).toBe(0);
+  },120000);
   it('15-minute overlapping lookahead deduplicates and does not send early; late planning still skips',async()=>{
     expect(PLANNING_WINDOW_MS).toBe(15*minute);
     const x=await fixture(),fake=new Fake();

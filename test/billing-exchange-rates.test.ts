@@ -13,7 +13,7 @@ const now=new Date('2026-01-15T12:00:00.000Z'),pair={from_currency:'USD',to_curr
 const ctx=(role:'owner'|'admin'='admin')=>sctx(user(role),now);
 const snapshot=snapshotOf(['exchange_rates']),money=businessOf(['invoices','payments','payment_allocations','expenses','payroll_documents','ad_spend_entries']);
 const cleanup=()=>wipe(['billing_exchange_rates_no_delete'],['exchange_rates']);
-beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
+beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(async()=>{await cleanup();await run("UPDATE users SET active=1 WHERE id='u_admin'");});
 async function rejected(f:()=>Promise<unknown>,code:string){const before=await snapshot();await expect(f()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
 const raw=(id:string,key:string,from='USD',to='EGP',day=pair.effective_date,rate=12345678,scale=1000000,verb='INSERT')=>run(`${verb} INTO exchange_rates(id,idempotency_key_hash,from_currency,to_currency,effective_date,rate_scaled,rate_scale,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'user:u_admin')`,id,key,from,to,day,rate,scale,now.toISOString());
 describe('P1-T09-12 exchange rate reference storage',()=>{

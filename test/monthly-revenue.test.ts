@@ -73,7 +73,7 @@ it('P1-T09-13: only active human owner/admin may read monthly revenue',async()=>
   expect(await read('2026-01',owner)).toEqual(await read('2026-01',admin));
   for(const role of ['sales','marketing','coordinator','teacher'] as const)await expect(read('2026-01',{kind:'user',userId:'u_'+role,role})).rejects.toMatchObject({code:'forbidden'});
   await expect(read('2026-01',{kind:'service',tokenId:'fictional',scopes:['reports.read','billing.read','billing.revenueAggregate']})).rejects.toMatchObject({code:'forbidden'});
-  for(const month of ['2026-1','2026-13','0000-01'])await expect(read(month)).rejects.toMatchObject({code:'validation'});
+  for(const month of ['2026-1','2026-00','2026-13','0000-01'])await expect(read(month)).rejects.toMatchObject({code:'validation'});
   await run("UPDATE users SET active=0 WHERE id='u_admin'");
   try{await expect(read('2026-01')).rejects.toMatchObject({code:'forbidden'});}
   finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}

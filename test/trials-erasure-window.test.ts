@@ -52,13 +52,13 @@ beforeAll(async()=>{
   const queued=await event();expect(queued).toMatchObject({status:'pending',attempts:0,locked_until:null});
   const handled=()=>n("SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1 AND handler='trials.onFamilyAnonymized'",queued!.id);
   expect(await handled()).toBe(0);expect(await trial()).toMatchObject({status:'attended'});
-  // Capture both actual HTTP projections before the real handler runs; no fixture checks in it.fails.
+  // Capture both actual HTTP projections before the real handler runs.
   pendingDetail=await detail();pendingList=await list();
   expect([200,404]).toContain(pendingDetail.status);
   if(pendingDetail.status===200)expect(pendingDetail.json.trial.id).toBe(t);
   expect(pendingList.status).toBe(200);expect(Array.isArray(pendingList.json.trials)).toBe(true);
   expect(await handled()).toBe(0);expect(await event()).toEqual(queued);
-  // Normal recovery is a positive control, regardless of the expected-fail verdict.
+  // Normal recovery is a positive control; the read fence must not replace cleanup.
   await runOutbox(env,frt,new Date());
   expect(await event()).toMatchObject({status:'done'});expect(await handled()).toBe(1);
   const cleaned=await trial();expect(cleaned?.status).toBe('attended');expect([null,'[REDACTED]']).toContain(cleaned?.report_plan);
@@ -67,10 +67,13 @@ beforeAll(async()=>{
   expect(JSON.stringify(after.json).includes(plan)).toBe(false);expect(JSON.stringify(afterList.json).includes(plan)).toBe(false);
 },120000);
 
-// T3 expected failures on the reviewed base. Remove .fails after verified erasure-window protection.
-it.fails('erasure acknowledgement must hide the historical plan in trial detail before outbox cleanup',()=>{
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const hidden={level_key:null,plan:null,lessons_per_week:null,submitted_at:expect.any(String)};
+it('erasure acknowledgement must hide the historical plan in trial detail before outbox cleanup',()=>{
   expect(JSON.stringify(pendingDetail.json).includes(plan)).toBe(false);
+  expect(pendingDetail.status).toBe(200);expect(pendingDetail.json.trial).toMatchObject({status:'attended',report:hidden});
 });
-it.fails('erasure acknowledgement must hide the historical plan in trial list before outbox cleanup',()=>{
+it('erasure acknowledgement must hide the historical plan in trial list before outbox cleanup',()=>{
   expect(JSON.stringify(pendingList.json).includes(plan)).toBe(false);
+  expect(pendingList.json.trials).toHaveLength(1);expect(pendingList.json.trials[0]).toMatchObject({status:'attended',report:hidden});
 });

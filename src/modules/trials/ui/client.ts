@@ -37,7 +37,9 @@ const duplicate=(rows:readonly {id:string}[])=>new Set(rows.map(r=>r.id)).size!=
 function parseReport(v:unknown,me:Me):TrialReport|null {
   if(v===null)return null;
   if(!isRecord(v)||!isInstant(v.submitted_at))throw malformed();
-  if(!canSeeReport(me))return {level_key:null,plan:null,lessons_per_week:null,submitted_at:v.submitted_at};
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Erased-family reports retain submission history but explicitly hide every content field.
+  if(!canSeeReport(me)||(v.level_key===null&&v.plan===null&&v.lessons_per_week===null))return {level_key:null,plan:null,lessons_per_week:null,submitted_at:v.submitted_at};
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(!isLevel(v.level_key)||!(me.user.role==='sales'&&v.plan===null)&& (typeof v.plan!=='string'||!v.plan.trim()||v.plan.length>2000)||typeof v.lessons_per_week!=='number'||!Number.isInteger(v.lessons_per_week)||v.lessons_per_week<1||v.lessons_per_week>7)throw malformed();
   return {level_key:v.level_key,plan:typeof v.plan==='string'&&v.plan!=='[REDACTED]'?v.plan:null,lessons_per_week:v.lessons_per_week,submitted_at:v.submitted_at};

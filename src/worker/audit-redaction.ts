@@ -196,6 +196,9 @@ export async function redactRelated(db: D1Database, r: RelatedRedaction): Promis
     .bind(JSON.stringify(needles))
     .all<{ id: string; payload_json: string | null; error: string | null }>();
 
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Count before the batch: the tasks version trigger adds its own change to meta.changes.
+  const taskRows = (await db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1 AND title <> ?2').bind(r.familyId, REDACTED).first<{ n: number }>())?.n ?? 0;
   const stmts: D1PreparedStatement[] = [
     ...evs.results.map((e) =>
       db
@@ -225,5 +228,5 @@ export async function redactRelated(db: D1Database, r: RelatedRedaction): Promis
       after: { events: evs.results.length, jobs: jobs.results.length },
     }),
   ]);
-  return { events: evs.results.length, jobs: jobs.results.length, tasks: res[stmts.length - 1]!.meta.changes ?? 0 };
+  return { events: evs.results.length, jobs: jobs.results.length, tasks: taskRows };
 }

@@ -24,7 +24,11 @@ function receipt(v:unknown){if(v===null)return null;if(typeof v!=='string'||!/^[
 export function expenseFacts(ctx:Ctx,input:unknown):ExpenseFacts{
   const v=fields(input,FACTS);return {category_code:code(v.category_code),currency:currency(v.currency),amount:amount(v.amount),expense_date:expenseDay(ctx,v.expense_date),payee_label:label(v.payee_label),description:textField(v.description,500),receipt_ref:receipt(v.receipt_ref)};
 }
-const CATEGORY="SELECT h.id AS version_id,h.account_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND c.category_type='expense' AND a.account_type='expense' AND a.active=1 AND h.active=1 AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id)";
+const CATEGORY_FROM=" FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE ";
+const CATEGORY_ACTIVE="c.category_type='expense' AND a.account_type='expense' AND a.active=1 AND h.active=1 AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id)";
+const CATEGORY="SELECT h.id AS version_id,h.account_id"+CATEGORY_FROM+"c.code=?1 AND "+CATEGORY_ACTIVE;
+/** Same canonical active-mapping predicate as expenseCategory; bounded list (caller rejects >500, no silent truncation). */
+export const EXPENSE_CATEGORY_LIST_SQL="SELECT c.code,h.label"+CATEGORY_FROM+CATEGORY_ACTIVE+" ORDER BY c.code LIMIT 501";
 export async function expenseCategory(ctx:Ctx,key:string){
   const c=await ctx.db.prepare(CATEGORY).bind(key).first<{version_id:string;account_id:string}>();
   if(!c)return conflict('expense category unavailable');

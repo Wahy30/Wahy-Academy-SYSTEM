@@ -6,6 +6,7 @@ import type { Ctx } from './service';
 import { fields,sourceId,code,date,flag,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { invalid,conflict } from './validation';
 import { currency,correctionKey } from './correction-common';
+import { isPeriodLocked } from './ledger-posting';
 export interface AdAccount{id:string;platform:string;platform_account_id:string;currency:Currency;version:number;sync_start_date:string|null;active:number}
 interface SpendKey{account_id:string;day:string;campaign_key:string;currency:Currency}
 interface Observation extends SpendKey{id:string;account_version:number;amount:number;delta:number;previous_id:string|null;observed_at:string;idempotency_key_hash:string}
@@ -87,7 +88,8 @@ export async function ingestAdSpend(ctx:Ctx,input:unknown):Promise<IngestResult[
   }
   if(ctx.tx.pending>0)await commit(ctx);return out;
 }
-export async function enterManualAdSpend(ctx:Ctx,input:unknown){
+/** opts.requireOpenPeriod (HTTP route AD-02 only): closed spend-day period = 409, checked before staging and asserted in the batch. Direct callers keep the prior behaviour. */
+export async function enterManualAdSpend(ctx:Ctx,input:unknown,opts:{requireOpenPeriod?:boolean}={}){
   const actor=await ledgerAuth(ctx),v=fields(input,['account_id','day','campaign_key','currency','amount','kind','reason_code','idempotency_key']),k=key(ctx,v),kind=v.kind,hash=await correctionKey('ad_manual',v.idempotency_key);
   if(kind!=='base'&&kind!=='adjustment')return invalid('explicit spend entry kind required');
   const n=minor(v.amount,kind==='base'?0:-Number.MAX_SAFE_INTEGER),reason=v.reason_code===null?null:code(v.reason_code),a=await activeAccount(ctx,k);
@@ -95,11 +97,13 @@ export async function enterManualAdSpend(ctx:Ctx,input:unknown){
   const old=await ctx.db.prepare('SELECT * FROM ad_spend_entries WHERE idempotency_key_hash=?1').bind(hash).first<AdSpendEntry>();
   if(old){if(!sameKey(old,k)||old.amount!==n||old.kind!==kind||old.source!=='manual'||old.reason_code!==reason||old.created_by!==ctx.tx.actor)return conflict('manual spend replay differs');return {entry_id:old.id};}
   if(kind==='base'){if(reason!==null)return invalid('base spend must not have a reason');}else requireAccountingReason('ad_manual',reason);
+  if(opts.requireOpenPeriod&&await isPeriodLocked(ctx.db,k.day))return conflict('ad spend period locked');
   const base=await ctx.db.prepare(BASE).bind(...KEY_ARGS(k)).first<AdSpendEntry>();
   if(kind==='base'&&(base||apiDay(a,k.day)))return conflict('manual base not permitted');
   if(kind==='adjustment'&&(!base||(apiDay(a,k.day)&&base.source!=='api')))return conflict('adjustment requires existing base');
   await guardLevel(ctx,k);guardActor(ctx,actor);guardAccount(ctx,a);
   ctx.tx.assert('SELECT 1 WHERE ('+BASE.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),base?.id??null]);
+  if(opts.requireOpenPeriod)ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[k.day.slice(0,7)]);
   const id=ulid();stageEntry(ctx,a,k,id,n,kind,'manual',reason,null,ctx.now.toISOString(),hash);await commit(ctx);return {entry_id:id};
 }
 export async function readAdSpendAccount(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const a=await account(ctx.db,sourceId(input));if(!a)return conflict('ad account unavailable');return a;}

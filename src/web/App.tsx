@@ -26,7 +26,8 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'subscriptions': return <Subscriptions me={me} />;
     case 'lessons': return <Lessons me={me} />;
     case 'users': return <Users meId={me.user.id} />;
-    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} />;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
     case 'imports': return <Imports userId={me.user.id} />;
   }

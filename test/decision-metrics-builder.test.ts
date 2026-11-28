@@ -95,5 +95,5 @@ it('F03: exact aggregate ratios round once, not after rounded per-family average
   expect(find(metrics({adSpendMinor:31,salesCostMinor:0,cohortNetCashMinor:-49}),'ltv_to_cac').value).toBe(-15806);
   // Positive aggregate cost may round to zero per family but remains a valid aggregate denominator.
   expect(find(metrics({adSpendMinor:1,salesCostMinor:0,cohortNetCashMinor:49}),'ltv_to_cac').value).toBe(490000);
-  const unmatched=metrics({matchedCohort:false});for(const k of ['roas','roi','ltv_to_cac'])blocked(find(unmatched,k),'missing_input');
+  const unmatched=metrics({matchedCohort:false});for(const k of ['roas','roi','ltv_to_cac'] as const)blocked(find(unmatched,k),'missing_input');
 });

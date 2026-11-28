@@ -108,3 +108,8 @@ export function taskWriteFence(auth:Authorization,id:string,version:number){
   const w=readWhere(auth,{status:'open'},id);
   return {sql:`SELECT 1 ${READ_FROM} WHERE ${w.sql} AND t.version=?`,params:[...w.params,version]};
 }
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function countOpenSystemAlerts(db:D1Database):Promise<number>{
+  return (await db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE scope='system' AND type_key='system_alert' AND status='open' AND deleted_at IS NULL").first<{n:number}>())!.n;
+}

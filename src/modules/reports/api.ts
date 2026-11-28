@@ -4,6 +4,7 @@ import * as s from './service';
 import { decisionMetrics as readDecisionMetrics } from './decision-route';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { weeklyReport, monthlyReport } from './period-reports';
+import { readSystemHealth } from './system-health';
 
 type C = Parameters<RouteHandler>[0];
 const ctx = (c: C): s.Ctx => {
@@ -20,3 +21,4 @@ export const decisionMetrics: RouteHandler = async (c) => { c.header('Cache-Cont
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const weekly: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await weeklyReport(ctx(c), c.req.queries())); };
 export const monthly: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await monthlyReport(ctx(c), c.req.queries())); };
+export const systemHealth: RouteHandler=async c=>{c.header('Cache-Control','no-store');return c.json(await readSystemHealth(ctx(c),new URL(c.req.url).searchParams));};

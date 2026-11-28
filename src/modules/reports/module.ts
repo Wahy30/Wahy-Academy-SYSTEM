@@ -16,6 +16,7 @@ export const def: ModuleDef = {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/reports/weekly', handler: 'weekly', permission: 'reports.read' },
     { method: 'GET', path: '/reports/monthly', handler: 'monthly', permission: 'reports.read' },
+    { method: 'GET', path: '/reports/system-health', handler: 'systemHealth', permission: 'system.health' },
   ],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   tables: ['daily_stats'], emits: [], handles: {},

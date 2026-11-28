@@ -13,6 +13,8 @@ import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Tasks } from '../modules/tasks/ui/Tasks';
 
 function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
   switch (page) {
@@ -25,6 +27,8 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'trials': return <Trials me={me} />;
     case 'subscriptions': return <Subscriptions me={me} />;
     case 'lessons': return <Lessons me={me} />;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'settings': return <Settings canEdit={can(me, 'settings.manage')} />;
     case 'account': return <Account me={me} onChanged={refresh} />;

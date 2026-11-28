@@ -139,3 +139,18 @@ th { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
   .screen-table-scroll.mobile-cards td::before { content: attr(data-label); display: block; direction: rtl; text-align: right; color: var(--muted); font-size: .8rem; margin-block-end: .2rem; }
   .screen-table-scroll.mobile-cards td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
+.task-workspace { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.task-workspace .screen-filters,.task-workspace .task-family-link { margin-block-end:1rem; }
+.task-workspace .screen-filters label,.task-workspace .sales-fields>*,.task-workspace .sales-details>* { min-width:0; max-width:100%; }
+.task-workspace label { display:grid; gap:.35rem; min-width:0; }
+.task-workspace select,.task-workspace input { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
+.task-workspace button { min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.task-workspace .card .screen-actions,.task-pagination { margin-block-start:1rem; }
+.task-workspace .screen-heading h3,.task-workspace .sales-form h3 { margin:0; }
+.task-field-group { display:grid; gap:.65rem; min-width:0; }
+.task-cadence { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,4.25rem),1fr)); gap:.5rem; }
+.task-cadence>div { display:grid; gap:.15rem; text-align:center; border:1px solid var(--gold-soft); border-radius:10px; padding:.65rem .25rem; min-width:0; }
+.task-cadence span { color:var(--muted); font-size:.8rem; }
+@media (max-width:640px) { .task-workspace .screen-filters label { flex:1 1 100%; } .task-workspace .screen-actions>* { min-width:0; } .task-workspace .sales-fields { grid-template-columns:minmax(0,1fr); } .task-workspace .screen-heading>* { min-width:0; } }

@@ -13,6 +13,8 @@ export const PAGES = [
   { key: 'trials', label: 'التجارب' },
   { key: 'subscriptions', label: 'الاشتراكات' },
   { key: 'lessons', label: 'الحصص' },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  { key: 'tasks', label: 'المهام' },
   { key: 'users', label: 'المستخدمين' },
   { key: 'settings', label: 'الإعدادات' },
   { key: 'imports', label: 'الاستيراد' },
@@ -29,6 +31,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'trials': return can(me, 'trials.read');
     case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }
     case 'users': return can(me, 'users.manage');
     // Preserve the authenticated-shell entry points; the API still enforces account.self.
     case 'settings': case 'account': return true;

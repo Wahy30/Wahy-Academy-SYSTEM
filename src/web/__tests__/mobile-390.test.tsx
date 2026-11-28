@@ -38,6 +38,8 @@ it.each([
   ['الأسر والعملاء','الأسر'],
   ['التجارب','قائمة التجارب'],
   ['المدرسين','قائمة المدرسين'],
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  ['المهام','قائمة المهام'],
 ])('390px: %s renders labelled single-column cards under the actual RTL entry',async(nav,label)=>{
   const parsed=new DOMParser().parseFromString(entry,'text/html');
   expect(parsed.documentElement.getAttribute('dir')).toBe('rtl');
@@ -55,6 +57,8 @@ it.each([
     if(p==='/api/families')return response({families:[sample,{...sample,id:'fictional-family-2',parent_name:'أسرة تجريبية ثانية'}],next_cursor:null});
     if(p==='/api/teachers')return response({teachers:[own,{...own,id:'fictional-teacher-2',name:'مدرس تجريبي ثاني'}]});
     if(p==='/api/trials')return response({trials:[trial,{...trial,id:'fictional-trial-2'}]});
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if(p==='/api/tasks'){const row={id:'01ARZ3NDEKTSV4RRFFQ69G5FAV',scope:'family',family_id:'01ARZ3NDEKTSV4RRFFQ69G5FAX',teacher_id:null,subscription_id:null,type_key:'followup',due_at:stamp,assignee_id:null,status:'open',version:1};return response({rows:[row,{...row,id:'01ARZ3NDEKTSV4RRFFQ69G5FAW',type_key:'early_warning_reschedules'}],next_cursor:null});}
     return response({error:{code:'not_found'}},404);
   }));
   try{
@@ -82,6 +86,19 @@ it.each([
     const headers=Array.from(table!.querySelectorAll('thead th'),th=>th.textContent);
     const rows=Array.from(table!.querySelectorAll('tbody tr'));expect(rows).toHaveLength(2);
     for(const row of rows)expect(Array.from(row.querySelectorAll('td'),td=>td.dataset.label)).toEqual(headers);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if(nav==='المهام'){
+      expect(declaration(base,'.task-workspace','overflow-wrap')).toBe('anywhere');
+      expect(declaration(base,'.task-workspace button','min-height')).toBe('44px');
+      expect(declaration(base,'.task-workspace input','min-width')).toBe('0');
+      expect(declaration(rules,'.task-workspace .sales-fields','grid-template-columns')).toBe('minmax(0,1fr)');
+      const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='مهمة جديدة');
+      expect(create).toBeDefined();
+      await act(async()=>create!.click());
+      const form=host.querySelector('form[aria-label="إنشاء مهمة"]');
+      expect(form).not.toBeNull();
+      expect(form?.closest('[dir="rtl"]')).toBe(document.documentElement);
+    }
     for(const el of Array.from(host.querySelectorAll<HTMLElement>('*')))for(const key of ['width','min-width','inline-size','min-inline-size']){
       const value=el.style.getPropertyValue(key),fixed=/^(\d+(?:\.\d+)?)(px|rem)$/.exec(value);
       if(fixed)expect(Number(fixed[1])*(fixed[2]==='rem'?16:1),el.tagName+' '+key).toBeLessThanOrEqual(width);

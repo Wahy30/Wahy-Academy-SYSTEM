@@ -14,6 +14,8 @@ const cases=[
   {nav:'التجارب',table:'قائمة التجارب',path:'/api/trials',refresh:'تحديث التجارب',empty:{trials:[]},filled:{trials:[trial]}},
   {nav:'المدرسين',table:'قائمة المدرسين',path:'/api/teachers',refresh:'تحديث البيانات',empty:{teachers:[]},filled:{teachers:[own]}},
 ] as const;
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const taskCase={nav:'المهام',table:'قائمة المهام',path:'/api/tasks',refresh:'تحديث المهام',empty:{rows:[],next_cursor:null},filled:{rows:[{id:'01ARZ3NDEKTSV4RRFFQ69G5FAV',scope:'family',family_id:'01ARZ3NDEKTSV4RRFFQ69G5FAX',teacher_id:null,subscription_id:null,type_key:'followup',due_at:stamp,assignee_id:null,status:'open',version:1}],next_cursor:null}} as const;
 const RAW='FICTIONAL_PRIVATE_SENTINEL: database connection failed';
 const CODE='FICTIONAL_UNKNOWN_CODE';
 const emptyText='مفيش بيانات مطابقة للبحث.',loadingText='جاري التحميل…';
@@ -59,7 +61,7 @@ const ordinary=(p:string)=>{
 };
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-it.each(cases)('$nav: loading, designed empty state, safe Arabic errors and actual retry recovery',async({nav,table:label,path,refresh,empty,filled})=>{
+it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic errors and actual retry recovery',async({nav,table:label,path,refresh,empty,filled})=>{
   const initial=deferred<Response>(),failure=deferred<Response>();
   let reads=0;
   const transport=vi.fn(async(url:string,init?:RequestInit)=>{

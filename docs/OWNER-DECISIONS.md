@@ -808,6 +808,13 @@ D = [DECISIONS.md](DECISIONS.md); H = [INTEGRATION-HANDOFF.md](INTEGRATION-HANDO
 
 **Recommendation:** Keep 2FA and current protections; approve reviewed alternative only if measurements require it.
 
+**P1-T03-05 / B1 owner lockout options — owner decision required.** proposed by engineer, ChatGPT and Gemini; owners have NOT seen it. Preserve the required current behavior (TASKS.md:27,50; DEPLOY.md:58) until a reviewed owner decision. The characterization test documents the existing username-wide lock, not a fix or acceptance of the availability risk. Options:
+- Keep per-IP and per-user throttling but review their interaction and separate password/TOTP counters; balance distributed guessing resistance against legitimate owner availability.
+- Design a separately authenticated, audited owner recovery/unlock process with strong identity verification, rate limits and no MFA bypass; no recovery route exists in this proposal.
+- Add privacy-safe lockout alerts with deduplication and rate limits; notifications alone do not restore access and must not disclose account existence or secrets.
+
+TODO(owner): choose policy, recovery authority and notification channel; require independent security review and synthetic staging tests before real data. No policy, authentication or settings change in B1.
+
 **Risk / status:** High; unconfirmed, owner to confirm.
 
 **Reference:** T2/T3; C §11; core/auth.ts.

@@ -56,7 +56,7 @@ it.each([
   }));
   try{
     await act(async()=>root.render(<App/>));
-    const button=Array.from(host.querySelectorAll('nav button')).find(b=>b.textContent===nav);
+    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===nav);
     expect(button).toBeDefined();await act(async()=>button!.click());
     const table=Array.from(host.querySelectorAll('table')).find(t=>t.getAttribute('aria-label')===label);
     expect(table).toBeDefined();expect(table!.closest('[dir="rtl"]')).toBe(document.documentElement);

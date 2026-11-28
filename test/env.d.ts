@@ -6,6 +6,7 @@ declare global {
     interface Env extends WorkerEnv {
       TEST_MIGRATIONS: D1Migration[];
       TEST_STAGING_SEED: string;
+      TEST_STAGING_REAL_SEED: string;
     }
   }
 }

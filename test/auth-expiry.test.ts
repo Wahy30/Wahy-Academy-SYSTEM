@@ -74,7 +74,7 @@ it.each(['inactive','deleted'] as const)('service token is refused when %s, with
   expect((await send('GET','/users',{bearer:token})).status).toBe(403);
   if(state==='inactive')await env.DB.prepare('UPDATE api_tokens SET active=0 WHERE id=?1').bind(id).run();
   else await env.DB.prepare('UPDATE api_tokens SET deleted_at=?2 WHERE id=?1').bind(id,at).run();
-  const denied=await request();expect(denied.status).toBe(401);
+  const denied=await request();expect(denied.status).toBe(403);
   expect(denied.json).toEqual((await send('POST','/system/health-check',{bearer:'fictional-unknown',origin:null})).json);
   expect(await env.DB.prepare('SELECT scopes FROM api_tokens WHERE id=?1').bind(id).first()).toEqual({scopes:JSON.stringify(['system.health'])});
 });

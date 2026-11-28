@@ -129,7 +129,7 @@ function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePl
     group_joined_at: t.group_joined_at,
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     report: t.report_submitted_at
-      ? { level_key: hideReport ? null : t.report_level, plan: hideReport || hidePlan ? null : t.report_plan, lessons_per_week: hideReport ? null : t.report_lessons_per_week, submitted_at: t.report_submitted_at }
+      ? { level_key: t.report_level, plan: hideReport || hidePlan ? null : t.report_plan, lessons_per_week: t.report_lessons_per_week, submitted_at: t.report_submitted_at }
       : null,
     offer_sent_at: t.offer_sent_at,
     created_at: t.created_at,

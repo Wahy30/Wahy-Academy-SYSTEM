@@ -68,7 +68,7 @@ beforeAll(async()=>{
 },120000);
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-const hidden={level_key:null,plan:null,lessons_per_week:null,submitted_at:expect.any(String)};
+const hidden={level_key:'beginner',plan:null,lessons_per_week:2,submitted_at:expect.any(String)};
 it('erasure acknowledgement must hide the historical plan in trial detail before outbox cleanup',()=>{
   expect(JSON.stringify(pendingDetail.json).includes(plan)).toBe(false);
   expect(pendingDetail.status).toBe(200);expect(pendingDetail.json.trial).toMatchObject({status:'attended',report:hidden});

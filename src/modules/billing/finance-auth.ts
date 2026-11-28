@@ -15,6 +15,8 @@ export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]
 /** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
+  C: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -56,9 +58,9 @@ export function readShim(ctx: Ctx): Ctx {
 const OWN_USER = "SELECT 1 FROM users WHERE id=?1 AND role='teacher' AND active=1 AND deleted_at IS NULL";
 const OPEN_SUSPENSION = 'SELECT 1 FROM teacher_suspensions WHERE user_id=?1 AND lifted_at IS NULL AND deleted_at IS NULL LIMIT 1';
 /** PO: teacher-own payroll. Never ledgerAuth and never a fabricated admin principal; teacher_id comes from the session only. */
-export async function ownTeacher(c: C): Promise<{ db: D1Database; teacherId: string }> {
+export async function ownTeacher(c: C, lookup: (role: Role, p: Permission) => string | null = scopeFor): Promise<{ db: D1Database; teacherId: string }> {
   const auth = routeAuth(c), p = auth.principal;
-  if (p.kind !== 'user' || p.role !== 'teacher' || auth.permission !== 'payroll.read' || auth.scope !== 'own' || scopeFor(p.role, 'payroll.read') !== 'own') return denied();
+  if (p.kind !== 'user' || p.role !== 'teacher' || auth.permission !== 'payroll.read' || auth.scope !== 'own' || lookup(p.role, 'payroll.read') !== 'own') return denied();
   const db = c.env.DB;
   if (!await db.prepare(OWN_USER).bind(p.userId).first() || await db.prepare(OPEN_SUSPENSION).bind(p.userId).first()) return denied();
   const rows = (await db.prepare(TEACHER_IDS_OF_USER_SQL + ' LIMIT 2').bind(p.userId).all<{ id: string }>()).results;

@@ -6,7 +6,7 @@ import { frt } from './support/families-harness';
 import { call } from './support/harness';
 
 const path='/api/billing/ledger/health';
-const unknown={unbalanced_journal_entries:null,payments_without_allocation:null,payments_with_excess_refunds:null};
+const unknown={unbalanced_journal_entries:null,payments_without_allocation:null,payments_with_excess_refunds:null,payments_with_currency_mismatched_refunds:null};
 beforeAll(resetFamilies,120000);
 it('ledger health is human owner/admin only and empty real D1 returns unknown, without writes',async()=>{
   const before=await snapshot();
@@ -38,8 +38,8 @@ it('counts per journal and per payment, separates currencies, excludes drafts/de
   }});
   const res=await call(frt,'GET',path,{role:'admin',envOverride:{DB:db}});expect(res.status).toBe(200);
   expect(await res.json()).toEqual({by_currency:{
-    USD:{unbalanced_journal_entries:2,payments_without_allocation:2,payments_with_excess_refunds:1},
-    EGP:{unbalanced_journal_entries:0,payments_without_allocation:0,payments_with_excess_refunds:0}
+    USD:{unbalanced_journal_entries:2,payments_without_allocation:2,payments_with_excess_refunds:1,payments_with_currency_mismatched_refunds:0},
+    EGP:{unbalanced_journal_entries:0,payments_without_allocation:0,payments_with_excess_refunds:0,payments_with_currency_mismatched_refunds:1}
   }});
   expect(queries).toBe(1);expect(await snapshot()).toEqual(before);
 });

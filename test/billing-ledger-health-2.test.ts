@@ -7,10 +7,10 @@ import { frt } from './support/families-harness';
 import { call } from './support/harness';
 
 const path='/api/billing/ledger/health';
-const unknown={unbalanced_journal_entries:null,payments_without_allocation:null,payments_with_excess_refunds:null};
-const journalOnly={...unknown,unbalanced_journal_entries:0},paymentOnly={...unknown,payments_without_allocation:0,payments_with_excess_refunds:0};
-type Counts={unbalanced_journal_entries:number|null;payments_without_allocation:number|null;payments_with_excess_refunds:number|null};
-type Model={journals:string;lines:string;payments?:string;allocations?:string};
+const unknown={unbalanced_journal_entries:null,payments_without_allocation:null,payments_with_excess_refunds:null,payments_with_currency_mismatched_refunds:null};
+const journalOnly={...unknown,unbalanced_journal_entries:0},paymentOnly={...unknown,payments_without_allocation:0,payments_with_excess_refunds:0,payments_with_currency_mismatched_refunds:0};
+type Counts={unbalanced_journal_entries:number|null;payments_without_allocation:number|null;payments_with_excess_refunds:number|null;payments_with_currency_mismatched_refunds:number|null};
+type Model={journals:string;lines:string;payments?:string;allocations?:string;refunds?:string};
 beforeAll(resetFamilies,120000);
 async function check(model:Model,USD:Counts,EGP:Counts){
   const before=await snapshot(),real=env.DB;let queries=0;
@@ -19,7 +19,7 @@ async function check(model:Model,USD:Counts,EGP:Counts){
     journal_lines(entry_id,currency,debit,credit) AS (${model.lines}),
     payments(id,currency,kind,amount,deleted_at) AS (${model.payments??'SELECT NULL,NULL,NULL,NULL,NULL WHERE 0'}),
     payment_allocations(payment_id,currency,deleted_at) AS (${model.allocations??'SELECT NULL,NULL,NULL WHERE 0'}),
-    refunds(payment_id,currency,amount) AS (SELECT NULL,NULL,NULL WHERE 0) `;
+    refunds(payment_id,currency,amount) AS (${model.refunds??'SELECT NULL,NULL,NULL WHERE 0'}) `;
   const db=new Proxy(real,{get(target,key){
     if(key==='prepare')return (sql:string)=>{
       if(sql.includes('FROM journal_entries')&&sql.includes('FROM payments')&&sql.includes('FROM refunds')){queries++;return target.prepare(cte+sql);}
@@ -55,4 +55,14 @@ it.each(['USD','EGP'] as const)('LH-07: %s journal only and the other currency p
     payments:`VALUES ('payment','${other}','payment',100,NULL)`,
     allocations:`VALUES ('payment','${other}',NULL)`
   },currency==='USD'?journalOnly:paymentOnly,currency==='USD'?paymentOnly:journalOnly);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('LH-05: mismatch counts distinct live payments by payment currency, independently of excess and orphan refunds',async()=>{
+  await check({
+    journals:'SELECT NULL,NULL,NULL,NULL WHERE 0',lines:'SELECT NULL,NULL,NULL,NULL WHERE 0',
+    payments:"VALUES ('usd','USD','payment',100,NULL),('usd-clean','USD','payment',100,NULL),('egp','EGP','payment',100,NULL),('deleted','EGP','payment',100,'deleted'),('legacy','EGP','refund',100,NULL)",
+    allocations:"VALUES ('usd','USD',NULL),('usd-clean','USD',NULL),('egp','EGP',NULL)",
+    refunds:"VALUES ('usd','EGP',1),('usd','EGP',2),('usd','USD',60),('usd','USD',50),('usd-clean','USD',100),('egp','USD',999),('egp','EGP',90),('deleted','USD',999),('legacy','USD',999),('orphan','USD',999)"
+  },{...paymentOnly,payments_with_excess_refunds:1,payments_with_currency_mismatched_refunds:1},{...paymentOnly,payments_with_currency_mismatched_refunds:1});
 });

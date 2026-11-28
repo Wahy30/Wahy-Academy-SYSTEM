@@ -81,7 +81,7 @@ export const authEnrollConfirm: RouteHandler = async (c) => {
   return c.json({ next: 'done' });
 };
 
-/** POST /api/auth/logout — account.self. */
+/** POST /api/auth/logout — public_guarded (logout_session); clears the shared full/partial cookie. */
 export const authLogout: RouteHandler = async (c) => {
   await logout(c, new Date());
   c.header('Set-Cookie', clearSessionCookie());

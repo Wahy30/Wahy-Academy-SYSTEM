@@ -26,6 +26,8 @@ export const def: ModuleDef = {
     { method: 'PATCH', path: '/teachers/:id/availability/:slotId', handler: 'updateSlot', permission: 'teachers.availability.write' },
     { method: 'DELETE', path: '/teachers/:id/availability/:slotId', handler: 'removeSlot', permission: 'teachers.availability.write' },
     // الأجور (CLAUDE.md §١١): الإدارة كامل، المدرس أجره بس.
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method: 'GET', path: '/teachers/:id/hours', handler: 'hours', permission: 'teachers.hours.read' },
     { method: 'GET', path: '/teachers/:id/rates', handler: 'rates', permission: 'payroll.read' },
     { method: 'POST', path: '/teachers/:id/rates', handler: 'addRate', permission: 'payroll.manage' },
   ],

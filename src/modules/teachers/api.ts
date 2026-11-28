@@ -26,5 +26,6 @@ export const addSlot: RouteHandler = async (c) => c.json(await s.addAvailability
 export const updateSlot: RouteHandler = async (c) => c.json(await s.updateAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await body(c)));
 export const removeSlot: RouteHandler = async (c) => c.json(await s.removeAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await body(c)));
 
+export const hours: RouteHandler = async (c) => c.json(await s.getHours(ctx(c), p(c, 'id'), c.req.queries()));
 export const rates: RouteHandler = async (c) => c.json(await s.listRates(ctx(c), p(c, 'id')));
 export const addRate: RouteHandler = async (c) => c.json(await s.addRate(ctx(c), p(c, 'id'), await body(c)), 201);

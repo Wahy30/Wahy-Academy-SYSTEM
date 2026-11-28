@@ -14,6 +14,8 @@ export const PERMISSIONS = [
   'referrals.approveReward',
   // المدرسين (مهمة ٥): الملف والإتاحة. الأجور تحت payroll.*
   'teachers.read',
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  'teachers.hours.read',
   'teachers.write', // الملف وربط الحساب والتفعيل — الإدارة بس
   'teachers.availability.write', // الإتاحة: المدرس لنفسه (own)، التنسيق (all)
   // التجارب
@@ -141,6 +143,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'families.phones.read': 'all',
     // مهمة ٥ (قرار المالك): التنسيق بيجدول ← يعدّل الإتاحة. الملف والحساب والأجور للإدارة بس.
     'teachers.read': 'all',
+    'teachers.hours.read': 'all',
     'teachers.availability.write': 'all',
     'trials.read': 'all',
     'trials.write': 'all',
@@ -156,6 +159,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     // TODO(§١٤ س١٣): المدرس يشوف رقم ولي الأمر؟ لحد الإجابة: لأ (مفيش families.phones.read).
     // مهمة ٥ (قرار المالك): المدرس بيشوف ملفه بس (teachers.user_id = :me) ويعدّل إتاحته هو بس.
     'teachers.read': 'own',
+    'teachers.hours.read': 'own',
     'teachers.availability.write': 'own',
     'trials.read': 'own',
     'trials.report': 'own',

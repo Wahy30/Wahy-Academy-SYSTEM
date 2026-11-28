@@ -30,7 +30,8 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
-    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} />;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
     case 'imports': return <Imports userId={me.user.id} />;
   }

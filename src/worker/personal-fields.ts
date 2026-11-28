@@ -25,6 +25,9 @@ const GENERIC_PERSONAL_KEYS = [
   'state_city',
   // معرّف ميتا للنقرة مربوط بالشخص (مراجعة PR #4 نقطة ٢)
   'ctwa_clid',
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Integration credentials must never become event/job fields.
+  'access_token', 'account_ciphertext', 'token_ciphertext', 'credential_ciphertext',
   // نصوص حرة ونصوص الرسايل
   'notes',
   'note',

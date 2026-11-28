@@ -2,6 +2,7 @@
 import type { RouteHandler } from '../../contracts/module';
 import { readJson } from './validation';
 import { financeCtx, pathId, noQuery } from './finance-auth';
+import { readPriceConfirmation,confirmPrice } from './price-confirmation';
 import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 
@@ -23,3 +24,7 @@ export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await
 // ── Manual ad spend (gate A: owner only; ledgerAuth is NOT widened to marketing/admin) ──
 export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
 export const manualAdSpendRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.manualAdSpend(ctx, await readJson(c.req.raw))); };
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
+export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};

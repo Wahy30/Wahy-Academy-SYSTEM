@@ -50,13 +50,13 @@ it('distinguishes missing inputs and zero denominators',()=>{
   blocked(find(rs,'roi'),'zero_denominator');blocked(find(rs,'ltv_to_cac'),'zero_denominator');
   expect(find(rs,'cac_full').value).toBe(0);
 });
-it('suppresses 19 and 0, releases 20, withholds exact n, and gates both ratio samples',()=>{
-  for(const n of [0,19])for(const r of metrics({paidFamilies:n,cohortFamilies:n})){blocked(r,'privacy_suppressed');expect(r.small_sample).toBe(true);}
-  const paid=metrics({paidFamilies:19}),cohort=metrics({cohortFamilies:19});
+it('suppresses 4 and 0, releases 5, withholds exact n, and gates both ratio samples',()=>{
+  for(const n of [0,4])for(const r of metrics({paidFamilies:n,cohortFamilies:n})){blocked(r,'privacy_suppressed');expect(r.small_sample).toBe(true);}
+  const paid=metrics({paidFamilies:4}),cohort=metrics({cohortFamilies:4});
   blocked(find(paid,'ltv_to_cac'),'privacy_suppressed');blocked(find(cohort,'ltv_to_cac'),'privacy_suppressed');
   expect(find(paid,'ltv_cash').value).toBe(4500);expect(find(cohort,'cac_full').value).toBe(3000);
-  blocked(find(metrics({paidFamilies:19,spendCoverage:'missing_source'}),'cac_full'),'privacy_suppressed');
-  for(const r of metrics())expect(r).toMatchObject({n:20,small_sample:false,availability:'available'});
+  blocked(find(metrics({paidFamilies:4,spendCoverage:'missing_source'}),'cac_full'),'privacy_suppressed');
+  for(const r of metrics({paidFamilies:5,cohortFamilies:5}))expect(r).toMatchObject({n:5,small_sample:false,availability:'available'});
 });
 it('keeps USD and EGP independently ordered, even if a currency is missing',()=>{
   const dto=buildDecisionMetrics(input([row({currency:'EGP',adSpendMinor:120000,salesCostMinor:40000,paidFamilies:40}),row()]));
@@ -77,8 +77,8 @@ it('normalizes zero, preserves signed ROI and rejects unsafe full costs',()=>{
 it('attended attempts require independent family evidence; no currency sum or fabricated zero',()=>{
   const report=(attendedTrials:DecisionMetricsInput['attendedTrials'])=>buildDecisionMetrics({...input(),attendedTrials}).attended_trials;
   expect(report(undefined)).toEqual({value:null,availability:'unavailable',reason_code:'missing_input'});
-  expect(report({count:50,families:19})).toEqual({value:null,availability:'unavailable',reason_code:'privacy_suppressed'});
-  expect(report({count:50,families:20})).toEqual({value:50,availability:'available',reason_code:null});
+  expect(report({count:50,families:4})).toEqual({value:null,availability:'unavailable',reason_code:'privacy_suppressed'});
+  expect(report({count:50,families:5})).toEqual({value:50,availability:'available',reason_code:null});
   expect(report({count:50,families:null}).reason_code).toBe('missing_input');
 });
 

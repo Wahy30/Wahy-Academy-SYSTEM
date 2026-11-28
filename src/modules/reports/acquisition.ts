@@ -24,7 +24,9 @@ const BASE = firstTouchCte()+", ";
 // D01/D02/D06/D07: independent facts, not a spend-to-trial fanout. Keep campaign/account/day aggregates internal until a dimension contract is approved.
 const statuses=['attended','no_show','cancelled','rescheduled','booked'] as const;
 const checks=[...statuses.map(s=>"status='"+s+"'"),'reported=1','offered=1',"status IN ('attended','no_show')"];
-const smallCells=checks.map(c=>"COUNT(DISTINCT CASE WHEN "+c+" THEN family_id END) BETWEEN 1 AND 19 OR COUNT(DISTINCT CASE WHEN NOT ("+c+") THEN family_id END) BETWEEN 1 AND 19").join(' OR ');
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Decision pilot supplies the shared minimum; existing acquisition caller retains its recorded threshold.
+const smallCells=checks.map(c=>"COUNT(DISTINCT CASE WHEN "+c+" THEN family_id END) BETWEEN 1 AND (?3-1) OR COUNT(DISTINCT CASE WHEN NOT ("+c+") THEN family_id END) BETWEEN 1 AND (?3-1)").join(' OR ');
 const ACTIVITY=BASE+`days AS (SELECT json_extract(value,'$.day') AS day,json_extract(value,'$.start') AS start_at,json_extract(value,'$.end') AS end_at FROM json_each(?1)),
 facts AS (
  SELECT d.day,s.account AS ad_account,NULLIF(s.campaign_id,'') AS campaign_id,s.currency,s.spend,s.conversations,s.leads,NULL AS status,NULL AS family_id,NULL AS reported,NULL AS offered
@@ -56,12 +58,12 @@ export function resolvedRates(attended:number,no_show:number){
  safe(attended);safe(no_show);const resolved_attempts=attended+no_show;safe(resolved_attempts);
  return {resolved_attempts,no_show_percent:resolved_attempts?100*no_show/resolved_attempts:null,attendance_percent:resolved_attempts?100*attended/resolved_attempts:null};
 }
-export async function readActivity(db:D1Database,from:string,to:string,now:Date):Promise<Activity[]>{
+export async function readActivity(db:D1Database,from:string,to:string,now:Date,minGroupSize=20):Promise<Activity[]>{
  const days:{day:string;start:string;end:string}[]=[];
  for(let day=from;day<to;day=addDays(day,1)){const end=addDays(day,1);days.push({day,start:midnight(day),end:midnight(end)});}
  let activity:Activity[];
  try{
-  const result=await db.batch<Activity>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString()),db.prepare(BAD_SPEND).bind(from,to)]);
+  const result=await db.batch<Activity>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString(),minGroupSize),db.prepare(BAD_SPEND).bind(from,to)]);
   if(result[1]!.results.length)throw new ApiError('conflict','مصدر الإنفاق غير صالح');
   activity=result[0]!.results;
  }catch(e){if(/integer overflow/i.test(String(e)))throw new ApiError('conflict','المبلغ خارج النطاق');throw e;}

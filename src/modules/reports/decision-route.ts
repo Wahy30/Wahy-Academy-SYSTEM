@@ -7,7 +7,8 @@ import { CURRENCIES,type Currency } from '../../contracts/types';
 import { CAIRO_TZ,cairoToday,zonedToUtc } from '../../shared/time';
 import { getUserRef } from '../core/queries';
 import { requireAll,monthParam,type Ctx } from './service';
-import { firstTouchCte,readActivity } from './acquisition';
+import { FAMILY_ROOTS_CTE,firstTouchCte,readActivity } from './acquisition';
+import { MIN_AGGREGATE_GROUP_SIZE } from '../assistant/field-policy';
 import { monthDayCoverage } from './spend-coverage';
 import { firstQualifyingPayments,firstNativeCurrencyPayments,type FirstPaymentFact } from './payment-facts';
 import { cohortFacts } from './cohort-facts';
@@ -19,7 +20,9 @@ type Params=Record<string,string[]|undefined>;
 export async function salesCostFor(_db:D1Database,_month:string,_currency:Currency):Promise<number|null>{return null;}
 const unavailable=(reason_code:Exclude<DecisionReason,null>)=>({value:null,availability:'unavailable' as const,reason_code});
 const monthOf=(iso:string)=>cairoToday(new Date(iso)).slice(0,7);
-const small=(n:number)=>n>0&&n<20;
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// F04 v2: same pilot minimum as the DTO, positive complements only.
+const small=(n:number)=>n>0&&n<MIN_AGGREGATE_GROUP_SIZE;
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // F02: observed period-flow only. Require canonical first touch no later than the native first receipt.
 type FirstTouch={family_id:string;ad_account:string|null;clicked_at:string};
@@ -47,7 +50,7 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     return {...dto,attended_trials:unavailable('incomplete_period')};
   }
   const [activity,first,cohorts,touches]=await Promise.all([
-    readActivity(ctx.db,from,to,now),firstQualifyingPayments(ctx.db,as_of),cohortFacts(ctx.db,as_of),
+    readActivity(ctx.db,from,to,now,MIN_AGGREGATE_GROUP_SIZE),firstQualifyingPayments(ctx.db,as_of),cohortFacts(ctx.db,as_of),
     ctx.db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account,clicked_at FROM first_touch').bind(end).all<FirstTouch>(),
   ]);
   const complement=new Set<Currency>();
@@ -63,11 +66,23 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     return {currency,adSpendMinor:covered?total!.spend:null,spendCoverage:covered?'complete':coverage.reason_code??'incomplete_period',salesCostMinor,salesCostReason:salesCostMinor===null?'sales_cost_missing':null,
       paidFamilies:c?paid:null,cohortNetCashMinor:c?.net_cash_minor??null,cohortRevenueMinor:c?.revenue_minor??null,cohortFamilies:c?.families??null,cohortMature:c?.mature??false,monthlyNetContributionMinor:null,matchedCohort:false};
   }));
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // F04 v2: a merge after a receipt makes that closed receipt month unsafe to re-release.
+  // Check the canonical root and all aliases even after the billing handler moves the payment.
+  // Withhold only affected native-currency money cells; unrelated months, currencies and trial totals retain their gates.
+  const merged=await ctx.db.prepare(FAMILY_ROOTS_CTE+` SELECT DISTINCT p.currency FROM payments p
+    JOIN family_roots root ON root.id=p.family_id
+    WHERE p.kind='payment' AND p.paid_at>=?1 AND p.paid_at<?2 AND EXISTS(
+      SELECT 1 FROM family_roots alias JOIN families f ON f.id=alias.id
+      WHERE alias.family_id=root.family_id AND alias.id<>root.family_id AND f.deleted_at>p.paid_at)`)
+    .bind(zonedToUtc(from,'00:00',CAIRO_TZ).toISOString(),end).all<{currency:Currency}>();
+  const revised=new Set(merged.results.map(r=>r.currency));
   const t=activity.find(r=>r.level==='trial_total'),dto=buildDecisionMetrics({as_of,period,currencies,attendedTrials:t&&t.small_cells===0?{count:t.attended,families:t.family_count}:undefined});
   if(t&&t.small_cells!==0)dto.attended_trials=unavailable('privacy_suppressed');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // The observed CPA is a period-flow diagnostic, never an approved matched-cohort metric.
   for(const c of dto.currencies)c.metrics=c.metrics.map(v=>{
+    if(revised.has(c.currency))return {...v,...unavailable('privacy_suppressed'),n:null,small_sample:null};
     if(complement.has(c.currency)&&['cost_per_paid_conversion_ad_only','cac_full','payback_months','ltv_to_cac'].includes(v.key))return {...v,...unavailable('privacy_suppressed'),n:null,small_sample:true};
     return v;
   });

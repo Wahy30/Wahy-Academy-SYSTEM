@@ -3,6 +3,7 @@
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { costPerPaidConversion,cohortLtv,roas,roi,paybackMonths,ltvToCac,validateEconomicsAmount,type EconomicsResult } from './economics';
 import { moneyRatio } from './acquisition';
+import { MIN_AGGREGATE_GROUP_SIZE } from '../assistant/field-policy';
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Mirror the sibling screen's decisionMetrics.ts contract without a dependency on its unmerged branch.
@@ -29,9 +30,9 @@ export type DecisionCurrencyInput={currency:Currency;adSpendMinor:number|null;sp
 export type DecisionMetricsInput={as_of:string;period:{from:string;to:string};currencies:readonly DecisionCurrencyInput[];attendedTrials?:{count:number|null;families:number|null}};
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-// k=20 is only a local gate. Keep suppressed n private (CAC_LTV_REPORT_DESIGN.md:57,96,121).
+// F04 v2 delegated pilot: reuse field-policy.ts:21 (5), superseding design:96's proposed k=20 for this DTO only.
 // The caller must establish matching, reconciliation, complements, and cross-release safety.
-const small=(n:number|null)=>n!==null&&n<20;
+const small=(n:number|null)=>n!==null&&n<MIN_AGGREGATE_GROUP_SIZE;
 const unavailable=(reason_code:Exclude<DecisionReason,null>):DecisionValue=>({value:null,availability:'unavailable',reason_code});
 const available=(value:number):DecisionValue=>({value:value===0?0:value,availability:'available',reason_code:null});
 function metric(def:Definition,n:number|null,gate:DecisionReason,calculate:()=>EconomicsResult,alsoN?:number|null):DecisionMetric{

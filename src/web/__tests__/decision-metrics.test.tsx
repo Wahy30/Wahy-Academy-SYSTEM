@@ -38,7 +38,7 @@ it('explains unavailable data, withholds small sensitive samples and never leaks
   for (const [key, reason] of [['cac_full','تكلفة المبيعات غير محددة'], ['ltv_cash','الدفعة لم تكتمل فترة نضجها'], ['ltv_revenue','عينة صغيرة'], ['roas','نقص أو عدم اكتمال بيانات الإنفاق'], ['payback_months','لا يوجد مقام']] as const) {
     expect(value('EGP', key)).toBe('غير متاح'); expect(card('EGP', key).textContent).toContain(reason);
   }
-  expect(card('EGP','ltv_to_cac').querySelector('.screen-badge')?.textContent).toBe('عينة صغيرة'); expect(value('EGP','ltv_to_cac')).toBe('غير متاح'); expect(card('EGP','ltv_to_cac').textContent).not.toContain('19');
+  expect(card('EGP','ltv_to_cac').querySelector('.screen-badge')?.textContent).toBe('عينة صغيرة'); expect(value('EGP','ltv_to_cac')).toBe('غير متاح'); expect(card('EGP','ltv_to_cac').textContent).not.toContain('4');
   expect(reasonLabel('stale_spend')).toBe('نقص أو عدم اكتمال بيانات الإنفاق'); expect(reasonLabel('fictional-secret')).not.toContain('fictional-secret');
   expect(formatMetric(Number.MAX_SAFE_INTEGER, 'minor', 'USD')).toBe('90,071,992,547,409.91 USD');
 });
@@ -100,4 +100,12 @@ it('routes owner/admin only with all financial scopes and stops showing data aft
     expect(fetcher.mock.calls.some(c => c[0].startsWith('/api/reports/decision-metrics?month='))).toBe(false);
   }
   actor = me('admin'); await act(async () => window.dispatchEvent(new Event('focus'))); expect(host.querySelectorAll('[data-metric]')).toHaveLength(16);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('F04 v2 displays an available metric at the shared pilot minimum',async()=>{
+  const usd=decisionFixture.currencies[0]!;
+  const metrics=usd.metrics.map(m=>({...m,n:5}));
+  vi.stubGlobal('fetch',vi.fn(async()=>response({...decisionFixture,currencies:[{...usd,metrics}]})));await render();
+  expect(value('USD','cost_per_paid_conversion_ad_only')).toBe('20.00 USD');expect(value('USD','ltv_cash')).toBe('45.00 USD');
 });

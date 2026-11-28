@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Web-only DTO for the separately implemented GET /reports/decision-metrics.
+import { MIN_AGGREGATE_GROUP_SIZE } from '../../assistant/field-policy';
 export type DecisionCurrency = 'USD' | 'EGP';
 export type DecisionMetricKey = 'cost_per_paid_conversion_ad_only' | 'cac_full' | 'ltv_cash' | 'ltv_revenue' | 'roas' | 'roi' | 'payback_months' | 'ltv_to_cac';
 export type DecisionUnit = 'minor' | 'x10000' | 'bp' | 'months';
@@ -54,6 +55,6 @@ export function formatMetric(value: number, unit: DecisionUnit, currency: Decisi
 }
 export const validValue = (v: DecisionValue) => v.availability === 'available' && v.value !== null && Number.isSafeInteger(v.value);
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-// Consensus §5: a badge is not permission to disclose a sensitive positive small sample.
-export const smallSample = (m: DecisionMetric) => m.availability === 'available' && (m.small_sample === true || (m.n !== null && Number.isSafeInteger(m.n) && m.n >= 0 && m.n < 20));
+// F04 v2: use the same delegated minimum as the decision DTO; a badge is not permission to disclose.
+export const smallSample = (m: DecisionMetric) => m.availability === 'available' && (m.small_sample === true || (m.n !== null && Number.isSafeInteger(m.n) && m.n >= 0 && m.n < MIN_AGGREGATE_GROUP_SIZE));
 export const suppressSample = (m: DecisionMetric) => smallSample(m) && m.n !== 0;

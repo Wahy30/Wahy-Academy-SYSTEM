@@ -161,6 +161,17 @@ describe('meta manual and CSV field validation',()=>{
     for(const field of ['campaign_id','adset_id','ad_id'])await bad(()=>manual({...full,date:'2026-01-02',[field]:id33}),'row 1: '+field+' must be a digit string or absent');
   });
   it.each(['01','+1','1e3',' 1','1 ',''])('rejects noncanonical CSV integer %j at the correct row',async spend=>bad(()=>raw(csv(line(),line('02',spend))),integerError(3)));
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Import rejects formula-like values; quoting is CSV syntax, not permission to coerce a cell.
+  it.each(['=1+1','+1','-1','@fake','\t1'])('rejects formula-like CSV cells %j, including quoted cells, without partial writes or audits',async value=>{
+    const quoted='"'+value+'"';
+    await bad(()=>raw(csv(line(),line('02','10000',value))),'row 3: campaign_id must be a digit string or absent');
+    await bad(()=>raw(csv(line(),line('02','10000','1',quoted))),'row 3: adset_id must be a digit string or absent');
+    await bad(()=>raw(csv(line(),line('02','10000','1','2',value))),'row 3: ad_id must be a digit string or absent');
+    await bad(()=>raw(csv(line(),line('02',quoted))),integerError(3));
+    await bad(()=>raw(csv(line(),line('02').replace('50.1200',quoted))),'row 3: egp_per_usd must be a positive decimal string');
+    await bad(()=>raw(csv(line(),line('02').replace(/,20,3,1$/,','+value+',3,1'))),integerError(3,'impressions'));
+  });
   it('accepts canonical CSV zero and positive integers without JSON string coercion',async()=>{
     const r=await raw(csv(line('01','0'),line('02','5')));
     expect(r.status).toBe(200);expect(await r.json()).toEqual({inserted:2,skipped:0});

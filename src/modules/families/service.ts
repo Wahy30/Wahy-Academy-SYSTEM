@@ -24,7 +24,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -139,17 +139,19 @@ export async function lookupPhone(ctx: Ctx, raw: unknown) {
   if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'needs families.phones.read');
   const e164 = phone(raw);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Real merges move contacts to the live target (TASKS.md:59); D2 still reserves removed contacts on live families.
+  // Preserve reserved contacts and follow any merge chain (TASKS.md:59); check liveness and scope on the final card.
   const r = await ctx.db
     .prepare(
-      `SELECT f.id, f.assignee_id FROM family_contacts c JOIN families f ON f.id = c.family_id
-       WHERE c.phone_e164 = ?1 AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL`,
+      `SELECT f.id, f.assignee_id, f.merged_into_id, f.deleted_at, f.anonymized_at FROM family_contacts c JOIN families f ON f.id = c.family_id WHERE c.phone_e164 = ?1`,
     )
     .bind(e164)
-    .first<{ id: string; assignee_id: string }>();
+    .first<Pick<FamilyRow, 'id' | 'assignee_id' | 'merged_into_id' | 'deleted_at' | 'anonymized_at'>>();
   if (!r) return { phone_e164: e164, exists: false, family_id: null };
-  const visible = ctx.auth.scope === 'all' || r.assignee_id === me(ctx.auth);
-  return { phone_e164: e164, exists: true, family_id: visible ? r.id : null };
+  const finalId = r.merged_into_id ? await canonicalFamilyId(ctx.db, r.id) : r.id;
+  const final = r.merged_into_id ? await ctx.db.prepare('SELECT assignee_id, deleted_at, anonymized_at FROM families WHERE id = ?1').bind(finalId).first<Pick<FamilyRow, 'assignee_id' | 'deleted_at' | 'anonymized_at'>>() : r;
+  if (!final || final.deleted_at !== null || final.anonymized_at !== null) return { phone_e164: e164, exists: false, family_id: null };
+  const visible = ctx.auth.scope === 'all' || final.assignee_id === me(ctx.auth);
+  return { phone_e164: e164, exists: true, family_id: visible ? finalId : null };
 }
 
 // ---------- إنشاء الكارت ----------

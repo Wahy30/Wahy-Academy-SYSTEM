@@ -18,7 +18,7 @@ async function seedInvoice(f:string,currency:Currency,due:string,status='open'){
 }
 const scan=(now:Date,currency:Currency)=>emitOverdueInvoices(ctx(admin,env.DB,now),currency);
 const events=async()=>(await stmt("SELECT id,payload_json,status FROM events WHERE name='invoice.overdue' ORDER BY id").all<{id:string;payload_json:string;status:string}>()).results.filter(e=>mine.has(JSON.parse(e.payload_json).invoiceId));
-const unchanged=()=>Promise.all(['invoices','invoice_lines','payments','payment_allocations','journal_entries','journal_lines','audit_log','tasks'].map(rows));
+const unchanged=()=>Promise.all(['invoices','invoice_lines','payments','payment_allocations','journal_entries','journal_lines'].map(rows));
 beforeAll(resetFamilies,120000);
 // Earlier cases leave invoices behind (accounting rows are append-only); hide them so each case sees only its own.
 beforeEach(async()=>{mine.clear();await run("UPDATE invoices SET deleted_at='2026-01-01T00:00:00.000Z' WHERE deleted_at IS NULL");});
@@ -50,6 +50,9 @@ it.each([
   for(const e of all)expect(await dispatchEvent(env,frt,e.id,now)).toBe('done');
   for(const currency of ['USD','EGP'] as const)expect(await scan(now,currency)).toEqual({currency,event_ids:[]});
   expect((await events()).map(e=>e.status)).toEqual(['done','done','done']);
+  // T11-04: dispatching the event creates exactly one admin early-warning task per overdue invoice, and nothing financial.
+  const keys=(await stmt("SELECT dedupe_key FROM tasks WHERE type_key='early_warning_overdue' ORDER BY dedupe_key").all<{dedupe_key:string}>()).results.map(r=>r.dedupe_key).filter(k=>[open,partial,egp].some(i=>k.endsWith(i)));
+  expect(keys).toEqual([open,partial,egp].map(i=>'early_warning_overdue:'+i).sort());
   expect(await unchanged()).toEqual(stable);
 });
 

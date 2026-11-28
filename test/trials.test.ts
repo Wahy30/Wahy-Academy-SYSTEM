@@ -646,6 +646,19 @@ describe('تقرير المدرس (trials.report) + IDOR', () => {
   }
   const body = (exp: string) => ({ level_key: 'beginner', plan: 'Fake plan', lessons_per_week: 2, expected_updated_at: exp });
 
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('report plan rejects invalid Unicode and persists only cleaned multiline text',async()=>{
+    const own=await attended('+12125550124'),path='/trials/'+own.tr.id+'/report',input=body(own.tr.updated_at);
+    for(const plan of ['Fake\uD800','Fake\0Plan','Fake\u0085Plan','\u202e\n\u2069','\u200b\n\u200b']){
+      expect((await req('POST',path,'teacher',{...input,plan})).status).toBe(400);
+    }
+    expect((await trialRow(own.tr.id)).report_submitted_at).toBeNull();
+    const plan='  Cafe\u0301\u200b \r\n  مُعَلِّم\u202e  ',clean='Café\nمُعَلِّم';
+    expect((await req('POST',path,'teacher',{...input,plan})).status).toBe(200);
+    expect((await fresh(own.tr.id)).report.plan).toBe(clean);
+    const audit=await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='trials' AND entity_id=?1 AND action='report'").bind(own.tr.id).first<{after_json:string}>();
+    expect(JSON.parse(audit!.after_json).report_plan).toBe(clean);
+  });
   it('المدرس بيكتب تقرير تجاربه اللي حضرت بس · تجربة مدرس تاني ← 404 · trial.reportReady مرة واحدة', async () => {
     const mine = await attended('+12125550871');
     const other = await attended('+12125550872', 'u_teacher2', true);

@@ -1,5 +1,5 @@
 // Shared teacher validation and transaction preparation.
-import { nameComparisonKey, normalizedText } from '../../shared/text';
+import { MAX_NAME_UNITS, nameComparisonKey, normalizedText } from '../../shared/text';
 import { ApiError } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
@@ -73,7 +73,7 @@ export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Da
   const { db, tx, now } = ctx;
   const row = {
     user_id: has(input, 'user_id') ? await teacherUser(db, input.user_id) : null,
-    name: text(input.name, 'name', 120),
+    name: text(input.name, 'name', MAX_NAME_UNITS),
     gender: oneOf(input.gender, GENDER_KEYS, 'gender'),
     subjects: keyList(input.subjects ?? [], SUBJECT_KEYS, 'subjects'),
     languages: keyList(input.languages ?? [], LANGUAGE_KEYS, 'languages'),

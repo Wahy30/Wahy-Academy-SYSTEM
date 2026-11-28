@@ -66,8 +66,10 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
     await next();
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'no-referrer');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (c.req.path === API_PREFIX || c.req.path.startsWith(API_PREFIX + '/')) c.header('Cache-Control', 'no-store');
-    if (/^text\/html(?:\s*;|$)/i.test(c.res.headers.get('Content-Type') ?? '')) c.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:");
+    if (/^text\/html(?:\s*;|$)/i.test(c.res.headers.get('Content-Type') ?? '')) c.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:");
   });
 
   for (const { module, route } of rt.routes) {

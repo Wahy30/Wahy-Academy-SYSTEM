@@ -39,6 +39,17 @@ describe('نفس الرقم بأي شكل ميعملش كارتين', () => {
     const r = await req('GET', `/families/lookup?phone=${encodeURIComponent('(212) 555-0105')}`, 'admin');
     expect(r.json).toMatchObject({ exists: true, family_id: c.family.id, phone_e164: '+12125550105' });
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('lookup distinguishes a raw query plus from a percent-encoded international prefix', async () => {
+    const us=await createCard('+12125550105'),gb=await createCard('+447700900001');
+    const local=await req('GET','/families/lookup?phone=+12125550105','admin');
+    expect(local).toMatchObject({status:200,json:{exists:true,family_id:us.family.id,phone_e164:'+12125550105'}});
+    // Form-style query decoding turns raw + into a space; do not guess a non-NANP country.
+    expect(await req('GET','/families/lookup?phone=+447700900001','admin')).toMatchObject({status:400,json:{error:{code:'validation',message:'write the number with its country code'}}});
+    expect(await req('GET','/families/lookup?phone=%2B447700900001','admin')).toMatchObject({status:200,json:{exists:true,family_id:gb.family.id,phone_e164:'+447700900001'}});
+    expect(await req('GET','/families/lookup?phone='+encodeURIComponent('+４４７７００９００００１'),'admin')).toMatchObject({status:200,json:{exists:true,family_id:gb.family.id,phone_e164:'+447700900001'}});
+    expect(await n('SELECT COUNT(*) AS n FROM families')).toBe(2);
+  });
 });
 
 describe('مفيش كارت من غير مصدر + خطوة جاية بتاريخها + مسؤول', () => {

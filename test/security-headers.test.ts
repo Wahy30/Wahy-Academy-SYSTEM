@@ -36,3 +36,33 @@ it('sets CSP for HTML without dropping existing response headers', async () => {
   const csp = res.headers.get('Content-Security-Policy');
   for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) expect(csp).toContain(directive);
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('applies headers without handler defaults and preserves non-API cache policy', async () => {
+  const app = createApp(testRuntime());
+  app.get('/api/fictional-plain', c => c.html('<p>Fictional</p>'));
+  app.get('/api-fictional-plain', c => c.html('<p>Fictional</p>'));
+  app.get('/fictional-public', c => { c.header('Cache-Control', 'public, max-age=60'); return c.html('<p>Fictional</p>'); });
+  for (const [path, cache] of [['/api/fictional-plain', 'no-store'], ['/api-fictional-plain', null], ['/fictional-public', 'public, max-age=60']] as const) {
+    const res = await app.fetch(new Request(ORIGIN + path), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe(cache);
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+    for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) expect(res.headers.get('Content-Security-Policy')).toContain(directive);
+  }
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('applies headers to OPTIONS without adding a cross-origin preflight policy', async () => {
+  const app = createApp(testRuntime());
+  for (const [path, cache] of [['/api/health', 'no-store'], ['/fictional-missing', null]] as const) {
+    const res = await app.fetch(new Request(ORIGIN + path, {method:'OPTIONS',headers:{Origin:'https://fictional.example.test','Access-Control-Request-Method':'GET'}}), env);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Cache-Control')).toBe(cache);
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(res.headers.get('Content-Security-Policy')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  }
+});

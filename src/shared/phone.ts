@@ -17,7 +17,8 @@ const TRUNK_ZERO_CODES = ['20', '44', '966', '971'];
 export function normalizePhone(input: unknown): string {
   if (typeof input !== 'string' && typeof input !== 'number') throw new PhoneError('phone required');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const raw = String(input).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) - (digit.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+  // Accept fullwidth decimal digits too; preserve strict country-code and character validation.
+  const raw = String(input).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (digit) => String(digit.charCodeAt(0) - (digit.charCodeAt(0) >= 0xff10 ? 0xff10 : digit.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
   if (!raw) throw new PhoneError('phone required');
   if (/[^\d\s+().\-\/]/.test(raw)) throw new PhoneError('phone has invalid characters');
   const plus = raw.startsWith('+');

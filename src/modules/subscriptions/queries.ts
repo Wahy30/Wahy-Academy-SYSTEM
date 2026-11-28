@@ -3,7 +3,7 @@
 import type { Authorization } from '../../contracts/api';
 import { addDays, CAIRO_TZ as CAIRO, localDate, weekdayOf, zonedToUtc } from '../../shared/time';
 import type { DatedRecurring } from '../../shared/recurring';
-import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
+import { TEACHER_IDS_OF_USER_SQL, teacherScopeWhere } from '../teachers/queries';
 import { settingNumber } from '../core/queries';
 import { BUSY_LESSON_STATUSES, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, ERASED_STOP_REASON, SYSTEM_STOP_REASON, type ChangedByParty, type LessonStatus, type SubscriptionStatus } from './keys';
 
@@ -326,6 +326,22 @@ export async function capacityWarnPercent(db: D1Database): Promise<number> {
 /** الساعات الشهرية لباقة: lesson_minutes × lessons_per_week × 52 ÷ 12 ÷ 60. */
 export const monthlyHours = (lessonMinutes: number, lessonsPerWeek: number) => (lessonMinutes * lessonsPerWeek * 52) / 12 / 60;
 const round2 = (x: number) => Math.round(x * 100) / 100;
+function heldMonthBounds(month: string) {
+  const ms = `${month}-01`;
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  return { ms, next, from: zonedToUtc(ms, '00:00', CAIRO).toISOString(), to: zonedToUtc(next, '00:00', CAIRO).toISOString() };
+}
+const HELD_MONTH_FILTER = "deleted_at IS NULL AND status = 'held' AND starts_at >= ?1 AND starts_at < ?2";
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Scope and aggregate in one statement; absent held evidence is null, not an assumed zero.
+export async function heldMinutesForTeacher(db: D1Database, auth: Authorization, teacherId: string, month: string) {
+  const { from, to } = heldMonthBounds(month), scope = teacherScopeWhere(auth, 't.user_id');
+  return db.prepare(`SELECT (SELECT SUM(duration_min) FROM lessons WHERE ${HELD_MONTH_FILTER} AND teacher_id = t.id) AS taught_minutes
+    FROM teachers t WHERE t.id = ?3 AND t.deleted_at IS NULL AND ${scope.sql}`)
+    .bind(from, to, teacherId, ...scope.params).first<{ taught_minutes: number | null }>();
+}
 
 /**
  * تقرير الشهر (YYYY-MM بتوقيت القاهرة) — من تواريخ الاشتراكات (مش الحالة الحالية). end_date exclusive.
@@ -338,9 +354,7 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
  * - الساعات المحجوزة (الختامي) ≠ اللي اتدرّست فعلًا (حصص held في الشهر) ≠ المفوترة (مهمة ٩ — null لحد وقتها).
  */
 export async function hoursReport(db: D1Database, month: string) {
-  const ms = `${month}-01`;
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  const { ms, next, from, to } = heldMonthBounds(month);
   const [subs, taught] = await db.batch([
     db
       .prepare(
@@ -353,9 +367,9 @@ export async function hoursReport(db: D1Database, month: string) {
       .bind(ms, next),
     db
       .prepare(
-        `SELECT COALESCE(SUM(duration_min), 0) AS n FROM lessons WHERE deleted_at IS NULL AND status = 'held' AND starts_at >= ?1 AND starts_at < ?2`,
+        `SELECT COALESCE(SUM(duration_min), 0) AS n FROM lessons WHERE ${HELD_MONTH_FILTER}`,
       )
-      .bind(zonedToUtc(ms, '00:00', CAIRO).toISOString(), zonedToUtc(next, '00:00', CAIRO).toISOString()),
+      .bind(from, to),
   ]);
   const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; pause_released_on: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
   const openDay = addDays(ms, -1);

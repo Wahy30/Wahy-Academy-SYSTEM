@@ -9,7 +9,7 @@ import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
 import { bookedSnapshot, upcomingBookedTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
-import { lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL } from '../subscriptions/queries';
+import { heldMinutesForTeacher, lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL } from '../subscriptions/queries';
 import { fromRange, occurrencesIn, offsetRegimes, outsideAvailability, transitionWindows } from '../../shared/recurring';
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { authorize } from '../../worker/rbac';
@@ -438,6 +438,18 @@ export const RATE_SANITY_MAX = 100_000_000;
 const rateView = (r: { id: string; rate_per_hour: number; currency: string; effective_from: string; updated_at: string }) => ({
   id: r.id, rate_per_hour: r.rate_per_hour, currency: r.currency, effective_from: r.effective_from, updated_at: r.updated_at,
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Operational lesson totals only, not payroll; service tokens do not receive individual totals.
+export async function getHours(ctx: Ctx, teacherId: string, q: Record<string, string[]>) {
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'user session required');
+  if (Object.keys(q).some(k => k !== 'month') || (q.month !== undefined && q.month.length !== 1)) fail('invalid hours query parameters');
+  const month = q.month?.[0] ?? localDate(ctx.now).slice(0, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < '1001-01' || month > '9998-12') fail('month must be valid YYYY-MM (Cairo)');
+  const row = await heldMinutesForTeacher(ctx.db, ctx.auth, teacherId, month);
+  if (!row) throw new ApiError('not_found', 'teacher not found');
+  return { teacher_id: teacherId, month, taught_minutes: row.taught_minutes };
+}
 
 export async function listRates(ctx: Ctx, teacherId: string) {
   await getTeacherScoped(ctx.db, ctx.auth, teacherId); // نطاق payroll: المدرس ← ملفه بس

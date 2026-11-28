@@ -56,7 +56,9 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Staff retention/erasure remains unconfirmed (P03); no family or teacher erasure behavior changes.
   departments: { owner: 'billing', personal: {}, other: ['code','label_ar','expense_category_code','counts_as_acquisition_cost','active','payroll_backend','version','created_at','created_by','updated_at','updated_by'] },
-  staff_members: { owner: 'billing', subject: 'staff', personal: { display_label: { cleared: 'null', guarded: false } }, other: ['id','user_id','teacher_id','department_code','active','version','created_at','created_by','updated_at','updated_by'] },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // 0068 preserves the legacy CHECK: unlinked labels use REDACTED, linked labels remain null; reads mask both.
+  staff_members: { owner: 'billing', subject: 'staff', personal: { display_label: { cleared: 'null', guarded: true } }, other: ['id','user_id','teacher_id','department_code','active','version','created_at','created_by','updated_at','updated_by','anonymized_at'] },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Opaque staff linkage is restricted to payroll; no copied names and no family-erasure behavior.
   staff_payroll_documents: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },

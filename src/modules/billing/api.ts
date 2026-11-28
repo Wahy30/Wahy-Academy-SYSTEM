@@ -4,6 +4,7 @@ import * as s from './service';
 import * as requests from './requests';
 import * as reasons from './rejection-reasons';
 import { readLedgerHealth } from './ledger-reconciliation';
+import { anonymizeStaff } from './departments';
 import { invalid, readJson } from './validation';
 type C=Parameters<RouteHandler>[0];
 function ctx(c:C):s.Ctx{if(!c.var.auth)throw new ApiError('unauthorized','login required');return {db:c.env.DB,tx:c.var.tx,auth:c.var.auth,now:new Date()};}
@@ -35,3 +36,5 @@ export const createRejectionReason:RouteHandler=async c=>{
 export const patchRejectionReason:RouteHandler=async c=>{
   const context=ctx(c);reasons.requireReasonAdmin(context);return c.json(await reasons.patch(context,c.req.param('code')!,await readJson(c.req.raw)));
 };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const staffAnonymize:RouteHandler=async c=>c.json(await anonymizeStaff(ctx(c),c.req.param('id'),await readJson(c.req.raw)));

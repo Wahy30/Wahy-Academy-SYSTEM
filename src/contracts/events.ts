@@ -37,6 +37,8 @@ export const EVENT_NAMES = [
   'consent.testimonialWithdrawn', // مرحلة ٢
   'teacher.nearCapacity',
   'teacher.suspended',
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  'staff.anonymized',
   'invoice.issued',
   'invoice.overdue',
   'payment.recorded',
@@ -100,6 +102,8 @@ export interface EventPayloads {
   'teacher.nearCapacity': { teacherId: Ulid; usedMinutes: number; maxMinutes: number };
   /** M-06: تعليق طوارئ لملف المدرس (الإدارة/المالك) — core بيقفل الجلسات، وtasks بتعمل مهمة إعادة التوزيع. */
   'teacher.suspended': { teacherId: Ulid; userId: Ulid | null; reasonKey: string; suspendedAt: IsoDateTime };
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  'staff.anonymized': { staffId: Ulid; reasonKey: string };
   'invoice.issued': { invoiceId: Ulid; familyId: Ulid };
   'invoice.overdue': { invoiceId: Ulid; familyId: Ulid };
   'payment.recorded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };

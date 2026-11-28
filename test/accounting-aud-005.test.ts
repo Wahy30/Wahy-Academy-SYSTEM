@@ -44,7 +44,7 @@ async function invoice(f:Fixture,n=1000,start='2026-01-01',end='2026-02-01'){
   if(!j)throw Error('fixture invoice journal missing');return {id:i.invoice_id,journal:j.id};
 }
 function paymentInput(f:string,i:string,amount:number,paid_at=at){return {family_id:f,amount,currency:'USD',paid_at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}]};}
-async function paid(f:string,i:string,n:number,instant=at){const input=paymentInput(f,i,n,instant),p=await record(ctx(),input);return {...p,input};}
+async function paid(f:string,i:string,n:number,instant=at,duplicate_ack=false){const input={...paymentInput(f,i,n,instant),...(duplicate_ack?{duplicate_ack:true}:{})},p=await record(ctx(),input);return {...p,input};}
 const backfill=(p:string)=>backfillLedgerSource(ctx(),{source_type:'payment',source_id:p});
 const line=(account_id:string,category_version_id:string|null,debit:number,credit:number)=>({account_id,category_version_id,currency:'USD',debit,credit,reverses_line_id:null});
 function paymentPosting(id:string,posting_date:string,posting_kind='record',n=1){return {source_type:'payment',source_id:id,posting_kind,posting_date,currency:'USD',reversal_of:null,lines:[line('la_cash',null,n,0),line('la_receivable',null,0,n)]};}
@@ -63,7 +63,8 @@ it('AUD-005 allows exact replay but refuses a second journal for a payment with 
   await expect(rawHeader(draftSource,'other')).rejects.toThrow(/ledger_duplicate/);
   // Concurrent alternate-kind submissions: precisely one winner, exact replay of winner still works.
   // Historical missing-payment fixture: both standalone posting attempts must start without a journal.
-  await run("UPDATE financial_source_types SET active=0 WHERE code='payment'");const concurrent=await paid(f.f,i.id,1);await enable('payment');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  await run("UPDATE financial_source_types SET active=0 WHERE code='payment'");const concurrent=await paid(f.f,i.id,1,at,true);await enable('payment');
   const a=paymentPosting(concurrent.payment_id,day),b=paymentPosting(concurrent.payment_id,day,'race_extra');
   const results=await Promise.allSettled([postJournal(ctx(),a),postJournal(ctx(),b)]);
   expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);

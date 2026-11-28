@@ -133,7 +133,9 @@ describe('settings changes do not rewrite recorded financial facts',()=>{
     const f=(await createCard('+12125550180')).family.id,ids=[ulid(),ulid(),ulid()];
     await env.DB.batch(ids.map(id=>env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(id,f,at)));
     const body=(n:number)=>({family_id:f,amount:3,currency:'USD',paid_at:at,idempotency_key:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),allocations:ids.map(invoice_id=>({invoice_id,amount:1}))});
-    const pending=await createRequest(ctx(sales),body(1)),request=await createRequest(ctx(sales),body(2)),confirmed=await decide(ctx(admin),request.request_id,{decision:'confirm'}),direct=await record(ctx(admin),body(3));
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Create the pending fixture last: direct recording supersedes matching pending requests, but this test needs one still pending.
+    const request=await createRequest(ctx(sales),body(2)),confirmed=await decide(ctx(admin),request.request_id,{decision:'confirm'}),direct=await record(ctx(admin),{...body(3),duplicate_ack:true}),pending=await createRequest(ctx(sales),body(1));
     expect(confirmed.status).toBe('confirmed');expect(await rows('payment_requests')).toHaveLength(2);expect(await rows('payments')).toHaveLength(2);expect(await rows('payment_allocations')).toHaveLength(6);
     const before=await financial(),h=await change(2);expect(h.old_value_json).toBe('10');expect(h.new_value_json).toBe('2');
     expect(await financial()).toEqual(before);

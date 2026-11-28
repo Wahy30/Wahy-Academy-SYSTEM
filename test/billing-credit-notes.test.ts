@@ -56,14 +56,14 @@ const confirm=(id:string,p:Principal=admin,db=env.DB)=>confirmInvoiceDraft(ctx(p
 const correction=(id:string)=>({draft_id:id,reason_code:'correction'});
 const issues=async()=>(await reconcileLedger(ctx(),{limit:100,after:null})).issues;
 const close=()=>changePeriodLock(ctx(),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
-async function pay(f:string,i:string,amount:number,currency='USD'){
-  return record(ctx(admin),{family_id:f,amount,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}]});
+async function pay(f:string,i:string,amount:number,currency='USD',duplicate_ack=false){
+  return record(ctx(admin),{family_id:f,amount,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}],...(duplicate_ack?{duplicate_ack:true}:{})});
 }
 const noteInput=(id:string,amount:number,currency='USD')=>({invoice_id:id,amount,currency,reason_code:'correction',idempotency_key:crypto.randomUUID()});
 const note=async(id:string,a:number)=>(await createCreditNote(ctx(admin),noteInput(id,a))).credit_note_id;
 const balance=(family_id:string,currency='USD')=>readFamilyCredit(ctx(),{family_id,currency});
-async function postedPayment(f:string,id:string,a:number){
-  const p=await pay(f,id,a);await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});return p;
+async function postedPayment(f:string,id:string,a:number,duplicate_ack=false){
+  const p=await pay(f,id,a,'USD',duplicate_ack);await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});return p;
 }
 async function confirmed(currency:'USD'|'EGP'='USD',paymentActive=true){
   const f=await fixture(currency),d=await draft(f.body);await enable();await enable('credit_note');if(paymentActive)await enable('payment');const i=await confirm(d);return {...f,d,i:i.invoice_id};
@@ -303,7 +303,8 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readCreditNote(ctx(),id)).toMatchObject({status:'draft'});
   });
   it('rejects surplus on more than twenty contributing payments before attempting any posting',async()=>{
-    const f=await confirmed('USD',false);for(let i=0;i<21;i++)await pay(f.f,f.i,40);await enable('payment');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const f=await confirmed('USD',false);for(let i=0;i<21;i++)await pay(f.f,f.i,40,'USD',i>0);await enable('payment');
     const id=await note(f.i,20);await rejectedMessage(()=>confirmCreditNote(ctx(),id),'credit payment reconciliation requires bounded review');
   },15000);
   // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
@@ -349,7 +350,8 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await run('UPDATE payments SET paid_at=?2 WHERE id=?1',p.payment_id,'2026-01-16T12:00:00.000Z');
     await rejectedMessage(()=>reversePayment(ctx(admin),v),'original payment period locked or unavailable');
     await run('UPDATE payments SET paid_at=?2 WHERE id=?1',p.payment_id,at);
-    const other=await postedPayment(f.f,f.i,200),audits=await invoiceAudits(f.i,'payment_reversal');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const other=await postedPayment(f.f,f.i,200,true),audits=await invoiceAudits(f.i,'payment_reversal');
     const r=await reversePayment(ctx(admin),v);
     expect(await readConfirmedInvoicePayments(ctx(),f.i)).toMatchObject({invoice:{status:'partial'}});
     expect(await readInvoiceCredit(ctx(),f.i)).toMatchObject({outstanding:656});expect(await invoiceAudits(f.i,'payment_reversal')).toEqual(audits);

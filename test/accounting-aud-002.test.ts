@@ -78,7 +78,7 @@ async function family(){return (await createCard('+1202555'+String(++phone).padS
 async function invoice(f:string,currency:Currency,instant=at){
   const id=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-01',?3,100,0,100,'open',?4,?4,'user:u_admin')",id,f,currency,instant);return id;
 }
-const paid=(f:string,i:string,currency:Currency,instant:string,n=1)=>record(ctx(),{family_id:f,amount:n,currency,paid_at:instant,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount:n}]});
+const paid=(f:string,i:string,currency:Currency,instant:string,n=1,duplicate_ack=false)=>record(ctx(),{family_id:f,amount:n,currency,paid_at:instant,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount:n}],...(duplicate_ack?{duplicate_ack:true}:{})});
 const backfill=(source_type:LegacyType,source_id:string)=>backfillLedgerSource(ctx(),{source_type,source_id});
 const reconcile=()=>reconcileLedger(ctx(),{limit:100,after:null});
 const close=(db=env.DB)=>changePeriodLock(ctx(owner,db),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
@@ -140,7 +140,8 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   for(const {f,i,currency,c} of prepared){
     // Historical missing-payment fixture: record before enabling the payment adapter, then inject the old wrong-date journal.
     await run("UPDATE financial_source_types SET active=0 WHERE code='payment'");
-    const bad=await paid(f,i,currency,c.instant);await enable('payment');await wrong('payment',bad.payment_id,currency,c.wrong,1);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const bad=await paid(f,i,currency,c.instant,1,true);await enable('payment');await wrong('payment',bad.payment_id,currency,c.wrong,1);
   }
   const g=await family(),k=await invoice(g,'EGP','2026-01-31T21:30:00.000Z'),q=await paid(g,k,'EGP','2026-01-31T21:30:00.000Z',10);
   await valid('payment',q.payment_id,'2026-01-31');await wrong('invoice',k,'EGP','2026-02-01',100);

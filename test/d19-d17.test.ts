@@ -37,7 +37,8 @@ function failBatchOn(marker:string,before?:()=>Promise<unknown>) {
     if(armed&&!fired){fired=true;if(before)await before();else return real.batch([...stmts,real.prepare('INSERT INTO tx_guards(ok) VALUES(NULL)')]);}
     return real.batch(stmts);
   };
-  return proxy;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  return {db:proxy,didFire:()=>fired};
 }
 it('D19 refuses an already anonymized target without touching source audit',async()=>{
   const s=await family('+12025550160'),t=await family('+12025550161');
@@ -49,16 +50,21 @@ it('D19 refuses an already anonymized target without touching source audit',asyn
 });
 it('D19 a forced merge batch failure rolls back all audit and child movement',async()=>{
   const s=await family('+12025550162'),t=await family('+12025550163'),body=await mergeBody(s.f,t.f),before=await audits();
-  const db=failBatchOn('UPDATE children SET family_id');
+  const {db,didFire}=failBatchOn('UPDATE children SET family_id');
   expect((await req('POST','/families/'+t.f+'/merge','admin',body,{DB:db})).status).toBe(409);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  expect(didFire()).toBe(true);
   expect(await audits()).toEqual(before);
   expect(await n('SELECT COUNT(*) AS n FROM children WHERE id=?1 AND family_id=?2',s.child,s.f)).toBe(1);
   expect(await n("SELECT COUNT(*) AS n FROM events WHERE name='family.merged'")).toBe(0);
 });
 it('D19 a changed child snapshot alone refuses merge',async()=>{
   const s=await family('+12025550164'),t=await family('+12025550165'),body=await mergeBody(s.f,t.f),before=await audits();
-  const db=failBatchOn('UPDATE children SET family_id',()=>env.DB.prepare("UPDATE children SET updated_at='2000-01-01T00:00:00.000Z' WHERE id=?1").bind(s.child).run());
+  const {db,didFire}=failBatchOn('UPDATE children SET family_id',()=>env.DB.prepare("UPDATE children SET updated_at='2000-01-01T00:00:00.000Z' WHERE id=?1").bind(s.child).run());
   expect((await req('POST','/families/'+t.f+'/merge','admin',body,{DB:db})).status).toBe(409);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  expect(didFire()).toBe(true);
+  expect(await env.DB.prepare('SELECT updated_at FROM children WHERE id=?1').bind(s.child).first()).toEqual({updated_at:'2000-01-01T00:00:00.000Z'});
   expect(await audits()).toEqual(before);
   expect(await n('SELECT COUNT(*) AS n FROM children WHERE id=?1 AND family_id=?2',s.child,s.f)).toBe(1);
 });
@@ -75,9 +81,11 @@ it('D19 delayed subscription move queues redaction only after successful commit'
   const ev={id:ulid(),name:'family.merged' as const,payload:{sourceFamilyId:s.f,targetFamilyId:t.f},emittedBy:'user:u_admin' as const,at:new Date().toISOString(),attempts:0};
   const noteCount=()=>n("SELECT COUNT(*) AS n FROM audit_log WHERE entity='subscriptions' AND entity_id=?1 AND after_json LIKE '%Fake stop note%'",sub.id);
   expect(await noteCount()).toBeGreaterThan(0);const before=await audits();
-  const bad=failBatchOn('UPDATE subscriptions SET family_id'),tx=new TxImpl({db:bad,module:subscriptionsDef,actor:'handler:subscriptions.onFamilyMerged',now:()=>new Date(),runtimeCommitOnly:true});
+  const {db:bad,didFire}=failBatchOn('UPDATE subscriptions SET family_id'),tx=new TxImpl({db:bad,module:subscriptionsDef,actor:'handler:subscriptions.onFamilyMerged',now:()=>new Date(),runtimeCommitOnly:true});
   await onFamilyMerged(ev,{env:{...env,DB:bad},tx,now:new Date()});
   await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict'});
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  expect(didFire()).toBe(true);
   expect(await audits()).toEqual(before);
   expect(await n("SELECT COUNT(*) AS n FROM events WHERE name='family.mergeAuditRedaction'")).toBe(0);
   const good=new TxImpl({db:env.DB,module:subscriptionsDef,actor:'handler:subscriptions.onFamilyMerged',now:()=>new Date(),runtimeCommitOnly:true});

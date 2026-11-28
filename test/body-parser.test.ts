@@ -19,7 +19,7 @@ async function raw(method:string,path:string,body:BodyInit|null,media:string|nul
   return {status:res.status,json:await res.json(),cache:res.headers.get('Cache-Control')};
 }
 const failure=(status:number,message:string)=>({status,json:{error:{code:'validation',message}},cache:'no-store'});
-const counts=async()=>Promise.all(['audit_log','events','imports','families','users','trials','subscriptions','payments','payment_requests','ad_spend_daily'].map(t=>n('SELECT COUNT(*) AS n FROM '+t)));
+const counts=async()=>Promise.all(['audit_log','events','imports','families','users','trials','subscriptions','payments','payment_requests','ad_spend_daily','integration_credentials'].map(t=>n('SELECT COUNT(*) AS n FROM '+t)));
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Per-route table from the registered production modules: includes bodyless writes.

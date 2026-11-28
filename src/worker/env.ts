@@ -7,4 +7,14 @@ export interface Env {
    * لو مش متظبط: دخول المالك والإدارة بيقفل (fail closed).
    */
   TOTP_ENC_KEY?: string;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Separate deployment key; never use the TOTP key or store this key in D1.
+  INTEGRATION_ENC_KEY?: string;
+  META_LIVE_READ_ENABLED?: string;
+  META_LIVE_PULL_ENABLED?: string;
+  META_GRAPH_VERSION?: string;
+  META_CONVERSATION_ACTION?: string;
+  META_LEAD_ACTION?: string;
+  META_ACTION_ATTRIBUTION_WINDOWS?: string;
+  META_ACTION_REPORT_TIME?: string;
 }

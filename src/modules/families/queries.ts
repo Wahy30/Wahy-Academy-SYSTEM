@@ -62,6 +62,12 @@ export function canSeePhones(auth: Authorization): boolean {
   return scopeFor(p.role, 'families.phones.read') !== null;
 }
 
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Only owner/admin receive this typed hint. Other callers see the ordinary missing-family error.
+export class FamilyMergedError extends ApiError {
+  constructor(readonly mergedInto: string) { super('not_found', `family merged into ${mergedInto}`); }
+}
+
 /** الكارت لو موجود وجوه نطاق الطالب — وإلا not_found (منفرقش بين «مش موجود» و«مش بتاعك»). */
 export async function getFamilyScoped(db: D1Database, auth: Authorization, id: string): Promise<FamilyRow> {
   const s = scopeWhere(auth);
@@ -71,7 +77,9 @@ export async function getFamilyScoped(db: D1Database, auth: Authorization, id: s
     .first<FamilyRow>();
   if (!row) throw new ApiError('not_found', 'family not found');
   if (row.deleted_at) {
-    throw new ApiError('not_found', row.merged_into_id ? `family merged into ${row.merged_into_id}` : 'family not found');
+    const p = auth.principal;
+    if (row.merged_into_id && p.kind === 'user' && (p.role === 'owner' || p.role === 'admin')) throw new FamilyMergedError(row.merged_into_id);
+    throw new ApiError('not_found', 'family not found');
   }
   return row;
 }

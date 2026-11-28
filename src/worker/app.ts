@@ -82,6 +82,12 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       // webhook بتوقيع: الـ guard (التحقق من التوقيع) هو الحماية بدل الـ CSRF، فبيشتغل الأول.
       if (guard && csrfExempt) await guard(c);
       if (!csrfExempt) assertSameOrigin(c.req.raw, principal);
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      // Conceal all family-detail IDs from teachers without granting families.read or doing a lookup.
+      if (module.def.name === 'families' && route.method === 'GET' && route.path === '/families/:id' && principal?.kind === 'user' && principal.role === 'teacher') {
+        logRejected(c.req.raw, 'forbidden', requestId);
+        throw new ApiError('not_found', 'family not found');
+      }
       const auth = authorize(principal, route.permission);
 
       const tx = new TxImpl({

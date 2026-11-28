@@ -3,7 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
-import { listLost } from './queries';
+import { FamilyMergedError, listLost } from './queries';
 
 type C = Parameters<RouteHandler>[0];
 
@@ -21,7 +21,14 @@ export const lost: RouteHandler = async (c) => {
   return c.json({ families: await listLost(x.db, x.auth, x.now) });
 };
 export const lookup: RouteHandler = async (c) => c.json(await s.lookupPhone(ctx(c), c.req.query('phone')));
-export const get: RouteHandler = async (c) => c.json(await s.getCard(ctx(c), p(c, 'id')));
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const get: RouteHandler = async (c) => {
+  try { return c.json(await s.getCard(ctx(c), p(c, 'id'))); }
+  catch (e) {
+    if (e instanceof FamilyMergedError) return c.json({ error: { code: 'conflict', message: e.message }, merged_into: e.mergedInto }, 409);
+    throw e;
+  }
+};
 export const create: RouteHandler = async (c) => c.json(await s.createFamily(ctx(c), await body(c)), 201);
 export const update: RouteHandler = async (c) => c.json(await s.updateFamily(ctx(c), p(c, 'id'), await body(c)));
 export const optOut: RouteHandler = async (c) => c.json(await s.setOptOut(ctx(c), p(c, 'id'), await body(c)));

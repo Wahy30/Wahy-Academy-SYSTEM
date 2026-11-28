@@ -148,7 +148,7 @@ describe('دمج كارتين', () => {
     const src = await env.DB.prepare('SELECT deleted_at, merged_into_id FROM families WHERE id = ?1').bind(s.family.id).first<any>();
     expect(src.merged_into_id).toBe(t.family.id);
     expect(src.deleted_at).not.toBeNull();
-    expect((await req('GET', `/families/${s.family.id}`, 'admin')).status).toBe(404);
+    expect(await req('GET', `/families/${s.family.id}`, 'admin')).toEqual({ status: 409, json: { error: { code: 'conflict', message: `family merged into ${t.family.id}` }, merged_into: t.family.id } });
     // الرقم القديم بيوصل للكارت الجديد
     expect((await req('GET', `/families/lookup?phone=12125550131`, 'admin')).json.family_id).toBe(t.family.id);
 
@@ -279,7 +279,7 @@ describe('الصلاحيات (الفلترة في الـ query + شيل الأر
     expect(JSON.stringify(mk.json)).not.toContain('555017');
     expect((await req('GET', '/families/lookup?phone=12125550170', 'marketing')).status).toBe(403);
     expect((await req('POST', '/families', 'marketing', cardInput('+12125550172'))).status).toBe(403);
-    expect((await req('GET', `/families/${mine.family.id}`, 'teacher')).status).toBe(403);
+    expect(await req('GET', `/families/${mine.family.id}`, 'teacher')).toEqual({ status: 404, json: { error: { code: 'not_found', message: 'family not found' } } });
     expect((await req('GET', `/families/${theirs.family.id}`, 'sales')).status).toBe(404);
     expect((await req('GET', `/families/${mine.family.id}`, 'sales')).json.contacts[0].phone_e164).toBe('+12125550170');
     const list = await req('GET', '/families', 'sales');

@@ -18,11 +18,11 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   const path = await mergePath(env.DB, S);
   const final = path[path.length - 1]!;
   if (final === S) return;
-  tx.assert(CANONICAL_FAMILY_SQL, [final]);
   const anonymized = await isAnonymized(env.DB, final);
-  if (anonymized && rows.some((r) => r.report_plan !== null && r.report_plan !== REDACTED)) {
-    await redactAudit(env.DB, { targets: rows.map((r) => ({ entity: 'trials', entityId: r.id })), reason: 'erasure_request', actor: tx.actor, userId: null, now });
-  }
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Base handlers.ts:21-25 redacted before the move; queue only in the successful move batch.
+  tx.assert(CANONICAL_FAMILY_SQL + (anonymized ? ' AND anonymized_at IS NOT NULL' : ' AND anonymized_at IS NULL'), [final]);
+  if (anonymized) tx.emit('family.mergeAuditRedaction', { familyId: final, unit: 'trials' });
   tx.run(
     `UPDATE trials SET family_id = ?2, report_plan = CASE WHEN ?4 = 1 AND report_plan IS NOT NULL THEN '${REDACTED}' ELSE report_plan END, updated_at = ?3
      WHERE family_id = ?1`,

@@ -122,3 +122,6 @@ export const NO_OPEN_TEACHER_TASK_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FRO
 export async function hasOpenTeacherTask(db: D1Database, teacherId: string, typeKey: TaskTypeKey): Promise<boolean> {
   return !!(await db.prepare(`SELECT 1 FROM tasks WHERE scope = 'teacher' AND teacher_id = ?1 AND type_key = ?2 AND status = 'open' AND deleted_at IS NULL`).bind(teacherId, typeKey).first());
 }
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const NO_OPEN_FAMILY_FOLLOWUP_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE scope = 'family' AND family_id IN ${FAMILY_AND_MERGED_SQL} AND type_key = 'followup' AND status = 'open' AND deleted_at IS NULL)`;

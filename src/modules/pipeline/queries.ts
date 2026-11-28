@@ -74,6 +74,8 @@ export async function computeStages(db: D1Database, familyIds: string[]): Promis
  * (قرار المالك)، وده بيتفحص تاني جوه الـ batch لو حد نقل الكارت في نفس اللحظة.
  */
 export const NOT_DISQUALIFIED_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM stage_history WHERE family_id = ?1 AND ${TIP} AND to_stage_key = 'disqualified')`;
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const TRIAL_REOPEN_ALLOWED_SQL = `SELECT 1 FROM families WHERE id = ?1 AND anonymized_at IS NULL AND (contact_opt_out = 0 OR NOT EXISTS (SELECT 1 FROM stage_history WHERE family_id = ?1 AND ${TIP} AND to_stage_key = 'lost'))`;
 
 /** كل انتقالات الكارت بالترتيب (بما فيها المنقولة من كروت اتدمجت فيه). */
 export async function historyOf(db: D1Database, familyId: string): Promise<StageHistoryRow[]> {

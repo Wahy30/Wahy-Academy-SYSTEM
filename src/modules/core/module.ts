@@ -5,7 +5,7 @@ import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
 import { loginRateLimitGuard } from './auth';
 import * as api from './api';
 import { createImport, rejectImportRow, sealImport, completeImport, importReport } from './import-api';
-import { onTeacherSuspended } from './handlers';
+import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -44,7 +44,8 @@ export const def: ModuleDef = {
   emits: [],
   handles: {
     'teacher.suspended': 'onTeacherSuspended',
+    'family.mergeAuditRedaction': 'onMergeAuditRedaction',
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport }, handlers: { onTeacherSuspended }, guards: { login_rate_limit: loginRateLimitGuard } };
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard } };

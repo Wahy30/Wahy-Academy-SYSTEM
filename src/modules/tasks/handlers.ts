@@ -14,7 +14,8 @@ import {
 import { CONFLICT_OPEN_SQL, capacityWarnPercent, getConflict, TEACHER_NEAR_CAPACITY_SQL } from '../subscriptions/queries';
 import { GROUP_LINK_SCAN_LIMIT, lessonConflictKey, nearCapacityKey, REMINDER_OFFSETS_MIN, teacherReassignKey, trialTaskKeys } from './keys';
 import { taskExistsSql } from './queries';
-import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask, NO_OPEN_TEACHER_TASK_SQL } from './service';
+import { computeStage } from '../pipeline/queries';
+import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask, NO_OPEN_TEACHER_TASK_SQL, NO_OPEN_FAMILY_FOLLOWUP_SQL } from './service';
 
 const REDACTED = '[REDACTED]';
 
@@ -88,6 +89,20 @@ export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) =>
     const deadline = groupLinkDeadline(t, rule.hours, rule.lead);
     if (Date.parse(deadline) <= now.getTime()) await groupLinkTask(ctx, t, deadline);
   }
+};
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Listen to the actual lost → trial_booked transition, not every booking; the stage batch has already committed.
+export const onTrialReopened: EventHandler<'family.stageChanged'> = async (event, ctx) => {
+  if (event.emittedBy !== 'handler:pipeline.onTrialBooked' || event.payload.from !== 'lost' || event.payload.to !== 'trial_booked') return;
+  const { env, tx, now } = ctx;
+  const fam = await familyOf(env.DB, event.payload.familyId);
+  if (fam.optedOut) return;
+  const cur = await computeStage(env.DB, fam.id);
+  if (cur.stage_key === 'lost' || cur.stage_key === 'disqualified') return;
+  if (!await env.DB.prepare(NO_OPEN_FAMILY_FOLLOWUP_SQL).bind(fam.id).first()) return;
+  tx.assert(NO_OPEN_FAMILY_FOLLOWUP_SQL, [fam.id]);
+  await createTask(env.DB, tx, { scope: 'family', familyId: fam.id, typeKey: 'followup', dueAt: now.toISOString(), assigneeId: fam.assigneeId, dedupeKey: `trial_reopen:${event.id}`, contact: true }, now);
 };
 
 const pending = (trialId: string) => {

@@ -1,4 +1,6 @@
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E3 guard survivors; fictional fixtures.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
@@ -73,7 +75,7 @@ describe('E3 independent transactional guards',()=>{
     expect(await getInvoice(i)).toMatchObject({status:'partial',total:1000});
     // Both before and after the winner, a new 200 allocation is partial and fits the balance.
     // Thus the DB allocation trigger alone would allow the stale confirmation.
-    await race(db=>decide(id,'confirm',db),()=>direct(one(f,i,100,3)));
+    await race(db=>decide(id,'confirm',db),()=>direct({...one(f,i,100,3),duplicate_ack:true}));
     expect(await getRequest(id)).toEqual(original);expect(await getInvoice(i)).toMatchObject({status:'partial',total:1000});
     expect((await rows('payment_allocations')).map(a=>a.amount)).toEqual([100,100]);
     const retry=await decide(id);expect(retry.status).toBe(200);

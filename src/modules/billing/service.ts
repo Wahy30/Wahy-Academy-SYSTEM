@@ -7,6 +7,7 @@ import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentV
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { guardPossibleDuplicate,closeSupersededRequests } from './duplicates';
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
   if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
@@ -54,15 +55,17 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   return {byId,allocations};
 }
 // Prepare financial writes in the caller's transaction; the caller owns commit/replay policy.
-export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:Awaited<ReturnType<typeof paymentIdentity>>):Promise<PaymentView>{
+export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:Awaited<ReturnType<typeof paymentIdentity>>,options:{beforeWrite?:()=>Promise<void>;duplicateAck?:boolean}={}):Promise<PaymentView>{
   const {byId,allocations}=await checkPayment(ctx,v);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  await options.beforeWrite?.();
   const ledgerActive=await sourceEnabled(ctx.db,'payment');
   ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0]);
   if(ledgerActive)guardActor(ctx,await ledgerAuth(ctx));
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10)",
     [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor],
-    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at}});
+    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,...(options.duplicateAck?{duplicate_ack:true}:{})}});
   for(const a of allocations){
     const allocationId=ulid(),old=byId.get(a.invoice_id)!;
     ctx.tx.run('INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)',
@@ -82,16 +85,24 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   if(p.kind==='user'&&p.role!=='owner'&&p.role!=='admin')throw new ApiError('forbidden','direct payment requires administration');
   requireScope(ctx.auth,'billing.recordPayment');
   if(p.kind!=='user')throw new ApiError('forbidden','direct payment requires administration');
-  const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),identity=await paymentIdentity(v),{key,ref,fingerprint}=identity;
+  const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true,true),identity=await paymentIdentity(v),{key,ref,fingerprint}=identity;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // DECISIONS.md Q31: permanent idempotency; request-owned identity is never a direct-route replay.
   await guardRequestIdentity(ctx,key,ref);
   const existing=await replay(ctx.db,key,fingerprint,v);if(existing){await checkRequestIdentity(ctx.db,key,ref);return existing;}
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Acknowledgment never overrides a permanent reference collision.
+  if(ref!==null&&await ctx.db.prepare('SELECT 1 FROM payments WHERE txn_ref_hash=?1 AND idempotency_key_hash<>?2').bind(ref,key).first())return conflict();
   checkAllocationLimit(v.allocations.length,limit);
-  const result=await planPayment(ctx,v,identity);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  let pending:Awaited<ReturnType<typeof guardPossibleDuplicate>>=[];
+  const result=await planPayment(ctx,v,identity,{duplicateAck:v.duplicate_ack,beforeWrite:async()=>{pending=await guardPossibleDuplicate(ctx,v,v.duplicate_ack===true);}});
+  await closeSupersededRequests(ctx,pending,result.payment_id);
   try{await ctx.tx.commit();}
   catch(e){
-    if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict/i.test(String(e)))throw e;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if(pending.length&&/family_anonymized/i.test(String(e)))return conflict();
+    if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict|billing_request_(rejection_conflict|supersede_conflict)/i.test(String(e)))throw e;
     const winner=await replay(ctx.db,key,fingerprint,v);if(winner){await checkRequestIdentity(ctx.db,key,ref);return winner;}
     return conflict('payment conflicts with existing records');
   }

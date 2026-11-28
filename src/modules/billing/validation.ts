@@ -22,9 +22,11 @@ function id(v:unknown,field:string):string{if(!isId(v))return invalid(field+' mu
 function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('amount must be a positive integer in minor units');return v;}
 function opaque(v:unknown,field:string):string{if(typeof v!=='string'||!UUID.test(v))return invalid(field+' must be a random UUID v4');return v.toLowerCase();}
 export interface AllocationInput{invoice_id:string;amount:number}
-export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[]}
-export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=false):PaymentInput{
-  const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations']);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function duplicateAck(value:unknown):boolean{if(value!==undefined&&typeof value!=='boolean')return invalid('duplicate_ack must be boolean');return value===true;}
+export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[];duplicate_ack?:boolean}
+export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=false,allowAck=false):PaymentInput{
+  const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations',...(allowAck?['duplicate_ack']:[])]),ack=duplicateAck(v.duplicate_ack);
   const family_id=id(v.family_id,'family_id'),total=amount(v.amount);
   if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required');
   const paid_at=v.paid_at;
@@ -42,7 +44,7 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
     seen.add(invoice_id);remaining-=n;return {invoice_id,amount:n};
   }).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id));
   if(remaining!==0)return invalid('allocations must equal payment amount');
-  return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations};
+  return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations,...(ack?{duplicate_ack:true}:{})};
 }
 export async function sha256(v:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));

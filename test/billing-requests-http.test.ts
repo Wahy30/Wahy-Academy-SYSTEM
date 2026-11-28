@@ -1,4 +1,6 @@
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E2 real HTTP, fictional fixtures.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Role } from '../src/contracts/types';
@@ -63,7 +65,7 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
     if(write)expect(await create(input(f,i,3),opts)).toEqual({request_id:expect.any(String),status:'pending'});
     else await fail(()=>post(input(f,i,3),opts),403,'forbidden',missing(role,'billing.recordPayment'));
     if(manage){
-      const r=await decide(a.request_id,'confirm',opts);expect(r.status).toBe(200);expect(await r.json()).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+      const r=await decide(a.request_id,'confirm',opts,{duplicate_ack:true});expect(r.status).toBe(200);expect(await r.json()).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
       const s=await decide(b.request_id,'reject',opts);expect(s.status).toBe(200);expect(await s.json()).toEqual({request_id:b.request_id,status:'rejected',confirmed_payment_id:null});
       expect((await page('',opts)).rows).toHaveLength(3);
     }else{
@@ -93,7 +95,7 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
       await fail(()=>decide(a.request_id,action,{role:'admin'}),403,'forbidden','cannot decide own payment request');
       await fail(()=>decide(b.request_id,action,{role:'owner'}),403,'forbidden','cannot decide own payment request');
     }
-    expect((await decide(a.request_id,'confirm',{role:'owner'})).status).toBe(200);
+    expect((await decide(a.request_id,'confirm',{role:'owner'},{duplicate_ack:true})).status).toBe(200);
     expect((await decide(b.request_id,'reject',{role:'admin'})).status).toBe(200);
   });
   it('all three writes enforce origin; same-origin fetch header and token exception match runtime',async()=>{
@@ -103,7 +105,7 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
       for(const action of ['confirm','reject'] as const)await fail(()=>decide(r.request_id,action,{role:'admin',origin}),403,'csrf',message);
     }
     const same={role:'admin' as const,origin:null,headers:{'Sec-Fetch-Site':'same-origin'}};
-    expect((await post(input(f,i,2),same)).status).toBe(200);expect((await decide(r.request_id,'confirm',same)).status).toBe(200);
+    expect((await post(input(f,i,2),same)).status).toBe(200);expect((await decide(r.request_id,'confirm',same,{duplicate_ack:true})).status).toBe(200);
     expect((await get('',{role:'admin',origin:'https://other.example'})).status).toBe(200);
   });
   it('route fixes the decision, rejects extra keys and validates path and reason',async()=>{
@@ -173,7 +175,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     expect(await count("SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1 AND handler='pipeline.onPaymentRecorded'",ev!.id)).toBe(1);
     await fail(()=>decide(a.request_id,'confirm'),409,'conflict',decidedError);await fail(()=>decide(a.request_id,'reject'),409,'conflict',decidedError);
-    const second=await create(input(f,i,2));expect((await decide(second.request_id,'confirm',{role:'owner'})).status).toBe(200);
+    const second=await create(input(f,i,2));expect((await decide(second.request_id,'confirm',{role:'owner'},{duplicate_ack:true})).status).toBe(200);
     expect(await paid()).toEqual(h);expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     expect(await count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'")).toBe(2);
     const settled=await snapshot();expect(await dispatchEvent(env,frt,ev!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
@@ -191,7 +193,7 @@ describe('E2 financial list, explicit field projection and cursor',()=>{
   it('filters family and status, pages in ascending ID order, includes requested allocations but no hashes',async()=>{
     const {f,i,body}=await fixture(),g=(await createCard('+12125550181')).family.id,j=await invoice(g,'EGP');
     const a=await create({...body,txn_ref:key(9)}),b=await create(input(f,i,2)),c=await create(input(g,j,3,'EGP'));
-    expect((await decide(b.request_id,'confirm')).status).toBe(200);expect((await decide(c.request_id,'reject')).status).toBe(200);
+    expect((await decide(b.request_id,'confirm',{role:'admin'},{duplicate_ack:true})).status).toBe(200);expect((await decide(c.request_id,'reject')).status).toBe(200);
     const all=await page(),ids=[a.request_id,b.request_id,c.request_id].sort();expect(all.rows.map(x=>x.id)).toEqual(ids);expect(all.next_cursor).toBeNull();
     const pending=all.rows.find(x=>x.id===a.request_id)!;
     expect(pending).toMatchObject({family_id:f,status:'pending',amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100}],confirmed_payment_id:null,reason_code:null});

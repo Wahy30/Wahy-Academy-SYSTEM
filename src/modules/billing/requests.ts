@@ -6,11 +6,11 @@ import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
 import { getFamilyScoped, scopeWhere } from '../families/queries';
 import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
-import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
+import { allocationLimit, checkAllocationLimit, conflict, duplicateAck, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // Codes are stable catalog identifiers, not labels or arbitrary text.
-const REJECTION_CONFLICT='payment request rejection reason unavailable or requires a note';
-const ACTIVE_REASON_SQL='SELECT requires_note FROM payment_rejection_reasons WHERE code=?1 AND active=1 AND deleted_at IS NULL';
+import { REJECTION_CONFLICT,guardRejectionReason } from './request-rejection';
+import { guardPossibleDuplicate } from './duplicates';
 function isReasonCode(value:unknown):value is string{
   return typeof value==='string'&&value.length<=64&&value.trim()===value&&/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(value);
 }
@@ -88,10 +88,12 @@ export function requireDecisionAdmin(ctx:Ctx){
 }
 export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestView>{
   const decidedBy=actor(ctx);requireDecisionAdmin(ctx);
-  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code','reason_note'].includes(k)))return invalid('invalid payment request decision');
-  const {decision,reason_code,reason_note}=input as Record<string,unknown>;
+  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code','reason_note','duplicate_ack'].includes(k)))return invalid('invalid payment request decision');
+  const {decision,reason_code,reason_note,duplicate_ack}=input as Record<string,unknown>;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const ack=duplicateAck(duplicate_ack);
   if(decision!=='confirm'&&decision!=='reject')return invalid('invalid payment request decision');
-  if(decision==='confirm'&&(reason_code!==undefined||reason_note!==undefined)||decision==='reject'&&!isReasonCode(reason_code))return invalid('invalid payment request reason');
+  if(decision==='confirm'&&(reason_code!==undefined||reason_note!==undefined)||decision==='reject'&&(!isReasonCode(reason_code)||Object.prototype.hasOwnProperty.call(input,'duplicate_ack')))return invalid('invalid payment request reason');
   const note=decision==='reject'?normalizeReasonNote(reason_note):null;
   const r=await ctx.db.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first<RequestRow>();
   if(!r)throw new ApiError('not_found','payment request not found');
@@ -107,12 +109,9 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     // Confirm only this request's identity; never adopt a historical payment or another reservation.
     await guardRequestIdentity(ctx,r.idempotency_key_hash,r.txn_ref_hash,id);
     await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);
-    paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash})).payment_id;
+    paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash},{duplicateAck:ack,beforeWrite:async()=>{await guardPossibleDuplicate(ctx,{...r,allocations},ack,id);}})).payment_id;
   }else{
-    const catalog=await ctx.db.prepare(ACTIVE_REASON_SQL).bind(reason).first<{requires_note:number}>();
-    if(!catalog||catalog.requires_note===1&&note===null)return conflict(REJECTION_CONFLICT);
-    // Re-check active status and the observed note policy in the same atomic batch.
-    ctx.tx.assert(ACTIVE_REASON_SQL+' AND requires_note=?2',[reason,catalog.requires_note]);
+    await guardRejectionReason(ctx,reason,note);
   }
   ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,reason_note=?7,updated_at=?4 WHERE id=?1 AND status='pending'",
     [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId,...(decision==='reject'?{has_reason_note:note!==null}:{})}});
@@ -121,7 +120,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
 }
 
 // Financial list is for human administrators only. Explicit projection never exposes internal hashes.
-type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string};
+type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null};
 export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
   const p=ctx.auth.principal;
@@ -141,12 +140,14 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
-  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id';
+  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
   const sql='SELECT '+columns+' FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR family_id=?3) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
   const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator])).all<ListRow|Omit<ListRow,'decided_by'>>()).results,page=rows.slice(0,limit);
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const allocations=page.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(page.map(r=>r.id))).all<AllocationInput&{request_id:string}>()).results:[];
   const byRequest=new Map<string,AllocationInput[]>();
   for(const {request_id,invoice_id,amount} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount});byRequest.set(request_id,a);}
-  return {rows:page.map(r=>({...r,allocations:byRequest.get(r.id)??[]})),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
+  return {rows:page.map(({superseded_payment_id,system_note,...r})=>({...r,...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]})),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

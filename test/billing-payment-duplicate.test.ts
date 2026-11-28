@@ -1,0 +1,148 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Fictional fixtures; money logic reviewed by ChatGPT only, not an independent human review.
+import { env } from 'cloudflare:test';
+import { afterEach,beforeEach,expect,it } from 'vitest';
+import { ulid } from '../src/shared/ulid';
+import { createCard,frt,resetFamilies } from './support/families-harness';
+import { call } from './support/harness';
+import { record,type Ctx } from '../src/modules/billing/service';
+import { createRequest,decide } from '../src/modules/billing/requests';
+import { TxImpl } from '../src/worker/tx';
+import { authorize } from '../src/worker/rbac';
+import { def } from '../src/modules/billing/module';
+import { recordLegacyCollision } from './support/payment-legacy-collision';
+import type { Principal } from '../src/contracts/api';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Same test-only FK-ordered cleanup as billing-requests-domain.test.ts; keep runtime guards enabled.
+async function clearRequests(){
+  const names=['billing_request_allocation_no_delete','billing_request_no_delete'];
+  const trgs=await Promise.all(names.map(n=>env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
+  await env.DB.batch([...names.map(n=>env.DB.prepare('DROP TRIGGER '+n)),env.DB.prepare('DELETE FROM payment_request_allocations'),env.DB.prepare('DELETE FROM payment_requests'),...trgs.map(t=>env.DB.prepare(t!.sql))]);
+}
+beforeEach(async()=>{await clearRequests();await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
+afterEach(clearRequests);
+const at=new Date(Date.now()-86400000).toISOString(),key=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const direct='/api/billing/payments',requests='/api/billing/payment-requests';
+const post=(path:string,body:unknown,role:'admin'|'sales'='admin',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
+const confirm=(id:string,body:unknown={})=>post(requests+'/'+id+'/confirm',body);
+const snapshot=async()=>Object.fromEntries(await Promise.all(['payments','payment_allocations','payment_requests','payment_request_allocations','invoices','audit_log','events','stage_history','families'].map(async t=>[t,(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results])));
+async function fixture(){
+  const f=(await createCard('+12125550180')).family.id;
+  const invoice=async()=>{const i=ulid();await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(i,f,at).run();return i;};
+  const i=await invoice(),j=await invoice();
+  return {i,j,body:{family_id:f,amount:300,currency:'USD',paid_at:at,idempotency_key:key(1),txn_ref:key(9),allocations:[{invoice_id:i,amount:300}]}};
+}
+async function create(body:unknown){const r=await post(requests,body,'sales');expect(r.status).toBe(200);return (await r.json<{request_id:string}>()).request_id;}
+async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const admin:Principal={kind:'user',role:'admin',userId:'u_admin'},owner:Principal={kind:'user',role:'owner',userId:'u_owner'},sales:Principal={kind:'user',role:'sales',userId:'u_sales'};
+const clock=new Date(at),week=7*86400000;
+function ctx(p:Principal=admin,now=clock,db=env.DB):Ctx{
+  if(p.kind!=='user')throw Error('fixture requires human');
+  return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:`user:${p.userId}`,now:()=>now})};
+}
+const other=(body:Awaited<ReturnType<typeof fixture>>['body'])=>({...body,idempotency_key:key(2),txn_ref:key(8)});
+const receiptCount=()=>env.DB.prepare('SELECT COUNT(*) AS n,SUM(amount) AS amount FROM payments').first();
+const row=(id:string)=>env.DB.prepare('SELECT status,reason_code,reason_note,confirmed_payment_id,superseded_payment_id FROM payment_requests WHERE id=?1').bind(id).first();
+
+it('same key or same reference cannot be overridden by an acknowledgment; different key requires acknowledgment and closes the request',async()=>{
+  const {body,i}=await fixture(),id=await create(body),second=other(body);
+  await denied(()=>post(direct,{...body,duplicate_ack:true}),'payment conflicts with existing records');
+  await denied(()=>post(direct,{...second,txn_ref:body.txn_ref,duplicate_ack:true}),'payment conflicts with existing records');
+  await denied(()=>post(direct,second),'possible duplicate');
+  await denied(()=>post(direct,{...second,duplicate_ack:false}),'possible duplicate');
+  await denied(()=>post(direct,{...second,duplicate_ack:'true'}),'duplicate_ack must be boolean',400,'validation');
+  const paid=await post(direct,{...second,duplicate_ack:true});expect(paid.status).toBe(200);const {payment_id}=await paid.json<{payment_id:string}>();
+  const note='superseded by payment '+payment_id;
+  expect(await row(id)).toEqual({status:'rejected',reason_code:'duplicate',reason_note:note,confirmed_payment_id:null,superseded_payment_id:payment_id});
+  expect(await receiptCount()).toEqual({n:1,amount:300});
+  expect(await env.DB.prepare('SELECT SUM(amount) AS amount FROM payment_allocations WHERE invoice_id=?1').bind(i).first()).toEqual({amount:300});
+  const audit=await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='reject'").bind(id).first<{after_json:string}>();
+  expect(JSON.parse(audit!.after_json)).toMatchObject({reason_code:'duplicate',superseded_payment_id:payment_id,duplicate_ack:true,has_reason_note:true});
+  for(const [path,role] of [[requests,'admin'],[requests+'/mine','sales']] as const){
+    const list=await call(frt,'GET',path,{role});expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({rows:[{id,status:'rejected',reason_code:'duplicate',reason_note:note,superseded_payment_id:payment_id,confirmed_payment_id:null}]});
+  }
+  await denied(()=>confirm(id,{duplicate_ack:true}),'payment request already decided');
+  await denied(()=>post(requests+'/'+id+'/reject',{reason_code:'duplicate'}),'payment request already decided');
+  for(const input of [second,{...second,duplicate_ack:true}]){const replay=await post(direct,input);expect(replay.status).toBe(200);expect(await replay.json()).toMatchObject({payment_id});expect(await receiptCount()).toEqual({n:1,amount:300});}
+  await denied(()=>post(direct,{...second,idempotency_key:key(3),duplicate_ack:true}),'payment conflicts with existing records');
+  const before=await snapshot();await expect(env.DB.prepare('UPDATE payment_requests SET superseded_payment_id=NULL WHERE id=?1').bind(id).run()).rejects.toThrow(/billing_request_supersede_conflict/);expect(await snapshot()).toEqual(before);
+});
+
+it('historical equal receipt blocks stale confirm despite room; a human may acknowledge a genuinely separate receipt',async()=>{
+  const {body,i}=await fixture(),id=await create(body);
+  await recordLegacyCollision(ctx(),other(body));expect(await receiptCount()).toEqual({n:1,amount:300});
+  await denied(()=>confirm(id),'possible duplicate');await denied(()=>confirm(id,{duplicate_ack:false}),'possible duplicate');
+  await denied(()=>confirm(id,{duplicate_ack:1}),'duplicate_ack must be boolean',400,'validation');
+  await denied(()=>post(requests+'/'+id+'/reject',{reason_code:'duplicate',duplicate_ack:true}),'invalid payment request decision',400,'validation');
+  expect((await confirm(id,{duplicate_ack:true})).status).toBe(200);
+  expect(await receiptCount()).toEqual({n:2,amount:600});expect(await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(i).first()).toEqual({status:'partial'});
+});
+
+it('acknowledgment cannot override invoice balance, even for a historical pending request',async()=>{
+  const {body,i}=await fixture(),large={...body,amount:600,allocations:[{invoice_id:i,amount:600}]},id=await create(large);
+  await recordLegacyCollision(ctx(),other(large));
+  await denied(()=>confirm(id,{duplicate_ack:true}),'invoice cannot accept allocation');
+  await denied(()=>post(direct,{...large,idempotency_key:key(3),txn_ref:key(7),duplicate_ack:true}),'invoice cannot accept allocation');
+  expect(await receiptCount()).toEqual({n:1,amount:600});expect(await row(id)).toMatchObject({status:'pending'});
+});
+
+it('different amount or invoice is not a duplicate; a direct-first equal payment is',async()=>{
+  const {body,i,j}=await fixture(),id=await create(body);
+  expect((await post(direct,{...other(body),amount:200,allocations:[{invoice_id:i,amount:200}],duplicate_ack:false})).status).toBe(200);
+  expect((await post(direct,{...other(body),idempotency_key:key(3),txn_ref:key(7),allocations:[{invoice_id:j,amount:300}]})).status).toBe(200);
+  expect((await confirm(id)).status).toBe(200);
+  const equal={...other(body),idempotency_key:key(4),txn_ref:key(6)};
+  await denied(()=>post(direct,equal),'possible duplicate');
+  expect((await post(direct,{...equal,duplicate_ack:true})).status).toBe(200);
+  expect(await receiptCount()).toEqual({n:4,amount:1100});
+});
+
+it('a second pending request is also a warning on confirmation',async()=>{
+  const {body}=await fixture(),a=await create(body),b=await create(other(body));
+  await denied(()=>confirm(a),'possible duplicate');
+  expect((await confirm(a,{duplicate_ack:true})).status).toBe(200);
+  await denied(()=>confirm(b),'possible duplicate');expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
+});
+
+it.each([0,1])('seven-day boundary (extra milliseconds: %i) uses injected clock, not paid_at',async extra=>{
+  const {body}=await fixture(),older=new Date(clock.getTime()-week-extra);
+  await record(ctx(admin,older),{...body,paid_at:older.toISOString()});
+  const input=other(body),before=await snapshot();
+  if(extra===0){await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate'});expect(await snapshot()).toEqual(before);}
+  else{expect((await record(ctx(),input)).amount).toBe(300);expect(await receiptCount()).toEqual({n:2,amount:600});}
+});
+
+it.each([0,1])('pending boundary (extra milliseconds: %i) uses injected clock',async extra=>{
+  const {body}=await fixture(),older=new Date(clock.getTime()-week-extra),r=await createRequest(ctx(sales,older),{...body,paid_at:older.toISOString()});
+  const input=other(body),before=await snapshot();
+  if(extra===0){
+    await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate'});expect(await snapshot()).toEqual(before);
+    const payment=await record(ctx(),{...input,duplicate_ack:true});expect(await row(r.request_id)).toMatchObject({status:'rejected',superseded_payment_id:payment.payment_id});
+  }else{await record(ctx(),input);expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});}
+  expect(await receiptCount()).toEqual({n:1,amount:300});
+});
+
+it.each(['direct','confirm'] as const)('concurrent %s loser rolls back with exactly one receipt and one request decision',async loser=>{
+  const {body}=await fixture(),r=await createRequest(ctx(sales),body),input={...other(body),duplicate_ack:true};
+  const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+  let fired=false,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
+  proxy.batch=async stmts=>{if(!fired){fired=true;
+    if(loser==='direct')expect((await decide(ctx(owner),r.request_id,{decision:'confirm'})).status).toBe('confirmed');
+    else expect((await record(ctx(),input)).amount).toBe(300);
+    settled=await snapshot();
+  }return real.batch(stmts);};
+  const pending=loser==='direct'?record(ctx(admin,clock,proxy),input):decide(ctx(owner,clock,proxy),r.request_id,{decision:'confirm'});
+  await expect(pending).rejects.toMatchObject({code:'conflict'});expect(fired).toBe(true);expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+  expect(await receiptCount()).toEqual({n:1,amount:300});expect(await row(r.request_id)).toMatchObject({status:loser==='direct'?'confirmed':'rejected'});
+});
+
+it('auto-close preserves the different-human rule and active reason catalog',async()=>{
+  const {body}=await fixture(),r=await createRequest(ctx(admin),body),input={...other(body),duplicate_ack:true},before=await snapshot();
+  await expect(record(ctx(admin),input)).rejects.toMatchObject({code:'forbidden',message:'cannot decide own payment request'});expect(await snapshot()).toEqual(before);
+  await env.DB.prepare("UPDATE payment_rejection_reasons SET active=0 WHERE code='duplicate'").run();
+  try{const disabled=await snapshot();await expect(record(ctx(owner),input)).rejects.toMatchObject({code:'conflict',message:'payment request rejection reason unavailable or requires a note'});expect(await snapshot()).toEqual(disabled);}
+  finally{await env.DB.prepare("UPDATE payment_rejection_reasons SET active=1 WHERE code='duplicate'").run();}
+  expect(await row(r.request_id)).toMatchObject({status:'pending'});
+});

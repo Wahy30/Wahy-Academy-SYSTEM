@@ -1,4 +1,6 @@
 // A19: actual versioned-close races, authorized historical backfill, event replay, reports and reversal. Fictional data.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -71,12 +73,12 @@ it('A19 versioned close wins races; retry, historical backfill, event, reports a
  expect(await record(ctx(),v)).toEqual(p);
  // Another close wins while a different user confirms a pending request.
  const request=await createRequest(ctx(),input(f,i));
- await race('2026-02',db=>decide(ctx(owner,db),request.request_id,{decision:'confirm'}));
+ await race('2026-02',db=>decide(ctx(owner,db),request.request_id,{decision:'confirm',duplicate_ack:true}));
  expect(await stmt('SELECT status,confirmed_payment_id FROM payment_requests WHERE id=?1',request.request_id).first()).toEqual({status:'pending',confirmed_payment_id:null});
- const confirmed=await decide(ctx(owner),request.request_id,{decision:'confirm'}),q=confirmed.confirmed_payment_id!;
+ const confirmed=await decide(ctx(owner),request.request_id,{decision:'confirm',duplicate_ack:true}),q=confirmed.confirmed_payment_id!;
  expect((await journal(q)).posting_date).toBe('2026-03-01');
  // Legacy receipt made with disabled source: the event cannot authorize a deferral, but admin backfill can.
- await active('payment',false);const historical=await record(ctx(),input(f,i));await active('payment');
+ await active('payment',false);const historical=await record(ctx(),{...input(f,i),duplicate_ack:true});await active('payment');
  expect(await sourceIssues(env.DB,'payment',historical.payment_id)).toEqual(['missing']);
  const before=await snapshot();await expect(replayEvent(f,historical.payment_id)).rejects.toMatchObject({code:'conflict'});await expect(backfillLedgerSource(ctx(sales),{source_type:'payment',source_id:historical.payment_id})).rejects.toMatchObject({code:'forbidden'});expect(await snapshot()).toEqual(before);
  const posted=await backfillLedgerSource(ctx(),{source_type:'payment',source_id:historical.payment_id});expect(posted.inserted).toBe(true);expect((await journal(historical.payment_id)).posting_date).toBe('2026-03-01');

@@ -1,4 +1,6 @@
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. Fictional fixtures only.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 // Redundant under current invariants: amount typeof (isSafeInteger), negative allocated (status guard),
 // early n>remaining (final nonzero remainder), live-family commit assert (DB insert trigger).
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
@@ -117,13 +119,13 @@ describe('billing invoice preflight and concurrent balance',()=>{
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let winner:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{
-      if(!winner){expect((await post(pay(f,[allocation(i,100)],2))).status).toBe(200);winner=await snapshot();}
+      if(!winner){expect((await post({...pay(f,[allocation(i,100)],2),duplicate_ack:true})).status).toBe(200);winner=await snapshot();}
       return real.batch(stmts);
     };
-    const r=await post(pay(f,[allocation(i,100)],3),proxy);
+    const r=await post({...pay(f,[allocation(i,100)],3),duplicate_ack:true},proxy);
     expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message:'payment conflicts with existing records'}});
     expect(winner).toBeDefined();expect(await snapshot()).toEqual(winner);
-    expect((await post(pay(f,[allocation(i,100)],3))).status).toBe(200);
+    expect((await post({...pay(f,[allocation(i,100)],3),duplicate_ack:true})).status).toBe(200);
   });
   it('live-family commit guard/trigger reject a concurrent close without payment writes',async()=>{
     const {f,body}=await fixture(),real=env.DB,proxy=Object.create(real) as D1Database,before=await snapshot();proxy.prepare=real.prepare.bind(real);

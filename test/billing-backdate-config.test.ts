@@ -1,4 +1,6 @@
 // 3D2: request backdating with a fixed service clock and real D1/HTTP; fictional fixtures only.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -74,8 +76,8 @@ describe('3D2 backdating policy',()=>{
     for(const [p,n] of [[owner,1],[admin,3]] as const){
       const r=await createRequest(ctx(p),body(f,i,n,old));expect(r.status).toBe('pending');
       const confirmBy=p===owner?admin:owner;
-      expect((await decide(ctx(confirmBy),r.request_id,{decision:'confirm'})).status).toBe('confirmed');
-      expect((await record(ctx(p),body(f,i,n+1,old))).allocations).toHaveLength(1);
+      expect((await decide(ctx(confirmBy),r.request_id,{decision:'confirm',duplicate_ack:true})).status).toBe('confirmed');
+      expect((await record(ctx(p),{...body(f,i,n+1,old),duplicate_ack:true})).allocations).toHaveLength(1);
       await unchanged(()=>createRequest(ctx(p),body(f,i,n+10,new Date(now.getTime()+300001).toISOString())),'validation','paid_at must not be more than 5 minutes in the future');
     }
     expect(await rows('payments')).toHaveLength(4);

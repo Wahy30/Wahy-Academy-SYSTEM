@@ -1,4 +1,6 @@
 // 3D1: real service calls and independent D1 trigger checks; fictional data, no production settings.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
@@ -69,7 +71,7 @@ describe('3D1 finance allocation policy',()=>{
     await unchanged(()=>record(ctx(),body(f,ids,1)),'validation',message);
     const payment=await record(ctx(),body(f,allowed,2));expect(payment.allocations).toHaveLength(limit);
     const request=await createRequest(ctx(sales),body(f,allowed,3));
-    const confirmed=await decide(ctx(),request.request_id,{decision:'confirm'});expect(confirmed.status).toBe('confirmed');
+    const confirmed=await decide(ctx(),request.request_id,{decision:'confirm',duplicate_ack:true});expect(confirmed.status).toBe('confirmed');
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM payment_allocations WHERE payment_id=?1').bind(confirmed.confirmed_payment_id).first<{n:number}>())!.n).toBe(limit);
   },20000);
   it('configured allocation boundaries also apply through HTTP',async()=>{
@@ -95,7 +97,7 @@ describe('3D1 finance allocation policy',()=>{
     expect(await record(ctx(),direct)).toEqual(payment);expect(await createRequest(ctx(sales),pending)).toEqual(request);expect(await snapshot()).toEqual(settled);
     await unchanged(()=>decide(ctx(),request.request_id,{decision:'confirm'}),'conflict','payment request allocations do not match amount');
     await unchanged(()=>record(ctx(),body(f,ids,3)),'validation','expected 1–2 allocations');
-    await setting(maxKey,'3');expect((await decide(ctx(),request.request_id,{decision:'confirm'})).status).toBe('confirmed');
+    await setting(maxKey,'3');expect((await decide(ctx(),request.request_id,{decision:'confirm',duplicate_ack:true})).status).toBe('confirmed');
   });
   it('0025 replaces only the old trigger and preserves populated rows and every other schema object',async()=>{
     const oldMigration=env.TEST_MIGRATIONS.find(m=>m.name.startsWith('0024_'))!,next=env.TEST_MIGRATIONS.find(m=>m.name.startsWith('0025_'))!;
@@ -127,7 +129,7 @@ describe('3D1 future date policy',()=>{
     expect((await record(ctx(),body(f,ids,3,accepted))).allocations).toHaveLength(1);
     const r=await createRequest(ctx(sales),body(f,ids,4,accepted));
     await unchanged(()=>decide(ctx(admin,new Date(now.getTime()-1)),r.request_id,{decision:'confirm'}),'validation',message);
-    expect((await decide(ctx(),r.request_id,{decision:'confirm'})).status).toBe('confirmed');
+    expect((await decide(ctx(),r.request_id,{decision:'confirm',duplicate_ack:true})).status).toBe('confirmed');
   });
   it('configured skew is used by HTTP for new records and requests, without sales backdating changes',async()=>{
     await setting(skewKey,'0');const {f,ids}=await fixture(1),future=new Date(Date.now()+120000).toISOString(),message='paid_at must not be more than 0 minutes in the future';
@@ -143,6 +145,6 @@ describe('3D1 future date policy',()=>{
     const p=await record(ctx(),direct),r=await createRequest(ctx(sales),pending);await setting(skewKey,'0');const before=await snapshot();
     expect(await record(ctx(),direct)).toEqual(p);expect(await createRequest(ctx(sales),pending)).toEqual(r);expect(await snapshot()).toEqual(before);
     await unchanged(()=>decide(ctx(),r.request_id,{decision:'confirm'}),'validation','paid_at must not be more than 0 minutes in the future');
-    expect((await decide(ctx(admin,new Date(future)),r.request_id,{decision:'confirm'})).status).toBe('confirmed');
+    expect((await decide(ctx(admin,new Date(future)),r.request_id,{decision:'confirm',duplicate_ack:true})).status).toBe('confirmed');
   });
 });

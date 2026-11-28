@@ -101,3 +101,22 @@ it('routes owner/admin only with all financial scopes and stops showing data aft
   }
   actor = me('admin'); await act(async () => window.dispatchEvent(new Event('focus'))); expect(host.querySelectorAll('[data-metric]')).toHaveLength(16);
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('shows independent observed day coverage at 390px, and never invents missing coverage', async () => {
+  host.style.width='390px';vi.stubGlobal('innerWidth',390);
+  const full={observed_days:31,expected_days:31,day_coverage_complete:true,basis:'day_coverage_assumed_complete',reason_code:null};
+  const partial={...full,observed_days:30,day_coverage_complete:false,reason_code:'incomplete_period'};
+  let data:unknown={...decisionFixture,spend_coverage:{USD:full,EGP:partial}};
+  vi.stubGlobal('fetch',vi.fn(async()=>response(data)));await render();
+  const coverage=(currency:string)=>host.querySelector('[data-currency="'+currency+'"] [data-spend-coverage]')!;
+  expect(coverage('USD').textContent).toContain('31/31');expect(coverage('USD').textContent).toContain('اكتمال مفترض');
+  expect(coverage('EGP').textContent).toContain('30/31');expect(coverage('EGP').textContent).toContain('أيام ناقصة');
+  expect(coverage('USD').querySelector('bdi')?.getAttribute('dir')).toBe('ltr');
+  data={...decisionFixture,spend_coverage:{USD:{...full,observed_days:32},EGP:{...partial,observed_days:0,reason_code:'missing_source'}}};
+  await click('تحديث المؤشرات');
+  expect(coverage('USD').textContent).toContain('غير متاحة');
+  expect(coverage('EGP').textContent).toContain('0/31');expect(coverage('EGP').textContent).toContain('لا توجد أيام مرصودة');
+  data=decisionFixture;await click('تحديث المؤشرات');
+  for(const currency of ['USD','EGP'])expect(coverage(currency).textContent).toContain('غير متاحة');
+});

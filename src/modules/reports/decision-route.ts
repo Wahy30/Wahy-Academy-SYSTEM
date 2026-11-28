@@ -44,16 +44,21 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   if(end>as_of){
     const dto=buildDecisionMetrics({as_of,period,currencies:[]});
     for(const c of dto.currencies)c.metrics=c.metrics.map(v=>({...v,...unavailable('incomplete_period')}));
-    return {...dto,attended_trials:unavailable('incomplete_period')};
+    return {...dto,spend_coverage:null,attended_trials:unavailable('incomplete_period')};
   }
   const [activity,first,cohorts,touches]=await Promise.all([
     readActivity(ctx.db,from,to,now),firstQualifyingPayments(ctx.db,as_of),cohortFacts(ctx.db,as_of),
     ctx.db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account,clicked_at FROM first_touch').bind(end).all<FirstTouch>(),
   ]);
   const complement=new Set<Currency>();
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Day presence is not source completeness or financial reconciliation.
+  const spend_coverage:NonNullable<DecisionMetricsDto['spend_coverage']>={};
   const currencies=await Promise.all(CURRENCIES.map(async(currency):Promise<DecisionCurrencyInput>=>{
     const account=currency==='USD'?'usd':'egp',c=cohorts.find(r=>r.month===month&&r.currency===currency),total=activity.find(r=>r.level==='total'&&r.currency===currency&&r.ad_account===account);
     const [coverage,salesCostMinor]=await Promise.all([monthDayCoverage(ctx.db,account,month,now),salesCostFor(ctx.db,month,currency)]);
+    const {day_coverage_complete,observed_days,expected_days,basis,reason_code}=coverage;
+    spend_coverage[currency]=(total?.observed_days??0)===observed_days?{day_coverage_complete,observed_days,expected_days,basis,reason_code}:null;
     const paid=periodFlowPaidFamilies(first,touches.results,month,currency);
     // Suppress a small positive complement when both observed subsets could disclose it.
     if(c&&small(c.families-paid))complement.add(currency);
@@ -83,5 +88,5 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     if(complement.has(c.currency)&&['cost_per_paid_conversion_ad_only','cac_full','payback_months','ltv_to_cac'].includes(v.key))return {...v,...unavailable('privacy_suppressed'),n:null,small_sample:true};
     return v;
   });
-  return dto;
+  return {...dto,spend_coverage};
 }

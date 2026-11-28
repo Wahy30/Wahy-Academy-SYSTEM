@@ -25,6 +25,7 @@ it('strict month, live human owner/admin only, no-store and no partial-month num
   const owner=await call(frt,'GET',url+'?month=9998-12',{role:'owner'});expect(owner.status).toBe(200);expect(owner.headers.get('cache-control')).toBe('no-store');
   const dto=await owner.json<DecisionMetricsDto>();for(const c of dto.currencies)for(const m of c.metrics){blocked(m,'incomplete_period');expect(m.n).toBeNull();}
   blocked(dto.attended_trials,'incomplete_period');
+  expect(dto.spend_coverage).toBeNull();
   await run("UPDATE users SET active=0 WHERE id='u_admin'");
   try{expect((await get()).status).toBe(403);}finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}
 });
@@ -43,6 +44,7 @@ it('observed complete month gives separate CPA/LTV; missing spend day never beco
   const before=await snapshot(),other=await Promise.all(['ad_spend_daily','ads_attribution','trials','families'].map(rows));
   const r=await get();expect(r.status).toBe(200);expect(r.headers.get('cache-control')).toBe('no-store');
   const dto=await r.json<DecisionMetricsDto>();expect(dto.period).toEqual({from,to});expect(dto.currencies.map(c=>c.currency)).toEqual(['USD','EGP']);
+  expect(dto.spend_coverage).toEqual({USD:{observed_days:31,expected_days:31,day_coverage_complete:true,basis:'day_coverage_assumed_complete',reason_code:null},EGP:{observed_days:30,expected_days:31,day_coverage_complete:false,basis:'day_coverage_assumed_complete',reason_code:'incomplete_period'}});
   expect(metric(dto,'USD','cost_per_paid_conversion_ad_only')).toMatchObject({value:155,n:20,availability:'available'});
   expect(metric(dto,'USD','ltv_cash')).toMatchObject({value:600,n:20,availability:'available'});
   expect(metric(dto,'USD','ltv_revenue')).toMatchObject({value:1000,n:20,availability:'available'});
@@ -54,6 +56,7 @@ it('observed complete month gives separate CPA/LTV; missing spend day never beco
   expect(await snapshot()).toEqual(before);expect(await Promise.all(['ad_spend_daily','ads_attribution','trials','families'].map(rows))).toEqual(other);
   await spend('2026-01-31','EGP').run();
   const complete=await get();expect(complete.status).toBe(200);const both=await complete.json<DecisionMetricsDto>();
+  expect(both.spend_coverage?.EGP).toEqual({observed_days:31,expected_days:31,day_coverage_complete:true,basis:'day_coverage_assumed_complete',reason_code:null});
   expect(metric(both,'EGP','cost_per_paid_conversion_ad_only')).toMatchObject({value:310,n:20,availability:'available'});
   expect(metric(both,'USD','cost_per_paid_conversion_ad_only').value).toBe(155);
   blocked(metric(both,'EGP','cac_full'),'sales_cost_missing');

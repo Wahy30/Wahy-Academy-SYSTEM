@@ -6,6 +6,7 @@ import { PageHeader, LoadingState, EmptyState, ErrorState, StatusBadge } from '.
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decisionMetrics';
+import type { SpendDayCoverage } from '../../../contracts/report-coverage';
 import './decisionMetrics.css';
 
 const keys = Object.keys(METRICS) as DecisionMetricKey[];
@@ -27,13 +28,20 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Use the existing metric registry/order and missing/duplicate fallback; group only by display availability, never combine currencies.
-function CurrencyMetrics({ currency, metrics }: { currency: DecisionCurrency; metrics: DecisionMetric[] }) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+function SpendCoverage({coverage:c}:{coverage?:SpendDayCoverage|null}) {
+  if(!c||c.basis!=='day_coverage_assumed_complete'||!Number.isSafeInteger(c.observed_days)||!Number.isSafeInteger(c.expected_days)||c.expected_days<28||c.expected_days>31||c.observed_days<0||c.observed_days>c.expected_days||c.day_coverage_complete!==(c.observed_days===c.expected_days)||c.reason_code!==(c.day_coverage_complete?null:c.observed_days===0?'missing_source':'incomplete_period'))
+    return <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: غير متاحة</p>;
+  return <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: <bdi dir="ltr">{c.observed_days}/{c.expected_days}</bdi> · {c.day_coverage_complete?'كل الأيام مرصودة (اكتمال مفترض)':c.observed_days===0?'لا توجد أيام مرصودة':'أيام ناقصة'}</p>;
+}
+function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCurrency; metrics: DecisionMetric[]; coverage?:SpendDayCoverage|null }) {
   const normalized = keys.map((key): DecisionMetric => {
     const matches = metrics.filter(m => m.key === key);
     return matches.length === 1 ? matches[0]! : { key, unit: METRICS[key].unit, value: null, availability: 'unavailable', reason_code: 'missing_input', n: null, small_sample: null, basis: '' };
   });
   const available = normalized.filter(metricAvailable), unavailable = normalized.filter(m => !metricAvailable(m));
   return <section className="decision-currency" aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3>
+    <SpendCoverage coverage={coverage} />
     <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">لا توجد مؤشرات متاحة حاليًا.</p>}</section>
     {unavailable.length > 0 && <details className="decision-unavailable"><summary>غير متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
   </section>;
@@ -62,7 +70,7 @@ export function DecisionMetrics() {
       <p className="decision-period hint">الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة) · آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</p>
       <p className="note">كل عملة مستقلة. لا إجماليات مشتركة أو تحويل عملات. المؤشرات تأتي من النظام وفق إتاحة البيانات. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، وليس إثباتًا مستقلًا.</p>
       {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="لا توجد مؤشرات للفترة المحددة." /></div>}
-      {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} />)}
+      {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} coverage={data.spend_coverage?.[currency]} />)}
       {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">افتراض غير مؤكد: التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'غير متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
     </>}
   </section>;

@@ -56,7 +56,10 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
   const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
-  if(ctx.auth.scope==='own')await getFamilyScoped(ctx.db,ctx.auth,v.family_id);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if(ctx.auth.scope==='own'){
+    try{await getFamilyScoped(ctx.db,ctx.auth,v.family_id);}catch(e){if(e instanceof ApiError&&e.code==='not_found')throw new ApiError('not_found','family not found');throw e;}
+  }
   checkAllocationLimit(v.allocations.length,limit);
   // 3D2: a stricter pilot default for every creator except a human owner/admin; exact replays above stay valid.
   const p=ctx.auth.principal;
@@ -76,7 +79,8 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   }
   try{await ctx.tx.commit();}catch(e){
     if(!isConflict(e))throw e;
-    const winner=await byKey(ctx.db,key);if(winner){if(ctx.auth.scope==='own')await getFamilyScoped(ctx.db,ctx.auth,v.family_id);return requestReplay(winner,fingerprint,createdBy);}
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(winner,fingerprint,createdBy);
     return conflict('payment request conflicts with existing records');
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};

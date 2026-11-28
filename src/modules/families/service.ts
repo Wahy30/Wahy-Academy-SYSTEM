@@ -296,6 +296,8 @@ export async function updateContact(ctx: Ctx, familyId: string, contactId: strin
   if (input.phone !== undefined || input.phone_e164 !== undefined) fail('a number cannot be edited; add the new number as a new contact');
   const relation = input.relation === undefined ? c.relation : oneOf(input.relation, RELATIONS, 'relation', true);
   const has_whatsapp = input.has_whatsapp === undefined ? c.has_whatsapp : input.has_whatsapp === null ? null : bool(input.has_whatsapp, 'has_whatsapp') ? 1 : 0;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (input.is_primary !== undefined) bool(input.is_primary, 'is_primary');
   const makePrimary = input.is_primary === true && c.is_primary !== 1;
   if (input.is_primary === false && c.is_primary === 1) fail('set another number as primary instead');
   const at = now.toISOString();

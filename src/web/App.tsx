@@ -12,10 +12,13 @@ import { Teachers } from '../modules/teachers/ui/Teachers';
 import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
+import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
 
 function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
   switch (page) {
     case 'home': return <p>أهلًا {me.user.name}. باقي الشاشات بتيجي مع الوحدات الجاية.</p>;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'decisionMetrics': return <DecisionMetrics />;
     case 'families': return <Families me={me} initialId={familyId} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} />;

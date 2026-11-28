@@ -5,6 +5,8 @@ export const can = (me: Me, permission: Permission): boolean => me.permissions.i
 export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
 export const PAGES = [
   { key: 'home', label: 'الرئيسية' },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  { key: 'decisionMetrics', label: 'لوحة القرارات' },
   { key: 'families', label: 'الأسر والعملاء' },
   { key: 'pipeline', label: 'مراحل المبيعات' },
   { key: 'teachers', label: 'المدرسين' },
@@ -20,6 +22,8 @@ export type Page = (typeof PAGES)[number]['key'];
 export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
     case 'families': case 'pipeline': return can(me, 'families.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');

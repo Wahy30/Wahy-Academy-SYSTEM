@@ -23,7 +23,7 @@ export function MetaConnection(){
   };
   function save(e:FormEvent){
     e.preventDefault();if(disabled||!account.current||!token.current)return;
-    const account_id=account.current.value.trim(),access_token=token.current.value;
+    const account_id=account.current.value.trim(),access_token=token.current.value.trim();
     account.current.value='';token.current.value='';
     void act('POST',path,{account_id,access_token},'تم حفظ بيانات الربط. اختبر الاتصال قبل السحب.');
   }

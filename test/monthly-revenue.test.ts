@@ -1,0 +1,78 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Money logic reviewed by ChatGPT and Gemini only, not an independent human review.
+import { beforeAll,it } from 'vitest';
+import type { Principal } from '../src/contracts/api';
+import type { Currency } from '../src/contracts/types';
+import { authorize } from '../src/worker/rbac';
+import { monthlyRevenue } from '../src/modules/reports/service';
+import { record } from '../src/modules/billing/service';
+import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
+import { createCard } from './support/families-harness';
+import { env,expect,resetFamilies,admin,owner,ctx,run,stmt,ulid,receipt,refundGate,snapshot } from './support/accounting-review-2';
+
+beforeAll(resetFamilies,120000);
+let phone=180;const phoneNext=()=>'+1202555'+String(++phone).padStart(4,'0');
+const read=async(month:string,p:Principal=admin)=>monthlyRevenue({db:env.DB,auth:authorize(p,'reports.read')!},{month:[month]});
+type Report=Awaited<ReturnType<typeof monthlyRevenue>>;
+const delta=(after:Report,before:Report)=>after.currencies.map(r=>{
+  const old=before.currencies.find(v=>v.currency===r.currency)!;
+  return {currency:r.currency,gross_received:r.gross_received-old.gross_received,refunded:r.refunded-old.refunded,net:r.net-old.net};
+});
+const money=(currency:Currency,gross_received:number,refunded:number,net:number)=>({currency,gross_received,refunded,net});
+async function pay(currency:Currency,amount:number,paid_at:string,created_at=paid_at){
+  const f=(await createCard(phoneNext())).family.id,id=ulid(),at='2026-01-01T12:00:00.000Z';
+  await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-31',?3,1000,0,1000,'open',?4,?4)",id,f,currency,at);
+  return record(ctx(admin,env.DB,new Date(created_at)),{...receipt(f,id,amount,currency),paid_at});
+}
+async function approve(payment_id:string,currency:Currency,amount:number,at:string){
+  const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();
+  if(!allocation)throw Error('missing fictional refund allocation');
+  const idempotency_key=crypto.randomUUID();
+  const a=await createRefundApproval(ctx(owner,env.DB,new Date(at)),{payment_id,currency,amount,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:allocation.id,amount}]});
+  return {approval_id:a.approval_id,idempotency_key};
+}
+
+it.each([
+  ['2026-01','2026-02','2026-01-31T21:59:00.000Z','2026-01-31T22:00:00.000Z'],
+  ['2026-07','2026-08','2026-07-31T20:59:00.000Z','2026-07-31T21:00:00.000Z']
+])('P1-T09-13: %s to %s uses actual Cairo payment dates, not recording dates',async(month,next,beforeMidnight,midnight)=>{
+  const first=await read(month),second=await read(next),recorded=new Date(Date.parse(midnight)+2*86400000).toISOString();
+  for(const currency of ['USD','EGP'] as const){
+    const n=currency==='USD'?100:200;
+    await pay(currency,n,beforeMidnight,recorded);
+    await pay(currency,n+10,midnight,recorded);
+  }
+  const stable=await snapshot(),a=await read(month),b=await read(next);
+  expect(a).toMatchObject({month,timezone:'Africa/Cairo'});
+  expect(delta(a,first)).toEqual([money('USD',100,0,100),money('EGP',200,0,200)]);
+  expect(delta(b,second)).toEqual([money('USD',110,0,110),money('EGP',210,0,210)]);
+  expect(await snapshot()).toEqual(stable);
+});
+
+it('P1-T09-13: later refund leaves receipt month unchanged; same-day refund and native currencies remain separate',async()=>{
+  await refundGate();
+  const march=await read('2026-03'),april=await read('2026-04'),may=await read('2026-05');
+  const p=await pay('USD',1000,'2026-03-20T12:00:00.000Z');
+  const approved=await approve(p.payment_id,'USD',400,'2026-03-31T21:59:00.000Z'),receiptMonth=await read('2026-03');
+  expect(delta(receiptMonth,march)).toEqual([money('USD',1000,0,1000),money('EGP',0,0,0)]);
+  expect(await read('2026-04')).toEqual(april);
+  const refund=await recordRefund(ctx(admin,env.DB,new Date('2026-03-31T22:00:00.000Z')),approved);
+  expect(await stmt('SELECT created_at FROM refunds WHERE id=?1',refund.refund_id).first()).toEqual({created_at:'2026-03-31T22:00:00.000Z'});
+  expect(await read('2026-03')).toEqual(receiptMonth);
+  expect(delta(await read('2026-04'),april)).toEqual([money('USD',0,400,-400),money('EGP',0,0,0)]);
+  const e=await pay('EGP',800,'2026-05-15T10:00:00.000Z'),sameDay=await approve(e.payment_id,'EGP',300,'2026-05-15T11:00:00.000Z');
+  await recordRefund(ctx(admin,env.DB,new Date('2026-05-15T12:00:00.000Z')),sameDay);
+  const stable=await snapshot();
+  expect(delta(await read('2026-05'),may)).toEqual([money('USD',0,0,0),money('EGP',800,300,500)]);
+  expect(await read('2026-03')).toEqual(receiptMonth);expect(await snapshot()).toEqual(stable);
+});
+
+it('P1-T09-13: only active human owner/admin may read monthly revenue',async()=>{
+  expect(await read('2026-01',owner)).toEqual(await read('2026-01',admin));
+  for(const role of ['sales','marketing','coordinator','teacher'] as const)await expect(read('2026-01',{kind:'user',userId:'u_'+role,role})).rejects.toMatchObject({code:'forbidden'});
+  await expect(read('2026-01',{kind:'service',tokenId:'fictional',scopes:['reports.read','billing.read','billing.revenueAggregate']})).rejects.toMatchObject({code:'forbidden'});
+  for(const month of ['2026-1','2026-13','0000-01'])await expect(read(month)).rejects.toMatchObject({code:'validation'});
+  await run("UPDATE users SET active=0 WHERE id='u_admin'");
+  try{await expect(read('2026-01')).rejects.toMatchObject({code:'forbidden'});}
+  finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}
+});

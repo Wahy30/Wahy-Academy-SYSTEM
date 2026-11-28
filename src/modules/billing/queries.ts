@@ -1,4 +1,5 @@
-import type { Currency } from '../../contracts/types';
+import { CURRENCIES,type Currency } from '../../contracts/types';
+import { conflict } from './validation';
 import { CANONICAL_FAMILY_SQL } from '../families/queries';
 export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number}
@@ -35,4 +36,28 @@ const TASK_PAYMENT_FROM = `FROM payments p WHERE p.id=?1 AND p.kind='payment' AN
 export const ASSERT_TASK_PAYMENT = `SELECT 1 ${TASK_PAYMENT_FROM} AND p.family_id=?2 AND p.amount=?3 AND p.currency=?4 AND p.created_at=?5`;
 export async function taskPayment(db:D1Database,id:string):Promise<(PaymentRow & {created_at:string})|null>{
   return db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.request_hash,p.deleted_at,p.created_at ${TASK_PAYMENT_FROM}`).bind(id).first<PaymentRow & {created_at:string}>();
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Money logic reviewed by ChatGPT and Gemini only, not an independent human review.
+export interface MonthlyRevenueRow{currency:Currency;gross_received:number;refunded:number;net:number}
+export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Promise<MonthlyRevenueRow[]>{
+  try{
+    const {results}=await db.prepare(`
+      SELECT currency,CAST(SUM(gross_received) AS TEXT) AS gross_received,CAST(SUM(refunded) AS TEXT) AS refunded,MAX(legacy) AS legacy
+      FROM (
+        SELECT currency,amount AS gross_received,0 AS refunded,0 AS legacy FROM payments WHERE kind='payment' AND deleted_at IS NULL AND paid_at>=?1 AND paid_at<?2
+        UNION ALL
+        SELECT currency,0,amount,0 FROM refunds WHERE created_at>=?1 AND created_at<?2
+        UNION ALL
+        SELECT currency,0,0,1 FROM payments WHERE kind='refund' AND deleted_at IS NULL AND ((paid_at>=?1 AND paid_at<?2) OR (created_at>=?1 AND created_at<?2))
+      ) GROUP BY currency`).bind(from,to).all<{currency:Currency;gross_received:string;refunded:string;legacy:number}>();
+    if(results.some(r=>!CURRENCIES.includes(r.currency)||r.legacy!==0))return conflict('monthly revenue contains unsupported financial facts');
+    return CURRENCIES.map(currency=>{
+      const r=results.find(v=>v.currency===currency);
+      if(!r)return {currency,gross_received:0,refunded:0,net:0};
+      const gross_received=Number(r.gross_received),refunded=Number(r.refunded);
+      if(!/^\d+$/.test(r.gross_received)||!/^\d+$/.test(r.refunded)||!Number.isSafeInteger(gross_received)||!Number.isSafeInteger(refunded))return conflict('monthly revenue amount outside safe integer range');
+      return {currency,gross_received,refunded,net:gross_received-refunded};
+    });
+  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('monthly revenue amount outside safe integer range');throw e;}
 }

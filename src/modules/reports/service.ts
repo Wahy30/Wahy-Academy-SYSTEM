@@ -1,13 +1,14 @@
 // Partial Task 10 — UNREVIEWED. Reuse only the owning modules' read-only queries.
 import { ApiError, type Authorization } from '../../contracts/api';
 import { STAGE_KEYS } from '../../contracts/types';
-import { CAIRO_TZ, isIsoDate } from '../../shared/time';
+import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { readFunnelSummary } from './daily-stats';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
 import { scopeFor } from '../../contracts/permissions';
 import { getUserRef } from '../core/queries';
+import { monthlyRevenueRows } from '../billing/queries';
 
 export interface Ctx { db: D1Database; auth: Authorization }
 type Params = Record<string, string[] | undefined>;
@@ -120,4 +121,17 @@ export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
   if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
   return acquisitionQuery(ctx.db, from, to, now);
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Money logic reviewed by ChatGPT and Gemini only, not an independent human review.
+export async function monthlyRevenue(ctx:Ctx,q:Params){
+  requireAll(ctx.auth);
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all'||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'billing.revenueAggregate')!=='all')throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  const user=await getUserRef(ctx.db,p.userId);
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01';
+  const to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';
+  const currencies=await monthlyRevenueRows(ctx.db,zonedToUtc(from,'00:00',CAIRO_TZ).toISOString(),zonedToUtc(to,'00:00',CAIRO_TZ).toISOString());
+  return {month,timezone:CAIRO_TZ,currencies};
 }

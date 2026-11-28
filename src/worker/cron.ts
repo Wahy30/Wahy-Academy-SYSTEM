@@ -81,7 +81,8 @@ export async function runDaily(env: Env, rt: Runtime, now: Date) {
       await env.DB.batch(
         systemAlertStatements(env.DB, {
           dedupeKey: `cron_daily_failed:${h.key}:${today}`,
-          title: `شغل الـ Cron اليومي فشل: ${h.key} — ${String((e as Error)?.message ?? e).slice(0, 200)}`,
+          // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+          title: `شغل الـ Cron اليومي فشل: ${h.key} — ${h.key === 'core.cleanupAuthRetention' ? 'auth retention failed' : String((e as Error)?.message ?? e).slice(0, 200)}`,
           actor: 'cron:daily',
           now,
         }),

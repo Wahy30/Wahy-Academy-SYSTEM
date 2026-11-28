@@ -80,19 +80,37 @@ export class TxImpl implements Tx {
     if (this.o.readOnly) throw new TxError('write attempted in a read-only (GET) request');
   }
 
-  run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx {
-    this.guard();
+  private prepareWrite(sql: string, params: readonly unknown[]): D1PreparedStatement {
     const table = writeTarget(sql);
     if (!table) throw new TxError(`tx.run accepts a single INSERT/UPDATE/DELETE statement only: ${sql.slice(0, 60)}`);
     if ((INFRA_TABLES as readonly string[]).includes(table)) throw new TxError(`table "${table}" is infrastructure-only`);
     if (!this.o.module.tables.map((t) => t.toLowerCase()).includes(table)) {
       throw new TxError(`module "${this.o.module.name}" cannot write table "${table}"`);
     }
+    return this.o.db.prepare(sql).bind(...params);
+  }
+
+  run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx {
+    this.guard();
+    const stmt = this.prepareWrite(sql, params);
     if (!audit || !audit.entity || !audit.entityId || !audit.action) throw new TxError('every write needs an audit entry');
-    this.stmts.push(this.o.db.prepare(sql).bind(...params));
+    this.stmts.push(stmt);
     this.pushAudit(audit);
     this.writes++;
     return this;
+  }
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Narrow infrastructure exception to one audit per tx.run: one aggregate receipt for the two Core daily retention deletes, never available to request/job/event transactions.
+  stageAuthRetention(writes: readonly {sql:string;params:readonly unknown[]}[], counts: {login_attempts_deleted:number;user_sessions_deleted:number}): void {
+    this.guard();
+    if (!this.o.runtimeCommitOnly || this.actor !== 'cron:daily' || this.o.module.name !== 'core' || this.writes !== 0 ||
+        writes.length !== 2 || writeTarget(writes[0]!.sql) !== 'login_attempts' || writeTarget(writes[1]!.sql) !== 'user_sessions' ||
+        writes.some(w=>!/^\s*DELETE FROM\b/i.test(w.sql))) throw new TxError('invalid auth retention transaction');
+    const stmts = writes.map(w=>this.prepareWrite(w.sql,w.params));
+    this.stmts.push(...stmts);
+    this.pushAudit({entity:'auth_retention',entityId:this.nowIso(),action:'cleanup',after:counts});
+    this.writes += stmts.length;
   }
 
   /**

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, CAIRO_TZ, localDate, utcToZoned, zonedToUtc } from '../src/shared/time';
 import { handleScheduled, CRON_EVERY_5_MIN } from '../src/worker/cron';
 import { runOutbox } from '../src/worker/outbox';
+import { computeStage } from '../src/modules/pipeline/queries';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
 
 beforeEach(resetFamilies);
@@ -331,6 +332,80 @@ describe('معيار التمام: trial.booked و trial.attended بينقلوا
     ]);
     await flush();
     expect(await stageOf(f.familyId)).toBe('lost');
+  });
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+describe('P1-T04-05 — trial.offerSent advances pipeline through the existing outbox', () => {
+  async function attendedOfferFixture() {
+    const t = await teacher(), f = await family('+12125550836'), tr = await booked(f.childId, t, at('19:00'));
+    await moveToPast(tr.id);
+    expect((await req('POST', `/trials/${tr.id}/attendance`, 'coordinator', { status: 'attended', expected_updated_at: (await fresh(tr.id)).updated_at })).status).toBe(200);
+    await flush();
+    expect(await stageOf(f.familyId)).toBe('trial_attended');
+    return { f, tr };
+  }
+  async function sendOffer(trialId: string) {
+    const r = await req('POST', `/trials/${trialId}/offer`, 'sales', { expected_updated_at: (await fresh(trialId)).updated_at });
+    expect(r.status).toBe(200);
+    expect(r.json.trial.offer_sent_at).toEqual(expect.any(String));
+    await flush();
+    const ev = await env.DB.prepare("SELECT id, at, status FROM events WHERE name='trial.offerSent' AND json_extract(payload_json,'$.trialId')=?1").bind(trialId).first<{id:string;at:string;status:string}>();
+    expect(ev).toMatchObject({status:'done'});
+    return ev!;
+  }
+  const transitionCount = (familyId: string) => n("SELECT COUNT(*) AS n FROM stage_history WHERE family_id=?1 AND actor='handler:pipeline.onTrialOfferSent'", familyId);
+  const stageEventCount = (familyId: string) => n("SELECT COUNT(*) AS n FROM events WHERE name='family.stageChanged' AND json_extract(payload_json,'$.familyId')=?1 AND json_extract(payload_json,'$.to')='offer_sent' AND emitted_by='handler:pipeline.onTrialOfferSent'", familyId);
+  async function expectCache(familyId: string) {
+    const computed = await computeStage(env.DB, familyId);
+    const cached = await env.DB.prepare('SELECT stage_key,lost_reason_key,disqualify_reason_key FROM families WHERE id=?1').bind(familyId).first();
+    expect(cached).toEqual({stage_key:computed.stage_key,lost_reason_key:computed.lost_reason_key,disqualify_reason_key:computed.disqualify_reason_key});
+    expect((await req('GET', '/pipeline/cache-check', 'admin')).json.drift).toEqual([]);
+  }
+  it('records one audited transition, closes the existing task, and remains idempotent after two forced handler replays', async () => {
+    const {f,tr} = await attendedOfferFixture(), before = await computeStage(env.DB, f.familyId);
+    const ev = await sendOffer(tr.id);
+    const row = await env.DB.prepare("SELECT id,from_stage_key,to_stage_key,prev_id,by_user_id,actor FROM stage_history WHERE family_id=?1 AND actor='handler:pipeline.onTrialOfferSent'").bind(f.familyId).first<{id:string}>();
+    expect(row).toMatchObject({from_stage_key:'trial_attended',to_stage_key:'offer_sent',prev_id:before.last_history_id,by_user_id:null,actor:'handler:pipeline.onTrialOfferSent'});
+    const auditCount = () => n("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND entity_id=?1 AND action='create' AND actor='handler:pipeline.onTrialOfferSent'", row!.id);
+    expect(await stageOf(f.familyId)).toBe('offer_sent');
+    expect(await transitionCount(f.familyId)).toBe(1);
+    expect(await auditCount()).toBe(1);
+    expect(await stageEventCount(f.familyId)).toBe(1);
+    expect((await tasksOf(f.familyId)).find(x=>x.type_key==='trial_offer')).toMatchObject({status:'done'});
+    await expectCache(f.familyId);
+    // Re-submit the real route with its fresh token, then force the same outbox event through the pipeline handler twice.
+    expect((await sendOffer(tr.id)).id).toBe(ev.id);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name='trial.offerSent' AND json_extract(payload_json,'$.trialId')=?1",tr.id)).toBe(1);
+    for (let i=0;i<2;i++) {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM event_handlers_done WHERE event_id=?1 AND handler='pipeline.onTrialOfferSent'").bind(ev.id),
+        env.DB.prepare("UPDATE events SET status='pending',attempts=0,locked_until=NULL,next_attempt_at=NULL WHERE id=?1").bind(ev.id),
+      ]);
+      await flush();
+      expect(await n("SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1 AND handler='pipeline.onTrialOfferSent'",ev.id)).toBe(1);
+      expect(await transitionCount(f.familyId)).toBe(1);
+      expect(await auditCount()).toBe(1);
+      expect(await stageEventCount(f.familyId)).toBe(1);
+      expect((await computeStage(env.DB,f.familyId)).last_history_id).toBe(row!.id);
+      await expectCache(f.familyId);
+    }
+  });
+  it.each([['offer_sent',null],['subscribed_unpaid',null],['lost','no_response'],['disqualified','not_a_customer']] as const)('does not move a card already at %s', async (stage,reason) => {
+    const {f,tr} = await attendedOfferFixture(), initial = await computeStage(env.DB,f.familyId);
+    expect((await req('POST', `/pipeline/families/${f.familyId}/move`, 'admin', {to_stage_key:stage,expected_last_history_id:initial.last_history_id,...(reason?{reason_key:reason}:{})})).status).toBe(200);
+    await flush();
+    const before = await computeStage(env.DB,f.familyId);
+    expect(before.stage_key).toBe(stage);
+    const history = await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id=?1',f.familyId);
+    const ev = await sendOffer(tr.id);
+    // A new offer after a terminal transition must not reopen it, even when the offer event is newer.
+    expect(Date.parse(ev.at)).toBeGreaterThanOrEqual(Date.parse(before.since!));
+    expect(await computeStage(env.DB,f.familyId)).toEqual(before);
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id=?1',f.familyId)).toBe(history);
+    expect(await transitionCount(f.familyId)).toBe(0);
+    expect(await stageEventCount(f.familyId)).toBe(0);
+    await expectCache(f.familyId);
   });
 });
 

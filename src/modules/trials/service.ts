@@ -523,7 +523,7 @@ export async function cancel(ctx: Ctx, trialId: string, input: Input) {
   return getOne(ctx, t.id);
 }
 
-/** العرض اتبعت للأسرة (بعد تجربة حضرت). مرة واحدة ← trial.offerSent (tasks بتقفل مهمة العرض). نقل الكارت لـ offer_sent لسه من الـ Kanban. */
+/** العرض اتبعت للأسرة (بعد تجربة حضرت). مرة واحدة ← trial.offerSent (tasks بتقفل مهمة العرض). pipeline بتقدّم الكارت من نفس الحدث (P1-T04-05)، من غير إعادة فتح lost/disqualified. proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
 export async function offer(ctx: Ctx, trialId: string, input: Input) {
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['attended']);
   if (t.offer_sent_at) return getOne(ctx, t.id);

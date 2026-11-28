@@ -115,4 +115,30 @@ describe('first-conversation funnel',()=>{
     expect((await call(frt,'GET',path,{token:'reports.read'})).status).toBe(200);
     for(const suffix of ['&basis=unknown','&basis=','&basis=first_conversation&basis=event_date'])expect((await req('GET',url()+suffix,'marketing')).status).toBe(400);
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('T10-01-M01: repeated entry into a stage counts the family once',async()=>{
+    const a=await family(60,'2027-08-01T12:00:00.000Z');
+    await history('repeat1',a,'qualified','2027-08-02T12:00:00.000Z');
+    await history('repeat2',a,'trial_booked','2027-08-03T12:00:00.000Z','repeat1','handler:test','qualified');
+    await history('repeat3',a,'qualified','2027-08-04T12:00:00.000Z','repeat2','handler:test','trial_booked');
+    const f='2027-08-01',t='2027-08-02';await warm(f,t);const r=await get(f,t);expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({summary_status:'available',cohort_size:1,converted:0,conversion_percent:0});
+    expect(r.json.entered).toEqual({new_conversation:1,qualified:1,trial_booked:1});
+  });
+  it('T10-01-M02: autumn Cairo cohort includes both repeated hours and the full 25-hour day',async()=>{
+    const f='2026-10-29',t='2026-10-30';
+    expect(zonedToUtc(f,'00:00',CAIRO_TZ).toISOString()).toBe('2026-10-28T21:00:00.000Z');
+    expect(zonedToUtc(t,'00:00',CAIRO_TZ).toISOString()).toBe('2026-10-29T22:00:00.000Z');
+    const before=await family(61,'2026-10-28T20:59:59.999Z'),start=await family(62,'2026-10-28T21:00:00.000Z');
+    const first=await family(63,'2026-10-29T20:30:00.000Z'),second=await family(64,'2026-10-29T21:30:00.000Z');
+    await family(65,'2026-10-29T21:59:59.999Z');const after=await family(66,'2026-10-29T22:00:00.000Z');
+    await history('fall-before',before,'offer_sent','2026-10-30T12:00:00.000Z');
+    await history('fall-start',start,'qualified','2026-10-30T12:00:00.000Z');
+    await history('fall-first',first,'trial_booked','2026-10-30T12:00:00.000Z');
+    await history('fall-second',second,'paid','2026-10-30T12:00:00.000Z');
+    await history('fall-after',after,'trial_attended','2026-10-30T12:00:00.000Z');
+    await warm(f,t);const r=await get(f,t);expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({summary_status:'available',cohort_size:4,converted:1,conversion_percent:25});
+    expect(r.json.entered).toEqual({new_conversation:4,qualified:1,trial_booked:1,paid:1});
+  });
 });

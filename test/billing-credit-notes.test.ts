@@ -368,6 +368,54 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     const p=await postedPayment(f.f,target.i,200);await applyCredit(ctx(admin),applicationInput(f.lot,target.i,100));
     await rejectedMessage(()=>reversePayment(ctx(),reversalInput(p.payment_id)),'payment allocation requires reviewed correction');
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // reviewed by ChatGPT and Gemini only, not an independent human review
+  it('AC05-M01: debt-only note does not permit cash correction with an unreviewed reason',async()=>{
+    const f=await confirmed(),p=await postedPayment(f.f,f.i,400);
+    expect(await confirmCreditNote(ctx(owner),await note(f.i,100))).toMatchObject({debt_reduction:100,credit_amount:0});
+    await enable('payment_reversal');
+    await rejectedMessage(()=>reversePayment(ctx(admin),{...reversalInput(p.payment_id,'cash_correction'),reason_code:'duplicate_payment'}),'payment allocation requires reviewed correction');
+  });
+  it('AC05-M02: reviewed cash correction cannot reverse credit-producing note payment',async()=>{
+    const f=await surplus();await enable('payment_reversal');
+    expect(await readCreditNote(ctx(),f.noteId)).toMatchObject({status:'confirmed',debt_reduction:0,credit_amount:300});
+    await rejectedMessage(()=>reversePayment(ctx(admin),reversalInput(f.p.payment_id,'cash_correction')),'payment allocation requires reviewed correction');
+  });
+  it('AC05-M03: reviewed cash correction cannot bypass credit application protection',async()=>{
+    const f=await surplus(),target=await secondInvoice(f),p=await postedPayment(f.f,target.i,200);
+    await enable('payment_reversal');await enable('credit_application');
+    const applied=await applyCredit(ctx(admin),applicationInput(f.lot,target.i,100));
+    expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({notes:[],applications:[{id:applied.credit_application_id,amount:100}]});
+    await rejectedMessage(()=>reversePayment(ctx(admin),reversalInput(p.payment_id,'cash_correction')),'payment allocation requires reviewed correction');
+  });
+  it('AC11-M01/M02/M03: EGP reversal lot rejects paid origin and USD target, posts exact EGP application',async()=>{
+    const f=await confirmed('EGP'),p=await pay(f.f,f.i,856,'EGP');
+    await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
+    const pending=await createCreditNote(ctx(admin),noteInput(f.i,856,'EGP'));
+    await enable('payment_reversal');await enable('credit_application');
+    const reversal=await reversePayment(ctx(admin),{...reversalInput(p.payment_id),currency:'EGP'});
+    expect(reversal.credit_lot_id).toBeTruthy();const lot=reversal.credit_lot_id!;
+    expect(await confirmCreditNote(ctx(owner),pending.credit_note_id)).toMatchObject({debt_reduction:856,credit_amount:0});
+    expect(await readCreditOrigin(ctx(),lot)).toMatchObject({lot:{family_id:f.f,currency:'EGP',balance:856,source_id:reversal.payment_reversal_id}});
+    const original=await readInvoiceCredit(ctx(),f.i);
+    expect(original).toMatchObject({currency:'EGP',outstanding:0,settled:856});
+    expect((await rows('invoices')).find(i=>i.id===f.i)).toMatchObject({status:'paid'});
+    const input=(id:string,currency:'USD'|'EGP'='EGP')=>({...applicationInput(lot,id,856),currency});
+    await rejectedMessage(()=>applyCredit(ctx(admin),input(f.i)),'paid invoice cannot accept credit application');
+    const target=await secondInvoice(f),child=ulid(),sub=ulid();
+    await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake USD Child',?3,?3)",child,f.f,at);
+    await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) SELECT ?1,?2,family_id,teacher_id,package_id,1000,'USD',start_date,schedule_tz,?3,?3 FROM subscriptions WHERE id=?4",sub,child,at,f.body.lines[0]!.subscription_id);
+    const usd=(await confirm(await draft({...f.body,currency:'USD',period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05',lines:[{...f.body.lines[0]!,subscription_id:sub,currency:'USD'}]}))).invoice_id;
+    for(const cur of ['USD','EGP'] as const)await rejectedMessage(()=>applyCredit(ctx(admin),input(usd,cur)),'credit or invoice unavailable');
+    const v=input(target.i),r=await applyCredit(ctx(admin),v);
+    expect(await readCreditOrigin(ctx(),lot)).toMatchObject({lot:{currency:'EGP',balance:0},entries:expect.arrayContaining([expect.objectContaining({source_type:'credit_application',source_id:r.credit_application_id,origin_id:lot,currency:'EGP',amount:-856})])});
+    expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({currency:'EGP',outstanding:0,applications:[{id:r.credit_application_id,origin_id:lot,amount:856,currency:'EGP',journal_id:r.journal_id}]});
+    expect(await readInvoiceCredit(ctx(),f.i)).toEqual(original);expect(await readInvoiceCredit(ctx(),usd)).toMatchObject({currency:'USD',outstanding:856,applications:[]});
+    expect((await rows('journal_entries')).find(j=>j.id===r.journal_id)).toMatchObject({source_type:'credit_application',source_id:r.credit_application_id,currency:'EGP',status:'posted'});
+    const lines=(await rows('journal_lines')).filter(l=>l.entry_id===r.journal_id);
+    expect(lines).toHaveLength(2);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_family_credit',currency:'EGP',debit:856,credit:0}),expect.objectContaining({account_id:'la_receivable',currency:'EGP',debit:0,credit:856})]));
+    const stable=await snapshot();expect(await applyCredit(ctx(admin),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
+  });
   it('payment reversal rejects an actual linked refund before considering any allocation change',async()=>{
     const f=await surplus();await enable('refund');await enable('payment_reversal');await cap(true,REFUND_ENABLE_KEY);
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;

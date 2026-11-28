@@ -1,9 +1,14 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // reviewed by ChatGPT only, not an independent human review
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
+import { env } from 'cloudflare:test';
+import type { Principal } from '../src/contracts/api';
+import { TxImpl } from '../src/worker/tx';
+import { def } from '../src/modules/billing/module';
 import { createExchangeRate,readExchangeRates,readLatestExchangeRate,convertToCurrency } from '../src/modules/billing/exchange-rates';
 import { resetFamilies } from './support/families-harness';
 import { user,sctx,run,wipe,uuid,snapshotOf } from './support/finance-routes';
+import { ROLES } from './support/finance-routes';
 const now=new Date('2026-01-15T12:00:00.000Z');
 const ctx=(role:'owner'|'admin'='admin')=>sctx(user(role),now);
 const pair={from_currency:'USD',to_currency:'EGP'} as const;
@@ -72,5 +77,37 @@ describe('B26/Q12 proposed exchange rate policy',()=>{
     await readLatestExchangeRate(ctx('owner'),query('2026-01-15'));
     await convert('2026-01-15',100);
     expect(await snapshot()).toEqual(before);
+  });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // reviewed by ChatGPT and Gemini only, not an independent human review
+  it('FX-M01: exact near-limit fractional conversion, not floating-point multiplication',async()=>{
+    const r=await add('2026-01-01',999998);
+    expect(await convert('2026-01-01',9007199254740991)).toEqual({amount_minor:9007181240342482,currency:'EGP',exchange_rate_id:r.id});
+  });
+  it('FX-M02: conversion returns the requested destination, not hardcoded EGP',async()=>{
+    const q={from_currency:'EGP',to_currency:'USD',effective_date:'2026-01-01'};
+    const r=await createExchangeRate(ctx(),{...q,rate_scaled:500000,idempotency_key:uuid()});
+    expect(await convertToCurrency(ctx(),{...q,amount_minor:3})).toEqual({amount_minor:2,currency:'USD',exchange_rate_id:r.id});
+  });
+  it('FX-M03: latest lookup and conversion enforce actor role, scope and active state',async()=>{
+    await add('2026-01-01',2000000);const q=query('2026-01-15'),before=await snapshot();
+    const denied=async(c:()=>ReturnType<typeof ctx>)=>{
+      await expect(readLatestExchangeRate(c(),q)).rejects.toMatchObject({code:'forbidden'});
+      await expect(convertToCurrency(c(),{...q,amount_minor:100})).rejects.toMatchObject({code:'forbidden'});
+      expect(await snapshot()).toEqual(before);
+    };
+    const principals:Principal[]=[...ROLES.filter(r=>r!=='owner'&&r!=='admin').map(user),{kind:'service',tokenId:'fake_token',scopes:['billing.recordPayment']}];
+    for(const p of principals)await denied(()=>({...ctx(),auth:{principal:p,permission:'billing.recordPayment',scope:'all'},tx:new TxImpl({db:env.DB,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`})}));
+    await denied(()=>{const c=ctx();return {...c,auth:{...c.auth,scope:'own'}};});
+    await run("UPDATE users SET active=0 WHERE id='u_admin'");
+    try{await denied(()=>ctx());}finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}
+  });
+  it('FX-M04: effective date wins over append order, then latest correction wins',async()=>{
+    const recent=await add('2026-01-10',3000000);await add('2026-01-01',2000000);
+    expect(await readLatestExchangeRate(ctx(),query('2026-01-15'))).toEqual(recent);
+    expect(await convert('2026-01-15',100)).toEqual({amount_minor:300,currency:'EGP',exchange_rate_id:recent.id});
+    const corrected=await add('2026-01-10',4000000);
+    expect(await readLatestExchangeRate(ctx(),query('2026-01-15'))).toEqual(corrected);
+    expect(await convert('2026-01-15',100)).toEqual({amount_minor:400,currency:'EGP',exchange_rate_id:corrected.id});
   });
 });

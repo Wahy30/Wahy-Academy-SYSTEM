@@ -89,3 +89,18 @@ it('P1-T09-09 B04: grace comes from finance.overdue_grace_days, registry default
   expect((await scan(new Date('2026-01-17T22:00:00.000Z'),'USD')).event_ids).toHaveLength(1);
   expect((await events()).map(e=>JSON.parse(e.payload_json).invoiceId)).toContain(late);
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// reviewed by ChatGPT and Gemini only, not an independent human review
+it('B04-M01: default seven calendar days cross summer DST, overdue starts on day eight',async()=>{
+  await setGrace(null);const f=(await createCard(phoneNext())).family.id,usd=await seedInvoice(f,'USD','2026-04-20'),egp=await seedInvoice(f,'EGP','2026-04-20');
+  const stable=await unchanged(),before=new Date('2026-04-27T20:59:59.999Z'),boundary=new Date('2026-04-27T21:00:00.000Z');
+  for(const currency of ['USD','EGP'] as const)expect(await scan(before,currency)).toEqual({currency,event_ids:[]});
+  expect(await events()).toEqual([]);
+  expect((await scan(boundary,'USD')).event_ids).toHaveLength(1);
+  expect((await events()).map(e=>JSON.parse(e.payload_json))).toEqual([{invoiceId:usd,familyId:f}]);
+  expect((await scan(boundary,'EGP')).event_ids).toHaveLength(1);
+  expect((await events()).map(e=>JSON.parse(e.payload_json).invoiceId).sort()).toEqual([usd,egp].sort());
+  for(const currency of ['USD','EGP'] as const)expect(await scan(boundary,currency)).toEqual({currency,event_ids:[]});
+  expect(await unchanged()).toEqual(stable);
+});

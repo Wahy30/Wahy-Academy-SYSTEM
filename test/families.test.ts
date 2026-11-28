@@ -352,6 +352,26 @@ describe('الأطفال والتأهيل والاعتراضات والترشي�
     expect(JSON.stringify(mk.json)).not.toContain('2000');
   });
 
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // reviewed by ChatGPT and Gemini only, not an independent human review
+  it('REF-M01/M02/M03: marketing hides both currencies and every referral direction without changing staff views',async()=>{
+    const a=await createCard('+12125550193'),b=await createCard('+12125550194'),c=await createCard('+12125550195');
+    const refs=[];
+    for(const [from,to,currency,amount] of [[a,b,'EGP',3179],[b,c,'USD',4281]] as const){
+      const r=await req('POST','/referrals','admin',{referrer_family_id:from.family.id,referred_family_id:to.family.id});expect(r.status).toBe(201);
+      const ok=await req('PATCH','/referrals/'+r.json.referral.id+'/reward','owner',{reward_status:'approved',reward_value:amount,reward_currency:currency,expected_updated_at:r.json.referral.updated_at});expect(ok.status).toBe(200);
+      refs.push({id:r.json.referral.id,referrer_family_id:from.family.id,referred_family_id:to.family.id,reward_status:'approved',reward_value:amount,reward_currency:currency});
+    }
+    for(const role of ['owner','admin','sales','coordinator','marketing'] as const){
+      for(const card of [a,b,c]){
+        const r=await req('GET','/families/'+card.family.id,role);expect(r.status).toBe(200);
+        const expected=refs.filter(x=>x.referrer_family_id===card.family.id||x.referred_family_id===card.family.id).map(x=>role==='marketing'?{...x,reward_value:null,reward_currency:null}:x);
+        expect(r.json.referrals).toHaveLength(expected.length);
+        for(const row of expected)expect(r.json.referrals).toContainEqual(expect.objectContaining(row));
+      }
+    }
+  });
+
   it('خريطة الرسائل الجاهزة: الإدارة بتضيف، والكارت بياخد أول لمسة منها', async () => {
     expect((await req('POST', '/preapproved-messages', 'sales', { message_text: 'x' })).status).toBe(403);
     const pm = await req('POST', '/preapproved-messages', 'admin', { message_text: 'I want a free trial', campaign_id: 'c_fake', ad_id: 'ad_fake' });

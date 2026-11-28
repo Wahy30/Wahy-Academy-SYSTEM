@@ -639,8 +639,9 @@ describe('M-11: حدث التضارب قبل نقل الدمج', () => {
     expect(await env.DB.prepare("SELECT family_id FROM lesson_conflicts WHERE id = 'lc_merge'").first()).toEqual({ family_id: f.familyId });
     await runOutbox({ ...env, DB: flaky } as typeof env, frt, new Date());
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
-    await flush();
-    await flush();
+    const retryClock = new Date(Date.now()+6*60_000);
+    await runOutbox(env, frt, retryClock);
+    await runOutbox(env, frt, retryClock);
     const ev = await env.DB.prepare("SELECT status FROM events WHERE id = 'ev_lc_merge'").first<{ status: string }>();
     expect(ev!.status).toBe('done');
     expect(await env.DB.prepare("SELECT family_id FROM lesson_conflicts WHERE id = 'lc_merge'").first()).toEqual({ family_id: g.familyId });
@@ -687,7 +688,7 @@ describe('M-11 (المراجعة الرابعة): الكارت النهائي ا
     expect(fired).toBe(true);
     expect(await env.DB.prepare("SELECT status FROM events WHERE id = 'ev_lc_race'").first()).toEqual({ status: 'failed' });
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict'")).toBe(0);
-    await flush();
+    await runOutbox(env, frt, new Date(Date.now()+6*60_000));
     expect(await env.DB.prepare("SELECT status FROM events WHERE id = 'ev_lc_race'").first()).toEqual({ status: 'done' });
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'lesson_conflict' AND status = 'open' AND subscription_id = ?1", s.id)).toBe(1);
   });

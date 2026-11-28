@@ -47,10 +47,10 @@ describe('مراجعة ٢ — Tx الـ handler/job/daily ممنوع يعمل co
     const tx = new TxImpl({ db: env.DB, module: { name: 'demo', tables: [], emits: ['family.updated'] }, actor: 'cron:test' });
     const id = tx.emit('family.updated', { familyId: 'f1', fields: [] });
     await tx.commit();
-    for (let i = 1; i <= 6; i++) await runOutbox(env, rt, at(i));
+    for (const i of [1, 2, 3, 5, 9, 10]) await runOutbox(env, rt, at(i));
     expect(await count('SELECT COUNT(*) AS n FROM demo_rows WHERE n = 1')).toBe(0);
-    const ev = await env.DB.prepare('SELECT status, last_error FROM events WHERE id = ?1').bind(id).first<{ status: string; last_error: string }>();
-    expect(ev!.status).toBe('failed');
+    const ev = await env.DB.prepare('SELECT status, attempts, last_error FROM events WHERE id = ?1').bind(id).first<{ status: string; attempts: number; last_error: string }>();
+    expect(ev).toMatchObject({status:'failed', attempts:5});
     expect(ev!.last_error).toMatch(/commit\(\) is owned by the dispatcher/);
   });
 

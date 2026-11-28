@@ -584,7 +584,7 @@ describe('مراجعة ChatGPT (ب) — الكارت النهائي لازم ي�
     expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', b.family.id, a.family.id)).toBe(0); // مفيش سطور اتحبست على B
     expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1', a.family.id)).toBe(1);
     await rearm(ev);
-    expect(await dispatchEvent(env, frt, ev)).toBe('done');
+    expect(await dispatchEvent(env, frt, ev, new Date(Date.now()+6*60_000))).toBe('done');
     expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', c.family.id, a.family.id)).toBe(1);
     expect((await cache(c.family.id)).stage_key).toBe('qualified');
   });

@@ -14,7 +14,7 @@ Base: `pilot/impl-int-12-1` — `4932368b57a14cee68816800f16800caa412edbf`. Docu
 - **already decided** = a recorded technical choice/default or established invariant exists; this does NOT mean legal-owner approval, implemented end-to-end or verified runtime. Open parts remain open.
 - **conflicts with an earlier decision** = source disagreement or explicit replacement of earlier rule; identify exact old source, whether already superseded or still unresolved. Do not call mere implementation gaps a competing policy.
 - **not recovered** = no exact D-number text recovered; classification cannot be asserted. Do not infer from feature order, Q IDs, accounting phase D1/D2, database name D1, or DD-O IDs. The six requested proposals are indexed separately by subject.
-- References use file/line at the Base unless a prior checkout is named. The register retains older pilot snapshots and may not reflect every new implementation. No inferred owner sign-off.
+- Original Base remains the creation reference; current file/line citations have been rechecked against int-14-1 unless a prior checkout is named. The register retains older pilot snapshots and may not reflect every new implementation. No inferred owner sign-off.
 
 ## 2. All owner-register entries — consistency index
 
@@ -37,27 +37,27 @@ The classifications concern the central decision/topic and existing documented p
 | B11 | already decided | Historical zero price allowed; review flag planned. | [OD:174,176](OWNER-DECISIONS.md#L174) | open |
 | B12 | already decided | 7 elapsed days for non-owner/admin creators; replay exception. | [OD:186,188](OWNER-DECISIONS.md#L186) | open |
 | B13 | already decided | 5-minute hard ceiling; configurable lower. | [OD:198,200](OWNER-DECISIONS.md#L198) | open |
-| B14 | conflicts with an earlier decision | Historical Q13 said direct recording closed; superseded for human owner/admin by DECISIONS.md:72 and this register:212–218. Sales request workflow preserved; safer explicit authorized human boundary than exposing direct recording to sales/tokens. | [OD:210,212](OWNER-DECISIONS.md#L210) | open |
+| B14 | conflicts with an earlier decision | Historical Q13 said direct recording closed; superseded for human owner/admin by DECISIONS.md:28,72 and this register:212–218. Sales request workflow preserved; the later rule permits direct recording only within the explicit authorized human boundary. | [OD:210,212](OWNER-DECISIONS.md#L210) | open |
 | B15 | already decided | Eight reasons, note for other; historical labels preserved. | [OD:222,224](OWNER-DECISIONS.md#L222) | open |
 | B16 | already decided | 24h / 3d / 7d advisory markers; operational routing open. | [OD:234,236](OWNER-DECISIONS.md#L234) | open |
 | B17 | already decided | Default 10, ceiling 50; permanent money replay key. | [OD:246,248](OWNER-DECISIONS.md#L246) | open |
 | B18 | already decided | No free-form overpayment; controlled correction credit only. | [OD:258,260](OWNER-DECISIONS.md#L258) | open |
-| B19 | new | Refunds disabled; separate approval; expiry and proof open. | [OD:272,274](OWNER-DECISIONS.md#L272) | open |
+| B19 | new | Refunds disabled by default; separate approval; expiry and proof open. | [OD:272,274](OWNER-DECISIONS.md#L272) | open |
 | B20 | already decided | Linked credit origin, no double cash; first conversion not undone. | [OD:284,286](OWNER-DECISIONS.md#L284) | open |
 | B21 | already decided | Validated reason list; correction/service cancelled/other. | [OD:296,298](OWNER-DECISIONS.md#L296) | open |
 | B22 | already decided | Debt reduction then controlled credit; no fake receipt. | [OD:308,310](OWNER-DECISIONS.md#L308) | open |
-| B23 | already decided | Full reversal boundary; A19 clarifies actual original posting date for deferred payment, not actual receipt month. | [OD:320,322](OWNER-DECISIONS.md#L320) | open |
+| B23 | already decided | Full reversal boundary; A19 (OD:629) clarifies actual original posting date for deferred payment, not actual receipt month. | [OD:320,322](OWNER-DECISIONS.md#L320) | open |
 | B24 | already decided | Specific origin, same family/currency and bounded balance. | [OD:332,334](OWNER-DECISIONS.md#L332) | open |
 | B25 | already decided | Draft cancel / controlled reversal and replacement. | [OD:344,346](OWNER-DECISIONS.md#L344) | open |
 | B26 | conflicts with an earlier decision | DECISIONS.md:27 Q12 daily manual EGP/USD versus monthly roadmap rate as explicitly recorded in register:358; no confirmed FX policy. Keep separate currencies; do not select either rate or sum currencies. | [OD:356,358](OWNER-DECISIONS.md#L356) | open |
 | A01 | new | Provisional chart/category catalog; approve actual chart. | [OD:371,373](OWNER-DECISIONS.md#L371) | open |
 | A02 | already decided | Invoice-issuance recognition today; delivery accrual not implemented. | [OD:385,387](OWNER-DECISIONS.md#L385) | open |
 | A03 | new | Generic cash, actual account/method reconciliation open. | [OD:397,399](OWNER-DECISIONS.md#L397) | open |
-| A04 | already decided | Cairo original facts; refund effective date open; A19/A21 preserve facts and defer posting. | [OD:409,411](OWNER-DECISIONS.md#L409) | open |
+| A04 | already decided | Cairo original facts; refund effective date open; A19/A21 (OD:629,637) preserve facts and defer posting. | [OD:409,411](OWNER-DECISIONS.md#L409) | open |
 | A05 | already decided | Inactive sources by default; activate individually after review. | [OD:425,427](OWNER-DECISIONS.md#L425) | open |
 | A06 | new | Immutable posted facts, remaining policy and correction/retention boundaries open; see :447–462. | [OD:439,441](OWNER-DECISIONS.md#L439) | open |
 | A07 | already decided | Owner-only versioned period close/reopen with reconciliation. | [OD:468,470](OWNER-DECISIONS.md#L468) | open |
-| A08 | already decided | Explicit eligible open month deferral; A19/A21 extend only specified sources. | [OD:480,482](OWNER-DECISIONS.md#L480) | open |
+| A08 | already decided | Explicit eligible open month deferral; A19/A21 (OD:629,637) extend only specified sources. | [OD:480,482](OWNER-DECISIONS.md#L480) | open |
 | A09 | new | Legacy reconciliation/backfill exists; correction policy open. | [OD:492,494](OWNER-DECISIONS.md#L492) | open |
 | A10 | already decided | Owner-managed versioned expense categories. | [OD:504,506](OWNER-DECISIONS.md#L504) | open |
 | A11 | already decided | Confirmed expense payable; draft not payable, partial settlement bounded. | [OD:516,518](OWNER-DECISIONS.md#L516) | open |
@@ -70,8 +70,8 @@ The classifications concern the central decision/topic and existing documented p
 | A18 | new | Qualified accounting/legal review and release approval absent. | [OD:604,606](OWNER-DECISIONS.md#L604) | open |
 | A19 | already decided | Recorded technical agreement option (b), actual receipt unchanged, first eligible open Cairo posting, immutable deferral; :629–631. No owner approval. | [OD:619,629](OWNER-DECISIONS.md#L619) | open |
 | A21 | already decided | Recorded technical agreement on historical unlinked refund deferral; :637. A04 effective date remains open. | [OD:636,637](OWNER-DECISIONS.md#L636) | open |
-| A20 | new | Allowlist/reason policy open; later fixes do not constitute approval. | [OD:639,641](OWNER-DECISIONS.md#L639) | open |
-| P01 | new | Nonpersonal expense labels policy, accidental PII handling pending. | [OD:659,661](OWNER-DECISIONS.md#L659) | open |
+| A20 | already decided | Fixed operation-specific lists are a recorded technical agreement; final policy/owner approval open. | [OD:639,641,649–651](OWNER-DECISIONS.md#L639) | open |
+| P01 | already decided | Fixed nonpersonal labels are a recorded technical agreement; accidental PII handling and owner approval remain open. | [OD:659,661,665–671](OWNER-DECISIONS.md#L659) | open |
 | P02 | already decided | Canonical family move with financial facts unchanged; policy approval open. | [OD:675,677](OWNER-DECISIONS.md#L675) | open |
 | P03 | new | Historical disable/unlink rule; lawful teacher erasure process still open (TASKS.md:88). | [OD:689,691](OWNER-DECISIONS.md#L689) | open |
 | P04 | new | Notes access and HTTP projection coverage require review; Q23 in DECISIONS.md:42. | [OD:701,703](OWNER-DECISIONS.md#L701) | open |
@@ -84,7 +84,7 @@ The classifications concern the central decision/topic and existing documented p
 | P11 | new | Legal notice, processing, transfers/retention require counsel. | [OD:791,793](OWNER-DECISIONS.md#L791) | open |
 | P12 | new | Existing 2FA and rate limit not changed; final lockout policy open. | [OD:803,805](OWNER-DECISIONS.md#L803) | open |
 | P13 | new | Sensitive settings/history approvals and management path open. | [OD:815,817](OWNER-DECISIONS.md#L815) | open |
-| P14 | already decided | Time Travel/free-tier constraint fixed; restore/export approval pending. | [OD:827,829](OWNER-DECISIONS.md#L827) | open |
+| P14 | already decided | Time Travel/free-tier constraint fixed; staging restore verification outstanding; Google Drive export deferred. | [OD:827,829](OWNER-DECISIONS.md#L827) | open |
 | P15 | new | Real historical import remains unauthorized. | [OD:839,841](OWNER-DECISIONS.md#L839) | open |
 | OWN-M01 | already decided | Daily spend and EGP charged amount; no double count. | [OD:854,856](OWNER-DECISIONS.md#L854) | open |
 | OWN-M02 | already decided | Billing owner/admin changes; marketing legacy access distinct. | [OD:866,868](OWNER-DECISIONS.md#L866) | open |
@@ -96,7 +96,7 @@ The classifications concern the central decision/topic and existing documented p
 | OWN-M08 | already decided | Human approval provisional; automatic gateway disabled. | [OD:938,940](OWNER-DECISIONS.md#L938) | open |
 | OWN-M09 | already decided | No paid services/card without decision; future provider approval open. | [OD:950,952](OWNER-DECISIONS.md#L950) | open |
 | O01 | new | Roster and hours not confirmed. | [OD:965,967](OWNER-DECISIONS.md#L965) | open |
-| O02 | new | Current sales all-family trial rule; later own scope and responsibility open; no change to families.read grants. | [OD:977,979](OWNER-DECISIONS.md#L977) | open |
+| O02 | new | Current sales all-family trial rule; later own scope and responsibility open; families.read remains separately scoped (`src/contracts/permissions.ts:117–126`). | [OD:977,979](OWNER-DECISIONS.md#L977) | open |
 | O03 | already decided | Farther/open stage wins on merge; system merge excluded from conversions. | [OD:989,991](OWNER-DECISIONS.md#L989) | open |
 | O04 | new | Repeat/eligibility/duration approval open. | [OD:1001,1003](OWNER-DECISIONS.md#L1001) | open |
 | O05 | already decided | 12h group-link deadline, at most 60min before trial. | [OD:1013,1015](OWNER-DECISIONS.md#L1013) | open |
@@ -140,7 +140,7 @@ The classifications concern the central decision/topic and existing documented p
 
 **proposed by engineer, ChatGPT and Gemini; owners have NOT seen it**
 
-Read the full OD register through the blank sign-off, its ID legend (:9), technical decisions (:1339–1348), and searched the Markdown docs at this exact Base plus relevant implementation/tests for explicit D1–D19 labels. No exact numbered decision text recovered in these sources. This is not proof no such record exists in another branch/chat/history; no external discussion was supplied and no other branch is treated as authority. Preserve the missing identifiers explicitly; classification is unknown until the actual record is supplied by Main.
+At original int-12-1 Base, read the full OD register through the blank sign-off, its ID legend (:9), technical decisions (:1339–1348), and searched the Markdown docs plus relevant implementation/tests for explicit D1–D19 labels. No exact numbered decision text recovered in these sources. This is not proof no such record exists in another branch/chat/history; no external discussion was supplied and no other branch is treated as authority. Preserve the missing identifiers explicitly; classification is unknown until the actual record is supplied by Main.
 
 | Requested ID | Classification | Evidence / limitation |
 |---|---|---|
@@ -173,11 +173,11 @@ These subjects are explicitly requested; the code/tests at the Base establish th
 | Subject (D ID not recovered) | Classification | Earlier rule / current evidence | Reason, scope and next action |
 |---|---|---|---|
 | Name max 120 | conflicts with an earlier decision | Old `src/modules/core/users.ts:47–49` at 07f0248 used 100; current `docs/FREE_TEXT_FIELDS.md:7,11,19,26,28,38`, `src/shared/text.ts:10–12,18–32`, `src/modules/core/users.ts:49`, `families/create-ops.ts:136,206`, `teachers/create-ops.ts:76` use shared MAX_NAME_UNITS=120. | Already aligned in this Base. 120 cleaned UTF-16 units, NFC/control guards preserved, no truncation; consistency across parent/child/teacher/user and import/UI instead of user-only 100. Not all labels or usernames are names. Earlier limit superseded technically, not owner approval. |
-| 409 confirm_duplicate (manual child/teacher creation) | new | `docs/IMPORTS.md:10,15` conservative duplicate rejection for imports; older prose says manual APIs unchanged. Current `families/create-ops.ts:231–253`, `families/service.ts:357`, `teachers/create-ops.ts:69–98`, `teachers/service.ts:123`, `src/contracts/api.ts:59`; `test/duplicate-confirm.test.ts:7–46`. | Manual possible_duplicate returns HTTP 409 with code conflict/message possible_duplicate; explicit boolean true may acknowledge and audit creation; false/missing cannot confirm, string invalid. Child scope same family, teacher matching uses existing normalization and snapshot guards. This extends manual behavior, so old IMPORTS.md:15 statement is historical, not an authorization to weaken import duplicate checks. Same names may represent different people; explicit human confirmation beats silent duplicates or automatic merge. No bypass uniqueness/liveness or RBAC. Billing duplicate_ack is separate (`billing/service.ts:99`); don't conflate it. |
+| 409 confirm_duplicate (manual child/teacher creation) | new | `docs/IMPORTS.md:10,15` conservative duplicate rejection for imports; older prose says manual APIs unchanged. Current `families/create-ops.ts:231–253`, `families/service.ts:357`, `teachers/create-ops.ts:69–98`, `teachers/service.ts:123`, `src/contracts/api.ts:59`; `test/duplicate-confirm.test.ts:7–54`. | Manual possible_duplicate returns HTTP 409 with code conflict/message possible_duplicate; explicit boolean true may acknowledge and audit creation; false/missing cannot confirm, string invalid. Child scope same family, teacher matching uses existing normalization and snapshot guards. This extends manual behavior, so old IMPORTS.md:15 statement is historical, not an authorization to weaken import duplicate checks. Same names may represent different people; explicit human confirmation beats silent duplicates or automatic merge. No bypass uniqueness/liveness or RBAC. Billing duplicate_ack is separate (`billing/service.ts:99`); don't conflate it. |
 | Merged redirect follows ROLE_GRANTS | already decided | `src/contracts/permissions.ts:96–171` (owner/admin/coordinator/marketing all, sales own, teacher no families.read); `families/module.ts:19`, `families/queries.ts:53–78`, `test/family-merged-redirect.test.ts:11–39`; OD:979,991 and TASKS.md:77–78 distinguish trial scope/merge rule. | Existing GET is a scoped 404 hint, not HTTP redirect or automatic target authorization. Source card in scope can reveal the direct merged target ID in message even when target is outside sales own scope (test :33–36); target GET checks independently. Out-of-scope source gets generic 404, teacher 403. Preserve grants; stricter target-hint suppression would be a new privacy decision/test change, not silently assumed here. No change to financial merge P02 or all-family trial grants. |
-| Lost list overdue-first | already decided | CLAUDE.md:335, TASKS.md:35–41 require lost-family list. `families/queries.ts:197–200,222–245` explicitly restores prior ordering; same ordering in 07f0248 :241. `test/families-lost-pagination.test.ts:12,46,58`. | Existing SQL sorts next_step_at ASC NULLS LAST, id ASC; not ULID first, exact total before cursor, scoped filters stay. Closed/lost/disqualified, merged, opted-out and erased excluded; inactive assignee also qualifies, so not all rows literally overdue. Stable keyset and tie-break prevent gaps on static dataset, not a frozen snapshot across mutations. No policy change. |
+| Lost list overdue-first | already decided | CLAUDE.md:335, TASKS.md:35–41 require lost-family list. `families/queries.ts:197–200,222–246` explicitly restores prior ordering; same ordering in 07f0248 :241. `test/families-lost-pagination.test.ts:12,46,58`. | Existing SQL sorts next_step_at ASC NULLS LAST, id ASC; not ULID first, exact total before cursor, scoped filters stay. Closed/lost/disqualified, merged, opted-out and erased excluded; inactive assignee also qualifies, so not all rows literally overdue. Stable keyset and tie-break prevent gaps on static dataset, not a frozen snapshot across mutations. No policy change. |
 | Cancel booked trials on anonymize | conflicts with an earlier decision | Old `src/modules/trials/handlers.ts:34–41` at 07f0248 said dates/status remain; current :34–36 explicitly supersedes blanket status preservation for future booked trials; :37–57 selects against event.at, uses merged-chain scope, redacts plan/audit and cancels with guards/event. OD:755 (P08), CLAUDE.md:90,445 protect erasure/history. | Narrow replacement: only nondeleted booked trials with starts_at strictly after erasure event timestamp, even if processing is delayed; cancel + emit trial.cancelled in handler Tx, preserve original dates and historical non-booked statuses. Frees unusable reservations and prevents continuing work on erased family while preserving history. No retroactive attendance rewrite; exact boundary and retry/merge behavior need verification. Existing comment :34 must be read with supersession :36, not applied blanket. |
-| Logout guard | conflicts with an earlier decision | Old `src/modules/core/module.ts:32` at 07f0248 required account.self; old logout handler could read partial but route denied it. Current `core/module.ts:34,58` PUBLIC_GUARDED/logout_session; `core/auth.ts:410–428`, `core/api.ts:84–89`, `src/worker/app.ts:83–86,112`; `test/auth-logout-mfa.test.ts:11–37`. Historical session doc `docs/SESSION_IDLE_OPTIONS.md:15` describes single sign-out on earlier Base. | Scoped exception to old route requirement only: valid full user with account.self or valid partial MFA session may revoke own session, no promotion to full principal, service/bearer excluded, invalid/missing cookie rejected, same-origin CSRF maintained, no login lock on revocation. Closes abandoned MFA session without granting access. Separate idle/logout-all proposal remains open; no wider auth grant. |
+| Logout guard | conflicts with an earlier decision | Old `src/modules/core/module.ts:32` at 07f0248 required account.self; old `src/modules/core/auth.ts:410–416` at 07f0248 could read partial but route denied it. Current `core/module.ts:34,58` PUBLIC_GUARDED/logout_session; `core/auth.ts:410–428`, `core/api.ts:84–89`, `src/worker/app.ts:83–86,112`; `test/auth-logout-mfa.test.ts:11–37`. Historical session doc `docs/SESSION_IDLE_OPTIONS.md:15` describes single sign-out on earlier Base. | Scoped exception to old route requirement only: valid full user with account.self or valid partial MFA session may revoke own session, no promotion to full principal, service/bearer excluded, invalid/missing cookie rejected, same-origin CSRF maintained, no login lock on revocation. Closes abandoned MFA session without granting access. Separate idle/logout-all proposal remains open; no wider auth grant. |
 
 No change to any earlier recorded decision is made by this documentation commit. The replacement descriptions above concern already-present technical changes and their reason, not newly authorized behavior. Keep existing implementation/tests; further policy choices go into OD through the approved process.
 
@@ -201,3 +201,26 @@ No change to any earlier recorded decision is made by this documentation commit.
 - Reuse existing tests: `test/name-validator.test.ts` and `src/web/__tests__/name-validator.test.tsx` for cleaned 120/121 boundary and create/patch/import; `test/duplicate-confirm.test.ts` for 409, explicit boolean, audit and import separation; `test/family-merged-redirect.test.ts:11–39` for all roles, source hint and target independent scope; `test/families-lost-pagination.test.ts:12–58` for ties/NULL and scope/total. Verify on exact SHA, no assertion weakening.
 - Trial erasure: use existing family anonymization tests and trial handlers, fictional future/past/boundary/booked/attended/merged/delayed events, replay and cancellation/availability consequences. Check audit masking and retained dates/statuses. Logout: use `test/auth-logout-mfa.test.ts`, `test/auth-logout-body.test.ts` and existing auth harness; check partial/full, wrong Origin, stale session and token denial without promotion. Do not extend guard to other routes.
 - Owner decisions remain pending; verify numerical/security/privacy conflicts before implementation. No executable tests added or changed because docs-only; tests/typecheck/runtime: not run. No code, migrations, workflow, deployments, or owner register edits. Assumptions: classifications are static source comparison, not independent runtime proof; D numbers not recovered in inspected docs/relevant code, no all-history or other-branch search claimed. Main must provide missing record before cross-number mapping.
+
+## checked against int-14-1 on 2026-11-28: 112 rows checked, 12 corrected
+
+**proposed by engineer, ChatGPT and Gemini; owners have NOT seen it**
+
+Static reference check at `8de88ba9e5cdd44d598f238c4f2c6231a1b820d6`. 101 owner-register rows, six named proposal rows and five related-document rows (including section-only references); 19 not-recovered D rows excluded because they contain no file:line evidence. All 101 original OD heading/Today anchors matched. Historical checkout references remain pinned; no new policy, code or runtime claims. Tests/typecheck: not run.
+
+- B14: Added original Q13 line 28; corrected rationale so it does not compare against a sales/token path that Q13 never approved.
+- B19: OD:274 describes a disabled default, not an unconditional prohibition.
+- B23: Cited the later A19 agreement for the deferred-payment date exception.
+- A04: Added the lines supporting the stated later deferral decisions.
+- A08: Added the agreement references for the limited source extensions.
+- A20: OD:649–651 already records technical agreement; earlier Today paragraph alone is incomplete. Owner approval remains open.
+- P01: OD:669 records the fixed-label technical choice; retain unresolved remediation and approval.
+- P14: OD:829 distinguishes missing restore verification from deferred export.
+- O02: Added the actual grant reference rather than implying the all-family trial rule applies to family reads.
+- 409 confirm_duplicate (manual child/teacher creation): Extended test reference through child acknowledgement, same-name other family and deleted-child controls.
+- Lost list overdue-first: Included actual next_cursor/total return at line 246.
+- Logout guard: Pinned old handler as well as old route; verified both historical lines.
+
+Additional prose citation corrections (not counted as table rows):
+- Clarified historical base versus current citation check.
+- Preserved the original D1–D19 recovery scope rather than asserting a new exhaustive search.

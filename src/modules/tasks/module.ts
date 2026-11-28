@@ -4,7 +4,7 @@
 // القوالب، الـ routes والشاشات (لحد وقتها مفيش routes — القراءة من وحدات تانية بـ queries.ts).
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
-import { onPauseHold } from './pause-holds';
+import { onPauseHold, releasedPauseReview } from './pause-holds';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled, onTrialReopened,
@@ -43,5 +43,7 @@ export const module: ModuleImpl = {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
     onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,
   },
-  every5m: { groupLinkCheck },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  daily: { releasedPauseReview },
+  every5m: { groupLinkCheck, releasedPauseReview },
 };

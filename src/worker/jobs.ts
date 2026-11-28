@@ -1,7 +1,7 @@
 // Jobs runner (CLAUDE.md §٥ «CPU»): الشغل التقيل بيتقسم دفعات صغيرة، والـ Cron بيكمل دفعة كل مرة.
 // أثر الدفعة + تقدم الـ cursor بيتكتبوا في نفس الـ batch — الدفعة متتعملش مرتين لو التشغيلة اتقطعت.
 import type { Env } from './env';
-import type { JobRecord } from '../contracts/module';
+import type { JobBatchResult, JobRecord } from '../contracts/module';
 import type { Runtime } from './registry';
 import { TxImpl } from './tx';
 import { systemAlertStatements } from './alerts';
@@ -47,10 +47,10 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     attempts: row.attempts,
   };
 
-  try {
-    if (!reg) throw new Error(`unknown job type "${row.type}"`);
-    const tx = new TxImpl({ db, module: reg.module.def, actor: `job:${row.type}`, now: () => now, runtimeCommitOnly: true });
-    const res = await reg.fn(job, { env, tx, now });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const newTx = () => new TxImpl({ db, module: reg!.module.def, actor: `job:${row.type}`, now: () => now, runtimeCommitOnly: true });
+  const commitProgress = async (tx: TxImpl, res: JobBatchResult): Promise<JobTickResult> => {
+    if (reg?.fn.isolate) tx.assert('SELECT 1 FROM jobs WHERE id = ?1 AND locked_until = ?2 AND cursor IS ?3', [row.id, lease, row.cursor]);
     tx.addInfra(
       db
         .prepare(
@@ -61,7 +61,33 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     );
     await tx.commitByRuntime();
     return res.done ? 'done' : 'advanced';
+  };
+  try {
+    if (!reg) throw new Error(`unknown job type "${row.type}"`);
+    const tx = newTx();
+    return await commitProgress(tx, await reg.fn(job, { env, tx, now }));
   } catch (e) {
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Retry only the first candidate in a fresh transaction after the failed batch.
+    if (reg?.fn.isolate) {
+      try {
+        const item = await reg.fn.isolate(job, { env, now });
+        if (!item) return await commitProgress(newTx(), {cursor: row.cursor, done: true});
+        const single = newTx();
+        try { return await commitProgress(single, await item.run(single)); } catch {
+          const skipped = newTx();
+          skipped.addInfra(...systemAlertStatements(db, {
+            dedupeKey: `job_item_failed:${row.id}:${item.cursor}`,
+            title: 'تعذر توليد حصص اشتراك، راجع الاشتراك ' + item.cursor,
+            actor: 'cron:jobs', now,
+          }));
+          return await commitProgress(skipped, {cursor: item.cursor, done: false, processed: 0});
+        }
+      } catch {
+        if (!(await db.prepare('SELECT 1 FROM jobs WHERE id = ?1 AND locked_until = ?2 AND cursor IS ?3').bind(row.id, lease, row.cursor).first())) return 'skipped';
+        // If recovery itself fails, keep the original retry policy.
+      }
+    }
     const attempts = row.attempts + 1;
     const final = attempts >= MAX_JOB_ATTEMPTS || !reg;
     const update = db

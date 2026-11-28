@@ -163,6 +163,20 @@ export async function generateBatch(db: D1Database, tx: HandlerTx, cursor: strin
   const horizon = await horizonDays(db);
   const until = addDays(cairoToday(now), horizon - 1);
   const rows = await subscriptionsNeedingLessons(db, until, cursor ?? '', limit, cairoToday(now));
+  const created = await generateRows(db, tx, rows, now, horizon);
+  return { cursor: rows.length ? rows[rows.length - 1]!.id : cursor, done: rows.length < limit, processed: created };
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Pin the candidate before staging, so only its cursor can advance on failure.
+export async function isolateGeneration(db: D1Database, cursor: string | null, now: Date) {
+  const horizon = await horizonDays(db), today = cairoToday(now);
+  const [s] = await subscriptionsNeedingLessons(db, addDays(today, horizon - 1), cursor ?? '', 1, today);
+  if (!s) return null;
+  return {cursor: s.id, run: async (tx: HandlerTx) => ({cursor: s.id, done: false, processed: await generateRows(db, tx, [s], now, horizon)})};
+}
+
+async function generateRows(db: D1Database, tx: HandlerTx, rows: SubscriptionRow[], now: Date, horizon: number) {
   let created = 0;
   const seen: BatchSeen = new Map(); // H-02: تضارب بين حصص نفس الدفعة (لسه مش في الـ DB)
   for (const s of rows) {
@@ -177,5 +191,5 @@ export async function generateBatch(db: D1Database, tx: HandlerTx, cursor: strin
       entity: 'subscriptions', entityId: s.id, action: 'generate_lessons', after: { lessons_generated_until: g.until, created: g.created, conflicts: g.conflicts },
     });
   }
-  return { cursor: rows.length ? rows[rows.length - 1]!.id : cursor, done: rows.length < limit, processed: created };
+  return created;
 }

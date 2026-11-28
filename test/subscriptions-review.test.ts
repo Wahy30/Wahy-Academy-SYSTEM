@@ -8,6 +8,10 @@ import { hoursReport, monthlyHours } from '../src/modules/subscriptions/queries'
 import { computeStage } from '../src/modules/pipeline/queries';
 import { handleScheduled, CRON_DAILY, CRON_EVERY_5_MIN } from '../src/worker/cron';
 import { runOutbox } from '../src/worker/outbox';
+import { runJobBatch } from '../src/worker/jobs';
+import { TxImpl } from '../src/worker/tx';
+import { def as subscriptionsDef } from '../src/modules/subscriptions/module';
+import { API_ERROR_STATUS, ApiError } from '../src/contracts/api';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
 
 const seedSql = () => env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsWith('--')).join('\n');
@@ -742,4 +746,64 @@ describe('M-13: إخفاء الهوية بيسيب ساعات المدرس', () 
     const gs = (await req('GET', `/subscriptions?child_id=${g.childId}`, 'admin')).json.subscriptions[0];
     expect((await req('POST', `/subscriptions/${gs.id}/stop`, 'coordinator', { stop_reason_key: 'erased', expected_updated_at: gs.updated_at })).status).toBe(400);
   });
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('cron isolates a failed subscription insert, alerts once and advances to the next subscription', async () => {
+  const t = await teacher(), a = await family('+12025550191'), b = await family('+12025550192');
+  const sa = await subscribed(a.childId, t, 30, '19:00'), sb = await subscribed(b.childId, t, 30, '20:00');
+  const [bad, good] = [sa.id as string, sb.id as string].sort(), now = new Date();
+  await env.DB.batch([env.DB.prepare('DELETE FROM lessons WHERE subscription_id IN (?1, ?2)').bind(bad, good), env.DB.prepare('UPDATE subscriptions SET lessons_generated_until = NULL WHERE id IN (?1, ?2)').bind(bad, good)]);
+  await handleScheduled(CRON_DAILY, env, frt, now);
+  const job = (await env.DB.prepare("SELECT id FROM jobs WHERE type='subscriptions.generateLessons' AND status='queued'").first<{id:string}>())!;
+  await env.DB.exec(`CREATE TRIGGER test_generation_poison BEFORE INSERT ON lessons WHEN NEW.subscription_id = '${bad}' BEGIN SELECT RAISE(ABORT, 'fake generation failure'); END`);
+  try {
+    expect(await runJobBatch(env, frt, job.id, now)).toBe('advanced');
+    expect(await env.DB.prepare('SELECT cursor,status,progress FROM jobs WHERE id=?1').bind(job.id).first()).toEqual({cursor:bad,status:'running',progress:0});
+    expect(await lessonsOf(bad)).toEqual([]); expect(await lessonsOf(good)).toEqual([]);
+    expect((await subRow(bad)).lessons_generated_until).toBeNull();
+    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1', 'job_item_failed:'+job.id+':'+bad)).toBe(1);
+    expect(await runJobBatch(env, frt, job.id, new Date(now.getTime()+5*60_000))).toBe('done');
+    expect((await lessonsOf(good)).length).toBeGreaterThan(0); expect(await lessonsOf(bad)).toEqual([]);
+    expect((await subRow(good)).lessons_generated_until).not.toBeNull();
+    expect(await runJobBatch(env, frt, job.id, new Date(now.getTime()+10*60_000))).toBe('skipped');
+    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1', 'job_item_failed:'+job.id+':'+bad)).toBe(1);
+  } finally { await env.DB.exec('DROP TRIGGER IF EXISTS test_generation_poison'); }
+},120000);
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('cron records a real teacher-busy lesson conflict instead of dropping the occurrence', async () => {
+  const t = await teacher(), a = await family('+12025550193'), b = await family('+12025550194');
+  const target = await subscribed(a.childId, t, 30, '19:00'), blocker = await subscribed(b.childId, t, 30, '17:00'), date = addDays(D1, 7);
+  await env.DB.batch([env.DB.prepare('DELETE FROM lessons WHERE subscription_id=?1 AND local_date>=?2').bind(target.id,date), env.DB.prepare('UPDATE subscriptions SET lessons_generated_until=?2 WHERE id=?1').bind(target.id,addDays(date,-1)), env.DB.prepare('UPDATE lessons SET starts_at=?3 WHERE subscription_id=?1 AND local_date=?2').bind(blocker.id,date,at('19:00',date))]);
+  await cron(); await flush();
+  expect(await env.DB.prepare('SELECT reason_key,status FROM lesson_conflicts WHERE subscription_id=?1 AND local_date=?2').bind(target.id,date).first()).toEqual({reason_key:'teacher_busy',status:'open'});
+  expect((await lessonsOf(target.id)).map(l=>l.local_date)).not.toContain(date);
+  expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key='lesson_conflict' AND subscription_id=?1",target.id)).toBe(1);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('cron re-reads a late teacher conflict after a rolled-back generation batch', async () => {
+  const t=await teacher(), a=await family('+12025550196'), b=await family('+12025550197'), target=await subscribed(a.childId,t,30,'19:00'), date=addDays(D1,7), now=new Date();
+  await env.DB.batch([env.DB.prepare('DELETE FROM lessons WHERE subscription_id=?1 AND local_date>=?2').bind(target.id,date), env.DB.prepare('UPDATE subscriptions SET lessons_generated_until=?2 WHERE id=?1').bind(target.id,addDays(date,-1))]);
+  await handleScheduled(CRON_DAILY,env,frt,now);
+  const job=(await env.DB.prepare("SELECT id FROM jobs WHERE type='subscriptions.generateLessons' AND status='queued'").first<{id:string}>())!;
+  const proxy=raceOn('INSERT INTO lessons',()=>rawTrial(b.childId,b.familyId,t,at('19:00',date)));
+  expect(await runJobBatch({...env,DB:proxy},frt,job.id,now)).toBe('advanced');
+  expect(await env.DB.prepare('SELECT status,reason_key FROM lesson_conflicts WHERE subscription_id=?1 AND local_date=?2').bind(target.id,date).first()).toEqual({status:'open',reason_key:'teacher_busy'});
+  expect((await lessonsOf(target.id)).map(l=>l.local_date)).not.toContain(date);
+  expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key LIKE 'job_item_failed:%'")).toBe(0);
+  expect(await runJobBatch(env,frt,job.id,new Date(now.getTime()+5*60_000))).toBe('done');
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('0062 overlap abort maps through TxImpl to the domain 409 and rolls back', async () => {
+  const t = await teacher(), f = await family('+12025550195'), sub = await subscribed(f.childId,t,30,'19:00');
+  const first = (await lessonsOf(sub.id))[0]!, tx = new TxImpl({db:env.DB,module:subscriptionsDef,actor:'user:u_admin'});
+  const before = await lessonsOf(sub.id);
+  tx.run("INSERT INTO lessons(id,subscription_id,family_id,teacher_id,starts_at,duration_min,created_at,updated_at) VALUES ('fake_overlap_0062',?1,?2,?3,?4,30,?5,?5)", [sub.id,f.familyId,t,first.starts_at,nowIso()], {entity:'lessons',entityId:'fake_overlap_0062',action:'create'});
+  let error: unknown;
+  try { await tx.commit(); } catch (e) { error=e; }
+  expect(error).toBeInstanceOf(ApiError); expect(error).toMatchObject({code:'conflict',message:'المدرس مشغول في الموعد ده'});
+  expect(API_ERROR_STATUS[(error as ApiError).code]).toBe(409); expect(await lessonsOf(sub.id)).toEqual(before);
 });

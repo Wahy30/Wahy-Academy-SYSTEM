@@ -79,11 +79,18 @@ export async function runEvery5m(env: Env, rt: Runtime, now: Date) {
 
 export async function handleScheduled(cron: string, env: Env, rt: Runtime, now: Date = new Date()) {
   if (cron === CRON_EVERY_5_MIN) {
-    const outbox = await runOutbox(env, rt, now);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    let outbox: Awaited<ReturnType<typeof runOutbox>> | null = null, outbox_failed = false, outbox_alert_failed = false;
+    try { outbox = await runOutbox(env, rt, now); } catch {
+      outbox_failed = true;
+      try {
+        await env.DB.batch(systemAlertStatements(env.DB, {dedupeKey: 'cron_outbox_failed:' + now.toISOString().slice(0, 13), title: 'تعذر تشغيل طابور الأحداث', actor: 'cron:every5m', now}));
+      } catch { outbox_alert_failed = true; }
+    }
     const jobs = await runJobs(env, rt, now);
     const hooks = await runEvery5m(env, rt, now);
-    await heartbeat(env, 'every5m', now, { outbox, jobs, hooks });
-    return { outbox, jobs, hooks };
+    await heartbeat(env, 'every5m', now, { outbox, jobs, hooks, outbox_failed, outbox_alert_failed });
+    return { outbox, jobs, hooks, outbox_failed, outbox_alert_failed };
   }
   if (cron === CRON_DAILY) {
     const daily = await runDaily(env, rt, now);

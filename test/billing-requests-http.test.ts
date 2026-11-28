@@ -75,14 +75,15 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
     }
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(manage?1:0);
   });
-  it('anonymous and service token scope; record token can create but never decide or list',async()=>{
+  it('anonymous and service token scope; record token can never create, decide or list (decided by delegation, revocable)',async()=>{
     const {body}=await fixture(),id=ulid();
     await fail(()=>post(body,{}),401,'unauthorized','login required');await fail(()=>get('',{}),401,'unauthorized','login required');
     for(const action of ['confirm','reject'] as const)await fail(()=>decide(id,action,{}),401,'unauthorized','login required');
     await fail(()=>post(body,{token:'billing.read'}),403,'forbidden','token lacks "billing.recordPayment"');
     await fail(()=>get('',{token:'billing.recordPayment'}),403,'forbidden','token lacks "billing.read"');
     await fail(()=>get('',{token:'billing.read'}),403,'forbidden','payment request list requires administration');
-    const r=await create(body,{token:'billing.recordPayment',origin:null});expect(r.status).toBe('pending');
+    await fail(()=>post(body,{token:'billing.recordPayment',origin:null}),403,'forbidden','payment requests require a human user');
+    const r=await create(body,{role:'admin'});expect(r.status).toBe('pending');
     for(const action of ['confirm','reject'] as const){
       await fail(()=>decide(r.request_id,action,{token:'billing.recordPayment',origin:null}),403,'forbidden',adminError);
       await fail(()=>decide(r.request_id,action,{token:'billing.read'}),403,'forbidden','token lacks "billing.recordPayment"');

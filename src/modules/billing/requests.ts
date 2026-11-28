@@ -53,7 +53,10 @@ function isConflict(e:unknown){
   return ledgerConflict(e)||/billing_payment_deferral_conflict|UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict|rejection_conflict)/i.test(String(e));
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
-  const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
+  const createdBy=actor(ctx);
+  // decided by delegation (revocable), proposed by engineer, ChatGPT and Gemini; owners have NOT seen it: service tokens never create payment requests.
+  if(ctx.auth.principal.kind!=='user')throw new ApiError('forbidden','payment requests require a human user');
+  const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
   const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

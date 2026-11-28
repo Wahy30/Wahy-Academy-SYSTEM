@@ -75,12 +75,13 @@ describe('E2b mine authorization and ownership',()=>{
     for(const token of ['billing.read','billing.revenueAggregate'])await fail(()=>get('',{token}),403,'forbidden','token lacks "billing.recordPayment"');
   });
   it('two sales users see disjoint sets even on the same family; known foreign IDs cannot override ownership',async()=>{
-    const {f,g,i,k}=await fixture(),a=await page('?family_id='+f),b=await checkedPage(()=>sales2('?family_id='+f));
-    expect(ids(a)).toEqual([2,4,6].map(id));expect(ids(b)).toEqual([1,3].map(id));
+    const {f,g,i}=await fixture(),a=await page('?family_id='+f),b=await checkedPage(()=>sales2());
+    expect(ids(a)).toEqual([2,4,6].map(id));expect(ids(b)).toEqual([1,3,5,7].map(id));
     expect(a.rows.every(r=>r.allocations.length===1&&r.allocations[0]!.invoice_id===i)).toBe(true);
-    expect(b.rows.every(r=>r.allocations.length===1&&r.allocations[0]!.invoice_id===k)).toBe(true);
+    expect(b.rows.every(r=>r.family_id===null&&r.amount===null&&r.currency===null&&r.allocations.length===0)).toBe(true);
+    expect(await checkedPage(()=>sales2('?family_id='+f))).toEqual({rows:[],next_cursor:null});
     expect(await page('?family_id='+g)).toEqual({rows:[],next_cursor:null});
-    expect(ids(await checkedPage(()=>sales2('?family_id='+g)))).toEqual([5,7].map(id));
+    expect(await checkedPage(()=>sales2('?family_id='+g))).toEqual({rows:[],next_cursor:null});
     expect(ids(await page('?cursor='+id(3)))).toEqual([4,6].map(id));
     expect(await page('?cursor='+id(7))).toEqual({rows:[],next_cursor:null});
     for(const q of ['?id='+id(1),'?request_id='+id(1),'?created_by=user:u_sales2','?user_id=u_sales2','?userId=u_sales2','?scope=all','?family_id='+f+'&family_id='+g]){
@@ -88,6 +89,20 @@ describe('E2b mine authorization and ownership',()=>{
     }
     const noDetail=await snapshot(),detail=await call(frt,'GET',mine+'/'+id(1),{role:'sales'});
     expect(detail.status).toBe(404);expect(await detail.json()).toEqual({error:{code:'not_found',message:'not found'}});expect(await snapshot()).toEqual(noDetail);
+  });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('reassignment preserves creator status but masks financial and family details',async()=>{
+    const {f,i}=await fixture();
+    expect((await page('?family_id='+f)).rows[0]).toMatchObject({family_id:f,amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100}]});
+    const card=await call(frt,'GET','/api/families/'+f,{role:'admin'}),{family}=await card.json<{family:{updated_at:string}}>();
+    const changed=await call(frt,'PATCH','/api/families/'+f,{role:'admin',body:{assignee_id:'u_sales2',expected_updated_at:family.updated_at}});
+    expect(changed.status).toBe(200);
+    const p=await page();
+    expect(ids(p)).toEqual([2,4,6].map(id));
+    for(const r of p.rows)expect(r).toMatchObject({family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[],status:'pending'});
+    expect(await page('?family_id='+f)).toEqual({rows:[],next_cursor:null});
+    expect(ids(await checkedPage(()=>sales2('?family_id='+f)))).toEqual([1,3].map(id));
+    for(const role of ['owner','admin'] as const)expect((await page('?family_id='+f,{role},path)).rows.find(r=>r.id===id(2))).toMatchObject({family_id:f,amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100}]});
   });
   it('mine pagination is over own rows only, including last cursor with trailing foreign rows',async()=>{
     await fixture();const seen:string[]=[];

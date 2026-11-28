@@ -4,7 +4,7 @@ import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
-import { getFamilyScoped, scopeWhere } from '../families/queries';
+import { FAMILY_IDS_ASSIGNED_SQL, getFamilyScoped, scopeWhere } from '../families/queries';
 import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
@@ -143,11 +143,16 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
   const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id';
-  const sql='SELECT '+columns+' FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR family_id=?3) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
-  const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator])).all<ListRow|Omit<ListRow,'decided_by'>>()).results,page=rows.slice(0,limit);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Preserve creator status history, but apply live family scope to details and family filters.
+  const p=ctx.auth.principal, assignee=creator!==null&&p.kind==='user'&&p.role==='sales'?p.userId:null;
+  const visible=assignee===null?'1':`family_id IN (${FAMILY_IDS_ASSIGNED_SQL.replace('?', '?6')})`;
+  const sql='SELECT '+columns+', ('+visible+') AS family_visible FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR (family_id=?3 AND ('+visible+'))) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
+  const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,limit);
   // One bounded query for invoice allocation details, so administration can review before deciding.
-  const allocations=page.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(page.map(r=>r.id))).all<AllocationInput&{request_id:string}>()).results:[];
+  const visibleIds=page.filter(r=>r.family_visible).map(r=>r.id);
+  const allocations=visibleIds.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string}>()).results:[];
   const byRequest=new Map<string,AllocationInput[]>();
   for(const {request_id,invoice_id,amount} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount});byRequest.set(request_id,a);}
-  return {rows:page.map(r=>({...r,allocations:byRequest.get(r.id)??[]})),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  return {rows:page.map(({family_visible,...r})=>family_visible?{...r,allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

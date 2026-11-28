@@ -77,6 +77,8 @@ function familyView(f: FamilyRow) {
 export async function getCard(ctx: Ctx, id: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, id);
   const phones = canSeePhones(ctx.auth);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
   const [contacts, children, answers, objections, referrals, attribution] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at').bind(id),
     ctx.db.prepare('SELECT * FROM children WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY created_at').bind(id),
@@ -88,11 +90,11 @@ export async function getCard(ctx: Ctx, id: string) {
     ctx.db.prepare('SELECT * FROM ads_attribution WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY clicked_at').bind(id),
   ]);
   return {
-    family: familyView(f),
+    family: familyView(marketing ? { ...f, email: null, notes: null } : f),
     contacts: (contacts!.results as unknown as ContactRow[]).map((c) => contactView(c, phones)),
-    children: children!.results,
+    children: marketing ? children!.results.map(c => ({ ...c, name: null })) : children!.results,
     qualification_answers: answers!.results,
-    objections: objections!.results,
+    objections: marketing ? objections!.results.map(o => ({ ...o, note: null })) : objections!.results,
     referrals: referrals!.results,
     attribution: attribution!.results,
   };

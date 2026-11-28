@@ -38,8 +38,9 @@ function parseReport(v:unknown,me:Me):TrialReport|null {
   if(v===null)return null;
   if(!isRecord(v)||!isInstant(v.submitted_at))throw malformed();
   if(!canSeeReport(me))return {level_key:null,plan:null,lessons_per_week:null,submitted_at:v.submitted_at};
-  if(!isLevel(v.level_key)||typeof v.plan!=='string'||!v.plan.trim()||v.plan.length>2000||typeof v.lessons_per_week!=='number'||!Number.isInteger(v.lessons_per_week)||v.lessons_per_week<1||v.lessons_per_week>7)throw malformed();
-  return {level_key:v.level_key,plan:v.plan==='[REDACTED]'?null:v.plan,lessons_per_week:v.lessons_per_week,submitted_at:v.submitted_at};
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if(!isLevel(v.level_key)||!(me.user.role==='sales'&&v.plan===null)&& (typeof v.plan!=='string'||!v.plan.trim()||v.plan.length>2000)||typeof v.lessons_per_week!=='number'||!Number.isInteger(v.lessons_per_week)||v.lessons_per_week<1||v.lessons_per_week>7)throw malformed();
+  return {level_key:v.level_key,plan:typeof v.plan==='string'&&v.plan!=='[REDACTED]'?v.plan:null,lessons_per_week:v.lessons_per_week,submitted_at:v.submitted_at};
 }
 function parseTrial(v:unknown,me:Me):Trial {
   if(!isRecord(v)||!nonempty(v.id)||!nonempty(v.child_id)||!nonempty(v.family_id)||!nonempty(v.teacher_id)||!isStatus(v.status)||!isMinute(v.starts_at)||!isInstant(v.ends_at)||!validDuration(v.duration_min)||Date.parse(v.ends_at)-Date.parse(v.starts_at)!==v.duration_min*60_000||!validSide(v.cairo)||v.cairo.tz!==CAIRO_TZ||!(v.client===null||validSide(v.client))||!nullableId(v.rescheduled_from_id)||typeof v.waiting_group_link!=='boolean'||!groupStage(v.group_stage)||!nullableTime(v.group_link_deadline_at)||!nullableTime(v.group_link_sent_at)||!nullableTime(v.group_joined_at)||!nullableTime(v.offer_sent_at)||!isInstant(v.created_at)||!isInstant(v.updated_at))throw malformed();
@@ -81,7 +82,8 @@ export async function bookingFamily(me:Me,id:string,signal:AbortSignal):Promise<
   if(!nonempty(id))throw invalid();
   const {family:f,children}=await getFamily(me,id,signal);
   if(!isRecord(f)||!nonempty(f.id)||!nonempty(f.assignee_id)||!(f.parent_name===null||typeof f.parent_name==='string')||!(f.timezone===null||isIanaZone(f.timezone))||!nullableTime(f.deleted_at)||!nullableId(f.merged_into_id)||!nullableTime(f.anonymized_at)||typeof f.contact_opt_out!=='boolean'||!Array.isArray(children))throw malformed();
-  const kids=children.map(c=>{if(!isRecord(c)||!nonempty(c.id)||!nonempty(c.name))throw malformed();return {id:c.id,name:c.name};});
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const kids=children.map(c=>{if(!isRecord(c)||!nonempty(c.id)||!(nonempty(c.name)||me.user.role==='marketing'&&c.name===null))throw malformed();return {id:c.id,name:typeof c.name==='string'?c.name:'غير متاح'};});
   if(duplicate(kids))throw malformed();
   let stage=f.stage_key;
   if(!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at){const h=await getHistory(me,id,signal);if(h.family_id!==id||!h.current||!(STAGE_KEYS as readonly string[]).includes(h.current.stage_key))throw malformed();stage=h.current.stage_key;}

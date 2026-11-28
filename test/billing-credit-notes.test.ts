@@ -334,7 +334,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await applyCredit(ctx(admin),applicationInput(f.lot,i,156));
     expect(await invoiceAudits(i,'credit_application')).toHaveLength(audits.length+1);
     expect(await readConfirmedInvoicePayments(ctx(),i)).toMatchObject({invoice:{status:'paid'}});
-    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,1)),'credit or invoice balance exceeded');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,1)),'paid invoice cannot accept credit application');
   });
   it('financial credit reads reject a closed family instead of returning a zero balance or stale data',async()=>{
     const f=await surplus();await run('UPDATE families SET deleted_at=?2 WHERE id=?1',f.f,at);

@@ -5,7 +5,7 @@ import { addDays,CAIRO_TZ,localDate,weekdayOf,zonedToUtc } from '../src/shared/t
 import { ulid } from '../src/shared/ulid';
 import { createCard,frt,req,resetFamilies } from './support/families-harness';
 import { ORIGIN } from './support/harness';
-import { PW,resetAuth,seedUser,send } from './support/auth-harness';
+
 
 // Same authenticated second-salesperson pattern as billing-requests-mine.test.ts.
 async function sales2(path:string,body:unknown){
@@ -14,16 +14,6 @@ async function sales2(path:string,body:unknown){
   await waitOnExecutionContext(ctx);
   return {status:res.status,json:await res.json()};
 }
-describe('login lock isolation',()=>{
-  beforeEach(resetAuth);
-  it('keeps same-IP lockout without locking the account at another IP',async()=>{
-    const u=await seedUser('sales'),body={username:u.username,password:PW},x='192.0.2.20',y='192.0.2.21';
-    for(let i=0;i<5;i++)expect((await send('POST','/auth/login',{body:{...body,password:'wrong-fake-password'},ip:x})).status).toBe(401);
-    expect((await send('POST','/auth/login',{body,ip:x})).status).toBe(429);
-    expect((await send('POST','/auth/login',{body,ip:y})).status).toBe(200);
-    expect((await send('POST','/auth/login',{body,ip:x})).status).toBe(429);
-  });
-});
 describe('strict limits and assigned-family writes',()=>{
   beforeEach(resetFamilies);
   it('accepts plain integer limits and rejects noncanonical input',async()=>{

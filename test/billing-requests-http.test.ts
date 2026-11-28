@@ -181,6 +181,20 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     const settled=await snapshot();expect(await dispatchEvent(env,frt,ev!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('P1-T09-14: sales submits a receipt but cannot read revenue after administration confirms it',async()=>{
+    const {f,i,body}=await fixture(),a=await create(body);
+    expect(a).toEqual({request_id:expect.any(String),status:'pending'});
+    expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
+    const confirmed=await decide(a.request_id,'confirm');expect(confirmed.status).toBe(200);const result=await confirmed.json<View>();
+    expect(result).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(await revenue()).toEqual([{currency:'USD',amount:100}]);
+    const mine=await call(frt,'GET',path+'/mine',{role:'sales'});expect(mine.status).toBe(200);
+    expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,allocations:[{invoice_id:i,amount:100}]}],next_cursor:null});
+    const before=await snapshot();
+    for(const url of ['/api/billing/payments','/api/billing/invoices',path,'/api/billing/ledger/health','/api/billing/prices/'+i,'/api/billing/invoice-drafts/'+i,'/api/reports/funnel?from=2026-01-01&to=2026-02-01','/api/reports/acquisition?from=2026-01-01&to=2026-02-01','/api/reports/decision-metrics?month=2026-01','/api/reports/hours?month=2026-01','/api/reports/stop-reasons?month=2026-01']){const r=await call(frt,'GET',url,{role:'sales'});expect(r.status,url).toBe(403);expect(await r.json()).toEqual({error:{code:'forbidden',message:expect.any(String)}});}
+    expect(await snapshot()).toEqual(before);
+  });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('sales direct payment is forbidden; admin cannot reuse a pending request key; independent full payment blocks stale confirm',async()=>{
     const {body,i}=await fixture(),r=await create(body);
     await fail(()=>call(frt,'POST','/api/billing/payments',{role:'sales',body}),403,'forbidden','direct payment requires administration');

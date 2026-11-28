@@ -88,3 +88,34 @@ it('requeue clears expired locks, rejects live locks without audit, and uses the
   }
   expect(await count('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore+2);
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('dead list and health count agree before and after real requeues and dispatch outcomes',async()=>{
+  const resolved=await event(json(),MAX_EVENT_ATTEMPTS-1,'failed'), retried=await event(json(),MAX_EVENT_ATTEMPTS-1,'failed');
+  const poison=await event('{',MAX_EVENT_ATTEMPTS-1,'failed'), legacy=await event(json());
+  const waiting=await event(json(),0,'pending'), done=await event(json(),0,'pending');
+  listenerControl.alwaysFail=true;
+  for(const id of [resolved,retried,poison])expect(await dispatchEvent(env,rt,id,now)).toBe('failed');
+  expect(await dispatchEvent(env,rt,waiting,now)).toBe('retry');
+  listenerControl.alwaysFail=false;
+  expect(await dispatchEvent(env,rt,done,now)).toBe('done');
+  const check=async(expected:string[])=>{
+    const list=await call(http,'GET',path,{role:'admin'});expect(list.status).toBe(200);
+    const page=await list.json<{events:{id:string}[];next_cursor:string|null}>();expect(page.next_cursor).toBeNull();
+    expect(page.events.map(e=>e.id).sort()).toEqual([...expected].sort());
+    const health=await call(http,'POST','/api/system/health-check',{role:'admin'});expect(health.status).toBe(200);
+    expect(await health.json()).toMatchObject({ok:true,dead_event_count:page.events.length});
+  };
+  await check([resolved,retried,poison,legacy]);
+  const requeue=async(id:string)=>{
+    const res=await call(http,'POST','/api/system/outbox/'+id+'/requeue',{role:'owner'});expect(res.status).toBe(200);
+    expect(await env.DB.prepare('SELECT status,attempts FROM events WHERE id=?1').bind(id).first()).toEqual({status:'pending',attempts:0});
+  };
+  await requeue(resolved);await check([retried,poison,legacy]);
+  expect(await dispatchEvent(env,rt,resolved,new Date())).toBe('done');await check([retried,poison,legacy]);
+  await requeue(retried);await check([poison,legacy]);
+  listenerControl.alwaysFail=true;
+  expect(await dispatchEvent(env,rt,retried,new Date())).toBe('retry');
+  expect(await env.DB.prepare('SELECT status,attempts FROM events WHERE id=?1').bind(retried).first()).toEqual({status:'failed',attempts:1});
+  await check([poison,legacy]);
+},120000);

@@ -83,3 +83,11 @@
 | خصوصية وموارد | `test/auth.test.ts:33,56,220–248`: نفس الرد العام، عدم وجود أسرار أو اسم/IP خام في سجل العدادات/audit، قياس تكلفة الحارس وTx دون محتوى شخصي. حالات المصدر المشترك/غير المعروف تقاس محليًا ومراجعة حدود الثقة قبل الإنتاج. |
 
 **حدود المراجعة:** لا اختبارات أو typecheck أو D1/CPU profiling أو تنفيذ استرجاع: not run. المقارنة حسابية/نوعية من الكود وليست قياسًا حيًا أو تقرير اختراق. الاقتراح D واتجاه فصل العدادات اجتهاد تقني غير معتمد؛ لا تفاصيل سياسة جديدة محسومة، ولا تكلفة مالية أو حدود استخدام مؤكدة. لا تغيير لأي قرار سابق أو كود أو ملفات workflow أو deploy.
+
+## 7. Phase 1 B1: test that describes the gap, and a rejected quick fix
+
+**proposed by engineer, ChatGPT and Gemini; owners have NOT seen it** — اقتراح من المهندس وشات جي بي تي، غير مؤكد من المالك
+
+- `test/p1-b1-owner-lock.test.ts` (branch `pilot/claude-p1-b1-2`): `it.fails` describes the gap (five wrong passwords from other IPs → the owner gets 429 from a clean IP), and a passing test pins today's behaviour (C, 5/15/15). No code change. When a decision is implemented, `it.fails` becomes `it` and the pinning test is updated with an exact before/after.
+- Option E (tried and **not adopted**): branch `pilot/claude-p1-b1-1`, commit `6fd4b385ef9ec058fc2605f7b188f3530d244416`. For accounts with a second factor, wrong passwords count on a (username, IP) key instead of the account-wide key; wrong TOTP codes still lock account-wide; accounts without 2FA unchanged. Tests pass there (full suite 2106 + 1 expected fail). It was withdrawn because it changes the intentional tradeoff in `DEPLOY.md:58` and P12 without an owner decision, and §2 above already argues that a username+IP key on its own narrows account-wide protection. Known side effect: a distributed probe can tell a username has 2FA (it never reaches an account-wide lock from passwords alone).
+- Decision waiting for the owner: keep C, adopt D (staged, with a reviewed recovery path), or adopt E as an interim step.

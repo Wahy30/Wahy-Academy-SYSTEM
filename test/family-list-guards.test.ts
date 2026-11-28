@@ -50,3 +50,17 @@ it('lookup hides an actually anonymized family after the real erase route',async
   expect(await env.DB.prepare('SELECT anonymized_at FROM families WHERE id=?1').bind(id).first()).toMatchObject({anonymized_at:expect.any(String)});
   expect(await lookup(phone)).toEqual(absent(phone));
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('lookup follows a raw merge chain to the live final card, then hides it after soft deletion',async()=>{
+  const phone='+12125550198',a=await createCard('+12125550196',{assignee_id:'u_sales2'}),b=await createCard('+12125550197'),c=await createCard(phone);
+  const markMerged=(src:string,tgt:string)=>env.DB.prepare('UPDATE families SET deleted_at=?3,merged_into_id=?2,updated_at=?3 WHERE id=?1').bind(src,tgt,new Date().toISOString()).run();
+  await markMerged(c.family.id,b.family.id);await markMerged(b.family.id,a.family.id);
+  expect(await env.DB.prepare('SELECT family_id FROM family_contacts WHERE phone_e164=?1').bind(phone).first()).toEqual({family_id:c.family.id});
+  expect(await lookup(phone)).toEqual(present(phone,a.family.id));
+  const salesLookup=()=>req('GET','/families/lookup?phone='+encodeURIComponent(phone),'sales');
+  expect(await salesLookup()).toEqual({status:200,json:{phone_e164:phone,exists:true,family_id:null}});
+  await softDelete(a.family.id);
+  expect(await lookup(phone)).toEqual(absent(phone));expect(await salesLookup()).toEqual(absent(phone));
+  expect(await env.DB.prepare('SELECT family_id FROM family_contacts WHERE phone_e164=?1').bind(phone).first()).toEqual({family_id:c.family.id});
+});

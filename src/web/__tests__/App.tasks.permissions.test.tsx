@@ -171,6 +171,16 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(writes()).toHaveLength(2);expect(bodyAt(1)).toEqual(bodyAt(0));
     expect(host.textContent).toContain('تفاصيل المهمة');
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('releases the create form when the reviewed retry gets a definitive error',async()=>{
+    await openCreate();await fillSystem();writeError=500;
+    await click('إنشاء المهمة');await click('مراجعة قائمة المهام');
+    writeError=409;await click('راجعت القائمة، إعادة نفس الطلب');
+    expect(writes()).toHaveLength(2);
+    expect(host.textContent).not.toContain('مراجعة طلب الإنشاء');
+    expect(button('إلغاء الإنشاء')?.disabled).toBe(false);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+  });
   it('blocks duplicate creation while the request is pending',async()=>{
     await openCreate();await fillSystem();
     const slow=deferred<Response>();writeDelay=slow.promise;
@@ -234,6 +244,14 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(writes()).toHaveLength(2);
     expect([bodyAt(0).expected_version,bodyAt(1).expected_version]).toEqual([1,2]);
     expect(bodyAt(0).idempotency_key).not.toBe(bodyAt(1).idempotency_key);
+  });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('shows a rejected edit as an alert, not as a saved note',async()=>{
+    await openDetail();await click('إتمام المهمة');row={...row,version:2};
+    await click('تأكيد الإتمام');
+    const alert=host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('البيانات اتغيرت');
+    expect(host.querySelector('p.note[role="status"]')).toBeNull();
   });
   it('requires a fresh read and explicit review following an uncertain mutation',async()=>{
     await openDetail();writeError=500;

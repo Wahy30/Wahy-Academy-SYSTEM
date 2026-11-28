@@ -35,7 +35,7 @@ APP_ENV = "staging"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "wahy-staging"
-database_id = "REPLACE_WITH_STAGING_D1_ID"
+database_id = "40358dfe-1883-4c31-8efb-7e2d55920102"
 migrations_dir = "migrations"
 
 

@@ -10,7 +10,7 @@ import { parseLimit } from '../../shared/limit';
 import { assignee, bool, childFields, contactsInput, email, expected, fail, me, nextStepAt, oneOf, phone, queueChild, queueFamily, text, timeZone } from './create-ops';
 export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
-import { ulid } from '../../shared/ulid';
+import { isUlid, ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
 import { getUserRef, settingNumber } from '../core/queries';
 import {
@@ -24,7 +24,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -111,7 +111,9 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push('f.id IN (SELECT family_id FROM family_contacts WHERE phone_e164 = ?)');
     params.push(phone(q.phone));
   }
-  if (q.cursor) {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (q.cursor !== undefined) {
+    if (!isUlid(q.cursor)) fail('مؤشر الصفحة غير صالح');
     where.push('f.id < ?');
     params.push(q.cursor);
   }
@@ -136,18 +138,18 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
 export async function lookupPhone(ctx: Ctx, raw: unknown) {
   if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'needs families.phones.read');
   const e164 = phone(raw);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Real merges move contacts to the live target (TASKS.md:59); D2 still reserves removed contacts on live families.
   const r = await ctx.db
     .prepare(
-      `SELECT f.id, f.assignee_id, f.merged_into_id FROM family_contacts c JOIN families f ON f.id = c.family_id WHERE c.phone_e164 = ?1`,
+      `SELECT f.id, f.assignee_id FROM family_contacts c JOIN families f ON f.id = c.family_id
+       WHERE c.phone_e164 = ?1 AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL`,
     )
     .bind(e164)
-    .first<{ id: string; assignee_id: string; merged_into_id: string | null }>();
+    .first<{ id: string; assignee_id: string }>();
   if (!r) return { phone_e164: e164, exists: false, family_id: null };
-  // الكارت النهائي (دمج متسلسل A ← B ← C)، والنطاق بيتحسب عليه هو مش على الكارت اللي الرقم عليه.
-  const finalId = r.merged_into_id ? await canonicalFamilyId(ctx.db, r.id) : r.id;
-  const owner = finalId === r.id ? r.assignee_id : (await ctx.db.prepare('SELECT assignee_id FROM families WHERE id = ?1').bind(finalId).first<{ assignee_id: string }>())?.assignee_id;
-  const visible = ctx.auth.scope === 'all' || owner === me(ctx.auth);
-  return { phone_e164: e164, exists: true, family_id: visible ? finalId : null };
+  const visible = ctx.auth.scope === 'all' || r.assignee_id === me(ctx.auth);
+  return { phone_e164: e164, exists: true, family_id: visible ? r.id : null };
 }
 
 // ---------- إنشاء الكارت ----------

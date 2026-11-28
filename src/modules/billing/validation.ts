@@ -3,6 +3,8 @@ import { ApiError } from '../../contracts/api';
 import { PAYMENT_BODY_BYTES, readJson as sharedReadJson } from '../../shared/body';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { isIsoDate } from '../../shared/time';
+import { isUlid as isId } from '../../shared/ulid';
+export { isId };
 import { readConfig } from '../../config/read';
 import { configDefinition } from '../../config/registry';
 // Keep the legacy export as the registry default; new operations read the live value.
@@ -12,9 +14,7 @@ export async function allocationLimit(db:D1Database){return Math.min(HARD_MAX_AL
 export function checkAllocationLimit(count:number,limit:number){if(count<1||count>Math.min(limit,HARD_MAX_ALLOCATIONS))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations');}
 export const invalid=(message:string):never=>{throw new ApiError('validation',message);};
 export const conflict=(message='payment conflicts with existing records'):never=>{throw new ApiError('conflict',message);};
-const ULID=/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export const isId=(v:unknown):v is string=>typeof v==='string'&&ULID.test(v);
 function object(v:unknown,keys:readonly string[]):Record<string,unknown>{
   if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))return invalid('invalid payment fields');
   return v as Record<string,unknown>;

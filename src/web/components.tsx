@@ -13,7 +13,8 @@ export function PageHeader({ title, action, children }: { title: string; action?
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function NameText({ children }: { children: ReactNode }) { return <bdi dir="auto">{children??'بدون اسم'}</bdi>; }
-export function DataTable({ children, label }: { children: ReactNode; label: string }) { return <div className="screen-table-scroll"><table aria-label={label}>{children}</table></div>; }
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function DataTable({ children, label, mobileCards = false }: { children: ReactNode; label: string; mobileCards?: boolean }) { return <div className={mobileCards ? "screen-table-scroll mobile-cards" : "screen-table-scroll"}><table aria-label={label}>{children}</table></div>; }
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
 export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
 export function LoadingState() { return <p role="status">جاري التحميل…</p>; }

@@ -1,14 +1,13 @@
 // routes وحدة teachers → service (مفيش منطق هنا). الصلاحية على كل route في module.ts.
 import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
+import { readJsonObject } from '../../shared/body';
 import * as s from './service';
 
 type C = Parameters<RouteHandler>[0];
 
-const body = async (c: C): Promise<Record<string, unknown>> => {
-  const b: unknown = await c.req.json().catch(() => null);
-  return b && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
-};
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const body = (c: C) => readJsonObject(c.req.raw);
 const ctx = (c: C): s.Ctx => {
   if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
   return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() };

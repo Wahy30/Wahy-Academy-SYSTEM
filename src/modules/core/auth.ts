@@ -9,6 +9,7 @@ import type { Env } from '../../worker/env';
 import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
 import { base32Encode, otpauthUri, verifyTotp } from '../../shared/totp';
 import { ulid } from '../../shared/ulid';
+import { readJsonObject } from '../../shared/body';
 import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
@@ -181,7 +182,9 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
   const now = new Date();
   const keys = [await ipKey(c.req.raw)];
   if (c.req.path.endsWith('/auth/login')) {
-    const body = await c.req.json<{ username?: unknown }>().catch(() => ({}) as { username?: unknown });
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // The handler must reject invalid JSON; keep the IP lock check even if no username can be read.
+    const body = await readJsonObject(c.req.raw).catch(e=>{if(e instanceof ApiError&&e.code==='validation')return {} as Record<string,unknown>;throw e;});
     if (typeof body.username === 'string') keys.push(await usernameKey(body.username));
   } else {
     const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);

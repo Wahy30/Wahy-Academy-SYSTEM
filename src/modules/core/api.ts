@@ -1,5 +1,6 @@
 // routes وحدة core → service (مفيش منطق هنا).
 import type { RouteHandler } from '../../contracts/module';
+import { readJsonObject } from '../../shared/body';
 import { recordHealthCheck } from './service';
 import { ApiError } from '../../contracts/api';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
@@ -31,10 +32,8 @@ export const outboxRequeue: RouteHandler = async (c) => {
 
 // ---------- الدخول و2FA (مهمة ٢) ----------
 
-const body = async (c: Parameters<RouteHandler>[0]): Promise<Record<string, unknown>> => {
-  const b: unknown = await c.req.json().catch(() => null);
-  return b && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
-};
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const body = (c: Parameters<RouteHandler>[0]) => readJsonObject(c.req.raw);
 const meId = (c: Parameters<RouteHandler>[0]) => {
   const p = c.var.principal;
   if (p?.kind !== 'user') throw new ApiError('forbidden', 'user session required');

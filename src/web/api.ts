@@ -33,7 +33,8 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
   try {
     res = await fetch('/api' + path, {
       method, credentials: 'same-origin', cache: 'no-store', signal,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      headers: body === undefined && ['GET','HEAD'].includes(method.toUpperCase()) ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch { throw new RequestError(); }

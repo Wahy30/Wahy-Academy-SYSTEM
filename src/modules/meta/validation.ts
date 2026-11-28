@@ -1,9 +1,10 @@
 // Partial Task 12, manual/CSV only, UNREVIEWED.
 import { ApiError } from '../../contracts/api';
+import { META_BODY_BYTES, readText } from '../../shared/body';
 import { isIsoDate } from '../../shared/time';
 
 // Conservative synchronous limits; measure against free-tier CPU/D1 before increasing.
-export const MAX_BODY_BYTES = 32 * 1024;
+export const MAX_BODY_BYTES = META_BODY_BYTES;
 export const MAX_CSV_ROWS = 25;
 export const MAX_RANGE_DAYS = 31;
 export const MAX_PAGE_SIZE = 100;
@@ -66,28 +67,8 @@ export function normalize(input: unknown, row: number, csv = false): InputRow {
   }
 }
 
-/** Bounded stream read, including chunked requests without Content-Length. Never retain raw CSV. */
-export async function readBody(req: Request, media: string): Promise<string> {
-  if (req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== media) return invalid('expected ' + media);
-  const declared = req.headers.get('content-length');
-  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) return invalid('body exceeds 32 KiB or invalid Content-Length');
-  if (!req.body) return invalid('empty body');
-  const reader = req.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});
-  let size=0, out='';
-  try {
-    for (;;) {
-      const {done,value} = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BODY_BYTES) { await reader.cancel().catch(() => {}); return invalid('body exceeds 32 KiB'); }
-      out += decoder.decode(value,{stream:true});
-    }
-    return out + decoder.decode();
-  } catch(e) {
-    if (e instanceof ApiError) throw e;
-    return invalid('invalid UTF-8 or unreadable body');
-  } finally { reader.releaseLock(); }
-}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const readBody=(req:Request,media:string)=>readText(req,'meta',media);
 
 /** Strict CSV: commas, CRLF/LF, quoted cells and doubled quotes; no implicit trim or spreadsheet coercion. */
 export function csvRows(text: string): InputRow[] {

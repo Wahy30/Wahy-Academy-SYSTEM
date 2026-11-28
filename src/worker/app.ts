@@ -9,6 +9,7 @@ import { assertSameOrigin } from './csrf';
 import { TxImpl, TxError, auditStatement } from './tx';
 import { dispatchEvent } from './outbox';
 import { ulid } from '../shared/ulid';
+import { BodyTooLarge, capBody, readJson, readJsonObject, requireMedia } from '../shared/body';
 
 /**
  * مين بيكلم الـ API. التنفيذ الحقيقي (كوكي الجلسة + Bearer api_tokens) في `modules/core/auth.ts`
@@ -52,7 +53,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message), API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     console.error('unhandled', err);
     return c.json(errorBody('internal', 'internal error'), 500);
@@ -105,7 +106,25 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       c.set('principal', principal);
       c.set('auth', auth);
       c.set('tx', tx);
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      // Registered write routes use JSON; the existing explicit Meta CSV import is the sole exception.
+      if(route.method!=='GET'){
+        const req=c.req.raw,csv=route.path==='/meta/spend/import';
+        requireMedia(req,csv?'text/csv':'application/json');
+        // Enforce the app-wide streamed cap before guards or handlers read a body.
+        try{await capBody(req);}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
+      }
       if (guard && !csrfExempt) await guard(c);
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      // Validate before side effects (including bodyless actions with a supplied body).
+      // Billing and Meta keep their domain-specific object/amount checks and smaller budgets.
+      if(route.method!=='GET'&&route.path!=='/meta/spend/import'&&c.req.raw.body){
+        const req=c.req.raw;
+        if(route.path.startsWith('/billing/'))await readJson(req,'payment');
+        else if(route.path==='/meta/spend')await readJson(req,'meta');
+        else if(route.path==='/imports'||route.path.startsWith('/imports/'))await readJsonObject(req,'import');
+        else await readJsonObject(req);
+      }
 
       let res: Response;
       try {

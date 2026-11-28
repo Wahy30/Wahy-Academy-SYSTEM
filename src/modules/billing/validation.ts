@@ -1,12 +1,13 @@
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED.
 import { ApiError } from '../../contracts/api';
+import { PAYMENT_BODY_BYTES, readJson as sharedReadJson } from '../../shared/body';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { isIsoDate } from '../../shared/time';
 import { readConfig } from '../../config/read';
 import { configDefinition } from '../../config/registry';
 // Keep the legacy export as the registry default; new operations read the live value.
 export const MAX_ALLOCATIONS:number=configDefinition('finance.max_allocations').default;
-export const HARD_MAX_ALLOCATIONS=50, MAX_BODY_BYTES=16*1024, MAX_PAGE_SIZE=100;
+export const HARD_MAX_ALLOCATIONS=50, MAX_BODY_BYTES=PAYMENT_BODY_BYTES, MAX_PAGE_SIZE=100;
 export async function allocationLimit(db:D1Database){return Math.min(HARD_MAX_ALLOCATIONS,await readConfig(db,'finance.max_allocations'));}
 export function checkAllocationLimit(count:number,limit:number){if(count<1||count>Math.min(limit,HARD_MAX_ALLOCATIONS))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations');}
 export const invalid=(message:string):never=>{throw new ApiError('validation',message);};
@@ -48,47 +49,5 @@ export async function sha256(v:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
-// JSON.parse checks grammar; inspect the original lexemes before returning any parsed value.
-// Iterative stack: bounded by the already enforced byte limit, not the JS call stack.
-function strictPaymentJson(text:string):unknown{
-  const parsed:unknown=JSON.parse(text),stack:(Set<string>|null)[]=[];
-  for(let i=0;i<text.length;){
-    const ch=text[i]!;
-    if(ch==='"'){
-      const start=i++;
-      while(text[i]!=='"'){if(text[i]==='\\')i++;i++;}
-      i++;
-      let next=i;while(next<text.length&&/[ \t\r\n]/.test(text[next]!))next++;
-      if(text[next]===':'){
-        const keys=stack[stack.length-1]!,key=JSON.parse(text.slice(start,i)) as string;
-        if(keys.has(key))return invalid('invalid JSON or UTF-8');
-        keys.add(key);
-      }
-      continue;
-    }
-    if(ch==='{'||ch==='['){stack.push(ch==='{'?new Set<string>():null);i++;continue;}
-    if(ch==='}'||ch===']'){stack.pop();i++;continue;}
-    if(ch==='-'||/[0-9]/.test(ch)){
-      const start=i++;
-      while(i<text.length&&/[0-9.eE+-]/.test(text[i]!))i++;
-      const token=text.slice(start,i);
-      if(token==='-0'||!(/^-?(0|[1-9][0-9]*)$/).test(token))return invalid('amount must be a positive integer in minor units');
-      continue;
-    }
-    i++;
-  }
-  return parsed;
-}
-export async function readJson(req:Request):Promise<unknown>{
-  if(req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')return invalid('expected application/json');
-  const length=req.headers.get('content-length');
-  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_BODY_BYTES))return invalid('body too large or invalid Content-Length');
-  if(!req.body)return invalid('empty body');
-  const reader=req.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});let size=0,text='';
-  try{
-    for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
-      if(size>MAX_BODY_BYTES){await reader.cancel().catch(()=>{});return invalid('body too large');}
-      text+=decoder.decode(value,{stream:true});}
-    return strictPaymentJson(text+decoder.decode());
-  }catch(e){if(e instanceof ApiError)throw e;return invalid('invalid JSON or UTF-8');}finally{reader.releaseLock();}
-}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const readJson=(req:Request)=>sharedReadJson(req,'payment');

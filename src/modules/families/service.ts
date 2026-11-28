@@ -96,7 +96,8 @@ export async function getCard(ctx: Ctx, id: string) {
     children: marketing ? children!.results.map(c => ({ ...c, name: null })) : children!.results,
     qualification_answers: answers!.results,
     objections: marketing ? objections!.results.map(o => ({ ...o, note: null })) : objections!.results,
-    referrals: referrals!.results,
+    // B-referral decided by delegation (revocable): marketing sees that a referral exists, not the reward amount.
+    referrals: marketing ? referrals!.results.map(r => ({ ...r, reward_value: null, reward_currency: null })) : referrals!.results,
     attribution: attribution!.results,
   };
 }

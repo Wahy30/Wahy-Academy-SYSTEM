@@ -339,6 +339,19 @@ describe('الأطفال والتأهيل والاعتراضات والترشي�
     expect((await req('PATCH', `/referrals/${ref.id}/reward`, 'owner', { reward_status: 'approved', reward_value: 1, reward_currency: 'USD', expected_updated_at: ok.json.referral.updated_at })).status).toBe(409);
   });
 
+  it('مكافأة الإحالة: التسويق يشوف الإحالة من غير قيمة المكافأة ولا عملتها، والمالك والأدمن يشوفوها', async () => {
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const a = await createCard('+12125550391'), b = await createCard('+12125550392');
+    const r = await req('POST', '/referrals', 'admin', { referrer_family_id: a.family.id, referred_family_id: b.family.id });
+    const ok = await req('PATCH', `/referrals/${r.json.referral.id}/reward`, 'owner', { reward_status: 'approved', reward_value: 2000, reward_currency: 'USD', expected_updated_at: r.json.referral.updated_at });
+    expect(ok.json.referral).toMatchObject({ reward_status: 'approved', reward_value: 2000 });
+    for (const role of ['owner', 'admin'] as const) expect((await req('GET', `/families/${a.family.id}`, role)).json.referrals[0]).toMatchObject({ reward_status: 'approved', reward_value: 2000, reward_currency: 'USD' });
+    const mk = await req('GET', `/families/${a.family.id}`, 'marketing');
+    expect(mk.json.referrals).toHaveLength(1);
+    expect(mk.json.referrals[0]).toMatchObject({ reward_status: 'approved', reward_value: null, reward_currency: null });
+    expect(JSON.stringify(mk.json)).not.toContain('2000');
+  });
+
   it('خريطة الرسائل الجاهزة: الإدارة بتضيف، والكارت بياخد أول لمسة منها', async () => {
     expect((await req('POST', '/preapproved-messages', 'sales', { message_text: 'x' })).status).toBe(403);
     const pm = await req('POST', '/preapproved-messages', 'admin', { message_text: 'I want a free trial', campaign_id: 'c_fake', ad_id: 'ad_fake' });

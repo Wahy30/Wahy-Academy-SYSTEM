@@ -30,9 +30,11 @@ export async function stageTrialReminderBatch(ctx:HandlerCtx,trialIds:readonly s
   let cancelled=0;
   for(const q of existing){
     if(q.status!=='pending'&&q.status!=='leased')continue;
-    if(q.trial_status==='booked'&&q.trial_deleted_at===null&&q.starts_at>at&&q.expires_at>at&&q.expires_at<=q.starts_at)continue;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // The planner stores the observed trial start as expiry; either direction of drift invalidates the intent.
+    if(q.trial_status==='booked'&&q.trial_deleted_at===null&&q.starts_at>at&&q.expires_at>at&&q.expires_at===q.starts_at)continue;
     // N1 intent is immutable. Cancel old/closed/expired intent; never retarget it to a new trial ID.
-    tx.assert("SELECT 1 FROM notification_queue q JOIN trials t ON t.id=q.trial_id WHERE q.id=?1 AND q.status=?2 AND q.updated_at=?3 AND (t.status<>'booked' OR t.deleted_at IS NOT NULL OR t.starts_at<=?4 OR q.expires_at<=?4 OR q.expires_at>t.starts_at)",[q.id,q.status,q.updated_at,at]);
+    tx.assert("SELECT 1 FROM notification_queue q JOIN trials t ON t.id=q.trial_id WHERE q.id=?1 AND q.status=?2 AND q.updated_at=?3 AND (t.status<>'booked' OR t.deleted_at IS NOT NULL OR t.starts_at<=?4 OR q.expires_at<=?4 OR q.expires_at<>t.starts_at)",[q.id,q.status,q.updated_at,at]);
     tx.run("UPDATE notification_queue SET status='cancelled',lease_until=NULL,lease_token=NULL,updated_at=?2 WHERE id=?1 AND status IN ('pending','leased')",[q.id,at],{entity:'notification_queue',entityId:q.id,action:'cancel',after:{reason:'trial_no_longer_current'}});
     cancelled++;
   }

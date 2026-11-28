@@ -417,3 +417,78 @@ describe('N3 dead-letter alert guards: uniqueness alone does not preserve confli
     expect(fake.calls).toHaveLength(1);expect((await audit(x.id)).map(a=>a.action).sort()).toEqual(['create','lease']);
   });
 });
+
+// Independent Intl oracle for unambiguous Cairo wall hours; no production time helper or fixed offset.
+const cairoFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function cairoWall(at:number){
+  const parts=cairoFormat.formatToParts(new Date(at)),get=(key:string)=>parts.find(p=>p.type===key)!.value;
+  return get('year')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute');
+}
+function cairoInstant(day:string,hour:string){
+  const wall=day+'T'+hour,guess=Date.parse(wall+':00Z');
+  const matches=Array.from({length:25},(_,i)=>guess+(i-12)*60*minute).filter(at=>cairoWall(at)===wall);
+  expect(matches).toHaveLength(1);return matches[0]!;
+}
+const transitions=[
+  {day:'2026-04-24',previous:'2026-04-23',nominal24:'18:00',nominal20:'22:00'},
+  {day:'2026-10-30',previous:'2026-10-29',nominal24:'20:00',nominal20:'23:00'},
+] as const;
+
+describe('Part 612 stored reminder instants across Cairo DST',()=>{
+  beforeEach(async()=>{await clean();await resetFamilies();});afterEach(clean);
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it.each(transitions)('$day 19:00: both leads use elapsed hours and delivery waits for the stored instant',async({day,previous,nominal24})=>{
+    const start=cairoInstant(day,'19:00'),x=await fixture(iso(start)),fake=new Fake();
+    await run("UPDATE families SET timezone='Africa/Cairo' WHERE id=?1",x.f);
+    expect(cairoWall(start-24*60*minute)).toBe(previous+'T'+nominal24);
+    expect(cairoWall(start-60*minute)).toBe(day+'T18:00');
+    for(const [lead,kind] of [[24,'trial_reminder_24h'],[1,'trial_reminder_1h']] as const){
+      const due=start-lead*60*minute,planned=await plan(x,due-10*minute);
+      expect(planned.rows).toHaveLength(1);
+      expect(planned.rows[0]).toMatchObject({kind,scheduled_at:iso(due),next_attempt_at:iso(due),expires_at:iso(start)});
+      const q=(await queue()).find(r=>r.kind===kind)!;
+      expect(q).toMatchObject({status:'pending',scheduled_at:iso(due),next_attempt_at:iso(due),expires_at:iso(start)});
+      const calls=fake.calls.length;
+      expect(await drain(context(due-1),fake)).toEqual(noWork);expect(fake.calls).toHaveLength(calls);
+      expect(await drain(context(due),fake)).toEqual({...noWork,sent:1});
+      expect(fake.calls).toHaveLength(calls+1);expect(fake.calls[calls]).toMatchObject({kind,scheduled_at:iso(due),expires_at:iso(start)});
+    }
+    expect((await queue()).every(r=>r.status==='sent')).toBe(true);
+  });
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it.each(transitions)('$day: quiet window crosses the offset change and ends at that morning’s actual 08:00',async({day,previous,nominal20})=>{
+    const start=cairoInstant(day,'19:00'),nominal=start-20*60*minute,end=cairoInstant(day,'08:00'),x=await fixture(iso(start)),fake=new Fake();
+    await run("UPDATE families SET timezone='Africa/Cairo' WHERE id=?1",x.f);
+    await set('notifications.trial_reminder_24h_lead_hours',20);
+    expect(cairoWall(nominal)).toBe(previous+'T'+nominal20);
+    expect(end).toBeGreaterThan(nominal);expect(end).toBeLessThan(start);
+    expect((await plan(x,nominal)).rows).toEqual([]);
+    const planned=await plan(x,end-10*minute);
+    expect(planned.rows).toHaveLength(1);
+    expect(planned.rows[0]).toMatchObject({kind:'trial_reminder_24h',scheduled_at:iso(end),next_attempt_at:iso(end),expires_at:iso(start)});
+    expect((await queue())[0]).toMatchObject({scheduled_at:iso(end),next_attempt_at:iso(end),expires_at:iso(start)});
+    expect(await drain(context(end-1),fake)).toEqual(noWork);expect(fake.calls).toEqual([]);
+    expect(await drain(context(end),fake)).toEqual({...noWork,sent:1});
+    expect(fake.calls).toHaveLength(1);expect(fake.calls[0]).toMatchObject({scheduled_at:iso(end),expires_at:iso(start)});
+  });
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it.each(['enqueue','dispatch','after-claim'] as const)('later start under same trial ID invalidates an old stored instant at %s',async phase=>{
+    const x=await seed(),fake=new Fake(),ctx=context(),moved=iso(Date.parse(start)+60*minute);
+    const change=()=>run('UPDATE trials SET starts_at=?2 WHERE id=?1',x.t,moved);
+    if(phase==='after-claim'){
+      const commit=ctx.transact;let first=true;
+      ctx.transact=async(at,stage)=>{await commit(at,stage);if(first){first=false;await change();}};
+    }else await change();
+    if(phase==='enqueue'){
+      const result=await plan(x);expect(result.cancelled).toBe(1);expect(result.rows).toEqual([]);
+      expect(await drain(ctx,fake)).toEqual(noWork);
+    }else expect(await drain(ctx,fake)).toEqual({...noWork,cancelled:1});
+    expect(await env.DB.prepare('SELECT status,starts_at FROM trials WHERE id=?1').bind(x.t).first()).toEqual({status:'booked',starts_at:moved});
+    expect(await item(x.id)).toMatchObject({status:'cancelled',scheduled_at:base,expires_at:start,lease_token:null,lease_until:null,attempts:phase==='after-claim'?1:0,...(phase==='enqueue'?{}:{last_error_code:'trial_unavailable'})});
+    expect(fake.calls).toEqual([]);expect(await queue()).toHaveLength(1);
+    expect((await plan(x)).cancelled).toBe(0);expect(await drain(ctx,fake)).toEqual(noWork);
+  });
+});

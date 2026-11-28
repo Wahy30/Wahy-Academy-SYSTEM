@@ -30,6 +30,9 @@ function ineligible(q:QueueRow,at:Date,p:Policy):Code|null{
   const now=at.toISOString();
   if(q.t_status!=='booked'||q.t_deleted!==null||q.t_family!==q.family_id||q.expires_at>q.t_start)return 'trial_unavailable';
   if(q.t_start<=now||q.expires_at<=now)return 'expired';
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // A later trial start also invalidates the planner's immutable stored instant.
+  if(q.expires_at!==q.t_start)return 'trial_unavailable';
   if(q.f_deleted!==null||q.f_merged!==null||q.f_erased!==null)return 'family_unavailable';
   if(q.opt_out!==0)return 'opt_out';
   if(q.available!==1)return 'channel_unavailable';

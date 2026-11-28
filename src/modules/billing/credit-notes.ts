@@ -60,8 +60,13 @@ const result=(n:Note)=>({credit_note_id:n.id,debt_reduction:n.debt_reduction,cre
 export async function confirmCreditNote(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable');
   const i=await liveInvoice(ctx,n.invoice_id,n.currency);if(n.status==='confirmed')return result(n);if(n.status!=='draft')return conflict('credit note unavailable');
-  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-  const soleOwner=await guardDistinctConfirmer(ctx,n.created_by);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Credit notes have immutable draft facts; still compare the actual latest draft history author (0037).
+  const draftAuthor="SELECT created_by FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft'";
+  const editor=await ctx.db.prepare(draftAuthor).bind(id,n.version).first<{created_by:string}>();
+  if(!editor)return conflict('credit note unavailable');
+  const soleOwner=await guardDistinctConfirmer(ctx,n.created_by,editor.created_by);
+  ctx.tx.assert("SELECT 1 FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft' AND created_by=?3 AND version=(SELECT MAX(version) FROM credit_note_history WHERE note_id=?1)",[id,n.version,editor.created_by]);
   await reason(ctx,n.reason_code);await guardReconciledInvoice(ctx,i.id,true);
   if(await ctx.db.prepare(REFUNDED).bind(i.id).first())return conflict('invoice already refunded');
   const prior=(await ctx.db.prepare(CREDITED).bind(i.id).first<{amount:number}>())?.amount??0;

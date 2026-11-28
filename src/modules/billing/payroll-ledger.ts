@@ -28,10 +28,11 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','deferral_reason']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await payrollState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
-  // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // payrollState is the latest history row; guardPayroll pins its immutable version at commit.
   const document=await ctx.db.prepare('SELECT created_by FROM payroll_documents WHERE id=?1').bind(id).first<{created_by:string}>();
   if(!document)return conflict('payroll draft changed');
-  const soleOwner=await guardDistinctConfirmer(ctx,document.created_by);
+  const soleOwner=await guardDistinctConfirmer(ctx,document.created_by,e.created_by);
   if(reason!==null)requireAccountingReason('payroll_defer',reason);
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');

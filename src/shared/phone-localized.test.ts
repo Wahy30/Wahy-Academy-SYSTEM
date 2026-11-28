@@ -19,4 +19,8 @@ describe('Egyptian mobile and localized digits', () => {
     expect(() => normalizePhone('07700900001')).toThrow(PhoneError);
     for (const input of ['+0447700900001', '+4477009000010000', '+44x7700900001', '+1 212 055 0100']) expect(() => normalizePhone(input)).toThrow(PhoneError);
   });
+  it('drops invisible direction marks before validation (RLM/LRM/bidi controls)', () => {
+    expect(normalizePhone('\u200f+20 100 000 0001\u200e')).toBe('+201000000001');
+    expect(normalizePhone('\u202a01000000001\u202c')).toBe('+201000000001');
+  });
 });

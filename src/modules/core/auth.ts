@@ -18,7 +18,7 @@ export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
 /** rate limit: ٥ محاولات غلط خلال ١٥ دقيقة ← قفل ١٥ دقيقة (لليوزر وللـ IP كل واحد لوحده). */
-export const RATE_LIMIT = { maxFails: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 } as const;
+export const RATE_LIMIT = { maxFails: 5, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
 
 export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';
 
@@ -122,7 +122,7 @@ export async function assertNotLocked(db: D1Database, keys: string[], now: Date)
  * محاولة غلط: العداد +١ لكل مفتاح، ولو وصل ٥ جوه الفترة يتقفل. ذري في SQL.
  * حد معروف (مراجعة PR #3 نقطة ٤): فحص القفل (الـ guard) بيحصل قبل التحقق من كلمة السر،
  * فدفعة طلبات متوازية جدًا ممكن تعدّي أكتر من ٥ تخمينات قبل ما العداد يلحق. القفل بيتطبق بعدها على طول.
- * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ١٥ دقيقة بـ ٥ محاولات غلط — tradeoff موثق في DEPLOY.md.
+ * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ٥ دقايق بـ ٥ محاولات غلط (قرار أحمد ٢٨ نوفمبر: ٥ محاولات في ٥ دقايق) — tradeoff موثق في DEPLOY.md.
  */
 export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
   const at = now.toISOString();

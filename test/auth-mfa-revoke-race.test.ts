@@ -45,9 +45,8 @@ for(const totp of [true,false])describe.sequential(`L4 partial MFA revocation ($
     if(completion.status===200)expect(completion.json).toEqual({next:'done'});
     else expect(completion.json?.error?.message).not.toBe('invalid code');
   });
-  // Expected failure on the reviewed base: a completed logout must prevent any new full session.
-  // Remove .fails when the commit-time revocation fence has been implemented and verified.
-  it.fails('revoked originating partial session cannot complete MFA or create a full session',()=>{
+  // A completed logout must prevent any new full session.
+  it('revoked originating partial session cannot complete MFA or create a full session',()=>{
     expect({rejected:[401,403,409].includes(completion.status),issuedCookie:completion.setCookie!==null,activeFull}).toEqual({rejected:true,issuedCookie:false,activeFull:0});
   });
 });

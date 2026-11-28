@@ -310,18 +310,23 @@ async function commitAuth(tx: Tx) {
  * commit لخطوة TOTP. لو طلب تاني بنفس الكود سبقنا، trigger الـ migration 0006 بيرفض الـ batch كله
  * ← نفس رد الكود الغلط بالظبط (من غير ما نقول إن السبب replay).
  */
-async function commitTotpStep(c: Context<AppEnv>) {
+async function commitTotpStep(c: Context<AppEnv>, partialUpgrade = false) {
   try {
     await c.var.tx.commit();
   } catch (e) {
     if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code');
-    if (isAuthChanged(e)) throw new ApiError('unauthorized', 'login again');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // TxImpl maps a failed tx.assert to conflict; only the partial-upgrade commit has this session guard.
+    if (isAuthChanged(e) || (partialUpgrade && e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload')) throw new ApiError('unauthorized', 'login again');
     throw e;
   }
 }
 
 /** بعد 2FA ناجح: الجلسة القديمة بتتقفل ويطلع توكن جديد (منع session fixation). */
 async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, now: Date): Promise<LoginResult> {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Check the originating partial session in the same atomic batch, including expiry at execution time.
+  c.var.tx.assert("SELECT 1 FROM user_sessions WHERE id=?1 AND stage=?2 AND deleted_at IS NULL AND expires_at>?3 AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')", [s.id, s.stage, now.toISOString()]);
   endSession(c.var.tx, s.id, now, 'upgrade');
   // version الجلسة الأصلية (مش اللي اتقرا من users بعدها): أي reset/إلغاء بيزوّد الـ version ← trigger 0009 بيرفض الـ batch.
   const out = await createSession(c.var.tx, c.req.raw, user.id, s.auth_version, 'full', now.toISOString(), now);
@@ -342,7 +347,7 @@ export async function verifySecondFactor(c: Context<AppEnv>, code: unknown, now:
   setLastStep(c.var.tx, user.id, step, now);
   clearFailures(c.var.tx, await usernameKey(user.username), now);
   const out = await upgradeSession(c, s, user, now);
-  await commitTotpStep(c);
+  await commitTotpStep(c, true);
   return out;
 }
 
@@ -396,7 +401,7 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
   clearFailures(tx, await usernameKey(user.username), now);
   if (s.stage === 'mfa_enroll') {
     const out = await upgradeSession(c, s, user, now);
-    await commitTotpStep(c);
+    await commitTotpStep(c, true);
     return out;
   }
   // جلسة full (تفعيل اختياري): باقي الجلسات بتتقفل، والجلسة دي تتعلم إنها عدّت 2FA.

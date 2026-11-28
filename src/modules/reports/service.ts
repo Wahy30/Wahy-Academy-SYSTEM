@@ -1,8 +1,9 @@
 // Partial Task 10 — UNREVIEWED. Reuse only the owning modules' read-only queries.
 import { ApiError, type Authorization } from '../../contracts/api';
 import { STAGE_KEYS } from '../../contracts/types';
-import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
-import { funnelCounts } from '../pipeline/queries';
+import { CAIRO_TZ, isIsoDate } from '../../shared/time';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { readFunnelSummary } from './daily-stats';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
 import { scopeFor } from '../../contracts/permissions';
@@ -44,11 +45,13 @@ export async function funnel(ctx: Ctx, q: Params) {
   const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
   if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
-  const result = await funnelCounts(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString());
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const result = await readFunnelSummary(ctx.db, from, to);
   return {
     ...meta, basis: 'event_date', from, to, to_exclusive: true,
-    entered: result.entered, converted: result.converted,
-    samples: { entered: Object.fromEntries(STAGE_KEYS.map((key) => [key, sample(result.entered[key] ?? 0)])), converted: sample(result.converted) },
+    entered: result?.entered ?? null, converted: result?.converted ?? null,
+    summary_status: result === null ? 'unavailable' : 'available',
+    samples: { entered: Object.fromEntries(STAGE_KEYS.map((key) => [key, result === null ? null : sample(result.entered[key] ?? 0)])), converted: result === null ? null : sample(result.converted) },
     // TODO(owner): distinguish first payment from renewal; do not silently redefine funnelCounts.
     converted_note: 'Distinct families entering paid or active during the period; a family can count again in a later period. Payment data is incomplete until billing.',
     entered_note: 'Stage history transitions only; initial card creation without a transition is not included. Samples count observed families, not a conversion-rate denominator.',

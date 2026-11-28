@@ -5,6 +5,7 @@ import { funnelCounts } from '../src/modules/pipeline/queries';
 import { hoursReport } from '../src/modules/subscriptions/queries';
 import { CAIRO_TZ, zonedToUtc } from '../src/shared/time';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
+import { warmFunnel } from './support/daily-stats-harness';
 
 beforeEach(resetFamilies);
 const iso = (date: string) => zonedToUtc(date, '00:00', CAIRO_TZ).toISOString();
@@ -20,6 +21,7 @@ describe('reports: event-date funnel', () => {
     await history('h1', payer, 'new_conversation', 'paid', iso('2027-01-01'));
     await history('h2', payer, 'paid', 'active', iso('2027-02-01'), 'h1');
     await history('h3', unpaid, 'new_conversation', 'subscribed_unpaid', iso('2027-01-31'));
+    await warmFunnel('2027-01-01', '2027-02-01'); await warmFunnel('2027-02-01', '2027-03-01');
     const jan = await get('/reports/funnel?from=2027-01-01&to=2027-02-01');
     const feb = await get('/reports/funnel?from=2027-02-01&to=2027-03-01');
     expect(jan.status).toBe(200);
@@ -34,6 +36,7 @@ describe('reports: event-date funnel', () => {
   it('uses Cairo calendar days at DST transition, not a fixed UTC offset', async () => {
     const f = (await createCard('+12125550103')).family.id;
     await history('dst', f, 'new_conversation', 'qualified', iso('2027-04-30'));
+    await warmFunnel('2027-04-30', '2027-05-01');
     const r = await get('/reports/funnel?from=2027-04-30&to=2027-05-01');
     expect(r.status).toBe(200);
     expect(r.json.entered.qualified).toBe(1);
@@ -43,6 +46,7 @@ describe('reports: event-date funnel', () => {
       const f = (await createCard('+121255501' + String(i + 20).padStart(2, '0'))).family.id;
       await history('sample_' + i, f, 'new_conversation', 'paid', iso('2027-01-01'));
     }
+    await warmFunnel('2027-01-01', '2027-02-01');
     const r = await get('/reports/funnel?from=2027-01-01&to=2027-02-01');
     expect(r.status).toBe(200);
     expect(r.json.samples.converted).toEqual({ count, small_sample: count < 20 });

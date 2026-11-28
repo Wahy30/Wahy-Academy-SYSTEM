@@ -16,7 +16,7 @@ type DailyCtx=Parameters<DailyHook>[0];
 type ScheduleStatus='not configured'|'queued'|'already queued'|'blocked: accounting cutover';
 const configured=(ctx:HandlerCtx,c?:MetaPullConfig):c is MetaPullConfig=>c?.account==='usd'&&typeof c.client?.fetchDailySpend==='function'&&(ctx.env.APP_ENV==='local'||(metaLivePullReady(ctx.env)&&!!c.revision&&!!c.testJobId&&!!c.mappingFingerprint));
 const yesterday=(today:string)=>new Date(Date.parse(today+'T00:00:00Z')-86_400_000).toISOString().slice(0,10);
-const JOB_KEY="SELECT 1 FROM jobs WHERE type='meta.pullDailySpend' AND json_valid(payload_json)=1 AND json_extract(payload_json,'$.account')=?1 AND json_extract(payload_json,'$.date')=?2";
+const JOB_KEY="SELECT 1 FROM jobs WHERE type='meta.pullDailySpend' AND json_valid(payload_json)=1 AND json_extract(payload_json,'$.account')=?1 AND json_extract(payload_json,'$.date')=?2 AND deleted_at IS NULL";
 export async function scheduleMetaPull(ctx:DailyCtx,config?:MetaPullConfig):Promise<ScheduleStatus>{
   if(!configured(ctx,config))return 'not configured';
   if(ctx.tx.actor!=='cron:daily')throw new Error('invalid meta pull scheduler');

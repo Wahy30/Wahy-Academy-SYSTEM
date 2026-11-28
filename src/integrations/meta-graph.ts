@@ -34,7 +34,10 @@ function minor(v:unknown):number{
   const [whole,fraction='']=v.split('.');return safe(BigInt(whole!)*100n+BigInt(fraction.padEnd(2,'0')));
 }
 function actionCount(v:unknown,key:string):number{
+  // Meta omits `actions`, or an action type, when its count is zero; that is a real zero. Malformed or duplicate rows still fail closed.
+  if(v===undefined)return 0;
   if(!Array.isArray(v))return bad();const rows=v.map(object).filter(r=>r.action_type===key);
+  if(rows.length===0)return 0;
   if(rows.length!==1)return bad();return count(rows[0]!.value);
 }
 async function readBounded(response:Response):Promise<unknown>{

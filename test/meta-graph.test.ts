@@ -19,10 +19,16 @@ it('dormant flags, fixed HTTPS origin, Authorization header only, exact USD mino
   expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toEqual({amount_minor:1234,currency:'USD',impressions:42,conversations:2,leads:1});
   for(const [url,opts] of fetcher.mock.calls){expect(new URL(String(url)).origin).toBe('https://graph.facebook.com');expect(String(url)).not.toContain(credential.access_token);expect(new Headers(opts?.headers).get('Authorization')).toBe('Bearer '+credential.access_token);expect(opts?.redirect).toBe('error');}
 });
-it.each([{data:[{...daily,spend:'0.001'}]},{data:[{...daily,account_currency:'EGP'}]},{data:[{...daily,date_stop:'2026-01-15'}]},{data:[{...daily,actions:[]}]},{data:[daily,daily]},{data:[daily],paging:{next:'https://fictional.invalid'}},{error:{message:credential.access_token}}])('rejects ambiguous or invalid observation without exposing upstream data',async value=>{
+it.each([{data:[{...daily,spend:'0.001'}]},{data:[{...daily,account_currency:'EGP'}]},{data:[{...daily,date_stop:'2026-01-15'}]},{data:[{...daily,actions:{}}]},{data:[{...daily,actions:[{action_type:'fictional.lead',value:'1'},{action_type:'fictional.lead',value:'2'}]}]},{data:[daily,daily]},{data:[daily],paging:{next:'https://fictional.invalid'}},{error:{message:credential.access_token}}])('rejects ambiguous or invalid observation without exposing upstream data',async value=>{
   fake(account,value);await expect(graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).rejects.toThrow(/^meta connection unavailable$/);
 });
 it('wrong timezone fails before spend query; null day is not a zero row',async()=>{
   const f=fake({...account,timezone_name:'UTC'},{data:[]});await expect(graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).rejects.toThrow('meta connection unavailable');expect(f).toHaveBeenCalledTimes(1);f.mockRestore();
   fake(account,{data:[]});expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toBeNull();
+});
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('Meta omits actions, or one action type, when its count is zero: that is a real zero, money stays exact',async()=>{
+  const {actions:_a,...noActions}=daily;
+  fake(account,{data:[noActions]});expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toEqual({amount_minor:1234,currency:'USD',impressions:42,conversations:0,leads:0});
+  fake(account,{data:[{...daily,actions:[{action_type:'fictional.lead',value:'3'}]}]});expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toEqual({amount_minor:1234,currency:'USD',impressions:42,conversations:0,leads:3});
 });

@@ -1,5 +1,5 @@
 // شاشة المستخدمين (المالك بس — users.manage) + حسابي (account.self). جزء من service وحدة core.
-import { normalizedText } from '../../shared/text';
+import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { ApiError } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
@@ -46,7 +46,7 @@ function checkRole(r: unknown): Role {
 }
 function checkName(n: unknown): string {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  try{return normalizedText(n,'name',100,true);}catch(e){if(!(e instanceof ApiError))throw e;throw new ApiError('validation','name required (max 100)');}
+  try{return normalizedText(n,'name',MAX_NAME_UNITS,true);}catch(e){if(!(e instanceof ApiError))throw e;throw new ApiError('validation','name required (max '+MAX_NAME_UNITS+')');}
 }
 
 export async function getUserView(db: D1Database, id: string): Promise<UserView | null> {

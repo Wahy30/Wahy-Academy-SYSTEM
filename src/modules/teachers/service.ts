@@ -1,3 +1,4 @@
+import { MAX_NAME_UNITS } from '../../shared/text';
 // منطق وحدة teachers — الكاتب الوحيد لـ teachers و teacher_availability و teacher_rates.
 // قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` + tx.expect (conflict ويترفض الـ batch كله).
 // شروط على جداول وحدات تانية (المستخدم لسه مدرس نشط) ← tx.assert جوه نفس الـ batch.
@@ -132,7 +133,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
 
   const set: Record<string, unknown> = {};
   if (has(input, 'user_id')) set.user_id = await teacherUser(db, input.user_id);
-  if (has(input, 'name')) set.name = text(input.name, 'name', 120);
+  if (has(input, 'name')) set.name = text(input.name, 'name', MAX_NAME_UNITS);
   if (has(input, 'gender')) set.gender = oneOf(input.gender, GENDER_KEYS, 'gender');
   if (has(input, 'subjects')) set.subjects = keyList(input.subjects, SUBJECT_KEYS, 'subjects');
   if (has(input, 'languages')) set.languages = keyList(input.languages, LANGUAGE_KEYS, 'languages');

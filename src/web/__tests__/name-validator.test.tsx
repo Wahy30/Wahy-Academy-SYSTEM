@@ -15,3 +15,11 @@ it('requires an import family name and normalizes the preview with the same rule
   expect(normalizeRow(m,[null],2).issues).toContainEqual({field:'parent_name',code:'required'});
   expect(normalizeRow(m,['  Cafe\u0301\u200b  '],2).cells.parent_name).toBe('Café');
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('import preview rejects unpaired surrogates and keeps paired Unicode within the shared name limit',()=>{
+  const m={...newMapping('families',1),bindings:{parent_name:0}};
+  expect(normalizeRow(m,['Fake\uD800'],2).issues).toContainEqual({field:'parent_name',code:'invalid_value'});
+  expect(normalizeRow(m,['😀'.repeat(60)],2).cells.parent_name).toBe('😀'.repeat(60));
+  expect(normalizeRow(m,['😀'.repeat(60)+'A'],2).issues).toContainEqual({field:'parent_name',code:'invalid_value'});
+});

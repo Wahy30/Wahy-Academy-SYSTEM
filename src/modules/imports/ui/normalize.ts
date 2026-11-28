@@ -1,5 +1,5 @@
 // unconfirmed, owner to confirm: explicit workbook money unit, date/list formats, timezone and legacy ID layout; never infer business values.
-import { normalizedText } from '../../../shared/text';
+import { MAX_NAME_UNITS, normalizedText } from '../../../shared/text';
 import { CURRENCIES } from '../../../contracts/types';
 import { normalizePhone } from '../../../shared/phone';
 import { isIsoDate, isIanaZone, isLocalTime } from '../../../shared/time';
@@ -50,7 +50,7 @@ export function convert(field:string,v:Cell,m:Mapping,now:Date):unknown {
   if(!FIELDS(m.kind).includes(field))return fail();
   if(/^phone[2-5]?$/.test(field)){if(typeof v!=='string')return fail('invalid_phone');try{return normalizePhone(v);}catch{return fail('invalid_phone');}}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  if(field==='name'||field==='parent_name'||field==='next_step'){try{return normalizedText(v,field,field==='next_step'?300:120,true);}catch{return fail();}}
+  if(field==='name'||field==='parent_name'||field==='next_step'){try{return normalizedText(v,field,field==='next_step'?300:MAX_NAME_UNITS,true);}catch{return fail();}}
   if(field==='email'){const s=txt(v,200);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))return fail();return s.toLowerCase();}
   if(field==='gender')return enumValue(v,GENDER_KEYS);
   if(field==='source_key')return enumValue(v,SOURCE_KEYS);

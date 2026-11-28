@@ -1,3 +1,4 @@
+import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
 // منطق وحدة families — الكاتب الوحيد لجداولها.
 // قاعدة الـ race (TASKS.md مهمة ٣): أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` في الـ UPDATE نفسه
 // + tx.expect() اللي بيحوّل «الصف اتغير» (changes = 0) لـ conflict ويرفض الـ batch كله (مفيش audit ولا حدث كذابين).
@@ -174,7 +175,7 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
   const set: Record<string, unknown> = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  if (has('parent_name')) set.parent_name = text(input.parent_name, 'parent_name', 120, true);
+  if (has('parent_name')) set.parent_name = text(input.parent_name, 'parent_name', MAX_NAME_UNITS, true);
   if (has('email')) set.email = email(input.email);
   if (has('country')) set.country = text(input.country, 'country', 2);
   if (has('state_city')) set.state_city = text(input.state_city, 'state_city', 120);
@@ -559,7 +560,8 @@ export async function listPreapproved(db: D1Database) {
 
 export async function createPreapproved(ctx: Ctx, input: Input) {
   const { tx, now } = ctx;
-  const message_text = text(input.message_text, 'message_text', 500, true);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const message_text = normalizedMultilineText(input.message_text, 'message_text', 500);
   const campaign_id = text(input.campaign_id, 'campaign_id', 64);
   const ad_id = text(input.ad_id, 'ad_id', 64);
   const id = ulid();
@@ -580,7 +582,8 @@ export async function updatePreapproved(ctx: Ctx, id: string, input: Input) {
   const exp = expected(input.expected_updated_at);
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
   const set: Record<string, unknown> = {};
-  if (has('message_text')) set.message_text = text(input.message_text, 'message_text', 500, true);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (has('message_text')) set.message_text = normalizedMultilineText(input.message_text, 'message_text', 500);
   if (has('campaign_id')) set.campaign_id = text(input.campaign_id, 'campaign_id', 64);
   if (has('ad_id')) set.ad_id = text(input.ad_id, 'ad_id', 64);
   if (has('active')) set.active = bool(input.active, 'active') ? 1 : 0;

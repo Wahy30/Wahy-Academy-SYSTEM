@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach,expect,it } from 'vitest';
-import { normalizedText } from '../src/shared/text';
+import { MAX_NAME_UNITS, normalizedMultilineText, normalizedText } from '../src/shared/text';
 import { addDays,CAIRO_TZ,localDate,weekdayOf,zonedToUtc } from '../src/shared/time';
 import { runJobBatch } from '../src/worker/jobs';
 import { cardInput,createCard,frt,n,req,resetFamilies } from './support/families-harness';
@@ -91,4 +91,63 @@ it('rejects empty names at import staging and again in the job, and compares leg
   const ok=await req('POST',path+'/teachers','admin',{row_number:2,cells:{...cells,name:'Cafe\u0301 distinct'}});expect(ok.status).toBe(202);
   expect(await runJobBatch(env,frt,ok.json.job_id)).toBe('done');
   expect(await n("SELECT COUNT(*) AS n FROM teachers WHERE name='Café distinct'")).toBe(1);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('rejects unpaired surrogates without rejecting valid pairs, preserves multiline content and counts UTF-16 units',()=>{
+  for(const v of ['\uD800','\uDFFF','Fake\uD800Name','\uD800\uD800','\uDC00\uD800']){
+    expect(()=>normalizedText(v,'name',MAX_NAME_UNITS,true)).toThrow();
+    expect(()=>normalizedText(v,'note',500,false,false)).toThrow();
+    expect(()=>normalizedMultilineText(v,'plan',2000)).toThrow();
+  }
+  const boundary='😀'.repeat(60);
+  expect(normalizedText(boundary,'name',MAX_NAME_UNITS,true)).toBe(boundary);
+  expect(()=>normalizedText(boundary+'A','name',MAX_NAME_UNITS,true)).toThrow();
+  expect(normalizedMultilineText('  Cafe\u0301\u200b  \r\n  مُعَلِّم\u202e  ','plan',2000)).toBe('Café\nمُعَلِّم');
+  for(const v of ['Fake\0Plan','Fake\u0085Plan','Fake\u007fPlan','\u202e\n\u2069','\u200b\n\u200b','\n\n','Fake\rPlan'])expect(()=>normalizedMultilineText(v,'plan',2000)).toThrow();
+});
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('real name and note routes reject lone surrogates; GET and audit use the cleaned value',async()=>{
+  const bad='Fake\uD800Name',phone='+12125550123',user={username:'fake_clean_name',role:'sales',password:'Fake-password-123'};
+  const audit=async(entity:string,id:string,key:string,expected:unknown)=>{
+    const row=await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity=?1 AND entity_id=?2 AND action='create'").bind(entity,id).first<{after_json:string}>();
+    expect(row).not.toBeNull();expect(JSON.parse(row!.after_json)[key]).toBe(expected);
+  };
+  await denied(req('POST','/families','admin',cardInput(phone,{parent_name:bad})));
+  const f=(await createCard(phone,{parent_name:dirty,notes:'\u202e\u200b'})).family;
+  const childPath='/families/'+f.id+'/children',objectionPath='/families/'+f.id+'/objections';
+  await denied(req('POST',childPath,'admin',{name:bad}));
+  await denied(req('POST',objectionPath,'admin',{objection_key:'other',note:bad}));
+  await denied(req('POST','/teachers','admin',{...teacherInput,name:bad}));
+  await denied(req('POST','/users','owner',{...user,name:bad}));
+  const ch=await req('POST',childPath,'admin',{name:dirty});expect(ch.status).toBe(201);const c=ch.json.children[0];
+  const tr=await req('POST','/teachers','admin',teacherInput);expect(tr.status).toBe(201);const t=tr.json.teacher;
+  const ur=await req('POST','/users','owner',{...user,name:dirty});expect(ur.status).toBe(201);const u=ur.json.user;
+  const obj=await req('POST',objectionPath,'admin',{objection_key:'other',note:'\u202e\u2069\u200b'});expect(obj.status).toBe(201);
+  const o=obj.json.objections[0],card=await req('GET','/families/'+f.id,'admin');
+  expect(card.json).toMatchObject({family:{parent_name:clean,notes:null},children:[{id:c.id,name:clean}],objections:[{id:o.id,note:null}]});
+  expect(await env.DB.prepare('SELECT note FROM family_objections WHERE id=?1').bind(o.id).first()).toEqual({note:null});
+  expect(await env.DB.prepare('SELECT notes FROM families WHERE id=?1').bind(f.id).first()).toEqual({notes:null});
+  expect((await req('GET','/teachers/'+t.id,'admin')).json.teacher.name).toBe(clean);
+  expect((await req('GET','/users','owner')).json.users.find((x:{id:string})=>x.id===u.id)?.name).toBe(clean);
+  await audit('families',f.id,'parent_name',clean);await audit('children',c.id,'name',clean);await audit('teachers',t.id,'name',clean);await audit('users',u.id,'name',clean);await audit('family_objections',o.id,'note',null);
+  const max='😀'.repeat(60),over=max+'A';
+  for(const [path,role,id,exp] of [[childPath,'admin',c.id,c.updated_at],['/teachers','admin',t.id,t.updated_at],['/users','owner',u.id,u.updated_at]] as const){
+    await denied(req('PATCH',path+'/'+id,role,{name:bad,expected_updated_at:exp}));
+    await denied(req('PATCH',path+'/'+id,role,{name:over,expected_updated_at:exp}));
+    expect((await req('PATCH',path+'/'+id,role,{name:max,expected_updated_at:exp})).status).toBe(200);
+  }
+});
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('preapproved message create and patch reject invalid content and persist cleaned multiline text',async()=>{
+  const path='/preapproved-messages',raw='  Cafe\u0301\u200b \r\n  مُعَلِّم\u202e  ',expected='Café\nمُعَلِّم';
+  const bad=['Fake\uD800','Fake\0Message','Fake\u0085Message','\u202e\n\u2069','\u200b\n\u200b'];
+  for(const message_text of bad)await denied(req('POST',path,'admin',{message_text}));
+  const created=await req('POST',path,'admin',{message_text:raw});expect(created.status).toBe(201);
+  const row=created.json.message;expect(row.message_text).toBe(expected);
+  for(const message_text of bad)await denied(req('PATCH',path+'/'+row.id,'admin',{message_text,expected_updated_at:row.updated_at}));
+  const listed=await req('GET',path,'admin');expect(listed.status).toBe(200);
+  expect(JSON.stringify(listed.json)).toContain(JSON.stringify(expected).slice(1,-1));
+  const audit=await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='preapproved_map' AND entity_id=?1 AND action='create'").bind(row.id).first<{after_json:string}>();
+  expect(JSON.parse(audit!.after_json).message_text).toBe(expected);
 });

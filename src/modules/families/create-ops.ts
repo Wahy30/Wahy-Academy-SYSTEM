@@ -1,5 +1,5 @@
 // Shared domain validation and transaction preparation; caller owns commit.
-import { normalizedText } from '../../shared/text';
+import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { normalizePhone, PhoneError, phoneDefaults } from '../../shared/phone';
@@ -133,7 +133,7 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
   const next_step_at = nextStepAt(input.next_step_at, now);
   const assignee_id = await assignee(db, auth, input.assignee_id);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const parent_name = text(input.parent_name, 'parent_name', 120, true);
+  const parent_name = text(input.parent_name, 'parent_name', MAX_NAME_UNITS, true);
   const mail = email(input.email);
   const state_city = text(input.state_city, 'state_city', 120);
   const language = text(input.language, 'language', 20);
@@ -203,7 +203,7 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
 export function childFields(input: Input, now: Date, partial: boolean) {
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
   const out: Record<string, unknown> = {};
-  if (!partial || has('name')) out.name = text(input.name, 'name', 120, true);
+  if (!partial || has('name')) out.name = text(input.name, 'name', MAX_NAME_UNITS, true);
   if (!partial || has('birth_year')) {
     const y = input.birth_year;
     if (y !== undefined && y !== null && (!Number.isInteger(y) || (y as number) < 1990 || (y as number) > now.getUTCFullYear())) fail('birth_year invalid');

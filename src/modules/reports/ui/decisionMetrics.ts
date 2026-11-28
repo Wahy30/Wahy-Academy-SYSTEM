@@ -1,11 +1,12 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Web-only DTO for the separately implemented GET /reports/decision-metrics.
+import type { SpendCoverageByCurrency } from '../../../contracts/report-coverage';
 export type DecisionCurrency = 'USD' | 'EGP';
 export type DecisionMetricKey = 'cost_per_paid_conversion_ad_only' | 'cac_full' | 'ltv_cash' | 'ltv_revenue' | 'roas' | 'roi' | 'payback_months' | 'ltv_to_cac';
 export type DecisionUnit = 'minor' | 'x10000' | 'bp' | 'months';
 export type DecisionValue = { value: number | null; availability: 'available' | 'unavailable'; reason_code: string | null };
 export type DecisionMetric = DecisionValue & { key: DecisionMetricKey; unit: DecisionUnit; n: number | null; small_sample: boolean | null; basis: string };
-export type DecisionMetricsDto = { as_of: string; period: { from: string; to: string }; currencies: { currency: DecisionCurrency; metrics: DecisionMetric[] }[]; attended_trials: DecisionValue };
+export type DecisionMetricsDto = { as_of: string; period: { from: string; to: string }; currencies: { currency: DecisionCurrency; metrics: DecisionMetric[] }[]; attended_trials: DecisionValue; spend_coverage?: SpendCoverageByCurrency | null };
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fixed presentation labels; never expose arbitrary reason/basis text from the server.

@@ -343,6 +343,13 @@ describe('تنبيه حد ساعات المدرس', () => {
     await flush();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'teacher_near_capacity' AND teacher_id = ?1 AND scope = 'teacher'", t)).toBe(1);
     expect((await req('GET', `/subscriptions/capacity?teacher_id=${t}`, 'coordinator')).json).toMatchObject({ used_minutes: 180, near_limit: true });
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    for(const role of ['owner','coordinator'] as const){
+      const load=await req('GET',`/subscriptions/capacity?teacher_id=${t}`,role);
+      expect(load.status).toBe(200);
+      expect(load.json).toEqual({teacher_id:t,used_minutes:180,max_minutes:200,percent:90,warn_percent:90,near_limit:true,at_limit:false});
+    }
+    expect((await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'marketing')).status).toBe(403);
     // ١٢٠٪: التنسيق ممنوع؛ الإدارة من غير سبب ممنوعة؛ بسبب ← مسموح ومتسجل في audit.
     expect((await subscribe(c.childId, t, 30, [['19:00']])).status).toBe(409);
     expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(409);
@@ -350,6 +357,9 @@ describe('تنبيه حد ساعات المدرس', () => {
     expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'because I said so' }, 'admin')).status).toBe(400);
     const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
     expect(ok.status).toBe(201);
+    const overloaded=await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'owner');
+    expect(overloaded.status).toBe(200);
+    expect(overloaded.json).toEqual({teacher_id:t,used_minutes:240,max_minutes:200,percent:120,warn_percent:90,near_limit:true,at_limit:true});
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_reason_key') = 'temporary_coverage'")).toBe(1);
     await flush();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'teacher_near_capacity'")).toBe(1);

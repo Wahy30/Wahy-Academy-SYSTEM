@@ -3,6 +3,7 @@
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { costPerPaidConversion,cohortLtv,roas,roi,paybackMonths,ltvToCac,validateEconomicsAmount,type EconomicsResult } from './economics';
 import { moneyRatio } from './acquisition';
+import type { SpendCoverageByCurrency } from '../../contracts/report-coverage';
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Mirror the sibling screen's decisionMetrics.ts contract without a dependency on its unmerged branch.
@@ -20,7 +21,7 @@ const definitions=[
 ] as const;
 type Definition=(typeof definitions)[number];
 export type DecisionMetric=DecisionValue & {key:Definition[0];unit:Definition[1];basis:Definition[2];n:number|null;small_sample:boolean|null};
-export type DecisionMetricsDto={as_of:string;period:{from:string;to:string};currencies:{currency:Currency;metrics:DecisionMetric[]}[];attended_trials:DecisionValue};
+export type DecisionMetricsDto={as_of:string;period:{from:string;to:string};currencies:{currency:Currency;metrics:DecisionMetric[]}[];attended_trials:DecisionValue;spend_coverage?:SpendCoverageByCurrency|null};
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // F02: internal evidence from a trusted source reader, never accepted from HTTP or serialized in the DTO.
 // Until a reviewed acquisition-window/cost/reconciliation producer exists, the route supplies no evidence.

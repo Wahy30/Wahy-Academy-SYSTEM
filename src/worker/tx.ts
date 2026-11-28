@@ -1,6 +1,6 @@
 // تنفيذ Tx (src/contracts/module.ts): كل الكتابات + audit + outbox في db.batch() واحد.
 import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
-import type { EventName, EventPayloads } from '../contracts/events';
+import { MAX_EVENT_ATTEMPTS, type EventName, type EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
 import { ulid } from '../shared/ulid';
 import { ApiError } from '../contracts/api';
@@ -162,6 +162,23 @@ export class TxImpl implements Tx {
     this.pushAudit({ entity: 'jobs', entityId: id, action: 'create', after: { type, payload } });
     this.writes++;
     return id;
+  }
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  async requeueDeadEvent(id: Ulid): Promise<void> {
+    this.guard();
+    const db = this.o.db, userId = this.o.userId;
+    if (this.o.module.name !== 'core' || !userId || this.actor !== 'user:' + userId || this.o.runtimeCommitOnly) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+    const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
+    if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+    const row = await db.prepare('SELECT status, attempts, locked_until, updated_at FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string}>();
+    if (!row) throw new ApiError('not_found', 'الحدث غير متاح');
+    if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS || row.locked_until !== null) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
+    this.assert(staff, [userId]);
+    this.assert("SELECT 1 FROM events WHERE id=?1 AND status='failed' AND attempts=?2 AND locked_until IS NULL AND updated_at=?3", [id,row.attempts,row.updated_at]);
+    this.stmts.push(db.prepare("UPDATE events SET status='pending', attempts=0, locked_until=NULL, next_attempt_at=NULL, last_error=NULL, failure_kind=NULL, updated_at=?2 WHERE id=?1").bind(id,this.nowIso()));
+    this.pushAudit({entity:'events',entityId:id,action:'requeue',before:{status:row.status,attempts:row.attempts},after:{status:'pending',attempts:0}});
+    this.writes++;
   }
 
   /** للبنية التحتية بس (علامة «اتنفذ»، تقدم الـ job، مهمة تنبيه). */

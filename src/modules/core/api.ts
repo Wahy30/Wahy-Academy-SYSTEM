@@ -6,6 +6,7 @@ import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login
 import { changeOwnPassword, createUser, getUserView, listUsers, resetPassword, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
 import { ROLE_GRANTS } from '../../contracts/permissions';
+import { TxImpl } from '../../worker/tx';
 
 /** GET /api/health — عام، قراءة بس (مبيكتبش في D1). */
 export const health: RouteHandler = async (c) => {
@@ -17,6 +18,15 @@ export const health: RouteHandler = async (c) => {
 export const healthCheck: RouteHandler = async (c) => {
   const db = await recordHealthCheck(c.env.DB, c.var.tx, new Date());
   return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db });
+};
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const outboxRequeue: RouteHandler = async (c) => {
+  const p = c.var.principal, tx = c.var.tx;
+  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || !(tx instanceof TxImpl)) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+  await tx.requeueDeadEvent(c.req.param('id')!);
+  await tx.commit();
+  return c.json({ok:true});
 };
 
 // ---------- الدخول و2FA (مهمة ٢) ----------

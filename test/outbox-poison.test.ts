@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { runOutbox } from '../src/worker/outbox';
 import { MAX_EVENT_ATTEMPTS } from '../src/contracts/events';
 import { ulid } from '../src/shared/ulid';
+import { cairoToday } from '../src/shared/time';
 import { count, resetTables, testRuntime } from './support/harness';
 
 beforeEach(resetTables);
@@ -16,7 +17,7 @@ it('counts malformed JSON as a failure without stopping the next event', async (
   expect(await status(good)).toMatchObject({status:'done',attempts:0,locked_until:null});
   expect(await count('SELECT COUNT(*) AS n FROM demo_effects WHERE event_id=?1',good)).toBe(1);
   expect(await count('SELECT COUNT(*) AS n FROM demo_effects WHERE event_id=?1',bad)).toBe(0);
-  for(let i=2;i<=MAX_EVENT_ATTEMPTS;i++) await runOutbox(env,rt,new Date(now.getTime()+i*60_000));
+  for(const minutes of [5,15,35,75]) await runOutbox(env,rt,new Date(now.getTime()+minutes*60_000));
   expect(await status(bad)).toMatchObject({status:'failed',attempts:MAX_EVENT_ATTEMPTS,locked_until:null});
-  expect(await count('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1',`event_failed:${bad}`)).toBe(1);
+  expect(await count('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1',`event_failed:invalid_payload:${cairoToday(new Date(now.getTime()+75*60_000))}`)).toBe(1);
 });

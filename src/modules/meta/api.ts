@@ -2,7 +2,8 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
 import { csvRows, normalize, readBody } from './validation';
-import { readJson } from '../../shared/body';
+import { readJson, readJsonObject } from '../../shared/body';
+import { connectionStatus, saveConnection, queueConnectionTest, disconnectConnection } from './connection';
 type C=Parameters<RouteHandler>[0];
 const ctx=(c:C):s.Ctx=>{
   if(!c.var.auth) throw new ApiError('unauthorized','login required');
@@ -19,3 +20,13 @@ export const importCsv:RouteHandler=async c=>{
   const x=ctx(c); s.requireScope(x.auth,'adSpend.manage');
   return c.json(await s.ingest(x,csvRows(await readBody(c.req.raw,'text/csv'))));
 };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Fixed errors only; never pass transport, DB, validation inputs or crypto exceptions to app logging.
+const secure=(run:RouteHandler):RouteHandler=>async c=>{
+  try{if(Object.keys(c.req.queries()).length)throw new ApiError('validation','unexpected query');return await run(c);}catch(e){if(e instanceof ApiError)throw new ApiError(e.code,'meta connection unavailable');throw new ApiError('internal','meta connection unavailable');}
+};
+const empty=async(c:C)=>{if(c.req.raw.body&&Object.keys(await readJsonObject(c.req.raw)).length)throw new ApiError('validation','unexpected fields');};
+export const connectionGet=secure(async c=>c.json(await connectionStatus(ctx(c),c.env)));
+export const connectionSave=secure(async c=>c.json(await saveConnection(ctx(c),c.env,await readJsonObject(c.req.raw,'meta'))));
+export const connectionTest=secure(async c=>{await empty(c);return c.json(await queueConnectionTest(ctx(c),c.env),202);});
+export const connectionDisconnect=secure(async c=>{await empty(c);return c.json(await disconnectConnection(ctx(c)));});

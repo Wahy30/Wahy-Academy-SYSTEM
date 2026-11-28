@@ -1,0 +1,109 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Owner-only write-only credentials. No provider I/O inside an HTTP request.
+import { ApiError } from '../../contracts/api';
+import type { ConnectionStatus, PullStatus, MetaConnectionStatus } from '../../contracts/meta-connection';
+import type { HandlerCtx, HandlerTx, JobRecord, JobBatchResult } from '../../contracts/module';
+import type { Env } from '../../worker/env';
+import { ulid } from '../../shared/ulid';
+import { cairoToday, addDays } from '../../shared/time';
+import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
+import { hasMetaBillingAccount } from '../billing/queries';
+import { integrationKeyAvailable, openIntegrationValue, sealIntegrationValue } from '../../integrations/credential-crypto';
+import { graphMetaClient, metaLivePullReady, metaLiveReadReady, metaMappingFingerprint, validMetaCredential, type MetaCredential, type MetaCredentialClientFactory } from '../../integrations/meta-graph';
+import type { Ctx } from './service';
+import type { MetaPullConfig } from './daily-pull';
+export const META_CONNECTION_JOB='meta.testConnection';
+const ID='meta',TABLE='integration_credentials';
+type Stored={revision:string;account_ciphertext:string;token_ciphertext:string|null;test_job_id:string|null};
+type TestJob={status:string;cursor:string|null};
+const unavailable=():never=>{throw new ApiError('internal','meta connection unavailable');};
+const invalid=():never=>{throw new ApiError('validation','invalid meta credentials');};
+const conflict=():never=>{throw new ApiError('conflict','meta connection changed or unavailable');};
+const read=(db:D1Database)=>db.prepare('SELECT revision,account_ciphertext,token_ciphertext,test_job_id FROM integration_credentials WHERE id=?1').bind(ID).first<Stored>();
+const readTest=async(env:Env,s:Stored)=>s.test_job_id?env.DB.prepare("SELECT status,cursor FROM jobs WHERE id=?1 AND type=?2 AND deleted_at IS NULL AND json_extract(payload_json,'$.revision')=?3 AND json_extract(payload_json,'$.mapping_fingerprint')=?4").bind(s.test_job_id,META_CONNECTION_JOB,s.revision,await metaMappingFingerprint(env)).first<TestJob>():null;
+const tested=(j:TestJob|null)=>j?.status==='done'&&j.cursor==='connected';
+const readAllowed=(env:Env)=>env.APP_ENV==='local'||metaLiveReadReady(env);
+const pullAllowed=(env:Env)=>env.APP_ENV==='local'||metaLivePullReady(env);
+async function owner(ctx:Ctx,write=false){
+  const p=ctx.auth.principal;if(ctx.auth.permission!=='settings.manage'||ctx.auth.scope!=='all'||p.kind!=='user'||p.role!=='owner'||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','owner required');
+  const user=await getUserRef(ctx.db,p.userId);if(!user?.active||user.role!=='owner')throw new ApiError('forbidden','owner required');
+  if(write)ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[p.userId,'owner']);
+}
+function guard(tx:HandlerTx,s:Stored|null){
+  if(!s){tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM integration_credentials WHERE id=?1)',[ID]);return;}
+  tx.assert('SELECT 1 FROM integration_credentials WHERE id=?1 AND revision=?2 AND test_job_id IS ?3',[ID,s.revision,s.test_job_id]);
+}
+const audit=(action:string,configured:boolean)=>({entity:TABLE,entityId:ID,action,after:{configured}});
+async function credential(env:Env,s:Stored):Promise<MetaCredential>{
+  if(!s.token_ciphertext)throw Error('meta connection unavailable');
+  const result={account_id:await openIntegrationValue(env,ID,'account',s.account_ciphertext),access_token:await openIntegrationValue(env,ID,'token:'+s.revision,s.token_ciphertext)};
+  if(!validMetaCredential(result))throw Error('meta connection unavailable');return result;
+}
+function client(env:Env,c:MetaCredential,s:Stored,fake?:MetaCredentialClientFactory){
+  if(env.APP_ENV==='local')return fake?.(c)??null;
+  return metaLiveReadReady(env)?graphMetaClient(env,c,async()=>{const latest=await read(env.DB);return !!latest?.token_ciphertext&&latest.revision===s.revision&&latest.test_job_id===s.test_job_id;}):null;
+}
+export async function connectionStatus(ctx:Ctx,env:Env):Promise<MetaConnectionStatus>{
+  await owner(ctx);const s=await read(ctx.db);
+  if(!s?.token_ciphertext)return {configured:false,connection_status:'not_configured',pull_status:'not configured'};
+  let connection_status:ConnectionStatus='untested',pull_status:PullStatus='awaiting connection';
+  if(!integrationKeyAvailable(env))connection_status='key_unavailable';
+  else if(!readAllowed(env))connection_status='deployment_pending';
+  else{const t=await readTest(env,s);if(tested(t))connection_status='connected';else if(t?.status==='queued'||t?.status==='running')connection_status='testing';else if(t?.cursor==='deployment pending')connection_status='deployment_pending';else if(t)connection_status='failed';}
+  if(await hasMetaBillingAccount(ctx.db,'USD'))pull_status='blocked: accounting cutover';
+  else if(!pullAllowed(env))pull_status='deployment pending';
+  else if(connection_status==='connected'){
+    pull_status='ready';const last=await ctx.db.prepare("SELECT status,cursor FROM jobs WHERE type='meta.pullDailySpend' AND deleted_at IS NULL AND json_extract(payload_json,'$.revision')=?1 ORDER BY created_at DESC,id DESC LIMIT 1").bind(s.revision).first<TestJob>();
+    if(last?.status==='queued'||last?.status==='running'||last?.status==='failed')pull_status=last.status;
+    else if(last?.cursor==='observed'||last?.cursor==='missing')pull_status=last.cursor;
+  }
+  return {configured:true,connection_status,pull_status};
+}
+export async function saveConnection(ctx:Ctx,env:Env,input:unknown){
+  await owner(ctx,true);if(!validMetaCredential(input))return invalid();if(!integrationKeyAvailable(env))return unavailable();
+  const old=await read(ctx.db),revision=ulid();let accountCipher:string,tokenCipher:string;
+  try{
+    if(old){if(await openIntegrationValue(env,ID,'account',old.account_ciphertext)!==input.account_id)return conflict();accountCipher=old.account_ciphertext;}
+    else accountCipher=await sealIntegrationValue(env,ID,'account',input.account_id);
+    tokenCipher=await sealIntegrationValue(env,ID,'token:'+revision,input.access_token);
+  }catch(e){if(e instanceof ApiError)throw e;return unavailable();}
+  guard(ctx.tx,old);
+  if(old)ctx.tx.run('UPDATE integration_credentials SET revision=?2,token_ciphertext=?3,test_job_id=NULL,updated_at=?4 WHERE id=?1',[ID,revision,tokenCipher,ctx.now.toISOString()],audit('replace',true));
+  else ctx.tx.run('INSERT INTO integration_credentials(id,revision,account_ciphertext,token_ciphertext,updated_at) VALUES(?1,?2,?3,?4,?5)',[ID,revision,accountCipher,tokenCipher,ctx.now.toISOString()],audit('connect',true));
+  await ctx.tx.commit();return {configured:true};
+}
+export async function disconnectConnection(ctx:Ctx){
+  await owner(ctx,true);const s=await read(ctx.db);if(!s?.token_ciphertext)return {configured:false};
+  guard(ctx.tx,s);ctx.tx.run('UPDATE integration_credentials SET revision=?2,token_ciphertext=NULL,test_job_id=NULL,updated_at=?3 WHERE id=?1',[ID,ulid(),ctx.now.toISOString()],audit('disconnect',false));
+  await ctx.tx.commit();return {configured:false};
+}
+export async function queueConnectionTest(ctx:Ctx,env:Env){
+  await owner(ctx,true);const s=await read(ctx.db);if(!s?.token_ciphertext||!readAllowed(env)||!integrationKeyAvailable(env))return conflict();
+  const prior=await readTest(env,s);if(prior?.status==='queued'||prior?.status==='running')return {configured:true,connection_status:'testing'};
+  guard(ctx.tx,s);const job=ctx.tx.enqueueJob(META_CONNECTION_JOB,{revision:s.revision,mapping_fingerprint:await metaMappingFingerprint(env)});
+  ctx.tx.run('UPDATE integration_credentials SET test_job_id=?2,updated_at=?3 WHERE id=?1',[ID,job,ctx.now.toISOString()],audit('test_connection',true));
+  await ctx.tx.commit();return {configured:true,connection_status:'testing'};
+}
+export async function runConnectionTest(job:JobRecord,ctx:HandlerCtx,fake?:MetaCredentialClientFactory):Promise<JobBatchResult>{
+  const p=job.payload as {revision?:unknown;mapping_fingerprint?:unknown}|null;
+  if(job.type!==META_CONNECTION_JOB||ctx.tx.actor!=='job:'+META_CONNECTION_JOB||job.cursor!==null||typeof p?.revision!=='string')throw Error('invalid meta connection job');
+  try{
+    const s=await read(ctx.env.DB);if(!s?.token_ciphertext||s.revision!==p.revision||s.test_job_id!==job.id)return {cursor:'superseded',done:true};
+    if(!readAllowed(ctx.env)||p.mapping_fingerprint!==await metaMappingFingerprint(ctx.env))return {cursor:'deployment pending',done:true};
+    const c=client(ctx.env,await credential(ctx.env,s),s,fake);if(!c)return {cursor:'deployment pending',done:true};
+    const latest=await read(ctx.env.DB);if(latest?.revision!==s.revision||latest.test_job_id!==job.id
+||!latest.token_ciphertext)return {cursor:'superseded',done:true};
+    guard(ctx.tx,s);await c.testConnection(addDays(cairoToday(ctx.now),-1));
+    return {cursor:'connected',done:true};
+  }catch{throw Error('meta connection test failed');}
+}
+// The runtime owns commit; no credential in a job payload. Recheck the same revision and test receipt before financial writes.
+export async function storedPullConfig(ctx:HandlerCtx,fake?:MetaCredentialClientFactory):Promise<MetaPullConfig|undefined>{
+  try{
+    if(!pullAllowed(ctx.env))return undefined;
+    const s=await read(ctx.env.DB);if(!s?.token_ciphertext||!s.test_job_id||!tested(await readTest(ctx.env,s)))return undefined;
+    const c=client(ctx.env,await credential(ctx.env,s),s,fake);if(!c)return undefined;
+    return {account:'usd',client:c,revision:s.revision,testJobId:s.test_job_id,mappingFingerprint:await metaMappingFingerprint(ctx.env)};
+  }catch{throw Error('meta credential unavailable');}
+}
+export const STORED_PULL_FENCE="SELECT 1 FROM integration_credentials c JOIN jobs j ON j.id=c.test_job_id WHERE c.id='meta' AND c.revision=?1 AND c.test_job_id=?2 AND c.token_ciphertext IS NOT NULL AND j.type='meta.testConnection' AND j.status='done' AND j.cursor='connected' AND j.deleted_at IS NULL AND json_extract(j.payload_json,'$.revision')=c.revision AND json_extract(j.payload_json,'$.mapping_fingerprint')=?3";

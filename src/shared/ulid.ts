@@ -13,3 +13,6 @@ export function ulid(now: number = Date.now()): string {
   for (const b of bytes) rand += ALPHABET[b % 32];
   return time + rand;
 }
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const isUlid=(v:unknown):v is string=>typeof v==='string'&&v.length===26&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);

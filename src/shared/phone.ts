@@ -2,6 +2,7 @@
 // من غير أي مكتبة: السوق المستهدف أمريكا (+1)، فالمنطق هنا لـ NANP + كود الدولة لأي رقم تاني.
 // مفيش log لأي رقم هنا ولا في أي حتة.
 
+import { stripBidi } from './text';
 export class PhoneError extends Error {}
 
 /** أكواد دول بتستخدم 0 كـ trunk prefix محليًا (مصر، بريطانيا، السعودية، الإمارات). */
@@ -136,5 +137,4 @@ export function phoneDefaults(e164: string): PhoneDefaults {
 }
 
 /** للاختبارات: مفيش area code متكرر بين منطقتين. */
-export const _zoneTableSize = () => ZONE_BY_CODE.size;import { stripBidi } from './text';
-
+export const _zoneTableSize = () => ZONE_BY_CODE.size;

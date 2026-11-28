@@ -13,6 +13,7 @@ export default defineConfig({
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
           // مهمة ٧: seed أسعار staging المؤقتة (الملف نفسه) — التيست بيشغله مرتين ويتأكد إنه مبيكررش.
           TEST_STAGING_SEED: readFileSync('./seeds/staging-prices.sql', 'utf8'),
+          TEST_STAGING_REAL_SEED: readFileSync('./seeds/staging-real-prices.sql', 'utf8'),
           // مفتاح عشوائي جديد كل تشغيل — مفيش أي مفتاح متخزن في git.
           TOTP_ENC_KEY: randomBytes(32).toString('base64url'),
         },

@@ -31,7 +31,9 @@ async function familyChild(phone:string){
 }
 function stringId(v:unknown){if(typeof v!=='string'||!v)throw Error('missing fictional id');return v;}
 async function bookedTeacher(user_id:string){
- const r=await req('POST','/teachers','admin',{name:'Fake Teacher',gender:'female',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,user_id});
+ // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+ // Distinct linked teachers in OD-01 and OD-07 must not collide with the manual name guard.
+ const r=await req('POST','/teachers','admin',{name:'Fake Teacher '+user_id,gender:'female',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,user_id});
  expect(r.status).toBe(201);const id=stringId(r.json.teacher.id);
  for(let weekday=0;weekday<7;weekday++)expect((await req('POST','/teachers/'+id+'/availability','admin',{weekday,start_local:'16:00',end_local:'23:00'})).status).toBe(201);
  return id;

@@ -22,4 +22,10 @@ export interface Env {
   META_LEAD_ACTION?: string;
   META_ACTION_ATTRIBUTION_WINDOWS?: string;
   META_ACTION_REPORT_TIME?: string;
+  /** Backup-to-Drive OAuth (T02-07). Live only when APP_ENV is staging/production and BACKUP_DRIVE_ENABLED='true'. */
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
+  GOOGLE_OAUTH_REFRESH_TOKEN?: string;
+  GOOGLE_DRIVE_FOLDER_ID?: string;
+  BACKUP_DRIVE_ENABLED?: string;
 }

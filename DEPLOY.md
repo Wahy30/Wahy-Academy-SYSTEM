@@ -44,6 +44,12 @@ curl https://wahy-api-staging.<your-subdomain>.workers.dev/api/health
 | الاسم | لزمته | التوليد |
 |---|---|---|
 | `TOTP_ENC_KEY` | تشفير أسرار الـ 2FA (AES-GCM). **لو ضاع، كل الـ 2FA لازم يتعمل تاني** — احفظه في مكان آمن برّا السيستم. من غيره المالك والإدارة ميقدروش يدخلوا (fail closed). | `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+<!-- proposed by engineer, ChatGPT and Gemini; owners have NOT seen it -->
+| `GOOGLE_OAUTH_CLIENT_ID` | backup الـ Drive (T02-07). Client ID بتاع OAuth client في Google Cloud بتاع المالك. | Google Cloud Console → Credentials → OAuth client (Web) |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | سر الـ OAuth client ده. | نفس الشاشة |
+| `GOOGLE_OAUTH_REFRESH_TOKEN` | refresh token بصلاحية `drive.file` بس، متولد من حساب المالك. | OAuth playground/سكربت بصلاحية `https://www.googleapis.com/auth/drive.file` |
+| `GOOGLE_DRIVE_FOLDER_ID` | فولدر الـ backups في Drive المالك. | آخر جزء في رابط الفولدر |
+و`BACKUP_DRIVE_ENABLED='true'` بتتحط كـ var (مش secret) في `wrangler.toml` لكل بيئة وقت التفعيل. من غيرهم الـ export مقفول (BACKUP.md §٣).
 
 ## ٧. أول مالك (مرة واحدة)
 ```bash

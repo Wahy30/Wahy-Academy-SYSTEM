@@ -43,10 +43,14 @@ npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=2026-
 |---|---|---|---|---|
 | _لسه متشغلتش على staging_ | | | | |
 
-## ٣. export لـ Google Drive بتاع المالك — بعدين (placeholder)
-- **مش متنفذ دلوقتي.** بيتضاف لما المالك يجهز الحساب ويقرر (TASKS.md مهمة ٢).
-- الشكل المقترح لما ييجي (للنقاش، مش قرار): job في جدول `jobs` بيقسم الـ export دفعات (٥٠–١٠٠ صف) على Cron اليومي، والرفع من `src/integrations/` بس، والتوكن في `wrangler secret`. كل export يتسجل في `audit_log` (مين، إيه، إمتى).
-- TODO(المالك): حساب Google Drive، الفولدر، وهل الـ export مشفر.
+## ٣. export لـ Google Drive بتاع المالك (T02-07)
+<!-- proposed by engineer, ChatGPT and Gemini; owners have NOT seen it -->
+<!-- reviewed by ChatGPT and Gemini only, not an independent human review -->
+- **الحالة: متنفذ (staging/production بس، ومقفول لحد ما الربط يتظبط).** الـ Cron اليومي بيصفّي job `backup.driveExport` بس لو `BACKUP_DRIVE_ENABLED='true'` وأسرار الـ OAuth والفولدر متظبطين؛ غير كده بيسجّل «not configured» ومبيعملش حاجة.
+- **الشكل:** ملف `.sql` واحد يوميًّا (`wahy-backup-YYYY-MM-DD.sql`) فيه `INSERT` لكل صف في كل جدول بيانات، بيترفع resumable على فولدر المالك. الجداول المستبعدة (مش بيانات ولاد ولا مالية): مخازن أسرار الخدمات الخارجية (`integration_credentials`)، الجلسات والتوكنات (`user_sessions`, `api_tokens`)، سجلات الدخول والبنية التحتية (`login_attempts`, `tx_guards`, `jobs`, `events`, `event_handlers_done`, `audit_log`, `audit_redactions`, `notification_queue`)، ونسخ الجداول المؤقتة بتاعة الـ migrations.
+- **التقسيم:** كل دفعة بتقرأ صفحات ١٠٠ صف لحد ما يتكوّن chunk كامل (مضاعف ٢٥٦ KiB زي ما Drive بيشترط)، وبتتكتب علامة التقدم (cursor) في نفس الـ batch زي باقي الـ jobs — الاتقطاع بيكمّل من مكانه.
+- **التسجيل:** كل export مكتمل بينزل صف في `backup_exports` (اليوم، اسم الملف، معرف الملف في Drive، عدد الجداول والصفوف والبايتات) + سطر في `audit_log`. الأسرار في `wrangler secret` بس، والرفع من `src/integrations/google-drive.ts` بس، وفشل Drive بيخلي الـ job يعيد المحاولة برسالة خطأ عامة من غير أي سر فيها.
+- TODO(المالك): إنشاء مشروع Google Cloud، تفعيل Drive API، عمل OAuth client، توليد refresh token بصلاحية `drive.file`، وتحديد الفولدر — بعدها تتظبط الأسرار و`BACKUP_DRIVE_ENABLED` (شوف DEPLOY.md).
 
 ## ٤. اللي مش موجود (عن قصد)
 - مفيش R2، ولا أي تخزين ملفات مدفوع، ولا نسخ لخدمة خارجية دلوقتي.

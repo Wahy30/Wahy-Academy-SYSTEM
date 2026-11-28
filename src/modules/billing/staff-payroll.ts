@@ -29,7 +29,7 @@ function input(ctx:Ctx,raw:unknown):StaffPayrollInput{
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Department and category are derived from the canonical staff identity, not supplied by the client.
-const MEMBER="SELECT s.version AS staff_member_version,d.code AS department_code,d.version AS department_version,d.counts_as_acquisition_cost,d.expense_category_code AS category_code FROM staff_members s JOIN departments d ON d.code=s.department_code WHERE s.id=?1 AND s.teacher_id IS NULL AND d.payroll_backend='staff' AND d.active=1 AND (s.user_id IS NULL OR EXISTS(SELECT 1 FROM users u WHERE u.id=s.user_id AND u.deleted_at IS NULL)) AND NOT EXISTS(SELECT 1 FROM teachers t WHERE t.user_id=s.user_id AND t.deleted_at IS NULL)";
+const MEMBER="SELECT s.version AS staff_member_version,d.code AS department_code,d.version AS department_version,d.counts_as_acquisition_cost,d.expense_category_code AS category_code FROM staff_members s JOIN departments d ON d.code=s.department_code WHERE s.id=?1 AND s.anonymized_at IS NULL AND s.teacher_id IS NULL AND d.payroll_backend='staff' AND d.active=1 AND (s.user_id IS NULL OR EXISTS(SELECT 1 FROM users u WHERE u.id=s.user_id AND u.deleted_at IS NULL)) AND NOT EXISTS(SELECT 1 FROM teachers t WHERE t.user_id=s.user_id AND t.deleted_at IS NULL)";
 async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFacts>{
   const m=await ctx.db.prepare(MEMBER).bind(v.staff_member_id).first<Membership>();if(!m)return conflict('staff payroll member unavailable');
   const category=await expenseCategory(ctx,m.category_code);

@@ -136,5 +136,5 @@ export const daily: DailyHook = async ({ env, tx, now, today }) => {
   if (!running) tx.enqueueJob(GENERATE_JOB, { date: today });
 };
 
-/** دفعة توليد (١٠ اشتراكات) — الأثر + الـ cursor في نفس الـ batch. */
-export const generateLessons: JobRunner = async (job, { env, tx, now }) => generateBatch(env.DB, tx, job.cursor, now, GENERATE_BATCH);
+/** دفعة توليد (١٠ اشتراكات) — لكل اشتراك معاملة مستقلة مع تقدم الـ cursor. */
+export const generateLessons: JobRunner = async (job, { env, runItem, now }) => generateBatch(env.DB, runItem, job.cursor, now, GENERATE_BATCH);

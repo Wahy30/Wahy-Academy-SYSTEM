@@ -1,6 +1,6 @@
 // Shared lesson generation — extracted from service.ts without behavior changes.
 import { BookingError } from './booking';
-import type { HandlerTx } from '../../contracts/module';
+import type { HandlerTx, JobItemRunner } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { addDays, CAIRO_TZ, cairoToday, localDate, weekdayOf, zonedToUtc } from '../../shared/time';
 import { assertFreeAtCommit, busyFor } from '../../worker/teacher-busy';
@@ -159,23 +159,29 @@ export async function generate(
   return { created, conflicts, regenerated, until: until !== s.lessons_generated_until ? until : null, blocked: false };
 }
 
-export async function generateBatch(db: D1Database, tx: HandlerTx, cursor: string | null, now: Date, limit: number) {
-  const horizon = await horizonDays(db);
-  const until = addDays(cairoToday(now), horizon - 1);
-  const rows = await subscriptionsNeedingLessons(db, until, cursor ?? '', limit, cairoToday(now));
-  let created = 0;
-  const seen: BatchSeen = new Map(); // H-02: تضارب بين حصص نفس الدفعة (لسه مش في الـ DB)
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function generateBatch(db: D1Database, runItem: JobItemRunner, cursor: string | null, now: Date, limit: number) {
+  const horizon = await horizonDays(db), today = cairoToday(now);
+  const until = addDays(today, horizon - 1);
+  const rows = await subscriptionsNeedingLessons(db, until, cursor ?? '', limit, today);
   for (const s of rows) {
-    if (s.status === 'paused') assertPauseSnapshot(tx, s);
-    const pkg = (await getPackage(db, s.package_id))!;
-    const g = await generate(db, tx, s, await schedulesOf(db, s.id), pkg.lesson_minutes, now, horizon, { seen });
-    created += g.created;
-    if (g.until === null) continue;
-    // cache التوليد (زي stage_cached_at): مبيغيرش updated_at عشان ميكسرش تعديل حد فاتح الاشتراك، بس الحالة لازم متتغيرش.
-    tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, s.updated_at]);
-    tx.run(`UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1 AND updated_at = ?3`, [s.id, g.until, s.updated_at], {
-      entity: 'subscriptions', entityId: s.id, action: 'generate_lessons', after: { lessons_generated_until: g.until, created: g.created, conflicts: g.conflicts },
-    });
+    await runItem(s.id, async tx => {
+      if (s.status === 'paused') assertPauseSnapshot(tx, s);
+      const pkg = await getPackage(db, s.package_id), scheds = await schedulesOf(db, s.id);
+      if (!pkg || !scheds.length) return null;
+      // H-02: earlier successful items are now visible in DB; never share staged seen entries across items.
+      const g = await generate(db, tx, s, scheds, pkg.lesson_minutes, now, horizon);
+      if (g.blocked) return null; // M-07: keep watermark and reassign task; also make the skip visible.
+      if (g.until !== null) {
+        // cache التوليد: مبيغيرش updated_at، بس الحالة لازم متتغيرش.
+        tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, s.updated_at]);
+        tx.run(`UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1 AND updated_at = ?3`, [s.id, g.until, s.updated_at], {
+          entity: 'subscriptions', entityId: s.id, action: 'generate_lessons', after: { lessons_generated_until: g.until, created: g.created, conflicts: g.conflicts },
+        });
+      }
+      return g.created;
+    }, { dedupeKey: `lesson_generation_failed:${s.id}:${today}`, title: `تعذر توليد الحصص للاشتراك ${s.id}` });
   }
-  return { cursor: rows.length ? rows[rows.length - 1]!.id : cursor, done: rows.length < limit, processed: created };
+  // Progress is already checkpointed atomically by the runner, including on a later infrastructure failure.
+  return { cursor: rows.length ? rows[rows.length - 1]!.id : cursor, done: rows.length < limit, processed: 0 };
 }

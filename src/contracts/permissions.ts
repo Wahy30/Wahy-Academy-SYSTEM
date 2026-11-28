@@ -49,6 +49,8 @@ export const PERMISSIONS = [
   'adSpend.manage',
   // لوحة الأرقام وتقرير المالك
   'reports.read',
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  'tasks.read', // Q17 UNCONFIRMED owner matrix; read-only pilot. No tasks.write.
   // الأسعار والخصومات والإعدادات
   'settings.manage',
   'imports.manage', // Task 8a: owner/admin only.
@@ -136,6 +138,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'billing.recordPayment': 'own',
     'adSpend.read': 'all',
     'reports.read': 'team',
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    'tasks.read': 'own',
   },
   coordinator: {
     'account.self': 'all',
@@ -153,6 +157,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'subscriptions.aggregate': 'all',
     'progressReports.read': 'all',
     'progressReports.review': 'all',
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    'tasks.read': 'all', // Operational family/teacher rows only; enforced by Tasks SQL.
   },
   teacher: {
     'account.self': 'all',

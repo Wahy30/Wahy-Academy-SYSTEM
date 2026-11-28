@@ -1,13 +1,21 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional fixtures; money logic reviewed by ChatGPT only, not an independent human review.
 import { env } from 'cloudflare:test';
-import { beforeEach,expect,it } from 'vitest';
+import { afterEach,beforeEach,expect,it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { createCard,frt,resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 import { paymentIdentity } from '../src/modules/billing/service';
 import { normalize } from '../src/modules/billing/validation';
-beforeEach(resetFamilies);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Same test-only FK-ordered cleanup as billing-requests-domain.test.ts; keep runtime guards enabled.
+async function clearRequests(){
+  const names=['billing_request_allocation_no_delete','billing_request_no_delete'];
+  const trgs=await Promise.all(names.map(n=>env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
+  await env.DB.batch([...names.map(n=>env.DB.prepare('DROP TRIGGER '+n)),env.DB.prepare('DELETE FROM payment_request_allocations'),env.DB.prepare('DELETE FROM payment_requests'),...trgs.map(t=>env.DB.prepare(t!.sql))]);
+}
+beforeEach(async()=>{await clearRequests();await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
+afterEach(clearRequests);
 const at=new Date(Date.now()-86400000).toISOString(),key=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const direct='/api/billing/payments',requests='/api/billing/payment-requests';
 const post=(path:string,body:unknown,role:'admin'|'sales'='admin',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});

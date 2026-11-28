@@ -109,7 +109,7 @@ export async function dispatchEvent(env: Env, rt: Runtime, eventId: Ulid, now: D
     tx.addInfra(update, ...systemAlertStatements(db, {
       dedupeKey: outboxAlertKey(kind, now),
       title: kind === 'invalid_payload' ? 'أحداث فشلت نهائيًا: بيانات حدث غير صالحة' : 'أحداث فشلت نهائيًا: خطأ في المعالجة',
-      actor: 'cron:outbox', now,
+      actor: 'cron:outbox', now, eventId: ev.id,
     }));
     try { await tx.commit(); } catch (e) { if (e instanceof ApiError && e.code === 'conflict') return 'skipped'; throw e; }
     return 'failed';
@@ -120,7 +120,8 @@ export async function dispatchEvent(env: Env, rt: Runtime, eventId: Ulid, now: D
 /** الـ Cron: يلم أي حدث pending أو failed (أقل من ٥ محاولات) ويعيد تشغيله. */
 export async function runOutbox(env: Env, rt: Runtime, now: Date = new Date(), limit = OUTBOX_BATCH_LIMIT) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const budget = { remaining: Number.isSafeInteger(limit) ? Math.max(0, Math.min(limit, OUTBOX_BATCH_LIMIT)) : OUTBOX_BATCH_LIMIT };
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('outbox limit must be a positive safe integer');
+  const budget = { remaining: Math.min(limit, OUTBOX_BATCH_LIMIT) };
   const rows = await env.DB.prepare(
     `SELECT id FROM events
      WHERE status IN ('pending', 'failed') AND attempts < ?1 AND (locked_until IS NULL OR locked_until <= ?2) AND (next_attempt_at IS NULL OR next_attempt_at <= ?2)

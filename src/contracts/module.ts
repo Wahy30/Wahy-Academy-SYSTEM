@@ -127,7 +127,10 @@ export interface JobBatchResult {
   processed?: number;
 }
 /** دفعة واحدة صغيرة (٥٠–١٠٠ صف). الأثر + تقدم الـ cursor بيتكتبوا في نفس الـ batch. */
-export type JobRunner = (job: JobRecord, ctx: HandlerCtx) => Promise<JobBatchResult>;
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export type JobRunner = ((job: JobRecord, ctx: HandlerCtx) => Promise<JobBatchResult>) & {
+  isolate?: (job: JobRecord, ctx: Omit<HandlerCtx, 'tx'>) => Promise<{cursor: string; run: (tx: HandlerTx) => Promise<JobBatchResult>} | null>;
+};
 
 /** شغل الـ Cron اليومي (٠٣:٠٠ UTC). `today` بتوقيت Africa/Cairo. */
 export type DailyHook = (ctx: HandlerCtx & { today: string }) => Promise<void>;

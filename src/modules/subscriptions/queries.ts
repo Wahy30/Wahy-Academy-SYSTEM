@@ -488,3 +488,12 @@ export async function pauseHoldCandidates(db: D1Database, today: string, limit: 
     ORDER BY CASE WHEN s.pause_hold_until <= ?1 THEN 0 WHEN s.pause_id IS NULL THEN 1 ELSE 2 END, s.pause_hold_until, s.id LIMIT ?2`)
     .bind(today, limit).all<SubscriptionRow>()).results;
 }
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function releasedPausesNeedingReview(db: D1Database, today: string, limit = 10): Promise<SubscriptionRow[]> {
+  return (await db.prepare(`SELECT s.* FROM subscriptions s JOIN families f ON f.id = s.family_id
+    WHERE s.status = 'paused' AND s.deleted_at IS NULL AND s.pause_id IS NOT NULL AND s.pause_released_on IS NOT NULL AND s.pause_return_date <= ?1
+      AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND f.merged_into_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.dedupe_key = 'pause_return_review:' || s.pause_id)
+    ORDER BY s.pause_return_date, s.id LIMIT ?2`).bind(today, limit).all<SubscriptionRow>()).results;
+}

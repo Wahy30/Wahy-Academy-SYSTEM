@@ -9,6 +9,7 @@ import { getLabels } from '../core/labels';
 import { getUserRef, settingString } from '../core/queries';
 import { CONTACT_TASK_TYPES, FALLBACK_ASSIGNEE, FALLBACK_COORDINATOR_SETTING } from './keys';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
+import { DEFAULT_SYSTEM_ALERT_ASSIGNEE, SYSTEM_ALERT_ASSIGNEE_SETTING } from '../../worker/alerts';
 
 export interface NewTask {
   scope: TaskScope;
@@ -72,7 +73,8 @@ export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now:
   tx.assert(NO_TASK_WITH_KEY_SQL, [t.dedupeKey]);
   const id = ulid();
   const at = now.toISOString();
-  const assignee = await resolveAssignee(db, t.assigneeId);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const assignee = t.scope === 'system' && t.typeKey === 'system_alert' ? (await settingString(db, SYSTEM_ALERT_ASSIGNEE_SETTING)) || DEFAULT_SYSTEM_ALERT_ASSIGNEE : await resolveAssignee(db, t.assigneeId);
   const title = await titleOf(db, t.typeKey, t.suffix);
   tx.run(
     `INSERT INTO tasks (id, scope, family_id, subscription_id, teacher_id, type_key, title, due_at, assignee_id, status, dedupe_key, created_at, created_by, updated_at)

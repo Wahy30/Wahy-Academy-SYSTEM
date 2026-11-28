@@ -1,13 +1,12 @@
 import { ApiError } from '../../contracts/api';
 import type { HandlerTx, JobRunner, PeriodicHook, RouteHandler } from '../../contracts/module';
-import { assignee, childFields, contactsInput, email, nextStepAt, oneOf, queueChild, queueFamily, text, timeZone } from './create-ops';
+import { CHILD_NAME_MATCH, assignee, childFields, contactsInput, email, nextStepAt, oneOf, queueChild, queueFamily, text, timeZone } from './create-ops';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, getFamily, type FamilyRow } from './queries';
 import { SOURCE_KEYS } from './keys';
 import { PHONE_COLUMNS } from './import-privacy';
 import { assertImporter, cleanupRows, commitStage, conflict, done, finish, invalid, jobAuth, pendingRow, rowNumber, stageInput, stageRow, statusRoute, type StagedRow } from '../imports/common';
 const FAMILY = 'import_family_rows', CHILD = 'import_child_rows';
 // A name collision is ambiguous, not a confirmed identity. Same predicate at read and commit.
-const CHILD_NAME_MATCH = 'SELECT 1 FROM children WHERE family_id=?1 AND deleted_at IS NULL AND trim(name) COLLATE NOCASE=trim(?2)';
 interface FamilyStage extends StagedRow { family_id:string|null; parent_name:string|null; email:string|null; next_step:string|null; next_step_at:string; assignee_id:string; source_key:string; timezone:string|null; phone_e164:string|null; phone2_e164:string|null; phone3_e164:string|null; phone4_e164:string|null; phone5_e164:string|null }
 interface ChildStage extends StagedRow { family_id:string; name:string|null; birth_year:number|null; level_key:string|null; goal_key:string|null; teacher_gender_pref:string|null }
 /** Check every supplied normalized contact, then guard the exact ownership read at commit. UNIQUE on family_contacts is the final race barrier. */

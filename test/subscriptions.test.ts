@@ -196,7 +196,7 @@ describe('teacher-busy في الاتجاهين (التجارب والحصص)', (
 
   it('جدول اشتراك فوق تجربة محجوزة جاية للمدرس ← 409 · وفوق تجربة للطفل نفسه مع مدرس تاني ← 409', async () => {
     const t = await teacher();
-    const t2 = await teacher({}, 'u_teacher2');
+    const t2 = await teacher({confirm_duplicate:true}, 'u_teacher2');
     const a = await family('+12125550933');
     const b = await family('+12125550934');
     expect((await bookTrial(a.childId, t, at('19:00', addDays(D1, 7)))).status).toBe(201);
@@ -207,7 +207,7 @@ describe('teacher-busy في الاتجاهين (التجارب والحصص)', (
 
   it('تجربة للطفل فوق حصته هو مع مدرس تاني ← 409', async () => {
     const t = await teacher();
-    const t2 = await teacher({}, 'u_teacher2');
+    const t2 = await teacher({confirm_duplicate:true}, 'u_teacher2');
     const a = await family('+12125550935');
     await subscribed(a.childId, t, 30, [['19:00']]);
     expect((await bookTrial(a.childId, t2, at('19:00'))).status).toBe(409);
@@ -231,7 +231,7 @@ describe('الحضور والبديل والإلغاء والتأجيل', () => 
 
   it('المدرس البديل: teacher_id بيتغير للي هيدّيها فعلًا، والبديل لازم فاضي', async () => {
     const t = await teacher();
-    const t2 = await teacher({}, 'u_teacher2');
+    const t2 = await teacher({confirm_duplicate:true}, 'u_teacher2');
     const f = await family('+12125550942');
     const s = await subscribed(f.childId, t, 30, [['19:00']]);
     const l = (await lessonsOf(s.id))[0];
@@ -407,7 +407,7 @@ describe('opt-out بعد ما المهام اتعملت', () => {
 describe('الصلاحيات', () => {
   it('المدرس بيشوف اشتراكاته بس، والمبيعات ميقدروش يعملوا اشتراك', async () => {
     const t = await teacher();
-    const t2 = await teacher({}, 'u_teacher2');
+    const t2 = await teacher({confirm_duplicate:true}, 'u_teacher2');
     const f = await family('+12125550995');
     const s = await subscribed(f.childId, t2, 30, [['19:00']]);
     expect((await req('GET', `/subscriptions/${s.id}`, 'teacher')).status).toBe(404);

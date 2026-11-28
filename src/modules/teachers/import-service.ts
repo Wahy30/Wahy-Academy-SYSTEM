@@ -1,17 +1,10 @@
-import { nameComparisonKey } from '../../shared/text';
 import type { JobRunner, PeriodicHook, RouteHandler } from '../../contracts/module';
 import { ApiError } from '../../contracts/api';
 import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
-import { bool, keyList, minutes, oneOf, queueTeacher, teacherUser, text } from './create-ops';
+import { bool, keyList, minutes, oneOf, queueTeacher, teacherUser, text, teacherNameMatch, TEACHER_NAMES, TEACHER_NAMES_SNAPSHOT, TEACHER_NAME_MATCH } from './create-ops';
 import { assertImporter, cleanupRows, commitStage, done, finish, jobAuth, pendingRow, stageInput, stageRow, statusRoute, type StagedRow } from '../imports/common';
 const TABLE = 'import_teacher_rows', JOB = 'imports.teacher';
-// Only for unlinked imports: a name match cannot establish a teacher's identity.
-const TEACHER_NAME_MATCH = 'SELECT 1 FROM teachers WHERE deleted_at IS NULL AND trim(name) COLLATE NOCASE=trim(?1)';
-// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-// As with the availability snapshot, assert the exact ordered read at commit. JSON avoids delimiter collisions.
-const TEACHER_NAMES = 'SELECT id,name FROM teachers WHERE deleted_at IS NULL ORDER BY id';
-const TEACHER_NAMES_SNAPSHOT = 'SELECT 1 WHERE (SELECT json_group_array(json_array(id,name)) FROM ('+TEACHER_NAMES+'))=?1';
 interface Row extends StagedRow { name:string|null; user_id:string|null; gender:string; subjects:string; languages:string; max_weekly_minutes:number; active:number }
 export const stageTeacher: RouteHandler = async c => {
   const s = await stageInput(c,'teachers'), i = s.input;
@@ -43,7 +36,7 @@ export const importTeacher: JobRunner = async (job,ctx) => {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // docs/IMPORTS.md:14: retain ambiguity rejection and commit-time absence check, extended to legacy non-NFC names.
     const {results:names}=await db.prepare(TEACHER_NAMES).all<{id:string;name:string}>();
-    if (names.some(x=>nameComparisonKey(x.name)===nameComparisonKey(r.name!)) || await db.prepare(TEACHER_NAME_MATCH).bind(...identity).first()) { finish(tx,TABLE,r.id,now,'failed','duplicate_or_ambiguous_teacher'); return done(); }
+    if (await teacherNameMatch(db,names,r.name!)) { finish(tx,TABLE,r.id,now,'failed','duplicate_or_ambiguous_teacher'); return done(); }
     tx.assert('SELECT 1 WHERE NOT EXISTS ('+TEACHER_NAME_MATCH+')',identity);
     tx.assert(TEACHER_NAMES_SNAPSHOT,[JSON.stringify(names.map(x=>[x.id,x.name]))]);
   }

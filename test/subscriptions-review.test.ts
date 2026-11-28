@@ -155,7 +155,7 @@ describe('أسباب الإيقاف والملاحظة الاختيارية', ()
 describe('M-01: الحصة المتولدة مع بديل بتحجز وقت البديل', () => {
   it('جدول جديد للبديل فوقها ← 409 · وحذف إتاحة البديل تحتها ← 409 بالعدد', async () => {
     const t = await teacher();
-    const t2 = await teacher({}, 'u_teacher2');
+    const t2 = await teacher({confirm_duplicate:true}, 'u_teacher2');
     const f = await family('+12125551121');
     const g = await family('+12125551122');
     const s = await subscribed(f.childId, t, 30, '19:00');

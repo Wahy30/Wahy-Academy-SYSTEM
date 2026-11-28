@@ -266,7 +266,7 @@ describe('الملف: الربط بحساب، optimistic، audit', () => {
     const un = await req('PATCH', `/teachers/${a.teacher.id}`, 'admin', { user_id: null, expected_updated_at: a.teacher.updated_at });
     expect(un.status).toBe(200);
     expect(un.json.teacher.user_id).toBeNull();
-    expect((await teacher({ user_id: 'u_teacher' })).teacher.user_id).toBe('u_teacher');
+    expect((await teacher({ user_id: 'u_teacher', confirm_duplicate:true })).teacher.user_id).toBe('u_teacher');
   });
 
   it('الحساب اتقفل بين القراية والـ commit ← tx.assert بيرفض الـ batch كله (409)', async () => {

@@ -228,18 +228,27 @@ export function childFields(input: Input, now: Date, partial: boolean) {
   return out;
 }
 
-export async function queueChild(ctx: WriteCtx, familyId: string, input: Input) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const CHILD_NAME_MATCH = 'SELECT 1 FROM children WHERE family_id=?1 AND deleted_at IS NULL AND trim(name) COLLATE NOCASE=trim(?2)';
+export async function queueChild(ctx: WriteCtx, familyId: string, input: Input, manual = false) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
   if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
   const v: Record<string, unknown> = { age_at: null, age_recorded_at: null, ...childFields(input, now, false) };
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
+  if (manual && !confirmed) {
+    const identity = [familyId, v.name];
+    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', 'possible_duplicate');
+    tx.assert('SELECT 1 WHERE NOT EXISTS ('+CHILD_NAME_MATCH+')',identity);
+  }
   const id = ulid();
   const at = now.toISOString();
   tx.run(
     `INSERT INTO children (id, family_id, name, birth_year, age_at, age_recorded_at, level_key, goal_key, teacher_gender_pref, notes, created_at, created_by, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?11)`,
     [id, familyId, v.name, v.birth_year, v.age_at, v.age_recorded_at, v.level_key, v.goal_key, v.teacher_gender_pref, v.notes, at, tx.actor],
-    { entity: 'children', entityId: id, action: 'create', after: { family_id: familyId, ...v } },
+    { entity: 'children', entityId: id, action: 'create', after: { family_id: familyId, ...v, ...(confirmed ? {confirm_duplicate:true} : {}) } },
   );
   tx.emit('family.updated', { familyId, fields: ['children'] });
   return id;

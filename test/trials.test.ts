@@ -136,7 +136,7 @@ describe('الحجز من الأوقات المتاحة بتوقيتين', () =>
 describe('معيار التمام: مينفعش تتحجز تجربة فوق تجربة تانية لنفس المدرس (والحصص في مهمة ٧)', () => {
   it('تداخل ← 409 · لازقة [start,end) مسموحة · مدرس تاني مسموح · نفس الطفل مع مدرس تاني ← 409', async () => {
     const t1 = await teacher();
-    const t2 = await teacher({ user_id: 'u_teacher2' });
+    const t2 = await teacher({ user_id: 'u_teacher2', confirm_duplicate: true });
     const a = await family('+12125550811');
     const b = await family('+12125550812');
     await booked(a.childId, t1, at('19:00'), 60);
@@ -533,7 +533,7 @@ describe('الحضور / عدم الحضور / إعادة الحجز + العر�
     await flush();
     // قرار مراجعة PR #7: opt-out ← مفيش أي مهمة تواصل (تذكير ولا جروب ولا عرض ولا إعادة حجز)
     const soon = new Date(Math.ceil((Date.now() + 30 * 60_000) / 60_000) * 60_000);
-    const g = await teacher({ user_id: 'u_teacher2' }, true);
+    const g = await teacher({ user_id: 'u_teacher2', confirm_duplicate: true }, true);
     await booked(f.childId, g, soon.toISOString(), 15); // مهلة الجروب عدّت وقت الحجز
     await handleScheduled(CRON_EVERY_5_MIN, env, frt, new Date(Date.parse(at('19:00')) - 30 * 60_000));
     expect(await tasksOf(f.familyId)).toEqual([]);
@@ -566,8 +566,8 @@ describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزام�
   const evOf = (name: string, trialId: string) =>
     env.DB.prepare(`SELECT status, attempts FROM events WHERE name = ?1 AND payload_json LIKE ?2`).bind(name, `%${trialId}%`).first<any>();
 
-  async function attendedTrial(phone: string, status: 'attended' | 'no_show', envOverride?: any, user = 'u_teacher') {
-    const t = await teacher({ user_id: user });
+  async function attendedTrial(phone: string, status: 'attended' | 'no_show', envOverride?: any, user = 'u_teacher', confirmDuplicate = false) {
+    const t = await teacher({ user_id: user, ...(confirmDuplicate ? {confirm_duplicate:true} : {}) });
     const f = await family(phone);
     const tr = await booked(f.childId, t, at('19:00'));
     await moveToPast(tr.id);
@@ -591,7 +591,7 @@ describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزام�
     // بالتزامن: offer_sent_at اتسجل بين قراءة الـ handler والـ commit بتاعه
     const b = await attendedTrial('+12125550902', 'attended', (id: string) => ({
       DB: raceDbOn('INSERT INTO tasks', `UPDATE trials SET offer_sent_at = '2026-01-01T00:00:00.000Z' WHERE id = '${id}'`),
-    }), 'u_teacher2');
+    }), 'u_teacher2', true);
     await retryTrialEvent('trial.attended', b.tr.id);
     expect(await ofType(b.f.familyId, 'trial_offer')).toEqual([]);
     expect(await evOf('trial.attended', b.tr.id)).toMatchObject({ status: 'done', attempts: 1 });
@@ -610,7 +610,7 @@ describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزام�
     const b = await attendedTrial('+12125550904', 'no_show', (id: string, f: any, t: string) => ({
       DB: raceDbOn('INSERT INTO tasks', `INSERT INTO trials (id, child_id, family_id, teacher_id, starts_at, duration_min, status, rescheduled_from_id, created_at, updated_at)
         VALUES ('tr_alt_fx', '${f.childId}', '${f.familyId}', '${t}', '${alt}', 30, 'booked', '${id}', '${new Date().toISOString()}', '${new Date().toISOString()}')`),
-    }), 'u_teacher2');
+    }), 'u_teacher2', true);
     await retryTrialEvent('trial.noShow', b.tr.id);
     expect(await ofType(b.f.familyId, 'rebook_trial')).toEqual([]);
     expect(await evOf('trial.noShow', b.tr.id)).toMatchObject({ status: 'done', attempts: 1 });
@@ -635,8 +635,8 @@ describe('مراجعة 34e908a: الأحداث بالعكس أو بالتزام�
 });
 
 describe('تقرير المدرس (trials.report) + IDOR', () => {
-  async function attended(phone: string, teacherUser = 'u_teacher') {
-    const t = await teacher({ user_id: teacherUser });
+  async function attended(phone: string, teacherUser = 'u_teacher', confirmDuplicate = false) {
+    const t = await teacher({ user_id: teacherUser, ...(confirmDuplicate ? {confirm_duplicate:true} : {}) });
     const f = await family(phone);
     const tr = await booked(f.childId, t, at('19:00'));
     await moveToPast(tr.id);
@@ -648,7 +648,7 @@ describe('تقرير المدرس (trials.report) + IDOR', () => {
 
   it('المدرس بيكتب تقرير تجاربه اللي حضرت بس · تجربة مدرس تاني ← 404 · trial.reportReady مرة واحدة', async () => {
     const mine = await attended('+12125550871');
-    const other = await attended('+12125550872', 'u_teacher2');
+    const other = await attended('+12125550872', 'u_teacher2', true);
     expect((await req('POST', `/trials/${other.tr.id}/report`, 'teacher', body(other.tr.updated_at))).status).toBe(404);
     expect((await req('GET', `/trials/${other.tr.id}`, 'teacher')).status).toBe(404);
     expect((await req('GET', '/trials', 'teacher')).json.trials.map((x: any) => x.id)).toEqual([mine.tr.id]);

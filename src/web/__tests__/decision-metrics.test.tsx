@@ -20,7 +20,7 @@ const card = (currency: string, key: string) => host.querySelector('[data-curren
 const value = (currency: string, key: string) => card(currency, key).querySelector('.decision-value')?.textContent;
 const click = async (label: string) => { const b = [...host.querySelectorAll('button')].find(x => x.textContent === label); expect(b).toBeDefined(); await act(async () => b!.click()); };
 
-it('loads the exact GET, then renders two independent currency sections and eight cards each', async () => {
+it('loads the exact GET, then renders two independent currency sections and eight metrics each', async () => {
   const d = deferred<Response>(), fetcher = vi.fn(() => d.promise); vi.stubGlobal('fetch', fetcher);
   await render(); expect(host.querySelector('[role="status"]')?.textContent).toContain('جاري التحميل'); expect(host.querySelector('[data-metric]')).toBeNull();
   expect(fetcher).toHaveBeenCalledWith('/api/reports/decision-metrics?month='+addDays(cairoToday(new Date()).slice(0,7)+'-01',-1).slice(0,7), expect.objectContaining({ method: 'GET', cache: 'no-store' }));
@@ -41,6 +41,34 @@ it('explains unavailable data, withholds small sensitive samples and never leaks
   expect(card('EGP','ltv_to_cac').querySelector('.screen-badge')?.textContent).toBe('عينة صغيرة'); expect(value('EGP','ltv_to_cac')).toBe('غير متاح'); expect(card('EGP','ltv_to_cac').textContent).not.toContain('19');
   expect(reasonLabel('stale_spend')).toBe('نقص أو عدم اكتمال بيانات الإنفاق'); expect(reasonLabel('fictional-secret')).not.toContain('fictional-secret');
   expect(formatMetric(Number.MAX_SAFE_INTEGER, 'minor', 'USD')).toBe('90,071,992,547,409.91 USD');
+});
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// jsdom structure and native disclosure state only; not a screenshot or measurement of CSS layout.
+it('groups display-available headlines before compact unavailable rows per currency at 390px', async () => {
+  host.style.width = '390px'; vi.stubGlobal('innerWidth', 390); vi.stubGlobal('fetch', vi.fn(async () => response(decisionFixture))); await render();
+  const usd = host.querySelector('[data-currency="USD"]')!, egp = host.querySelector('[data-currency="EGP"]')!;
+  expect(usd.getAttribute('aria-label')).toBe('USD'); expect(egp.getAttribute('aria-label')).toBe('EGP');
+  expect(usd.querySelectorAll('.decision-available .decision-grid .card[data-metric]')).toHaveLength(8); expect(usd.querySelector('details')).toBeNull();
+  const available = egp.querySelector('.decision-available')!, details = egp.querySelector<HTMLDetailsElement>('details.decision-unavailable')!;
+  expect(available.getAttribute('aria-label')).toBe('المؤشرات المتاحة'); expect(available.nextElementSibling).toBe(details);
+  expect([...available.querySelectorAll('[data-metric]')].map(m => m.getAttribute('data-metric'))).toEqual(['cost_per_paid_conversion_ad_only', 'roi']);
+  expect(details.querySelector('summary')?.textContent).toBe('غير متاحة الآن'); expect(details.open).toBe(false);
+  expect([...details.querySelectorAll('.decision-metric--unavailable[data-metric]')].map(m => m.getAttribute('data-metric'))).toEqual(['cac_full', 'ltv_cash', 'ltv_revenue', 'roas', 'payback_months', 'ltv_to_cac']);
+  expect(details.querySelector('.card[data-metric]')).toBeNull(); expect(details.querySelector('bdi')).toBeNull(); expect(value('EGP', 'roi')).toBe('0.00%');
+  await act(async () => details.querySelector('summary')!.click()); expect(details.open).toBe(true);
+  expect(card('EGP', 'cac_full').textContent).toContain('تكلفة المبيعات غير محددة'); expect(card('EGP', 'ltv_to_cac').textContent).not.toContain('2.30x');
+  await act(async () => details.querySelector('summary')!.click()); expect(details.open).toBe(false);
+});
+it('groups missing, duplicate, invalid and all-unavailable metrics without inventing values', async () => {
+  const [first, second, third, fourth] = decisionFixture.currencies[0]!.metrics;
+  const metrics = [{ ...first!, value: null, availability: 'available' as const }, second!, second!, { ...third!, unit: 'bp' as const }, { ...fourth!, value: Number.MAX_SAFE_INTEGER + 1 }];
+  vi.stubGlobal('fetch', vi.fn(async () => response({ ...decisionFixture, currencies: [{ currency: 'USD', metrics }] }))); await render();
+  const usd = host.querySelector('[data-currency="USD"]')!, details = usd.querySelector<HTMLDetailsElement>('details')!;
+  expect(usd.querySelector('.decision-available')?.textContent).toContain('لا توجد مؤشرات متاحة حاليًا.'); expect(usd.querySelector('.decision-grid')).toBeNull();
+  expect(details.open).toBe(false); expect(details.querySelectorAll('.decision-metric--unavailable')).toHaveLength(8);
+  expect([...details.querySelectorAll('.decision-value')].map(v => v.textContent)).toEqual(Array(8).fill('غير متاح'));
+  expect(card('USD', 'cac_full').textContent).toContain('البيانات المطلوبة غير مكتملة'); expect(card('USD', 'roas').textContent).toContain('البيانات المطلوبة غير مكتملة');
+  expect(host.querySelector('[data-currency="EGP"]')).toBeNull();
 });
 it('renders empty and unavailable trials separately', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response({ ...decisionFixture, currencies: [], attended_trials: { value: null, availability: 'unavailable', reason_code: 'zero_denominator' } })));

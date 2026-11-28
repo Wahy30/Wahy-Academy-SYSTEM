@@ -12,16 +12,31 @@ const keys = Object.keys(METRICS) as DecisionMetricKey[];
 const currencies = ['USD', 'EGP'] as const;
 const currencyLabel = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// One display predicate for both grouping and rendering; preserve privacy and null rules (CAC_LTV_REPORT_DESIGN.md:57,96,125).
+const metricAvailable = (metric: DecisionMetric) => validValue(metric) && metric.unit === METRICS[metric.key].unit && !suppressSample(metric);
 function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: DecisionCurrency }) {
   const meta = METRICS[metric.key], suppressed = suppressSample(metric);
-  const available = validValue(metric) && metric.unit === meta.unit && !suppressed;
+  const available = metricAvailable(metric);
   const basis = basisLabel(metric.basis);
-  return <article className="card decision-metric" data-metric={metric.key}><h3>{meta.label}</h3>
+  return <article className={available ? 'card decision-metric' : 'decision-metric decision-metric--unavailable'} data-metric={metric.key}><h3>{meta.label}</h3>
     <p className="decision-value">{available ? <bdi dir="ltr">{formatMetric(metric.value!, metric.unit, currency)}</bdi> : 'غير متاح'}</p>
     {!available && <p className="hint">{suppressed ? reasonLabel('privacy_suppressed') : reasonLabel(metric.reason_code)}</p>}
     {smallSample(metric) && <StatusBadge>عينة صغيرة</StatusBadge>}
     {available && basis && <p className="hint">{basis}</p>}
   </article>;
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Use the existing metric registry/order and missing/duplicate fallback; group only by display availability, never combine currencies.
+function CurrencyMetrics({ currency, metrics }: { currency: DecisionCurrency; metrics: DecisionMetric[] }) {
+  const normalized = keys.map((key): DecisionMetric => {
+    const matches = metrics.filter(m => m.key === key);
+    return matches.length === 1 ? matches[0]! : { key, unit: METRICS[key].unit, value: null, availability: 'unavailable', reason_code: 'missing_input', n: null, small_sample: null, basis: '' };
+  });
+  const available = normalized.filter(metricAvailable), unavailable = normalized.filter(m => !metricAvailable(m));
+  return <section className="decision-currency" aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3>
+    <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">لا توجد مؤشرات متاحة حاليًا.</p>}</section>
+    {unavailable.length > 0 && <details className="decision-unavailable"><summary>غير متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
+  </section>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Supersedes the local-placeholder-only UI proposal for this pilot screen, not its release gates:
@@ -47,10 +62,7 @@ export function DecisionMetrics() {
       <p className="decision-period hint">الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة) · آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</p>
       <p className="note">كل عملة مستقلة. لا إجماليات مشتركة أو تحويل عملات. المؤشرات تأتي من النظام وفق إتاحة البيانات. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، وليس إثباتًا مستقلًا.</p>
       {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="لا توجد مؤشرات للفترة المحددة." /></div>}
-      {groups.map(({ currency, metrics }) => <section className="decision-currency" key={currency} aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3><div className="decision-grid">{keys.map(key => {
-        const matches = metrics.filter(m => m.key === key);
-        return <MetricCard key={key} currency={currency} metric={matches.length === 1 ? matches[0]! : { key, unit: METRICS[key].unit, value: null, availability: 'unavailable', reason_code: 'missing_input', n: null, small_sample: null, basis: '' }} />;
-      })}</div></section>)}
+      {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} />)}
       {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">افتراض غير مؤكد: التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'غير متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
     </>}
   </section>;

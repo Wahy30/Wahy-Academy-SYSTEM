@@ -4,13 +4,17 @@
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { stageFamily, stageChild, familyImportStatus, childImportStatus, importFamily, importChild, familyImportCleanup } from './import-service';
-import { stageOldChats, classifyOldChat, convertOldChat, oldChatStatus, oldChatCleanup } from './old-chat-service';
+import { stageOldChats, classifyOldChat, convertOldChat, oldChatStatus, oldChatCleanup, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat } from './old-chat-service';
 import { onStageChanged } from './handlers';
 
 export const def: ModuleDef = {
   name: 'families',
   routes: [
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method: 'POST', path: '/imports/old-chats/upload', handler: 'stageUploadedOldChats', permission: 'imports.oldChats.manage' },
+    { method: 'GET', path: '/imports/old-chats/upload', handler: 'uploadedOldChatProgress', permission: 'imports.oldChats.manage' },
+    { method: 'GET', path: '/imports/old-chats/upload/review', handler: 'uploadedOldChatReview', permission: 'imports.oldChats.manage' },
+    { method: 'POST', path: '/imports/old-chats/upload/:id/convert', handler: 'convertUploadedOldChat', permission: 'imports.oldChats.manage' },
     { method: 'POST', path: '/imports/old-chats/fake-batches', handler: 'stageOldChats', permission: 'imports.manage' },
     { method: 'GET', path: '/imports/old-chats/:id', handler: 'oldChatStatus', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/old-chats/:id/convert', handler: 'convertOldChat', permission: 'imports.manage' },
@@ -51,4 +55,4 @@ export const def: ModuleDef = {
   handles: { 'family.stageChanged': 'onStageChanged' },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus, stageOldChats, oldChatStatus, convertOldChat }, handlers: { onStageChanged }, jobs: { 'imports.family': importFamily, 'imports.child': importChild, 'imports.oldChatClassify': classifyOldChat }, every5m: { importCleanup: familyImportCleanup, oldChatCleanup } };
+export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus, stageOldChats, oldChatStatus, convertOldChat, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat }, handlers: { onStageChanged }, jobs: { 'imports.family': importFamily, 'imports.child': importChild, 'imports.oldChatClassify': classifyOldChat }, every5m: { importCleanup: familyImportCleanup, oldChatCleanup } };

@@ -55,6 +55,8 @@ export const PERMISSIONS = [
   // الأسعار والخصومات والإعدادات
   'settings.manage',
   'imports.manage', // Task 8a: owner/admin only.
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  'imports.oldChats.manage', // Owner-only historical archive upload/review/convert.
   // تصدير البيانات
   'export.full',
   'export.aggregate',
@@ -104,6 +106,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     const g: Grants = { ...FULL };
     delete g['users.manage']; // المستخدمين والصلاحيات: المالك بس
     delete g['adSpend.manage']; // الصرف الإعلاني: الإدارة قراءة
+    delete g['imports.oldChats.manage']; // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     return g;
   })(),
   marketing: {

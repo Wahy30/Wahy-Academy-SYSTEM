@@ -49,9 +49,12 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
   };
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const newTx = () => new TxImpl({ db, module: reg!.module.def, actor: `job:${row.type}`, now: () => now, runtimeCommitOnly: true });
+  const fence = "SELECT 1 FROM jobs WHERE id = ?1 AND locked_until = ?2 AND cursor IS ?3 AND progress = ?4 AND attempts = ?5 AND status = 'running'";
+  const fenceArgs = [row.id, lease, row.cursor, row.progress, row.attempts];
+  const ownsLease = async () => !!(await db.prepare(fence).bind(...fenceArgs).first());
+  const newTx = () => new TxImpl({ db, module: reg?.module.def ?? { name: 'jobs', tables: [], emits: [] }, actor: `job:${row.type}`, now: () => now, runtimeCommitOnly: true });
   const commitProgress = async (tx: TxImpl, res: JobBatchResult): Promise<JobTickResult> => {
-    if (reg?.fn.isolate) tx.assert('SELECT 1 FROM jobs WHERE id = ?1 AND locked_until = ?2 AND cursor IS ?3', [row.id, lease, row.cursor]);
+    tx.assert(fence, fenceArgs);
     tx.addInfra(
       db
         .prepare(
@@ -69,6 +72,7 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     return await commitProgress(tx, await reg.fn(job, { env, tx, now }));
   } catch (e) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if (!await ownsLease()) return 'skipped';
     // Retry only the first candidate in a fresh transaction after the failed batch.
     if (reg?.fn.isolate) {
       try {
@@ -86,7 +90,7 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
           return await commitProgress(skipped, {cursor: item.cursor, done: false, processed: 0});
         }
       } catch {
-        if (!(await db.prepare('SELECT 1 FROM jobs WHERE id = ?1 AND locked_until = ?2 AND cursor IS ?3').bind(row.id, lease, row.cursor).first())) return 'skipped';
+        if (!await ownsLease()) return 'skipped';
         // If recovery itself fails, keep the original retry policy.
       }
     }
@@ -95,20 +99,20 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     const update = db
       .prepare(`UPDATE jobs SET attempts = ?2, error = ?3, status = ?4, locked_until = NULL, updated_at = ?5 WHERE id = ?1`)
       .bind(row.id, attempts, String((e as Error)?.message ?? e).slice(0, 2000), final ? 'failed' : 'running', nowIso);
-    if (!final) {
-      await update.run();
-      return 'error';
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const failureTx = newTx();
+    failureTx.assert(fence, fenceArgs);
+    failureTx.addInfra(update);
+    if (final) failureTx.addInfra(...systemAlertStatements(db, {
+      dedupeKey: `job_failed:${row.id}`,
+      title: `Job فشل نهائي: ${row.type} (${row.id})`,
+      actor: 'cron:jobs', now,
+    }));
+    try { await failureTx.commitByRuntime(); } catch (failure) {
+      if (!await ownsLease()) return 'skipped';
+      throw failure;
     }
-    await db.batch([
-      update,
-      ...systemAlertStatements(db, {
-        dedupeKey: `job_failed:${row.id}`,
-        title: `Job فشل نهائي: ${row.type} (${row.id})`,
-        actor: 'cron:jobs',
-        now,
-      }),
-    ]);
-    return 'failed';
+    return final ? 'failed' : 'error';
   }
 }
 

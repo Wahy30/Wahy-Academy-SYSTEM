@@ -1,5 +1,5 @@
 // Shared teacher validation and transaction preparation.
-import { normalizedText } from '../../shared/text';
+import { nameComparisonKey, normalizedText } from '../../shared/text';
 import { ApiError } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
@@ -59,7 +59,17 @@ export async function teacherUser(db: D1Database, v: unknown): Promise<string | 
   return v as string;
 }
 
-export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Date }, input: Input) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// A name match cannot establish a teacher's identity.
+export const TEACHER_NAME_MATCH = 'SELECT 1 FROM teachers WHERE deleted_at IS NULL AND trim(name) COLLATE NOCASE=trim(?1)';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// As with the availability snapshot, assert the exact ordered read at commit. JSON avoids delimiter collisions.
+export const TEACHER_NAMES = 'SELECT id,name FROM teachers WHERE deleted_at IS NULL ORDER BY id';
+export const TEACHER_NAMES_SNAPSHOT = 'SELECT 1 WHERE (SELECT json_group_array(json_array(id,name)) FROM ('+TEACHER_NAMES+'))=?1';
+export async function teacherNameMatch(db: D1Database, names: {id:string;name:string}[], name: string) {
+  return names.some(x=>nameComparisonKey(x.name)===nameComparisonKey(name)) || !!await db.prepare(TEACHER_NAME_MATCH).bind(name).first();
+}
+export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Date }, input: Input, manual = false) {
   const { db, tx, now } = ctx;
   const row = {
     user_id: has(input, 'user_id') ? await teacherUser(db, input.user_id) : null,
@@ -70,6 +80,14 @@ export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Da
     max_weekly_minutes: minutes(input.max_weekly_minutes),
     active: input.active === undefined ? 1 : bool(input.active, 'active') ? 1 : 0,
   };
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
+  if (manual && !confirmed) {
+    const {results:names}=await db.prepare(TEACHER_NAMES).all<{id:string;name:string}>();
+    if (await teacherNameMatch(db,names,row.name)) throw new ApiError('conflict', 'possible_duplicate');
+    tx.assert('SELECT 1 WHERE NOT EXISTS ('+TEACHER_NAME_MATCH+')',[row.name]);
+    tx.assert(TEACHER_NAMES_SNAPSHOT,[JSON.stringify(names.map(x=>[x.id,x.name]))]);
+  }
   const id = ulid();
   const at = now.toISOString();
   if (row.user_id) tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [row.user_id, 'teacher']);
@@ -77,7 +95,7 @@ export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Da
     `INSERT INTO teachers (id, user_id, name, gender, subjects, languages, max_weekly_minutes, active, created_at, created_by, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?9)`,
     [id, row.user_id, row.name, row.gender, row.subjects, row.languages, row.max_weekly_minutes, row.active, at, tx.actor],
-    { entity: 'teachers', entityId: id, action: 'create', after: row },
+    { entity: 'teachers', entityId: id, action: 'create', after: {...row,...(confirmed ? {confirm_duplicate:true} : {})} },
   );
   return id;
 }

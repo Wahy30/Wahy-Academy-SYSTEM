@@ -349,7 +349,7 @@ export async function removeContact(ctx: Ctx, familyId: string, contactId: strin
 // ---------- الأطفال ----------
 
 export async function addChild(ctx: Ctx, familyId: string, input: Input) {
-  await queueChild(ctx, familyId, input);
+  await queueChild(ctx, familyId, input, true);
   await commit(ctx.tx);
   return getCard(ctx, familyId);
 }

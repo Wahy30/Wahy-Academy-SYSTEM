@@ -119,7 +119,7 @@ export async function getOccurrences(ctx: Ctx, id: string, q: { from?: string; d
 // ---------- الكتابة: الملف ----------
 
 export async function createTeacher(ctx: Ctx, input: Input) {
-  const id = await queueTeacher(ctx, input);
+  const id = await queueTeacher(ctx, input, true);
   await commit(ctx.tx);
   return getProfile(ctx, id);
 }

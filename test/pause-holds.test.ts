@@ -24,8 +24,8 @@ beforeEach(async () => {
   await env.DB.prepare("DELETE FROM settings WHERE key IN (?1, ?2, 'tasks.fallback_coordinator_id', 'labels.task_types.pause_hold_warning')").bind(...settings).run();
   await env.DB.prepare(env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsWith('--')).join('\n')).run();
 });
-async function teacher(user = 'u_teacher', max = 60) {
-  const r = await req('POST', '/teachers', 'admin', { name: 'Fake Teacher', gender: 'female', subjects: ['tajweed'], languages: ['ar'], max_weekly_minutes: max, user_id: user });
+async function teacher(user = 'u_teacher', max = 60, confirmDuplicate = false) {
+  const r = await req('POST', '/teachers', 'admin', { name: 'Fake Teacher', gender: 'female', subjects: ['tajweed'], languages: ['ar'], max_weekly_minutes: max, user_id: user, ...(confirmDuplicate ? {confirm_duplicate:true} : {}) });
   expect(r.status).toBe(201); const id = r.json.teacher.id as string;
   for (let wd = 0; wd < 7; wd++) expect((await req('POST', `/teachers/${id}/availability`, 'admin', { weekday: wd, start_local: '16:00', end_local: '23:00' })).status).toBe(201);
   return id;
@@ -128,7 +128,7 @@ describe('Task 7b — pause holds', () => {
     expect((await req('POST', `/subscriptions/${s.id}/resume`, 'coordinator', { expected_updated_at: cur.updated_at })).status).toBe(409);
     expect((await req('POST', `/subscriptions/${s.id}/resume`, 'coordinator', { schedules: schedule('21:00'), expected_updated_at: cur.updated_at })).status).toBe(409);
     expect(await row(s.id)).toMatchObject({ status: 'paused', pause_released_on: addDays(TODAY, -1) });
-    const t2 = await teacher('u_teacher2');
+    const t2 = await teacher('u_teacher2', 60, true);
     const invalid = await req('POST', `/subscriptions/${s.id}/resume`, 'coordinator', { teacher_id: t2, schedules: schedule('10:00'), expected_updated_at: cur.updated_at });
     expect(invalid.status).toBe(409);
     const r = await req('POST', `/subscriptions/${s.id}/resume`, 'admin', { teacher_id: t2, schedules: schedule('20:00'), expected_updated_at: cur.updated_at });

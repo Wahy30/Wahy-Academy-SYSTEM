@@ -18,7 +18,9 @@ const REVERSAL="SELECT r.*,EXISTS(SELECT 1 FROM payment_reversal_receipts s WHER
 const byKey=(db:D1Database,key:string)=>db.prepare(REVERSAL+'r.idempotency_key_hash=?1').bind(key).first<Reversal>();
 const byPayment=(db:D1Database,id:string)=>db.prepare(REVERSAL+'r.payment_id=?1').bind(id).first<Reversal>();
 const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
-const NO_CORRECTIONS="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed') AND NOT EXISTS(SELECT 1 FROM credit_applications a WHERE a.invoice_id=?1)";
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// AC-05: only reviewed cash corrections may coexist with confirmed debt-only notes. Applications and credit-producing notes still block reversal.
+const CORRECTION_ALLOWED="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed' AND (?2<>1 OR h.credit_amount<>0 OR h.debt_reduction<>n.amount)) AND NOT EXISTS(SELECT 1 FROM credit_applications a WHERE a.invoice_id=?1)";
 const NO_REFUNDS="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE payment_id=?1)";
 const ORIGINAL="SELECT id,posting_date FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND posting_kind='record' AND status='posted' AND reversal_of IS NULL";
 async function livePayment(ctx:Ctx,id:string,cur:Currency){const p=await ctx.db.prepare(PAYMENT).bind(id).first<Payment>();if(!p||p.currency!==cur)return conflict('payment unavailable');return p;}
@@ -50,10 +52,12 @@ export async function reversePayment(ctx:Ctx,input:unknown){
   const invoices=new Map((await invoiceRows(ctx.db,allocations.map(a=>a.invoice_id))).map(i=>[i.id,i]));
   guardActor(ctx,actor);ctx.tx.assert(PAYMENT+' AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4 AND p.paid_at=?5',[id,p.family_id,cur,p.amount,p.paid_at]);ctx.tx.assert(NO_REFUNDS,[id]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const reviewed=mode==='cash_correction'&&why==='correction'?1:0;
   for(const a of allocations){
     const i=invoices.get(a.invoice_id);
-    if(!i||i.family_id!==p.family_id||i.currency!==cur||!Number.isSafeInteger(i.allocated)||i.allocated<a.amount||i.allocated>i.total||!await ctx.db.prepare(MANAGED).bind(i.id).first()||!await ctx.db.prepare(NO_CORRECTIONS).bind(i.id).first())return conflict('payment allocation requires reviewed correction');
-    await guardReconciledInvoice(ctx,i.id,true);ctx.tx.assert(MANAGED,[i.id]);ctx.tx.assert(NO_CORRECTIONS,[i.id]);ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,cur,i.total,i.status,i.allocated]);
+    if(!i||i.family_id!==p.family_id||i.currency!==cur||!Number.isSafeInteger(i.allocated)||i.allocated<a.amount||i.allocated>i.total||!await ctx.db.prepare(MANAGED).bind(i.id).first()||!await ctx.db.prepare(CORRECTION_ALLOWED).bind(i.id,reviewed).first())return conflict('payment allocation requires reviewed correction');
+    await guardReconciledInvoice(ctx,i.id,true);ctx.tx.assert(MANAGED,[i.id]);ctx.tx.assert(CORRECTION_ALLOWED,[i.id,reviewed]);ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,cur,i.total,i.status,i.allocated]);
     ctx.tx.assert('SELECT 1 FROM payment_allocations WHERE id=?1 AND payment_id=?2 AND invoice_id=?3 AND amount=?4 AND currency=?5 AND deleted_at IS NULL',[a.id,id,a.invoice_id,a.amount,cur]);
   }
   const rid=ulid(),at=ctx.now.toISOString(),j=await stageCorrection(ctx,'payment_reversal',rid,mode,cur,[{role:'receivable',debit:p.amount,credit:0},{role:mode==='to_credit'?'family_credit':'cash',debit:0,credit:p.amount}]);

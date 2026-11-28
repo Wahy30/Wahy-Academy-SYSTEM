@@ -51,7 +51,8 @@ export const TRIALS_BUSY = {
 /**
  * نطاق الصلاحية على التجارب — الفلترة في الـ query نفسه (CLAUDE.md §١١):
  * all ← الكل · own + مدرس ← تجاربه (teacher_id بتاع ملفه) · own + مبيعات ← تجارب كروتها
- * صلاحيات الكتابة للمبيعات own، والقراءة حسب permissions.ts.
+ * proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+ * المبيعات حاليًا trials.read/write = all (TASKS.md:96، src/contracts/permissions.ts:124-126)؛ فرع own موجود لو السياسة اتغيرت لاحقًا.
  */
 export function trialScopeWhere(auth: Authorization, alias = 'trials'): { sql: string; params: unknown[] } {
   if (auth.scope === 'all') return { sql: '1 = 1', params: [] };

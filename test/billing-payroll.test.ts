@@ -91,7 +91,9 @@ describe('Phase F2 payroll accounting',()=>{
     await rejectedMessage(()=>recordPayrollPayment(ctx(),p),'confirmed payroll unavailable for payment');
     await rejected(()=>confirmPayroll(ctx(sales),v),'forbidden');await rejectedMessage(()=>confirm(id),'correction ledger source disabled');await enable();
     const r=await confirm(id);expect((await rows('journal_lines')).filter(l=>l.entry_id===r.journal_id)).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_teacher_pay',category_version_id:'fv_teacher_pay_1',debit:1000,credit:0,currency:'USD'}),expect.objectContaining({account_id:'la_salary_payable',category_version_id:null,debit:0,credit:1000,currency:'USD'})]));
-    const stable=await snapshot();expect(await confirmPayroll(ctx(admin),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const stable=await snapshot();expect(await confirmPayroll(ctx(owner),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    expect(await confirmPayroll(ctx(admin),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
     await rejectedMessage(()=>recordPayrollPayment(ctx(),p),'correction ledger source disabled');await enable('payroll_payment');await enable('journal_reversal');
     await rejected(()=>recordPayrollPayment(ctx(sales),p),'forbidden');await rejected(()=>voidPayroll(ctx(sales),voidInput(id)),'forbidden');await rejected(()=>readPayroll(ctx(sales),id),'forbidden');
     await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,currency:'EGP'}),'confirmed payroll unavailable for payment');await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,payment_date:'2026-01-13'}),'confirmed payroll unavailable for payment');

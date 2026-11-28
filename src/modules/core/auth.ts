@@ -17,7 +17,7 @@ export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
-/** rate limit: ٥ محاولات غلط خلال ١٥ دقيقة ← قفل ١٥ دقيقة (لليوزر وللـ IP كل واحد لوحده). */
+/** rate limit: ٥ محاولات غلط خلال ٥ دقايق ← قفل ٥ دقايق (لليوزر وللـ IP كل واحد لوحده). قرار أحمد ٢٨ نوفمبر. */
 export const RATE_LIMIT = { maxFails: 5, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
 
 export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';

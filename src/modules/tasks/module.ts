@@ -1,9 +1,10 @@
 // وحدة tasks (CLAUDE.md §٨) — نواة مهمة ٦ (قرار نقطة ١): الكاتب الوحيد لـ tasks، والمهام بتتعمل من الأحداث بس.
 // دلوقتي: مهام التجارب (تذكير ٢٤س/ساعة، مهلة لينك الجروب، عرض نفس اليوم، إعادة حجز) + hook كل ٥ دقايق للمهلة.
 // مهمة ١١ بتكمل عليها (الثابت: الجدول، dedupe_key، المفاتيح): متابعة ١/٣/٧/١٤/٣٠، الإنذار المبكر، مهام النظام،
-// القوالب، الـ routes والشاشات (لحد وقتها مفيش routes — القراءة من وحدات تانية بـ queries.ts).
+// القوالب والشاشات لسه لاحقًا؛ B4 slice 1 routes قراءة بس (Q17 UNCONFIRMED).
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
+import * as api from './api';
 import { onPauseHold, releasedPauseReview } from './pause-holds';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
@@ -12,7 +13,11 @@ import {
 
 export const def: ModuleDef = {
   name: 'tasks',
-  routes: [],
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  routes: [
+    { method: 'GET', path: '/tasks', handler: 'list', permission: 'tasks.read' },
+    { method: 'GET', path: '/tasks/:id', handler: 'detail', permission: 'tasks.read' },
+  ],
   tables: ['tasks', 'notification_queue'],
   emits: [],
   handles: {
@@ -38,7 +43,7 @@ export const def: ModuleDef = {
 
 export const module: ModuleImpl = {
   def,
-  api: {},
+  api,
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
     onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,

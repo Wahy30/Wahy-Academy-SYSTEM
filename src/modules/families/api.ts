@@ -18,7 +18,7 @@ const p = (c: C, k: string) => c.req.param(k)!;
 export const list: RouteHandler = async (c) => c.json(await s.listFamilies(ctx(c), c.req.query()));
 export const lost: RouteHandler = async (c) => {
   const x = ctx(c);
-  return c.json({ families: await listLost(x.db, x.auth, x.now) });
+  return c.json(await listLost(x.db, x.auth, x.now, c.req.query()));
 };
 export const lookup: RouteHandler = async (c) => c.json(await s.lookupPhone(ctx(c), c.req.query('phone')));
 export const get: RouteHandler = async (c) => c.json(await s.getCard(ctx(c), p(c, 'id')));

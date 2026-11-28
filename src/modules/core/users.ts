@@ -5,6 +5,7 @@ import type { Tx } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
 import { hashPassword, verifyPassword } from '../../shared/crypto';
 import { ulid } from '../../shared/ulid';
+import { parseLimit } from '../../shared/limit';
 import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, revokeAllSessions, usernameKey, type UserRow } from './auth';
 
 export const PASSWORD_MIN = 10;
@@ -53,8 +54,10 @@ export async function getUserView(db: D1Database, id: string): Promise<UserView 
   return r ? toView(r) : null;
 }
 
-export async function listUsers(db: D1Database): Promise<UserView[]> {
-  const { results } = await db.prepare(`SELECT ${VIEW_COLS} FROM users WHERE deleted_at IS NULL ORDER BY active DESC, name`).all<ViewRow>();
+export async function listUsers(db: D1Database, rawLimit?: string): Promise<UserView[]> {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const limit = parseLimit(rawLimit, 100, 200);
+  const { results } = await db.prepare(`SELECT ${VIEW_COLS} FROM users WHERE deleted_at IS NULL ORDER BY active DESC, name LIMIT ?1`).bind(limit).all<ViewRow>();
   return results.map(toView);
 }
 
@@ -63,6 +66,8 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
   const username = typeof input.username === 'string' ? input.username.trim() : '';
   if (!USERNAME_RE.test(username)) throw new ApiError('validation', 'username: 3-40 of a-z 0-9 . _ -');
   const role = checkRole(input.role);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
   const password = checkPassword(input.password);
   const exists = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
   if (exists) throw new ApiError('conflict', 'username already taken');

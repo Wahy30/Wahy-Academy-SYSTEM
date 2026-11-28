@@ -110,7 +110,8 @@ export function contactsInput(v: unknown): ContactInput[] {
   const list = (v as Input[]).map((c) => ({
     phone_e164: phone(c?.phone),
     relation: oneOf(c?.relation ?? 'other', RELATIONS, 'relation', true),
-    is_primary: c?.is_primary === true,
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    is_primary: c?.is_primary === undefined ? false : bool(c.is_primary, 'is_primary'),
     has_whatsapp: c?.has_whatsapp === undefined || c?.has_whatsapp === null ? null : bool(c.has_whatsapp, 'has_whatsapp'),
   }));
   // نفس الرقم مكتوب مرتين بشكلين مختلفين في نفس الطلب

@@ -10,6 +10,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
+import { parseLimit } from '../../shared/limit';
 import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
@@ -196,8 +197,8 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
     const state = oneOf(q.pause_reservation_state, ['held', 'released'] as const, 'pause_reservation_state');
     where.push("status = 'paused'", state === 'held' ? 'pause_released_on IS NULL' : 'pause_released_on IS NOT NULL');
   }
-  const limit = q.limit === undefined ? 100 : Number(q.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT_MAX) fail(`limit must be 1..${LIST_LIMIT_MAX}`);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
   return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now) };
 }
@@ -216,8 +217,8 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
     if (!isIsoDate(v)) fail(`${k} must be YYYY-MM-DD (Cairo)`);
     where.push(`starts_at ${op} ?`), params.push(zonedToUtc(v, '00:00', CAIRO_TZ).toISOString());
   }
-  const limit = q.limit === undefined ? 100 : Number(q.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT_MAX) fail(`limit must be 1..${LIST_LIMIT_MAX}`);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db.prepare(`SELECT * FROM lessons WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`).bind(...params, limit).all<LessonRow>();
   return { lessons: await lessonViews(ctx.db, results) };
 }

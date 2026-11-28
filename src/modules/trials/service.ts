@@ -8,6 +8,7 @@
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
+import { parseLimit } from '../../shared/limit';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate, utcToZoned, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree, busyIntervals } from '../../worker/teacher-busy';
 import { settingNumber } from '../core/queries';
@@ -175,8 +176,8 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
     if (!isIsoDate(v)) fail(`${k} must be YYYY-MM-DD (Cairo)`);
     where.push(`starts_at ${op} ?`), params.push(cairoMidnight(v));
   }
-  const limit = q.limit === undefined ? 100 : Number(q.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT_MAX) fail(`limit must be 1..${LIST_LIMIT_MAX}`);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db
     .prepare(`SELECT * FROM trials WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`)
     .bind(...params, limit)
@@ -435,6 +436,8 @@ export async function attendance(ctx: Ctx, trialId: string, input: Input) {
 
 /** لينك الجروب اتبعت / الأسرة دخلت الجروب (الشارة بتختفي لما `group_joined`). مرة واحدة لكل واحد. */
 export async function group(ctx: Ctx, trialId: string, input: Input) {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  for (const key of ['group_link_sent', 'group_joined']) if (input[key] !== undefined && typeof input[key] !== 'boolean') fail(`${key} must be true/false`);
   const sent = input.group_link_sent === true;
   const joined = input.group_joined === true;
   if (!sent && !joined) fail('send group_link_sent: true and/or group_joined: true');

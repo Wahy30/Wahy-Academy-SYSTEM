@@ -80,7 +80,7 @@ export const authChangePassword: RouteHandler = async (c) => {
 };
 
 // ---------- المستخدمين (users.manage = المالك بس) ----------
-export const usersList: RouteHandler = async (c) => c.json({ users: await listUsers(c.env.DB) });
+export const usersList: RouteHandler = async (c) => c.json({ users: await listUsers(c.env.DB, c.req.query('limit')) });
 export const usersCreate: RouteHandler = async (c) => c.json({ user: await createUser(c.env.DB, c.var.tx, await body(c), new Date()) }, 201);
 export const usersUpdate: RouteHandler = async (c) =>
   c.json({ user: await updateUser(c.env.DB, c.var.tx, meId(c), c.req.param('id')!, await body(c), new Date()) });

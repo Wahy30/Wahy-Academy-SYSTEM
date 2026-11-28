@@ -114,10 +114,16 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       const req=c.req.raw, hasBody=req.body!==null||Number(req.headers.get('content-length'))>0;
       if(route.method!=='GET'&&hasBody){
         const media=route.bodyMedia??(route.permission===PUBLIC_GUARDED?undefined:route.path==='/meta/spend/import'?'text/csv':'application/json');
-        if(media)requireMedia(req,media);
+        // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+        // Logout alone treats an actual zero-byte stream as bodyless; never trust Content-Length alone.
+        const length=req.headers.get('content-length'),allowEmpty=route.method==='POST'&&route.path==='/auth/logout'&&(length===null||/^0+$/.test(length));
+        if(media&&!allowEmpty)requireMedia(req,media);
         // Guards that inspect a body must use the shared bounded reader, not consume the raw stream.
-        try{await capBody(req);}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
-        if(media==='application/json'&&req.body){
+        let bytes:Uint8Array|null;
+        try{bytes=await capBody(req);}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
+        const emptyLogout=allowEmpty&&bytes?.byteLength===0;
+        if(media&&allowEmpty&&!emptyLogout)requireMedia(req,media);
+        if(media==='application/json'&&req.body&&!emptyLogout){
           if(route.path.startsWith('/billing/'))await readJson(req,'payment');
           else if(route.path==='/meta/spend')await readJson(req,'meta');
           else if(route.path==='/imports'||route.path.startsWith('/imports/'))await readJsonObject(req,'import');

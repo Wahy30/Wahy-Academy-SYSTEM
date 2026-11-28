@@ -117,7 +117,15 @@ export async function runEvery5m(env: Env, rt: Runtime, now: Date) {
   return { hooks: rt.every5m.length, failed };
 }
 
-export async function handleScheduled(cron: string, env: Env, rt: Runtime, now: Date = new Date()) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Preserve the original scheduler return shapes and narrow literal cron callers.
+type Every5mResult = {outbox: Awaited<ReturnType<typeof runOutbox>> | null; jobs: Awaited<ReturnType<typeof runJobs>>; hooks: Awaited<ReturnType<typeof runEvery5m>>; outbox_failed: boolean; outbox_alert_failed: boolean};
+type DailyResult = {daily: Awaited<ReturnType<typeof runDaily>>};
+type ScheduledResult = (Every5mResult & {daily?: undefined}) | (DailyResult & {[K in keyof Every5mResult]?: undefined});
+export function handleScheduled(cron: typeof CRON_EVERY_5_MIN, env: Env, rt: Runtime, now?: Date): Promise<Every5mResult>;
+export function handleScheduled(cron: typeof CRON_DAILY, env: Env, rt: Runtime, now?: Date): Promise<DailyResult>;
+export function handleScheduled(cron: string, env: Env, rt: Runtime, now?: Date): Promise<ScheduledResult>;
+export async function handleScheduled(cron: string, env: Env, rt: Runtime, now: Date = new Date()): Promise<ScheduledResult> {
   if (cron === CRON_EVERY_5_MIN) return trackCron(env, 'every5m', now, async () => {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     let outbox: Awaited<ReturnType<typeof runOutbox>> | null = null, outbox_failed = false, outbox_alert_failed = false;

@@ -14,3 +14,18 @@
 .decision-screen button { min-height: 44px; }
 @media (min-width: 600px) { .decision-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1050px) { .decision-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
+/* Available headline cards stay unchanged. Native disclosure defaults closed at every width; no JS viewport or layout dependency. */
+.decision-available h4 { color: var(--ink); font-size: .9rem; margin: 0 0 .5rem; }
+.decision-unavailable { margin-block-start: .75rem; min-width: 0; border: 1px solid var(--gold-soft); border-radius: 12px; background: #fff; }
+.decision-unavailable > summary { box-sizing: border-box; min-height: 44px; padding: .65rem .8rem; color: var(--ink); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.decision-unavailable > summary:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 3px; border-radius: 10px; }
+.decision-unavailable-list { min-width: 0; border-block-start: 1px solid var(--gold-soft); }
+/* Compact title/state row with a full-width reason on narrow screens; allow wrapping rather than clipping translated text. */
+.decision-metric--unavailable { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .15rem .6rem; padding: .55rem .8rem; border-block-end: 1px solid var(--gold-soft); }
+.decision-metric--unavailable:last-child { border-block-end: 0; }
+.decision-metric--unavailable h3 { font-size: .85rem; font-weight: 600; }
+.decision-metric--unavailable .decision-value { font-size: .85rem; color: var(--muted); margin: 0; }
+.decision-screen .decision-metric--unavailable .hint { grid-column: 1 / -1; font-size: .8rem; margin: 0; }
+.decision-screen .decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; font-size: .75rem; padding: .05rem .45rem; }
+@media (min-width: 600px) { .decision-metric--unavailable { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); } .decision-screen .decision-metric--unavailable .hint { grid-column: auto; } }

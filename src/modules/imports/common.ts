@@ -102,7 +102,24 @@ export async function cleanupRows({env,tx,now}:HandlerCtx, table:ImportTable) {
 export function statusRoute(table:ImportTable): RouteHandler {
   return async c => {
     const user = importUser(c.var.auth), id = c.req.param('id');
-    const result = await c.env.DB.prepare('SELECT id,row_number,status,reason_key FROM '+table+' WHERE id=?1 AND created_by=?2 AND deleted_at IS NULL').bind(id,'user:'+user).first();
+    const db=c.env.DB, actor='user:'+user, visible=' WHERE id=?1 AND created_by=?2 AND deleted_at IS NULL';
+    const detail=db.prepare('SELECT id,row_number,status,reason_key FROM '+table+visible).bind(id,actor);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Additive family/child status: same import session, kind and creator, current staged outcomes only.
+    // Each row has its own job; 'done' does not mean the row succeeded. Match report semantics for erased rows.
+    if(table==='import_family_rows'||table==='import_child_rows'){
+      const sql="SELECT CASE WHEN status='succeeded' THEN 'succeeded' ELSE 'failed' END AS outcome, CASE WHEN status='succeeded' THEN NULL ELSE COALESCE(reason_key,'unknown_reason') END AS reason_key, COUNT(*) AS n FROM "+table+" WHERE import_id=(SELECT import_id FROM "+table+visible+") AND created_by=?2 AND deleted_at IS NULL AND status IN ('succeeded','failed','erased') GROUP BY 1,2";
+      const [row,groups]=await db.batch([detail,db.prepare(sql).bind(id,actor)]);
+      const result=row!.results[0] as Record<string,unknown>|undefined;
+      if(!result)throw new ApiError('not_found','import row not found');
+      let succeeded_count=0,failed_count=0;const reasons:[string,number][]=[];
+      for(const g of groups!.results as {outcome:'succeeded'|'failed';reason_key:string|null;n:number}[]){
+        if(g.outcome==='succeeded')succeeded_count+=g.n;
+        else{failed_count+=g.n;reasons.push([g.reason_key??'unknown_reason',g.n]);}
+      }
+      return c.json({...result,succeeded_count,failed_count,failed_reasons:Object.fromEntries(reasons)});
+    }
+    const result = await detail.first();
     if (!result) throw new ApiError('not_found','import row not found');
     return c.json(result);
   };

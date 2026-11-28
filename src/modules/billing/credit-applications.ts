@@ -20,6 +20,9 @@ async function liveTarget(ctx:Ctx,id:string,origin:string,cur:Currency){
 export async function applyCredit(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['origin_id','invoice_id','amount','currency','idempotency_key']),origin=sourceId(v.origin_id),id=sourceId(v.invoice_id),cur=currency(v.currency),n=amount(v.amount),key=await correctionKey('credit_application',v.idempotency_key);
   const {i,l}=await liveTarget(ctx,id,origin,cur),old=await byKey(ctx.db,key);if(old)return same(old,origin,id,cur,n,ctx.tx.actor);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Exact replay remains above this rejection; no new application to a paid invoice.
+  if(i.status==='paid')return conflict('paid invoice cannot accept credit application');
   if(!Number.isSafeInteger(l.balance)||n>l.balance||!['open','partial'].includes(i.status)||!Number.isSafeInteger(i.allocated)||i.allocated<0||n>i.total-i.allocated)return conflict('credit or invoice balance exceeded');
   await guardReconciledInvoice(ctx,id,true);guardActor(ctx,actor);
   ctx.tx.assert(LIVE_FAMILY_SQL,[i.family_id]);ctx.tx.assert(MANAGED,[id]);ctx.tx.assert(ASSERT_INVOICE,[id,i.family_id,cur,i.total,i.status,i.allocated]);

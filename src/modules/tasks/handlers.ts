@@ -16,6 +16,7 @@ import { GROUP_LINK_SCAN_LIMIT, lessonConflictKey, nearCapacityKey, REMINDER_OFF
 import { taskExistsSql } from './queries';
 import { computeStage } from '../pipeline/queries';
 import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask, NO_OPEN_TEACHER_TASK_SQL, NO_OPEN_FAMILY_FOLLOWUP_SQL } from './service';
+import { assertFollowupEligible, cancelConvertedFollowups } from './followup-cadence';
 
 const REDACTED = '[REDACTED]';
 
@@ -100,6 +101,8 @@ export const onTrialReopened: EventHandler<'family.stageChanged'> = async (event
   if (fam.optedOut) return;
   const cur = await computeStage(env.DB, fam.id);
   if (cur.stage_key === 'lost' || cur.stage_key === 'disqualified') return;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (!await assertFollowupEligible(ctx, fam.id)) return;
   if (!await env.DB.prepare(NO_OPEN_FAMILY_FOLLOWUP_SQL).bind(fam.id).first()) return;
   tx.assert(NO_OPEN_FAMILY_FOLLOWUP_SQL, [fam.id]);
   await createTask(env.DB, tx, { scope: 'family', familyId: fam.id, typeKey: 'followup', dueAt: now.toISOString(), assigneeId: fam.assigneeId, dedupeKey: `trial_reopen:${event.id}`, contact: true }, now);
@@ -188,10 +191,12 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   const S = event.payload.sourceFamilyId;
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tasks WHERE family_id = ?1').bind(S).first<{ n: number }>();
   const queued = await env.DB.prepare('SELECT COUNT(*) AS n FROM notification_queue WHERE family_id = ?1').bind(S).first<{ n: number }>();
-  if (!n?.n && !queued?.n) return;
   const path = await mergePath(env.DB, S);
   const final = path[path.length - 1]!;
   if (final === S) return;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  await cancelConvertedFollowups({env,tx,now},final);
+  if (!n?.n && !queued?.n) return;
   tx.assert(CANONICAL_FAMILY_SQL, [final]);
   if (n?.n) tx.run(`UPDATE tasks SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, final, now.toISOString()], {
     entity: 'tasks', entityId: final, action: 'merge', after: { source_family_id: S, rows: n.n },

@@ -1,7 +1,10 @@
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { conflict } from './validation';
-import { CANONICAL_FAMILY_SQL } from '../families/queries';
+import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL } from '../families/queries';
 export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Historical recorded payment, not outstanding balance; a refund does not reopen acquisition cadence.
+export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;
 export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number}
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null}
 export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid'}

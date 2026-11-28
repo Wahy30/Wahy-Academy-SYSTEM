@@ -29,7 +29,8 @@ npx wrangler d1 create wahy-production   # دلوقتي أو بعدين — مم
 npm run deploy:api:staging
 curl https://wahy-api-staging.<your-subdomain>.workers.dev/api/health
 ```
-المفروض يرجع `{"ok":true,"env":"staging"}` (قراءة بس). فحص الكتابة في D1 بقى `POST /api/system/health-check` للمالك والإدارة (بعد الدخول — مهمة ٢).
+<!-- proposed by engineer, ChatGPT and Gemini; owners have NOT seen it -->
+المفروض يرجع `{"ok":true}` (قراءة بس). المالك والإدارة بجلسة كاملة بيشوفوا `env` كمان. فحص الكتابة في D1 والتفاصيل التشغيلية في `POST /api/system/health-check` للمالك والإدارة (بعد الدخول — مهمة ٢).
 
 ## ٥. Pages (الواجهة)
 - Cloudflare → Workers & Pages → Create → Pages → اربط الـ repo (أو `npx wrangler pages deploy dist` بعد `npm run build:web`).

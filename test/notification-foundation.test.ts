@@ -124,6 +124,35 @@ describe('N1 privacy lifecycle via existing family routes and Tasks handlers',()
     await unchanged(()=>insert(intent(target,t,'trial_reminder_1h','email')),/notification_queue_unavailable/);
     await unchanged(()=>insert(intent(f,t,'trial_reminder_1h','email')),/notification_queue_unavailable/);
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it.each([false,true])('cancels a future booked trial and its pending reminder on erasure (merged ancestor=%s), once only',async merged=>{
+    const {f,t}=await fixture(),q=intent(f,t),pastTrial=ulid(),attended=ulid(),pastStart=new Date(Date.now()-86400000).toISOString();
+    await insert(q);
+    // Preserve historical states and exercise the existing report-plan erasure.
+    await run("INSERT INTO trials(id,child_id,family_id,teacher_id,starts_at,duration_min,status,created_at,updated_at) SELECT ?2,child_id,family_id,teacher_id,?3,duration_min,'booked',created_at,updated_at FROM trials WHERE id=?1",t,pastTrial,pastStart);
+    await run("INSERT INTO trials(id,child_id,family_id,teacher_id,starts_at,duration_min,status,report_plan,created_at,updated_at) SELECT ?2,child_id,family_id,teacher_id,?3,duration_min,'attended','Fake historical plan',created_at,updated_at FROM trials WHERE id=?1",t,attended,pastStart);
+    const other=await fixture('+12125550182'),otherQ=intent(other.f,other.t);await insert(otherQ);
+    const target=merged?(await createCard('+12125550181')).family.id:f;
+    if(merged)await run('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1',f,target,at);
+    const trial=async(id:string)=>env.DB.prepare('SELECT status,starts_at,report_plan,deleted_at,updated_at FROM trials WHERE id=?1').bind(id).first();
+    const cancellationAudits=async()=>(await env.DB.prepare("SELECT before_json,after_json FROM audit_log WHERE entity='trials' AND entity_id=?1 AND action='cancel'").bind(t).all<{before_json:string;after_json:string}>()).results;
+    const queueAudits=async()=>(await env.DB.prepare("SELECT id FROM audit_log WHERE entity='notification_queue' AND entity_id=?1 AND action='anonymize'").bind(target).all()).results;
+    expect(await trial(t)).toMatchObject({status:'booked',starts_at:expires,deleted_at:null});expect(await get(q.id)).toMatchObject({status:'pending'});
+    expect((await req('POST','/families/'+target+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:await updated(target)})).status).toBe(200);await flush();
+    expect(await trial(t)).toMatchObject({status:'cancelled',starts_at:expires,deleted_at:null,report_plan:null});
+    expect(await get(q.id)).toMatchObject({status:'cancelled',lease_token:null,lease_until:null});
+    expect(await trial(pastTrial)).toMatchObject({status:'booked',starts_at:pastStart});
+    expect(await trial(attended)).toMatchObject({status:'attended',starts_at:pastStart,report_plan:'[REDACTED]'});
+    expect(await trial(other.t)).toMatchObject({status:'booked'});expect(await get(otherQ.id)).toMatchObject({status:'pending'});
+    const audits=await cancellationAudits();expect(audits).toHaveLength(1);
+    expect(JSON.parse(audits[0]!.before_json)).toEqual({status:'booked'});
+    expect(JSON.parse(audits[0]!.after_json)).toEqual({status:'cancelled',reason:'family_anonymized'});
+    expect(await queueAudits()).toHaveLength(1);
+    const cancelled=await trial(t),reminder=await get(q.id);
+    expect((await req('POST','/families/'+target+'/anonymize','admin',{reason:'erasure_request'})).status).toBe(200);await flush();
+    expect(await trial(t)).toEqual(cancelled);expect(await get(q.id)).toEqual(reminder);
+    expect(await cancellationAudits()).toEqual(audits);expect(await queueAudits()).toHaveLength(1);
+  });
   it('opt-out cancels both active states, does not touch sent rows, blocks fresh intents or leasing',async()=>{
     const {f,t}=await fixture(),a=intent(f,t),b=intent(f,t,'trial_reminder_1h'),c=intent(f,t,'trial_reminder_24h','email');
     await insert(a);await insert(b);await insert(c);await lease(b.id);await lease(c.id);await sent(c.id);const final=await get(c.id);

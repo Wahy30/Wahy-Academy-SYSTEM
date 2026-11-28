@@ -9,7 +9,8 @@ export const FAMILY_PAGE_SIZE = 25;
 export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; timezone: string | null; updated_at: string; primary_phone?: string | null }
 export interface Family extends FamilySummary { email: string | null; country: string | null; state_city: string | null; language: string | null; notes: string | null; timezone_source: 'auto' | 'manual'; anonymized_at: string | null; merged_into_id: string | null; deleted_at: string | null }
 export interface Contact { id: string; phone_e164?: string | null; relation: string; is_primary: boolean; has_whatsapp: boolean | null; updated_at: string }
-export interface Child { id: string; name: string; birth_year: number | null; age_at: number | null; age_recorded_at: string | null; level_key: string | null; goal_key: string | null; teacher_gender_pref: string | null; notes: string | null; updated_at: string }
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export interface Child { id: string; name: string | null; birth_year: number | null; age_at: number | null; age_recorded_at: string | null; level_key: string | null; goal_key: string | null; teacher_gender_pref: string | null; notes: string | null; updated_at: string }
 export interface Answer { id: string; question_key: string; answer: string; updated_at: string }
 export interface Objection { id: string; objection_key: string; note: string | null; at: string }
 export interface FamilyCard { family: Family; contacts: Contact[]; children: Child[]; qualification_answers: Answer[]; objections: Objection[] }

@@ -68,6 +68,18 @@ it('same key or same reference cannot be overridden by an acknowledgment; differ
   for(const input of [second,{...second,duplicate_ack:true}]){const replay=await post(direct,input);expect(replay.status).toBe(200);expect(await replay.json()).toMatchObject({payment_id});expect(await receiptCount()).toEqual({n:1,amount:300});}
   await denied(()=>post(direct,{...second,idempotency_key:key(3),duplicate_ack:true}),'payment conflicts with existing records');
   const before=await snapshot();await expect(env.DB.prepare('UPDATE payment_requests SET superseded_payment_id=NULL WHERE id=?1').bind(id).run()).rejects.toThrow(/billing_request_supersede_conflict/);expect(await snapshot()).toEqual(before);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Merge regression: retain the supersede outcome but hide the financial link from the former assignee.
+  const familyPath='/api/families/'+body.family_id,card=await call(frt,'GET',familyPath,{role:'admin'});expect(card.status).toBe(200);
+  const {family}=await card.json<{family:{updated_at:string}}>();
+  expect((await call(frt,'PATCH',familyPath,{role:'admin',body:{assignee_id:'u_sales2',expected_updated_at:family.updated_at}})).status).toBe(200);
+  const hidden=await call(frt,'GET',requests+'/mine',{role:'sales'});expect(hidden.status).toBe(200);
+  const {rows}=await hidden.json<{rows:Record<string,unknown>[]}>();expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({id,status:'rejected',reason_code:'duplicate',family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]});
+  expect(rows[0]).not.toHaveProperty('superseded_payment_id');expect(rows[0]).not.toHaveProperty('reason_note');expect(rows[0]).not.toHaveProperty('family_visible');
+  const visible=await call(frt,'GET',requests,{role:'admin'});expect(visible.status).toBe(200);
+  expect(await visible.json()).toMatchObject({rows:[{id,superseded_payment_id:payment_id,reason_note:note}]});
+  expect(await row(id)).toEqual({status:'rejected',reason_code:'duplicate',reason_note:note,confirmed_payment_id:null,superseded_payment_id:payment_id});
 });
 
 it('historical equal receipt blocks stale confirm despite room; a human may acknowledge a genuinely separate receipt',async()=>{

@@ -104,6 +104,8 @@ export async function getBoard(ctx: Ctx, q: { stage?: string; cursor?: string; l
 export async function getHistory(ctx: Ctx, familyId: string) {
   await getFamilyScoped(ctx.db, ctx.auth, familyId);
   const [rows, current] = await Promise.all([historyOf(ctx.db, familyId), computeStage(ctx.db, familyId)]);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
   return {
     family_id: familyId,
     current,
@@ -115,7 +117,7 @@ export async function getHistory(ctx: Ctx, familyId: string) {
       at: r.at,
       by_user_id: r.by_user_id,
       actor: r.actor,
-      note: r.note,
+      note: marketing ? null : r.note,
       merged_from_family_id: r.merged_from_family_id,
     })),
   };

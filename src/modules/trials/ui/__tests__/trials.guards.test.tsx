@@ -55,6 +55,8 @@ describe('trial query and scope guards',()=>{
   it('does_not_load_family_details_for_teacher',async()=>{const f=transport({});await expect(bookingFamily(me('teacher'),family.id,sig)).rejects.toMatchObject(forbidden);expect(f).not.toHaveBeenCalled();});
   it('does_not_resolve_family_names_outside_sales_read_scope',async()=>{const f=transport({family:{...family,stage_key:'qualified'},children:[]});await expect(bookingFamily(me('sales'),family.id,sig)).rejects.toMatchObject(missing);expect(f).toHaveBeenCalledTimes(1);});
   it('marketing_client_discards_report_free_text_and_details',async()=>{const t=attended({report});transport({trial:t});const result=await getTrial(me('marketing'),t.id,null,sig);expect(result.report).toEqual({level_key:null,plan:null,lessons_per_week:null,submitted_at:next});expect(JSON.stringify(result)).not.toContain(report.plan);});
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('sales accepts an explicitly hidden report plan without dropping the trial',async()=>{const t=attended({report:{...report,plan:null}});transport({trial:t});expect((await getTrial(me('sales'),t.id,null,sig)).report).toEqual(t.report);});
   it('does_not_display_or_submit_redacted_report_plan',async()=>{const t=attended({report:{...report,plan:'[REDACTED]'}});const f=transport({trial:t});const r=await getTrial(me('owner'),t.id,null,sig);expect(r.report?.plan).toBeNull();expect(reportBody('beginner','[REDACTED]',3)).toBeNull();f.mockClear();await expect(changeTrial(me('owner'),r,null,reportAction,sig,now)).rejects.toMatchObject(forbidden);expect(f).not.toHaveBeenCalled();});
 });
 describe('action authorization and required fields',()=>{

@@ -208,7 +208,7 @@ function lostCursor(raw: string | undefined): LostCursor | undefined {
   if (raw === undefined) return undefined;
   try {
     if (raw.length > 128 || !/^[A-Za-z0-9_-]+$/.test(raw)) throw new Error();
-    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromB64url(raw)));
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(fromB64url(raw)));
     if (!Array.isArray(value) || value.length !== 2) throw new Error();
     const [at, id] = value;
     if (at !== null && (typeof at !== 'string' || new Date(at).toISOString() !== at)) throw new Error();

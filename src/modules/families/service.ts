@@ -79,7 +79,7 @@ export async function getCard(ctx: Ctx, id: string) {
   const phones = canSeePhones(ctx.auth);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
-  const [contacts, children, answers, objections, referrals, attribution] = await ctx.db.batch([
+  const [contacts, children, answers, objections, referrals, attribution] = await ctx.db.batch<Record<string, unknown>>([
     ctx.db.prepare('SELECT * FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at').bind(id),
     ctx.db.prepare('SELECT * FROM children WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY created_at').bind(id),
     ctx.db.prepare('SELECT id, question_key, answer, answered_at, updated_at FROM qualification_answers WHERE family_id = ?1 AND deleted_at IS NULL').bind(id),

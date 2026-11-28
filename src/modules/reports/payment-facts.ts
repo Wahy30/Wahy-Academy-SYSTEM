@@ -10,6 +10,20 @@ import { FAMILY_ROOTS_CTE } from './acquisition';
 
 export interface FirstPaymentFact{family_root_id:string;currency:Currency;payment_id:string;paid_at:string;amount_minor:number}
 export interface NetCashFact{family_root_id:string;currency:Currency;net_cash_minor:number}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// F02: new acquisition is first across all native currencies, not first per currency (LTV stays per currency).
+// An equal earliest instant in different currencies is ambiguous; do not resolve it by arbitrary payment ID.
+export function firstNativeCurrencyPayments(first:readonly FirstPaymentFact[]):FirstPaymentFact[]{
+  const roots=new Map<string,{payment:FirstPaymentFact;ambiguous:boolean}>();
+  for(const f of first){
+    const old=roots.get(f.family_root_id);
+    if(!old||f.paid_at<old.payment.paid_at){roots.set(f.family_root_id,{payment:f,ambiguous:false});continue;}
+    if(f.paid_at!==old.payment.paid_at)continue;
+    if(f.currency!==old.payment.currency)old.ambiguous=true;
+    else if(f.payment_id<old.payment.payment_id)old.payment=f;
+  }
+  return [...roots.values()].filter(r=>!r.ambiguous).map(r=>r.payment);
+}
 const conflict=(message:string):never=>{throw new ApiError('conflict',message);};
 function cutoff(iso:string):[string,string]{
   const at=new Date(iso);

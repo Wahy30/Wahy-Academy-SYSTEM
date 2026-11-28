@@ -17,8 +17,8 @@ export const FAMILY_ROOTS_CTE = "WITH RECURSIVE family_roots(id,family_id) AS (S
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Optional cutoff for internal cohort reads; existing activity query keeps its original behavior.
 export const firstTouchCte=(asOf=false)=>FAMILY_ROOTS_CTE + ", " +
-"touch_rank AS (SELECT m.family_id,a.ad_account,NULLIF(a.campaign_id,'') AS campaign_id,ROW_NUMBER() OVER (PARTITION BY m.family_id ORDER BY a.clicked_at,a.id) AS rn FROM ads_attribution a JOIN family_roots m ON m.id=a.family_id WHERE a.touch='first' AND a.deleted_at IS NULL"+(asOf?" AND a.clicked_at<?1 AND a.created_at<?1":"") + "), " +
-"first_touch AS (SELECT family_id,ad_account,campaign_id FROM touch_rank WHERE rn=1)";
+"touch_rank AS (SELECT m.family_id,a.ad_account,NULLIF(a.campaign_id,'') AS campaign_id,a.clicked_at,ROW_NUMBER() OVER (PARTITION BY m.family_id ORDER BY a.clicked_at,a.id) AS rn FROM ads_attribution a JOIN family_roots m ON m.id=a.family_id WHERE a.touch='first' AND a.deleted_at IS NULL"+(asOf?" AND a.clicked_at<?1 AND a.created_at<?1":"") + "), " +
+"first_touch AS (SELECT family_id,ad_account,campaign_id,clicked_at FROM touch_rank WHERE rn=1)";
 const BASE = firstTouchCte()+", ";
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // D01/D02/D06/D07: independent facts, not a spend-to-trial fanout. Keep campaign/account/day aggregates internal until a dimension contract is approved.

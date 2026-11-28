@@ -32,6 +32,8 @@ const authLike: ModuleImpl = {
     async login_rate_limit(c) {
       if (c.req.header('x-test-block')) throw new ApiError('rate_limited', 'too many attempts');
     },
+    // stub for the real core route POST /auth/logout (logout-3); real guard tested in auth-logout-mfa.test.ts
+    async logout_session() {},
     async webhook_signature(c) {
       if (c.req.header('x-test-signature') !== 'valid') throw new ApiError('unauthorized', 'bad signature');
     },

@@ -1,12 +1,13 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional local D1 fixtures only.
-import { env } from 'cloudflare:test';
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { MAX_EVENT_ATTEMPTS } from '../src/contracts/events';
 import { dispatchEvent, outboxAlertKey } from '../src/worker/outbox';
 import { buildRuntime } from '../src/worker/registry';
+import { createApp } from '../src/worker/app';
 import { ulid } from '../src/shared/ulid';
-import { call, count, demo, listener, listenerControl, resetTables, testRuntime } from './support/harness';
+import { call, count, demo, fakeResolver, listener, listenerControl, ORIGIN, resetTables, testRuntime } from './support/harness';
 import { resetFamilies } from './support/families-harness';
 const now=new Date('2026-01-15T12:00:00.000Z'), rt=buildRuntime([demo,listener]), http=testRuntime(), path='/api/system/outbox/dead';
 async function event(payload:string,attempts=MAX_EVENT_ATTEMPTS,status='failed',kind:string|null=null,clock=now){
@@ -60,4 +61,30 @@ it('refuses poison requeue for current and legacy malformed events without chang
   }
   expect((await rows()).results).toEqual(before);
   expect((await call(http,'POST','/api/system/outbox/'+valid+'/requeue',{role:'owner'})).status).toBe(200);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('requeue clears expired locks, rejects live locks without audit, and uses the injected clock',async()=>{
+  const expired=await event(json(),5,'failed','handler_failure'), boundary=await event(json(),5,'failed','handler_failure'), live=await event(json(),5,'failed','handler_failure');
+  const lock=async(id:string,ms:number)=>env.DB.prepare('UPDATE events SET locked_until=?2 WHERE id=?1').bind(id,new Date(now.getTime()+ms).toISOString()).run();
+  await lock(expired,-60_000);await lock(boundary,0);await lock(live,60_000);
+  const app=createApp(http,{resolvePrincipal:fakeResolver,now:()=>now});
+  const requeue=async(id:string,role:'owner'|'admin')=>{
+    const execution=createExecutionContext();
+    const res=await app.fetch(new Request(ORIGIN+'/api/system/outbox/'+id+'/requeue',{method:'POST',headers:{Origin:ORIGIN,'x-test-role':role}}),env,execution);
+    await waitOnExecutionContext(execution);return res;
+  };
+  const row=(id:string)=>env.DB.prepare('SELECT status,attempts,locked_until,next_attempt_at,failure_kind,last_error,updated_at FROM events WHERE id=?1').bind(id).first();
+  const before=await row(live), auditBefore=await count('SELECT COUNT(*) AS n FROM audit_log');
+  for(const role of ['owner','admin'] as const){
+    const res=await requeue(live,role);expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({error:{code:'conflict',message:'locked by a running worker'}});
+  }
+  expect(await row(live)).toEqual(before);expect(await count('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore);
+  for(const [id,role] of [[expired,'owner'],[boundary,'admin']] as const){
+    const res=await requeue(id,role);expect(res.status).toBe(200);expect(await res.json()).toEqual({ok:true});
+    expect(await row(id)).toEqual({status:'pending',attempts:0,locked_until:null,next_attempt_at:null,failure_kind:null,last_error:null,updated_at:now.toISOString()});
+    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='events' AND entity_id=?1 AND action='requeue' AND actor=?2",id,'user:'+role)).toBe(1);
+  }
+  expect(await count('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore+2);
 });

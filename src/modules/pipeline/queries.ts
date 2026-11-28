@@ -1,7 +1,8 @@
 // استعلامات قراءة بس من stage_history — وحدات تانية (families للـ cache، reports، tasks) تقدر تستخدمها.
 // المرحلة الحالية = آخر سطر في سلسلة الكارت نفسه (CLAUDE.md §٦). السطور المنقولة من كارت اتدمج للتقارير بس.
 import type { StageKey } from '../../contracts/types';
-import { FINAL_CONVERSION_STAGES, INITIAL_STAGE, MERGE_ACTOR } from './keys';
+import { FINAL_CONVERSION_STAGES, FUNNEL_ORDER, INITIAL_STAGE, MERGE_ACTOR } from './keys';
+import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 
 export interface StageHistoryRow {
   id: string;
@@ -32,6 +33,15 @@ const OWN = 'merged_from_family_id IS NULL AND deleted_at IS NULL';
 
 /** آخر سطر = اللي مفيش سطر بيكمّل بعده (السلسلة، مش الترتيب بالوقت — مفيش لبس لو ساعتين اتساووا). */
 const TIP = `${OWN} AND NOT EXISTS (SELECT 1 FROM stage_history n WHERE n.prev_id = stage_history.id AND n.merged_from_family_id IS NULL AND n.deleted_at IS NULL)`;
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const PREPAYMENT_STAGES=FUNNEL_ORDER.filter(stage=>!(FINAL_CONVERSION_STAGES as readonly StageKey[]).includes(stage));
+export const PREPAYMENT_STAGE_SQL=`SELECT 1 WHERE COALESCE((SELECT to_stage_key FROM stage_history WHERE family_id=?1 AND ${TIP}), '${INITIAL_STAGE}') IN (SELECT value FROM json_each(?3))`;
+// Moved unchanged from pipeline/handlers.ts so task eligibility and payment conversion share the predicate.
+export const NO_PREVIOUS_CONVERSION_SQL = `SELECT 1 WHERE NOT EXISTS (
+  SELECT 1 FROM stage_history WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND deleted_at IS NULL
+    AND to_stage_key IN (SELECT value FROM json_each(?2))
+)`;
 
 function toComputed(r: Pick<StageHistoryRow, 'id' | 'to_stage_key' | 'reason_key' | 'at'> | null): ComputedStage {
   if (!r) return { stage_key: INITIAL_STAGE, last_history_id: null, since: null, lost_reason_key: null, disqualify_reason_key: null };

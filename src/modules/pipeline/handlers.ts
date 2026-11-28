@@ -4,7 +4,7 @@ import type { StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { redactAudit } from '../../worker/audit-redaction';
 import { FINAL_CONVERSION_STAGES, FUNNEL_ORDER } from './keys';
-import { computeStage } from './queries';
+import { computeStage, NO_PREVIOUS_CONVERSION_SQL } from './queries';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, isOptedOut, mergePath } from '../families/queries';
 
 /**
@@ -139,10 +139,6 @@ export const onSubscriptionCreated: EventHandler<'subscription.created'> = async
 // Include both transferred history and history still on any merged descendant (outbox can arrive out of order).
 // A previous paid/active transition remains a conversion even if the card subsequently became lost/disqualified.
 const LIVE_PAYMENT_FAMILY_SQL = CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL';
-const NO_PREVIOUS_CONVERSION_SQL = `SELECT 1 WHERE NOT EXISTS (
-  SELECT 1 FROM stage_history WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND deleted_at IS NULL
-    AND to_stage_key IN (SELECT value FROM json_each(?2))
-)`;
 // Resolve again if the apparent final family merged between mergePath and the live-row read.
 // Only a continuing merge exhausts this local retry budget; the outbox then retries the event.
 async function paymentFamily(db: D1Database, familyId: string): Promise<string | null> {

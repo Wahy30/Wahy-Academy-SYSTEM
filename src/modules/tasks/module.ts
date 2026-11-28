@@ -6,6 +6,7 @@
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { onPauseHold, releasedPauseReview } from './pause-holds';
+import { followupDaily, followupContinuation, FOLLOWUP_JOB, onFollowupPayment } from './followup-cadence';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled, onTrialReopened,
@@ -27,6 +28,8 @@ export const def: ModuleDef = {
   handles: {
     'trial.booked': 'onTrialBooked',
     'family.stageChanged': 'onTrialReopened',
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    'payment.recorded': 'onFollowupPayment',
     'trial.rescheduled': 'onTrialRescheduled',
     'trial.cancelled': 'onTrialCancelled',
     'trial.attended': 'onTrialAttended',
@@ -50,9 +53,10 @@ export const module: ModuleImpl = {
   api,
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened, onFollowupPayment,
   },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { releasedPauseReview },
+  daily: { releasedPauseReview, followupDaily },
+  jobs: { [FOLLOWUP_JOB]: followupContinuation },
   every5m: { groupLinkCheck, releasedPauseReview },
 };

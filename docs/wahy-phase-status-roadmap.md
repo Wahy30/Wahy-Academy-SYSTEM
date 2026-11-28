@@ -221,7 +221,7 @@ progress_estimate: {phase_1: "~70%", whole_plan: "~45%"}   # تقدير مش ق�
 | P1-T12-01 | `DONE` | إدخال يدوي ورفع CSV للحساب المصري | — |  | |
 | P1-T12-02 | `PARTIAL` | سحب الصرف اليومي التلقائي من Insights API | B7 (كود على client وهمي)؛ الربط الحقيقي BLOCKED | مفيش ربط خارجي لسه · B7 الكود على client وهمي اتنفذ (`pilot/impl-p1-b7-meta-pull-2` `b394340532d6a681c223a2909644fb9805e26bd8`). الربط الحقيقي BLOCKED (موافقة أحمد) | `pilot/impl-int-31-2` · `d525974531803319e65e94806b64dd888e772bb6` · worker+web tsc نضيف · shards ١ لـ ٦ نجحت (٢٩١، ٣٤٩ + ١ expected fail، ٣٧٦، ٣٩٧، ٤٣٠، ٣٨٣) · stress ١٣ نجح · web ٥٧ ملف: ١٥٨٩ نجح · accounting-release: ١٤ أحمر، نفس تيستات «PROPOSAL / OPEN (owner unconfirmed)» اللي في الـ base، مفيش جديد · مراجعة Gemini: لا ثغرة مؤكدة |
 
-### P1-T13 · ١٣. المحادثات القديمة (old_chats) · `NOT_DONE` (لم يتم)
+### P1-T13 · ١٣. المحادثات القديمة (old_chats) · `DONE` (تم — الربط الحقيقي BLOCKED لحد التجهيز)
 
 | ID | status | البند | next | ملاحظة | evidence |
 |---|---|---|---|---|---|

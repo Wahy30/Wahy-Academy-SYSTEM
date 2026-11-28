@@ -11,11 +11,13 @@ const TRUNK_ZERO_CODES = ['20', '44', '966', '971'];
  * `+1 (212) 555-0100` و `1212-555-0100` و `212.555.0100` و `0012125550100` ← `+12125550100`.
  * - بادئة `+` أو `00` ← رقم دولي زي ما هو.
  * - من غير بادئة: ١٠ أرقام (area code مبيبدأش بـ 0/1) أو ١١ رقم بيبدأ بـ 1 ← أمريكا الشمالية (+1).
+ * - موبايل مصري محلي 01[0125] (١١ رقم) ← +20 من غير صفر البداية.
  * - غير كده ← مرفوض («اكتب الرقم بكود الدولة») — منخمنش دولة.
  */
 export function normalizePhone(input: unknown): string {
   if (typeof input !== 'string' && typeof input !== 'number') throw new PhoneError('phone required');
-  const raw = String(input).trim();
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const raw = String(input).trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) - (digit.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
   if (!raw) throw new PhoneError('phone required');
   if (/[^\d\s+().\-\/]/.test(raw)) throw new PhoneError('phone has invalid characters');
   const plus = raw.startsWith('+');
@@ -27,7 +29,9 @@ export function normalizePhone(input: unknown): string {
     intl = true;
   }
   if (!intl) {
-    if (digits.length === 10 && /^[2-9]/.test(digits)) digits = '1' + digits;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if (/^01[0125]\d{8}$/.test(digits)) digits = '20' + digits.slice(1);
+    else if (digits.length === 10 && /^[2-9]/.test(digits)) digits = '1' + digits;
     else if (!(digits.length === 11 && digits.startsWith('1'))) throw new PhoneError('write the number with its country code');
   }
   // صفر الـ trunk بعد كود الدولة (+20 0 10… / +44 0 7…) بيتشال عشان ميبقاش رقمين مختلفين لنفس الخط.
@@ -35,6 +39,8 @@ export function normalizePhone(input: unknown): string {
   const trunk = TRUNK_ZERO_CODES.find((c) => digits.startsWith(c + '0'));
   if (trunk) digits = trunk + digits.slice(trunk.length + 1);
   if (!/^[1-9]\d{6,14}$/.test(digits)) throw new PhoneError('invalid phone number');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (digits.startsWith('20') && (digits.startsWith('201') || digits.length === 12) && !/^201[0125]\d{8}$/.test(digits)) throw new PhoneError('invalid Egyptian mobile number');
   if (digits.startsWith('1')) {
     // NANP: 1 + NXX + NXX + XXXX (N = 2-9)
     if (!/^1[2-9]\d{2}[2-9]\d{6}$/.test(digits)) throw new PhoneError('invalid North American number');

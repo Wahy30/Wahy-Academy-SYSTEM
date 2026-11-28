@@ -59,6 +59,15 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   });
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'no-referrer');
+    if (c.req.path === API_PREFIX || c.req.path.startsWith(API_PREFIX + '/')) c.header('Cache-Control', 'no-store');
+    if (/^text\/html(?:\s*;|$)/i.test(c.res.headers.get('Content-Type') ?? '')) c.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:");
+  });
+
   for (const { module, route } of rt.routes) {
     const impl = module.api[route.handler]!;
     const fullPath = API_PREFIX + route.path;

@@ -99,3 +99,25 @@ it('P1-T09-13: a sealed payment reversal makes the month unavailable instead of 
   await expect(read('2026-10')).rejects.toMatchObject({code:'conflict'});
   await expect(read('2026-08')).resolves.toMatchObject({month:'2026-08'});
 });
+
+it.each([
+  ['USD','2027-01','2027-02','2027-03','2027-01-10T12:00:00.000Z','2027-01-31T22:00:00.000Z'],
+  ['EGP','2027-04','2027-05','2027-06','2027-04-10T12:00:00.000Z','2027-04-30T21:00:00.000Z'],
+] as const)('P1-T09-13: sealed %s to_credit reversal blocks both Cairo months independently',async(currency,paidMonth,reversalMonth,unaffected,paid_at,reversed_at)=>{
+  await active('invoice','payment','payment_reversal');
+  const f=(await createCard(phoneNext())).family.id,j=await managedInvoice(f,currency),at=new Date(reversed_at);
+  const before=await read(paidMonth),next=await read(reversalMonth),control=await read(unaffected);
+  const p=await record(ctx(admin,env.DB,new Date(paid_at)),{...receipt(f,j.id,500,currency),paid_at});
+  await backfillLedgerSource(ctx(admin,env.DB,at),{source_type:'payment',source_id:p.payment_id});
+  expect(delta(await read(paidMonth),before)).toEqual([money('USD',currency==='USD'?500:0,0,currency==='USD'?500:0),money('EGP',currency==='EGP'?500:0,0,currency==='EGP'?500:0)]);
+  expect(await read(reversalMonth)).toEqual(next);
+  const r=await reversePayment(ctx(admin,env.DB,at),{payment_id:p.payment_id,currency,mode:'to_credit',reason_code:'reallocate',idempotency_key:crypto.randomUUID()});
+  expect(r.credit_lot_id).not.toBeNull();
+  expect(await stmt('SELECT mode,currency,amount FROM payment_reversals WHERE id=?1',r.payment_reversal_id).first()).toEqual({mode:'to_credit',currency,amount:500});
+  expect(await stmt('SELECT id FROM payment_reversal_receipts WHERE id=?1',r.payment_reversal_id).first()).toEqual({id:r.payment_reversal_id});
+  expect(await stmt('SELECT source_type,source_id,currency,amount FROM credit_ledger WHERE id=?1',r.credit_lot_id).first()).toEqual({source_type:'payment_reversal',source_id:r.payment_reversal_id,currency,amount:500});
+  const stable=await snapshot();
+  await expect(read(paidMonth)).rejects.toMatchObject({code:'conflict'});
+  await expect(read(reversalMonth)).rejects.toMatchObject({code:'conflict'});
+  expect(await read(unaffected)).toEqual(control);expect(await snapshot()).toEqual(stable);
+},120000);

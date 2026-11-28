@@ -191,7 +191,18 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     const mine=await call(frt,'GET',path+'/mine',{role:'sales'});expect(mine.status).toBe(200);
     expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,allocations:[{invoice_id:i,amount:100}]}],next_cursor:null});
     const before=await snapshot();
-    for(const url of ['/api/billing/payments','/api/billing/invoices',path,'/api/billing/ledger/health','/api/billing/prices/'+i,'/api/billing/invoice-drafts/'+i,'/api/reports/funnel?from=2026-01-01&to=2026-02-01','/api/reports/acquisition?from=2026-01-01&to=2026-02-01','/api/reports/decision-metrics?month=2026-01','/api/reports/hours?month=2026-01','/api/reports/stop-reasons?month=2026-01']){const r=await call(frt,'GET',url,{role:'sales'});expect(r.status,url).toBe(403);expect(await r.json()).toEqual({error:{code:'forbidden',message:expect.any(String)}});}
+    // Discover from the exact registry used by call(); never filter by current permissions.
+    const routes=frt.routes.map(({route})=>route).filter(r=>r.method==='GET'&&/^\/(billing|reports)(\/|$)/.test(r.path)&&r.path!=='/billing/payment-requests/mine');
+    const reportQuery:Record<string,string>={
+      '/reports/funnel':'?from=2026-01-01&to=2026-02-01','/reports/acquisition':'?from=2026-01-01&to=2026-02-01',
+      '/reports/decision-metrics':'?month=2026-01','/reports/hours':'?month=2026-01','/reports/stop-reasons':'?month=2026-01',
+    };
+    // Keep every previously asserted route as a coverage floor, not as the discovery list.
+    expect(routes.map(r=>r.path)).toEqual(expect.arrayContaining(['/billing/payments','/billing/invoices','/billing/payment-requests','/billing/ledger/health','/billing/prices/:id','/billing/invoice-drafts/:id',...Object.keys(reportQuery)]));
+    for(const route of routes){
+      const url='/api'+route.path.replace(/:[A-Za-z_][A-Za-z0-9_]*/g,i)+(reportQuery[route.path]??'');
+      const r=await call(frt,'GET',url,{role:'sales'});expect(r.status,url).toBe(403);expect(await r.json()).toEqual({error:{code:'forbidden',message:expect.any(String)}});
+    }
     expect(await snapshot()).toEqual(before);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

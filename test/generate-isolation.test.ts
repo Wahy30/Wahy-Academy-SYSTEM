@@ -15,9 +15,16 @@ type SubId = typeof ids[number];
 const trigger = 'test_isolation_second_insert';
 const drop = () => env.DB.exec('DROP TRIGGER IF EXISTS '+trigger);
 const advance = (at:Date, ticks=1) => new Date(at.getTime()+ticks*JOB_LEASE_MS);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// The shared harness intentionally preserves append-only audit_log; compare each test's own delta.
+const lessonAuditCount=(id:SubId)=>n("SELECT COUNT(*) AS n FROM audit_log WHERE entity='lessons' AND json_extract(after_json,'$.subscription_id')=?1",id);
+const auditBefore=new Map<SubId,number>();
 beforeEach(async()=>{
   await drop(); await resetFamilies();
   await env.DB.prepare(env.TEST_STAGING_SEED.split('\n').filter(l=>!l.startsWith('--')).join('\n')).run();
+  for(const table of ['tasks','lessons','lesson_conflicts','jobs']) expect(await n('SELECT COUNT(*) AS n FROM '+table)).toBe(0);
+  auditBefore.clear();
+  for(const id of ids) auditBefore.set(id,await lessonAuditCount(id));
 });
 afterEach(async()=>{await drop();});
 
@@ -105,7 +112,7 @@ async function assertIsolated(job:string,bad:SubId){
     expect(await alerts(job,id)).toBe(id===bad?1:0);
   }
   expect(await watermark(bad)).toEqual({lessons_generated_until:null});
-  expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity='lessons' AND json_extract(after_json,'$.subscription_id')=?1",bad)).toBe(0);
+  expect((await lessonAuditCount(bad))-auditBefore.get(bad)!).toBe(0);
   expect(await env.DB.prepare('SELECT title FROM tasks WHERE dedupe_key=?1').bind(key(job,bad)).first()).toEqual({title:'تعذر توليد حصص اشتراك، راجع الاشتراك '+bad});
   expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1",'job_failed:'+job)).toBe(0);
 }

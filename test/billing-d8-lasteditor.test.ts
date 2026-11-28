@@ -52,6 +52,24 @@ it.sequential('D8 payroll: admin A creates, admin B revises, neither may confirm
  await refused(()=>confirmPayroll(c(b),input));await refused(()=>confirmPayroll(c(admin),input));
  expect(await confirmPayroll(c(owner),input)).toMatchObject({version:3,journal_id:expect.any(String)});expect(await posted('payroll_accrual',input.payroll_id)).toEqual({n:1});
 },timeout);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it.sequential('D8 payroll: independent third admin confirms the revised amount; neither draft author can post it',async()=>{
+ const b=await person('admin'),independent=await person('admin'),input=await revisedPayroll(admin,b),id=input.payroll_id;
+ expect(await posted('payroll_accrual',id)).toEqual({n:0});
+ await refused(()=>confirmPayroll(c(b),input));await refused(()=>confirmPayroll(c(admin),input));
+ expect(await stmt('SELECT version,status,amount,created_by FROM payroll_state WHERE payroll_id=?1',id).first()).toEqual({version:2,status:'draft',amount:1200,created_by:actor(b)});
+ expect(await posted('payroll_accrual',id)).toEqual({n:0});
+ const r=await confirmPayroll(c(independent),input);
+ expect(r).toMatchObject({payroll_id:id,version:3,journal_id:expect.any(String)});
+ const h=await stmt('SELECT id,version,status,amount,created_by FROM payroll_state WHERE payroll_id=?1',id).first<{id:string;version:number;status:string;amount:number;created_by:string}>();
+ expect(h).toMatchObject({version:3,status:'confirmed',amount:1200,created_by:actor(independent)});
+ expect(await posted('payroll_accrual',id)).toEqual({n:1});
+ expect((await stmt('SELECT debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY debit DESC',r.journal_id).all()).results).toEqual([{debit:1200,credit:0},{debit:0,credit:1200}]);
+ const audit=(await stmt("SELECT actor,after_json FROM audit_log WHERE entity='payroll_history' AND entity_id=?1 AND action='confirmed'",h!.id).all<{actor:string;after_json:string}>()).results;
+ expect(audit).toHaveLength(1);expect(audit[0]!.actor).toBe(actor(independent));
+ const details=JSON.parse(audit[0]!.after_json);expect(details).toMatchObject({amount:1200,version:3,status:'confirmed'});expect(details).not.toHaveProperty('confirmation_exception');
+ const stable=await snapshot();expect(await confirmPayroll(c(independent),input)).toEqual(r);expect(await snapshot()).toEqual(stable);
+},timeout);
 async function exception(entity:string,id:string){
  const h=await stmt('SELECT id FROM '+entity+' WHERE '+(entity==='credit_note_history'?'note_id':'payroll_id')+"=?1 AND status='confirmed'",id).first<{id:string}>();
  expect(h).not.toBeNull();const audits=(await rows('audit_log')).filter(a=>a.entity===entity&&a.entity_id===h!.id&&a.action==='confirmed');

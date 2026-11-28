@@ -11,7 +11,8 @@ const FAMILY = 'import_family_rows', CHILD = 'import_child_rows';
 interface FamilyStage extends StagedRow { family_id:string|null; parent_name:string|null; email:string|null; next_step:string|null; next_step_at:string; assignee_id:string; source_key:string; timezone:string|null; phone_e164:string|null; phone2_e164:string|null; phone3_e164:string|null; phone4_e164:string|null; phone5_e164:string|null }
 interface ChildStage extends StagedRow { family_id:string; name:string|null; birth_year:number|null; level_key:string|null; goal_key:string|null; teacher_gender_pref:string|null }
 /** Check every supplied normalized contact, then guard the exact ownership read at commit. UNIQUE on family_contacts is the final race barrier. */
-async function resolvePhones(db:D1Database,tx:HandlerTx,phones:string[]) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function resolvePhones(db:D1Database,tx:HandlerTx,phones:string[]) {
   const owners = await Promise.all(phones.map(p=>db.prepare('SELECT family_id FROM family_contacts WHERE phone_e164=?1').bind(p).first<{family_id:string}>()));
   const finals = new Set<string>();
   for (let i=0;i<phones.length;i++) {

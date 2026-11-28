@@ -1,6 +1,8 @@
-// Partial Task 10 — UNREVIEWED. Read-only reports; no tables, events, or jobs.
+// Partial Task 10 — UNREVIEWED. HTTP reports remain read-only; scheduled summary writer only.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { DAILY_STATS_JOB, refreshCurrentFunnel, runFunnelBackfill, scheduleFunnelBackfill } from './daily-stats';
 
 export const def: ModuleDef = {
   name: 'reports',
@@ -12,6 +14,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/reports/hours', handler: 'hours', permission: 'reports.read' },
     { method: 'GET', path: '/reports/stop-reasons', handler: 'stopReasons', permission: 'reports.read' },
   ],
-  tables: [], emits: [], handles: {},
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  tables: ['daily_stats'], emits: [], handles: {},
 };
-export const module: ModuleImpl = { def, api };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const module: ModuleImpl = { def, api, daily: { stats: scheduleFunnelBackfill }, every5m: { stats: refreshCurrentFunnel }, jobs: { [DAILY_STATS_JOB]: runFunnelBackfill } };

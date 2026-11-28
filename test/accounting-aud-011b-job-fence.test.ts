@@ -43,7 +43,7 @@ describe('AUD-011b B3 — expired job lease fencing',()=>{
     // Ensure the newer lease actually won before evaluating the expected failure.
     expect(winningState).toBeDefined();expect(winningEffects).toBeDefined();
   },timeout);
-  it.fails('AUD-011b-B3f: expired worker cannot overwrite the winning cursor or duplicate its effect',()=>{
+  it('AUD-011b-B3f: expired worker cannot overwrite the winning cursor or duplicate its effect',()=>{
     expect({state:finalState,effects:finalEffects},'stale lease must be fenced at commit').toEqual({state:winningState,effects:winningEffects});
   });
 });

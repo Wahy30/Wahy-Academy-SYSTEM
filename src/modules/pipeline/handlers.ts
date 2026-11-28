@@ -5,7 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { redactAudit } from '../../worker/audit-redaction';
 import { FINAL_CONVERSION_STAGES, FUNNEL_ORDER } from './keys';
 import { computeStage } from './queries';
-import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } from '../families/queries';
+import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, isOptedOut, mergePath } from '../families/queries';
 
 /**
  * دمج كارتين (مهمة ٣): انتقالات source بتتنقل لـ target وبتتعلم `merged_from_family_id` (للتقارير بس).
@@ -25,21 +25,15 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   const final = path[path.length - 1]!;
   if (final === S) return; // مش مدموج فعلًا
   // مراجعة ChatGPT (ب): لو final اتدمج في كارت تالت بين القراءة والـ commit ← الـ batch كله يترفض ويتعاد.
-  tx.assert(CANONICAL_FAMILY_SQL, [final]);
   const anonymized = await isAnonymized(env.DB, final);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  tx.assert(CANONICAL_FAMILY_SQL + (anonymized ? ' AND anonymized_at IS NOT NULL' : ' AND anonymized_at IS NULL'), [final]);
   const [src, tgt] = await Promise.all([computeStage(env.DB, S), computeStage(env.DB, final)]);
   const at = now.toISOString();
   const ids = JSON.stringify(rows.map((r) => r.id));
-  if (anonymized && rows.some((r) => r.note !== null)) {
-    // الكارت النهائي متخفي: الملاحظات بتتمسح هنا وفي audit_log قبل النقل (idempotent لو الـ handler اتعاد).
-    await redactAudit(env.DB, {
-      targets: rows.map((r) => ({ entity: 'stage_history', entityId: r.id })),
-      reason: 'erasure_request',
-      actor: tx.actor,
-      userId: null,
-      now,
-    });
-  }
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Base handlers.ts:33-41 redacted before the move; defer it to a durable event after the batch.
+  if (anonymized) tx.emit('family.mergeAuditRedaction', { familyId: final, unit: 'pipeline' });
   // نقل خطوة بخطوة على السلسلة (S ← P ← … ← final): trigger 0008 بيسمح بالنقل للكارت اللي اتدمج فيه مباشرة بس.
   for (let i = 0; i + 1 < path.length; i++) {
     tx.run(
@@ -108,6 +102,11 @@ async function advanceTo(target: StageKey, familyId: string, eventAt: string, { 
   // القرار من stage_history (computeStage)، مش من families.stage_key المخزّن.
   const cur = await computeStage(env.DB, fam);
   if (cur.stage_key === 'disqualified') return;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (target === 'trial_booked' && cur.stage_key === 'lost') {
+    if (await isOptedOut(env.DB, fam)) return;
+    tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL AND contact_opt_out = 0', [fam]);
+  }
   // حدث متأخر أو متعاد (مراجعة ChatGPT هـ): الكارت اتقفل `lost` **بعد** ما الحدث حصل ← القفل أحدث من التجربة، فمبيتفتحش.
   if (cur.stage_key === 'lost' && cur.since !== null && cur.since > eventAt) return;
   // أبعد في الفانل (أو نفس المرحلة) ← مفيش رجوع لورا (أسرة مدفوعة مبترجعش «تجربة»).

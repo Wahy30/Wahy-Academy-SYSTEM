@@ -7,7 +7,7 @@ import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { onPauseHold } from './pause-holds';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
-  onTrialOfferSent, onTrialRescheduled,
+  onTrialOfferSent, onTrialRescheduled, onTrialReopened,
 } from './handlers';
 
 export const def: ModuleDef = {
@@ -17,6 +17,7 @@ export const def: ModuleDef = {
   emits: [],
   handles: {
     'trial.booked': 'onTrialBooked',
+    'family.stageChanged': 'onTrialReopened',
     'trial.rescheduled': 'onTrialRescheduled',
     'trial.cancelled': 'onTrialCancelled',
     'trial.attended': 'onTrialAttended',
@@ -40,7 +41,7 @@ export const module: ModuleImpl = {
   api: {},
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,
   },
   every5m: { groupLinkCheck },
 };

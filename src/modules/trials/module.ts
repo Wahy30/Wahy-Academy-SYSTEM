@@ -23,7 +23,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/trials/:id/report', handler: 'report', permission: 'trials.report' },
   ],
   tables: ['trials'],
-  emits: ['trial.booked', 'trial.rescheduled', 'trial.attended', 'trial.noShow', 'trial.reportReady', 'trial.cancelled', 'trial.groupJoined', 'trial.offerSent'],
+  emits: ['family.mergeAuditRedaction', 'trial.booked', 'trial.rescheduled', 'trial.attended', 'trial.noShow', 'trial.reportReady', 'trial.cancelled', 'trial.groupJoined', 'trial.offerSent'],
   handles: {
     'family.merged': 'onFamilyMerged',
     'family.anonymized': 'onFamilyAnonymized',

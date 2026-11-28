@@ -16,7 +16,7 @@ import {
   canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, familyTimezones, getChildRef, getFamily, getFamilyScoped,
 } from '../families/queries';
 import { CHILD_LEVEL_KEYS } from '../families/keys';
-import { computeStage, NOT_DISQUALIFIED_SQL } from '../pipeline/queries';
+import { computeStage, NOT_DISQUALIFIED_SQL, TRIAL_REOPEN_ALLOWED_SQL } from '../pipeline/queries';
 import {
   availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL,
   teacherIdByUser, type Occurrence, type TeacherRow,
@@ -299,11 +299,15 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // الكارت: نهائي، مش متخفي، مش disqualified (قرار المالك — مهمة ٦ نقطة ٧).
   const family = await getFamily(db, p.familyId);
   if (!family || family.merged_into_id) throw new ApiError('conflict', 'family was merged; reload');
-  if (family.anonymized_at) throw new ApiError('conflict', 'family was anonymized');
-  if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // TASKS.md:109 previously reopened lost on booking; protect opt-out without changing ordinary opted-out bookings.
+  const stage = (await computeStage(db, p.familyId)).stage_key;
+  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'لا يمكن حجز تجربة لهذه الأسرة');
+  if (stage === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
   tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
+  tx.assert(TRIAL_REOPEN_ALLOWED_SQL, [p.familyId]);
   assertOwnFamily(ctx, p.familyId);
 
   // المدرس: نشط ومربوط بحساب نشط (مراجعة مهمة ٥) — وقت الـ commit كمان.

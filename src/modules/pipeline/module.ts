@@ -16,7 +16,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/pipeline/cache-check', handler: 'cacheCheck', permission: 'system.health' },
   ],
   tables: ['stage_history'],
-  emits: ['family.stageChanged', 'family.lost', 'family.disqualified', 'family.qualified'],
+  emits: ['family.mergeAuditRedaction', 'family.stageChanged', 'family.lost', 'family.disqualified', 'family.qualified'],
   handles: {
     'family.merged': 'onFamilyMerged',
     'family.anonymized': 'onFamilyAnonymized',

@@ -24,7 +24,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { canonicalFamilyId, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -614,9 +614,12 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   const T = targetId;
   const S = sourceId;
 
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Reuse ids() for an exact versioned snapshot, including deleted children (the UPDATE moves them too).
+  const childSnapshot = await ids(db, 'SELECT json_array(id, updated_at, deleted_at) AS id FROM children WHERE family_id = ?1 ORDER BY id', S);
   const moved = {
     contacts: await ids(db, 'SELECT id FROM family_contacts WHERE family_id = ?1', S),
-    children: await ids(db, 'SELECT id FROM children WHERE family_id = ?1 AND deleted_at IS NULL', S),
+    children: childSnapshot.map(x => JSON.parse(x) as [string,string,string|null]).filter(x => x[2] === null).map(x => x[0]),
     qualification_answers: await ids(db, 'SELECT id FROM qualification_answers WHERE family_id = ?1 AND deleted_at IS NULL', S),
     objections: await ids(db, 'SELECT id FROM family_objections WHERE family_id = ?1 AND deleted_at IS NULL', S),
     attribution: await ids(db, 'SELECT id FROM ads_attribution WHERE family_id = ?1 AND deleted_at IS NULL', S),
@@ -625,6 +628,10 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   const m = (what: string, extra?: unknown) => ({ entity: 'families', entityId: T, action: `merge_${what}`, after: { source_family_id: S, ...(extra as object) } });
 
   tx.expect('families', T, tExp).expect('families', S, sExp);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const live = CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL';
+  tx.assert(live, [T]).assert(live, [S]);
+  tx.assert(`SELECT 1 WHERE (SELECT COUNT(*) FROM children WHERE family_id = ?1) = json_array_length(?2) AND NOT EXISTS (SELECT 1 FROM children WHERE family_id = ?1 AND json_array(id, updated_at, deleted_at) NOT IN (SELECT value FROM json_each(?2)))`, [S, JSON.stringify(childSnapshot)]);
   // الحقول الفاضية في target بتتملى من source. opt-out من أي واحد فيهم بيفضل (الأمان الأول).
   tx.run(
     `UPDATE families SET

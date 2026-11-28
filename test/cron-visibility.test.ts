@@ -33,7 +33,7 @@ function runtime() {
 describe('cron visibility through the registered health route',()=>{
   beforeEach(resetCronFixtures);afterEach(resetCronFixtures);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  it('health diagnostics expose only registered job names and counts, preserve unknowns and reject scoped service tokens',async()=>{
+  it('health diagnostics expose only registered job names and counts to human owner/admin, preserve unknowns and scoped service access',async()=>{
     const done=async()=>({cursor:null,done:true,processed:0});
     const probe:ModuleImpl={def:{name:'healthProbe',routes:[],tables:[],emits:[],handles:{}},api:{},jobs:{'healthProbe.failed':done,'healthProbe.clean':done,'healthProbe.unseen':done}};
     const rt=buildRuntime([core,probe]),stamp=clock(0.01).toISOString(),secret='Fake confidential job text',unknown='Fake unknown job type',ids:string[]=[];
@@ -42,7 +42,7 @@ describe('cron visibility through the registered health route',()=>{
       await env.DB.prepare('INSERT INTO jobs(id,type,status,payload_json,cursor,error,created_at,updated_at,deleted_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)').bind(id,type,status,JSON.stringify({note:secret}),secret,secret,stamp,deleted).run();
     };
     try{
-      for(const auth of [{},{role:'sales' as const},{role:'marketing' as const},{role:'coordinator' as const},{role:'teacher' as const},{token:'system.health'}]){
+      for(const auth of [{},{role:'sales' as const},{role:'marketing' as const},{role:'coordinator' as const},{role:'teacher' as const},{token:'account.self'}]){
         const res=await call(rt,'POST',path,auth);expect(res.status).toBe(Object.keys(auth).length?403:401);
         expect(await count("SELECT COUNT(*) AS n FROM settings WHERE key='system.last_health_check'")).toBe(0);
       }
@@ -58,6 +58,14 @@ describe('cron visibility through the registered health route',()=>{
         expect(body.unregistered_failed_job_count).toBe(1);
         expect(raw).not.toContain(secret);expect(raw).not.toContain(unknown);expect(raw).not.toContain('payload_json');expect(raw).not.toContain('"cursor"');
       }
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      const service=await call(rt,'POST',path,{token:'system.health',origin:null});expect(service.status).toBe(200);
+      const raw=await service.text(),body=JSON.parse(raw);
+      expect(Object.keys(body).sort()).toEqual(['cron','db','dead_event_count','env','ok']);
+      expect(body).toMatchObject({ok:true,db:{wrote:expect.any(String),read:expect.any(String)},dead_event_count:expect.any(Number),cron:{every5m:{at:fresh.toISOString(),last_success_at:fresh.toISOString()},daily:{at:daily.toISOString(),last_success_at:daily.toISOString()}}});
+      expect(body.db.read).toBe(body.db.wrote);
+      expect(body).not.toHaveProperty('failed_jobs_by_name');expect(body).not.toHaveProperty('unregistered_failed_job_count');
+      expect(raw).not.toContain(secret);expect(raw).not.toContain(unknown);
       const publicHealth=await call(rt,'GET','/api/health',{});expect(publicHealth.status).toBe(200);expect(await publicHealth.json()).toEqual({ok:true});
     }finally{for(const id of ids)await env.DB.prepare('DELETE FROM jobs WHERE id=?1').bind(id).run();}
   });

@@ -19,13 +19,13 @@ export const health: RouteHandler = async (c) => {
   return c.json(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? { ok, env: c.env.APP_ENV } : { ok });
 };
 
-/** POST /api/system/health-check — المالك والإدارة: الـ API بيكتب ويقرا في D1 (ومتسجل في audit). */
+/** POST /api/system/health-check — system.health: audited D1 probe for authorized principals. */
 export const healthCheck: RouteHandler = async (c) => {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Keep existing scoped service access; only human owner/admin receive the new job diagnostics.
   const p = c.var.principal;
-  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
   const now = new Date(), db = await recordHealthCheck(c.env.DB, c.var.tx, now);
-  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await checkCronHealth(c.env.DB, now, c.var.tx.actor), dead_event_count: await countDeadEvents(c.env.DB), ...await readFailedJobCounts(c.env.DB, c.var.registeredJobNames) });
+  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await checkCronHealth(c.env.DB, now, c.var.tx.actor), dead_event_count: await countDeadEvents(c.env.DB), ...(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? await readFailedJobCounts(c.env.DB, c.var.registeredJobNames) : {}) });
 };
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

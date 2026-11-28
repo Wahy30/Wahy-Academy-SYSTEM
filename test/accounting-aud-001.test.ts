@@ -61,7 +61,7 @@ async function blocked(i:Invoice,expectedStatus:'partial'|'paid'){
 }
 async function note(i:Invoice,n:number){
   const d=await createCreditNote(ctx(),{invoice_id:i.id,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});
-  await confirmCreditNote(ctx(),d.credit_note_id);return d.credit_note_id;
+  await confirmCreditNote(ctx(owner),d.credit_note_id);return d.credit_note_id;
 }
 async function checkVoid(i:Invoice){
   expect(await voidConfirmedInvoice(ctx(),{draft_id:i.draft,reason_code:'correction'})).toEqual({invoice_id:i.id,draft_id:null});
@@ -73,6 +73,7 @@ async function checkVoid(i:Invoice){
   const before=await snapshot();expect(await reverseJournal(ctx(),{journal_id:i.journal,posting_date:day})).toEqual({journal_id:reversal.id});
   expect(await snapshot()).toEqual(before);
 }
+// actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-001 refuses generic reversal of a paid invoice journal, including late finalize, while preserving sanctioned void and replay',async()=>{
   await resetFamilies();await enable('invoice','payment','journal_reversal','credit_note','credit_application','payment_reversal');
   const f=await fixture(),i=await invoice(f),p=await paid(f.f,i.id,1000);await backfill(p.payment_id);

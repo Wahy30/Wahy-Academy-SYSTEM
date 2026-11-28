@@ -41,7 +41,7 @@ async function enable(source_type='payroll_accrual'){
   await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s!.updated_at});
 }
 const confirmInput=(payroll_id:string,expected_version=1,deferral_reason:string|null=null)=>({payroll_id,expected_version,deferral_reason});
-const confirm=(id:string)=>confirmPayroll(ctx(),confirmInput(id));
+const confirm=(id:string)=>confirmPayroll(ctx(owner),confirmInput(id));
 const payInput=(payroll_id:string,amount:number,currency='USD',payment_date=day)=>({payroll_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(payroll_id:string,expected_version=2)=>({payroll_id,expected_version,reason_code:'correction'});
 const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
@@ -66,31 +66,35 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     await expect(createPayroll(ctx(admin,proxy),{...other,payroll:{...other.payroll,amount:2000}})).rejects.toMatchObject({code:'conflict',message:'payroll replay differs'});
     expect(await snapshot()).toEqual(stable);
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('rejects unknown teachers and deletion between confirmation validation and commit',async()=>{
     await rejectedMessage(()=>createPayroll(ctx(),input(facts('teacher_pay','USD',1000,ulid()))),'payroll teacher unavailable');
     const id=await draft(),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);await enable();
     let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await run('UPDATE teachers SET deleted_at=?2 WHERE id=?1',teacherId,at);stable=await snapshot();return real.batch(stmts);};
-    await expect(confirmPayroll(ctx(admin,proxy),confirmInput(id))).rejects.toMatchObject({code:'conflict'});expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
+    await expect(confirmPayroll(ctx(owner,proxy),confirmInput(id))).rejects.toMatchObject({code:'conflict'});expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
     await rejectedMessage(()=>confirm(id),'payroll teacher unavailable');expect(await readPayrollDraft(ctx(),id)).toMatchObject({status:'draft'});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('blocks duplicate and partially overlapping service periods, including across currencies, but accepts adjacent periods',async()=>{
     const id=await draft({...facts(),period_end:'2026-01-07'});await enable();await confirm(id);
     const duplicate=await draft({...facts(),period_end:'2026-01-07'}),partial=await draft({...facts('teacher_pay','EGP'),period_start:'2026-01-07'}),adjacent=await draft({...facts(),period_start:'2026-01-08'});
     await rejectedMessage(()=>confirm(duplicate),'payroll period overlaps confirmed document');await rejectedMessage(()=>confirm(partial),'payroll period overlaps confirmed document');
     await confirm(adjacent);expect(await readPayroll(ctx(),adjacent)).toMatchObject({payroll:{status:'confirmed',period_start:'2026-01-08'}});expect(await issues()).toEqual([]);
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('confirm and cancel reject stale versions and confirmation rechecks the future date',async()=>{
     const id=await draft();await enable();
     await rejectedMessage(()=>voidPayroll(ctx(),voidInput(id,1)),'confirmed payroll unavailable for void');
     await revisePayroll(ctx(),{payroll_id:id,expected_version:1,payroll:facts('teacher_pay','USD',1100)});
-    await rejectedMessage(()=>confirmPayroll(ctx(),confirmInput(id)),'payroll draft changed');
+    await rejectedMessage(()=>confirmPayroll(ctx(owner),confirmInput(id)),'payroll draft changed');
     await rejectedMessage(()=>cancelPayroll(ctx(),{payroll_id:id,expected_version:1,reason_code:'correction'}),'payroll draft changed');
     const earlier=new Date('2026-01-13T12:00:00.000Z');
-    await rejectedMessage(()=>confirmPayroll(ctx(admin,env.DB,earlier),confirmInput(id,2)),'payroll date is in the future');
-    await confirmPayroll(ctx(),confirmInput(id,2));await enable('journal_reversal');
+    await rejectedMessage(()=>confirmPayroll(ctx(owner,env.DB,earlier),confirmInput(id,2)),'payroll date is in the future');
+    await confirmPayroll(ctx(owner),confirmInput(id,2));await enable('journal_reversal');
     await rejectedMessage(()=>voidPayroll(ctx(),voidInput(id,2)),'confirmed payroll unavailable for void');
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('an unsealed existing reversal blocks confirmation replay, payment and void; it is not silently adopted',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await enable('journal_reversal');const r=await confirm(id);
     await reverseJournal(ctx(),{journal_id:r.journal_id,posting_date:day});
@@ -100,6 +104,7 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     await rejectedMessage(()=>voidPayroll(ctx(),voidInput(id)),'payroll does not reconcile');
     await rejected(()=>close('2026-01'));
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('invalid payment receipt fails exact replay, and invalid original posting facts block settlement',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await confirm(id);const p=payInput(id,100),r=await recordPayrollPayment(ctx(),p);
     await corrupt('billing_payroll_payments_no_update','UPDATE payroll_payments SET payment_date=?2 WHERE id=?1',r.payroll_payment_id,'2026-01-15');
@@ -108,12 +113,14 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     await corrupt('billing_payroll_history_no_update',"UPDATE payroll_history SET posting_date=?2 WHERE payroll_id=?1 AND status='confirmed'",id,'2026-01-13');
     await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),'payroll does not reconcile');
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('void rejects a damaged original journal shape before creating a reversal',async()=>{
     const id=await draft();await enable();await enable('journal_reversal');const r=await confirm(id);
     const l=(await rows('journal_lines')).find(x=>x.entry_id===r.journal_id)!;
     await corrupt('ledger_journal_lines_no_delete','DELETE FROM journal_lines WHERE id=?1',l.id);
     await rejectedMessage(()=>voidPayroll(ctx(),voidInput(id)),'payroll journal shape unavailable');
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('payment snapshot assertion rejects a concurrent payment even when both would fit',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await confirm(id);
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
@@ -122,6 +129,7 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);expect(await readPayroll(ctx(),id)).toMatchObject({paid_amount:200,outstanding:800});
     await recordPayrollPayment(ctx(),payInput(id,300));expect(await readPayroll(ctx(),id)).toMatchObject({paid_amount:500,outstanding:500});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('rejects invalid balances and unsafe summed settlements even when individual stored amounts are safe',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await confirm(id);
     const p=await recordPayrollPayment(ctx(),payInput(id,400));await recordPayrollPayment(ctx(),payInput(id,600));
@@ -134,6 +142,7 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     await corrupt('billing_payroll_history_no_update',"UPDATE payroll_history SET status='cancelled',journal_id=NULL,category_version_id=NULL,posting_date=NULL WHERE payroll_id=?1 AND status='confirmed'",id);
     await rejectedMessage(()=>readPayroll(ctx(),id),'payroll balance invalid');
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('rejects unknown payrolls, reversed report periods and unsafe aggregate recognition totals',async()=>{
     const missing=ulid();await rejectedMessage(()=>readPayrollDraft(ctx(),missing),'payroll unavailable');await rejectedMessage(()=>readPayroll(ctx(),missing),'payroll unavailable');
     await rejectedMessage(()=>report('2026-01-31','2026-01-01'),'invalid payroll report period','validation');
@@ -149,6 +158,7 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     }
     expect(await readPayrollDraft(ctx(),id)).toMatchObject({version:501});await expect(readPayroll(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'payroll drill-down requires reviewed export'});
   },15000);
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('bounds real payment drill-down and posting-date report separately at 500 movements',async()=>{
     const id=await draft(),db=env.DB;await enable();await enable('payroll_payment');await confirm(id);
     // Valid fictional historical settlement rows: exact two-line posted journal per one-minor-unit payment.

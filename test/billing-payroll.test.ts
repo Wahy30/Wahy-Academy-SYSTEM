@@ -78,19 +78,20 @@ async function enable(source_type='payroll_accrual'){
   await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s!.updated_at});
 }
 const confirmInput=(payroll_id:string,expected_version=1,deferral_reason:string|null=null)=>({payroll_id,expected_version,deferral_reason});
-const confirm=(id:string)=>confirmPayroll(ctx(),confirmInput(id));
+const confirm=(id:string)=>confirmPayroll(ctx(owner),confirmInput(id));
 const payInput=(payroll_id:string,amount:number,currency='USD',payment_date=day)=>({payroll_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(payroll_id:string,expected_version=2)=>({payroll_id,expected_version,reason_code:'correction'});
 const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 const report=(period_start='2026-01-01',period_end='2026-01-31',currency='USD',category_code:string|null=null)=>readPayrollByPeriod(ctx(),{period_start,period_end,currency,category_code});
 describe('Phase F2 payroll accounting',()=>{
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('recognizes salary expense once, settles partially then fully with salary payable, exact replays and no overpay',async()=>{
     const id=await draft(),v=confirmInput(id),p=payInput(id,400);
     await rejectedMessage(()=>recordPayrollPayment(ctx(),p),'confirmed payroll unavailable for payment');
     await rejected(()=>confirmPayroll(ctx(sales),v),'forbidden');await rejectedMessage(()=>confirm(id),'correction ledger source disabled');await enable();
     const r=await confirm(id);expect((await rows('journal_lines')).filter(l=>l.entry_id===r.journal_id)).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_teacher_pay',category_version_id:'fv_teacher_pay_1',debit:1000,credit:0,currency:'USD'}),expect.objectContaining({account_id:'la_salary_payable',category_version_id:null,debit:0,credit:1000,currency:'USD'})]));
-    const stable=await snapshot();expect(await confirmPayroll(ctx(owner),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    const stable=await snapshot();expect(await confirmPayroll(ctx(admin),v)).toEqual(r);expect(await snapshot()).toEqual(stable);
     await rejectedMessage(()=>recordPayrollPayment(ctx(),p),'correction ledger source disabled');await enable('payroll_payment');await enable('journal_reversal');
     await rejected(()=>recordPayrollPayment(ctx(sales),p),'forbidden');await rejected(()=>voidPayroll(ctx(sales),voidInput(id)),'forbidden');await rejected(()=>readPayroll(ctx(sales),id),'forbidden');
     await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,currency:'EGP'}),'confirmed payroll unavailable for payment');await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,payment_date:'2026-01-13'}),'confirmed payroll unavailable for payment');
@@ -104,25 +105,28 @@ describe('Phase F2 payroll accounting',()=>{
     expect(await report()).toMatchObject({recognized_amount:1000,paid_amount:1000,categories:[{category_code:'teacher_pay',movements:expect.arrayContaining([expect.objectContaining({journal_id:r.journal_id,source_type:'payroll_accrual',recognized_amount:1000,teacher_id:teacherId}),expect.objectContaining({journal_id:payment.journal_id,source_type:'payroll_payment',recognized_amount:0,paid_amount:400})])}]});
     await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),'payroll payment exceeds outstanding');await rejected(()=>reverseJournal(ctx(),{journal_id:payment.journal_id,posting_date:day}));expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('prevents overlapping confirmed periods across currencies and concurrent confirmation; void allows replacement',async()=>{
     const a=await draft(),b=await draft(facts('teacher_pay','EGP',500)),other=await draft(facts('teacher_pay','USD',500,await teacher()));await enable();await enable('journal_reversal');
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await confirm(a);stable=await snapshot();return real.batch(stmts);};
-    await expect(confirmPayroll(ctx(admin,proxy),confirmInput(b))).rejects.toMatchObject({code:'conflict'});expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
+    await expect(confirmPayroll(ctx(owner,proxy),confirmInput(b))).rejects.toMatchObject({code:'conflict'});expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
     await rejectedMessage(()=>confirm(b),'payroll period overlaps confirmed document');await confirm(other);
     await voidPayroll(ctx(),voidInput(a));await confirm(b);expect(await readPayroll(ctx(),b)).toMatchObject({payroll:{status:'confirmed',currency:'EGP'}});
     expect(await issues()).toEqual([]);
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('defers closed-period recognition explicitly and rejects payment in the locked month or before posting',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await close('2026-01');
-    await rejectedMessage(()=>confirm(id),'payroll period locked; explicit deferral required');await rejectedMessage(()=>confirmPayroll(ctx(),confirmInput(id,1,'late_salary')),'no eligible next open period within review limit');
-    const r=await confirmPayroll(ctx(admin,env.DB,feb),confirmInput(id,1,'late_salary'));
+    await rejectedMessage(()=>confirm(id),'payroll period locked; explicit deferral required');await rejectedMessage(()=>confirmPayroll(ctx(owner),confirmInput(id,1,'late_salary')),'no eligible next open period within review limit');
+    const r=await confirmPayroll(ctx(owner,env.DB,feb),confirmInput(id,1,'late_salary'));
     expect(await readPayroll(ctx(),id)).toMatchObject({payroll:{period_start:'2026-01-01',period_end:day,posting_date:'2026-02-01',journal_id:r.journal_id}});
     await rejectedMessage(()=>recordPayrollPayment(ctx(admin,env.DB,feb),payInput(id,100)),'confirmed payroll unavailable for payment');
     await recordPayrollPayment(ctx(admin,env.DB,feb),payInput(id,100,'USD','2026-02-15'));await close('2026-02',feb);
     await rejectedMessage(()=>recordPayrollPayment(ctx(admin,env.DB,feb),payInput(id,100,'USD','2026-02-15')),'payroll payment period locked');
     expect(await report()).toMatchObject({recognized_amount:0,paid_amount:0});expect(await report('2026-02-01','2026-02-28')).toMatchObject({recognized_amount:1000,paid_amount:100});expect(await issues()).toEqual([]);
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('retirement and teacher deactivation preserve confirmed history and permit exact unpaid reversal in current open month',async()=>{
     const c=await custom(),id=await draft(facts(c.code,'EGP',750));await enable();await enable('journal_reversal');const r=await confirm(id);
     await reviseFinancialCategory(ctx(owner),{category_id:c.category_id,expected_version:1,label:'Retired fictional category',account_id:'la_teacher_pay',active:false});
@@ -134,6 +138,7 @@ describe('Phase F2 payroll accounting',()=>{
     expect(await report('2026-01-01','2026-01-31','EGP',c.code)).toMatchObject({recognized_amount:750});expect(await report('2026-02-01','2026-02-28','EGP',c.code)).toMatchObject({recognized_amount:-750});
     const stable=await snapshot();expect(await voidPayroll(ctx(owner,env.DB,feb),voidInput(id))).toEqual(reversed);expect(await snapshot()).toEqual(stable);expect(await issues()).toEqual([]);
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('rolls back late confirmation failure and rejects deleted teacher at confirmation',async()=>{
     const id=await draft();await enable();const before=await snapshot();
     await run("CREATE TRIGGER test_payroll_confirm_fail BEFORE INSERT ON payroll_history WHEN NEW.status='confirmed' BEGIN SELECT RAISE(ABORT,'test payroll rollback'); END");
@@ -141,6 +146,7 @@ describe('Phase F2 payroll accounting',()=>{
     await run('UPDATE teachers SET deleted_at=?2 WHERE id=?1',teacherId,at);await rejectedMessage(()=>confirm(id),'payroll teacher unavailable');
     await cancelPayroll(ctx(),{payroll_id:id,expected_version:1,reason_code:'correction'});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('payment race and paid-void race preserve winner; exact concurrent payment retry is read-only',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await enable('journal_reversal');await confirm(id);
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
@@ -153,6 +159,7 @@ describe('Phase F2 payroll accounting',()=>{
     proxy.batch=async stmts=>{winner=await recordPayrollPayment(ctx(),v);stable=await snapshot();return real.batch(stmts);};
     expect(await recordPayrollPayment(ctx(admin,proxy),v)).toEqual(winner);expect(winner).toBeDefined();expect(await snapshot()).toEqual(stable);expect(await readPayroll(ctx(),id)).toMatchObject({paid_amount:800,outstanding:200});expect(await issues()).toEqual([]);
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('reconciliation recognizes orphan payroll accrual, blocks close, and exact confirm binds the posted journal',async()=>{
     const id=await draft();await enable();
     const r=await postJournal(ctx(),{source_type:'payroll_accrual',source_id:id,posting_kind:'confirm',posting_date:day,currency:'USD',reversal_of:null,lines:[{account_id:'la_teacher_pay',category_version_id:'fv_teacher_pay_1',currency:'USD',debit:1000,credit:0,reverses_line_id:null},{account_id:'la_salary_payable',category_version_id:null,currency:'USD',debit:0,credit:1000,reverses_line_id:null}]});

@@ -65,14 +65,14 @@ async function expense(currency:Cur,amount=300){
 }
 async function payroll(teacher_id:string,currency:Cur){
   const r=await createPayroll(ctx(admin),{payroll:{teacher_id,category_code:'teacher_pay',currency,amount:400,period_start:'2026-01-01',period_end:day},idempotency_key:crypto.randomUUID()});
-  const c=await confirmPayroll(ctx(admin),{payroll_id:r.payroll_id,expected_version:1,deferral_reason:null});return {id:r.payroll_id,journal:c.journal_id};
+  const c=await confirmPayroll(ctx(owner),{payroll_id:r.payroll_id,expected_version:1,deferral_reason:null});return {id:r.payroll_id,journal:c.journal_id};
 }
 async function full(currency:Cur,phone:string){
   const f=await fixture(currency,phone),d=await createInvoiceDraft(ctx(admin),f.body),i=await confirmInvoiceDraft(ctx(admin),{draft_id:d.draft_id});
   const p=await record(ctx(admin),{family_id:f.f,amount:200,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i.invoice_id,amount:200}]});
   await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
   const r=await reversePayment(ctx(admin),{payment_id:p.payment_id,currency,mode:currency==='USD'?'to_credit':'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
-  const n=await createCreditNote(ctx(admin),{invoice_id:i.invoice_id,amount:100,currency,reason_code:'correction',idempotency_key:crypto.randomUUID()}),note=await confirmCreditNote(ctx(admin),n.credit_note_id);
+  const n=await createCreditNote(ctx(admin),{invoice_id:i.invoice_id,amount:100,currency,reason_code:'correction',idempotency_key:crypto.randomUUID()}),note=await confirmCreditNote(ctx(owner),n.credit_note_id);
   const a=await createAdSpendAccount(ctx(admin),{platform:'meta',platform_account_id:'fake_'+ulid(),currency,sync_start_date:'2026-01-01',active:true});
   const spend=await ingestAdSpend(ctx(admin),[{account_id:a.account_id,day,campaign_key:'fake_campaign',currency,amount:200,observed_at:at,idempotency_key:crypto.randomUUID()}]);
   const ad=await backfillAdSpend(ctx(admin),spend[0]!.entry_id!);
@@ -131,6 +131,7 @@ describe('Phase H unified ledger reports and close',()=>{
     await rejected(()=>readPeriodCloseChecklist(ctx(sales),{period:'2026-01',limit:10,after:null}),'forbidden');
     expect(await checklist()).toMatchObject({scope:'global',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('reconciles USD and EGP recognition, cash, liabilities and all source drill-down lines using actual services',async()=>{
     await enableAll();const usd=await full('USD','+12125550182'),egp=await full('EGP','+12125550183');
     for(const [cur,f] of [['USD',usd],['EGP',egp]] as const){
@@ -218,6 +219,7 @@ describe('Phase H unified ledger reports and close',()=>{
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
     await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});
   },30000);
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('each expense/payroll reconciliation view independently blocks service close and atomic raw close',async()=>{
     await enableAll();const f=await fixture(),e=await expense('USD'),p=await payroll(f.t,'USD');
     const ep=await recordExpensePayment(ctx(admin),{expense_id:e.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()}),pp=await recordPayrollPayment(ctx(admin),{payroll_id:p.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});

@@ -69,8 +69,9 @@ async function confirmed(currency:'USD'|'EGP'='USD',paymentActive=true){
   const f=await fixture(currency),d=await draft(f.body);await enable();await enable('credit_note');if(paymentActive)await enable('payment');const i=await confirm(d);return {...f,d,i:i.invoice_id};
 }
 describe('Phase D1 credit notes',()=>{
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('reduces unpaid debt without creating cash or family credit and later payment can settle only residual',async()=>{
-    const f=await confirmed(),id=await note(f.i,200),before=await rows('payments'),r=await confirmCreditNote(ctx(admin),id);
+    const f=await confirmed(),id=await note(f.i,200),before=await rows('payments'),r=await confirmCreditNote(ctx(owner),id);
     expect(r).toMatchObject({credit_note_id:id,debt_reduction:200,credit_amount:0});
     expect(await balance(f.f)).toMatchObject({balance:0,lots:[]});expect(await rows('payments')).toEqual(before);
     expect((await rows('invoices')).find(i=>i.id===f.i)).toMatchObject({total:856,status:'partial'});
@@ -79,16 +80,17 @@ describe('Phase D1 credit notes',()=>{
     expect((await rows('invoices')).find(i=>i.id===f.i)).toMatchObject({status:'paid'});
     expect(await issues()).toEqual([]);expect(await close()).toMatchObject({locked:true});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('splits a partly paid invoice into debt reduction and spendable credit, preserves original facts',async()=>{
     const f=await confirmed();await postedPayment(f.f,f.i,600);
-    const id=await note(f.i,400),payments=await rows('payments'),allocations=await rows('payment_allocations'),r=await confirmCreditNote(ctx(admin),id);
+    const id=await note(f.i,400),payments=await rows('payments'),allocations=await rows('payment_allocations'),r=await confirmCreditNote(ctx(owner),id);
     expect(r).toMatchObject({credit_note_id:id,debt_reduction:256,credit_amount:144});
     expect(await balance(f.f)).toMatchObject({balance:144,lots:[{source_type:'credit_note',source_id:id,original_amount:144,balance:144}]});
     expect(await balance(f.f,'EGP')).toMatchObject({balance:0});
     expect(await rows('payments')).toEqual(payments);expect(await rows('payment_allocations')).toEqual(allocations);
     const lines=(await rows('journal_lines')).filter(l=>l.entry_id===r.journal_id);
     expect(lines).toHaveLength(3);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_returns',debit:400,credit:0}),expect.objectContaining({account_id:'la_receivable',debit:0,credit:256}),expect.objectContaining({account_id:'la_family_credit',debit:0,credit:144})]));
-    const stable=await snapshot();expect(await confirmCreditNote(ctx(),id)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    const stable=await snapshot();expect(await confirmCreditNote(ctx(admin),id)).toEqual(r);expect(await snapshot()).toEqual(stable);
     await rejected(()=>voidConfirmedInvoice(ctx(),correction(f.d)));
     await expect(run('UPDATE credit_note_history SET credit_amount=0 WHERE note_id=?1',id)).rejects.toThrow(/billing_credit_immutable/);
     await expect(run('DELETE FROM credit_ledger WHERE source_id=?1',id)).rejects.toThrow(/billing_credit_immutable/);
@@ -107,14 +109,15 @@ describe('Phase D1 credit notes',()=>{
     const n=await createCreditNote(ctx(admin),{...noteInput(f.i,100),reason_code:'custom_reason'});
     expect(await readCreditNote(ctx(),n.credit_note_id)).toMatchObject({reason_code:'custom_reason'});
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('competing notes cannot exceed remaining creditable amount; same-note concurrent confirm replays',async()=>{
     const f=await confirmed(),a=await note(f.i,600),b=await note(f.i,300),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await confirmCreditNote(ctx(),a);settled=await snapshot();return real.batch(stmts);};
-    await expect(confirmCreditNote(ctx(admin,proxy),b)).rejects.toMatchObject({code:'conflict'});expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+    await expect(confirmCreditNote(ctx(owner,proxy),b)).rejects.toMatchObject({code:'conflict'});expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
     const c=await note(f.i,256);let winner:Awaited<ReturnType<typeof confirmCreditNote>>|undefined;
     proxy.batch=async stmts=>{winner=await confirmCreditNote(ctx(),c);settled=await snapshot();return real.batch(stmts);};
-    const r=await confirmCreditNote(ctx(admin,proxy),c);expect(winner).toBeDefined();expect(r).toEqual(winner);expect(await snapshot()).toEqual(settled);
+    const r=await confirmCreditNote(ctx(owner,proxy),c);expect(winner).toBeDefined();expect(r).toEqual(winner);expect(await snapshot()).toEqual(settled);
     expect(await issues()).toEqual([]);expect(await balance(f.f)).toMatchObject({balance:0});await rejected(()=>confirmCreditNote(ctx(),b));
   });
   it('fails atomically for disabled source, closed posting day and late journal failure',async()=>{
@@ -286,6 +289,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>confirmCreditNote(ctx(),id),'invoice must reconcile before correction');
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,100)),'invoice must reconcile before correction');
   });
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('surplus requires reconciled cash both before and during commit',async()=>{
     const f=await confirmed('USD',false),p=await pay(f.f,f.i,856),id=await note(f.i,100);await enable('payment');
     await rejectedMessage(()=>confirmCreditNote(ctx(),id),'payment must reconcile before credit');
@@ -293,19 +297,20 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await extraPosting('payment',p.payment_id,856,true);settled=await snapshot();return real.batch(stmts);};
-    await expect(confirmCreditNote(ctx(admin,proxy),id)).rejects.toMatchObject({code:'conflict'});
+    await expect(confirmCreditNote(ctx(owner,proxy),id)).rejects.toMatchObject({code:'conflict'});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await readCreditNote(ctx(),id)).toMatchObject({status:'draft'});
   });
   it('rejects surplus on more than twenty contributing payments before attempting any posting',async()=>{
     const f=await confirmed('USD',false);for(let i=0;i<21;i++)await pay(f.f,f.i,40);await enable('payment');
     const id=await note(f.i,20);await rejectedMessage(()=>confirmCreditNote(ctx(),id),'credit payment reconciliation requires bounded review');
   },15000);
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('competing surplus notes preserve the credited snapshot even when both amounts fit the remaining cap',async()=>{
     const f=await confirmed();await postedPayment(f.f,f.i,856);
     const a=await note(f.i,100),b=await note(f.i,100),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     const audits=await invoiceAudits(f.i,'credit_note');let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await confirmCreditNote(ctx(),a);settled=await snapshot();return real.batch(stmts);};
-    await expect(confirmCreditNote(ctx(admin,proxy),b)).rejects.toMatchObject({code:'conflict'});
+    await expect(confirmCreditNote(ctx(owner,proxy),b)).rejects.toMatchObject({code:'conflict'});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await balance(f.f)).toMatchObject({balance:100});
     await confirmCreditNote(ctx(),b);expect(await balance(f.f)).toMatchObject({balance:200});
     expect(await invoiceAudits(f.i,'credit_note')).toEqual(audits);expect(await issues()).toEqual([]);

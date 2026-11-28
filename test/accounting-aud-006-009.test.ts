@@ -88,7 +88,7 @@ async function invoice(f:Fixture,n=1000,start='2026-01-01',end='2026-02-01'){
 function paymentInput(f:string,i:string,amount:number,paid_at=at){return {family_id:f,amount,currency:'USD',paid_at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}]};}
 async function paid(f:string,i:string,n:number,instant=at){const input=paymentInput(f,i,n,instant),p=await record(ctx(),input);return {...p,input};}
 const backfill=(p:string)=>backfillLedgerSource(ctx(),{source_type:'payment',source_id:p});
-async function note(i:string,n:number){const d=await createCreditNote(ctx(),{invoice_id:i,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(),d.credit_note_id);return d.credit_note_id;}
+async function note(i:string,n:number){const d=await createCreditNote(ctx(),{invoice_id:i,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(owner),d.credit_note_id);return d.credit_note_id;}
 const line=(account_id:string,category_version_id:string|null,debit:number,credit:number)=>({account_id,category_version_id,currency:'USD',debit,credit,reverses_line_id:null});
 async function legacyInvoice(f:string,n:number,start='2026-01-01',end='2026-02-01'){
   const id=ulid();await env.DB.batch([legacyInvoiceStmt(id,f,n,start,end)]);return id;
@@ -151,6 +151,7 @@ describe('AUD-006–009: bounded accounting details',()=>{
     await assertSize('AUD-006 family lots',sql=>/FROM credit_balance_lots WHERE family_id/i.test(sql),db=>readFamilyCredit(ctx(admin,db),{family_id:f.f,currency:'USD'}));
     expect(await stmt("SELECT SUM(balance) AS balance FROM credit_balance_lots WHERE family_id=?1 AND currency='USD'",f.f).first()).toEqual({balance:501});
   },timeout);
+  // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('AUD-007 bounds origin history at 500 and conflicts clearly at 501 including the origin',async()=>{
     const f=await fixture(),src=await paidOrigin(f,501),n=await note(src.id,501),lot=await stmt("SELECT id FROM credit_ledger WHERE source_type='credit_note' AND source_id=?1 AND origin_id IS NULL",n).first<{id:string}>();if(!lot)throw Error('fixture origin missing');
     const target=await invoice(f,501,'2026-02-01','2026-03-01');

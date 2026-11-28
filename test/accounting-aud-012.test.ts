@@ -39,6 +39,7 @@ async function invoice(f:Fixture,n=1000,start='2026-01-01',end='2026-02-01'){
   if(!j)throw Error('fixture invoice journal missing');return {id:i.invoice_id,journal:j.id};
 }
 const sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
+// actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-012 confirmed and cancelled note details expose only approved facts and preserve exact replay',async()=>{
   await resetFamilies();await enable('invoice','credit_note');const f=await fixture(),i=await invoice(f);
   const input={invoice_id:i.id,amount:100,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()};
@@ -46,11 +47,11 @@ it('AUD-012 confirmed and cancelled note details expose only approved facts and 
   const expected={id,invoice_id:i.id,amount:100,currency:'USD',reason_code:'correction',created_at:at,created_by:'user:u_admin'};
   expect(await readCreditNote(ctx(),id)).toEqual({...expected,status:'draft',version:1,debt_reduction:0,credit_amount:0,journal_id:null});
   expect(await createCreditNote(ctx(),input)).toEqual(n);
-  const r=await confirmCreditNote(ctx(),id),detail=await readCreditNote(ctx(),id);
+  const r=await confirmCreditNote(ctx(owner),id),detail=await readCreditNote(ctx(),id);
   expect(detail).toEqual({...expected,status:'confirmed',version:2,debt_reduction:100,credit_amount:0,journal_id:r.journal_id});
   expect(detail).not.toHaveProperty('idempotency_key_hash');
   expect(await readCreditNote(ctx(owner),id)).toEqual(detail);
-  expect(await createCreditNote(ctx(),input)).toEqual(n);expect(await confirmCreditNote(ctx(),id)).toEqual(r);
+  expect(await createCreditNote(ctx(),input)).toEqual(n);expect(await confirmCreditNote(ctx(owner),id)).toEqual(r);
   await expect(readCreditNote(ctx(sales),id)).rejects.toMatchObject({code:'forbidden'});
   const other={...input,amount:50,idempotency_key:crypto.randomUUID()},c=await createCreditNote(ctx(),other);
   expect(await cancelCreditNote(ctx(),c.credit_note_id)).toEqual(c);expect(await cancelCreditNote(ctx(),c.credit_note_id)).toEqual(c);expect(await createCreditNote(ctx(),other)).toEqual(c);

@@ -53,7 +53,8 @@ async function invoice(f:Fixture,n=1000,start='2026-01-01',end='2026-02-01'){
 function paymentInput(f:string,i:string,amount:number,paid_at=at){return {family_id:f,amount,currency:'USD',paid_at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}]};}
 async function paid(f:string,i:string,n:number,instant=at){const input=paymentInput(f,i,n,instant),p=await record(ctx(),input);return {...p,input};}
 const backfill=(p:string)=>backfillLedgerSource(ctx(),{source_type:'payment',source_id:p});
-async function note(i:string,n:number){const d=await createCreditNote(ctx(),{invoice_id:i,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(),d.credit_note_id);return d.credit_note_id;}
+async function note(i:string,n:number){const d=await createCreditNote(ctx(),{invoice_id:i,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(owner),d.credit_note_id);return d.credit_note_id;}
+// actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-003 refuses moving a recorded allocation to ordinary or credited invoices',async()=>{
     await resetFamilies();await enable('invoice','payment','credit_note');const f=await fixture(),a=await invoice(f),b=await invoice(f,1000,'2026-02-01','2026-03-01'),c=await invoice(f,1000,'2026-03-01','2026-04-01');
     await note(c.id,100);

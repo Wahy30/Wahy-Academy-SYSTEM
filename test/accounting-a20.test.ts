@@ -27,11 +27,12 @@ async function reject(table:string,index:number,value:unknown,operation:(c:Ctx)=
  const before=await snap();await expect(operation(c)).rejects.toMatchObject({code:'conflict'});expect(changed).toBe(1);expect(await snap()).toEqual(before);
 }
 async function enable(source_type:string){const s=await stmt('SELECT updated_at FROM financial_source_types WHERE code=?1',source_type).first<{updated_at:string}>();await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s!.updated_at});}
+// actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('A20 DB guards reject cross-operation, numeric and null reasons without partial writes',async()=>{
  await resetFamilies();for(const s of ['expense','payroll_accrual','journal_reversal','ad_spend'])await enable(s);
  const t=ulid();await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake teacher','male',600,?2,?2)",t,at);
  const expense=async()=>(await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:crypto.randomUUID()})).expense_id;
- const payroll=async()=>(await createPayroll(ctx(),{payroll:{category_code:'teacher_pay',currency:'USD',amount:100,period_start:'2026-01-01',period_end:day,teacher_id:t},idempotency_key:crypto.randomUUID()})).payroll_id;
+ const payroll=async()=>(await createPayroll(ctx(owner),{payroll:{category_code:'teacher_pay',currency:'USD',amount:100,period_start:'2026-01-01',period_end:day,teacher_id:t},idempotency_key:crypto.randomUUID()})).payroll_id;
  const e=await expense(),p=await payroll(),ec={expense_id:e,expected_version:1,reason_code:'retired_category'},pc={payroll_id:p,expected_version:1,reason_code:'incorrect_calculation'};
  const stable=await snap();
  await expect(cancelExpense(ctx(),{...ec,reason_code:'other'})).rejects.toMatchObject({code:'validation'});

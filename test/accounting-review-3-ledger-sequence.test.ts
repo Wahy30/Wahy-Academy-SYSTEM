@@ -148,6 +148,7 @@ async function invariants(lanes:Lane[],label:string){
   expect(await issues(),label+' reconciliation').toEqual([]);
 }
 
+// actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants after every operation',async()=>{
   let rng=seed>>>0,key=0;
   const draw=(n:number)=>{rng^=rng<<13;rng^=rng>>>17;rng^=rng<<5;return (rng>>>0)%n;};
@@ -172,7 +173,7 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     add('pay invoice 1',async()=>{paidId=(await payOne(0,1000)).payment_id;lane.outstanding[0]=0;
       const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1 AND invoice_id=?2',paidId,lane.ids[0]!).first<{id:string}>();if(!a)throw Error('missing paid allocation');allocationId=a.id;});
     add('draft credit note',async()=>{noteId=(await createCreditNote(clock(),{invoice_id:lane.ids[0],amount:credit,currency:cur,reason_code:'correction',idempotency_key:uuid()})).credit_note_id;});
-    add('confirm surplus note',async()=>{const r=await confirmCreditNote(clock(),noteId);expect(r).toMatchObject({debt_reduction:0,credit_amount:credit});lane.credit+=credit;
+    add('confirm surplus note',async()=>{const r=await confirmCreditNote(approveClock(),noteId);expect(r).toMatchObject({debt_reduction:0,credit_amount:credit});lane.credit+=credit;
       const x=await stmt("SELECT id FROM credit_ledger WHERE source_type='credit_note' AND source_id=?1 AND origin_id IS NULL",noteId).first<{id:string}>();if(!x)throw Error('missing confirmed credit origin');lot=x.id;});
     add('apply note credit',async()=>{await spend(lot,1,applied);lane.credit-=applied;lane.outstanding[1]=lane.outstanding[1]!-applied;});
     add('approve linked refund',async()=>{refundKey=uuid();approvalId=(await createRefundApproval(approveClock(),{payment_id:paidId,amount:refund,currency:cur,reason_code:'service_cancelled',allocations:[{allocation_id:allocationId,amount:refund}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot})).approval_id;});

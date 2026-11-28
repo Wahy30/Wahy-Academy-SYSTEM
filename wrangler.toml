@@ -25,6 +25,8 @@ crons = ["*/5 * * * *", "0 3 * * *"]
 # ---------- staging ----------
 [env.staging]
 name = "wahy-api-staging"
+workers_dev = true
+preview_urls = false
 
 [env.staging.triggers]
 crons = ["*/5 * * * *", "0 3 * * *"]
@@ -42,6 +44,7 @@ migrations_dir = "migrations"
 # ---------- production ----------
 [env.production]
 name = "wahy-api-production"
+preview_urls = false
 
 [env.production.triggers]
 crons = ["*/5 * * * *", "0 3 * * *"]

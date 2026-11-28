@@ -36,9 +36,28 @@ export async function readExchangeRate(ctx:Ctx,id:unknown):Promise<ExchangeRate>
   await ledgerAuth(ctx);const row=await ctx.db.prepare(`SELECT ${COLS} FROM exchange_rates WHERE id=?1`).bind(sourceId(id)).first<ExchangeRate>();
   if(!row)return conflict('exchange rate unavailable');return row;
 }
-// Exact pair/date only. No latest, inverse, fallback, conversion or approved-rate semantics.
+// Exact pair/date history. No fallback or conversion on this existing interface.
 export async function readExchangeRates(ctx:Ctx,input:unknown):Promise<ExchangeRate[]>{
   await ledgerAuth(ctx);const p=pair(fields(input,PAIR));
   const rows=(await ctx.db.prepare(`SELECT ${COLS} FROM exchange_rates WHERE from_currency=?1 AND to_currency=?2 AND effective_date=?3 ORDER BY id LIMIT 101`).bind(p.from_currency,p.to_currency,p.effective_date).all<ExchangeRate>()).results;
   if(rows.length>100)return conflict('exchange rate history exceeds read limit');return rows;
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// B26/Q12: latest effective date, then latest appended row for that date.
+async function latest(db:D1Database,p:RatePair):Promise<ExchangeRate>{
+  const row=await db.prepare(`SELECT ${COLS} FROM exchange_rates WHERE from_currency=?1 AND to_currency=?2 AND effective_date<=?3 ORDER BY effective_date DESC,rowid DESC LIMIT 1`).bind(p.from_currency,p.to_currency,p.effective_date).first<ExchangeRate>();
+  if(!row||!Number.isSafeInteger(row.rate_scaled)||row.rate_scaled<=0||row.rate_scale!==FX_RATE_SCALE)return conflict('exchange rate unavailable');
+  return row;
+}
+export async function readLatestExchangeRate(ctx:Ctx,input:unknown):Promise<ExchangeRate>{
+  await ledgerAuth(ctx);return latest(ctx.db,pair(fields(input,PAIR)));
+}
+export async function convertToCurrency(ctx:Ctx,input:unknown):Promise<{amount_minor:number;currency:Currency;exchange_rate_id:string}>{
+  await ledgerAuth(ctx);
+  const v=fields(input,[...PAIR,'amount_minor']),p=pair(v),n=v.amount_minor;
+  if(typeof n!=='number'||!Number.isSafeInteger(n)||n<0)return invalid('non-negative integer minor units required');
+  const r=await latest(ctx.db,p),scale=BigInt(r.rate_scale),product=BigInt(n)*BigInt(r.rate_scaled);
+  const rounded=(product*2n+scale)/(scale*2n);
+  if(rounded>BigInt(Number.MAX_SAFE_INTEGER))return conflict('converted amount exceeds safe integer range');
+  return {amount_minor:Number(rounded),currency:p.to_currency,exchange_rate_id:r.id};
 }

@@ -29,6 +29,9 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
   }
   async function initialize(signal:AbortSignal){
     const c=await api<ClassifierSettings>('GET','/settings/old-chats',undefined,signal);if(signal.aborted)return;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // A malformed settings body (wrong endpoint shape) shows an error instead of crashing the screen.
+    if(!c||typeof c.provider!=='string'||!Array.isArray(c.available_providers)||typeof c.daily_neurons!=='number')throw new HttpError(500,'invalid old chats settings');
     setConfig(c);setProvider(c.provider);setLimit(c.daily_neurons);
     if(c.upload_enabled){const users=await api<{users:Staff[]}>('GET','/users?limit=200',undefined,signal);if(signal.aborted)return;setStaff(users.users.filter(u=>u.active&&u.role!=='teacher'));await refresh(signal);}
   }

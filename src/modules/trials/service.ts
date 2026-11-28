@@ -105,7 +105,7 @@ function localSide(startIso: string, endIso: string, tz: string) {
 
 const endOf = (t: Pick<TrialRow, 'starts_at' | 'duration_min'>) => new Date(Date.parse(t.starts_at) + t.duration_min * 60_000).toISOString();
 
-function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePlan: boolean) {
+function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePlan: boolean, hideReport: boolean) {
   const ends = endOf(t);
   const waiting = isWaitingGroupLink(t);
   return {
@@ -127,8 +127,9 @@ function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePl
     group_link_deadline_at: waiting ? groupLinkDeadline(t, rule.hours, rule.lead) : null,
     group_link_sent_at: t.group_link_sent_at,
     group_joined_at: t.group_joined_at,
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     report: t.report_submitted_at
-      ? { level_key: t.report_level, plan: hidePlan ? null : t.report_plan, lessons_per_week: t.report_lessons_per_week, submitted_at: t.report_submitted_at }
+      ? { level_key: hideReport ? null : t.report_level, plan: hideReport || hidePlan ? null : t.report_plan, lessons_per_week: hideReport ? null : t.report_lessons_per_week, submitted_at: t.report_submitted_at }
       : null,
     offer_sent_at: t.offer_sent_at,
     created_at: t.created_at,
@@ -143,7 +144,10 @@ async function views(db: D1Database, rows: TrialRow[], auth: Authorization) {
     ? new Set((await db.prepare(`SELECT id FROM families WHERE id IN (${FAMILY_IDS_ASSIGNED_SQL}) AND id IN (SELECT value FROM json_each(?))`).bind(p.userId, JSON.stringify([...new Set(ids)])).all<{id:string}>()).results.map(r => r.id))
     : null;
   const [rule, tz] = await Promise.all([groupRule(db), familyTimezones(db, ids)]);
-  return rows.map(r => trialView(r, rule, tz.get(r.family_id) ?? null, p.kind === 'user' && (p.role === 'marketing' || p.role === 'sales' && !assigned?.has(r.family_id))));
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Anonymization marks the entire merged lineage in its own batch. Mask until the trials-owned cleanup completes, including absent family rows.
+  const visible = new Set(ids.length ? (await db.prepare('SELECT id FROM families WHERE anonymized_at IS NULL AND id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(ids)])).all<{id:string}>()).results.map(r => r.id) : []);
+  return rows.map(r => trialView(r, rule, tz.get(r.family_id) ?? null, p.kind === 'user' && (p.role === 'marketing' || p.role === 'sales' && !assigned?.has(r.family_id)), !visible.has(r.family_id)));
 }
 
 /** التجربة لو موجودة وجوه النطاق — وإلا not_found (منفرقش بين «مش موجودة» و«مش بتاعتك»). */

@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { expectArabicControlNames } from '../../../../web/__tests__/arabic-control-names';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
@@ -55,6 +56,19 @@ describe('families sales guards',()=>{
       else if(el instanceof HTMLInputElement){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));}
     });
   }
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('names every rendered family list, creation and detail form control in Arabic',async()=>{
+    await render('owner');expectArabicControlNames(host,3);
+    await click('إضافة أسرة');expectArabicControlNames(host,15);
+    await input('المنطقة الزمنية','manual');await click('إضافة رقم آخر');
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    expectArabicControlNames(host,20);
+    await click('إلغاء');await click('أسرة تجريبية');
+    expectArabicControlNames(host,3);
+    await click('تعديل الأسرة');expectArabicControlNames(host,13);
+    await click('إضافة رقم');await click('إضافة طفل');
+    expectArabicControlNames(host,24);
+  });
   it('does_not_fetch_families_without_read_permission',async()=>{
     await render('teacher');expect(transport).not.toHaveBeenCalled();expect(button('إضافة أسرة')).toBeUndefined();
   });

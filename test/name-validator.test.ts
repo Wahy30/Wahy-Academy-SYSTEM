@@ -64,7 +64,7 @@ it('normalizes pipeline and lesson notes and refuses controls before mutation',a
   const c={expected_updated_at:l1.updated_at,changed_by_party:'family'},r={expected_updated_at:l2.updated_at,changed_by_party:'family',starts_at:zonedToUtc(addDays(day,8),'21:00',CAIRO_TZ).toISOString()},z={expected_updated_at:s.updated_at,stop_reason_key:'other'};
   for(const [path,body] of [[cancel,c],[reschedule,r],[stop,z]] as const)await denied(req('POST',path,'coordinator',{...body,note:'Fake\u0080Note'}));
   expect((await req('POST',cancel,'coordinator',{...c,note:dirty})).status).toBe(200);
-  expect((await req('POST',reschedule,'coordinator',{...r,note:dirty})).status).toBe(200);
+  expect((await req('POST',reschedule,'coordinator',{...r,note:dirty})).status).toBe(201);
   expect((await req('POST',stop,'coordinator',{...z,note:dirty})).status).toBe(200);
   for(const l of [l1,l2])expect(await env.DB.prepare('SELECT note FROM lessons WHERE id=?1').bind(l.id).first()).toEqual({note:clean});
   expect(await env.DB.prepare('SELECT stop_note FROM subscriptions WHERE id=?1').bind(s.id).first()).toEqual({stop_note:clean});

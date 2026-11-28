@@ -186,7 +186,7 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     add('reverse multi-allocation to credit',async()=>{reversalInput={payment_id:multiId,currency:cur,mode:'to_credit',reason_code:'correction',idempotency_key:uuid()};reversalResult=await reversePayment(clock(),reversalInput);if(!reversalResult.credit_lot_id)throw Error('missing reversal credit');reversalLot=reversalResult.credit_lot_id;lane.credit+=c+d;lane.outstanding[2]=lane.outstanding[2]!+c;lane.outstanding[3]=lane.outstanding[3]!+d;});
     replay('exact reversal replay',async()=>{expect(await reversePayment(clock(),reversalInput)).toEqual(reversalResult);});
     add('apply reversal credit',async()=>{await spend(reversalLot,2,used);lane.credit-=used;lane.outstanding[2]=lane.outstanding[2]!-used;});
-    deny('overspend specific credit origin','conflict','credit or invoice balance exceeded',()=>spend(reversalLot,3,c+d-used+1));
+    deny('overspend specific credit origin','conflict','credit lot balance exceeded',()=>spend(reversalLot,3,c+d-used+1));
     add('cash before correction',async()=>{cashId=(await payOne(3,cash)).payment_id;lane.outstanding[3]=lane.outstanding[3]!-cash;});
     add('cash correction reversal',async()=>{const r=await reversePayment(clock(),{payment_id:cashId,currency:cur,mode:'cash_correction',reason_code:'correction',idempotency_key:uuid()});expect(r.credit_lot_id).toBeNull();lane.outstanding[3]=lane.outstanding[3]!+cash;});
     deny('cross-currency allocation','conflict','invoice cannot accept allocation',()=>payOne(3,1,opposite(cur)));

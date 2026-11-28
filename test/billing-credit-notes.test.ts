@@ -324,9 +324,9 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,foreign,1)),'credit or invoice unavailable');
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,legacy,1)),'credit or invoice unavailable');
     await rejectedMessage(()=>applyCredit(ctx(),{...applicationInput(f.lot,i,1),currency:'EGP'}),'credit or invoice unavailable');
-    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,301)),'credit or invoice balance exceeded');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,301)),'credit lot balance exceeded');
     await postedPayment(f.f,i,600);
-    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,257)),'credit or invoice balance exceeded');
+    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,257)),'invoice balance exceeded');
     const v=applicationInput(f.lot,i,100),audits=await invoiceAudits(i,'credit_application');await applyCredit(ctx(admin),v);
     expect(await invoiceAudits(i,'credit_application')).toEqual(audits);
     await rejectedMessage(()=>applyCredit(ctx(admin),{...v,invoice_id:f.i}),'credit application replay differs');

@@ -23,7 +23,9 @@ export async function applyCredit(ctx:Ctx,input:unknown){
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Exact replay remains above this rejection; no new application to a paid invoice.
   if(i.status==='paid')return conflict('paid invoice cannot accept credit application');
-  if(!Number.isSafeInteger(l.balance)||n>l.balance||!['open','partial'].includes(i.status)||!Number.isSafeInteger(i.allocated)||i.allocated<0||n>i.total-i.allocated)return conflict('credit or invoice balance exceeded');
+  if(!Number.isSafeInteger(l.balance)||!['open','partial'].includes(i.status)||!Number.isSafeInteger(i.allocated)||i.allocated<0)return conflict('credit or invoice balance exceeded');
+  if(n>l.balance)return conflict('credit lot balance exceeded');
+  if(n>i.total-i.allocated)return conflict('invoice balance exceeded');
   await guardReconciledInvoice(ctx,id,true);guardActor(ctx,actor);
   ctx.tx.assert(LIVE_FAMILY_SQL,[i.family_id]);ctx.tx.assert(MANAGED,[id]);ctx.tx.assert(ASSERT_INVOICE,[id,i.family_id,cur,i.total,i.status,i.allocated]);
   ctx.tx.assert('SELECT 1 FROM credit_balance_lots WHERE id=?1 AND family_id=?2 AND currency=?3 AND balance>=?4',[origin,i.family_id,cur,n]);

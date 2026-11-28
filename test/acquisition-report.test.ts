@@ -1,69 +1,71 @@
 // Fictional data only. Modelled, not D1, definitions unconfirmed by the owner (proposal by the engineer and ChatGPT).
 import { beforeAll,expect,it } from 'vitest';
-import { env,resetFamilies,ctx,admin,owner,active,invoice,receipt,refundGate,stmt,run,rows,jan,mar,ulid,teacher,snapshot } from './support/accounting-review-2';
+import { call } from './support/harness';
+import { frt } from './support/families-harness';
+import { acquisitionQuery,readActivity,moneyRatio,resolvedRates } from '../src/modules/reports/acquisition';
+import { env,resetFamilies,stmt,run,rows,jan,ulid,teacher,snapshot } from './support/accounting-review-2';
 import { createCard,req } from './support/families-harness';
-import { record } from '../src/modules/billing/service';
-import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
-import { createCreditNote,confirmCreditNote,readFamilyCredit } from '../src/modules/billing/credit-notes';
-import { applyCredit } from '../src/modules/billing/credit-applications';
-import type { Currency } from '../src/contracts/types';
-const at=jan.toISOString(),day='2026-01-15',first='2026-01-14T22:30:00.000Z',url='/reports/acquisition?from=2026-01-15&to=2026-01-16';
-const get=(path=url)=>req('GET',path,'marketing'),family=async(phone:string)=>(await createCard(phone)).family.id;
-beforeAll(async()=>{await resetFamilies();await active('invoice','payment','refund','credit_note','credit_application');await refundGate();},120000);
+const at=jan.toISOString(),day='2026-01-15',url='/reports/acquisition?from=2026-01-15&to=2026-01-16',now=new Date('2026-05-01T12:00:00.000Z');
+const get=(path=url)=>req('GET',path,'admin'),family=async(phone:string)=>(await createCard(phone)).family.id;
+beforeAll(resetFamilies,120000);
 async function touch(f:string,account:'usd'|'egp',campaign:string,kind:'first'|'subsequent'='first'){
  await run('INSERT INTO ads_attribution(id,family_id,campaign_id,ad_account,touch,clicked_at,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6,?6)',ulid(),f,campaign,account,kind,'2026-01-01T12:00:00.000Z');
 }
-async function trial(f:string,start:string,status:'attended'|'booked'='attended'){
+async function trial(f:string,start:string,status:'attended'|'booked'|'no_show'|'cancelled'|'rescheduled'='attended'){
  const child=ulid(),t=await teacher();
  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",child,f,at);
  await run('INSERT INTO trials(id,child_id,family_id,teacher_id,starts_at,duration_min,status,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,30,?6,?7,?7)',ulid(),child,f,t,start,status,at);
 }
 const spendStmt=(date:string,account:'usd'|'egp',campaign:string,spend:number)=>stmt('INSERT INTO ad_spend_daily(id,date,account,campaign_id,currency,spend,spend_charged,impressions,conversations,leads,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,10,4,2,?8,?8)',ulid(),date,account,campaign,account==='usd'?'USD':'EGP',spend,account==='egp'?spend:null,at);
-const pay=(f:string,i:string,amount:number,currency:Currency,paid_at=first)=>record(ctx(admin,env.DB,mar),{...receipt(f,i,amount,currency),paid_at});
-type Metric={ad_account:string|null;campaign_id:string|null;currency:string|null};
-const metric=(list:Metric[],account:string|null,campaign:string|null,currency:string|null)=>list.find(r=>r.ad_account===account&&r.campaign_id===campaign&&r.currency===currency);
-it.sequential('acquisition: Cairo first-payment cohort, attended only, refund, no FX, no writes',async()=>{
- const a=await family('+12025550160'),b=await family('+12025550161'),e=await family('+12025550162'),u=await family('+12025550163'),x=await family('+12025550164');
- await touch(a,'usd','101');await touch(a,'usd','999','subsequent');await touch(b,'usd','101');await touch(e,'egp','101');await touch(x,'usd','102');
- await trial(a,'2026-01-14T22:05:00.000Z');await trial(b,'2026-01-15T10:00:00.000Z');await trial(b,'2026-01-15T12:00:00.000Z','booked');await trial(e,'2026-01-14T22:05:00.000Z');await trial(x,'2026-01-14T22:05:00.000Z');
- for(const [account,campaign,amount] of [['usd','101',3000],['egp','101',9000],['usd','102',700],['usd','103',500]] as const)await spendStmt(day,account,campaign,amount).run();
- const i=(await invoice(a,'USD',false)).id,p=await pay(a,i,400,'USD');await pay(a,i,300,'USD','2026-02-02T10:00:00.000Z');
- await pay(e,(await invoice(e,'EGP')).id,800,'EGP');await pay(u,(await invoice(u)).id,500,'USD');await pay(x,(await invoice(x,'EGP')).id,200,'EGP');
+const metric=(list:any[],key:string,currency:string|null=null)=>list.find(r=>r.metric_key===key&&r.currency===currency);
+it.sequential('acquisition: internal Cairo day/campaign facts, first touch, outcomes, native currency and cost arithmetic; public gates',async()=>{
+ const a=await family('+12025550160'),b=await family('+12025550161'),e=await family('+12025550162'),u=await family('+12025550163');
+ await touch(a,'usd','101');await touch(a,'usd','999','subsequent');await touch(b,'usd','101');await touch(e,'egp','101');
+ await trial(a,'2026-01-14T22:05:00.000Z');await trial(b,'2026-01-15T10:00:00.000Z');await trial(b,'2026-01-15T12:00:00.000Z','no_show');await trial(b,'2026-01-15T13:00:00.000Z','booked');await trial(e,'2026-01-14T22:05:00.000Z');await trial(u,'2026-01-15T14:00:00.000Z');
+ await trial(a,'2026-01-15T22:00:00.000Z'); // next Cairo day, excluded
+ for(const [account,campaign,amount] of [['usd','101',3000],['egp','101',9000]] as const)await spendStmt(day,account,campaign,amount).run();
+ const facts=await readActivity(env.DB,day,'2026-01-16',now),usd=facts.find(r=>r.level==='daily'&&r.ad_account==='usd'&&r.campaign_id==='101')!,egp=facts.find(r=>r.level==='campaign'&&r.ad_account==='egp')!;
+ expect(usd).toMatchObject({day,currency:'USD',spend:3000,conversations:4,leads:2,attended:2,no_show:1,booked_unresolved:1,scheduled_attempts:4,family_count:2});
+ expect(egp).toMatchObject({currency:'EGP',spend:9000,attended:1});expect(facts.some(r=>r.campaign_id==='999')).toBe(false);
+ expect(facts.find(r=>r.level==='campaign'&&r.ad_account===null)).toMatchObject({attended:1,spend:null});
+ expect([moneyRatio(usd.spend,usd.conversations!),moneyRatio(usd.spend,usd.leads!),moneyRatio(usd.spend,usd.attended)]).toEqual([750,1500,1500]);
+ expect(moneyRatio(100,0)).toBeNull();expect(moneyRatio(null,1)).toBeNull();expect(moneyRatio(5,2)).toBe(3);
+ expect(resolvedRates(20,20)).toEqual({resolved_attempts:40,no_show_percent:50,attendance_percent:50});expect(resolvedRates(0,0)).toEqual({resolved_attempts:0,no_show_percent:null,attendance_percent:null});
+ const all=facts.find(r=>r.level==='trial_total')!;expect(all).toMatchObject({scheduled_attempts:6,attended:4,no_show:1,booked_unresolved:1,family_count:4});
  const before=await snapshot(),other=await Promise.all(['ads_attribution','ad_spend_daily','trials','tasks','jobs'].map(rows)),r=await get();
- expect(r.status).toBe(200);expect(r.json.status).toBe('modelled, not D1, definitions unconfirmed by the owner (proposal by the engineer and ChatGPT)');
- expect(metric(r.json.daily,'usd','101','USD')).toMatchObject({day,spend:3000,conversations:4,leads:2,attended_trials:2,new_paying_families:1,cost_per_attended_trial:1500,cac:3000,attended_to_paying:0.5,converted_attending_families:1});
- expect(metric(r.json.campaigns,'usd','101','USD')).toMatchObject({spend:3000,new_paying_families:1,cac:3000});
- expect(metric(r.json.campaigns,'egp','101','EGP')).toMatchObject({spend:9000,new_paying_families:1,cac:9000});
- expect(metric(r.json.campaigns,null,null,'USD')).toMatchObject({attribution:'unattributed',new_paying_families:1,spend:null,cac:null});
- expect(metric(r.json.campaigns,'usd','102','EGP')).toMatchObject({new_paying_families:1,spend:null,cac:null});
- expect(metric(r.json.campaigns,'usd','102','USD')).toMatchObject({attended_trials:1,new_paying_families:0,cac:null});
- expect(metric(r.json.campaigns,'usd','103','USD')).toMatchObject({spend:500,attended_trials:0,new_paying_families:0,cac:null,cost_per_attended_trial:null,attended_to_paying:null});
- expect(metric(r.json.totals,'usd',null,'USD')).toMatchObject({spend:4200,new_paying_families:1,attended_trials:3});
- expect(metric(r.json.totals,'egp',null,'EGP')).toMatchObject({spend:9000,new_paying_families:1});
- expect(r.json.campaigns.some((v:Metric)=>v.campaign_id==='999')).toBe(false);
- expect(JSON.stringify(r.json)).not.toMatch(/family_id|child_id|teacher_id|Fake Child|fake.parent/);
+ expect(r.status).toBe(200);expect(r.json.status).toContain('modelled, not D1, definitions unconfirmed');
+ for(const currency of ['USD','EGP']){
+  expect(metric(r.json.metrics,'meta_cost_per_conversation',currency)).toMatchObject({availability:'unavailable',reason_code:'incomplete_period',cost_per_conversation_minor:null,spend_minor:null,observed_days:1});
+  expect(metric(r.json.metrics,'meta_cost_per_lead',currency)).toMatchObject({availability:'unavailable',cost_per_lead_minor:null});
+ }
+ expect(metric(r.json.metrics,'trial_outcomes')).toMatchObject({availability:'unavailable',reason_code:'privacy_suppressed',n:null,small_sample:null,attended:null});
+ expect(metric(r.json.metrics,'trial_no_show_rate')).toMatchObject({availability:'unavailable',no_show_percent:null,attendance_percent:null,resolved_attempts:null});
+ expect(metric(r.json.metrics,'attribution_coverage')).toMatchObject({availability:'unavailable',n:null,small_sample:null,eligible_families:null,matched_first_touch_families:null,coverage_percent:null});
+ expect(r.json.deferred.length).toBeGreaterThan(0);for(const v of r.json.deferred){expect(v).toMatchObject({availability:'unavailable',reason_code:'owner_decision_required',value:null});expect(v.owner_decisions.length).toBeGreaterThan(0);}
+ expect(r.json.deferred.map((v:any)=>v.metric_key)).toEqual(expect.arrayContaining(['converted','cac','cpa','roas','ltv_realized','ltv_predicted','payback','roi','ltv_cac','cost_per_attended_trial']));
+ expect(JSON.stringify(r.json)).not.toMatch(/family_id|child_id|teacher_id|campaign_id|adset_id|ctwa_clid|Fake Child|fake.parent|net_paid_minor/);
+ const common=['metric_key','period','as_of','currency','n','n_unit','small_sample','availability','reason_code','source'];
+ expect(Object.keys(metric(r.json.metrics,'meta_cost_per_conversation','USD')).sort()).toEqual([...common,'spend_minor','conversations','cost_per_conversation_minor','spend_basis','observed_days'].sort());
+ expect(Object.keys(metric(r.json.metrics,'trial_outcomes')).sort()).toEqual([...common,'scheduled_attempts','attended','no_show','cancelled','rescheduled','booked_unresolved','report_submitted','offer_sent'].sort());
  expect(await snapshot()).toEqual(before);expect(await Promise.all(['ads_attribution','ad_spend_daily','trials','tasks','jobs'].map(rows))).toEqual(other);
- const renewal=await get('/reports/acquisition?from=2026-02-02&to=2026-02-03');expect(renewal.status).toBe(200);expect(renewal.json.campaigns.every((v:{new_paying_families:number})=>v.new_paying_families===0)).toBe(true);
- const cohort=(body:any)=>body.ltv_cohorts.find((v:{month:string;currency:string})=>v.month==='2026-01'&&v.currency==='USD');
- expect(cohort(r.json)).toMatchObject({family_count:2,net_paid_minor:1200,ltv:600,small_sample:true});
- const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();expect(allocation).not.toBeNull();
- const key=crypto.randomUUID(),approval=await createRefundApproval(ctx(owner,env.DB,mar),{payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation!.id,amount:100}],idempotency_key:key,requester_user_id:'u_admin'});
- await recordRefund(ctx(admin,env.DB,mar),{approval_id:approval.approval_id,idempotency_key:key});
- const after=await get();expect(after.status).toBe(200);expect(cohort(after.json)).toMatchObject({family_count:2,net_paid_minor:1100,ltv:550,small_sample:true});
 },120000);
-it.sequential('acquisition: only applied credit-note credit reduces observed LTV, not unused credit',async()=>{
- const f=await family('+12025550165'),i=(await invoice(f)).id;await pay(f,i,1000,'USD','2026-03-01T12:00:00.000Z');
- const n=await createCreditNote(ctx(admin,env.DB,mar),{invoice_id:i,amount:200,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});
- await confirmCreditNote(ctx(owner,env.DB,mar),n.credit_note_id);
- const q='/reports/acquisition?from=2026-03-01&to=2026-03-02',cohort=(body:any)=>body.ltv_cohorts.find((v:{month:string;currency:string})=>v.month==='2026-03'&&v.currency==='USD');
- const before=await get(q);expect(before.status).toBe(200);expect(cohort(before.json)).toMatchObject({family_count:1,net_paid_minor:1000,ltv:1000});
- const second=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id,credit=await readFamilyCredit(ctx(admin,env.DB,mar),{family_id:f,currency:'USD'});
- expect(credit.lots).toHaveLength(1);await applyCredit(ctx(admin,env.DB,mar),{origin_id:credit.lots[0]!.id,invoice_id:second,amount:100,currency:'USD',idempotency_key:crypto.randomUUID()});
- const after=await get(q);expect(after.status).toBe(200);expect(cohort(after.json)).toMatchObject({family_count:1,net_paid_minor:900,ltv:900});
+it.sequential('acquisition: k is canonical families, not attempts; 19/20 and complementary suppression',async()=>{
+ const from='2026-02-01',to='2026-03-01',start='2026-02-10T12:00:00.000Z';
+ for(let i=0;i<19;i++){const f=await family('+120255501'+String(70+i));await trial(f,start);if(i===0)await trial(f,start);}
+ const raw=async()=> (await readActivity(env.DB,from,to,now)).find(r=>r.level==='trial_total')!;
+ const read=async()=>metric((await acquisitionQuery(env.DB,from,to,now)).metrics,'trial_outcomes');
+ expect(await raw()).toMatchObject({family_count:19,scheduled_attempts:20});expect(await read()).toMatchObject({availability:'unavailable',reason_code:'privacy_suppressed',n:null,small_sample:null});
+ const f=await family('+12025550189');await trial(f,start);
+ expect(await raw()).toMatchObject({family_count:20,scheduled_attempts:21,attended:21});expect(await read()).toMatchObject({availability:'available',n:21,small_sample:false,attended:21});
+ const g=await family('+12025550190');await trial(g,start,'no_show');
+ expect(await raw()).toMatchObject({family_count:21,no_show:1});expect(await read()).toMatchObject({availability:'unavailable',reason_code:'privacy_suppressed',n:null,attended:null,no_show:null});
+ const coverage=metric((await acquisitionQuery(env.DB,from,to,now)).metrics,'attribution_coverage');expect(coverage).toMatchObject({availability:'unavailable',reason_code:'insufficient_history',eligible_families:null,coverage_percent:null});
 },120000);
-it('acquisition: sales scope is forbidden and strict ranges/parameters are validated',async()=>{
- const sales=await req('GET',url,'sales');expect(sales.status).toBe(403);expect(sales.json.error.code).toBe('forbidden');
- for(const path of ['/reports/acquisition?from=2026-01-01&to=2026-02-02','/reports/acquisition?from=2026-02-30&to=2026-03-01',url+'&from=2026-01-15',url+'&scope=all','/reports/acquisition']){
+it('acquisition: owner/admin only, no service token, strict ranges/parameters and no-store',async()=>{
+ for(const role of ['marketing','sales','coordinator','teacher'] as const){const r=await req('GET',url,role);expect(r.status).toBe(403);expect(r.json.error.code).toBe('forbidden');}
+ expect((await req('GET',url,null)).status).toBe(401);expect((await call(frt,'GET','/api'+url,{token:'reports.read'})).status).toBe(403);
+ const owner=await call(frt,'GET','/api'+url,{role:'owner'});expect(owner.status).toBe(200);expect(owner.headers.get('cache-control')).toBe('no-store');
+ for(const path of ['/reports/acquisition?from=2026-01-01&to=2026-02-02','/reports/acquisition?from=2026-02-30&to=2026-03-01',url+'&from=2026-01-15',url+'&scope=all',url+'&campaign_id=101','/reports/acquisition']){
   const r=await get(path);expect(r.status).toBe(400);expect(r.json.error.code).toBe('validation');
  }
 });

@@ -5,6 +5,8 @@ import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
 import { funnelCounts } from '../pipeline/queries';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
+import { scopeFor } from '../../contracts/permissions';
+import { getUserRef } from '../core/queries';
 
 export interface Ctx { db: D1Database; auth: Authorization }
 type Params = Record<string, string[] | undefined>;
@@ -102,9 +104,14 @@ export async function stopReasons(ctx: Ctx, q: Params) {
   };
 }
 
-// decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// DD-O7 conservative acquisition gate; existing reports and grants stay unchanged.
 export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
   requireAll(ctx.auth);
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'adSpend.read')!=='all'||scopeFor(p.role,'trials.read')!=='all')throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  const user=await getUserRef(ctx.db,p.userId);
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
   exactParams(q, ['from', 'to']);
   const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;

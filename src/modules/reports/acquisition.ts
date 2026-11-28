@@ -1,5 +1,6 @@
 import { ApiError } from '../../contracts/api';
 import { addDays,CAIRO_TZ,zonedToUtc } from '../../shared/time';
+import { BAD_SPEND,dayCoverage,periodDays } from './spend-coverage';
 export const acquisitionStatus='modelled, not D1, definitions unconfirmed by the owner (proposed by engineer, ChatGPT and Gemini; owners have NOT seen it)' as const;
 const cap=500,tooLarge=()=>new ApiError('conflict','النتيجة كبيرة، اختار فترة أضيق');
 type Account='usd'|'egp'|null;
@@ -47,8 +48,6 @@ SELECT level,day,ad_account,campaign_id,currency,SUM(spend) AS spend,SUM(convers
  COUNT(CASE WHEN status='booked' THEN 1 END) AS booked_unresolved,COUNT(CASE WHEN reported=1 THEN 1 END) AS report_submitted,COUNT(CASE WHEN offered=1 THEN 1 END) AS offer_sent,
  COUNT(DISTINCT family_id) AS family_count,CASE WHEN ${smallCells} THEN 1 ELSE 0 END AS small_cells
 FROM expanded GROUP BY level,day,ad_account,campaign_id,currency ORDER BY level,day,ad_account,campaign_id,currency LIMIT 501`;
-// Recheck stored hierarchy using the same ancestor-overlap rule as meta/queries.ts and migration 0021.
-const BAD_SPEND="SELECT 1 FROM ad_spend_daily s WHERE s.deleted_at IS NULL AND s.date>=?1 AND s.date<?2 AND (s.currency<>UPPER(s.account) OR EXISTS(SELECT 1 FROM ad_spend_daily x WHERE x.date=s.date AND x.account=s.account AND x.deleted_at IS NULL AND x.id<>s.id AND (x.campaign_id='' OR s.campaign_id='' OR x.campaign_id=s.campaign_id) AND (x.adset_id='' OR s.adset_id='' OR x.adset_id=s.adset_id) AND (x.ad_id='' OR s.ad_id='' OR x.ad_id=s.ad_id))) LIMIT 1";
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // D01/D02: exact half-up minor-unit division; no FX. Zero denominator or missing facts stay null.
 function safe(n:number|null){if(n!==null&&(!Number.isSafeInteger(n)||n<0))throw new ApiError('conflict','المبلغ خارج النطاق');return n;}
@@ -78,12 +77,16 @@ export async function acquisitionQuery(db:D1Database,from:string,to:string,now:D
  const activity=await readActivity(db,from,to,now),period={from,to,timezone:CAIRO_TZ},as_of=now.toISOString();
  const fullMonth=from.endsWith('-01')&&to.endsWith('-01')&&addDays(to,-1).slice(0,7)===from.slice(0,7)&&midnight(to)<=as_of;
  const common=(metric_key:string,currency:Currency,n_unit:string,source:string,n:number|null,reason_code:string|null)=>({metric_key,period,as_of,currency,n,n_unit,small_sample:n===null?null:n<20,availability:reason_code?'unavailable':'available',reason_code,source});
+ // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+ // Same snapshot as BAD_SPEND above: all distinct Cairo days is assumed, not verified, source completeness.
  const metaRows=(['USD','EGP'] as const).flatMap(currency=>{
-  const r=activity.find(v=>v.level==='total'&&v.ad_account===currency.toLowerCase()&&v.currency===currency),reason=r?.spend===null||!r?'missing_source':'incomplete_period';
-  // No authoritative day/partition completeness marker exists in M (DTO §2:45); no invented runtime switch.
-  const base={spend_minor:null,spend_basis:'reported_spend',observed_days:r?.observed_days||null};
-  return [{...common('meta_cost_per_conversation',currency,'meta_conversation','meta_daily',null,reason),...base,conversations:null,cost_per_conversation_minor:null},
-   {...common('meta_cost_per_lead',currency,'meta_lead','meta_daily',null,reason),...base,leads:null,cost_per_lead_minor:null}];
+  const r=activity.find(v=>v.level==='total'&&v.ad_account===currency.toLowerCase()&&v.currency===currency);
+  const coverage=dayCoverage(r?.observed_days??0,periodDays(from,to),fullMonth),ready=coverage.day_coverage_complete;
+  const spend=ready?r?.spend??null:null,conversations=ready?r?.conversations??null:null,leads=ready?r?.leads??null:null;
+  const reason=(n:number|null)=>coverage.reason_code??(spend===null||n===null?'missing_source':n===0?'zero_denominator':null);
+  const base={spend_minor:spend,spend_basis:'reported_spend',observed_days:r?.observed_days||null,basis:coverage.basis};
+  return [{...common('meta_cost_per_conversation',currency,'meta_conversation','meta_daily',reason(conversations)?null:conversations,reason(conversations)),...base,conversations,cost_per_conversation_minor:conversations===null?null:moneyRatio(spend,conversations)},
+   {...common('meta_cost_per_lead',currency,'meta_lead','meta_daily',reason(leads)?null:leads,reason(leads)),...base,leads,cost_per_lead_minor:leads===null?null:moneyRatio(spend,leads)}];
  });
  const t=activity.find(r=>r.level==='trial_total'),privacy=!fullMonth||!t||t.family_count<20||t.small_cells!==0;
  const reason=privacy?'privacy_suppressed':null;

@@ -8,7 +8,7 @@ import { MAX_EVENT_ATTEMPTS, type EventEnvelope, type EventName } from '../contr
 import type { Ulid } from '../contracts/types';
 import type { Runtime } from './registry';
 import { TxImpl } from './tx';
-import { systemAlertStatements } from './alerts';
+import { deadEventAlertStatements } from './dead-event-alerts';
 import { cairoToday } from '../shared/time';
 import { ApiError } from '../contracts/api';
 
@@ -106,10 +106,10 @@ export async function dispatchEvent(env: Env, rt: Runtime, eventId: Ulid, now: D
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const tx = new TxImpl({ db, module: { name: 'outbox', tables: [], emits: [] }, actor: 'cron:outbox', now: () => now });
     tx.assert('SELECT 1 FROM events WHERE id = ?1 AND locked_until = ?2', [ev.id, lease]);
-    tx.addInfra(update, ...systemAlertStatements(db, {
+    tx.addInfra(update, ...deadEventAlertStatements(db, {
       dedupeKey: outboxAlertKey(kind, now),
       title: kind === 'invalid_payload' ? 'أحداث فشلت نهائيًا: بيانات حدث غير صالحة' : 'أحداث فشلت نهائيًا: خطأ في المعالجة',
-      actor: 'cron:outbox', now,
+      actor: 'cron:outbox', now, eventId: ev.id,
     }));
     try { await tx.commit(); } catch (e) { if (e instanceof ApiError && e.code === 'conflict') return 'skipped'; throw e; }
     return 'failed';

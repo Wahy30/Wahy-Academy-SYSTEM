@@ -46,7 +46,11 @@ it('creates one audited daily alert per fixed failure kind, with no raw error or
   for(const id of [a,b,bad])expect(await state(id)).toMatchObject({status:'failed',attempts:5,next_attempt_at:null});
   const keys=async()=> (await env.DB.prepare("SELECT dedupe_key,title FROM tasks WHERE type_key='system_alert' ORDER BY dedupe_key").all<{dedupe_key:string;title:string}>()).results;
   expect((await keys()).map(x=>x.dedupe_key)).toEqual(['event_failed:handler_failure:2026-01-15','event_failed:invalid_payload:2026-01-15']);
-  for(const row of await keys())expect(row.title).not.toMatch(/boom|\{|[0-9A-HJKMNP-TV-Z]{26}/);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const firstDay=await keys();
+  expect(firstDay[0]!.title.split('\n').slice(1).sort()).toEqual([a,b].sort());
+  expect(firstDay[1]!.title.split('\n').slice(1)).toEqual([bad]);
+  for(const row of firstDay)expect(row.title).not.toMatch(/boom|\{/);
   await event(undefined,4,'failed',at(1440));expect(await runOutbox(env,rt,at(1440))).toMatchObject({failed:1});
   expect((await keys()).map(x=>x.dedupe_key)).toEqual(['event_failed:handler_failure:2026-01-15','event_failed:handler_failure:2026-01-16','event_failed:invalid_payload:2026-01-15']);
   expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='create' AND entity_id IN (SELECT id FROM tasks WHERE type_key='system_alert')")).toBe(3);

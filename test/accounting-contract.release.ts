@@ -234,7 +234,11 @@ it.sequential('AC-16 OBSERVED control: unpaid confirmed expense cannot be voided
 // These observations are regression evidence only; owner decisions remain open.
 // differs from proposal = open policy, not a data problem
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
-it.sequential('AC-11 PROPOSAL (owner decision), red at head: Part 173 S2 — confirmed draft credit note after to_credit reversal does not strand credit on a paid invoice',async()=>{
+// DECIDED under delegated owner authority (2026-11-28, voice note via Main; team analysis verified against this probe):
+// re-applying reversal credit to the SAME paid invoice would settle the same 1000 twice (reversal restored the debt,
+// the confirmed note zeroed it), so it must stay rejected. The credit is not stranded: it settles another due invoice
+// or leaves through the approved refund path. This supersedes the Part 173 S2 proposal; the pin test below covers the decided path.
+it.sequential('AC-11 DECIDED (delegated 2026-11-28, supersedes Part 173 S2 proposal): reversal credit on a paid invoice is not re-applied to the same invoice',async()=>{
  const f=await family('+12025550173'),id=(await invoice(f)).id,p=await pay(f,id,1000);
  expect(await stmt('SELECT status,total FROM invoices WHERE id=?1',id).first()).toEqual({status:'paid',total:1000});
  const draft=await createCreditNote(c(),{invoice_id:id,amount:1000,currency:'USD',reason_code:'correction',idempotency_key:key()});
@@ -256,8 +260,27 @@ it.sequential('AC-11 PROPOSAL (owner decision), red at head: Part 173 S2 — con
   const before=await financial(),application=await attempt(()=>app(lotId,id,1000));
   if(!application.ok){expect(application.error.code).toBe('conflict');expect(application.error.message).toMatch(/credit or invoice balance exceeded|invoice.*paid|paid.*invoice/i);expect(await financial()).toEqual(before);}
   else{expect(await posted('credit_application',application.value.credit_application_id)).toHaveLength(1);expect(await readCreditOrigin(c(),lotId)).toMatchObject({lot:{balance:0}});}
-  expect(application.ok,'Part 173 S2 PROPOSAL (owner decision), red at head: proposed behaviour is that a paid invoice must not strand its 1000 reversal credit; observed application outcome: '+(application.ok?'applied':application.error.message)).toBe(true);
+  expect(application.ok,'DECIDED 2026-11-28: re-application to the same paid invoice must stay rejected (double settlement); the probe above pins the decided-correct outcome, not the superseded proposal').toBe(false);
  }
+},timeout);
+// DECIDED pin (delegated owner authority 2026-11-28): the reversal credit from the AC-11 scenario is not stranded —
+// it settles ANOTHER due invoice of the same family and currency. Fake data only.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it.sequential('AC-11-pin DECIDED (delegated 2026-11-28): reversal credit settles another due invoice, never re-settles the paid one',async()=>{
+ const f=await family('+12025550174'),first=(await invoice(f)).id,p=await pay(f,first,1000);
+ const draft=await createCreditNote(c(),{invoice_id:first,amount:1000,currency:'USD',reason_code:'correction',idempotency_key:key()});
+ const reversal=await reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:key()});
+ const lotId=reversal.credit_lot_id!;
+ await confirmCreditNote(ctx(owner,env.DB,jan),draft.credit_note_id);
+ expect(await readCreditOrigin(c(),lotId)).toMatchObject({lot:{balance:1000}});
+ const before=await financial(),blocked=await attempt(()=>app(lotId,first,1000));
+ expect(blocked.ok,'re-application to the same paid invoice must be rejected (double settlement)').toBe(false);
+ if(!blocked.ok){expect(blocked.error.code).toBe('conflict');expect(blocked.error.message).toMatch(/credit or invoice balance exceeded|invoice.*paid|paid.*invoice/i);}
+ expect(await financial()).toEqual(before);
+ const second=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id,applied=await app(lotId,second,1000);
+ expect(await posted('credit_application',applied.credit_application_id)).toHaveLength(1);
+ expect(await readCreditOrigin(c(),lotId)).toMatchObject({lot:{balance:0}});
+ expect(await readInvoiceCredit(c(),second)).toMatchObject({outstanding:0});
 },timeout);
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
 // actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement

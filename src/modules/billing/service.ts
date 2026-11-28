@@ -8,7 +8,8 @@ import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAG
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { guardPossibleDuplicate,closeSupersededRequests } from './duplicates';
-export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date;appEnv?:unknown}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
   if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
 }

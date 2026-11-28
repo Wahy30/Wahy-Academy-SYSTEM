@@ -42,7 +42,8 @@ export function assertGate(gate: Gate, auth: Authorization, lookup: (role: Role,
 /** Administrative finance context: gate verified on the real principal, then live ledgerAuth (ownerOnly per gate) before any financial read. */
 export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permission) => string | null): Promise<Ctx> {
   const p = assertGate(gate, routeAuth(c), lookup);
-  const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv:c.env.APP_ENV, auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
   await ledgerAuth(ctx, gate.ownerOnly);
   return ctx;
 }

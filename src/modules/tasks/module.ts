@@ -6,6 +6,7 @@
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { onPauseHold, releasedPauseReview } from './pause-holds';
+import { whatsappBusinessReminder } from './system-tasks';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled, onTrialReopened,
@@ -53,6 +54,6 @@ export const module: ModuleImpl = {
     onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,
   },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { releasedPauseReview },
+  daily: { releasedPauseReview, whatsappBusinessReminder },
   every5m: { groupLinkCheck, releasedPauseReview },
 };

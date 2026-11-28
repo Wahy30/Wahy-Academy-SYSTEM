@@ -7,6 +7,8 @@ import { TxImpl } from './tx';
 import { systemAlertStatements } from './alerts';
 import { cairoToday } from '../shared/time';
 import { ulid } from '../shared/ulid';
+import { ApiError } from '../contracts/api';
+import type { ActorRef } from '../contracts/types';
 
 /** outbox + jobs + تذكيرات قريبة. */
 export const CRON_EVERY_5_MIN = '*/5 * * * *';
@@ -33,6 +35,23 @@ export function parseCronHeartbeat(name: CronName, raw: string | undefined) {
     const last_success_at = status === 'success' && (!saved || at > saved) ? at : saved;
     return { at, result: r, status, last_success_at, duration_ms: Number.isSafeInteger(v.duration_ms) && v.duration_ms >= 0 ? v.duration_ms as number : null };
   } catch { return null; }
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Preserve the existing every5m threshold; daily receives 24 hours plus 2 hours of grace.
+export async function watchCron(db: D1Database, name: CronName, now: Date, actor: ActorRef) {
+  const row = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(cronHeartbeatKey(name)).first<{value_json:string}>();
+  const last = parseCronHeartbeat(name,row?.value_json)?.last_success_at;
+  const maxAge = (name === 'every5m' ? 2 : 26)*60*60*1000;
+  if (!row || !last || now.getTime()-Date.parse(last)<=maxAge) return;
+  const tx = new TxImpl({db,module:{name:'cronWatchdog',tables:[],emits:[]},actor,now:()=>now});
+  tx.assert('SELECT 1 FROM settings WHERE key=?1 AND value_json=?2 AND deleted_at IS NULL',[cronHeartbeatKey(name),row.value_json]);
+  tx.addInfra(...systemAlertStatements(db,{
+    dedupeKey:`cron_stale:${name}:${cairoToday(now)}`,
+    title:name==='every5m'?'آخر تشغيل ناجح للـ Cron (كل ٥ دقايق) من أكتر من ساعتين':'آخر تشغيل ناجح للـ Cron اليومي من أكتر من ٢٦ ساعة',
+    actor,now,
+  }));
+  try { await tx.commit(); } catch (e) { if (!(e instanceof ApiError) || e.code!=='conflict') throw e; }
 }
 
 // استثناء audit موثّق (شوف tx.ts): bookkeeping للبنية التحتية، ٢٨٨ مرة في اليوم.
@@ -137,10 +156,15 @@ export async function handleScheduled(cron: string, env: Env, rt: Runtime, now: 
     }
     const jobs = await runJobs(env, rt, now);
     const hooks = await runEvery5m(env, rt, now);
+    await watchCron(env.DB,'daily',now,'cron:every5m');
     return { outbox, jobs, hooks, outbox_failed, outbox_alert_failed };
   }, r => !r.outbox_failed && !r.outbox_alert_failed && r.hooks.failed.length === 0);
   if (cron === CRON_DAILY) {
-    const daily = await trackCron(env, 'daily', now, () => runDaily(env, rt, now), r => r.failed.length === 0);
+    const daily = await trackCron(env,'daily',now,async()=>{
+      const result = await runDaily(env,rt,now);
+      await watchCron(env.DB,'every5m',now,'cron:daily');
+      return result;
+    },r=>r.failed.length===0);
     return { daily };
   }
   throw new Error(`unknown cron "${cron}"`);

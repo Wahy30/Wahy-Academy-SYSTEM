@@ -1,6 +1,9 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { MAX_EVENT_ATTEMPTS } from '../../contracts/events';
 
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// List and health count share current terminal failures, including poison/legacy rows; alert status is irrelevant.
+// Requeued and completed events are excluded; compare all list pages at the same database state.
 const DEAD = "status='failed' AND attempts>=?1";
 const PAGE = 100;
 export async function countDeadEvents(db: D1Database): Promise<number> {

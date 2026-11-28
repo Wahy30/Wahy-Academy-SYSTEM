@@ -15,7 +15,7 @@ import { assertChildFree, assertTeacherFree, busyIntervals } from '../../worker/
 import { settingNumber } from '../core/queries';
 import { authorize } from '../../worker/rbac';
 import {
-  canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, familyTimezones, getChildRef, getFamily, getFamilyScoped,
+  canonicalFamilyId, CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, FAMILY_IDS_ASSIGNED_SQL, familyTimezones, getChildRef, getFamily, getFamilyScoped,
 } from '../families/queries';
 import { CHILD_LEVEL_KEYS } from '../families/keys';
 import { computeStage, NOT_DISQUALIFIED_SQL, TRIAL_REOPEN_ALLOWED_SQL } from '../pipeline/queries';
@@ -105,7 +105,7 @@ function localSide(startIso: string, endIso: string, tz: string) {
 
 const endOf = (t: Pick<TrialRow, 'starts_at' | 'duration_min'>) => new Date(Date.parse(t.starts_at) + t.duration_min * 60_000).toISOString();
 
-function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null) {
+function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePlan: boolean) {
   const ends = endOf(t);
   const waiting = isWaitingGroupLink(t);
   return {
@@ -128,7 +128,7 @@ function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null) {
     group_link_sent_at: t.group_link_sent_at,
     group_joined_at: t.group_joined_at,
     report: t.report_submitted_at
-      ? { level_key: t.report_level, plan: t.report_plan, lessons_per_week: t.report_lessons_per_week, submitted_at: t.report_submitted_at }
+      ? { level_key: t.report_level, plan: hidePlan ? null : t.report_plan, lessons_per_week: t.report_lessons_per_week, submitted_at: t.report_submitted_at }
       : null,
     offer_sent_at: t.offer_sent_at,
     created_at: t.created_at,
@@ -136,9 +136,14 @@ function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null) {
   };
 }
 
-async function views(db: D1Database, rows: TrialRow[]) {
-  const [rule, tz] = await Promise.all([groupRule(db), familyTimezones(db, rows.map((r) => r.family_id))]);
-  return rows.map((r) => trialView(r, rule, tz.get(r.family_id) ?? null));
+async function views(db: D1Database, rows: TrialRow[], auth: Authorization) {
+  const ids = rows.map(r => r.family_id), p = auth.principal;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const assigned = p.kind === 'user' && p.role === 'sales' && ids.length
+    ? new Set((await db.prepare(`SELECT id FROM families WHERE id IN (${FAMILY_IDS_ASSIGNED_SQL}) AND id IN (SELECT value FROM json_each(?))`).bind(p.userId, JSON.stringify([...new Set(ids)])).all<{id:string}>()).results.map(r => r.id))
+    : null;
+  const [rule, tz] = await Promise.all([groupRule(db), familyTimezones(db, ids)]);
+  return rows.map(r => trialView(r, rule, tz.get(r.family_id) ?? null, p.kind === 'user' && (p.role === 'marketing' || p.role === 'sales' && !assigned?.has(r.family_id))));
 }
 
 /** التجربة لو موجودة وجوه النطاق — وإلا not_found (منفرقش بين «مش موجودة» و«مش بتاعتك»). */
@@ -156,7 +161,7 @@ async function getTrialScoped(db: D1Database, auth: Authorization, trialId: stri
 
 export async function getOne(ctx: Ctx, trialId: string) {
   const t = await getTrialScoped(ctx.db, ctx.auth, trialId);
-  return { trial: (await views(ctx.db, [t]))[0] };
+  return { trial: (await views(ctx.db, [t], ctx.auth))[0] };
 }
 
 /** القائمة جوه النطاق. فلاتر: teacher_id، family_id، status، from/to (تاريخ بتوقيت القاهرة)، waiting_group_link=true. */
@@ -183,7 +188,7 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
     .prepare(`SELECT * FROM trials WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`)
     .bind(...params, limit)
     .all<TrialRow>();
-  return { trials: await views(ctx.db, results) };
+  return { trials: await views(ctx.db, results, ctx.auth) };
 }
 
 /** بداية اليوم ده بتوقيت القاهرة كلحظة UTC (التقارير و«اليوم» بتوقيت القاهرة — CLAUDE.md §١٢). */

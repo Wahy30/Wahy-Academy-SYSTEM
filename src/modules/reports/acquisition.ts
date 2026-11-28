@@ -11,7 +11,9 @@ const midnight=(day:string)=>zonedToUtc(day,'00:00',CAIRO_TZ).toISOString();
 // assumption, unconfirmed: Mustafa's "الترجمات" probably means attended trials.
 // CLAUDE.md:17,324 and TASKS.md:161: converted means first confirmed payment over all history, never active.
 // DD-O1/O2 defer the qualifying receipt/merge/refund policy; Phase 1 makes no payment reads.
-const BASE = "WITH RECURSIVE family_roots(id,family_id) AS (SELECT id,id FROM families WHERE merged_into_id IS NULL UNION SELECT f.id,r.family_id FROM families f JOIN family_roots r ON f.merged_into_id=r.id), " +
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const FAMILY_ROOTS_CTE = "WITH RECURSIVE family_roots(id,family_id) AS (SELECT id,id FROM families WHERE merged_into_id IS NULL UNION SELECT f.id,r.family_id FROM families f JOIN family_roots r ON f.merged_into_id=r.id)";
+const BASE = FAMILY_ROOTS_CTE + ", " +
 "touch_rank AS (SELECT m.family_id,a.ad_account,NULLIF(a.campaign_id,'') AS campaign_id,ROW_NUMBER() OVER (PARTITION BY m.family_id ORDER BY a.clicked_at,a.id) AS rn FROM ads_attribution a JOIN family_roots m ON m.id=a.family_id WHERE a.touch='first' AND a.deleted_at IS NULL), " +
 "first_touch AS (SELECT family_id,ad_account,campaign_id FROM touch_rank WHERE rn=1), ";
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

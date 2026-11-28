@@ -1,5 +1,6 @@
 // Phase B: read-only reconciliation and one-document bounded backfill. Unconfirmed, owner to confirm.
 import type { Ctx } from './service';
+import { CURRENCIES,type Currency } from '../../contracts/types';
 import { invalid,conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
@@ -31,6 +32,28 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   const issues=page.slice(0,limit);
   return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};
 }
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Advisory all-time health counts, not a replacement for reconciliation or period close.
+// Count posted journals individually; count live payments and cumulative same-currency over-refunds per payment.
+// No observed journal/payment rows for a currency means unknown; SUM over no rows returns null.
+export async function readLedgerHealth(ctx:Ctx){
+  await ledgerAuth(ctx);
+  type Counts={currency:Currency;unbalanced_journal_entries:number|null;payments_without_allocation:number|null;payments_with_excess_refunds:number|null};
+  const rows=(await ctx.db.prepare(`SELECT c.currency,
+    (SELECT SUM(CASE WHEN EXISTS(SELECT 1 FROM journal_lines l WHERE l.entry_id=j.id AND l.currency<>j.currency)
+      OR NOT EXISTS(SELECT 1 FROM journal_lines l WHERE l.entry_id=j.id AND l.currency=j.currency GROUP BY l.currency HAVING SUM(l.debit)=SUM(l.credit) AND SUM(l.debit)>0) THEN 1 ELSE 0 END)
+      FROM journal_entries j WHERE j.currency=c.currency AND j.status='posted') AS unbalanced_journal_entries,
+    (SELECT SUM(CASE WHEN NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=p.id AND a.currency=p.currency AND a.deleted_at IS NULL) THEN 1 ELSE 0 END)
+      FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_without_allocation,
+    (SELECT SUM(CASE WHEN (SELECT SUM(r.amount) FROM refunds r WHERE r.payment_id=p.id AND r.currency=p.currency)>p.amount THEN 1 ELSE 0 END)
+      FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_with_excess_refunds
+    FROM (${CURRENCIES.map((_,i)=>'SELECT ?'+(i+1)+' AS currency').join(' UNION ALL ')}) c`).bind(...CURRENCIES).all<Counts>()).results;
+  return {by_currency:Object.fromEntries(CURRENCIES.map(currency=>{
+    const row=rows.find(r=>r.currency===currency);
+    return [currency,{unbalanced_journal_entries:row?.unbalanced_journal_entries??null,payments_without_allocation:row?.payments_without_allocation??null,payments_with_excess_refunds:row?.payments_with_excess_refunds??null}];
+  }))};
+}
+
 /** Retry one exact authoritative document, not arbitrary journal facts. No auto-repair of drift,
  * duplicates, orphans or unsupported legacy refund payments. A19 permits a human-authorized
  * missing payment or unlinked historical refund to be explicitly deferred; other closed sources remain blocked. Caller loops missing IDs.

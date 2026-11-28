@@ -9,6 +9,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/payments', handler:'record', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
     { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.recordPayment' },

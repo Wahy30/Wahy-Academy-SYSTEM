@@ -4,6 +4,9 @@ import { STAGE_KEYS } from '../../contracts/types';
 import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
 import { funnelCounts } from '../pipeline/queries';
 import { hoursReport } from '../subscriptions/queries';
+import { acquisitionQuery } from './acquisition';
+import { scopeFor } from '../../contracts/permissions';
+import { getUserRef } from '../core/queries';
 
 export interface Ctx { db: D1Database; auth: Authorization }
 type Params = Record<string, string[] | undefined>;
@@ -99,4 +102,19 @@ export async function stopReasons(ctx: Ctx, q: Params) {
     // Preserve source ordering; reasons seen only last month remain visible after current reasons.
     reasons: [...now.map((r) => compare(r.stop_reason_key, r.count, r.hours)), ...before.filter((r) => !nowKeys.has(r.stop_reason_key)).map((r) => compare(r.stop_reason_key, 0, 0))],
   };
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// DD-O7 conservative acquisition gate; existing reports and grants stay unchanged.
+export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
+  requireAll(ctx.auth);
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'adSpend.read')!=='all'||scopeFor(p.role,'trials.read')!=='all')throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  const user=await getUserRef(ctx.db,p.userId);
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  exactParams(q, ['from', 'to']);
+  const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
+  return acquisitionQuery(ctx.db, from, to, now);
 }

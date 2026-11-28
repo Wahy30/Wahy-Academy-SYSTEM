@@ -310,23 +310,27 @@ async function commitAuth(tx: Tx) {
  * commit لخطوة TOTP. لو طلب تاني بنفس الكود سبقنا، trigger الـ migration 0006 بيرفض الـ batch كله
  * ← نفس رد الكود الغلط بالظبط (من غير ما نقول إن السبب replay).
  */
-async function commitTotpStep(c: Context<AppEnv>, partialUpgrade = false) {
+async function commitTotpStep(c: Context<AppEnv>, sessionFenced = false) {
   try {
     await c.var.tx.commit();
   } catch (e) {
     if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    // TxImpl maps a failed tx.assert to conflict; only the partial-upgrade commit has this session guard.
-    if (isAuthChanged(e) || (partialUpgrade && e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload')) throw new ApiError('unauthorized', 'login again');
+    // TxImpl maps the session assertion failure to conflict for fenced MFA commits.
+    if (isAuthChanged(e) || (sessionFenced && e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload')) throw new ApiError('unauthorized', 'login again');
     throw e;
   }
 }
 
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Reuse the partial-session fence for full-session enrollment (TASKS.md:58); full enrollment has no INSERT version trigger.
+function assertLiveMfaSession(tx: Tx, s: SessionRow, now: Date) {
+  tx.assert("SELECT 1 FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=?1 AND s.stage=?2 AND s.deleted_at IS NULL AND s.expires_at>?3 AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND s.user_id=?4 AND s.auth_version=?5 AND u.auth_version=?5 AND u.active=1 AND u.deleted_at IS NULL", [s.id, s.stage, now.toISOString(), s.user_id, s.auth_version]);
+}
+
 /** بعد 2FA ناجح: الجلسة القديمة بتتقفل ويطلع توكن جديد (منع session fixation). */
 async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, now: Date): Promise<LoginResult> {
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Check the originating partial session in the same atomic batch, including expiry at execution time.
-  c.var.tx.assert("SELECT 1 FROM user_sessions WHERE id=?1 AND stage=?2 AND deleted_at IS NULL AND expires_at>?3 AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')", [s.id, s.stage, now.toISOString()]);
+  assertLiveMfaSession(c.var.tx, s, now);
   endSession(c.var.tx, s.id, now, 'upgrade');
   // version الجلسة الأصلية (مش اللي اتقرا من users بعدها): أي reset/إلغاء بيزوّد الـ version ← trigger 0009 بيرفض الـ batch.
   const out = await createSession(c.var.tx, c.req.raw, user.id, s.auth_version, 'full', now.toISOString(), now);
@@ -392,6 +396,8 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
 
   const tx = c.var.tx;
   const at = now.toISOString();
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (s.stage === 'full') assertLiveMfaSession(tx, s, now);
   tx.run(
     `UPDATE users SET totp_secret_enc = totp_pending_enc, totp_pending_enc = NULL, totp_last_step = ?2, updated_at = ?3
       WHERE id = ?1 AND totp_pending_enc IS NOT NULL`,
@@ -407,7 +413,7 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
   // جلسة full (تفعيل اختياري): باقي الجلسات بتتقفل، والجلسة دي تتعلم إنها عدّت 2FA.
   revokeAllSessions(tx, user.id, now, s.id);
   tx.run(`UPDATE user_sessions SET mfa_at = ?2, updated_at = ?2 WHERE id = ?1`, [s.id, at], { entity: 'user_sessions', entityId: s.id, action: 'mfa' });
-  await commitTotpStep(c);
+  await commitTotpStep(c, true);
   return { ok: true };
 }
 

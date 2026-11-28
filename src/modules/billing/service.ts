@@ -67,9 +67,9 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations};
 }
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
+  requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','direct payment requires administration');
-  requireScope(ctx.auth,'billing.recordPayment');
   const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),identity=await paymentIdentity(v),{key,fingerprint}=identity;
   const existing=await replay(ctx.db,key,fingerprint,v);if(existing)return existing;
   checkAllocationLimit(v.allocations.length,limit);

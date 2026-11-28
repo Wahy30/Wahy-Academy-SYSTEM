@@ -1,7 +1,9 @@
 // منطق وحدة core — الكاتب الوحيد لجداولها.
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
-import { cronHeartbeatKey, parseCronHeartbeat } from '../../worker/cron';
+import { readCronHealth } from './health-queries';
+import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
+export { readCronHealth } from './health-queries';
 import { systemAlertStatements } from '../../worker/alerts';
 import { cairoToday } from '../../shared/time';
 import type { ActorRef } from '../../contracts/types';
@@ -30,26 +32,11 @@ export async function recordHealthCheck(db: D1Database, tx: Tx, now: Date) {
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export async function readCronHealth(db: D1Database, now: Date) {
-  const rows = (await db.prepare('SELECT key, value_json FROM settings WHERE key IN (?1, ?2) AND deleted_at IS NULL').bind(cronHeartbeatKey('every5m'), cronHeartbeatKey('daily')).all<{key:string;value_json:string}>()).results;
-  function read(name: 'every5m' | 'daily') {
-    const row = rows.find(r => r.key === cronHeartbeatKey(name));
-    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    const empty = {at: null, age_seconds: null, failed_hooks: [] as string[], outbox_failed: null, outbox_alert_failed: null, result: null, duration_ms: null, last_success_at: null};
-    const v = parseCronHeartbeat(name, row?.value_json);
-    if (!v) return empty;
-    const failed = name === 'daily' ? v.result?.failed : v.result?.hooks?.failed;
-    return {at: v.at, age_seconds: Math.max(0, Math.floor((now.getTime() - Date.parse(v.at)) / 1000)), failed_hooks: Array.isArray(failed) ? failed.filter((x:unknown): x is string => typeof x === 'string') : [], outbox_failed: typeof v.result?.outbox_failed === 'boolean' ? v.result.outbox_failed as boolean : null, outbox_alert_failed: typeof v.result?.outbox_alert_failed === 'boolean' ? v.result.outbox_alert_failed as boolean : null, result: v.status, duration_ms: v.duration_ms, last_success_at: v.last_success_at};
-  }
-  return {every5m: read('every5m'), daily: read('daily')};
-}
-
-// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // The two-hour threshold is for the five-minute schedule only; daily is normally 24 hours apart.
 // The authenticated POST health check can detect a stopped scheduler; absent/unknown history is not a known stale success.
 export async function checkCronHealth(db: D1Database, now: Date, actor: ActorRef) {
   const health = await readCronHealth(db, now), last = health.every5m.last_success_at;
-  if (last && now.getTime() - Date.parse(last) > 2 * 60 * 60 * 1000) {
+  if (last && now.getTime() - Date.parse(last) > CRON_STALE_AFTER_MS.every5m) {
     await db.batch(systemAlertStatements(db, {dedupeKey: `cron_stale:every5m:${cairoToday(now)}`, title: 'آخر تشغيل ناجح للـ Cron (كل ٥ دقايق) من أكتر من ساعتين', actor, now}));
   }
   return health;

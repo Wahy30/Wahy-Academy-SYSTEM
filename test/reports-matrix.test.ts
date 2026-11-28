@@ -18,7 +18,8 @@ describe('reports permission and scope', () => {
     for (const role of ROLES) expect(scopeFor(role, 'reports.read')).toBe(expected[role]);
     const def = MODULES.find((m) => m.def.name === 'reports')!.def;
     expect(def).toMatchObject({ tables: ['daily_stats'], emits: [], handles: {} });
-    expect(def.routes.map(({ method, path, permission }) => ({ method, path, permission }))).toEqual([routes[0]!, '/api/reports/acquisition', '/api/reports/decision-metrics', ...routes.slice(1)].map((url) => ({ method: 'GET', path: url.split('?')[0]!.slice(4), permission: 'reports.read' })));
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    expect(def.routes.map(({ method, path, permission }) => ({ method, path, permission }))).toEqual([... [routes[0]!, '/api/reports/acquisition', '/api/reports/decision-metrics', ...routes.slice(1)].map((url) => ({ method: 'GET', path: url.split('?')[0]!.slice(4), permission: 'reports.read' })), { method: 'GET', path: '/reports/system-health', permission: 'system.health' }]);
   });
   it.each(ROLES)('%s: all routes enforce actual scope', async (role) => {
     for (const url of routes) {

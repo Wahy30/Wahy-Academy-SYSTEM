@@ -49,6 +49,20 @@ async function snapshot(db:D1Database,w:Window):Promise<Snapshot> {
 export async function readFunnelSummary(db:D1Database,from:string,to:string):Promise<FunnelCounts|null>{
   return (await snapshot(db,windowOf(from,to))).counts;
 }
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Monitor the actively prioritized MTD window, not every rotating historical window.
+export async function readCurrentFunnelFreshness(db:D1Database,today:string){
+  const w=windowOf(today.slice(0,7)+'-01',shift(today,1));
+  const rows=(await db.prepare(`SELECT v.version,k.value AS metric_key,
+    CASE WHEN EXISTS (SELECT 1 FROM daily_stats s WHERE s.stat_date=?3 AND s.metric_key=k.value AND COALESCE(s.currency,'')='') THEN ?3
+      ELSE (SELECT MAX(s.stat_date) FROM daily_stats s WHERE s.stat_date<?3 AND s.metric_key=k.value AND COALESCE(s.currency,'')='') END AS last_stat_date,
+    EXISTS (SELECT 1 FROM daily_stats s WHERE s.stat_date=?3 AND s.metric_key=k.value AND COALESCE(s.currency,'')='' AND s.source_version=v.version) AS source_current
+    FROM (${VERSION_SQL}) v CROSS JOIN json_each(?2) k`).bind(w.utcDays,w.keys,w.statDate).all<{version:number;metric_key:string;last_stat_date:string|null;source_current:number}>()).results;
+  if(rows.length!==metricNames.length||rows.some(r=>!Number.isSafeInteger(r.version)||r.version<0))throw Error('invalid daily stats health snapshot');
+  return {window_days:w.days,metrics:rows.map(r=>({metric_key:r.metric_key,last_stat_date:r.last_stat_date,source_current:r.last_stat_date===today?r.source_current===1:null}))};
+}
+
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // A period DISTINCT is not additive across days. Anchor an exact 1..31 day trailing window on its last Cairo day;
 // use length in the controlled metric key, not a family identifier or a per-entity table.

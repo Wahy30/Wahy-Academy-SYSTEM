@@ -13,6 +13,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/reports/decision-metrics', handler: 'decisionMetrics', permission: 'reports.read' },
     { method: 'GET', path: '/reports/hours', handler: 'hours', permission: 'reports.read' },
     { method: 'GET', path: '/reports/stop-reasons', handler: 'stopReasons', permission: 'reports.read' },
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method: 'GET', path: '/reports/system-health', handler: 'systemHealth', permission: 'system.health' },
   ],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   tables: ['daily_stats'], emits: [], handles: {},

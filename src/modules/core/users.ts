@@ -154,7 +154,7 @@ export async function resetTwoFactor(db: D1Database, tx: Tx, id: string, now: Da
 export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, userId: string, sessionId: string | null, input: Record<string, unknown>, now: Date) {
   const row = await db.prepare('SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(userId).first<UserRow>();
   if (!row) throw new ApiError('unauthorized', 'login required');
-  const keys = [await usernameKey(row.username, req), await ipKey(req)];
+  const keys = [await usernameKey(row.username), await ipKey(req)];
   await assertNotLocked(db, keys, now);
   if (typeof input.current !== 'string' || !(await verifyPassword(input.current, row.password_hash))) {
     recordFailure(tx, keys, now, 'bad_current_password');

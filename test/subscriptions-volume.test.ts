@@ -29,7 +29,7 @@ async function createTeachers(): Promise<string[]> {
   const users = ['u_teacher', 'u_teacher2', 'u_teacher_volume'];
   const names = ['Fake Teacher Alpha', 'Fake Teacher Beta', 'Fake Teacher Gamma'];
   // The existing harness provides two teacher accounts; add one local fixture.
-  await env.DB.prepare(`INSERT INTO users (id, name, username, password_hash, role, active, created_at, updated_at) VALUES (?1, ?2, ?1, 'x', 'teacher', 1, ?3, ?3)`).bind(users[2], names[2], at).run();
+  await env.DB.prepare(`INSERT OR IGNORE INTO users (id, name, username, password_hash, role, active, created_at, updated_at) VALUES (?1, ?2, ?1, 'x', 'teacher', 1, ?3, ?3)`).bind(users[2], names[2], at).run();
   for (let i = 0; i < TEACHER_COUNT; i++) {
     const r = await req('POST', '/teachers', 'admin', {
       name: names[i], gender: 'female', subjects: ['tajweed'], languages: ['ar'], max_weekly_minutes: 2400, user_id: users[i],
@@ -132,7 +132,7 @@ describe('T07-08 / P1-T07-08 — local subscription generation volume', () => {
     }
 
     // Move the clock forward seven days so scheduled generation performs real work.
-    const generationDate = addDays(localDate(new Date(), CAIRO_TZ), 7);
+    const generationDate = addDays(creationToday, 7);
     const generationNow = zonedToUtc(generationDate, '05:00', CAIRO_TZ);
     const expectedWatermark = addDays(generationDate, 13);
 

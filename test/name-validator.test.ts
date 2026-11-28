@@ -144,7 +144,7 @@ it('preapproved message create and patch reject invalid content and persist clea
   const bad=['Fake\uD800','Fake\0Message','Fake\u0085Message','\u202e\n\u2069','\u200b\n\u200b'];
   for(const message_text of bad)await denied(req('POST',path,'admin',{message_text}));
   const created=await req('POST',path,'admin',{message_text:raw});expect(created.status).toBe(201);
-  const row=created.json;expect(row.message_text).toBe(expected);
+  const row=created.json.message;expect(row.message_text).toBe(expected);
   for(const message_text of bad)await denied(req('PATCH',path+'/'+row.id,'admin',{message_text,expected_updated_at:row.updated_at}));
   const listed=await req('GET',path,'admin');expect(listed.status).toBe(200);
   expect(JSON.stringify(listed.json)).toContain(JSON.stringify(expected).slice(1,-1));

@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, type AppEnv } from '../contracts/module';
+import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
 import { authorize } from './rbac';
@@ -9,6 +10,7 @@ import { assertSameOrigin } from './csrf';
 import { TxImpl, TxError, auditStatement } from './tx';
 import { dispatchEvent } from './outbox';
 import { ulid } from '../shared/ulid';
+import { BodyTooLarge, capBody, readJson, readJsonObject, requireMedia } from '../shared/body';
 
 /**
  * مين بيكلم الـ API. التنفيذ الحقيقي (كوكي الجلسة + Bearer api_tokens) في `modules/core/auth.ts`
@@ -52,7 +54,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message), API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     console.error('unhandled', err);
     return c.json(errorBody('internal', 'internal error'), 500);
@@ -106,6 +108,22 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       c.set('auth', auth);
       c.set('tx', tx);
       if (guard && !csrfExempt) await guard(c);
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      // Keep guard precedence (contracts/module.ts:94; public-guarded.test.ts:73-114).
+      // Bodyless actions need no media header; guarded routes declare their own media when needed.
+      const req=c.req.raw, hasBody=req.body!==null||Number(req.headers.get('content-length'))>0;
+      if(route.method!=='GET'&&hasBody){
+        const media=route.bodyMedia??(route.permission===PUBLIC_GUARDED?undefined:route.path==='/meta/spend/import'?'text/csv':'application/json');
+        if(media)requireMedia(req,media);
+        // Guards that inspect a body must use the shared bounded reader, not consume the raw stream.
+        try{await capBody(req);}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
+        if(media==='application/json'&&req.body){
+          if(route.path.startsWith('/billing/'))await readJson(req,'payment');
+          else if(route.path==='/meta/spend')await readJson(req,'meta');
+          else if(route.path==='/imports'||route.path.startsWith('/imports/'))await readJsonObject(req,'import');
+          else await readJsonObject(req);
+        }
+      }
 
       let res: Response;
       try {

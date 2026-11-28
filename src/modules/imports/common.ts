@@ -1,4 +1,5 @@
 import { ApiError, type Authorization } from '../../contracts/api';
+import { readJsonObject } from '../../shared/body';
 import type { HandlerCtx, HandlerTx, JobRecord, RouteHandler } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
@@ -9,7 +10,7 @@ export const TABLES = { teachers: 'import_teacher_rows', families: 'import_famil
 export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['parent_name','email','next_step','phone_e164','phone2_e164','phone3_e164','phone4_e164','phone5_e164'], import_child_rows: ['name'], import_subscription_rows: [] } as const;
 // Booking/money snapshots are structured `other` in the privacy registry, but still temporary and sensitive.
 export const CLEAR_FIELDS = { ...PERSONAL, import_subscription_rows: ['agreed_amount','currency','start_date','schedule_tz','schedules_json'] } as const;
-const MAX_BYTES = 8192, MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
+const MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
 export const invalid = () => new ApiError('validation', 'invalid import row');
 export const conflict = () => new ApiError('conflict', 'import row or dependency changed');
 export function importUser(auth: Authorization | null): string {
@@ -29,21 +30,8 @@ function object(v: unknown): Input {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw invalid();
   return v as Input;
 }
-export async function boundedBody(c: Parameters<RouteHandler>[0]): Promise<Input> {
-  const reader = c.req.raw.body?.getReader();
-  if (!reader) throw invalid();
-  const dec = new TextDecoder(); let size = 0, data = '';
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BYTES) { await reader.cancel(); throw invalid(); }
-      data += dec.decode(value, { stream: true });
-    }
-    return object(JSON.parse(data + dec.decode()));
-  } catch { throw invalid(); } finally { reader.releaseLock(); }
-}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const boundedBody=(c:Parameters<RouteHandler>[0]):Promise<Input>=>readJsonObject(c.req.raw,'import');
 export function rowNumber(v: unknown): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1 || v > 100000) throw invalid();
   return v;

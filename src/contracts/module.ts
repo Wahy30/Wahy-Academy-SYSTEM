@@ -28,6 +28,9 @@ export interface RouteDef {
   permission: RoutePermission;
   /** إجباري مع `public_guarded` بس، وممنوع مع غيرها. */
   guard?: GuardName;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  /** Optional media declaration; public_guarded routes otherwise retain their own body format. */
+  bodyMedia?: 'application/json' | 'text/csv';
 }
 
 /** نفس الشكل المكتوب في CLAUDE.md §٤. */

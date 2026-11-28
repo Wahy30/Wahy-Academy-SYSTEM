@@ -1,6 +1,7 @@
 // استعلامات قراءة بس — وحدات تانية (pipeline، tasks، reports) تقدر تستخدمها.
 import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
+import { parseLimit } from '../../shared/limit';
 import { ACTIVE_USER_IDS_SQL } from '../core/queries';
 
 export interface FamilyRow {
@@ -197,22 +198,31 @@ export type LostReason = 'next_step_overdue' | 'assignee_inactive';
  * المصدر والخطوة والمسؤول إجباريين في الـ DB، فالكارت بيضيع لما: الخطوة الجاية تاريخها عدّى،
  * أو المسؤول اتعطل/اتمسح. مش بيشمل: المقفول (lost/disqualified)، المدموج، اللي عليه opt-out، المتخفي.
  */
-export async function listLost(db: D1Database, auth: Authorization, now: Date, limit = 200) {
-  const s = scopeWhere(auth);
-  const { results } = await db
-    .prepare(
-      `SELECT id, parent_name, source_key, stage_key, next_step, next_step_at, assignee_id,
-              CASE WHEN assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}) THEN 'assignee_inactive' ELSE 'next_step_overdue' END AS lost_reason
-       FROM families
-       WHERE deleted_at IS NULL AND anonymized_at IS NULL AND contact_opt_out = 0
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+function lostCursor(raw: string | undefined): string | undefined {
+  if (raw !== undefined && (raw.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(raw))) throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
+  return raw;
+}
+
+export async function listLost(db: D1Database, auth: Authorization, now: Date, q: { limit?: string; cursor?: string } = {}) {
+  const s = scopeWhere(auth), limit = parseLimit(q.limit), cursor = lostCursor(q.cursor);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Count all eligible families in scope, not just those after the cursor.
+  const where = `deleted_at IS NULL AND anonymized_at IS NULL AND contact_opt_out = 0
          AND stage_key NOT IN ('lost', 'disqualified')
          AND (next_step_at < ? OR assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}))
-         AND ${s.sql}
-       ORDER BY next_step_at LIMIT ?`,
-    )
-    .bind(now.toISOString(), ...s.params, limit)
-    .all<{ id: string; lost_reason: LostReason }>();
-  return results;
+         AND ${s.sql}`;
+  const params = [now.toISOString(), ...s.params];
+  type LostRow = { id: string; lost_reason: LostReason };
+  const [page, count] = await db.batch<LostRow | { n: number }>([
+    db.prepare(`SELECT id, parent_name, source_key, stage_key, next_step, next_step_at, assignee_id,
+              CASE WHEN assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}) THEN 'assignee_inactive' ELSE 'next_step_overdue' END AS lost_reason
+       FROM families WHERE ${where}${cursor ? ' AND id < ?' : ''}
+       ORDER BY id DESC LIMIT ?`).bind(...params, ...(cursor ? [cursor] : []), limit + 1),
+    db.prepare(`SELECT COUNT(*) AS n FROM families WHERE ${where}`).bind(...params),
+  ]);
+  const results = page!.results as LostRow[], families = results.slice(0, limit);
+  return { families, next_cursor: results.length > limit ? families[families.length - 1]!.id : null, total: (count!.results[0] as { n: number }).n };
 }
 
 // ---------- للـ Kanban (وحدة pipeline) ----------

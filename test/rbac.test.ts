@@ -72,6 +72,8 @@ describe('مهمة ١ — مصفوفة الأدوار (CLAUDE.md §١١)', () =>
     expect(scopeFor('sales', 'billing.recordPayment')).toBe('own');
     expect(scopeFor('sales', 'trials.write')).toBe('all');
     expect(scopeFor('sales', 'billing.read')).toBeNull();
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    expect(scopeFor('sales', 'billing.revenueAggregate')).toBeNull();
     expect(scopeFor('sales', 'settings.manage')).toBeNull();
   });
 

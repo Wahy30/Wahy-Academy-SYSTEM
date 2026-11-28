@@ -121,6 +121,17 @@ describe('الاشتراك بسعر متنسخ', () => {
     expect(mine.json.subscription.agreed_amount).toBeUndefined();
     expect((await req('GET', `/subscriptions/${s.id}`, 'admin')).json.subscription.agreed_amount).toBeGreaterThan(0);
   });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('P1-T09-14: sales subscription list, detail and packages omit financial fields',async()=>{
+    const t=await teacher(),f=await family('+12125550905'),s=await subscribed(f.childId,t,30,[['18:00']]);
+    const list=await req('GET',`/subscriptions?child_id=${f.childId}`,'sales'),detail=await req('GET',`/subscriptions/${s.id}`,'sales'),packages=await req('GET','/subscriptions/packages','sales');
+    for(const r of [list,detail,packages])expect(r.status).toBe(200);
+    expect(list.json.subscriptions).toHaveLength(1);expect(detail.json.subscription.id).toBe(s.id);
+    for(const row of [...list.json.subscriptions,detail.json.subscription])for(const key of ['agreed_amount','price_list_id','currency'])expect(row).not.toHaveProperty(key);
+    expect(packages.json.packages.length).toBeGreaterThan(0);
+    for(const pkg of packages.json.packages)expect(pkg).not.toHaveProperty('prices');
+    expect((await req('GET','/subscriptions/packages','admin')).json.packages[0]).toHaveProperty('prices');
+  });
 });
 
 describe('الجدول وتوليد الحصص', () => {

@@ -128,6 +128,8 @@ describe('Phase H unified ledger reports and close',()=>{
     expect(await readLedgerReport(ctx(admin),input)).toMatchObject({balanced:true,total:{debit:0,credit:0},rows:[],next_cursor:null});
     for(const patch of [{currency:null},{currency:'EUR'},{kind:'unknown'},{period_start:'2026-02-01'},{limit:0},{limit:101},{after:123},{kind:'balances'}])await rejected(()=>readLedgerReport(ctx(admin),{...input,...patch}),'validation');
     await rejected(()=>readLedgerReport(ctx(sales),input),'forbidden');await rejected(()=>readLedgerJournal(ctx(sales),ulid()),'forbidden');await rejected(()=>readLedgerJournal(ctx(admin),ulid()));
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    for(const kind of ['income_statement','cash_movements','source_totals','balances'] as const)await rejected(()=>readLedgerReport(ctx(sales),{...input,kind,period_start:kind==='balances'?null:input.period_start}),'forbidden');
     await rejected(()=>readPeriodCloseChecklist(ctx(sales),{period:'2026-01',limit:10,after:null}),'forbidden');
     expect(await checklist()).toMatchObject({scope:'global',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
   });

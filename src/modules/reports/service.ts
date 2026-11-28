@@ -4,6 +4,7 @@ import { STAGE_KEYS } from '../../contracts/types';
 import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { readFunnelSummary } from './daily-stats';
+import { INITIAL_STAGE } from '../pipeline/keys';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
 import { scopeFor } from '../../contracts/permissions';
@@ -42,14 +43,17 @@ function previousMonth(month: string): string {
 }
 export async function funnel(ctx: Ctx, q: Params) {
   requireAll(ctx.auth);
-  exactParams(q, ['from', 'to']);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  exactParams(q, q.basis===undefined?['from','to']:['from','to','basis']);
+  const basis=q.basis?.[0]??'event_date';
+  if(basis!=='event_date'&&basis!=='first_conversation')return fail('invalid funnel basis');
   const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
   if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const result = await readFunnelSummary(ctx.db, from, to);
-  return {
-    ...meta, basis: 'event_date', from, to, to_exclusive: true,
+  const result = await readFunnelSummary(ctx.db, from, to,basis);
+  const report = {
+    ...meta, basis, from, to, to_exclusive: true,
     entered: result?.entered ?? null, converted: result?.converted ?? null,
     summary_status: result === null ? 'unavailable' : 'available',
     samples: { entered: Object.fromEntries(STAGE_KEYS.map((key) => [key, result === null ? null : sample(result.entered[key] ?? 0)])), converted: result === null ? null : sample(result.converted) },
@@ -57,6 +61,13 @@ export async function funnel(ctx: Ctx, q: Params) {
     converted_note: 'Distinct families entering paid or active during the period; a family can count again in a later period. Payment data is incomplete until billing.',
     entered_note: 'Stage history transitions only; initial card creation without a transition is not included. Samples count observed families, not a conversion-rate denominator.',
   };
+  if(basis==='event_date')return report;
+  const cohort_size=result===null?null:result.entered[INITIAL_STAGE]??0;
+  return {...report,cohort_size,conversion_percent:result&&cohort_size?round2(100*(result.converted/cohort_size)):null,
+    samples:{...report.samples,cohort:cohort_size===null?null:sample(cohort_size)},
+    converted_note:'Distinct cohort families with a recorded paid or active transition, including after the creation window. Not a first-payment KPI.',
+    entered_note:'First conversation is the earliest family creation in a merged lineage, by Cairo day. Card creation counts as new_conversation; other stages are observed transitions.',
+    proposal_status:'proposed by engineer, ChatGPT and Gemini; owners have NOT seen it'};
 }
 type Hours = Awaited<ReturnType<typeof hoursReport>>;
 type Reason = Hours['stopped_by_reason'][number];

@@ -2,7 +2,7 @@
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { DAILY_STATS_JOB, refreshCurrentFunnel, runFunnelBackfill, scheduleFunnelBackfill } from './daily-stats';
+import { DAILY_STATS_JOB, COHORT_STATS_JOB, refreshCurrentFunnel, refreshCurrentCohort, runFunnelBackfill, runCohortBackfill, scheduleFunnelBackfill, scheduleCohortBackfill } from './daily-stats';
 
 export const def: ModuleDef = {
   name: 'reports',
@@ -18,4 +18,4 @@ export const def: ModuleDef = {
   tables: ['daily_stats'], emits: [], handles: {},
 };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export const module: ModuleImpl = { def, api, daily: { stats: scheduleFunnelBackfill }, every5m: { stats: refreshCurrentFunnel }, jobs: { [DAILY_STATS_JOB]: runFunnelBackfill } };
+export const module: ModuleImpl = { def, api, daily: { stats: scheduleFunnelBackfill, cohort: scheduleCohortBackfill }, every5m: { stats: refreshCurrentFunnel, cohort: refreshCurrentCohort }, jobs: { [DAILY_STATS_JOB]: runFunnelBackfill, [COHORT_STATS_JOB]: runCohortBackfill } };

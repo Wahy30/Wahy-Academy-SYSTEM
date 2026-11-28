@@ -495,8 +495,11 @@ export async function createReferral(ctx: Ctx, input: Input) {
   const referrer = text(input.referrer_family_id, 'referrer_family_id', 40, true);
   if (referred === referrer) fail('a family cannot refer itself');
   await getFamilyScoped(db, auth, referred); // الأسرة الجديدة لازم تكون جوه نطاقك
-  const r = await db.prepare('SELECT id FROM families WHERE id = ?1 AND deleted_at IS NULL').bind(referrer).first();
-  if (!r) fail('referrer family not found');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Both ends use the same not-found and authorization rule, including own-scope reassignment at commit.
+  await getFamilyScoped(db, auth, referrer);
+  const scope = scopeWhere(auth);
+  for (const familyId of [referred, referrer]) tx.assert(`SELECT 1 FROM families WHERE id = ? AND deleted_at IS NULL AND ${scope.sql}`, [familyId, ...scope.params]);
   const dup = await db.prepare('SELECT id FROM referrals WHERE referred_family_id = ?1 AND deleted_at IS NULL').bind(referred).first();
   if (dup) throw new ApiError('conflict', 'this family already has a referrer');
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it

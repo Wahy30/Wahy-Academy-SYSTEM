@@ -69,6 +69,16 @@ it('P1-T09-13: later refund leaves receipt month unchanged; same-day refund and 
   expect(await read('2026-03')).toEqual(receiptMonth);expect(await snapshot()).toEqual(stable);
 });
 
+it('P1-T09-13: summer-time refund boundary and two partial refunds on one payment land in their own Cairo months',async()=>{
+  const jul=await read('2026-07'),aug=await read('2026-08');
+  const p=await pay('USD',1000,'2026-07-10T12:00:00.000Z');
+  const first=await approve(p.payment_id,'USD',200,'2026-07-31T20:00:00.000Z'),second=await approve(p.payment_id,'USD',150,'2026-07-31T20:00:00.000Z');
+  await recordRefund(ctx(admin,env.DB,new Date('2026-07-31T20:59:00.000Z')),first);
+  await recordRefund(ctx(admin,env.DB,new Date('2026-07-31T21:00:00.000Z')),second);
+  expect(delta(await read('2026-07'),jul)).toEqual([money('USD',1000,200,800),money('EGP',0,0,0)]);
+  expect(delta(await read('2026-08'),aug)).toEqual([money('USD',0,150,-150),money('EGP',0,0,0)]);
+});
+
 it('P1-T09-13: only active human owner/admin may read monthly revenue',async()=>{
   expect(await read('2026-01',owner)).toEqual(await read('2026-01',admin));
   for(const role of ['sales','marketing','coordinator','teacher'] as const)await expect(read('2026-01',{kind:'user',userId:'u_'+role,role})).rejects.toMatchObject({code:'forbidden'});

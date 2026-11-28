@@ -244,3 +244,35 @@ describe('meta remaining non-equivalent mutation regressions',()=>{
     await bad(()=>raw(text),'invalid CSV header or empty CSV');
   });
 });
+
+describe('meta CSV UTF-8 file compatibility',()=>{
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it.each([[false,false],[false,true],[true,false],[true,true]])('UTF-8 BOM=%s, final CRLF=%s: exact rows, physical row numbers and idempotent replay',async(bom,finalCRLF)=>{
+    const text=(bom?'\uFEFF':'')+csv(line(),line('02','10001')).replace(/\n/g,'\r\n')+(finalCRLF?'\r\n':'');
+    const bytes=new TextEncoder().encode(text),before=await createAudits();
+    if(bom)expect(Array.from(bytes.slice(0,3))).toEqual([0xef,0xbb,0xbf]);
+    const expected=[{...base,campaign_id:'',adset_id:'',ad_id:''},{...base,date:'2026-01-02',spend:10001,campaign_id:'',adset_id:'',ad_id:''}];
+    expect(csvRows(text)).toEqual(expected.map((value,i)=>({row:i+2,value})));
+    const r=await raw(bytes.buffer);expect(r.status).toBe(200);expect(await r.json()).toEqual({inserted:2,skipped:0});
+    const saved=await records();expect(saved).toHaveLength(2);
+    expect([...saved].sort((a,b)=>String(a.date).localeCompare(String(b.date)))).toMatchObject(expected);
+    const replay=await raw(new TextEncoder().encode(csv(line(),line('02','10001'))).buffer);
+    expect(replay.status).toBe(200);expect(await replay.json()).toEqual({inserted:0,skipped:2});
+    expect(await records()).toEqual(saved);expect(await createAudits()-before).toBe(2);
+  });
+
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Existing canonical-only header contract: no approved Arabic CSV alias mapping yet.
+  it.each([
+    ['all Arabic','التاريخ,الحساب,معرف الحملة,معرف المجموعة,معرف الإعلان,الإنفاق,الإنفاق المحمل,العملة,سعر الصرف,مرات الظهور,المحادثات,العملاء المحتملون'],
+    ['mixed required header',header.replace('date,','التاريخ,')],
+    ['mixed optional header',header.replace('campaign_id,','معرف الحملة,')],
+    ['Arabic alias beside canonical header',header+',التاريخ'],
+  ])('rejects %s headers in UTF-8 BOM/CRLF without changing existing rows or audits',async(kind,head)=>{
+    expect((await manual(base)).status).toBe(200);
+    const suffix=kind==='Arabic alias beside canonical header'?',2026-01-02':'';
+    const text='\uFEFF'+[head,line('02')+suffix,line('03')+suffix].join('\r\n')+'\r\n';
+    expect(()=>csvRows(text)).toThrow('invalid CSV header or empty CSV');
+    await bad(()=>raw(new TextEncoder().encode(text).buffer),'invalid CSV header or empty CSV');
+  });
+});

@@ -58,7 +58,9 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
       return c.json(errorBody(err.code, err.message), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
-    console.error('unhandled', err);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
+    else console.error('unhandled', err);
     return c.json(errorBody('internal', 'internal error'), 500);
   });
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));

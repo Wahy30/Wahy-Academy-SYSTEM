@@ -2,7 +2,8 @@
 import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
 import { MAX_EVENT_ATTEMPTS, type EventName, type EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
-import { ulid } from '../shared/ulid';
+import { isUlid, ulid } from '../shared/ulid';
+import { isIsoDate } from '../shared/time';
 import { ApiError } from '../contracts/api';
 import { findPersonalKey } from './personal-fields';
 
@@ -129,6 +130,15 @@ export class TxImpl implements Tx {
     const pii = findPersonalKey(payload);
     if (pii) throw new TxError(`event "${name}" payload has a personal field at ${pii}`);
     if (!this.o.module.emits.includes(name)) throw new TxError(`module "${this.o.module.name}" does not declare emit "${name}"`);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Reject obvious free text/contact strings at serialization; keep legacy IDs, keys, ISO dates and numeric facts.
+    // This is a lexical guard, not full event-schema validation or a guarantee of anonymity.
+    const serialized = JSON.stringify(payload, (_key, value: unknown) => {
+      if (typeof value === 'string' && (!value || !/^[A-Za-z0-9]/.test(value) || /[^A-Za-z0-9_.:-]/.test(value) || (/^[0-9.-]+$/.test(value) && value.replace(/\D/g, '').length >= 7 && !isIsoDate(value) && !isUlid(value)))) {
+        throw new TxError('event payload contains an unsafe string value');
+      }
+      return value;
+    });
     const id = ulid();
     const now = this.nowIso();
     this.stmts.push(
@@ -137,7 +147,7 @@ export class TxImpl implements Tx {
           `INSERT INTO events (id, name, payload_json, emitted_by, at, status, attempts, updated_at)
            VALUES (?1, ?2, ?3, ?4, ?5, 'pending', 0, ?5)`,
         )
-        .bind(id, name, JSON.stringify(payload), this.actor, now),
+        .bind(id, name, serialized, this.actor, now),
     );
     this.eventIds.push(id);
     this.writes++;

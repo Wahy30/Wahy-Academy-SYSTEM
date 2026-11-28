@@ -353,7 +353,11 @@ export async function heldMinutesForTeacher(db: D1Database, auth: Authorization,
  *   ÷ الأطفال النشطين أول الشهر — الإيقاف المؤقت والاستبدال `changed` مش churn.
  * - الساعات المحجوزة (الختامي) ≠ اللي اتدرّست فعلًا (حصص held في الشهر) ≠ المفوترة (مهمة ٩ — null لحد وقتها).
  */
-export async function hoursReport(db: D1Database, month: string) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export class HoursReportLimitError extends Error {}
+export async function hoursReport(db: D1Database, month: string, maxRows?: number) {
+  if (maxRows !== undefined && (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 1000)) throw new Error('invalid hours report limit');
+  const limit = maxRows === undefined ? -1 : maxRows + 1;
   const { ms, next, from, to } = heldMonthBounds(month);
   const [subs, taught] = await db.batch([
     db
@@ -362,19 +366,21 @@ export async function hoursReport(db: D1Database, month: string) {
                 op.lesson_minutes AS old_minutes, op.lessons_per_week AS old_per_week
          FROM subscriptions s JOIN packages p ON p.id = s.package_id
          LEFT JOIN subscriptions o ON o.id = s.replaces_subscription_id LEFT JOIN packages op ON op.id = o.package_id
-         WHERE s.deleted_at IS NULL AND s.start_date < ?2 AND (s.end_date IS NULL OR s.end_date >= ?1)`,
+         WHERE s.deleted_at IS NULL AND s.start_date < ?2 AND (s.end_date IS NULL OR s.end_date >= ?1) LIMIT ?3`,
       )
-      .bind(ms, next),
+      .bind(ms, next, limit),
     db
       .prepare(
-        `SELECT COALESCE(SUM(duration_min), 0) AS n FROM lessons WHERE ${HELD_MONTH_FILTER}`,
+        `SELECT COALESCE(SUM(duration_min), 0) AS n, COUNT(*) AS count FROM (SELECT duration_min FROM lessons WHERE ${HELD_MONTH_FILTER} LIMIT ?3)`,
       )
-      .bind(from, to),
+      .bind(from, to, limit),
   ]);
   const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; pause_released_on: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
+  if (maxRows !== undefined && (rows.length > maxRows || (taught!.results[0] as { count: number }).count > maxRows)) throw new HoursReportLimitError('hours report source limit exceeded');
   const openDay = addDays(ms, -1);
   const closeDay = addDays(next, -1);
   let open = 0, close = 0, reservedClose = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0, erased = 0;
+  let changesCount = 0;
   const openKids = new Set<string>();
   const closeKids = new Set<string>();
   const lostKids = new Set<string>();
@@ -395,6 +401,8 @@ export async function hoursReport(db: D1Database, month: string) {
       } else fresh += h;
     }
     const endsHere = !!r.end_date && r.end_date >= ms && r.end_date < next;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if (endsHere && r.stop_reason_key === SYSTEM_STOP_REASON) changesCount++;
     // M-13: اتقفل بإخفاء الهوية ← بند لوحده (مش خسارة ولا churn ولا سبب توقف) عشان الافتتاحي + المضاف − الواقف − الممسوح = الختامي.
     if (endsHere && r.stop_reason_key === ERASED_STOP_REASON) erased += h;
     else if (endsHere && r.stop_reason_key !== SYSTEM_STOP_REASON) {
@@ -421,6 +429,7 @@ export async function hoursReport(db: D1Database, month: string) {
     lost_hours: round2(lost),
     reduction_hours: round2(reductions),
     erased_hours: round2(erased),
+    changes_count: changesCount,
     hours_churn_percent: open ? round2((stopped * 100) / open) : null,
     students_active_start: openKids.size,
     students_stopped: studentsStopped,

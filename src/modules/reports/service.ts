@@ -65,6 +65,10 @@ const reasonSample = (rows: Reason[]) => sample(rows.reduce((n, row) => n + row.
 export async function hours(ctx: Ctx, q: Params) {
   requireAll(ctx.auth);
   const month = monthParam(q), h = await hoursReport(ctx.db, month);
+  return hoursView(h);
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function hoursView(h: Hours) {
   // Explicit allowlist; no billing, prices, payroll, notes, or identifiers.
   const opening = sample(h.students_active_start), stopped = sample(h.students_stopped);
   return {
@@ -89,6 +93,10 @@ export async function stopReasons(ctx: Ctx, q: Params) {
   requireAll(ctx.auth);
   const month = monthParam(q), previous_month = previousMonth(month);
   const current = await hoursReport(ctx.db, month), previous = await hoursReport(ctx.db, previous_month);
+  return stopReasonsView(month, previous_month, current, previous);
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function stopReasonsView(month: string, previous_month: string, current: Hours, previous: Hours) {
   const now = current.stopped_by_reason, before = previous.stopped_by_reason;
   const prevByKey = new Map(before.map((r) => [r.stop_reason_key, r]));
   const nowKeys = new Set(now.map((r) => r.stop_reason_key));

@@ -13,7 +13,10 @@ import { countDeadEvents, listDeadEvents } from './dead-events';
 /** GET /api/health — عام، قراءة بس (مبيكتبش في D1). */
 export const health: RouteHandler = async (c) => {
   const row = await c.env.DB.prepare('SELECT 1 AS ok').first<{ ok: number }>();
-  return c.json({ ok: row?.ok === 1, env: c.env.APP_ENV });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const p = c.var.principal;
+  const ok = row?.ok === 1;
+  return c.json(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? { ok, env: c.env.APP_ENV } : { ok });
 };
 
 /** POST /api/system/health-check — المالك والإدارة: الـ API بيكتب ويقرا في D1 (ومتسجل في audit). */

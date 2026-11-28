@@ -23,18 +23,10 @@ describe('strict limits and assigned-family writes',()=>{
     }
     for(const query of ['?limit=25','?limit=100','?limit=',''])expect((await req('GET','/families'+query,'admin')).status).toBe(200);
   });
-  it('only the assigned salesperson can book, cancel or raise a payment request',async()=>{
+  it('only the assigned salesperson can raise a payment request (trials stay all-clients by the recorded owner decision)',async()=>{
     const f=(await createCard('+12025550165',{assignee_id:'u_sales'})).family.id;
     const child=await req('POST','/families/'+f+'/children','admin',{name:'Fake Child'});expect(child.status).toBe(201);
     const t=await req('POST','/teachers','admin',{name:'Fake Teacher',gender:'female',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,user_id:'u_teacher'});expect(t.status).toBe(201);
-    const day=addDays(localDate(new Date()),14),teacher=t.json.teacher.id;
-    expect((await req('POST','/teachers/'+teacher+'/availability','admin',{weekday:weekdayOf(day),start_local:'18:00',end_local:'22:00'})).status).toBe(201);
-    const booking={child_id:child.json.children[0].id,teacher_id:teacher,starts_at:zonedToUtc(day,'19:00',CAIRO_TZ).toISOString(),duration_min:30};
-    expect(await sales2('/trials',booking)).toMatchObject({status:404,json:{error:{code:'not_found'}}});
-    const booked=await req('POST','/trials','sales',booking);expect(booked.status).toBe(201);
-    const cancel='/trials/'+booked.json.trial.id+'/cancel',stamp={expected_updated_at:booked.json.trial.updated_at};
-    expect(await sales2(cancel,stamp)).toMatchObject({status:404,json:{error:{code:'not_found'}}});
-    expect((await req('POST',cancel,'sales',stamp)).status).toBe(200);
     const invoice=ulid(),at=new Date().toISOString();
     await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(invoice,f,at).run();
     const payment={family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:invoice,amount:100}]};

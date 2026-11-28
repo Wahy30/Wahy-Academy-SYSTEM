@@ -122,8 +122,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     // مهمة ٥: المبيعات بتحجز التجارب من إتاحة المدرسين (مهمة ٦) — قراءة بس.
     'teachers.read': 'all',
     'trials.read': 'all',
-    // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-    'trials.write': 'own',
+    // قرار المالك (مهمة ١): تجارب كل العملاء دلوقتي. TODO(لما ييجي موظفين مبيعات جداد): 'own' (D-SCOPE: لسه مقترح، المالك ماشافهوش).
+    'trials.write': 'all',
     'subscriptions.read': 'all',
     'progressReports.read': 'all',
     'progressReports.review': 'all',

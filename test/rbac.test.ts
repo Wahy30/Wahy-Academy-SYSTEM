@@ -66,11 +66,11 @@ describe('مهمة ١ — مصفوفة الأدوار (CLAUDE.md §١١)', () =>
     expect(scopeFor('marketing', 'consents.read')).toBe('active_only');
   });
 
-  // Strict sales own-scope: payment recording and trial writes stay within assigned families.
+  // sales payment recording is own-scope (payment requests); trials.write stays 'all' by the recorded owner decision (before: recordPayment 'all')
   it('المبيعات عملاؤها بس، وتسجل دفعة بس من غير ما تشوف الفواتير', () => {
     expect(scopeFor('sales', 'families.read')).toBe('own');
     expect(scopeFor('sales', 'billing.recordPayment')).toBe('own');
-    expect(scopeFor('sales', 'trials.write')).toBe('own');
+    expect(scopeFor('sales', 'trials.write')).toBe('all');
     expect(scopeFor('sales', 'billing.read')).toBeNull();
     expect(scopeFor('sales', 'settings.manage')).toBeNull();
   });

@@ -8,6 +8,7 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, conflict, isId, sha256 } from './validation';
 import { requireScope, type Ctx } from './service';
 import { discountPolicy,discountDecision } from './invoice-drafts';
+import { guardConfirmedInvoicePrices } from './price-confirmation';
 
 const MAX_LINES=50; // Bounded pilot transaction; not a commercial rule.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -116,6 +117,8 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   await guardReconciledAncestors(ctx,overlaps.map(i=>i.id));
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
   for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  await guardConfirmedInvoicePrices(ctx,v.lines.map(l=>l.subscription_id));
   ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
   for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();

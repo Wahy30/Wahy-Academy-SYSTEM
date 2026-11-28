@@ -7,7 +7,7 @@ import type { Tx } from '../../contracts/module';
 import { STAGE_KEYS, type StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { getLabels } from '../core/labels';
-import { boardCardsStatement, countByStage, getFamilyScoped, stageCachePage, type BoardCardRow } from '../families/queries';
+import { boardCardsStatement, countByStage, getFamilyScoped, nonAnonymizedFamilyIds, stageCachePage, type BoardCardRow } from '../families/queries';
 import { EVENT_ONLY_STAGES, REASONS_BY_STAGE } from './keys';
 import { computeStage, computeStages, hasReached, historyOf } from './queries';
 
@@ -106,6 +106,8 @@ export async function getHistory(ctx: Ctx, familyId: string) {
   const [rows, current] = await Promise.all([historyOf(ctx.db, familyId), computeStage(ctx.db, familyId)]);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const visible = !marketing && (await nonAnonymizedFamilyIds(ctx.db, rows.map(r => r.family_id))).has(familyId);
   return {
     family_id: familyId,
     current,
@@ -117,7 +119,7 @@ export async function getHistory(ctx: Ctx, familyId: string) {
       at: r.at,
       by_user_id: r.by_user_id,
       actor: r.actor,
-      note: marketing ? null : r.note,
+      note: visible ? r.note : null,
       merged_from_family_id: r.merged_from_family_id,
     })),
   };

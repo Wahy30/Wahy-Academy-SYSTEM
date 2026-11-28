@@ -107,6 +107,14 @@ export async function familyTimezones(db: D1Database, ids: string[]): Promise<Ma
   return out;
 }
 
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Read-time erasure fence; absent families fail closed. Merged ancestors are marked by anonymize itself.
+export async function nonAnonymizedFamilyIds(db: D1Database, ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const { results } = await db.prepare('SELECT id FROM families WHERE anonymized_at IS NULL AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...new Set(ids)])).all<{ id: string }>();
+  return new Set(results.map(r => r.id));
+}
+
 /** شرط لـ tx.assert: الطفل ?1 لسه موجود وتابع للكارت ?2 وقت الـ commit. */
 export const CHILD_IN_FAMILY_SQL = 'SELECT 1 FROM children WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL';
 

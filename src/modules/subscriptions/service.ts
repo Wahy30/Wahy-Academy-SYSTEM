@@ -15,7 +15,7 @@ import { parseLimit } from '../../shared/limit';
 import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
-import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily } from '../families/queries';
+import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherIdByUser } from '../teachers/queries';
 import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
 import { currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, schedulesOf, subscriptionScopeWhere, type ConflictRow, SUBSCRIPTION_UNCHANGED_SQL, usedWeeklyMinutes, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
@@ -95,10 +95,12 @@ async function subscriptionViews(db: D1Database, auth: Authorization, rows: read
   const pkgs = new Map((pk!.results as PackageRow[]).map((p) => [p.id, p]));
   const scheds = new Map<string, ScheduleRow[]>();
   for (const r of sc!.results as ScheduleRow[]) scheds.set(r.subscription_id, [...(scheds.get(r.subscription_id) ?? []), r]);
-  return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now));
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const visible = await nonAnonymizedFamilyIds(db, canSeeNotes(auth) ? rows.map(r => r.family_id) : []);
+  return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now, visible.has(r.family_id)));
 }
 
-function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date) {
+function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date, showNotes: boolean) {
   const today = localDate(now, s.schedule_tz);
   return {
     id: s.id,
@@ -118,7 +120,7 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
     pause_warning_on: s.pause_warning_on,
     pause_released_on: s.pause_released_on,
     stop_reason_key: s.stop_reason_key,
-    ...(canSeeNotes(auth) ? { stop_note: s.stop_note, pause_note: s.pause_note } : {}),
+    ...(canSeeNotes(auth) ? { stop_note: showNotes ? s.stop_note : null, pause_note: showNotes ? s.pause_note : null } : {}),
     replaces_subscription_id: s.replaces_subscription_id,
     schedule_tz: s.schedule_tz,
     lessons_generated_until: s.lessons_generated_until,
@@ -136,7 +138,10 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
 }
 
 async function lessonViews(db: D1Database, rows: LessonRow[]) {
-  const tz = await familyTimezones(db, rows.map((r) => r.family_id));
+  const ids = rows.map(r => r.family_id);
+  const tz = await familyTimezones(db, ids);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const visible = await nonAnonymizedFamilyIds(db, ids);
   return rows.map((l) => {
     const ends = new Date(Date.parse(l.starts_at) + l.duration_min * 60_000).toISOString();
     const clientTz = tz.get(l.family_id) ?? null;
@@ -144,7 +149,7 @@ async function lessonViews(db: D1Database, rows: LessonRow[]) {
       id: l.id, subscription_id: l.subscription_id, family_id: l.family_id, teacher_id: l.teacher_id, schedule_id: l.schedule_id, local_date: l.local_date,
       starts_at: l.starts_at, ends_at: ends, duration_min: l.duration_min,
       cairo: localSide(l.starts_at, ends, CAIRO_TZ), client: clientTz ? localSide(l.starts_at, ends, clientTz) : null,
-      status: l.status, changed_by_party: l.changed_by_party, rescheduled_to_id: l.rescheduled_to_id, makeup_of_id: l.makeup_of_id, note: l.note,
+      status: l.status, changed_by_party: l.changed_by_party, rescheduled_to_id: l.rescheduled_to_id, makeup_of_id: l.makeup_of_id, note: visible.has(l.family_id) ? l.note : null,
       updated_at: l.updated_at,
     };
   });
@@ -555,11 +560,11 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
 
 // ---------- تضارب التوليد (M-03) ----------
 
-function conflictView(c: ConflictRow) {
+function conflictView(c: ConflictRow, showNote: boolean) {
   return {
     id: c.id, subscription_id: c.subscription_id, family_id: c.family_id, schedule_id: c.schedule_id, local_date: c.local_date, teacher_id: c.teacher_id,
     starts_at: c.starts_at, duration_min: c.duration_min, reason_key: c.reason_key, status: c.status, opened_at: c.opened_at,
-    resolution_key: c.resolution_key, resolved_lesson_id: c.resolved_lesson_id, resolved_at: c.resolved_at, note: c.note, updated_at: c.updated_at,
+    resolution_key: c.resolution_key, resolved_lesson_id: c.resolved_lesson_id, resolved_at: c.resolved_at, note: showNote ? c.note : null, updated_at: c.updated_at,
     cairo: localSide(c.starts_at, new Date(Date.parse(c.starts_at) + c.duration_min * 60_000).toISOString(), CAIRO_TZ),
   };
 }
@@ -571,7 +576,9 @@ export async function listConflicts(ctx: Ctx, q: Record<string, string | undefin
   const params: unknown[] = [...s.params, oneOf(q.status ?? 'open', ['open', 'resolved', 'cancelled'] as const, 'status')];
   if (q.subscription_id) (where.push('subscription_id = ?'), params.push(q.subscription_id));
   const { results } = await ctx.db.prepare(`SELECT * FROM lesson_conflicts WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ${LIST_LIMIT_MAX}`).bind(...params).all<ConflictRow>();
-  return { conflicts: results.map(conflictView) };
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const visible = await nonAnonymizedFamilyIds(ctx.db, results.map(r => r.family_id));
+  return { conflicts: results.map(r => conflictView(r, visible.has(r.family_id))) };
 }
 
 /**
@@ -627,7 +634,8 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
   );
   tx.emit('lesson.generationConflict', { conflictId: c.id, subscriptionId: c.subscription_id, familyId: c.family_id, teacherId: c.teacher_id, status: 'resolved', openedAt: c.opened_at });
   await commit(tx);
-  return { conflict: conflictView((await getConflict(db, c.id))!) };
+  const row = (await getConflict(db, c.id))!;
+  return { conflict: conflictView(row, (await nonAnonymizedFamilyIds(db, [row.family_id])).has(row.family_id)) };
 }
 
 // ---------- الـ Cron والـ job ----------

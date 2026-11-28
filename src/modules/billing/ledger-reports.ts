@@ -16,7 +16,9 @@ const SELECT=`SELECT l.id AS line_id,j.id AS journal_id,j.source_type,j.source_i
  LEFT JOIN financial_category_history h ON h.id=l.category_version_id LEFT JOIN financial_categories c ON c.id=h.category_id
  LEFT JOIN journal_entries o ON o.id=j.reversal_of
  LEFT JOIN payments p ON j.source_type='payment' AND p.id=j.source_id LEFT JOIN payment_posting_deferrals pd ON pd.journal_id=j.id AND pd.payment_id=p.id LEFT JOIN refunds rf ON j.source_type='refund' AND rf.id=j.source_id LEFT JOIN refund_posting_deferrals rd ON rd.journal_id=j.id AND rd.refund_id=rf.id WHERE j.status='posted'`;
-const cash=new Set(['cash','bank','gateway']),controls=new Set(['receivable','family_credit','expense_payable','salary_payable']);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const CASH_ACCOUNT_CODES=['cash','bank','gateway'] as const;
+const cash=new Set<string>(CASH_ACCOUNT_CODES),controls=new Set(['receivable','family_credit','expense_payable','salary_payable']);
 function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('ledger report total exceeds safe integer');return n;}
 function revenue(l:LedgerLine){return l.account_type==='revenue'||l.account_type==='contra_revenue'?l.credit-l.debit:0;}
 function expense(l:LedgerLine){return l.account_type==='expense'?l.debit-l.credit:0;}

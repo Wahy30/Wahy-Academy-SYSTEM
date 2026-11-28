@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
+import { OldChats } from '../../imports/ui/OldChats';
 
 interface Label {
   key: string;
@@ -10,7 +11,8 @@ interface Label {
 }
 
 /** الأسماء المعروضة للمراحل. المفتاح ثابت (بيظهر للعلم بس) — اللي بيتغير الاسم بس. */
-export function Settings({ canEdit, canManageMeta=false }: { canEdit: boolean; canManageMeta?: boolean }) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false, onOpenFamily }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id:string)=>void }) {
   const [labels, setLabels] = useState<Label[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function Settings({ canEdit, canManageMeta=false }: { canEdit: boolean; c
       <h2>الإعدادات — أسماء المراحل</h2>
       <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط مع respond.io بالمفتاح.</p>
       {msg && <p className="note">{msg}</p>}
-      <table>
+      <div className="screen-table-scroll"><table>
         <thead>
           <tr>
             <th>المفتاح (ثابت)</th>
@@ -70,9 +72,10 @@ export function Settings({ canEdit, canManageMeta=false }: { canEdit: boolean; c
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
       {canManageMeta && <MetaConnection />}
+      {canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
     </section>
   );
 }

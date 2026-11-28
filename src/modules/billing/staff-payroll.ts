@@ -1,0 +1,84 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Money logic reviewed by ChatGPT only, not an independent human review.
+// Draft-only staff backend; teacher payroll remains unchanged. No journal or settlement operation.
+import type { Currency } from '../../contracts/types';
+import { ulid } from '../../shared/ulid';
+import type { Ctx } from './service';
+import { fields,sourceId,code,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { amount,currency,correctionKey } from './correction-common';
+import { payrollDay,payrollVersion } from './payroll';
+import { expenseCategory } from './expenses';
+import { requireAccountingReason,historyReason } from './accounting-reasons';
+import { invalid,conflict } from './validation';
+
+export interface StaffPayrollInput{staff_member_id:string;currency:Currency;amount:number;period_start:string;period_end:string}
+interface Membership{staff_member_version:number;department_code:string;department_version:number;counts_as_acquisition_cost:number;category_code:string}
+export type StaffPayrollFacts=StaffPayrollInput&Membership;
+export interface StaffPayrollState extends StaffPayrollFacts{id:string;payroll_id:string;version:number;status:'draft'|'cancelled'|'confirmed'|'voided';journal_id:string|null;category_version_id:string|null;posting_date:string|null;reason_code:string|null;created_at:string;created_by:string}
+const INPUT=['staff_member_id','currency','amount','period_start','period_end'] as const;
+const CONFIG=['staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code'] as const;
+const STATE='SELECT * FROM staff_payroll_state WHERE payroll_id=?1';
+export const staffPayrollState=(db:D1Database,id:string)=>db.prepare(STATE).bind(id).first<StaffPayrollState>();
+const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM staff_payroll_documents d JOIN staff_payroll_history h ON h.payroll_id=d.id AND h.version=1 WHERE d.idempotency_key_hash=?1').bind(key).first<StaffPayrollState>();
+const isConflict=(e:unknown)=>ledgerConflict(e)||/billing_staff_payroll_(conflict|immutable)|UNIQUE constraint failed: staff_payroll_/i.test(String(e));
+async function commit(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(isConflict(e))return conflict('staff payroll changed; reload');throw e;}}
+function input(ctx:Ctx,raw:unknown):StaffPayrollInput{
+  const v=fields(raw,INPUT),period_start=date(v.period_start),period_end=payrollDay(ctx,v.period_end);
+  if(period_start>period_end||period_start.slice(0,7)!==period_end.slice(0,7))return invalid('invalid staff payroll month');
+  return {staff_member_id:sourceId(v.staff_member_id),currency:currency(v.currency),amount:amount(v.amount),period_start,period_end};
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Department and category are derived from the canonical staff identity, not supplied by the client.
+const MEMBER="SELECT s.version AS staff_member_version,d.code AS department_code,d.version AS department_version,d.counts_as_acquisition_cost,d.expense_category_code AS category_code FROM staff_members s JOIN departments d ON d.code=s.department_code WHERE s.id=?1 AND s.teacher_id IS NULL AND d.payroll_backend='staff' AND d.active=1 AND (s.user_id IS NULL OR EXISTS(SELECT 1 FROM users u WHERE u.id=s.user_id AND u.deleted_at IS NULL)) AND NOT EXISTS(SELECT 1 FROM teachers t WHERE t.user_id=s.user_id AND t.deleted_at IS NULL)";
+async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFacts>{
+  const m=await ctx.db.prepare(MEMBER).bind(v.staff_member_id).first<Membership>();if(!m)return conflict('staff payroll member unavailable');
+  const category=await expenseCategory(ctx,m.category_code);
+  if(['ads','teacher_pay'].includes(m.category_code)||!await ctx.db.prepare("SELECT 1 FROM ledger_accounts WHERE id=?1 AND code NOT IN ('ads','teacher_pay')").bind(category.account_id).first())return conflict('staff payroll category unavailable');
+  ctx.tx.assert('SELECT 1 FROM ('+MEMBER+') WHERE staff_member_version=?2 AND department_code=?3 AND department_version=?4 AND counts_as_acquisition_cost=?5 AND category_code=?6',[v.staff_member_id,...CONFIG.map(k=>m[k])]);
+  return {...v,...m};
+}
+// Design §3 and teacher 0043:93–96/payroll-ledger.ts:42–45: for staff reserve open drafts too, without altering teachers.
+const OVERLAP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND period_start<=?3 AND period_end>=?4";
+async function guardOverlap(ctx:Ctx,id:string,f:StaffPayrollInput){
+  const args=[f.staff_member_id,id,f.period_end,f.period_start];
+  if(await ctx.db.prepare(OVERLAP).bind(...args).first())return conflict('staff payroll period overlaps open document');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+OVERLAP+')',args);
+}
+function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status]);}
+function stageHistory(ctx:Ctx,id:string,version:number,status:'draft'|'cancelled',f:StaffPayrollFacts,reason:string|null=null){
+  if(!Number.isSafeInteger(version)||version<1)return conflict('staff payroll version exhausted');
+  const h=ulid();
+  ctx.tx.run('INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)',
+    [h,id,version,status,f.staff_member_id,f.staff_member_version,f.department_code,f.department_version,f.counts_as_acquisition_cost,f.category_code,f.currency,f.amount,f.period_start,f.period_end,reason,ctx.now.toISOString(),ctx.tx.actor],
+    {entity:'staff_payroll_history',entityId:h,action:status,after:{payroll_id:id,version,status,category_code:f.category_code,currency:f.currency,amount:f.amount,period_start:f.period_start,period_end:f.period_end,reason_code:reason}});
+}
+function replay(e:StaffPayrollState,v:StaffPayrollInput,actor:string){
+  if(e.created_by!==actor||!INPUT.every(k=>e[k]===v[k]))return conflict('staff payroll replay differs');return {payroll_id:e.payroll_id,version:1};
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function createStaffPayroll(ctx:Ctx,raw:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(raw,['payroll','idempotency_key']),f=input(ctx,v.payroll),key=await correctionKey('staff_payroll',v.idempotency_key),old=await firstByKey(ctx.db,key);
+  if(old)return replay(old,f,ctx.tx.actor);
+  const id=ulid(),resolved=await resolveFacts(ctx,f);await guardOverlap(ctx,id,f);guardActor(ctx,actor);
+  ctx.tx.run('INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4)',[id,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'staff_payroll_documents',entityId:id,action:'create',after:{currency:f.currency,amount:f.amount}});
+  stageHistory(ctx,id,1,'draft',resolved);
+  try{await ctx.tx.commit();}catch(e){if(!isConflict(e))throw e;const winner=await firstByKey(ctx.db,key);if(winner){await ledgerAuth(ctx);return replay(winner,f,ctx.tx.actor);}return conflict('staff payroll changed; reload');}
+  return {payroll_id:id,version:1};
+}
+export async function reviseStaffPayroll(ctx:Ctx,raw:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(raw,['payroll_id','expected_version','payroll']),id=sourceId(v.payroll_id),n=payrollVersion(v.expected_version),f=input(ctx,v.payroll),e=await staffPayrollState(ctx.db,id);
+  if(!e||e.status!=='draft'||e.version!==n||e.staff_member_id!==f.staff_member_id)return conflict('staff payroll draft changed');
+  const resolved=await resolveFacts(ctx,f);await guardOverlap(ctx,id,f);
+  if([...INPUT,...CONFIG].every(k=>e[k]===resolved[k]))return {payroll_id:id,version:n};
+  guardActor(ctx,actor);guardState(ctx,e);stageHistory(ctx,id,n+1,'draft',resolved);await commit(ctx);return {payroll_id:id,version:n+1};
+}
+export async function cancelStaffPayroll(ctx:Ctx,raw:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(raw,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),n=payrollVersion(v.expected_version),reason=code(v.reason_code),e=await staffPayrollState(ctx.db,id);
+  requireAccountingReason('payroll_cancel',reason);
+  if(e?.status==='cancelled'&&e.version===n+1&&e.reason_code===reason)return {payroll_id:id,version:e.version};
+  if(!e||e.status!=='draft'||e.version!==n)return conflict('staff payroll draft changed');
+  guardActor(ctx,actor);guardState(ctx,e);stageHistory(ctx,id,n+1,'cancelled',e,reason);await commit(ctx);return {payroll_id:id,version:n+1};
+}
+export async function readStaffPayrollDraft(ctx:Ctx,id:unknown){
+  await ledgerAuth(ctx);const e=await staffPayrollState(ctx.db,sourceId(id));if(!e)return conflict('staff payroll unavailable');return {...e,reason_code:historyReason('payroll',e.status,e.reason_code)};
+}

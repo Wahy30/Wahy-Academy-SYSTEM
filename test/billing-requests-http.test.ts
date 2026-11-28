@@ -178,11 +178,13 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(await count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'")).toBe(2);
     const settled=await snapshot();expect(await dispatchEvent(env,frt,ev!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
   });
-  it('sales direct payment is forbidden; an authorized admin direct payment still causes a pending confirmation collision',async()=>{
-    const {body}=await fixture(),r=await create(body);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('sales direct payment is forbidden; admin cannot reuse a pending request key; independent full payment blocks stale confirm',async()=>{
+    const {body,i}=await fixture(),r=await create(body);
     await fail(()=>call(frt,'POST','/api/billing/payments',{role:'sales',body}),403,'forbidden','direct payment requires administration');
-    expect((await call(frt,'POST','/api/billing/payments',{role:'admin',body})).status).toBe(200);
-    await fail(()=>decide(r.request_id,'confirm'),409,'conflict','payment conflicts with existing records');
+    await fail(()=>call(frt,'POST','/api/billing/payments',{role:'admin',body}),409,'conflict','payment conflicts with existing records');
+    expect((await call(frt,'POST','/api/billing/payments',{role:'admin',body:{...body,idempotency_key:key(2),amount:1000,allocations:[{invoice_id:i,amount:1000}]}})).status).toBe(200);
+    await fail(()=>decide(r.request_id,'confirm'),409,'conflict','invoice cannot accept allocation');
   });
 });
 describe('E2 financial list, explicit field projection and cursor',()=>{

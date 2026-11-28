@@ -1,3 +1,4 @@
+import { recordLegacyCollision } from './support/payment-legacy-collision';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. Fictional fixtures.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -134,7 +135,10 @@ describe('E1 request domain mutation survivors (no HTTP routes yet)',()=>{
   });
   it.each(['key','ref'] as const)('13 nopay confirm: preflight collision by %s is rejected without a batch',async which=>{
     const {body}=await fixture(),input={...body,txn_ref:key(9)},r=await createRequest(ctx(),input);
-    await record(ctx(admin),which==='key'?{...input,txn_ref:null}:{...input,idempotency_key:key(2)});
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const collision=which==='key'?{...input,txn_ref:null}:{...input,idempotency_key:key(2)};
+    await unchanged(()=>record(ctx(admin),collision),'conflict','payment conflicts with existing records');
+    await recordLegacyCollision(ctx(admin),collision);
     const spy=noBatch();await unchanged(()=>confirm(r.request_id,admin,spy.proxy),'conflict','payment conflicts with existing records');expect(spy.calls()).toBe(0);
   });
   it('14 plan key: confirmed payment keeps the exact reference hash and replay key',async()=>{

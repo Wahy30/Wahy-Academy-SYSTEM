@@ -5,7 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
 import { getFamilyScoped, scopeWhere } from '../families/queries';
-import { checkPayment, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
+import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // Codes are stable catalog identifiers, not labels or arbitrary text.
@@ -64,7 +64,8 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
     const days=await readConfig(ctx.db,'finance.backdate_days_sales');
     if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past');
   }
-  await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
   if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params]);}
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",
@@ -102,7 +103,9 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     const allocations=(await ctx.db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 ORDER BY invoice_id').bind(id).all<AllocationInput>()).results;
     if(allocations.length<1||allocations.length>await allocationLimit(ctx.db)||allocations.some(a=>!isId(a.invoice_id)||!Number.isSafeInteger(a.amount)||a.amount<=0)||allocations.reduce((sum,a)=>sum+a.amount,0)!==r.amount)return conflict('payment request allocations do not match amount');
     // Preserve the original hash across family merges; only the canonical family reference moves.
-    // Direct route remains unchanged; a payment already recorded with this key/ref cannot be adopted or duplicated.
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Confirm only this request's identity; never adopt a historical payment or another reservation.
+    await guardRequestIdentity(ctx,r.idempotency_key_hash,r.txn_ref_hash,id);
     await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);
     paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash})).payment_id;
   }else{

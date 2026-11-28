@@ -24,6 +24,16 @@ export async function paymentIdentity(v:PaymentInput){
   const fingerprint=await sha256(JSON.stringify([v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]));
   return {key,ref,fingerprint};
 }
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Permanent reservation across request states. Confirmation may consume only its own reservation.
+const NO_OTHER_REQUEST='SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payment_requests WHERE (idempotency_key_hash=?1 OR txn_ref_hash=?2) AND (?3 IS NULL OR id<>?3))';
+async function checkRequestIdentity(db:D1Database,key:string,ref:string|null,exceptId:string|null=null){
+  if(!await db.prepare(NO_OTHER_REQUEST).bind(key,ref,exceptId).first())return conflict();
+}
+export async function guardRequestIdentity(ctx:Ctx,key:string,ref:string|null,exceptId:string|null=null){
+  await checkRequestIdentity(ctx.db,key,ref,exceptId);
+  ctx.tx.assert(NO_OTHER_REQUEST,[key,ref,exceptId]);
+}
 // Read and guard the same current balances for request creation and actual recording. No business writes here.
 export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   // 3D1: configurable clock skew, with an invariant five-minute ceiling. Exact replays bypass this check.
@@ -72,14 +82,17 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   if(p.kind==='user'&&p.role!=='owner'&&p.role!=='admin')throw new ApiError('forbidden','direct payment requires administration');
   requireScope(ctx.auth,'billing.recordPayment');
   if(p.kind!=='user')throw new ApiError('forbidden','direct payment requires administration');
-  const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),identity=await paymentIdentity(v),{key,fingerprint}=identity;
-  const existing=await replay(ctx.db,key,fingerprint,v);if(existing)return existing;
+  const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),identity=await paymentIdentity(v),{key,ref,fingerprint}=identity;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // DECISIONS.md Q31: permanent idempotency; request-owned identity is never a direct-route replay.
+  await guardRequestIdentity(ctx,key,ref);
+  const existing=await replay(ctx.db,key,fingerprint,v);if(existing){await checkRequestIdentity(ctx.db,key,ref);return existing;}
   checkAllocationLimit(v.allocations.length,limit);
   const result=await planPayment(ctx,v,identity);
   try{await ctx.tx.commit();}
   catch(e){
     if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict/i.test(String(e)))throw e;
-    const winner=await replay(ctx.db,key,fingerprint,v);if(winner)return winner;
+    const winner=await replay(ctx.db,key,fingerprint,v);if(winner){await checkRequestIdentity(ctx.db,key,ref);return winner;}
     return conflict('payment conflicts with existing records');
   }
   return result;

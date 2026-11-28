@@ -1,6 +1,6 @@
 ---
 doc: wahy-phase-status-roadmap
-version: 7
+version: 8
 as_of: 2026-11-28
 source_of_statuses: reports/wahy-system-phases-status-2026-11-28.pdf (نفس الحالات بالظبط)
 source_of_plan: "WAHY SYSTEM - FINISH PHASE 1" (prompt المهندس، ٢٨ نوفمبر ٢٠٢٦ ١٢:٥٧ القاهرة) — اقتراح من المهندس وشات جي بي تي وجيميناي، غير مؤكد من المالك

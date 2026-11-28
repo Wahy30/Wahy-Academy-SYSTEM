@@ -3,7 +3,7 @@
 // (مزامنة respond.io Lifecycle مرحلة ٢ — Claude.)
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
-import { onFamilyAnonymized, onFamilyMerged, onPaymentRecorded, onSubscriptionCreated, onTrialAttended, onTrialBooked } from './handlers';
+import { onFamilyAnonymized, onFamilyMerged, onPaymentRecorded, onSubscriptionCreated, onTrialAttended, onTrialBooked, onTrialOfferSent } from './handlers';
 
 export const def: ModuleDef = {
   name: 'pipeline',
@@ -23,10 +23,12 @@ export const def: ModuleDef = {
     // مهمة ٦: التجربة بتقدّم المرحلة (trial_booked / trial_attended).
     'trial.booked': 'onTrialBooked',
     'trial.attended': 'onTrialAttended',
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    'trial.offerSent': 'onTrialOfferSent',
     // مهمة ٧ (L-01): الاشتراك بيقدّم المرحلة لـ subscribed_unpaid (مش تحويل — الدفع هو التحويل).
     'subscription.created': 'onSubscriptionCreated',
     'payment.recorded': 'onPaymentRecorded',
   },
 };
 
-export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended, onSubscriptionCreated, onPaymentRecorded } };
+export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended, onTrialOfferSent, onSubscriptionCreated, onPaymentRecorded } };

@@ -95,13 +95,14 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
  * الكارت النهائي الحالي (mergePath) + tx.assert إنه لسه نهائي؛ متخفي ← مفيش انتقال (trigger 0011).
  * لو حد نقل الكارت في نفس اللحظة: UNIQUE(family_id, prev_id) بيرفض الـ batch والحدث بيتعاد ويحسب تاني.
  */
-async function advanceTo(target: StageKey, familyId: string, eventAt: string, { env, tx, now }: Parameters<EventHandler>[1]) {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+async function advanceTo(target: StageKey, familyId: string, eventAt: string, { env, tx, now }: Parameters<EventHandler>[1], allowLostReopen = true) {
   const path = await mergePath(env.DB, familyId);
   const fam = path[path.length - 1]!;
   if (await isAnonymized(env.DB, fam)) return;
   // القرار من stage_history (computeStage)، مش من families.stage_key المخزّن.
   const cur = await computeStage(env.DB, fam);
-  if (cur.stage_key === 'disqualified') return;
+  if (cur.stage_key === 'disqualified' || (!allowLostReopen && cur.stage_key === 'lost')) return;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (target === 'trial_booked' && cur.stage_key === 'lost') {
     if (await isOptedOut(env.DB, fam)) return;
@@ -125,6 +126,9 @@ async function advanceTo(target: StageKey, familyId: string, eventAt: string, { 
 
 export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) => advanceTo('trial_booked', event.payload.familyId, event.at, ctx);
 export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx) => advanceTo('trial_attended', event.payload.familyId, event.at, ctx);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// P1-T04-05: an offer advances an open card only; unlike trial booking it never reopens lost.
+export const onTrialOfferSent: EventHandler<'trial.offerSent'> = async (event, ctx) => advanceTo('offer_sent', event.payload.familyId, event.at, ctx, false);
 /**
  * L-01 (مراجعة PR #8): اشتراك جديد ← «مشترك (مستني الدفع)». مش تحويل نهائي (الدفع هو التحويل — CLAUDE.md §١).
  * نفس قواعد advanceTo: أسرة مدفوعة/مستمرة مبترجعش لورا، وكارت اتقفل `lost` بعد الاشتراك مبيتفتحش من حدث متأخر.

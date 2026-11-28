@@ -438,10 +438,12 @@ export async function logout(c: Context<AppEnv>, now: Date) {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
   if (s) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    // Symmetric MFA/logout fence: a superseded originating session must not report successful revocation.
-    assertLiveMfaSession(c.var.tx, s, now);
+    // Fence only partial MFA logout: full-session revocation keeps its original idempotent commit.
+    const partial = s.stage === 'mfa_pending' || s.stage === 'mfa_enroll';
+    if (partial) assertLiveMfaSession(c.var.tx, s, now);
     endSession(c.var.tx, s.id, now, 'logout');
-    await commitAuth(c.var.tx, true);
+    if (partial) await commitAuth(c.var.tx, true);
+    else await c.var.tx.commit();
   }
 }
 

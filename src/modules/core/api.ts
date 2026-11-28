@@ -8,6 +8,7 @@ import { changeOwnPassword, createUser, getUserView, listUsers, resetPassword, r
 import { getLabels, setLabel } from './labels';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { TxImpl } from '../../worker/tx';
+import { countDeadEvents, listDeadEvents } from './dead-events';
 
 /** GET /api/health — عام، قراءة بس (مبيكتبش في D1). */
 export const health: RouteHandler = async (c) => {
@@ -19,7 +20,7 @@ export const health: RouteHandler = async (c) => {
 export const healthCheck: RouteHandler = async (c) => {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const now = new Date(), db = await recordHealthCheck(c.env.DB, c.var.tx, now);
-  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await readCronHealth(c.env.DB, now) });
+  return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await readCronHealth(c.env.DB, now), dead_event_count: await countDeadEvents(c.env.DB) });
 };
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -29,6 +30,15 @@ export const outboxRequeue: RouteHandler = async (c) => {
   await tx.requeueDeadEvent(c.req.param('id')!);
   await tx.commit();
   return c.json({ok:true});
+};
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const outboxDead: RouteHandler = async (c) => {
+  const p = c.var.principal;
+  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+  const after = c.req.query('after') ?? '';
+  if (after.length > 128) throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
+  return c.json(await listDeadEvents(c.env.DB, after));
 };
 
 // ---------- الدخول و2FA (مهمة ٢) ----------

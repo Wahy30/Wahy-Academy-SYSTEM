@@ -171,11 +171,16 @@ export class TxImpl implements Tx {
     if (this.o.module.name !== 'core' || !userId || this.actor !== 'user:' + userId || this.o.runtimeCommitOnly) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
     const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
     if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
-    const row = await db.prepare('SELECT status, attempts, locked_until, updated_at FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string}>();
+    const row = await db.prepare('SELECT status, attempts, locked_until, updated_at, failure_kind, json_valid(payload_json) AS valid_payload FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string; failure_kind:string|null; valid_payload:number}>();
     if (!row) throw new ApiError('not_found', 'الحدث غير متاح');
-    if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS || row.locked_until !== null) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
+    if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const now = this.nowIso();
+    if (row.locked_until !== null && row.locked_until > now) throw new ApiError('conflict', 'locked by a running worker');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    if (row.failure_kind === 'invalid_payload' || row.valid_payload !== 1) throw new ApiError('conflict', 'بيانات الحدث غير صالحة لإعادة التشغيل');
     this.assert(staff, [userId]);
-    this.assert("SELECT 1 FROM events WHERE id=?1 AND status='failed' AND attempts=?2 AND locked_until IS NULL AND updated_at=?3", [id,row.attempts,row.updated_at]);
+    this.assert("SELECT 1 FROM events WHERE id=?1 AND status='failed' AND attempts=?2 AND updated_at=?3 AND locked_until IS ?4 AND (locked_until IS NULL OR locked_until<=?5) AND failure_kind IS NOT 'invalid_payload' AND json_valid(payload_json)=1", [id,row.attempts,row.updated_at,row.locked_until,now]);
     this.stmts.push(db.prepare("UPDATE events SET status='pending', attempts=0, locked_until=NULL, next_attempt_at=NULL, last_error=NULL, failure_kind=NULL, updated_at=?2 WHERE id=?1").bind(id,this.nowIso()));
     this.pushAudit({entity:'events',entityId:id,action:'requeue',before:{status:row.status,attempts:row.attempts},after:{status:'pending',attempts:0}});
     this.writes++;

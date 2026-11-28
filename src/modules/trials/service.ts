@@ -523,7 +523,7 @@ export async function cancel(ctx: Ctx, trialId: string, input: Input) {
   return getOne(ctx, t.id);
 }
 
-/** العرض اتبعت للأسرة (بعد تجربة حضرت). مرة واحدة ← trial.offerSent (tasks بتقفل مهمة العرض). نقل الكارت لـ offer_sent لسه من الـ Kanban. */
+/** العرض اتبعت للأسرة (بعد تجربة حضرت). مرة واحدة ← trial.offerSent (tasks بتقفل مهمة العرض). pipeline بتنقل الكارت لـ offer_sent من نفس الحدث (B3). */
 export async function offer(ctx: Ctx, trialId: string, input: Input) {
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['attended']);
   if (t.offer_sent_at) return getOne(ctx, t.id);

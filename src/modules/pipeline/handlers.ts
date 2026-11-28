@@ -125,6 +125,9 @@ async function advanceTo(target: StageKey, familyId: string, eventAt: string, { 
 
 export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) => advanceTo('trial_booked', event.payload.familyId, event.at, ctx);
 export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx) => advanceTo('trial_attended', event.payload.familyId, event.at, ctx);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// B3 (TASKS.md مهمة ٤): offer sent ← «عرض اتقدم». Same advanceTo rules (no moving back; a later lost stays lost).
+export const onTrialOfferSent: EventHandler<'trial.offerSent'> = async (event, ctx) => advanceTo('offer_sent', event.payload.familyId, event.at, ctx);
 /**
  * L-01 (مراجعة PR #8): اشتراك جديد ← «مشترك (مستني الدفع)». مش تحويل نهائي (الدفع هو التحويل — CLAUDE.md §١).
  * نفس قواعد advanceTo: أسرة مدفوعة/مستمرة مبترجعش لورا، وكارت اتقفل `lost` بعد الاشتراك مبيتفتحش من حدث متأخر.

@@ -782,3 +782,65 @@ describe('الدمج والإخفاء للتجارب والمهام', () => {
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id = ?1 AND action = 'report'", tr.id)).toBe(1);
   });
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Phase 1 B3 (TASKS.md مهمة ٤): trial.offerSent moves the card to offer_sent through the pipeline handler.
+describe('B3: العرض اتبعت ← الكارت بيتنقل لـ offer_sent تلقائي', () => {
+  const OFFER_ROWS = "SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND to_stage_key = 'offer_sent' AND actor = 'handler:pipeline.onTrialOfferSent'";
+  const moveTo = async (familyId: string, to: string, extra: Record<string, unknown> = {}) => {
+    const h = (await req('GET', `/pipeline/families/${familyId}/history`, 'admin')).json.current;
+    return req('POST', `/pipeline/families/${familyId}/move`, 'admin', { to_stage_key: to, expected_last_history_id: h.last_history_id, ...extra });
+  };
+  async function attendedTrial(phone: string) {
+    const t = await teacher();
+    const f = await family(phone);
+    const tr = await booked(f.childId, t, at('19:00'));
+    await moveToPast(tr.id);
+    const cur = await fresh(tr.id);
+    expect((await req('POST', `/trials/${tr.id}/attendance`, 'sales', { status: 'attended', expected_updated_at: cur.updated_at })).status).toBe(200);
+    await flush();
+    return { f, tr };
+  }
+  const sendOffer = async (trialId: string) => {
+    expect((await req('POST', `/trials/${trialId}/offer`, 'sales', { expected_updated_at: (await fresh(trialId)).updated_at })).status).toBe(200);
+    await flush();
+  };
+  /** replay: the same outbox event runs again as if its done-marker was lost. */
+  const replayOffer = async (trialId: string) => {
+    const ev = await env.DB.prepare("SELECT id FROM events WHERE name = 'trial.offerSent' AND payload_json LIKE ?1").bind(`%${trialId}%`).first<{ id: string }>();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM event_handlers_done WHERE event_id = ?1 AND handler LIKE 'pipeline.%'").bind(ev!.id),
+      env.DB.prepare("UPDATE events SET status = 'pending', next_attempt_at = NULL WHERE id = ?1").bind(ev!.id),
+    ]);
+    await flush();
+  };
+
+  it('trial_attended ← offer_sent بسطر واحد في stage_history والـ cache بيتحدث، وإعادة الحدث مبتكررش', async () => {
+    const { f, tr } = await attendedTrial('+12125550901');
+    expect(await stageOf(f.familyId)).toBe('trial_attended');
+    await sendOffer(tr.id);
+    expect(await stageOf(f.familyId)).toBe('offer_sent');
+    expect((await env.DB.prepare('SELECT stage_key FROM families WHERE id = ?1').bind(f.familyId).first<any>()).stage_key).toBe('offer_sent');
+    expect(await n(OFFER_ROWS, f.familyId)).toBe(1);
+    await replayOffer(tr.id);
+    expect(await n(OFFER_ROWS, f.familyId)).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM events WHERE name = 'family.stageChanged' AND payload_json LIKE ?1 AND payload_json LIKE '%offer_sent%'", `%${f.familyId}%`)).toBe(1);
+  });
+
+  it('مبيرجعش لورا: كارت أبعد في الفانل مبيتغيرش', async () => {
+    const { f, tr } = await attendedTrial('+12125550902');
+    expect((await moveTo(f.familyId, 'subscribed_unpaid')).status).toBe(200);
+    await sendOffer(tr.id);
+    expect(await stageOf(f.familyId)).toBe('subscribed_unpaid');
+    expect(await n(OFFER_ROWS, f.familyId)).toBe(0);
+  });
+
+  it('حدث متعاد بعد ما الكارت اتقفل lost مبيفتحوش', async () => {
+    const { f, tr } = await attendedTrial('+12125550903');
+    await sendOffer(tr.id);
+    expect((await moveTo(f.familyId, 'lost', { reason_key: 'price' })).status).toBe(200);
+    await replayOffer(tr.id);
+    expect(await stageOf(f.familyId)).toBe('lost');
+    expect(await n(OFFER_ROWS, f.familyId)).toBe(1);
+  });
+});

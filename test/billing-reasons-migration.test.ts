@@ -103,6 +103,11 @@ describe('0024 populated migration, constraints and historical data',()=>{
     await expect(reject(p,'other')).rejects.toThrow(/billing_request_rejection_conflict/);
     await reject(p,'wrong_currency');expect(await request(p)).toMatchObject({status:'rejected',reason_code:'wrong_currency',reason_note:null});
     await fkCheck();
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const historical=await rows('payment_requests');await apply('0064_');await apply('0065_');
+    expect(await rows('payment_requests')).toEqual(historical.map(r=>({...r,superseded_payment_id:null})));
+    expect(await rows('payment_request_allocations')).toEqual(allocations);expect(await rows('payments')).toEqual(money);expect(await rows('payment_allocations')).toEqual(paidAllocations);expect(await rows('invoices')).toEqual(invoices);
+    expect((await objects()).map(x=>x.name)).toEqual(expect.arrayContaining(['idx_payment_requests_txn_ref_unique','idx_payment_requests_duplicate_check','billing_request_supersede_insert_guard','billing_request_supersede_guard']));await fkCheck();
   });
   it('catalog identities are permanent; active, label, order and note policy remain manageable',async()=>{
     expect(await catalog()).toHaveLength(8);

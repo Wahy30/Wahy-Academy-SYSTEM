@@ -1,4 +1,6 @@
 // Release-only accounting contract, fictional local D1 fixtures; proposal by the engineer and ChatGPT, unconfirmed by the owner.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 // At contract-11 head 8a5b3451: engineer local run and relayed reviewer run, not independently verified by the engineer; 41 tests, 15 red, 26 green (modelled, not D1). Red: AC-01, 02, 04, 05, 06, 07, 08, 09, 10, 11, 20, 24, 36, 37, 38. AC-36/37/38 fail on actual assertions. Contract-12 changes typing/labels only; same counts expected, no fresh run here. Worker typecheck at base: TS2322 and TS1355 at the AC-36 actor expression; template-literal fix in contract-12, compiler result pending.
 // PROPOSAL means an open owner decision; a green control may match the proposal today. Release-gate red tests stay red until the owner decides. A red proposal is not proof of a defect.
 // File order is intentional and pins are order-dependent: AC-10 first (clean cohort), AC-12..16, AC-11 early, AC-17/18/20, AC-21..24, AC-25..30, AC-31..35, AC-01..06, AC-08/09 (including controls), AC-36..38, AC-07 last (preclosed December; global reconciliation gate).
@@ -509,7 +511,7 @@ it.sequential('AC-29 PROPOSAL, green control: current behaviour matches the prop
  expect(await stmt('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f).first()).toEqual({n:1});expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:900});
  expect(await posted('payment',writers[0]!.planned.payment_id)).toHaveLength(1);
  // A fresh read and retry (outside the six-stale-writer phase) is possible.
- const retried=await record(c(),writers[1]!.input);expect(await posted('payment',retried.payment_id)).toHaveLength(1);expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:800});
+ const retried=await record(c(),{...writers[1]!.input,duplicate_ack:true});expect(await posted('payment',retried.payment_id)).toHaveLength(1);expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:800});
 },timeout);
 // OBSERVED control [modeled] Parts 253/257: green at head (engineer local run; also a relayed reviewer run); modelled, not D1.
 it.sequential('AC-30 OBSERVED control: modelled, not D1 — handler body runs twice after two-minute lease, DB effect once',async()=>{

@@ -1,3 +1,4 @@
+import { recordLegacyCollision } from './support/payment-legacy-collision';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. Fictional fixtures.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -83,8 +84,10 @@ describe('request domain: separate from financial ledger',()=>{
     expect(JSON.parse(String(events[0]!.payload_json))).toEqual({paymentId:pid,familyId:f,amountMinor:100,currency:'USD'});
     expect((await delta(base)).map(a=>[a.entity,a.action]).sort()).toEqual([['invoices','update'],['payment_allocations','create'],['payment_requests','confirm'],['payments','create']]);
     await unchanged(()=>confirm(r.request_id),'conflict');await unchanged(()=>reject(r.request_id),'conflict');
-    // Legacy route exact replay shares the same key and never creates another payment.
-    const settled=await snapshot();expect((await record(ctx(admin),body)).payment_id).toBe(pid);expect(await snapshot()).toEqual(settled);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Request-owned identity is reserved even after confirmation; exact same-route replay stays read-only.
+    await unchanged(()=>record(ctx(admin),body),'conflict');
+    const settled=await snapshot();expect(await createRequest(ctx(),body)).toEqual(result);expect(await snapshot()).toEqual(settled);
   });
   it('reject requires an allowed reason and remains permanently nonfinancial',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body),before=await financial(),base=await audit();
@@ -106,7 +109,10 @@ describe('request domain: separate from financial ledger',()=>{
   });
   it('direct payment collision by key or reference never creates or adopts a second payment',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),{...body,txn_ref:key(9)});
-    await record(ctx(admin),{...body,txn_ref:key(9),idempotency_key:key(2)});
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const other={...body,txn_ref:key(9),idempotency_key:key(2)};
+    await unchanged(()=>record(ctx(admin),other),'conflict');
+    await recordLegacyCollision(ctx(admin),other);
     await unchanged(()=>confirm(r.request_id),'conflict');
     await unchanged(()=>createRequest(ctx(),{...body,txn_ref:key(9),idempotency_key:key(3)}),'conflict');
   });

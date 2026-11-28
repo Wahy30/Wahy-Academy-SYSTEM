@@ -1,3 +1,8 @@
+import { recordLegacyCollision } from './support/payment-legacy-collision';
+import { TxImpl } from '../src/worker/tx';
+import { authorize } from '../src/worker/rbac';
+import { def } from '../src/modules/billing/module';
+import { runOutbox } from '../src/worker/outbox';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E3 real D1/HTTP; fictional fixtures.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -49,6 +54,13 @@ async function decision(id:string,action:Decision='confirm',role:Manager='admin'
   const v=await r.json<View>();expect(v).toEqual({request_id:id,status:action==='confirm'?'confirmed':'rejected',confirmed_payment_id:action==='confirm'?expect.any(String):null});return v;
 }
 async function direct(input:unknown){const r=await call(frt,'POST',paymentPath,{role:'admin',body:input});expect(r.status).toBe(200);return r.json<PaymentView>();}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Model a pre-fix financial receipt through the existing planner, not the protected direct route.
+async function legacyDirect(input:unknown){
+  const now=new Date(),auth=authorize({kind:'user',userId:'u_admin',role:'admin'},'billing.recordPayment')!;
+  await recordLegacyCollision({db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})},input);
+  await runOutbox(env,frt,now);
+}
 async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});}
 async function unchanged(run:()=>Promise<Response>,message:string,status=409,code='conflict'){
   const before=await snapshot();await error(await run(),status,code,message);expect(await snapshot()).toEqual(before);
@@ -126,7 +138,9 @@ describe('E3 deterministic concurrent decisions on the real HTTP/D1 path',()=>{
   it.each(['key','ref'] as const)('04 direct payment wins %s race on a different invoice (isolates collision from balance guard)',async which=>{
     const f=await family(),i=await invoice(f),j=await invoice(f),input=one(f,i,100,1,9),id=await create(input),untouched=await getInvoice(i);
     const other=one(f,j,250,which==='key'?1:2,which==='ref'?9:8);
-    await race(db=>decide(id,'confirm','admin',db),()=>direct(other));
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    await unchanged(()=>call(frt,'POST',paymentPath,{role:'admin',body:other}),collision);
+    await race(db=>decide(id,'confirm','admin',db),()=>legacyDirect(other));
     expect(await getRequest(id)).toMatchObject({status:'pending',confirmed_payment_id:null,decided_by:null});
     expect(await getInvoice(i)).toEqual(untouched);expect(await rows('payment_allocations')).toMatchObject([{invoice_id:j,amount:250}]);
     expect(await revenue()).toEqual([{currency:'USD',amount:250}]);await assertPaid(f);
@@ -134,7 +148,10 @@ describe('E3 deterministic concurrent decisions on the real HTTP/D1 path',()=>{
   });
   it.each(['key','ref'] as const)('04b existing direct payment with the same %s rejects confirmation before commit',async which=>{
     const f=await family(),i=await invoice(f),j=await invoice(f),id=await create(one(f,i,100,1,9));
-    await direct(one(f,j,100,which==='key'?1:2,which==='ref'?9:8));
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const other=one(f,j,100,which==='key'?1:2,which==='ref'?9:8);
+    await unchanged(()=>call(frt,'POST',paymentPath,{role:'admin',body:other}),collision);
+    await legacyDirect(other);
     await unchanged(()=>decide(id),collision);expect(await getRequest(id)).toMatchObject({status:'pending',confirmed_payment_id:null});await assertPaid(f);
   });
   it.each(['void','paid'] as const)('05 invoice becomes %s during confirmation: stale balance/status cannot commit',async state=>{

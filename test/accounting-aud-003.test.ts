@@ -1,4 +1,6 @@
 // AUD-003 — ported from evidence branch 3642ef9; fictional data and isolated storage.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -51,7 +53,7 @@ async function invoice(f:Fixture,n=1000,start='2026-01-01',end='2026-02-01'){
   if(!j)throw Error('fixture invoice journal missing');return {id:i.invoice_id,journal:j.id};
 }
 function paymentInput(f:string,i:string,amount:number,paid_at=at){return {family_id:f,amount,currency:'USD',paid_at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}]};}
-async function paid(f:string,i:string,n:number,instant=at){const input=paymentInput(f,i,n,instant),p=await record(ctx(),input);return {...p,input};}
+async function paid(f:string,i:string,n:number,instant=at,duplicate_ack=false){const input={...paymentInput(f,i,n,instant),...(duplicate_ack?{duplicate_ack:true}:{})},p=await record(ctx(),input);return {...p,input};}
 const backfill=(p:string)=>backfillLedgerSource(ctx(),{source_type:'payment',source_id:p});
 async function note(i:string,n:number){const d=await createCreditNote(ctx(),{invoice_id:i,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(owner),d.credit_note_id);return d.credit_note_id;}
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
@@ -59,7 +61,7 @@ it('AUD-003 refuses moving a recorded allocation to ordinary or credited invoice
     await resetFamilies();await enable('invoice','payment','credit_note');const f=await fixture(),a=await invoice(f),b=await invoice(f,1000,'2026-02-01','2026-03-01'),c=await invoice(f,1000,'2026-03-01','2026-04-01');
     await note(c.id,100);
     // Prepare both independently before either update, so one failed invariant cannot poison the next setup.
-    const p1=await paid(f.f,a.id,100),p2=await paid(f.f,a.id,100);await backfill(p1.payment_id);await backfill(p2.payment_id);
+    const p1=await paid(f.f,a.id,100),p2=await paid(f.f,a.id,100,at,true);await backfill(p1.payment_id);await backfill(p2.payment_id);
     expect(await stmt('SELECT status FROM invoices WHERE id=?1',b.id).first()).toEqual({status:'open'});
     expect(await count("SELECT COUNT(*) AS n FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'",c.id),'AUD-003 credited target setup').toBe(1);
     for(const {target,p,kind} of [{target:b.id,p:p1,kind:'ordinary target'},{target:c.id,p:p2,kind:'confirmed-credit-note target'}]){

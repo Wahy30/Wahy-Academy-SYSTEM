@@ -1,4 +1,6 @@
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E2b fictional fixtures.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Role } from '../src/contracts/types';
@@ -103,7 +105,7 @@ describe('E2b mine authorization and ownership',()=>{
   });
   it('own pending, confirmed and rejected rows expose only approved fields and allocations, never hashes or decider',async()=>{
     const {f,i}=await fixture();
-    const confirmed=await call(frt,'POST',path+'/'+id(4)+'/confirm',{role:'admin',body:{}});expect(confirmed.status).toBe(200);
+    const confirmed=await call(frt,'POST',path+'/'+id(4)+'/confirm',{role:'admin',body:{duplicate_ack:true}});expect(confirmed.status).toBe(200);
     const c=await confirmed.json<{confirmed_payment_id:string}>();
     const rejected=await call(frt,'POST',path+'/'+id(6)+'/reject',{role:'owner',body:{reason_code:'no_proof'}});expect(rejected.status).toBe(200);
     const foreign=await call(frt,'POST',path+'/'+id(3)+'/reject',{role:'admin',body:{reason_code:'duplicate'}});expect(foreign.status).toBe(200);

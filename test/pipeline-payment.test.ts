@@ -1,4 +1,6 @@
 // Partial Task 9 — Billing Slice 1 (B), UNREVIEWED. Fictional fixtures only.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { StageKey } from '../src/contracts/types';
@@ -26,7 +28,7 @@ async function invoice(f:string){
   const id=ulid();
   await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(id,f,at).run();return id;
 }
-const post=(f:string,i:string,n=1)=>call(frt,'POST','/api/billing/payments',{role:'admin',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:key(n),allocations:[{invoice_id:i,amount:100}]}});
+const post=(f:string,i:string,n=1,duplicate_ack=false)=>call(frt,'POST','/api/billing/payments',{role:'admin',body:{family_id:f,amount:100,currency:'USD',paid_at:at,idempotency_key:key(n),allocations:[{invoice_id:i,amount:100}],...(duplicate_ack?{duplicate_ack:true}:{})}});
 async function move(f:string,stage:StageKey){
   const reason=stage==='lost'?'price':stage==='disqualified'?'out_of_market':undefined;
   const cur=await computeStage(env.DB,f);
@@ -81,7 +83,7 @@ describe('first recorded payment: real route, outbox, cache and funnel',()=>{
     const event=await env.DB.prepare("SELECT id,status FROM events WHERE name='payment.recorded'").first<{id:string;status:string}>();
     expect(event!.status).toBe('done');
     expect(await count("SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1 AND handler='pipeline.onPaymentRecorded'",event!.id)).toBe(1);
-    expect((await post(f,i,2)).status).toBe(200);
+    expect((await post(f,i,2,true)).status).toBe(200);
     expect(await paidRows(f)).toEqual([h]);expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     const settled=await snapshot();expect(await dispatchEvent(env,frt,event!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
   });
@@ -106,14 +108,14 @@ describe('first recorded payment: real route, outbox, cache and funnel',()=>{
     expect(JSON.parse(events[0]!.payload_json)).toEqual({familyId:f,from:'lost',to:'paid',at:h.at});
     expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND action='create'")).toBe(auditBefore+1);
     expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
-    expect((await post(f,i,2)).status).toBe(200);
+    expect((await post(f,i,2,true)).status).toBe(200);
     expect(await history()).toEqual(after);expect(await eventRows()).toEqual(events);
   });
   it('a second payment after a later lost/disqualified stage cannot create another conversion',async()=>{
     for(const [index,stage] of (['lost','disqualified'] as const).entries()){
       const f=await family(index+1),i=await invoice(f);expect((await post(f,i,index*2+1)).status).toBe(200);
       await move(f,stage);const h=await paidRows(f),old=await computeStage(env.DB,f);
-      expect((await post(f,i,index*2+2)).status).toBe(200);
+      expect((await post(f,i,index*2+2,true)).status).toBe(200);
       expect(await paidRows(f)).toEqual(h);expect(await computeStage(env.DB,f)).toEqual(old);expect((await cache(f))!.stage_key).toBe(stage);
       await noEffect(envelope(f));
     }

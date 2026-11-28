@@ -1,6 +1,6 @@
-// Partial Task 12, manual/CSV only, UNREVIEWED.
+// Partial Task 12, manual/CSV and fake-only daily pull, UNREVIEWED.
 import { ApiError, type Authorization } from '../../contracts/api';
-import type { Tx } from '../../contracts/module';
+import type { Tx, HandlerTx } from '../../contracts/module';
 import { isIsoDate } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { ASSERT_PLAN, listRows, lookup, type Lookup } from './queries';
@@ -36,13 +36,13 @@ function conflicts(groups: Group[], state: Lookup[]) {
   const bad=state.filter(s=>s.overlap || (s.id!==null && !s.same)).flatMap(s=>groups[s.idx]!.rows);
   if(bad.length) conflict(bad);
 }
-export async function ingest(ctx: Ctx, rows: InputRow[]) {
-  requireScope(ctx.auth,'adSpend.manage');
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Shared write plan: request callers enforce RBAC; the internal job uses its runtime-owned Tx.
+export async function stageIngest(ctx: { db: D1Database; tx: HandlerTx; now: Date }, rows: InputRow[]) {
   const groups=groupRows(rows), values=groups.map(g=>g.value);
   const state=await lookup(ctx.db,values);
   conflicts(groups,state);
   const missing=state.filter(s=>s.id===null);
-  if(!missing.length) return { inserted:0, skipped:rows.length };
   const byIndex=new Map(state.map(s=>[s.idx,s]));
   ctx.tx.assert(ASSERT_PLAN,[JSON.stringify(values.map((v,i)=>({...v,expected_id:byIndex.get(i)!.id})))]);
   const at=ctx.now.toISOString();
@@ -52,6 +52,12 @@ export async function ingest(ctx: Ctx, rows: InputRow[]) {
     ctx.tx.run(`INSERT INTO ad_spend_daily (id,${FIELDS.join(',')},created_at,updated_at,created_by) VALUES (${params.slice(0,-1).map((_,i)=>'?'+(i+1)).join(',')},?${params.length-1},?${params.length})`,
       params,{entity:'ad_spend_daily',entityId:id,action:'create',after:value});
   }
+  return { groups, values, missing, byIndex };
+}
+export async function ingest(ctx: Ctx, rows: InputRow[]) {
+  requireScope(ctx.auth,'adSpend.manage');
+  const { groups, values, missing, byIndex }=await stageIngest(ctx,rows);
+  if(!missing.length) return { inserted:0, skipped:rows.length };
   try { await ctx.tx.commit(); }
   catch(e) {
     if(!(e instanceof ApiError && e.code==='conflict') && !/UNIQUE constraint failed: ad_spend_daily|ad_spend_overlap/i.test(String(e))) throw e;

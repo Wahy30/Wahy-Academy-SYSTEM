@@ -24,3 +24,7 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
   const sql='SELECT '+cols+' FROM '+kind+' WHERE deleted_at IS NULL AND id>?1'+(family===null?'':' AND family_id=?3')+' ORDER BY id LIMIT ?2';
   return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family])).all<{id:string}>()).results;
 }
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Until the integrator approves the historical cutover, do not introduce API spend into the legacy store for a currency already represented in Billing.
+export const NO_META_BILLING_ACCOUNT="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ad_spend_accounts WHERE platform='meta' AND currency=?1)";
+export async function hasMetaBillingAccount(db:D1Database,currency:string){return !(await db.prepare(NO_META_BILLING_ACCOUNT).bind(currency).first());}

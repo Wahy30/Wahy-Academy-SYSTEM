@@ -1,0 +1,52 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { api } from '../../../web/api';
+import { PageHeader, LoadingState, EmptyState, ErrorState, StatusBadge } from '../../../web/components';
+import { formatDate, formatInstant } from '../../../web/format';
+import { useResource } from '../../../web/useResource';
+import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decisionMetrics';
+import './decisionMetrics.css';
+
+const keys = Object.keys(METRICS) as DecisionMetricKey[];
+const currencies = ['USD', 'EGP'] as const;
+const currencyLabel = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: DecisionCurrency }) {
+  const meta = METRICS[metric.key], suppressed = suppressSample(metric);
+  const available = validValue(metric) && metric.unit === meta.unit && !suppressed;
+  const basis = basisLabel(metric.basis);
+  return <article className="card decision-metric" data-metric={metric.key}><h3>{meta.label}</h3>
+    <p className="decision-value">{available ? <bdi dir="ltr">{formatMetric(metric.value!, metric.unit, currency)}</bdi> : 'غير متاح'}</p>
+    {!available && <p className="hint">{suppressed ? reasonLabel('privacy_suppressed') : reasonLabel(metric.reason_code)}</p>}
+    {smallSample(metric) && <StatusBadge>عينة صغيرة</StatusBadge>}
+    {available && basis && <p className="hint">{basis}</p>}
+  </article>;
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Supersedes the local-placeholder-only UI proposal for this pilot screen, not its release gates:
+// pinned DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md:35 and CAC_LTV_REPORT_DESIGN.md:31–41.
+// The supplied endpoint DTO is newer; it is read-only, server-controlled and has no client-side totals.
+export function DecisionMetrics() {
+  const { resource, reload } = useResource<DecisionMetricsDto>('decision-metrics', signal => api('GET', '/reports/decision-metrics', undefined, signal));
+  const data = resource.status === 'ready' ? resource.data : null;
+  const groups = currencies.flatMap(currency => {
+    const matches = data?.currencies.filter(c => c.currency === currency) ?? [];
+    return matches.length === 1 && matches[0]!.metrics.length > 0 ? [{ currency, metrics: matches[0]!.metrics }] : [];
+  });
+  const trials = data?.attended_trials;
+  const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
+  return <section className="decision-screen" dir="rtl" aria-label="لوحة القرارات">
+    <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة · اقتراح غير مؤكد من المالك</p></PageHeader>
+    {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
+    {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
+    {data && <>
+      <p className="decision-period hint">الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة) · آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</p>
+      <p className="note">كل عملة مستقلة. لا إجماليات مشتركة أو تحويل عملات. المؤشرات تأتي من النظام وفق إتاحة البيانات.</p>
+      {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="لا توجد مؤشرات للفترة المحددة." /></div>}
+      {groups.map(({ currency, metrics }) => <section className="decision-currency" key={currency} aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3><div className="decision-grid">{keys.map(key => {
+        const matches = metrics.filter(m => m.key === key);
+        return <MetricCard key={key} currency={currency} metric={matches.length === 1 ? matches[0]! : { key, unit: METRICS[key].unit, value: null, availability: 'unavailable', reason_code: 'missing_input', n: null, small_sample: null, basis: '' }} />;
+      })}</div></section>)}
+      {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">افتراض غير مؤكد: التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'غير متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
+    </>}
+  </section>;
+}

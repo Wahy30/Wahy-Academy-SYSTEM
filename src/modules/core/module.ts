@@ -7,10 +7,14 @@ import * as api from './api';
 import { createImport, rejectImportRow, sealImport, completeImport, importReport } from './import-api';
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
+import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
 
 export const def: ModuleDef = {
   name: 'core',
   routes: [
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method: 'GET', path: '/settings/old-chats', handler: 'oldChatSettingsGet', permission: 'settings.manage' },
+    { method: 'PATCH', path: '/settings/old-chats', handler: 'oldChatSettingsSet', permission: 'settings.manage' },
     { method: 'POST', path: '/imports', handler: 'createImport', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/rejections', handler: 'rejectImportRow', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/seal', handler: 'sealImport', permission: 'imports.manage' },
@@ -56,6 +60,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily: { authRetention: authRetentionCleanup } };

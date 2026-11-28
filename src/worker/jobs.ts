@@ -98,7 +98,8 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     const final = attempts >= MAX_JOB_ATTEMPTS || !reg;
     const update = db
       .prepare(`UPDATE jobs SET attempts = ?2, error = ?3, status = ?4, locked_until = NULL, updated_at = ?5 WHERE id = ?1`)
-      .bind(row.id, attempts, String((e as Error)?.message ?? e).slice(0, 2000), final ? 'failed' : 'running', nowIso);
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      .bind(row.id, attempts, row.type==='imports.oldChatClassify'?'old chat classification failed':String((e as Error)?.message ?? e).slice(0, 2000), final ? 'failed' : 'running', nowIso);
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const failureTx = newTx();
     failureTx.assert(fence, fenceArgs);

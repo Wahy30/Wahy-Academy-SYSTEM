@@ -54,8 +54,9 @@ function isConflict(e:unknown){
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
-  if(ctx.auth.scope==='own')await getFamilyScoped(ctx.db,ctx.auth,v.family_id);
   const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
+  // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
+  if(ctx.auth.scope==='own')await getFamilyScoped(ctx.db,ctx.auth,v.family_id);
   checkAllocationLimit(v.allocations.length,limit);
   // 3D2: a stricter pilot default for every creator except a human owner/admin; exact replays above stay valid.
   const p=ctx.auth.principal;

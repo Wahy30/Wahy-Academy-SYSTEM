@@ -147,3 +147,8 @@ Required before Production, not yet fully implemented: no deletion or edit of co
 ### Phase H — unified reporting and close (unconfirmed, owner to confirm)
 - Financial aggregates come solely from posted journal lines, explicit currency and actual posting date. Contra-revenue reduces revenue; settlement is cash movement, not another expense/revenue. Historical reversals remain in their posting month and are attributed to original source in source/category summaries. Gross cash movements include internal transfers; not a formal cash-flow statement. Control balances are cumulative GL balances, not historical invoice aging.
 - Keep existing global reconciliation gate and owner-only versioned close/reopen. Checklist is advisory; database guards remain authoritative. Bounded pilot reads fail rather than truncate totals; scalable large-period/as-of reporting and individual historical subledger attribution remain integration requirements. Reviewed by ChatGPT only, not an independent human review.
+
+### Sizing assumption for go-live (2026-11-28, owner decision: Ahmed voice note 23:38:51 EET, verified WhatsApp +201062040181)
+- Expected real usage: at most about 10 system users and about 20 new customers per day, spread over the day.
+- Consequence: no large load testing. Staging CPU measurements (T02-05, T07-08: login ~20-25ms, subscription create ~46-151ms against a 30s standard-model limit) are sufficient evidence for this sizing; scale-up review only if usage grows beyond it.
+- Proposed by engineer, ChatGPT and Gemini; owners have NOT seen it.

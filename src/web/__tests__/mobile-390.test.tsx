@@ -3,20 +3,23 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import css from '../styles.css?raw';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import entry from '../../../index.html?raw';
 import { me, own, family, stamp, start, side, response } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import type { FamilySummary } from '../../modules/families/ui/client';
 import type { Trial } from '../../modules/trials/ui/validation';
 
+// Vitest 4.1.12 disables CSS imports by default, including .css?raw. Read the real file in this Node-backed test.
+const css=readFileSync(new NodeURL('../styles.css',import.meta.url),'utf8');
 const width=390;
 const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conversation',priority:null,next_step:'Fake followup',next_step_at:stamp,timezone:null,updated_at:stamp,primary_phone:'+12025550101',out_of_market:false,contact_opt_out:false};
 const end=new Date(Date.parse(start)+30*60_000).toISOString();
 const trial:Trial={id:'fictional-trial',child_id:family.children[0]!.id,family_id:family.id,teacher_id:own.id,status:'booked',starts_at:start,ends_at:end,duration_min:30,cairo:side(start,end),client:null,rescheduled_from_id:null,waiting_group_link:true,group_stage:'link_pending',group_link_deadline_at:stamp,group_link_sent_at:null,group_joined_at:null,report:null,offer_sent_at:null,created_at:stamp,updated_at:stamp};
 afterEach(()=>vi.unstubAllGlobals());
 
-// jsdom does not perform layout or evaluate viewport media queries. Inspect the real CSSOM
-// rules applicable at 390px, together with real rendered DOM hooks, not synthetic rectangles.
+// jsdom parses CSS rules; it does not render layout or evaluate viewport media queries.
+// Select applicable max-width rules at 390px ourselves and inspect the actual DOM hooks, not measured rectangles.
 function mobileRules(sheet:CSSStyleSheet){
   const rules:CSSStyleRule[]=[];
   for(const r of Array.from(sheet.cssRules)){
@@ -62,7 +65,9 @@ it.each([
     expect(table).toBeDefined();expect(table!.closest('[dir="rtl"]')).toBe(document.documentElement);
     const wrap=table!.parentElement!;
     expect(wrap.classList.contains('screen-table-scroll')).toBe(true);
+    expect(style.sheet,'the actual stylesheet must be parsed by jsdom').not.toBeNull();
     const base=Array.from(style.sheet!.cssRules).filter(r=>r.type===1) as CSSStyleRule[];
+    expect(base.length,'the stylesheet must contain parsed desktop rules').toBeGreaterThan(0);
     expect(declaration(base,'.screen-table-scroll table','min-width')).toBe('36rem');
     // At 16px/rem the desktop minimum is 576px. The opted-in mobile rule must override it.
     expect(wrap.classList.contains('mobile-cards')).toBe(true);

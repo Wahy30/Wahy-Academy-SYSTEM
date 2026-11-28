@@ -9,7 +9,7 @@ import { moneyRatio } from './acquisition';
 export type DecisionReason=null|'incomplete_period'|'missing_source'|'sales_cost_missing'|'immature_cohort'|'privacy_suppressed'|'zero_denominator'|'missing_input';
 export type DecisionValue={value:number|null;availability:'available'|'unavailable';reason_code:DecisionReason};
 const definitions=[
-  ['cost_per_paid_conversion_ad_only','minor','ad_only'],
+  ['cost_per_paid_conversion_ad_only','minor','period_flow'],
   ['cac_full','minor','full_allocated_acquisition_cost'],
   ['ltv_cash','minor','net_posted_customer_cash'],
   ['ltv_revenue','minor','net_posted_tuition_revenue'],
@@ -21,7 +21,11 @@ const definitions=[
 type Definition=(typeof definitions)[number];
 export type DecisionMetric=DecisionValue & {key:Definition[0];unit:Definition[1];basis:Definition[2];n:number|null;small_sample:boolean|null};
 export type DecisionMetricsDto={as_of:string;period:{from:string;to:string};currencies:{currency:Currency;metrics:DecisionMetric[]}[];attended_trials:DecisionValue};
-export type DecisionCurrencyInput={currency:Currency;adSpendMinor:number|null;spendCoverage:'complete'|'incomplete_period'|'missing_source';salesCostMinor:number|null;salesCostReason:null|'sales_cost_missing';paidFamilies:number|null;cohortNetCashMinor:number|null;cohortRevenueMinor:number|null;cohortFamilies:number|null;cohortMature:boolean;monthlyNetContributionMinor:number|null;matchedCohort?:boolean};
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// F02: internal evidence from a trusted source reader, never accepted from HTTP or serialized in the DTO.
+// Until a reviewed acquisition-window/cost/reconciliation producer exists, the route supplies no evidence.
+export type MatchedCohortEvidence={currency:Currency;period:{from:string;to:string};as_of:string;windowClosed:boolean;costUniverseComplete:boolean;reconciled:boolean;acquisitionPaidFamilyIds:readonly string[];paidFamilyIds:readonly string[];ltvFamilyIds:readonly string[]};
+export type DecisionCurrencyInput={currency:Currency;adSpendMinor:number|null;spendCoverage:'complete'|'incomplete_period'|'missing_source';salesCostMinor:number|null;salesCostReason:null|'sales_cost_missing';paidFamilies:number|null;cohortNetCashMinor:number|null;cohortRevenueMinor:number|null;cohortFamilies:number|null;cohortMature:boolean;monthlyNetContributionMinor:number|null;matchedCohort?:false|MatchedCohortEvidence};
 export type DecisionMetricsInput={as_of:string;period:{from:string;to:string};currencies:readonly DecisionCurrencyInput[];attendedTrials?:{count:number|null;families:number|null}};
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -36,7 +40,13 @@ function metric(def:Definition,n:number|null,gate:DecisionReason,calculate:()=>E
   const v=reason?unavailable(reason):result!.reason?unavailable(result!.reason):available(result!.value!);
   return {key:def[0],unit:def[1],basis:def[2],...v,n:v.availability==='available'?n:null,small_sample:v.reason_code==='privacy_suppressed'?true:v.availability==='available'?false:null};
 }
-function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):DecisionMetric[]{
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Equal scalar counts are not membership evidence. Require unique identities and exact set equality.
+function sameMembers(a:readonly string[],b:readonly string[],n:number|null):boolean{
+  if(n===null||!Array.isArray(a)||!Array.isArray(b)||a.length!==n||b.length!==n||[...a,...b].some(id=>typeof id!=='string'||!id))return false;
+  const left=new Set(a),right=new Set(b);return left.size===n&&right.size===n&&b.every(id=>left.has(id));
+}
+function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined,input:DecisionMetricsInput):DecisionMetric[]{
   if(!r)return definitions.map(([key,unit,basis])=>({key,unit,basis,...unavailable('missing_source'),n:null,small_sample:null}));
   const {adSpendMinor,spendCoverage,salesCostMinor,salesCostReason,paidFamilies,cohortNetCashMinor,cohortRevenueMinor,cohortFamilies,cohortMature,monthlyNetContributionMinor}=r;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -48,8 +58,11 @@ function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):Deci
   const fullGate:DecisionReason=coverage??(salesCostMinor===null||salesCostReason!==null?'sales_cost_missing':null);
   const maturity:DecisionReason=cohortMature?null:'immature_cohort';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Receipt-month and ad-period facts do not prove a matched acquisition cohort (DESIGN:57).
-  const matching:DecisionReason=r.matchedCohort===false?'missing_input':null;
+  // F02: require explicit same-currency, same-period, same-observation, closed and reconciled evidence (DESIGN:57,76–78).
+  const e=r.matchedCohort;
+  const acquisitionMatched=!!e&&e.currency===currency&&e.period?.from===input.period.from&&e.period?.to===input.period.to&&e.as_of===input.as_of&&e.windowClosed===true&&e.costUniverseComplete===true&&e.reconciled===true&&sameMembers(e.acquisitionPaidFamilyIds,e.paidFamilyIds,paidFamilies);
+  const acquisitionGate:DecisionReason=acquisitionMatched?null:'missing_input';
+  const matching:DecisionReason=acquisitionMatched&&e&&sameMembers(e.paidFamilyIds,e.ltvFamilyIds,cohortFamilies)?null:'missing_input';
   const fullCost=()=>m(adSpendMinor===null||salesCostMinor===null?null:moneyRatio(adSpendMinor+salesCostMinor,1));
   const cac=()=>costPerPaidConversion(fullCost(),paidFamilies);
   const cashLtv=()=>cohortLtv(m(cohortNetCashMinor),cohortFamilies);
@@ -58,14 +71,14 @@ function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):Deci
   // maturity gates realized LTV, not ROAS/ROI. Both sample gates apply to LTV:CAC.
   return [
     metric(definitions[0],paidFamilies,coverage,()=>costPerPaidConversion(m(adSpendMinor),paidFamilies)),
-    metric(definitions[1],paidFamilies,fullGate,cac),
+    metric(definitions[1],paidFamilies,fullGate??acquisitionGate,cac),
     metric(definitions[2],cohortFamilies,maturity,cashLtv),
     metric(definitions[3],cohortFamilies,maturity,()=>cohortLtv(m(cohortRevenueMinor),cohortFamilies)),
     metric(definitions[4],cohortFamilies,coverage??matching,()=>roas(m(cohortRevenueMinor),m(adSpendMinor))),
     metric(definitions[5],cohortFamilies,fullGate??matching,()=>roi(m(cohortRevenueMinor),fullCost())),
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // Nonpositive contribution cannot recover cost; keep the existing payback formula for positive inputs.
-    metric(definitions[6],paidFamilies,fullGate,()=>{const c=cac();return c.reason?c:monthlyNetContributionMinor!==null&&monthlyNetContributionMinor<0?{value:null,currency,reason:'zero_denominator'}:paybackMonths(m(c.value),m(monthlyNetContributionMinor));}),
+    metric(definitions[6],paidFamilies,fullGate??acquisitionGate,()=>{const c=cac();return c.reason?c:monthlyNetContributionMinor!==null&&monthlyNetContributionMinor<0?{value:null,currency,reason:'zero_denominator'}:paybackMonths(m(c.value),m(monthlyNetContributionMinor));}),
     // F03: matched aggregate cash / full cost, scaled and rounded once in economics.ts.
     // ROAS above already uses aggregate revenue / aggregate ad spend.
     metric(definitions[7],cohortFamilies,fullGate??maturity??matching,()=>ltvToCac(m(cohortNetCashMinor),fullCost()),paidFamilies),
@@ -88,5 +101,5 @@ export function buildDecisionMetrics(input:DecisionMetricsInput):DecisionMetrics
     if(!CURRENCIES.includes(r.currency)||rows.has(r.currency))throw new Error('invalid or duplicate decision currency');
     rows.set(r.currency,r);
   }
-  return {as_of:input.as_of,period:{from:input.period.from,to:input.period.to},currencies:CURRENCIES.map(currency=>({currency,metrics:buildCurrency(currency,rows.get(currency))})),attended_trials:attended(input.attendedTrials)};
+  return {as_of:input.as_of,period:{from:input.period.from,to:input.period.to},currencies:CURRENCIES.map(currency=>({currency,metrics:buildCurrency(currency,rows.get(currency),input)})),attended_trials:attended(input.attendedTrials)};
 }

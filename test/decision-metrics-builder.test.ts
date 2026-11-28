@@ -2,7 +2,14 @@
 // Fictional pure DTO cases; no release, DB, route, or real accounting data.
 import { expect,it } from 'vitest';
 import { buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetricsInput,type DecisionMetric } from '../src/modules/reports/decision-metrics';
-const row=(overrides:Partial<DecisionCurrencyInput>={}):DecisionCurrencyInput=>({currency:'USD',adSpendMinor:40000,spendCoverage:'complete',salesCostMinor:20000,salesCostReason:null,paidFamilies:20,cohortNetCashMinor:90000,cohortRevenueMinor:120000,cohortFamilies:20,cohortMature:true,monthlyNetContributionMinor:1200,...overrides});
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Synthetic matched evidence for existing arithmetic/gate tests only, not a real acquisition proof.
+const row=(overrides:Partial<DecisionCurrencyInput>={}):DecisionCurrencyInput=>{
+  const r:DecisionCurrencyInput={currency:'USD',adSpendMinor:40000,spendCoverage:'complete',salesCostMinor:20000,salesCostReason:null,paidFamilies:20,cohortNetCashMinor:90000,cohortRevenueMinor:120000,cohortFamilies:20,cohortMature:true,monthlyNetContributionMinor:1200,...overrides};
+  if('matchedCohort' in overrides)return r;
+  const ids=(n:number|null)=>Array.from({length:n??0},(_,i)=>'fake-family-'+i);
+  return {...r,matchedCohort:{currency:r.currency,period:{from:'2026-01-01',to:'2026-02-01'},as_of:'2026-05-01T00:00:00.000Z',windowClosed:true,costUniverseComplete:true,reconciled:true,acquisitionPaidFamilyIds:ids(r.paidFamilies),paidFamilyIds:ids(r.paidFamilies),ltvFamilyIds:ids(r.cohortFamilies)}};
+};
 const input=(currencies:DecisionCurrencyInput[]=[row()]):DecisionMetricsInput=>({as_of:'2026-05-01T00:00:00.000Z',period:{from:'2026-01-01',to:'2026-02-01'},currencies,attendedTrials:{count:24,families:20}});
 const metrics=(overrides:Partial<DecisionCurrencyInput>={})=>buildDecisionMetrics(input([row(overrides)])).currencies[0]!.metrics;
 const find=(rows:DecisionMetric[],key:DecisionMetric['key'])=>rows.find(r=>r.key===key)!;
@@ -10,7 +17,7 @@ const blocked=(r:DecisionMetric,reason:string)=>expect(r).toMatchObject({value:n
 it('emits the exact screen DTO keys, units, basis and integer values',()=>{
   const dto=buildDecisionMetrics(input([row(),row({currency:'EGP'})]));
   expect(dto).toEqual({as_of:input().as_of,period:input().period,currencies:['USD','EGP'].map(currency=>({currency,metrics:[
-    ['cost_per_paid_conversion_ad_only','minor','ad_only',2000],['cac_full','minor','full_allocated_acquisition_cost',3000],
+    ['cost_per_paid_conversion_ad_only','minor','period_flow',2000],['cac_full','minor','full_allocated_acquisition_cost',3000],
     ['ltv_cash','minor','net_posted_customer_cash',4500],['ltv_revenue','minor','net_posted_tuition_revenue',6000],
     ['roas','x10000','matched_cohort',30000],['roi','bp','full_allocated_acquisition_cost',10000],
     ['payback_months','months','full_allocated_acquisition_cost',3],['ltv_to_cac','x10000','matched_cohort',15000],

@@ -17,7 +17,7 @@ const fail = (message: string): never => { throw new ApiError('validation', mess
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The existing queries are global. TODO(owner): define sales team scope; never treat it as all or own. */
-function requireAll(auth: Authorization) {
+export function requireAll(auth: Authorization) {
   if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
 }
 function exactParams(q: Params, keys: readonly string[]) {
@@ -27,7 +27,7 @@ function dateParam(value: string | undefined): string {
   if (!isIsoDate(value)) throw new ApiError('validation', 'dates must be valid YYYY-MM-DD (Cairo)');
   return value;
 }
-function monthParam(q: Params): string {
+export function monthParam(q: Params): string {
   exactParams(q, ['month']);
   const value = q.month?.[0];
   // Keep previous/next month and the owning query's date arithmetic within four-digit years.

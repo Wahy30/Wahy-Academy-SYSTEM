@@ -1,5 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { useState } from 'react';
 import { api } from '../../../web/api';
+import { addDays,cairoToday } from '../../../shared/time';
 import { PageHeader, LoadingState, EmptyState, ErrorState, StatusBadge } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
@@ -26,7 +28,9 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
 // pinned DASHBOARD-PHASE1-CAC-LTV-PAYBACK.md:35 and CAC_LTV_REPORT_DESIGN.md:31–41.
 // The supplied endpoint DTO is newer; it is read-only, server-controlled and has no client-side totals.
 export function DecisionMetrics() {
-  const { resource, reload } = useResource<DecisionMetricsDto>('decision-metrics', signal => api('GET', '/reports/decision-metrics', undefined, signal));
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const [month,setMonth]=useState(()=>addDays(cairoToday(new Date()).slice(0,7)+'-01',-1).slice(0,7));
+  const { resource, reload } = useResource<DecisionMetricsDto>(month?'decision-metrics:'+month:null, signal => api('GET', '/reports/decision-metrics?month='+encodeURIComponent(month), undefined, signal));
   const data = resource.status === 'ready' ? resource.data : null;
   const groups = currencies.flatMap(currency => {
     const matches = data?.currencies.filter(c => c.currency === currency) ?? [];
@@ -36,11 +40,12 @@ export function DecisionMetrics() {
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
   return <section className="decision-screen" dir="rtl" aria-label="لوحة القرارات">
     <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة · اقتراح غير مؤكد من المالك</p></PageHeader>
+    <label>الشهر (بتوقيت القاهرة) <input type="month" value={month} onChange={e=>setMonth(e.target.value)} /></label>
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {data && <>
       <p className="decision-period hint">الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة) · آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</p>
-      <p className="note">كل عملة مستقلة. لا إجماليات مشتركة أو تحويل عملات. المؤشرات تأتي من النظام وفق إتاحة البيانات.</p>
+      <p className="note">كل عملة مستقلة. لا إجماليات مشتركة أو تحويل عملات. المؤشرات تأتي من النظام وفق إتاحة البيانات. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، وليس إثباتًا مستقلًا.</p>
       {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="لا توجد مؤشرات للفترة المحددة." /></div>}
       {groups.map(({ currency, metrics }) => <section className="decision-currency" key={currency} aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3><div className="decision-grid">{keys.map(key => {
         const matches = metrics.filter(m => m.key === key);

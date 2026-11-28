@@ -1,6 +1,7 @@
 import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
+import { decisionMetrics as readDecisionMetrics } from './decision-route';
 
 type C = Parameters<RouteHandler>[0];
 const ctx = (c: C): s.Ctx => {
@@ -12,3 +13,5 @@ export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.r
 export const stopReasons: RouteHandler = async (c) => c.json(await s.stopReasons(ctx(c), c.req.queries()));
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const acquisition: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await s.acquisition(ctx(c), c.req.queries())); };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const decisionMetrics: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await readDecisionMetrics(ctx(c), c.req.queries())); };

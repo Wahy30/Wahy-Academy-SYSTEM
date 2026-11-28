@@ -25,6 +25,7 @@ const reasons: Record<string, string> = {
   spend_unsealed: 'نقص أو عدم اكتمال بيانات الإنفاق', spend_stale: 'نقص أو عدم اكتمال بيانات الإنفاق',
   sales_cost_missing: 'تكلفة المبيعات غير محددة', immature_cohort: 'الدفعة لم تكتمل فترة نضجها',
   privacy_suppressed: 'عينة صغيرة', zero_denominator: 'لا يوجد مقام', missing_input: 'البيانات المطلوبة غير مكتملة',
+  incomplete_period: 'الفترة غير مكتملة أو بيانات الإنفاق ناقصة',
   missing_source: 'مصدر البيانات غير متاح', owner_decision_required: 'التعريف لم يعتمد بعد',
   reconciliation_failed: 'لم تكتمل مطابقة البيانات', currency_mismatch: 'العملات غير متطابقة',
 };

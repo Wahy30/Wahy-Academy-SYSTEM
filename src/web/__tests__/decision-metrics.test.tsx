@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // jsdom DOM/CSS assertions, not rendered screenshots or measured layout.
 import { act } from 'react';
+import { addDays,cairoToday } from '../../shared/time';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ const click = async (label: string) => { const b = [...host.querySelectorAll('bu
 it('loads the exact GET, then renders two independent currency sections and eight cards each', async () => {
   const d = deferred<Response>(), fetcher = vi.fn(() => d.promise); vi.stubGlobal('fetch', fetcher);
   await render(); expect(host.querySelector('[role="status"]')?.textContent).toContain('جاري التحميل'); expect(host.querySelector('[data-metric]')).toBeNull();
-  expect(fetcher).toHaveBeenCalledWith('/api/reports/decision-metrics', expect.objectContaining({ method: 'GET', cache: 'no-store' }));
+  expect(fetcher).toHaveBeenCalledWith('/api/reports/decision-metrics?month='+addDays(cairoToday(new Date()).slice(0,7)+'-01',-1).slice(0,7), expect.objectContaining({ method: 'GET', cache: 'no-store' }));
   await act(async () => d.resolve(response(decisionFixture)));
   expect(host.querySelectorAll('[data-currency]')).toHaveLength(2);
   for (const c of ['USD', 'EGP']) expect(host.querySelectorAll('[data-currency="' + c + '"] [data-metric]')).toHaveLength(8);
@@ -68,7 +69,7 @@ it('routes owner/admin only with all financial scopes and stops showing data aft
   for (const next of [without(me('owner'), 'billing.read'), without(me('owner'), 'adSpend.read'), without(me('owner'), 'reports.read'), me('marketing'), me('sales'), me('teacher'), me('coordinator')]) {
     actor = next; fetcher.mockClear(); await act(async () => window.dispatchEvent(new Event('focus')));
     expect([...host.querySelectorAll('nav button')].some(b => b.textContent === 'لوحة القرارات')).toBe(false); expect(host.querySelector('[data-metric]')).toBeNull();
-    expect(fetcher.mock.calls.some(c => c[0] === '/api/reports/decision-metrics')).toBe(false);
+    expect(fetcher.mock.calls.some(c => c[0].startsWith('/api/reports/decision-metrics?month='))).toBe(false);
   }
   actor = me('admin'); await act(async () => window.dispatchEvent(new Event('focus'))); expect(host.querySelectorAll('[data-metric]')).toHaveLength(16);
 });

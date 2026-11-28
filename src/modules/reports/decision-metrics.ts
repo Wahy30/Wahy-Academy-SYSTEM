@@ -21,7 +21,7 @@ const definitions=[
 type Definition=(typeof definitions)[number];
 export type DecisionMetric=DecisionValue & {key:Definition[0];unit:Definition[1];basis:Definition[2];n:number|null;small_sample:boolean|null};
 export type DecisionMetricsDto={as_of:string;period:{from:string;to:string};currencies:{currency:Currency;metrics:DecisionMetric[]}[];attended_trials:DecisionValue};
-export type DecisionCurrencyInput={currency:Currency;adSpendMinor:number|null;spendCoverage:'complete'|'incomplete_period'|'missing_source';salesCostMinor:number|null;salesCostReason:null|'sales_cost_missing';paidFamilies:number|null;cohortNetCashMinor:number|null;cohortRevenueMinor:number|null;cohortFamilies:number|null;cohortMature:boolean;monthlyNetContributionMinor:number|null};
+export type DecisionCurrencyInput={currency:Currency;adSpendMinor:number|null;spendCoverage:'complete'|'incomplete_period'|'missing_source';salesCostMinor:number|null;salesCostReason:null|'sales_cost_missing';paidFamilies:number|null;cohortNetCashMinor:number|null;cohortRevenueMinor:number|null;cohortFamilies:number|null;cohortMature:boolean;monthlyNetContributionMinor:number|null;matchedCohort?:boolean};
 export type DecisionMetricsInput={as_of:string;period:{from:string;to:string};currencies:readonly DecisionCurrencyInput[];attendedTrials?:{count:number|null;families:number|null}};
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -46,6 +46,9 @@ function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):Deci
   const coverage:DecisionReason=spendCoverage==='complete'?null:spendCoverage;
   const fullGate:DecisionReason=coverage??(salesCostMinor===null||salesCostReason!==null?'sales_cost_missing':null);
   const maturity:DecisionReason=cohortMature?null:'immature_cohort';
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Receipt-month and ad-period facts do not prove a matched acquisition cohort (DESIGN:57).
+  const matching:DecisionReason=r.matchedCohort===false?'missing_input':null;
   const fullCost=()=>m(adSpendMinor===null||salesCostMinor===null?null:moneyRatio(adSpendMinor+salesCostMinor,1));
   const cac=()=>costPerPaidConversion(fullCost(),paidFamilies);
   const cashLtv=()=>cohortLtv(m(cohortNetCashMinor),cohortFamilies);
@@ -57,10 +60,10 @@ function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):Deci
     metric(definitions[1],paidFamilies,fullGate,cac),
     metric(definitions[2],cohortFamilies,maturity,cashLtv),
     metric(definitions[3],cohortFamilies,maturity,()=>cohortLtv(m(cohortRevenueMinor),cohortFamilies)),
-    metric(definitions[4],cohortFamilies,coverage,()=>roas(m(cohortRevenueMinor),m(adSpendMinor))),
-    metric(definitions[5],cohortFamilies,fullGate,()=>roi(m(cohortRevenueMinor),fullCost())),
+    metric(definitions[4],cohortFamilies,coverage??matching,()=>roas(m(cohortRevenueMinor),m(adSpendMinor))),
+    metric(definitions[5],cohortFamilies,fullGate??matching,()=>roi(m(cohortRevenueMinor),fullCost())),
     metric(definitions[6],paidFamilies,fullGate,()=>{const c=cac();return c.reason?c:paybackMonths(m(c.value),m(monthlyNetContributionMinor));}),
-    metric(definitions[7],cohortFamilies,fullGate??maturity,()=>{const l=cashLtv(),c=cac();return l.reason?l:c.reason?c:ltvToCac(m(l.value),m(c.value));},paidFamilies),
+    metric(definitions[7],cohortFamilies,fullGate??maturity??matching,()=>{const l=cashLtv(),c=cac();return l.reason?l:c.reason?c:ltvToCac(m(l.value),m(c.value));},paidFamilies),
   ];
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

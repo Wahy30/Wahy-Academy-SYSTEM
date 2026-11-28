@@ -10,7 +10,7 @@ import * as api from './api';
 import { stageSubscription, subscriptionImportStatus, importSubscription } from './import-service';
 import { subscriptionImportCleanup } from './import-privacy';
 import { GENERATE_JOB } from './keys';
-import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged, pauseHoldCheck } from './handlers';
+import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged, pauseHoldCheck, pauseResumeCheck } from './handlers';
 
 export const def: ModuleDef = {
   name: 'subscriptions',
@@ -54,6 +54,7 @@ export const module: ModuleImpl = {
   api: { ...api, stageSubscription, subscriptionImportStatus },
   handlers: { onFamilyMerged, onFamilyAnonymized },
   daily: { pauseHolds: pauseHoldCheck, lessons: daily },
-  every5m: { pauseHolds: pauseHoldCheck, importCleanup: subscriptionImportCleanup },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  every5m: { pauseHolds: pauseHoldCheck, autoResume: pauseResumeCheck, importCleanup: subscriptionImportCleanup },
   jobs: { [GENERATE_JOB]: generateLessons, 'imports.subscription': importSubscription },
 };

@@ -5,10 +5,13 @@ import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, isAnonymized, mergePath } 
 import { cairoToday } from '../../shared/time';
 import { ERASED_STOP_REASON, GENERATE_BATCH, GENERATE_JOB } from './keys';
 import { generateBatch } from './service';
+import { isolateGeneration } from './lesson-generation';
 import { autoResume, processPauseHolds } from './pause-service';
 import { eraseSubscriptionImports, mergeSubscriptionImports } from './import-privacy';
 
 export const pauseHoldCheck: PeriodicHook = async ({ env, tx, now }) => { await processPauseHolds(env.DB, tx, now); };
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export const pauseResumeCheck: PeriodicHook = async ({ env, tx, now }) => { await autoResume(env.DB, tx, cairoToday(now), now, 10); };
 
 const REDACTED = '[REDACTED]';
 
@@ -138,3 +141,5 @@ export const daily: DailyHook = async ({ env, tx, now, today }) => {
 
 /** دفعة توليد (١٠ اشتراكات) — الأثر + الـ cursor في نفس الـ batch. */
 export const generateLessons: JobRunner = async (job, { env, tx, now }) => generateBatch(env.DB, tx, job.cursor, now, GENERATE_BATCH);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+generateLessons.isolate = (job, {env, now}) => isolateGeneration(env.DB, job.cursor, now);

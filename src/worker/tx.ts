@@ -203,6 +203,8 @@ export class TxImpl implements Tx {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {
       if (isGuardViolation(e)) throw new ApiError('conflict', 'record changed since you loaded it; reload');
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
       throw e;
     }
     const eventIds = [...this.eventIds];

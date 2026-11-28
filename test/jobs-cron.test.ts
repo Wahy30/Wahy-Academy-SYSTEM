@@ -6,7 +6,7 @@ import { CRON_DAILY, CRON_EVERY_5_MIN, cronHeartbeatKey, handleScheduled } from 
 import { TxImpl } from '../src/worker/tx';
 import { localDate } from '../src/shared/time';
 import worker from '../src/worker/index';
-import { count, listenerControl, resetTables, testRuntime } from './support/harness';
+import { call, count, listenerControl, resetTables, testRuntime } from './support/harness';
 import { ulid } from '../src/shared/ulid';
 
 const seen: string[] = [];
@@ -142,3 +142,26 @@ describe('مهمة ١ — الـ Cron الاتنين', () => {
     expect(localDate(new Date('2026-07-01T20:30:00Z'))).toBe('2026-07-01'); // 23:30
   });
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('an outbox query failure leaves jobs and hooks running, alerts and reports heartbeat diagnostics', async () => {
+  await resetTables(); await env.DB.exec('CREATE TABLE IF NOT EXISTS demo_rows (id TEXT PRIMARY KEY, n INTEGER NOT NULL)'); await env.DB.exec('DELETE FROM demo_rows');
+  const id=await enqueue('batcher.fill',{total:1}), now=new Date(Date.now()-60_000);
+  let ran=0;
+  const extra:ModuleImpl={def:{name:'cronProbe',routes:[],tables:[],emits:[],handles:{}},api:{},every5m:{async bad(){throw Error('fake hook failure');},async good(){ran++;}},daily:{async bad(){throw Error('fake daily failure');}}};
+  const rt2=testRuntime([batcher,extra]), real=env.DB, proxy=Object.create(real) as D1Database;
+  proxy.prepare=(sql:string)=>{if(sql.includes('SELECT id FROM events')&&sql.includes('attempts <'))throw Error('fake outbox query failure');return real.prepare(sql);};
+  proxy.batch=real.batch.bind(real);
+  const result=await handleScheduled(CRON_EVERY_5_MIN,{...env,DB:proxy},rt2,now);
+  expect(result).toMatchObject({outbox:null,outbox_failed:true,outbox_alert_failed:false,jobs:{done:1},hooks:{failed:expect.arrayContaining(['cronProbe.bad'])}});
+  expect(ran).toBe(1); expect(await count('SELECT COUNT(*) AS n FROM demo_rows')).toBe(1);
+  expect(await env.DB.prepare('SELECT status FROM jobs WHERE id=?1').bind(id).first()).toEqual({status:'done'});
+  expect(await count('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1','cron_outbox_failed:'+now.toISOString().slice(0,13))).toBe(1);
+  await handleScheduled(CRON_EVERY_5_MIN,{...env,DB:proxy},rt2,now);
+  expect(await count('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1','cron_outbox_failed:'+now.toISOString().slice(0,13))).toBe(1);
+  await handleScheduled(CRON_DAILY,env,rt2,now);
+  const res=await call(rt2,'POST','/api/system/health-check',{role:'admin'}); expect(res.status).toBe(200);
+  const body=await res.json<{cron:{every5m:{age_seconds:number};daily:{age_seconds:number}}}>();
+  expect(body).toMatchObject({cron:{every5m:{at:now.toISOString(),outbox_failed:true,failed_hooks:expect.arrayContaining(['cronProbe.bad'])},daily:{at:now.toISOString(),failed_hooks:expect.arrayContaining(['cronProbe.bad'])}}});
+  expect(body.cron.every5m.age_seconds).toBeGreaterThanOrEqual(60); expect(body.cron.daily.age_seconds).toBeGreaterThanOrEqual(60);
+},120000);

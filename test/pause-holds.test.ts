@@ -217,3 +217,42 @@ describe('Task 7b — pause holds', () => {
     expect(await row(s.id)).toMatchObject({ status: 'stopped', stop_reason_key: 'erased' });
   });
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('a 30-day cron gap releases the expired hold and alerts instead of silently rebooking', async () => {
+  const {s} = await setup(); await pause(s.id,5);
+  await runDaily(env,frt,dateAt(30)); await run(dateAt(30));
+  const current=await row(s.id); expect(current).toMatchObject({status:'paused',pause_released_on:addDays(TODAY,30)});
+  const key='pause_return_review:'+current.pause_id;
+  expect(await env.DB.prepare('SELECT type_key,scope,assignee_id,status FROM tasks WHERE dedupe_key=?1').bind(key).first()).toEqual({type_key:'system_alert',scope:'system',assignee_id:'role:admin',status:'open'});
+  await run(dateAt(30)); expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1',key)).toBe(1);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('periodic hold initialization precedes auto-resume while the reservation is still valid', async () => {
+  const {s} = await setup(); await pause(s.id,5);
+  await env.DB.prepare('UPDATE subscriptions SET pause_id=NULL,pause_hold_until=NULL,pause_warning_on=NULL,pause_warned_at=NULL,pause_released_on=NULL WHERE id=?1').bind(s.id).run();
+  await run(dateAt(6)); expect((await row(s.id)).status).toBe('active');
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('more than 80 overdue pauses are released and alerted in bounded pages without starvation', async () => {
+  const {s,f,t}=await setup(); await pause(s.id,20);
+  const clock=dateAt(31), stamp=dateAt(0).toISOString();
+  for(let start=0;start<80;start+=10){
+    const stmts:D1PreparedStatement[]=[];
+    for(let i=start;i<start+10;i++){
+      const child='fake_pause_child_'+i, id='fake_pause_sub_'+i;
+      stmts.push(env.DB.prepare("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES (?1,?2,'Fake child',?3,?3)").bind(child,f.familyId,stamp));
+      stmts.push(env.DB.prepare("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,status,start_date,paused_at,pause_return_date,pause_id,pause_hold_until,pause_warning_on,schedule_tz,created_at,updated_at) SELECT ?1,?2,?3,?4,package_id,agreed_amount,currency,'paused',start_date,paused_at,pause_return_date,?1,pause_hold_until,pause_warning_on,schedule_tz,?5,?5 FROM subscriptions WHERE id=?6").bind(id,child,f.familyId,t,stamp,s.id));
+    }
+    await env.DB.batch(stmts);
+  }
+  const released=()=>n("SELECT COUNT(*) AS n FROM subscriptions WHERE status='paused' AND pause_released_on IS NOT NULL");
+  const alerts=()=>n("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key LIKE 'pause_return_review:%'");
+  await runDaily(env,frt,clock); expect(await released()).toBe(10); expect(await alerts()).toBe(10);
+  for(let i=1;i<=8;i++)await run(new Date(clock.getTime()+i*5*60_000));
+  expect(await released()).toBe(81); expect(await alerts()).toBe(81);
+  await run(new Date(clock.getTime()+45*60_000)); expect(await alerts()).toBe(81);
+  expect(await n("SELECT COUNT(*) AS n FROM subscriptions WHERE status='active'")).toBe(0);
+},120000);

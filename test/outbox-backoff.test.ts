@@ -39,15 +39,27 @@ it('clamps the per-tick limit and counts chained claims inside the same budget',
   await runOutbox(env,chain,at(5),1);
   expect(await count("SELECT COUNT(*) AS n FROM events WHERE status='done'")).toBe(before+1);
 });
-it('creates one audited daily alert per fixed failure kind, with no raw error or payload in titles',async()=>{
+it('creates one audited daily alert per fixed failure kind with all dead event IDs and no raw error or payload',async()=>{
   listenerControl.alwaysFail=true;
   const a=await event(undefined,4,'failed'),b=await event(undefined,4,'failed'),bad=await event('{',4,'failed');
   expect(await runOutbox(env,rt,now)).toEqual({done:0,retry:0,failed:3,skipped:0});
   for(const id of [a,b,bad])expect(await state(id)).toMatchObject({status:'failed',attempts:5,next_attempt_at:null});
   const keys=async()=> (await env.DB.prepare("SELECT dedupe_key,title FROM tasks WHERE type_key='system_alert' ORDER BY dedupe_key").all<{dedupe_key:string;title:string}>()).results;
   expect((await keys()).map(x=>x.dedupe_key)).toEqual(['event_failed:handler_failure:2026-01-15','event_failed:invalid_payload:2026-01-15']);
-  for(const row of await keys())expect(row.title).not.toMatch(/boom|\{|[0-9A-HJKMNP-TV-Z]{26}/);
-  await event(undefined,4,'failed',at(1440));expect(await runOutbox(env,rt,at(1440))).toMatchObject({failed:1});
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const firstDay=await keys();
+  expect(firstDay[0]!.title.split('\n').slice(1).sort()).toEqual([a,b].sort());
+  expect(firstDay[1]!.title.split('\n').slice(1)).toEqual([bad]);
+  for(const row of firstDay)expect(row.title).not.toMatch(/boom|\{/);
+  expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='append_event' AND entity_id=(SELECT id FROM tasks WHERE dedupe_key='event_failed:handler_failure:2026-01-15')")).toBe(1);
+  // A previously dead event can be re-queued and fail again on the same day; its ID must not be appended twice.
+  await env.DB.prepare("UPDATE events SET attempts=4 WHERE id=?1").bind(a).run();
+  expect(await dispatchEvent(env,rt,a,at(5))).toBe('failed');
+  expect(await keys()).toEqual(firstDay);
+  expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='append_event' AND entity_id=(SELECT id FROM tasks WHERE dedupe_key='event_failed:handler_failure:2026-01-15')")).toBe(1);
+  const tomorrow=await event(undefined,4,'failed',at(1440));expect(await runOutbox(env,rt,at(1440))).toMatchObject({failed:1});
+  expect((await keys()).find(x=>x.dedupe_key==='event_failed:handler_failure:2026-01-16')!.title.split('\n').slice(1)).toEqual([tomorrow]);
+  expect((await keys()).find(x=>x.dedupe_key==='event_failed:handler_failure:2026-01-15')!.title).toBe(firstDay[0]!.title);
   expect((await keys()).map(x=>x.dedupe_key)).toEqual(['event_failed:handler_failure:2026-01-15','event_failed:handler_failure:2026-01-16','event_failed:invalid_payload:2026-01-15']);
   expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='create' AND entity_id IN (SELECT id FROM tasks WHERE type_key='system_alert')")).toBe(3);
 });
@@ -83,4 +95,14 @@ it('an expired runner cannot overwrite a newer completed event',async()=>{
   finally{release();}
   expect(await first).toBe('skipped');expect(await state(id)).toMatchObject({status:'done',attempts:0,next_attempt_at:null});
   expect(await count('SELECT COUNT(*) AS n FROM demo_effects WHERE event_id=?1',id)).toBe(1);
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('rejects invalid batch limits without claiming events and caps large positive integers',async()=>{
+  const id=await event();const before=await state(id);
+  for(const limit of [1.5,NaN,Infinity,0,-1,Number.MAX_SAFE_INTEGER+1])await expect(runOutbox(env,rt,now,limit)).rejects.toThrow('outbox limit must be a positive safe integer');
+  expect(await state(id)).toEqual(before);expect(listenerControl.calls).toBe(0);
+  for(let i=0;i<OUTBOX_BATCH_LIMIT;i++)await event();
+  expect(await runOutbox(env,rt,now,1e9)).toEqual({done:OUTBOX_BATCH_LIMIT,retry:0,failed:0,skipped:0});
+  expect(await count("SELECT COUNT(*) AS n FROM events WHERE status='pending'")).toBe(1);
 });

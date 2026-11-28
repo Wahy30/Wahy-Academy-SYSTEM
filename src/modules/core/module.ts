@@ -2,7 +2,7 @@
 // + مهمة ٢: الدخول و2FA، المستخدمين، الأسماء المعروضة. النسخ الاحتياطي = D1 Time Travel (docs/BACKUP.md).
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
-import { loginRateLimitGuard } from './auth';
+import { loginRateLimitGuard, logoutSessionGuard } from './auth';
 import * as api from './api';
 import { createImport, rejectImportRow, sealImport, completeImport, importReport } from './import-api';
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
@@ -29,7 +29,9 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/auth/2fa/enroll/confirm', handler: 'authEnrollConfirm', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     // حسابي
     { method: 'GET', path: '/auth/me', handler: 'authMe', permission: 'account.self' },
-    { method: 'POST', path: '/auth/logout', handler: 'authLogout', permission: 'account.self' },
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Former account.self route (base line 32): allow revocation before MFA completes, not access to account.self.
+    { method: 'POST', path: '/auth/logout', handler: 'authLogout', permission: PUBLIC_GUARDED, guard: 'logout_session', bodyMedia: 'application/json' },
     { method: 'POST', path: '/auth/password', handler: 'authChangePassword', permission: 'account.self' },
     // المستخدمين (المالك بس)
     { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
@@ -53,4 +55,4 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard } };
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard } };

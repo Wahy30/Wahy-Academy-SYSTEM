@@ -3,7 +3,7 @@
 import type { Context } from 'hono';
 import { ApiError, SESSION_COOKIE, SERVICE_TOKEN_SCHEME, type Principal } from '../../contracts/api';
 import type { AppEnv, RouteGuard, Tx } from '../../contracts/module';
-import { isPermission, type Permission } from '../../contracts/permissions';
+import { isPermission, scopeFor, type Permission } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
 import type { Env } from '../../worker/env';
 import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
@@ -407,6 +407,19 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
 }
 
 // ---------- الخروج ----------
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Only logout may accept a partial session. Never promote it to a principal; no login-rate lock on revocation.
+export const logoutSessionGuard: RouteGuard = async (c) => {
+  const p=c.var.principal;
+  if(p?.kind==='service')throw new ApiError('forbidden','user session required');
+  if(c.req.raw.headers.has('Authorization'))throw new ApiError('unauthorized','login required');
+  if(p?.kind==='user'){
+    if(!scopeFor(p.role,'account.self'))throw new ApiError('forbidden','account.self required');
+    return;
+  }
+  const s=await findSession(c.env.DB,c.req.raw,['mfa_pending','mfa_enroll'],new Date());
+  if(!s||!await sessionUser(c.env.DB,s))throw new ApiError('unauthorized','login required');
+};
 export async function logout(c: Context<AppEnv>, now: Date) {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
   if (s) {

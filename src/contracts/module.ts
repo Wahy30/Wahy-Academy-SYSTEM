@@ -10,7 +10,9 @@ import type { RoutePermission } from './permissions';
  * - login_rate_limit: تسجيل الدخول و2FA — الـ CSRF (same-origin) بيفضل شغال.
  * - webhook_signature: webhooks بتوقيع — مستثناة من الـ CSRF (مفيش كوكي) بعد ما التوقيع يتحقق.
  */
-export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature'] as const;
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// logout_session permits only session revocation, with same-origin CSRF still required.
+export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature', 'logout_session'] as const;
 export type GuardName = (typeof GUARD_NAMES)[number];
 /** guards بتعدي الـ CSRF لأنها بتتحقق من الطلب بطريقة تانية (توقيع). */
 export const CSRF_EXEMPT_GUARDS: readonly GuardName[] = ['webhook_signature'];

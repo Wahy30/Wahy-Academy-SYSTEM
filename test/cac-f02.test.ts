@@ -4,7 +4,8 @@ import { expect,it } from 'vitest';
 import type { Currency } from '../src/contracts/types';
 import { firstNativeCurrencyPayments,firstQualifyingPayments,type FirstPaymentFact } from '../src/modules/reports/payment-facts';
 import { periodFlowPaidFamilies } from '../src/modules/reports/decision-route';
-import { buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetric,type MatchedCohortEvidence } from '../src/modules/reports/decision-metrics';
+// Arithmetic candidate assertions remain unchanged; publication is tested separately.
+import { buildDecisionMetricsCandidate as buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetric,type MatchedCohortEvidence } from '../src/modules/reports/decision-metrics';
 import { cohortFacts } from '../src/modules/reports/cohort-facts';
 import { record } from '../src/modules/billing/service';
 import { createCard } from './support/families-harness';

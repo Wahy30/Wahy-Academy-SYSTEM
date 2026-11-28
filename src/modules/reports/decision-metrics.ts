@@ -95,11 +95,21 @@ function attended(input:DecisionMetricsInput['attendedTrials']):DecisionValue{
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fixed native currency rows; reject duplicate/unknown inputs rather than merging or dropping facts.
-export function buildDecisionMetrics(input:DecisionMetricsInput):DecisionMetricsDto{
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Internal arithmetic candidate only: never serialize this result to an HTTP response, export, or cache.
+export function buildDecisionMetricsCandidate(input:DecisionMetricsInput):DecisionMetricsDto{
   const rows=new Map<Currency,DecisionCurrencyInput>();
   for(const r of input.currencies){
     if(!CURRENCIES.includes(r.currency)||rows.has(r.currency))throw new Error('invalid or duplicate decision currency');
     rows.set(r.currency,r);
   }
   return {as_of:input.as_of,period:{from:input.period.from,to:input.period.to},currencies:CURRENCIES.map(currency=>({currency,metrics:buildCurrency(currency,rows.get(currency),input)})),attended_trials:attended(input.attendedTrials)};
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// F04 (DESIGN:57,96,121; DECISIONS:109): no approved immutable shared release exists.
+// Local k, scalar complements, and matched-cohort evidence do not establish cross-route/time safety.
+// Uniform redaction also hides the presence/absence of data and unsafe sample flags. No data-dependent exception or numeric fallback.
+export function buildDecisionMetrics(input:DecisionMetricsInput):DecisionMetricsDto{
+  return {as_of:input.as_of,period:{from:input.period.from,to:input.period.to},currencies:CURRENCIES.map(currency=>({currency,metrics:definitions.map(([key,unit,basis])=>({key,unit,basis,...unavailable('privacy_suppressed'),n:null,small_sample:null}))})),attended_trials:unavailable('privacy_suppressed')};
 }

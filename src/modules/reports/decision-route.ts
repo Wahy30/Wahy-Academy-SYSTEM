@@ -11,7 +11,7 @@ import { firstTouchCte,readActivity } from './acquisition';
 import { monthDayCoverage } from './spend-coverage';
 import { firstQualifyingPayments,firstNativeCurrencyPayments,type FirstPaymentFact } from './payment-facts';
 import { cohortFacts } from './cohort-facts';
-import { buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetricsDto,type DecisionReason } from './decision-metrics';
+import { buildDecisionMetrics,buildDecisionMetricsCandidate,type DecisionCurrencyInput,type DecisionMetricsDto,type DecisionReason } from './decision-metrics';
 
 type Params=Record<string,string[]|undefined>;
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -31,7 +31,7 @@ export function periodFlowPaidFamilies(first:readonly FirstPaymentFact[],touches
   }).length;
 }
 
-export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<DecisionMetricsDto>{
+async function decisionRequest(ctx:Ctx,q:Params,now:Date){
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -41,8 +41,15 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
   const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01',to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';
   const as_of=now.toISOString(),period={from,to},end=zonedToUtc(to,'00:00',CAIRO_TZ).toISOString();
+  return {month,from,to,as_of,period,end};
+}
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Existing observed arithmetic remains available internally for fictional verification only.
+// Not an HTTP handler or a disclosure-safe release; do not serialize its result.
+export async function decisionMetricsCandidate(ctx:Ctx,q:Params,now=new Date()):Promise<DecisionMetricsDto>{
+  const {month,from,to,as_of,period,end}=await decisionRequest(ctx,q,now);
   if(end>as_of){
-    const dto=buildDecisionMetrics({as_of,period,currencies:[]});
+    const dto=buildDecisionMetricsCandidate({as_of,period,currencies:[]});
     for(const c of dto.currencies)c.metrics=c.metrics.map(v=>({...v,...unavailable('incomplete_period')}));
     return {...dto,attended_trials:unavailable('incomplete_period')};
   }
@@ -63,7 +70,7 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     return {currency,adSpendMinor:covered?total!.spend:null,spendCoverage:covered?'complete':coverage.reason_code??'incomplete_period',salesCostMinor,salesCostReason:salesCostMinor===null?'sales_cost_missing':null,
       paidFamilies:c?paid:null,cohortNetCashMinor:c?.net_cash_minor??null,cohortRevenueMinor:c?.revenue_minor??null,cohortFamilies:c?.families??null,cohortMature:c?.mature??false,monthlyNetContributionMinor:null,matchedCohort:false};
   }));
-  const t=activity.find(r=>r.level==='trial_total'),dto=buildDecisionMetrics({as_of,period,currencies,attendedTrials:t&&t.small_cells===0?{count:t.attended,families:t.family_count}:undefined});
+  const t=activity.find(r=>r.level==='trial_total'),dto=buildDecisionMetricsCandidate({as_of,period,currencies,attendedTrials:t&&t.small_cells===0?{count:t.attended,families:t.family_count}:undefined});
   if(t&&t.small_cells!==0)dto.attended_trials=unavailable('privacy_suppressed');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // The observed CPA is a period-flow diagnostic, never an approved matched-cohort metric.
@@ -71,5 +78,17 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     if(complement.has(c.currency)&&['cost_per_paid_conversion_ad_only','cac_full','payback_months','ltv_to_cac'].includes(v.key))return {...v,...unavailable('privacy_suppressed'),n:null,small_sample:true};
     return v;
   });
+  return dto;
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// F04: retain authorization and Cairo month validation, but don't read mutable private facts on GET.
+// No fixed release or shared disclosure evidence: all dependent cells and metadata stay unavailable.
+export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<DecisionMetricsDto>{
+  const {as_of,period,end}=await decisionRequest(ctx,q,now),dto=buildDecisionMetrics({as_of,period,currencies:[]});
+  if(end>as_of){
+    for(const c of dto.currencies)c.metrics=c.metrics.map(v=>({...v,...unavailable('incomplete_period')}));
+    dto.attended_trials=unavailable('incomplete_period');
+  }
   return dto;
 }

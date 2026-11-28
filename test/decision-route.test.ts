@@ -7,6 +7,7 @@ import { env,expect,resetFamilies,active,invoice,receipt,ctx,stmt,run,rows,snaps
 import { record } from '../src/modules/billing/service';
 import { CURRENCIES } from '../src/contracts/types';
 import { addDays } from '../src/shared/time';
+import { decisionMetricsCandidate } from '../src/modules/reports/decision-route';
 import type { DecisionMetricsDto } from '../src/modules/reports/decision-metrics';
 
 const url='/api/reports/decision-metrics',month='2026-01',from=month+'-01',to='2026-02-01',at=jan.toISOString();
@@ -28,7 +29,7 @@ it('strict month, live human owner/admin only, no-store and no partial-month num
   await run("UPDATE users SET active=0 WHERE id='u_admin'");
   try{expect((await get()).status).toBe(403);}finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}
 });
-it('observed complete month gives separate CPA/LTV; missing spend day never becomes zero',async()=>{
+it('internal observed arithmetic stays separate; HTTP withholds all sensitive cells without a shared release',async()=>{
   await active('invoice','payment');
   // One distinct family per currency receipt; legacy helper uses real posting and avoids repeated invoice periods.
   for(const [index,currency] of CURRENCIES.entries())for(let i=0;i<20;i++){
@@ -42,7 +43,10 @@ it('observed complete month gives separate CPA/LTV; missing spend day never beco
   for(let d=from;d<to;d=addDays(d,1)){await spend(d,'USD').run();if(d!=='2026-01-31')await spend(d,'EGP').run();}
   const before=await snapshot(),other=await Promise.all(['ad_spend_daily','ads_attribution','trials','families'].map(rows));
   const r=await get();expect(r.status).toBe(200);expect(r.headers.get('cache-control')).toBe('no-store');
-  const dto=await r.json<DecisionMetricsDto>();expect(dto.period).toEqual({from,to});expect(dto.currencies.map(c=>c.currency)).toEqual(['USD','EGP']);
+  const published=await r.json<DecisionMetricsDto>();expect(published.period).toEqual({from,to});expect(published.currencies.map(c=>c.currency)).toEqual(['USD','EGP']);
+  const assertMasked=(d:DecisionMetricsDto)=>{for(const c of d.currencies)for(const m of c.metrics){blocked(m,'privacy_suppressed');expect(m.n).toBeNull();expect(m.small_sample).toBeNull();}blocked(d.attended_trials,'privacy_suppressed');};
+  assertMasked(published);
+  const dto=await decisionMetricsCandidate(ctx(),{month:[month]},new Date());
   expect(metric(dto,'USD','cost_per_paid_conversion_ad_only')).toMatchObject({value:155,n:20,availability:'available'});
   expect(metric(dto,'USD','ltv_cash')).toMatchObject({value:600,n:20,availability:'available'});
   expect(metric(dto,'USD','ltv_revenue')).toMatchObject({value:1000,n:20,availability:'available'});
@@ -53,7 +57,9 @@ it('observed complete month gives separate CPA/LTV; missing spend day never beco
   expect(dto.attended_trials).toEqual({value:40,availability:'available',reason_code:null});
   expect(await snapshot()).toEqual(before);expect(await Promise.all(['ad_spend_daily','ads_attribution','trials','families'].map(rows))).toEqual(other);
   await spend('2026-01-31','EGP').run();
-  const complete=await get();expect(complete.status).toBe(200);const both=await complete.json<DecisionMetricsDto>();
+  const complete=await get();expect(complete.status).toBe(200);const publishedBoth=await complete.json<DecisionMetricsDto>();assertMasked(publishedBoth);expect(publishedBoth.currencies).toEqual(published.currencies);
+  const adjacent=await get('?month=2026-02');expect(adjacent.status).toBe(200);assertMasked(await adjacent.json<DecisionMetricsDto>());
+  const both=await decisionMetricsCandidate(ctx(),{month:[month]},new Date());
   expect(metric(both,'EGP','cost_per_paid_conversion_ad_only')).toMatchObject({value:310,n:20,availability:'available'});
   expect(metric(both,'USD','cost_per_paid_conversion_ad_only').value).toBe(155);
   blocked(metric(both,'EGP','cac_full'),'sales_cost_missing');

@@ -1,7 +1,8 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional pure DTO cases; no release, DB, route, or real accounting data.
 import { expect,it } from 'vitest';
-import { buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetricsInput,type DecisionMetric } from '../src/modules/reports/decision-metrics';
+// Arithmetic candidate assertions remain unchanged; publication is tested separately.
+import { buildDecisionMetricsCandidate as buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetricsInput,type DecisionMetric } from '../src/modules/reports/decision-metrics';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Synthetic matched evidence for existing arithmetic/gate tests only, not a real acquisition proof.
 const row=(overrides:Partial<DecisionCurrencyInput>={}):DecisionCurrencyInput=>{

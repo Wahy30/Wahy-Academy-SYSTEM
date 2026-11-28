@@ -1,11 +1,9 @@
 // منطق وحدة core — الكاتب الوحيد لجداولها.
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
-import { readCronHealth } from './health-queries';
-import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
+import { watchCron } from '../../worker/cron';
 export { readCronHealth } from './health-queries';
-import { systemAlertStatements } from '../../worker/alerts';
-import { cairoToday } from '../../shared/time';
+import { readCronHealth } from './health-queries';
 import type { ActorRef } from '../../contracts/types';
 
 export const HEALTH_KEY = 'system.last_health_check';
@@ -32,13 +30,12 @@ export async function recordHealthCheck(db: D1Database, tx: Tx, now: Date) {
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-// The two-hour threshold is for the five-minute schedule only; daily is normally 24 hours apart.
-// The authenticated POST health check can detect a stopped scheduler; absent/unknown history is not a known stale success.
+// Reuse the scheduler watchdog; the authenticated health check can inspect both schedules.
+// Absent/unknown history remains unknown, not a known stale success.
 export async function checkCronHealth(db: D1Database, now: Date, actor: ActorRef) {
-  const health = await readCronHealth(db, now), last = health.every5m.last_success_at;
-  if (last && now.getTime() - Date.parse(last) > CRON_STALE_AFTER_MS.every5m) {
-    await db.batch(systemAlertStatements(db, {dedupeKey: `cron_stale:every5m:${cairoToday(now)}`, title: 'آخر تشغيل ناجح للـ Cron (كل ٥ دقايق) من أكتر من ساعتين', actor, now}));
-  }
+  const health = await readCronHealth(db,now);
+  await watchCron(db,'every5m',now,actor);
+  await watchCron(db,'daily',now,actor);
   return health;
 }
 

@@ -8,6 +8,7 @@ import * as api from './api';
 import { onPauseHold, releasedPauseReview } from './pause-holds';
 import { onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded } from './early-warnings';
 import { followupDaily, followupContinuation, FOLLOWUP_JOB } from './followup-cadence';
+import { whatsappBusinessReminder } from './system-tasks';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled, onTrialReopened,
@@ -62,7 +63,7 @@ export const module: ModuleImpl = {
     onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded,
   },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { releasedPauseReview, followupDaily },
+  daily: { releasedPauseReview, followupDaily, whatsappBusinessReminder },
   jobs: { [FOLLOWUP_JOB]: followupContinuation },
   every5m: { groupLinkCheck, releasedPauseReview },
 };

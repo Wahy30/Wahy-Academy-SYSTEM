@@ -2,6 +2,7 @@
 import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import { parseLimit } from '../../shared/limit';
+import { b64url, fromB64url } from '../../shared/crypto';
 import { ACTIVE_USER_IDS_SQL } from '../core/queries';
 
 export interface FamilyRow {
@@ -199,9 +200,23 @@ export type LostReason = 'next_step_overdue' | 'assignee_inactive';
  * أو المسؤول اتعطل/اتمسح. مش بيشمل: المقفول (lost/disqualified)، المدموج، اللي عليه opt-out، المتخفي.
  */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-function lostCursor(raw: string | undefined): string | undefined {
-  if (raw !== undefined && (raw.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(raw))) throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
-  return raw;
+type LostCursor = [string | null, string];
+function encodeLostCursor(at: string | null, id: string): string {
+  return b64url(new TextEncoder().encode(JSON.stringify([at, id])));
+}
+function lostCursor(raw: string | undefined): LostCursor | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    if (raw.length > 128 || !/^[A-Za-z0-9_-]+$/.test(raw)) throw new Error();
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromB64url(raw)));
+    if (!Array.isArray(value) || value.length !== 2) throw new Error();
+    const [at, id] = value;
+    if (at !== null && (typeof at !== 'string' || new Date(at).toISOString() !== at)) throw new Error();
+    if (typeof id !== 'string' || id.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) || encodeLostCursor(at, id) !== raw) throw new Error();
+    return [at, id];
+  } catch {
+    throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
+  }
 }
 
 export async function listLost(db: D1Database, auth: Authorization, now: Date, q: { limit?: string; cursor?: string } = {}) {
@@ -213,16 +228,22 @@ export async function listLost(db: D1Database, auth: Authorization, now: Date, q
          AND (next_step_at < ? OR assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}))
          AND ${s.sql}`;
   const params = [now.toISOString(), ...s.params];
-  type LostRow = { id: string; lost_reason: LostReason };
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Restore overdue-first (pre-pagination query); equal timestamps use id, then null dates form the final group.
+  const after = !cursor ? '' : cursor[0] === null ? ' AND next_step_at IS NULL AND id > ?'
+    : ' AND (next_step_at > ? OR (next_step_at = ? AND id > ?) OR next_step_at IS NULL)';
+  const afterParams = !cursor ? [] : cursor[0] === null ? [cursor[1]] : [cursor[0], cursor[0], cursor[1]];
+  type LostRow = { id: string; next_step_at: string | null; lost_reason: LostReason };
   const [page, count] = await db.batch<LostRow | { n: number }>([
     db.prepare(`SELECT id, parent_name, source_key, stage_key, next_step, next_step_at, assignee_id,
               CASE WHEN assignee_id NOT IN (${ACTIVE_USER_IDS_SQL}) THEN 'assignee_inactive' ELSE 'next_step_overdue' END AS lost_reason
-       FROM families WHERE ${where}${cursor ? ' AND id < ?' : ''}
-       ORDER BY id DESC LIMIT ?`).bind(...params, ...(cursor ? [cursor] : []), limit + 1),
+       FROM families WHERE ${where}${after}
+       ORDER BY next_step_at ASC NULLS LAST, id ASC LIMIT ?`).bind(...params, ...afterParams, limit + 1),
     db.prepare(`SELECT COUNT(*) AS n FROM families WHERE ${where}`).bind(...params),
   ]);
   const results = page!.results as LostRow[], families = results.slice(0, limit);
-  return { families, next_cursor: results.length > limit ? families[families.length - 1]!.id : null, total: (count!.results[0] as { n: number }).n };
+  const last = families[families.length - 1];
+  return { families, next_cursor: results.length > limit && last ? encodeLostCursor(last.next_step_at, last.id) : null, total: (count!.results[0] as { n: number }).n };
 }
 
 // ---------- للـ Kanban (وحدة pipeline) ----------

@@ -59,16 +59,16 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
 }
 function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void;onOpenFamily:(id:string)=>void}){
   const {resource,reload}=useResource(canReadTasks(me)?id:null,s=>getTask(me,id,s));
-  const mutation=useMutation(),[action,setAction]=useState<TaskChange['kind']|null>(null),[notice,setNotice]=useState<string|null>(null),[reviewing,setReviewing]=useState(false);
+  const mutation=useMutation(),[action,setAction]=useState<TaskChange['kind']|null>(null),[notice,setNotice]=useState<string|null>(null),[failed,setFailed]=useState(false),[reviewing,setReviewing]=useState(false);
   const busy=mutation.pending||mutation.uncertain;
   function refresh(){if(busy)return;setAction(null);setNotice(null);reload();}
   async function submit(change:TaskChange){
     if(resource.status!=='ready'||!canChangeTask(me,resource.data)||mutation.uncertain||action!==change.kind)return;
-    const row=resource.data;setNotice(null);
+    const row=resource.data;setNotice(null);setFailed(false);
     const result=await mutation.run(signal=>changeTask(me,row,change,crypto.randomUUID(),signal));
     if(result.status==='success'){setAction(null);setNotice('تم حفظ المهمة.');reload();}
     if(result.status==='error'){
-      setNotice(result.message);
+      setNotice(result.message);setFailed(true);
       if(['conflict','not_found','forbidden'].includes(result.code)){setAction(null);reload();}
     }
   }
@@ -77,7 +77,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
       <button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للمهام</button>
       <button className="link" type="button" disabled={busy} onClick={refresh}>تحديث التفاصيل</button>
     </div>
-    {notice&&<p className="note" role="status">{notice}</p>}
+    {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية غير مؤكدة.'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيرفر</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
@@ -133,8 +133,10 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
         setNeedsReview(true);setReviewing(false);setMessage(result.message);
       }else if(result.status==='error'){
         setMessage(result.message);
-        if(retry){setNeedsReview(true);setReviewing(false);}
-        else command.current=null;
+        // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+        // A definitive error means the request did not apply: release the form instead of replaying the same rejected payload.
+        command.current=null;
+        if(retry){setNeedsReview(false);setReviewing(false);}
       }
     }finally{lock.current=false;}
   }

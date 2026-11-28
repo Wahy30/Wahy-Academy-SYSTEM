@@ -18,6 +18,8 @@ it('sets security headers and no-store on API success, auth denial, missing rout
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    expect(res.headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
     expect(res.headers.get('Content-Security-Policy')).toBeNull();
   }
 });
@@ -33,8 +35,10 @@ it('sets CSP for HTML without dropping existing response headers', async () => {
   expect(res.status).toBe(200);
   expect(res.headers.get('Cache-Control')).toBe('no-store');
   expect(res.headers.get('Set-Cookie')).toContain('fictional=1');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  expect(res.headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
   const csp = res.headers.get('Content-Security-Policy');
-  for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) expect(csp).toContain(directive);
+  for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) expect(csp).toContain(directive);
 });
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -49,7 +53,9 @@ it('applies headers without handler defaults and preserves non-API cache policy'
     expect(res.headers.get('Cache-Control')).toBe(cache);
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
-    for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) expect(res.headers.get('Content-Security-Policy')).toContain(directive);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    expect(res.headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
+    for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) expect(res.headers.get('Content-Security-Policy')).toContain(directive);
   }
 });
 
@@ -62,7 +68,20 @@ it('applies headers to OPTIONS without adding a cross-origin preflight policy', 
     expect(res.headers.get('Cache-Control')).toBe(cache);
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    expect(res.headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
     expect(res.headers.get('Content-Security-Policy')).toBeNull();
     expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   }
+});
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('does not introduce HSTS for local HTTP and retains the new policies', async () => {
+  const app = createApp(testRuntime());
+  app.get('/fictional-http', c => c.html('<p>Fictional</p>'));
+  const res = await app.fetch(new Request('http://localhost:8787/fictional-http'), env);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('Strict-Transport-Security')).toBeNull();
+  expect(res.headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
+  expect(res.headers.get('Content-Security-Policy')).toContain("form-action 'self'");
 });

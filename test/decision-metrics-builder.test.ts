@@ -74,3 +74,26 @@ it('attended attempts require independent family evidence; no currency sum or fa
   expect(report({count:50,families:20})).toEqual({value:50,availability:'available',reason_code:null});
   expect(report({count:50,families:null}).reason_code).toBe('missing_input');
 });
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('F01: signed LTV and ROI survive DTO assembly without poisoning independent CPA/CAC',()=>{
+  const rs=metrics({cohortNetCashMinor:-110,cohortRevenueMinor:-100,monthlyNetContributionMinor:-1});
+  expect(find(rs,'ltv_cash')).toMatchObject({value:-6,availability:'available',reason_code:null,n:20});
+  expect(find(rs,'ltv_revenue')).toMatchObject({value:-5,availability:'available',reason_code:null,n:20});
+  expect(find(rs,'cost_per_paid_conversion_ad_only').value).toBe(2000);expect(find(rs,'cac_full').value).toBe(3000);
+  expect(find(rs,'roas').value).toBe(-25);expect(find(rs,'roi').value).toBe(-10017);expect(find(rs,'ltv_to_cac').value).toBe(-18);
+  blocked(find(rs,'payback_months'),'zero_denominator');
+  expect(find(metrics({cohortRevenueMinor:-110}),'ltv_revenue').value).toBe(-6);
+  for(const k of ['adSpendMinor','salesCostMinor','paidFamilies','cohortFamilies'] as const)expect(()=>metrics({[k]:-1})).toThrow();
+  for(const k of ['cohortNetCashMinor','cohortRevenueMinor','monthlyNetContributionMinor'] as const)for(const v of [-0.5,NaN,Infinity,-Infinity,-Number.MAX_SAFE_INTEGER-1])expect(()=>metrics({[k]:v})).toThrow();
+});
+it('F03: exact aggregate ratios round once, not after rounded per-family averages',()=>{
+  const rs=metrics({adSpendMinor:31,salesCostMinor:0,cohortNetCashMinor:49,cohortRevenueMinor:49,cohortFamilies:20,paidFamilies:20});
+  expect(find(rs,'ltv_cash').value).toBe(2);expect(find(rs,'cac_full').value).toBe(2);
+  expect(find(rs,'ltv_to_cac').value).toBe(15806);expect(find(rs,'roas').value).toBe(15806);
+  expect(find(metrics({adSpendMinor:1,salesCostMinor:30,cohortNetCashMinor:49}),'ltv_to_cac').value).toBe(15806);
+  expect(find(metrics({adSpendMinor:31,salesCostMinor:0,cohortNetCashMinor:-49}),'ltv_to_cac').value).toBe(-15806);
+  // Positive aggregate cost may round to zero per family but remains a valid aggregate denominator.
+  expect(find(metrics({adSpendMinor:1,salesCostMinor:0,cohortNetCashMinor:49}),'ltv_to_cac').value).toBe(490000);
+  const unmatched=metrics({matchedCohort:false});for(const k of ['roas','roi','ltv_to_cac'])blocked(find(unmatched,k),'missing_input');
+});

@@ -1,7 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Pure DTO assembly; no DB, route, release approval, or independent human money review.
 import { CURRENCIES,type Currency } from '../../contracts/types';
-import { costPerPaidConversion,cohortLtv,roas,roi,paybackMonths,ltvToCac,type EconomicsResult } from './economics';
+import { costPerPaidConversion,cohortLtv,roas,roi,paybackMonths,ltvToCac,validateEconomicsAmount,type EconomicsResult } from './economics';
 import { moneyRatio } from './acquisition';
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -40,8 +40,9 @@ function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):Deci
   if(!r)return definitions.map(([key,unit,basis])=>({key,unit,basis,...unavailable('missing_source'),n:null,small_sample:null}));
   const {adSpendMinor,spendCoverage,salesCostMinor,salesCostReason,paidFamilies,cohortNetCashMinor,cohortRevenueMinor,cohortFamilies,cohortMature,monthlyNetContributionMinor}=r;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Reuse nonnegative safe-integer validation, including overflow of the full cost sum.
-  for(const v of [adSpendMinor,salesCostMinor,paidFamilies,cohortNetCashMinor,cohortRevenueMinor,cohortFamilies,monthlyNetContributionMinor])moneyRatio(v,1);
+  // F01: signed net facts do not poison independent metrics; costs and counts remain nonnegative.
+  for(const v of [adSpendMinor,salesCostMinor,paidFamilies,cohortFamilies])validateEconomicsAmount(v);
+  for(const v of [cohortNetCashMinor,cohortRevenueMinor,monthlyNetContributionMinor])validateEconomicsAmount(v,true);
   const m=(amountMinor:number|null)=>({currency,amountMinor});
   const coverage:DecisionReason=spendCoverage==='complete'?null:spendCoverage;
   const fullGate:DecisionReason=coverage??(salesCostMinor===null||salesCostReason!==null?'sales_cost_missing':null);
@@ -62,8 +63,12 @@ function buildCurrency(currency:Currency,r:DecisionCurrencyInput|undefined):Deci
     metric(definitions[3],cohortFamilies,maturity,()=>cohortLtv(m(cohortRevenueMinor),cohortFamilies)),
     metric(definitions[4],cohortFamilies,coverage??matching,()=>roas(m(cohortRevenueMinor),m(adSpendMinor))),
     metric(definitions[5],cohortFamilies,fullGate??matching,()=>roi(m(cohortRevenueMinor),fullCost())),
-    metric(definitions[6],paidFamilies,fullGate,()=>{const c=cac();return c.reason?c:paybackMonths(m(c.value),m(monthlyNetContributionMinor));}),
-    metric(definitions[7],cohortFamilies,fullGate??maturity??matching,()=>{const l=cashLtv(),c=cac();return l.reason?l:c.reason?c:ltvToCac(m(l.value),m(c.value));},paidFamilies),
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Nonpositive contribution cannot recover cost; keep the existing payback formula for positive inputs.
+    metric(definitions[6],paidFamilies,fullGate,()=>{const c=cac();return c.reason?c:monthlyNetContributionMinor!==null&&monthlyNetContributionMinor<0?{value:null,currency,reason:'zero_denominator'}:paybackMonths(m(c.value),m(monthlyNetContributionMinor));}),
+    // F03: matched aggregate cash / full cost, scaled and rounded once in economics.ts.
+    // ROAS above already uses aggregate revenue / aggregate ad spend.
+    metric(definitions[7],cohortFamilies,fullGate??maturity??matching,()=>ltvToCac(m(cohortNetCashMinor),fullCost()),paidFamilies),
   ];
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

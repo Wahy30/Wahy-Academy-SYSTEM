@@ -20,9 +20,6 @@ export async function salesCostFor(_db:D1Database,_month:string,_currency:Curren
 const unavailable=(reason_code:Exclude<DecisionReason,null>)=>({value:null,availability:'unavailable' as const,reason_code});
 const monthOf=(iso:string)=>cairoToday(new Date(iso)).slice(0,7);
 const small=(n:number)=>n>0&&n<20;
-// Signed cash/revenue facts are preserved in the source; economics.ts currently rejects negative inputs.
-// Withhold rather than clamp a negative realized LTV or fail the entire report.
-const nonnegative=(n:number|null|undefined)=>n===undefined||n===null||n<0?null:n;
 
 export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<DecisionMetricsDto>{
   requireAll(ctx.auth);
@@ -55,8 +52,10 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     // Suppress a small positive complement when both observed subsets could disclose it.
     if(c&&small(c.families-paid))complement.add(currency);
     const covered=coverage.day_coverage_complete&&total?.observed_days===coverage.expected_days&&total.spend!==null;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // F01: preserve signed observed facts; only absence maps to null.
     return {currency,adSpendMinor:covered?total!.spend:null,spendCoverage:covered?'complete':coverage.reason_code??'incomplete_period',salesCostMinor,salesCostReason:salesCostMinor===null?'sales_cost_missing':null,
-      paidFamilies:c?paid:null,cohortNetCashMinor:nonnegative(c?.net_cash_minor),cohortRevenueMinor:nonnegative(c?.revenue_minor),cohortFamilies:c?.families??null,cohortMature:c?.mature??false,monthlyNetContributionMinor:null,matchedCohort:false};
+      paidFamilies:c?paid:null,cohortNetCashMinor:c?.net_cash_minor??null,cohortRevenueMinor:c?.revenue_minor??null,cohortFamilies:c?.families??null,cohortMature:c?.mature??false,monthlyNetContributionMinor:null,matchedCohort:false};
   }));
   const t=activity.find(r=>r.level==='trial_total'),dto=buildDecisionMetrics({as_of,period,currencies,attendedTrials:t&&t.small_cells===0?{count:t.attended,families:t.family_count}:undefined});
   if(t&&t.small_cells!==0)dto.attended_trials=unavailable('privacy_suppressed');

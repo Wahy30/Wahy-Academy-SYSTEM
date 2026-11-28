@@ -1,4 +1,5 @@
 // Shared domain validation and transaction preparation; caller owns commit.
+import { normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { normalizePhone, PhoneError, phoneDefaults } from '../../shared/phone';
@@ -15,6 +16,8 @@ export const fail = (m: string): never => {
 export function text(v: unknown, field: string, max: number, required: true): string;
 export function text(v: unknown, field: string, max: number, required?: false): string | null;
 export function text(v: unknown, field: string, max: number, required = false): string | null {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if(['parent_name','name','next_step','notes','note','answer','state_city'].includes(field))return normalizedText(v,field,max,required,!['notes','note','answer'].includes(field));
   if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) {
     if (required) fail(`${field} required`);
     return null;
@@ -128,7 +131,8 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
   const next_step = text(input.next_step, 'next_step', 300, true);
   const next_step_at = nextStepAt(input.next_step_at, now);
   const assignee_id = await assignee(db, auth, input.assignee_id);
-  const parent_name = text(input.parent_name, 'parent_name', 120);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const parent_name = text(input.parent_name, 'parent_name', 120, true);
   const mail = email(input.email);
   const state_city = text(input.state_city, 'state_city', 120);
   const language = text(input.language, 'language', 20);

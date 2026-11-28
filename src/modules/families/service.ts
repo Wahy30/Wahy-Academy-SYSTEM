@@ -169,7 +169,8 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
 
   const set: Record<string, unknown> = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
-  if (has('parent_name')) set.parent_name = text(input.parent_name, 'parent_name', 120);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  if (has('parent_name')) set.parent_name = text(input.parent_name, 'parent_name', 120, true);
   if (has('email')) set.email = email(input.email);
   if (has('country')) set.country = text(input.country, 'country', 2);
   if (has('state_city')) set.state_city = text(input.state_city, 'state_city', 120);

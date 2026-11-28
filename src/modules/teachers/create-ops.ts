@@ -1,4 +1,5 @@
 // Shared teacher validation and transaction preparation.
+import { normalizedText } from '../../shared/text';
 import { ApiError } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
@@ -12,10 +13,8 @@ export const fail = (m: string): never => {
 export const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 export function text(v: unknown, field: string, max: number): string {
-  if (typeof v !== 'string' || !v.trim()) fail(`${field} required`);
-  const s = (v as string).trim();
-  if (s.length > max) fail(`${field} too long (max ${max})`);
-  return s;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  return normalizedText(v,field,max,true,field!=='note');
 }
 
 export function oneOf<T extends string>(v: unknown, list: readonly T[], field: string): T {

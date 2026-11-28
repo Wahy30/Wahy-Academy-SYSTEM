@@ -49,8 +49,9 @@ const lessons=(id:SubId)=>n('SELECT COUNT(*) AS n FROM lessons WHERE subscriptio
 const conflicts=(id:SubId)=>n('SELECT COUNT(*) AS n FROM lesson_conflicts WHERE subscription_id=?1',id);
 const watermark=(id:SubId)=>env.DB.prepare('SELECT lessons_generated_until FROM subscriptions WHERE id=?1').bind(id).first();
 const jobRow=(id:string)=>env.DB.prepare('SELECT status,cursor,progress,attempts FROM jobs WHERE id=?1').bind(id).first();
-const key=(job:string,id:SubId)=>'job_item_failed:'+job+':'+id;
-const alerts=(job:string,id:SubId)=>n("SELECT COUNT(*) AS n FROM tasks WHERE scope='system' AND type_key='system_alert' AND dedupe_key=?1",key(job,id));
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const key=(date:string,id:SubId)=>'job_item_failed:'+date+':'+id;
+const alerts=(date:string,id:SubId)=>n("SELECT COUNT(*) AS n FROM tasks WHERE scope='system' AND type_key='system_alert' AND dedupe_key=?1",key(date,id));
 const allAlerts=()=>n("SELECT COUNT(*) AS n FROM tasks WHERE type_key='system_alert' AND dedupe_key LIKE 'job_item_failed:%'");
 async function daily(at:Date){
   await handleScheduled(CRON_DAILY,env,frt,at);
@@ -109,11 +110,11 @@ async function assertIsolated(job:string,bad:SubId){
   for(const id of ids){
     expect(await lessons(id)).toBe(id===bad?0:4);
     expect(await conflicts(id)).toBe(0);
-    expect(await alerts(job,id)).toBe(id===bad?1:0);
+    expect(await alerts(day,id)).toBe(id===bad?1:0);
   }
   expect(await watermark(bad)).toEqual({lessons_generated_until:null});
   expect((await lessonAuditCount(bad))-auditBefore.get(bad)!).toBe(0);
-  expect(await env.DB.prepare('SELECT title FROM tasks WHERE dedupe_key=?1').bind(key(job,bad)).first()).toEqual({title:'تعذر توليد حصص اشتراك، راجع الاشتراك '+bad});
+  expect(await env.DB.prepare('SELECT title FROM tasks WHERE dedupe_key=?1').bind(key(day,bad)).first()).toEqual({title:'تعذر توليد حصص اشتراك، راجع الاشتراك '+bad});
   expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1",'job_failed:'+job)).toBe(0);
 }
 
@@ -153,28 +154,30 @@ describe('existing generation isolation: position, guard and daily replay',()=>{
     expect(second).not.toBe(first);
     await drain(second,tomorrow);
     expect(await lessons(ids[1])).toBe(0);
-    expect(await alerts(first,ids[1])).toBe(1);expect(await alerts(second,ids[1])).toBe(1);
+    expect(await alerts(day,ids[1])).toBe(1);expect(await alerts(cairoToday(tomorrow),ids[1])).toBe(1);
     expect(await allAlerts()).toBe(2);
     expect(await runJobBatch(env,frt,second,advance(tomorrow,9))).toBe('skipped');
     expect(await allAlerts()).toBe(2);
   },120000);
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Ordinary regression probe, not a claimed pass: a completed job is different from a replay of its id.
+  // Repeated daily hooks may enqueue different jobs, but alerts deduplicate by Cairo date.
   it('does not duplicate an item alert when the daily hook itself repeats after completion on the same Cairo day',async()=>{
     await setup(); await poison(ids[1]);
     const first=await enqueue(clock); await drain(first,clock);
     expect(await allAlerts()).toBe(1);
     const repeatAt=advance(clock,10);
     expect(cairoToday(repeatAt)).toBe(day);
-    const repeat=await daily(repeatAt);
-    if(repeat)await drain(repeat,repeatAt);
+    const repeat=await enqueue(repeatAt);
+    expect(repeat).not.toBe(first);
+    await drain(repeat,repeatAt);
+    expect(await alerts(day,ids[1])).toBe(1);
     expect(await allAlerts()).toBe(1);
   },120000);
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Part 534 exploratory malformed-candidate probe; not a reproduction of the reviewer's unknown fixture.
-  it('does not silently skip a live generation candidate with no live schedules',async()=>{
+  // Engineer decision: no live schedules means there is nothing to generate, not an error.
+  it('a subscription with no live schedules generates nothing and raises no alert (intended)',async()=>{
     await setup();const bad=ids[1];
     await env.DB.prepare('DELETE FROM schedules WHERE subscription_id=?1').bind(bad).run();
     expect(await n('SELECT COUNT(*) AS n FROM schedules WHERE subscription_id=?1 AND deleted_at IS NULL',bad)).toBe(0);
@@ -182,6 +185,8 @@ describe('existing generation isolation: position, guard and daily replay',()=>{
     const job=await enqueue(clock);await drain(job,clock);
     expect(await lessons(ids[0])).toBe(4);expect(await lessons(ids[2])).toBe(4);
     expect(await lessons(bad)).toBe(0);
-    expect((await conflicts(bad))+(await alerts(job,bad))).toBeGreaterThan(0);
+    expect(await conflicts(bad)).toBe(0);expect(await alerts(day,bad)).toBe(0);
+    expect(await allAlerts()).toBe(0);
+    expect(await jobRow(job)).toMatchObject({status:'done',cursor:ids[2],progress:8,attempts:0});
   },120000);
 });

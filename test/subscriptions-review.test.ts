@@ -1,7 +1,7 @@
 // مهمة ٧ — مراجعة PR #8 (ChatGPT H-01..L-03 + قرار المالك نوفمبر ٢٠٢٦). بيانات وهمية بس.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addDays, CAIRO_TZ, localDate, weekdayOf, zonedToUtc } from '../src/shared/time';
+import { addDays, CAIRO_TZ, cairoToday, localDate, weekdayOf, zonedToUtc } from '../src/shared/time';
 import { exactConflicts, occurrencesIn } from '../src/shared/recurring';
 import { ACTIVE_PACKAGE_KEYS, STOP_REASON_KEYS } from '../src/modules/subscriptions/keys';
 import { hoursReport, monthlyHours } from '../src/modules/subscriptions/queries';
@@ -762,12 +762,12 @@ it('cron isolates a failed subscription insert, alerts once and advances to the 
     expect(await env.DB.prepare('SELECT cursor,status,progress FROM jobs WHERE id=?1').bind(job.id).first()).toEqual({cursor:bad,status:'running',progress:0});
     expect(await lessonsOf(bad)).toEqual([]); expect(await lessonsOf(good)).toEqual([]);
     expect((await subRow(bad)).lessons_generated_until).toBeNull();
-    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1', 'job_item_failed:'+job.id+':'+bad)).toBe(1);
+    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1', 'job_item_failed:'+cairoToday(now)+':'+bad)).toBe(1);
     expect(await runJobBatch(env, frt, job.id, new Date(now.getTime()+5*60_000))).toBe('done');
     expect((await lessonsOf(good)).length).toBeGreaterThan(0); expect(await lessonsOf(bad)).toEqual([]);
     expect((await subRow(good)).lessons_generated_until).not.toBeNull();
     expect(await runJobBatch(env, frt, job.id, new Date(now.getTime()+10*60_000))).toBe('skipped');
-    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1', 'job_item_failed:'+job.id+':'+bad)).toBe(1);
+    expect(await n('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1', 'job_item_failed:'+cairoToday(now)+':'+bad)).toBe(1);
   } finally { await env.DB.exec('DROP TRIGGER IF EXISTS test_generation_poison'); }
 },120000);
 

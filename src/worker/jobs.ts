@@ -5,6 +5,7 @@ import type { JobBatchResult, JobRecord } from '../contracts/module';
 import type { Runtime } from './registry';
 import { TxImpl } from './tx';
 import { systemAlertStatements } from './alerts';
+import { cairoToday } from '../shared/time';
 
 export const MAX_JOB_ATTEMPTS = 5;
 /** الـ lease = فترة الـ Cron، عشان تشغيلتين ميمسكوش نفس الـ job. */
@@ -77,7 +78,8 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
         try { return await commitProgress(single, await item.run(single)); } catch {
           const skipped = newTx();
           skipped.addInfra(...systemAlertStatements(db, {
-            dedupeKey: `job_item_failed:${row.id}:${item.cursor}`,
+            // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+            dedupeKey: `job_item_failed:${cairoToday(now)}:${item.cursor}`,
             title: 'تعذر توليد حصص اشتراك، راجع الاشتراك ' + item.cursor,
             actor: 'cron:jobs', now,
           }));

@@ -164,6 +164,17 @@ describe('lesson actions DOM and form gates',()=>{
     if(kind==='reschedule')await set('input[type=datetime-local]',cairoDateTimeInput(later.starts_at));
     await set('textarea',text);
   }
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it.each([
+    ['2026-04-23T17:00:00.000Z','2026-04-24T19:00','2026-04-24T16:00:00.000Z'],
+    ['2026-10-29T16:00:00.000Z','2026-10-30T19:00','2026-10-30T17:00:00.000Z'],
+  ])('reschedule form converts the destination Cairo wall time independently of %s',async(oldUtc,wall,newUtc)=>{
+    vi.setSystemTime(new Date(Date.parse(oldUtc)-3600000));
+    const save=vi.fn(),row=lessonAt(oldUtc);expect(cairoDateTimeInput(row.starts_at).slice(11)).toBe('19:00');
+    await render(<LessonChangeForm kind="reschedule" lesson={row} labels={labels} teachers={[other]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
+    await set('form select','family');await set('input[type=datetime-local]',wall);await submit();
+    expect(save).toHaveBeenCalledTimes(1);expect(save.mock.calls[0]?.[0]).toMatchObject({kind:'reschedule',changed_by_party:'family',starts_at:newUtc});
+  });
   it.each(['attendance','cancel','reschedule'] as const)('%s form accepts exact NOTE_MAX with privacy warning and no historical note',async kind=>{
     const save=vi.fn();await render(form(kind,save));expect(host.textContent).toContain('ممنوع كتابة أسماء أو أرقام تليفونات');expect(host.querySelector('textarea')?.maxLength).toBe(NOTE_MAX);
     await fill(kind,'x'.repeat(NOTE_MAX));await submit();expect(save).toHaveBeenCalledTimes(1);expect(save.mock.calls[0]?.[0]).toMatchObject({kind,note:'x'.repeat(NOTE_MAX)});

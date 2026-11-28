@@ -296,12 +296,15 @@ async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: st
 
 /** الدخول اتلغى/اتغير (reset، تعطيل، تغيير دور) أثناء الطلب ← trigger 0009 رفض الجلسة. */
 const isAuthChanged = (e: unknown) => String((e as Error)?.message ?? e).includes('auth_changed');
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Shared mapping for the live-session assertion in MFA completion and logout.
+const isSessionFenceFailure = (e: unknown) => e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload';
 
-async function commitAuth(tx: Tx) {
+async function commitAuth(tx: Tx, sessionFenced = false) {
   try {
     await tx.commit();
   } catch (e) {
-    if (isAuthChanged(e)) throw new ApiError('unauthorized', 'login again');
+    if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', 'login again');
     throw e;
   }
 }
@@ -317,7 +320,7 @@ async function commitTotpStep(c: Context<AppEnv>, sessionFenced = false) {
     if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // TxImpl maps the session assertion failure to conflict for fenced MFA commits.
-    if (isAuthChanged(e) || (sessionFenced && e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload')) throw new ApiError('unauthorized', 'login again');
+    if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', 'login again');
     throw e;
   }
 }
@@ -434,8 +437,11 @@ export const logoutSessionGuard: RouteGuard = async (c) => {
 export async function logout(c: Context<AppEnv>, now: Date) {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
   if (s) {
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // Symmetric MFA/logout fence: a superseded originating session must not report successful revocation.
+    assertLiveMfaSession(c.var.tx, s, now);
     endSession(c.var.tx, s.id, now, 'logout');
-    await c.var.tx.commit();
+    await commitAuth(c.var.tx, true);
   }
 }
 

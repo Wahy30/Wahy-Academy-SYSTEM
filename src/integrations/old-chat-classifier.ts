@@ -6,7 +6,7 @@ import { OLD_CHAT_MODEL, providerReady, type OldChatConfig } from '../modules/im
 // Provisional signals only; validate quality on an approved, anonymized sample before real use.
 export function classificationSignals(raw:string){
   const s=raw.normalize('NFKC').toLowerCase();
-  return {opt_out:/ماتتواصلوش|لا تتواصل|عدم التواصل|stop contacting|do not contact|unsubscribe/.test(s),schedule:/ميعاد|موعد|حجز|schedule|appointment|trial/.test(s),price:/السعر|سعر|تكلفة|price|cost|fee/.test(s),interest:/مهتم| interested|interest|تعليم|تحفيظ|تجويد/.test(s)};
+  return {opt_out:/ماتتواصلوش|لا تتواصل|عدم التواصل|stop contacting|do not contact|unsubscribe/.test(s),schedule:/ميعاد|موعد|حجز|schedule|appointment|trial/.test(s),price:/السعر|سعر|تكلفة|price|cost|fee/.test(s),interest:/مهتم|(?<!not )interested|تعليم|تحفيظ|تجويد/.test(s)};
 }
 export class ProviderUnavailable extends Error {constructor(){super('old chat provider unavailable');}}
 export function providerClassifier(env:Env,config:OldChatConfig):ClassifierPort|null{

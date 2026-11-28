@@ -72,9 +72,10 @@ export const stageUploadedOldChats:RouteHandler=async c=>{
   const fixtures=rows.map((v,i)=>{const r=uploadChat(v);if(!r)throw invalid();const normalized=phone(r.phone);
     if(c.env.APP_ENV==='local'&&!/^\+1[2-9]\d{2}55501\d{2}$/.test(normalized))throw invalid();
     return {...r,phone:normalized,parent_name:text(r.parent_name,'parent_name',120,true),external_id:'upload-v1-'+String(start+i).padStart(4,'0')};});
+  const owner=await assignee(db,c.var.auth!,assignee_id);
   const hash=await digest(fixtures),existing=await db.prepare('SELECT id,archive_key,archive_total,chunk_digest,created_by,assignee_id,row_count FROM old_chat_batches WHERE start_index=?1 AND deleted_at IS NULL').bind(start).first<{id:string;archive_key:string|null;archive_total:number|null;chunk_digest:string|null;created_by:string;assignee_id:string;row_count:number}>();
-  if(existing){if(existing.archive_key!==archive_key||existing.archive_total!==total||existing.chunk_digest!==hash||existing.created_by!==actor||existing.assignee_id!==assignee_id||existing.row_count!==count)throw conflict();return c.json(await batchResult(db,existing.id),200);}
-  const owner=await assignee(db,c.var.auth!,assignee_id),id=ulid();assertOwner(tx,user);tx.assert(activeStaff,[owner]);
+  if(existing){if(existing.archive_key!==archive_key||existing.archive_total!==total||existing.chunk_digest!==hash||existing.created_by!==actor||existing.assignee_id!==owner||existing.row_count!==count)throw conflict();return c.json(await batchResult(db,existing.id),200);}
+  const id=ulid();assertOwner(tx,user);tx.assert(activeStaff,[owner]);
   const compatible='SELECT 1 FROM old_chat_batches WHERE archive_key IS NOT ?1 OR archive_total IS NOT ?2 OR created_by<>?3 OR assignee_id<>?4 OR deleted_at IS NOT NULL';
   const args=[archive_key,total,actor,owner];
   if(await db.prepare(compatible).bind(...args).first())throw conflict();tx.assert('SELECT 1 WHERE NOT EXISTS ('+compatible+')',args);
@@ -115,7 +116,10 @@ export const classifyOldChat:JobRunner=async(job,ctx)=>{
     const config=await readOldChatConfig(env),classifier=providerClassifier(env,config);
     if(!classifier)return done(0); // cleanup requeues when deployment/config permits; do not starve other jobs.
     if(!r.raw_text){failRow(tx,id,at,'invalid_fixture');return done();}
-    if(config.provider==='workers_ai'){
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // An opt-out row never spends the reserved neuron budget; the classifier also short-circuits it before any model call.
+    const optOut=config.provider==='workers_ai'&&classificationSignals(r.raw_text).opt_out;
+    if(config.provider==='workers_ai'&&!optOut){
       const day=now.toISOString().slice(0,10),cursor='ai:'+day;
       if(job.cursor!==cursor||r.ai_reserved_day!==day){
         if(await reserved(db,day)+AI_RESERVE>config.daily_neurons)return done(0);
@@ -126,7 +130,8 @@ export const classifyOldChat:JobRunner=async(job,ctx)=>{
       // A day rollover or lowered budget stops already-reserved work; a requeue makes a new reservation.
       if(await reserved(db,day)>config.daily_neurons)return done(0);
     }
-    try{result=await classifier.classify(r.raw_text);}catch(e){if(e instanceof ProviderUnavailable)return done(0);throw e;}
+    if(optOut)result={category:'opt_out',priority:'cold'};
+    else try{result=await classifier.classify(r.raw_text);}catch(e){if(e instanceof ProviderUnavailable)return done(0);throw e;}
   }
   tx.run("UPDATE old_chats SET status='classified',ai_category=?2,priority=?3,updated_at=?4 WHERE id=?1 AND status='pending'",[id,result.category,result.priority,at],{entity:'old_chats',entityId:id,action:uploaded?'classify_uploaded_chat':'classify_fake_chat',after:{ai_category:result.category,priority:result.priority}});
   return done();

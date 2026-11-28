@@ -108,6 +108,12 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
 const keyHash = (k: string) => sha256Hex(`login:${k}`);
 export const usernameKey = (username: string) => keyHash(`u:${username.trim().toLowerCase()}`);
 export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// B1 (TASKS.md backlog «قفل المالك بالـ username»): for an account with a second factor, wrong passwords lock
+// (username, IP) instead of the whole account, so nobody can lock the owner out by guessing. Wrong codes still
+// lock the account everywhere (they need the password first). Known limit: a distributed probe can tell that a
+// username has a second factor (it never reaches an account-wide lock from wrong passwords alone).
+export const usernameIpKey = (username: string, req: Request) => keyHash(`u:${username.trim().toLowerCase()}|ip:${clientIp(req)}`);
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');
@@ -122,7 +128,8 @@ export async function assertNotLocked(db: D1Database, keys: string[], now: Date)
  * محاولة غلط: العداد +١ لكل مفتاح، ولو وصل ٥ جوه الفترة يتقفل. ذري في SQL.
  * حد معروف (مراجعة PR #3 نقطة ٤): فحص القفل (الـ guard) بيحصل قبل التحقق من كلمة السر،
  * فدفعة طلبات متوازية جدًا ممكن تعدّي أكتر من ٥ تخمينات قبل ما العداد يلحق. القفل بيتطبق بعدها على طول.
- * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ١٥ دقيقة بـ ٥ محاولات غلط — tradeoff موثق في DEPLOY.md.
+ * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ١٥ دقيقة بـ ٥ محاولات غلط — tradeoff موثق في DEPLOY.md
+ * (ماعدا كلمات السر الغلط على حساب عليه 2FA: بتقفل اليوزر + الـ IP بس — شوف usernameIpKey).
  */
 export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
   const at = now.toISOString();
@@ -185,7 +192,7 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // The handler must reject invalid JSON; keep the IP lock check even if no username can be read.
     const body = await readJsonObject(c.req.raw).catch(e=>{if(e instanceof ApiError&&e.code==='validation')return {} as Record<string,unknown>;throw e;});
-    if (typeof body.username === 'string') keys.push(await usernameKey(body.username));
+    if (typeof body.username === 'string') keys.push(await usernameKey(body.username), await usernameIpKey(body.username, c.req.raw));
   } else {
     const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
     if (s) {
@@ -263,12 +270,13 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   // نفس الوقت ونفس الرسالة سواء اليوزر موجود ولا لأ.
   const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
   const uKey = await usernameKey(username);
+  const pairKey = await usernameIpKey(username, c.req.raw);
   // H-03: مدرس ملفه متعلق ← نفس رد «بيانات غلط» (مبنقولش السبب).
   const allowed = user && ok && user.active === 1
     ? !!(await db.prepare(`SELECT 1 FROM users u WHERE u.id = ?1 AND ${TEACHER_LOGIN_ALLOWED_SQL}`).bind(user.id).first())
     : false;
   if (!user || !ok || user.active !== 1 || !allowed) {
-    recordFailure(tx, [uKey, await ipKey(c.req.raw)], now, 'bad_credentials');
+    recordFailure(tx, [user && needsMfa(user) ? pairKey : uKey, await ipKey(c.req.raw)], now, 'bad_credentials');
     await tx.commit();
     throw new ApiError('unauthorized', 'invalid username or password');
   }
@@ -276,6 +284,7 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   if (needsMfa(user) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
 
   clearFailures(tx, uKey, now);
+  clearFailures(tx, pairKey, now);
   const stage: SessionStage = !needsMfa(user) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
   const session = await createSession(tx, c.req.raw, user.id, user.auth_version, stage, null, now);
   if (stage === 'full') markLogin(tx, user.id, now);

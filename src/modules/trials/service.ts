@@ -9,6 +9,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
+import { normalizedMultilineText } from '../../shared/text';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate, utcToZoned, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree, busyIntervals } from '../../worker/teacher-busy';
 import { settingNumber } from '../core/queries';
@@ -473,9 +474,8 @@ export async function group(ctx: Ctx, trialId: string, input: Input) {
 export async function report(ctx: Ctx, trialId: string, input: Input) {
   const level = input.level_key;
   if (!(CHILD_LEVEL_KEYS as readonly unknown[]).includes(level)) fail(`level_key: one of ${CHILD_LEVEL_KEYS.join(', ')}`);
-  if (typeof input.plan !== 'string' || !input.plan.trim()) fail('plan required');
-  const plan = (input.plan as string).trim();
-  if (plan.length > 2000) fail('plan too long (max 2000)');
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  const plan = normalizedMultilineText(input.plan,'plan',2000);
   const lpw = input.lessons_per_week;
   if (!Number.isInteger(lpw) || (lpw as number) < 1 || (lpw as number) > 7) fail('lessons_per_week must be 1..7');
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['attended']);

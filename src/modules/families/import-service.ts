@@ -1,3 +1,4 @@
+import { MAX_NAME_UNITS } from '../../shared/text';
 import { ApiError } from '../../contracts/api';
 import type { HandlerTx, JobRunner, PeriodicHook, RouteHandler } from '../../contracts/module';
 import { assignee, childFields, contactsInput, email, nextStepAt, oneOf, queueChild, queueFamily, text, timeZone } from './create-ops';
@@ -34,7 +35,7 @@ export const stageFamily: RouteHandler = async c => {
   const source=oneOf(i.source_key,SOURCE_KEYS,'source_key',true), step=text(i.next_step,'next_step',300,true), stepAt=nextStepAt(i.next_step_at,s.now), assigneeId=await assignee(s.db,s.auth,i.assignee_id);
   const tz=i.timezone===undefined||i.timezone===null||i.timezone===''?null:timeZone(i.timezone);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const name=text(i.parent_name,'parent_name',120,true), mail=email(i.email);
+  const name=text(i.parent_name,'parent_name',MAX_NAME_UNITS,true), mail=email(i.email);
   const match=await resolvePhones(s.db,s.tx,phones);
   if (match.ambiguous) throw new ApiError('conflict','contacts resolve to different or closed families');
   const result=stageRow(s,'imports.family',{family_id:match.family?.id??null,parent_name:name,email:mail,next_step:step,next_step_at:stepAt,source_key:source,assignee_id:assigneeId,timezone:tz,
@@ -65,7 +66,7 @@ export const importFamily: JobRunner = async (job,ctx) => {
   if(!auth||auth.principal.kind!=='user'){finish(tx,FAMILY,r.id,now,'failed','importer_inactive');return done();}
   assertImporter(tx,auth.principal.userId);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  try { r.parent_name=text(r.parent_name,'parent_name',120,true); r.next_step=text(r.next_step,'next_step',300,true); }
+  try { r.parent_name=text(r.parent_name,'parent_name',MAX_NAME_UNITS,true); r.next_step=text(r.next_step,'next_step',300,true); }
   catch(e){if(!(e instanceof ApiError))throw e;finish(tx,FAMILY,r.id,now,'failed','invalid_family');return done();}
   const phones=PHONE_COLUMNS.map(k=>r[k]).filter((p):p is string=>p!==null);
   if(!phones.length){finish(tx,FAMILY,r.id,now,'failed','invalid_family');return done();}
@@ -91,7 +92,7 @@ export const importChild:JobRunner=async(job,ctx)=>{
   if(!f||f.anonymized_at){finish(tx,CHILD,r.id,now,'failed','family_closed');return done();}
   tx.assert(CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL',[familyId]);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  try{r.name=text(r.name,'name',120,true);}catch(e){if(!(e instanceof ApiError))throw e;finish(tx,CHILD,r.id,now,'failed','invalid_child');return done();}
+  try{r.name=text(r.name,'name',MAX_NAME_UNITS,true);}catch(e){if(!(e instanceof ApiError))throw e;finish(tx,CHILD,r.id,now,'failed','invalid_child');return done();}
   const identity = [familyId,r.name];
   if(await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()){finish(tx,CHILD,r.id,now,'failed','duplicate_or_ambiguous_child');return done();}
   tx.assert('SELECT 1 WHERE NOT EXISTS ('+CHILD_NAME_MATCH+')',identity);

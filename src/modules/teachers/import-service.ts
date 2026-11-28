@@ -1,4 +1,4 @@
-import { nameComparisonKey } from '../../shared/text';
+import { MAX_NAME_UNITS, nameComparisonKey } from '../../shared/text';
 import type { JobRunner, PeriodicHook, RouteHandler } from '../../contracts/module';
 import { ApiError } from '../../contracts/api';
 import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
@@ -17,7 +17,7 @@ export const stageTeacher: RouteHandler = async c => {
   const s = await stageInput(c,'teachers'), i = s.input;
   const userId = i.user_id === undefined ? null : await teacherUser(s.db,i.user_id);
   if (userId) s.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[userId,'teacher']);
-  const result = stageRow(s,JOB,{name:text(i.name,'name',120),user_id:userId,gender:oneOf(i.gender,GENDER_KEYS,'gender'),
+  const result = stageRow(s,JOB,{name:text(i.name,'name',MAX_NAME_UNITS),user_id:userId,gender:oneOf(i.gender,GENDER_KEYS,'gender'),
     subjects:keyList(i.subjects??[],SUBJECT_KEYS,'subjects'),languages:keyList(i.languages??[],LANGUAGE_KEYS,'languages'),max_weekly_minutes:minutes(i.max_weekly_minutes),active:i.active===undefined?1:bool(i.active,'active')?1:0});
   await commitStage(s.tx); return c.json(result,202);
 };
@@ -28,7 +28,7 @@ export const importTeacher: JobRunner = async (job,ctx) => {
   if (!auth || auth.principal.kind!=='user') { finish(tx,TABLE,r.id,now,'failed','importer_inactive'); return done(); }
   assertImporter(tx,auth.principal.userId);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  try{r.name=text(r.name,'name',120);}catch(e){if(!(e instanceof ApiError))throw e;finish(tx,TABLE,r.id,now,'failed','invalid_teacher');return done();}
+  try{r.name=text(r.name,'name',MAX_NAME_UNITS);}catch(e){if(!(e instanceof ApiError))throw e;finish(tx,TABLE,r.id,now,'failed','invalid_teacher');return done();}
   if (r.user_id) {
     if (!(await db.prepare(ACTIVE_USER_WITH_ROLE_SQL).bind(r.user_id,'teacher').first())) { finish(tx,TABLE,r.id,now,'failed','teacher_account_inactive'); return done(); }
     tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[r.user_id,'teacher']);

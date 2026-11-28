@@ -45,7 +45,7 @@ it.sequential('acquisition: internal Cairo day/campaign facts, first touch, outc
  expect(r.json.deferred.map((v:any)=>v.metric_key)).toEqual(expect.arrayContaining(['converted','cac','cpa','roas','ltv_realized','ltv_predicted','payback','roi','ltv_cac','cost_per_attended_trial']));
  expect(JSON.stringify(r.json)).not.toMatch(/family_id|child_id|teacher_id|campaign_id|adset_id|ctwa_clid|Fake Child|fake.parent|net_paid_minor/);
  const common=['metric_key','period','as_of','currency','n','n_unit','small_sample','availability','reason_code','source'];
- expect(Object.keys(metric(r.json.metrics,'meta_cost_per_conversation','USD')).sort()).toEqual([...common,'spend_minor','conversations','cost_per_conversation_minor','spend_basis','observed_days'].sort());
+ expect(Object.keys(metric(r.json.metrics,'meta_cost_per_conversation','USD')).sort()).toEqual([...common,'spend_minor','conversations','cost_per_conversation_minor','spend_basis','observed_days','basis'].sort());
  expect(Object.keys(metric(r.json.metrics,'trial_outcomes')).sort()).toEqual([...common,'scheduled_attempts','attended','no_show','cancelled','rescheduled','booked_unresolved','report_submitted','offer_sent'].sort());
  expect(await snapshot()).toEqual(before);expect(await Promise.all(['ads_attribution','ad_spend_daily','trials','tasks','jobs'].map(rows))).toEqual(other);
 },120000);

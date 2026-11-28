@@ -34,5 +34,6 @@ export function normalizedText(v:unknown,field:string,max:number,required=false,
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // New explicit multiline mode preserves line breaks; legacy false mode retains collapsed whitespace and control rejection.
 export const normalizedMultilineText=(v:unknown,field:string,max:number):string=>normalizedText(v,field,max,true,'multiline');
-// SQLite NOCASE folds ASCII only: preserve that earlier ambiguity rule after NFC.
-export const nameComparisonKey=(value:string)=>normalizeTextValue(value).replace(/[A-Z]/g,c=>c.toLowerCase());
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Comparison only: supersedes the ASCII-only key; retain existing cleanup, use locale-independent Unicode lowercase, remove U+0307 and restore NFC. Never persist this key as display text.
+export const nameComparisonKey=(value:string)=>normalizeTextValue(value).toLowerCase().replace(/\u0307/g,'').normalize('NFC');

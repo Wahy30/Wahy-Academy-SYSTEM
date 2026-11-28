@@ -1,0 +1,17 @@
+/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
+.meta-connection { min-width:0; max-width:48rem; box-sizing:border-box; overflow-wrap:anywhere; }
+.meta-connection-header { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+.meta-connection-header h3,.meta-connection-header p { margin-bottom:.35rem; }
+.meta-connection-status { display:grid; grid-template-columns:repeat(2,minmax(0,1fr
+)); gap:.75rem; margin:1rem 0; }
+.meta-connection-status>div { min-width:0; padding:.8rem; background:var(--cream); border:1px solid var(--gold-soft); border-radius:10px; }
+.meta-connection-status dt { color:var(--muted); font-size:.9rem; }
+.meta-connection-status dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+.meta-connection-form { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; }
+.meta-connection-form label,.meta-connection-form input { min-width:0; width:100%; box-sizing:border-box; }
+.meta-connection-form input,.meta-connection-actions button,.meta-connection-form button { min-height:44px; }
+.meta-connection-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.8rem; }
+.meta-connection-actions button,.meta-connection-form button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.meta-disconnect { background:var(--danger); color:#fff; }
+.meta-confirm { margin-top:.75rem; border:1px solid var(--gold-soft); border-radius:10px; padding:.8rem; }
+@media (max-width:640px) { .meta-connection { padding:1rem; } .meta-connection-status { grid-template-columns:minmax(0,1fr); } .meta-connection-actions { display:grid; grid-template-columns:minmax(0,1fr); } }

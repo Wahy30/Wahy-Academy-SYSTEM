@@ -24,6 +24,7 @@ describe('App permission and session boundaries', () => {
       if (url === '/api/auth/logout') return nextLogout ?? response({});
       if (url === '/api/users') return response({ users: [] });
       if (url === '/api/settings/labels/stages') return response({ labels: [{ key: 'new_conversation', label: 'مرحلة تجريبية', default_label: 'محادثة جديدة', customized: true }] });
+      if (url === '/api/meta/connection') return response({configured:false,connection_status:'not_configured',pull_status:'not configured'});
       return response({ error: { code: 'not_found' } }, 404);
     }); vi.stubGlobal('fetch', fetchMock);
   });

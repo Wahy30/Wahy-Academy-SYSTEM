@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { expectArabicControlNames } from '../../../../web/__tests__/arabic-control-names';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../../../../web/api';
@@ -70,6 +71,24 @@ describe('trial screens',()=>{
   async function renderBooking(old?:Trial){await act(async()=>root.render(<BookingForm me={actor} teachers={[teacher,teacher2]} old={old} knownFamily={null} busy={false} refreshToken={0} onSave={formSave} onCancel={vi.fn()}/>));}
   async function prepareBooking(){await select('الأسرة',family.id);await select('الطفل',family.children[0]!.id);await select('المدرس',teacher.id);await fill('من تاريخ الإتاحة',future);}
   async function loadSlot(){await fill('مدة التجربة بالدقائق','30');await click('عرض المواعيد الفاضية');await click('اختار الفترة');expect(button('تأكيد الحجز')?.disabled).toBe(false);}
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('names trial filters, booking picker, selected slot and rebooking controls in Arabic',async()=>{
+    await render('owner');expectArabicControlNames(host,6);
+    await click('حجز تجربة');expectArabicControlNames(host,6);
+    await prepareBooking();await loadSlot();
+    expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();expectArabicControlNames(host,8);
+    await click('رجوع للتجارب');await click('عرض التجربة');
+    expectArabicControlNames(host,0);
+    await click('إلغاء التجربة');expect(host.querySelector('dialog[open]')).not.toBeNull();expectArabicControlNames(host,0);
+    const back=host.querySelector<HTMLButtonElement>('dialog button.link')!;await act(async()=>back.click());
+    await click('إعادة الحجز');expectArabicControlNames(host,4);
+  });
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('names trial report fields in Arabic',async()=>{
+    current=attended;await open('owner');await click('كتابة التقرير');
+    expectArabicControlNames(host,3);
+    expect(host.querySelector<HTMLTextAreaElement>('form textarea')?.labels?.length).toBe(1);
+  });
   it('renders_configured_trial_status_labels',async()=>{await render('sales');expect(host.textContent).toContain('حالة حجز مخصصة');expect(host.textContent).not.toContain('booked');});
   it('renders_configured_report_level_labels',async()=>{current={...attended,report};await open('owner');expect(host.textContent).toContain('مستوى مخصص تجريبي');expect(host.textContent).toContain(plan);});
   it('marketing_sees_report_status_only_without_free_text_or_level_or_lessons',async()=>{current={...attended,report};await open('marketing');expect(host.textContent).toContain('التقرير مسجل');expect(host.textContent).not.toContain(plan);expect(host.textContent).not.toContain('مستوى مخصص تجريبي');expect(host.textContent).not.toContain('الحصص الأسبوعية');expect(button('تعديل التقرير')).toBeUndefined();expect(button('تسجيل إرسال العرض')).toBeUndefined();});

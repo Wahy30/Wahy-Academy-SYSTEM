@@ -90,7 +90,8 @@ export function Users({ meId }: { meId: string }) {
               <td>{u.name}</td>
               <td dir="ltr">{u.username}</td>
               <td>
-                <select value={u.role} disabled={u.id === meId || patching || needsReload} onChange={(e) => void patch(u, { role: e.target.value as Role })}>
+                {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
+                <select aria-label={`دور المستخدم: ${u.name}`} value={u.role} disabled={u.id === meId || patching || needsReload} onChange={(e) => void patch(u, { role: e.target.value as Role })}>
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
                       {ROLE_LABELS[r]}
@@ -122,16 +123,17 @@ export function Users({ meId }: { meId: string }) {
 
       <form className="card inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>
-        <input placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-        <input placeholder="اسم المستخدم" dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+        {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
+        <input aria-label="الاسم" placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+        <input aria-label="اسم المستخدم" placeholder="اسم المستخدم" dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+        <select aria-label="دور المستخدم الجديد" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
           {ROLES.map((r) => (
             <option key={r} value={r}>
               {ROLE_LABELS[r]}
             </option>
           ))}
         </select>
-        <input type="password" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        <input type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
         <button type="submit">إضافة</button>
       </form>
     </section>

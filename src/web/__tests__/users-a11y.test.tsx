@@ -1,0 +1,44 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { ConfirmDialog } from '../components';
+import { Users } from '../../modules/core/ui/Users';
+import { response, stamp } from '../../modules/subscriptions/ui/__tests__/fixtures';
+import { expectArabicControlNames } from './arabic-control-names';
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+it('users: creation fields and each row role selector have explicit Arabic names',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  const user={id:'fictional-user',name:'موظف تجريبي',username:'fake_user',role:'sales',active:true,totp_enabled:true,mfa_required:false,last_login_at:null,updated_at:stamp};
+  vi.stubGlobal('fetch',vi.fn(async()=>response({users:[user,{...user,id:'fictional-owner',name:'مالك تجريبي',username:'fake_owner',role:'owner'}]})));
+  try{
+    await act(async()=>root.render(<Users meId="fictional-owner"/>));
+    expect(host.querySelectorAll('tbody select')).toHaveLength(2);
+    expect(host.querySelectorAll('form input,form select')).toHaveLength(4);
+    expectArabicControlNames(host,6);
+    expect(Array.from(host.querySelectorAll('tbody select'),el=>el.getAttribute('aria-label'))).toEqual(['دور المستخدم: موظف تجريبي','دور المستخدم: مالك تجريبي']);
+    expect(Array.from(host.querySelectorAll('form input,form select'),el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','دور المستخدم الجديد','كلمة سر مؤقتة']);
+    // Native required validation exists; jsdom does not implement the browser's invalid-field focusing algorithm.
+    const form=host.querySelector('form')!;expect(form.checkValidity()).toBe(false);
+    expect(Array.from(form.querySelectorAll(':invalid')).filter(el=>el instanceof HTMLInputElement).map(el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','كلمة سر مؤقتة']);
+  }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+});
+
+// Existing dialog focus restoration, not a claim of first-invalid-field focus.
+it('shared confirmation restores focus to the previous control on dismissal',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  const proto=HTMLDialogElement.prototype,showDescriptor=Object.getOwnPropertyDescriptor(proto,'showModal'),closeDescriptor=Object.getOwnPropertyDescriptor(proto,'close');
+  if(!proto.showModal)Object.defineProperty(proto,'showModal',{configurable:true,writable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
+  if(!proto.close)Object.defineProperty(proto,'close',{configurable:true,writable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
+  const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.setAttribute('open','');});
+  const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.removeAttribute('open');});
+  const render=(open:boolean)=> <><button type="button">فتح التأكيد</button>{open&&<ConfirmDialog title="تأكيد" onCancel={()=>{}} onConfirm={()=>{}}>رسالة تجريبية</ConfirmDialog>}</>;
+  try{
+    await act(async()=>root.render(render(false)));const opener=host.querySelector('button')!;opener.focus();
+    await act(async()=>root.render(render(true)));expectArabicControlNames(host,0);
+    host.querySelector<HTMLButtonElement>('dialog button')!.focus();
+    await act(async()=>root.render(render(false)));expect(document.activeElement).toBe(opener);
+  }finally{await act(async()=>root.unmount());host.remove();show.mockRestore();close.mockRestore();if(showDescriptor)Object.defineProperty(proto,'showModal',showDescriptor);else Reflect.deleteProperty(proto,'showModal');if(closeDescriptor)Object.defineProperty(proto,'close',closeDescriptor);else Reflect.deleteProperty(proto,'close');vi.unstubAllGlobals();}
+});

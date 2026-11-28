@@ -17,7 +17,7 @@ describe('reports permission and scope', () => {
   it('pins the current grants and registered read-only surface', () => {
     for (const role of ROLES) expect(scopeFor(role, 'reports.read')).toBe(expected[role]);
     const def = MODULES.find((m) => m.def.name === 'reports')!.def;
-    expect(def).toMatchObject({ tables: [], emits: [], handles: {} });
+    expect(def).toMatchObject({ tables: ['acquisition_spend_month_seals'], emits: [], handles: {} });
     expect(def.routes.map(({ method, path, permission }) => ({ method, path, permission }))).toEqual([routes[0]!, '/api/reports/acquisition', ...routes.slice(1)].map((url) => ({ method: 'GET', path: url.split('?')[0]!.slice(4), permission: 'reports.read' })));
   });
   it.each(ROLES)('%s: all routes enforce actual scope', async (role) => {

@@ -1,5 +1,6 @@
 import { ApiError } from '../../contracts/api';
 import { addDays,CAIRO_TZ,zonedToUtc } from '../../shared/time';
+import { monthSealStatement,sealState,type MonthSealFacts } from './spend-seal';
 export const acquisitionStatus='modelled, not D1, definitions unconfirmed by the owner (proposed by engineer, ChatGPT and Gemini; owners have NOT seen it)' as const;
 const cap=500,tooLarge=()=>new ApiError('conflict','النتيجة كبيرة، اختار فترة أضيق');
 type Account='usd'|'egp'|null;
@@ -52,33 +53,43 @@ export function resolvedRates(attended:number,no_show:number){
  safe(attended);safe(no_show);const resolved_attempts=attended+no_show;safe(resolved_attempts);
  return {resolved_attempts,no_show_percent:resolved_attempts?100*no_show/resolved_attempts:null,attendance_percent:resolved_attempts?100*attended/resolved_attempts:null};
 }
-export async function readActivity(db:D1Database,from:string,to:string,now:Date):Promise<Activity[]>{
+async function readActivitySnapshot(db:D1Database,from:string,to:string,now:Date,month?:string){
  const days:{day:string;start:string;end:string}[]=[];
  for(let day=from;day<to;day=addDays(day,1)){const end=addDays(day,1);days.push({day,start:midnight(day),end:midnight(end)});}
- let activity:Activity[];
+ let activity:Activity[],seals:MonthSealFacts[]=[];
  try{
-  const result=await db.batch<Activity>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString()),db.prepare(BAD_SPEND).bind(from,to)]);
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Seal checks and activity share the same D1 snapshot; a concurrent import cannot split them.
+  const result=await db.batch<Activity|MonthSealFacts>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString()),db.prepare(BAD_SPEND).bind(from,to),...(month?(['usd','egp'] as const).map(a=>monthSealStatement(db,a,month)):[])]);
   if(result[1]!.results.length)throw new ApiError('conflict','مصدر الإنفاق غير صالح');
-  activity=result[0]!.results;
+  activity=result[0]!.results as Activity[];
+  if(month)seals=result.slice(2).map(r=>r.results[0] as MonthSealFacts);
  }catch(e){if(/integer overflow/i.test(String(e)))throw new ApiError('conflict','المبلغ خارج النطاق');throw e;}
  if(activity.length>cap)throw tooLarge();
  for(const r of activity)for(const n of [r.spend,r.conversations,r.leads,r.observed_days,r.scheduled_attempts,r.attended,r.no_show,r.cancelled,r.rescheduled,r.booked_unresolved,r.report_submitted,r.offer_sent,r.family_count,r.small_cells])safe(n);
- return activity;
+ return {activity,seals};
 }
+export async function readActivity(db:D1Database,from:string,to:string,now:Date):Promise<Activity[]>{return (await readActivitySnapshot(db,from,to,now)).activity;}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // DTO §§1–3,5: absence of trusted partition-completeness or acquisition-cohort evidence is not zero.
 // DD-O7: no public campaign/day slices or arbitrary cohort counts; use only completed Cairo months for observed trial totals.
 // No final attendance rate without completeness evidence; counts describe current stored attempts, not historical as-of replay.
 export async function acquisitionQuery(db:D1Database,from:string,to:string,now:Date){
- const activity=await readActivity(db,from,to,now),period={from,to,timezone:CAIRO_TZ},as_of=now.toISOString();
+ const period={from,to,timezone:CAIRO_TZ},as_of=now.toISOString();
  const fullMonth=from.endsWith('-01')&&to.endsWith('-01')&&addDays(to,-1).slice(0,7)===from.slice(0,7)&&midnight(to)<=as_of;
+ const {activity,seals}=await readActivitySnapshot(db,from,to,now,fullMonth?from.slice(0,7):undefined);
  const common=(metric_key:string,currency:Currency,n_unit:string,source:string,n:number|null,reason_code:string|null)=>({metric_key,period,as_of,currency,n,n_unit,small_sample:n===null?null:n<20,availability:reason_code?'unavailable':'available',reason_code,source});
- const metaRows=(['USD','EGP'] as const).flatMap(currency=>{
-  const r=activity.find(v=>v.level==='total'&&v.ad_account===currency.toLowerCase()&&v.currency===currency),reason=r?.spend===null||!r?'missing_source':'incomplete_period';
-  // No authoritative day/partition completeness marker exists in M (DTO §2:45); no invented runtime switch.
-  const base={spend_minor:null,spend_basis:'reported_spend',observed_days:r?.observed_days||null};
-  return [{...common('meta_cost_per_conversation',currency,'meta_conversation','meta_daily',null,reason),...base,conversations:null,cost_per_conversation_minor:null},
-   {...common('meta_cost_per_lead',currency,'meta_lead','meta_daily',null,reason),...base,leads:null,cost_per_lead_minor:null}];
+ // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+ // Simplified month seal supersedes alignment:7's unconditional null for completed months only.
+ const metaRows=(['USD','EGP'] as const).flatMap((currency,i)=>{
+  const r=activity.find(v=>v.level==='total'&&v.ad_account===currency.toLowerCase()&&v.currency===currency);
+  const state=fullMonth?sealState(seals[i]!):null,ready=state==='sealed_current';
+  const blocked=state==='unsealed'||state==='sealed_stale'?state:r?.spend===null||!r?'missing_source':'incomplete_period';
+  const spend=ready?seals[i]!.spend_total_minor:null,conversations=ready?r?.conversations??null:null,leads=ready?r?.leads??null:null;
+  const reason=(n:number|null)=>!ready?blocked:n===null?'missing_source':n===0?'zero_denominator':null;
+  const base={spend_minor:spend,spend_basis:'reported_spend',observed_days:r?.observed_days||null};
+  return [{...common('meta_cost_per_conversation',currency,'meta_conversation','meta_daily',reason(conversations)?null:conversations,reason(conversations)),...base,conversations,cost_per_conversation_minor:conversations===null?null:moneyRatio(spend,conversations)},
+   {...common('meta_cost_per_lead',currency,'meta_lead','meta_daily',reason(leads)?null:leads,reason(leads)),...base,leads,cost_per_lead_minor:leads===null?null:moneyRatio(spend,leads)}];
  });
  const t=activity.find(r=>r.level==='trial_total'),privacy=!fullMonth||!t||t.family_count<20||t.small_cells!==0;
  const reason=privacy?'privacy_suppressed':null;

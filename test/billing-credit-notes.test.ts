@@ -90,7 +90,9 @@ describe('Phase D1 credit notes',()=>{
     expect(await rows('payments')).toEqual(payments);expect(await rows('payment_allocations')).toEqual(allocations);
     const lines=(await rows('journal_lines')).filter(l=>l.entry_id===r.journal_id);
     expect(lines).toHaveLength(3);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_returns',debit:400,credit:0}),expect.objectContaining({account_id:'la_receivable',debit:0,credit:256}),expect.objectContaining({account_id:'la_family_credit',debit:0,credit:144})]));
-    const stable=await snapshot();expect(await confirmCreditNote(ctx(admin),id)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const stable=await snapshot();expect(await confirmCreditNote(ctx(owner),id)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    expect(await confirmCreditNote(ctx(admin),id)).toEqual(r);expect(await snapshot()).toEqual(stable);
     await rejected(()=>voidConfirmedInvoice(ctx(),correction(f.d)));
     await expect(run('UPDATE credit_note_history SET credit_amount=0 WHERE note_id=?1',id)).rejects.toThrow(/billing_credit_immutable/);
     await expect(run('DELETE FROM credit_ledger WHERE source_id=?1',id)).rejects.toThrow(/billing_credit_immutable/);

@@ -204,6 +204,9 @@ describe('Phase H unified ledger reports and close',()=>{
     expect((await report('trial_balance')).line_count).toBe(0);await rejected(()=>readLedgerJournal(ctx(admin),draftId));
     const state=await readPeriodCloseChecklist(ctx(),{period:'2026-02',limit:1,after:null});
     expect(state).toMatchObject({scope:'global',ready:false,can_close:false,draft_journal_count:1,draft_journal_ids:[draftId]});await rejected(close);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // OD-06 deliberately shares one Arabic error; exercise every report kind at the posted-line cap.
+    const cappedReports=['trial_balance','income_statement','cash_movements','balances','source_totals'].map(kind=>({kind,read:()=>report(kind,'USD',kind==='balances'?null:'2026-01-01')}));
     for(let start=0;start<251;start+=10){
       const stmts:D1PreparedStatement[]=[];
       for(let i=start;i<Math.min(start+10,251);i++){
@@ -212,9 +215,9 @@ describe('Phase H unified ledger reports and close',()=>{
         stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
       }
       await db.batch(stmts);
-      if(start===240)expect((await report('trial_balance')).line_count).toBe(500);
+      if(start===240)for(const {kind,read} of cappedReports)expect(await read()).toMatchObject({kind,line_count:500,balanced:true});
     }
-    await expect(report('trial_balance')).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
+    for(const {read} of cappedReports)await expect(read()).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
     expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
     await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});

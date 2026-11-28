@@ -110,10 +110,12 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
      VALUES (?1, ?2, ?3, 'tch_fx', '2030-01-01T18:00:00.000Z', 30, 'Fake plan for child', ?4, ?4)`,
     [`tr_fx_${k}`, `ch_fx_${k}`, f, nowIso()],
   ],
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // UTC hour arithmetic rolls into the next date instead of producing hour 24+.
   lessons: (f, k) => [
     `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, note, created_at, updated_at)
      VALUES (?1, 'sub_fx', ?2, 'tch_fx', ?4, 30, 'Fake lesson note', ?3, ?3)`,
-    [`ls_fx_${k}`, f, nowIso(), `2030-01-02T${String(8 + k).padStart(2, '0')}:00:00.000Z`],
+    [`ls_fx_${k}`, f, nowIso(), new Date(Date.UTC(2030, 0, 2, 8 + k)).toISOString()],
   ],
   // مراجعة PR #8: ملاحظة الإيقاف/الإيقاف المؤقت (الطفل من fixture الأطفال لنفس الكارت).
   subscriptions: (f, k) => [
@@ -197,6 +199,13 @@ describe('السجل مطابق للـ DB (CI بيفشل لو عمود أو جد
     expect(problems).toEqual([]);
   });
 
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('lesson fixture keeps unique valid UTC times when the hour crosses midnight', () => {
+    const starts = Array.from({length:49},(_,k)=>FIXTURES.lessons!('fake_family',k)[1][3] as string);
+    expect(new Set(starts).size).toBe(starts.length);
+    for(let k=0;k<starts.length;k++)expect(Date.parse(starts[k]!)).toBe(Date.UTC(2030,0,2,8)+k*3600_000);
+    expect(starts[15]).toBe('2030-01-02T23:00:00.000Z');expect(starts[16]).toBe('2030-01-03T00:00:00.000Z');expect(starts[40]).toBe('2030-01-04T00:00:00.000Z');
+  });
   it('كل جدول تابع بأعمدة شخصية ليه fixture هنا (عشان التيستات المولدة تغطيه)', () => {
     expect(DEPENDENTS.filter((t) => !FIXTURES[t])).toEqual([]);
   });

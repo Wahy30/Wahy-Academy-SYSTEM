@@ -2,7 +2,8 @@
 // ملكية البيانات: الكاتب الوحيد لـ trials (privacy.ts: subject family — report_plan شخصي بيتمسح بإخفاء الأسرة).
 // الدمج والإخفاء: handlers.ts. المهام (التذكيرات ٢٤س/ساعة، مهلة الجروب، العرض، إعادة الحجز) في وحدة tasks من الأحداث.
 // المراحل: pipeline بتسمع trial.booked / trial.attended.
-// الصلاحيات: المبيعات trials.write own، trials.read حسب permissions.ts. المدرس: trials.read own + trials.report own.
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// الصلاحيات: المبيعات trials.read/write = all (قرار المالك، TASKS.md:96 و src/contracts/permissions.ts:124-126)؛ own مؤجل لحين قرار جديد. المدرس: trials.read/report = own.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { onFamilyAnonymized, onFamilyMerged } from './handlers';

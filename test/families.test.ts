@@ -315,6 +315,14 @@ describe('الأطفال والتأهيل والاعتراضات والترشي�
     const ref = r.json.referral;
     const body = { reward_status: 'approved', reward_value: 2000, reward_currency: 'USD', expected_updated_at: ref.updated_at };
     expect((await req('PATCH', `/referrals/${ref.id}/reward`, 'sales', body)).status).toBe(403);
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // The admin created this referral; the refusal is separation of duties, not a blanket admin ban.
+    const before = await env.DB.prepare('SELECT * FROM referrals WHERE id=?1').bind(ref.id).first();
+    const auditBefore = await n('SELECT COUNT(*) AS n FROM audit_log'), eventsBefore = await n('SELECT COUNT(*) AS n FROM events');
+    expect(await req('PATCH', `/referrals/${ref.id}/reward`, 'admin', body)).toMatchObject({status:409,json:{error:{code:'conflict',message:'لازم اعتماد المكافأة من غير المنشئ'}}});
+    expect(await env.DB.prepare('SELECT * FROM referrals WHERE id=?1').bind(ref.id).first()).toEqual(before);
+    expect(await n('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore);
+    expect(await n('SELECT COUNT(*) AS n FROM events')).toBe(eventsBefore);
     const ok = await req('PATCH', `/referrals/${ref.id}/reward`, 'owner', body);
     expect(ok.json.referral).toMatchObject({ reward_status: 'approved', approved_by: 'u_owner', reward_value: 2000 });
     expect((await req('PATCH', `/referrals/${ref.id}/reward`, 'owner', { reward_status: 'approved', reward_value: 1, reward_currency: 'USD', expected_updated_at: ok.json.referral.updated_at })).status).toBe(409);

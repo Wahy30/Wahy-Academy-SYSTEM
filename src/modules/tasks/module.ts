@@ -17,8 +17,12 @@ export const def: ModuleDef = {
   routes: [
     { method: 'GET', path: '/tasks', handler: 'list', permission: 'tasks.read' },
     { method: 'GET', path: '/tasks/:id', handler: 'detail', permission: 'tasks.read' },
+    { method: 'POST', path: '/tasks', handler: 'create', permission: 'tasks.write' },
+    { method: 'POST', path: '/tasks/:id/assign', handler: 'assign', permission: 'tasks.write' },
+    { method: 'POST', path: '/tasks/:id/complete', handler: 'complete', permission: 'tasks.write' },
+    { method: 'POST', path: '/tasks/:id/reschedule', handler: 'reschedule', permission: 'tasks.write' },
   ],
-  tables: ['tasks', 'notification_queue'],
+  tables: ['tasks', 'notification_queue', 'task_write_requests'],
   emits: [],
   handles: {
     'trial.booked': 'onTrialBooked',

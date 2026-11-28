@@ -63,7 +63,8 @@ async function titleOf(db: D1Database, typeKey: TaskTypeKey, suffix?: string): P
  * الـ CHECK في الـ DB بيفرض family_id مع scope=family و teacher_id مع scope=teacher.
  * بترجع true لو المهمة اتحطت في الـ batch.
  */
-export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now: Date): Promise<boolean> {
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now: Date, taskId?: string): Promise<boolean> {
   if (await db.prepare('SELECT 1 FROM tasks WHERE dedupe_key = ?1').bind(t.dedupeKey).first()) return false;
   if (t.familyId) {
     const famSql = t.contact ? CONTACTABLE_FAMILY_SQL : OPEN_FAMILY_SQL;
@@ -71,10 +72,12 @@ export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now:
     tx.assert(famSql, [t.familyId]);
   }
   tx.assert(NO_TASK_WITH_KEY_SQL, [t.dedupeKey]);
-  const id = ulid();
+  const id = taskId ?? ulid();
   const at = now.toISOString();
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const assignee = t.scope === 'system' && t.typeKey === 'system_alert' ? (await settingString(db, SYSTEM_ALERT_ASSIGNEE_SETTING)) || DEFAULT_SYSTEM_ALERT_ASSIGNEE : await resolveAssignee(db, t.assigneeId);
+  // Manual requests must never silently fall back to another assignee.
+  if (taskId && assignee !== t.assigneeId) return false;
   const title = await titleOf(db, t.typeKey, t.suffix);
   tx.run(
     `INSERT INTO tasks (id, scope, family_id, subscription_id, teacher_id, type_key, title, due_at, assignee_id, status, dedupe_key, created_at, created_by, updated_at)
@@ -86,12 +89,15 @@ export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now:
 }
 
 /** المهام المفتوحة بالـ dedupe keys دي اتعملت فعلًا (مثلًا الأسرة دخلت الجروب، العرض اتبعت) ← done. idempotent. */
-export function completeOpenTasks(tx: HandlerTx, keys: readonly string[], reason: string, now: Date): void {
-  if (!keys.length) return;
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function completeOpenTasks(tx: HandlerTx, keys: readonly string[], reason: string, now: Date, taskId?: string): void {
+  if (!keys.length && !taskId) return;
+  const predicate = taskId ? 'id = ?1' : 'dedupe_key IN (SELECT value FROM json_each(?1))';
   tx.run(
-    `UPDATE tasks SET status = 'done', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND dedupe_key IN (SELECT value FROM json_each(?1))`,
-    [JSON.stringify(keys), now.toISOString()],
-    { entity: 'tasks', entityId: keys[0]!, action: 'complete', after: { dedupe_keys: keys, reason } },
+    `UPDATE tasks SET status = 'done', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND ${predicate}`,
+    [taskId ?? JSON.stringify(keys), now.toISOString()],
+    taskId ? { entity:'tasks', entityId:taskId, action:'complete', before:{status:'open'}, after:{status:'done',reason} }
+      : { entity: 'tasks', entityId: keys[0]!, action: 'complete', after: { dedupe_keys: keys, reason } },
   );
 }
 

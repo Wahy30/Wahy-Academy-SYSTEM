@@ -152,8 +152,10 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     // مهمة ٦: نواة وحدة tasks بقت صاحبته — الإخفاء بيمسح العنوان ويلغي المفتوح (handler + redactRelated)، وtrigger 0015.
     owner: 'tasks',
     personal: { title: R },
-    other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key'],
+    other: [...BASE, 'scope', 'family_id', 'subscription_id', 'teacher_id', 'type_key', 'due_at', 'assignee_id', 'status', 'template_id', 'dedupe_key', 'version'],
   },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  task_write_requests: { owner: 'tasks', personal: {}, appendOnly: true, other: ['key_hash','request_hash','task_id','created_by','created_at'] },
   notification_queue: { owner: 'tasks', personal: {}, other: [...BASE, 'family_id', 'trial_id', 'kind', 'channel', 'template_key', 'language', 'dedupe_key', 'scheduled_at', 'expires_at', 'status', 'attempts', 'next_attempt_at', 'lease_until', 'lease_token', 'external_id', 'last_error_code'] },
   trials: {
     // مهمة ٦. فيه family_id و teacher_id: subject = family (خطة المدرس النص الحر بتتمسح بإخفاء الأسرة — trigger 0014).

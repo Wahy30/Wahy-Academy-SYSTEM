@@ -51,8 +51,9 @@ function filtersOf(q:URLSearchParams):{filters:TaskReadFilters;limit:number}{
 // Use fixed catalog labels, never arbitrary stored title or customized free text. Unknown legacy keys are masked.
 function view(row:TaskReadRow){
   const type_key=knownType(row.type_key)?row.type_key:null;
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   return {id:row.id,scope:row.scope,family_id:row.family_id,teacher_id:row.teacher_id,subscription_id:row.subscription_id,type_key,
-    label:type_key?TASK_TYPE_LABELS[type_key]:'مهمة غير مصنفة',due_at:row.due_at,assignee_id:row.assignee_id,status:row.status};
+    label:type_key?TASK_TYPE_LABELS[type_key]:'مهمة غير مصنفة',due_at:row.due_at,assignee_id:row.assignee_id,status:row.status,version:row.version};
 }
 export async function list(ctx:Ctx,q:URLSearchParams){
   await requireRead(ctx);

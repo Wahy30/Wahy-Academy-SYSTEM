@@ -50,7 +50,8 @@ export const PERMISSIONS = [
   // لوحة الأرقام وتقرير المالك
   'reports.read',
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  'tasks.read', // Q17 UNCONFIRMED owner matrix; read-only pilot. No tasks.write.
+  'tasks.read', // Q17 pilot read matrix.
+  'tasks.write', // Q17 team-delegated: owner/admin only through FULL.
   // الأسعار والخصومات والإعدادات
   'settings.manage',
   'imports.manage', // Task 8a: owner/admin only.

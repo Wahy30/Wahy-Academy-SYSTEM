@@ -42,20 +42,21 @@ export const taskExistsSql = (keyExpr: string) => `EXISTS (SELECT 1 FROM tasks W
 export interface TaskReadRow {
   id: string; scope: TaskRow['scope']; family_id: string|null; teacher_id: string|null; subscription_id: string|null;
   type_key: string; due_at: string; assignee_id: string|null; status: TaskRow['status'];
+  version: number; // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 }
 export interface TaskReadFilters {
   status?: string; scope?: string; typeKey?: string; assignee?: string; from?: string; to?: string;
   cursor?: { dueAt: string; id: string };
 }
 // Reviewed existing operational catalog only. New sensitive/unknown types stay admin-only until classified.
-const OPERATIONAL_TYPES = [
+export const OPERATIONAL_TYPES = [
   'next_step','followup','escalation','rebook_trial','renewal','early_warning_absence','early_warning_reschedules','satisfaction_call',
   'referral_ask','group_link_timeout','progress_report_send','teacher_near_capacity','trial_reminder','trial_offer','lesson_conflict','teacher_reassign','pause_hold_warning',
 ] as const satisfies readonly (typeof TASK_TYPE_KEYS)[number][];
 const ASSIGNEE = "CASE WHEN t.assignee_id IN ('"+FALLBACK_ASSIGNEE+"','"+DEFAULT_SYSTEM_ALERT_ASSIGNEE+"') OR a.id IS NOT NULL THEN t.assignee_id ELSE NULL END";
 const READ_COLUMNS = `t.id,t.scope,CASE WHEN t.scope<>'system' THEN t.family_id END AS family_id,
   CASE WHEN t.scope<>'system' THEN t.teacher_id END AS teacher_id,CASE WHEN t.scope<>'system' THEN t.subscription_id END AS subscription_id,
-  t.type_key,t.due_at,${ASSIGNEE} AS assignee_id,t.status`;
+  t.type_key,t.due_at,${ASSIGNEE} AS assignee_id,t.status,t.version`;
 // Also fence a teacher/system task linked indirectly to a family via subscription (e.g. lesson_conflict).
 const READ_FROM = `FROM tasks t LEFT JOIN subscriptions s ON s.id=t.subscription_id
   LEFT JOIN families f ON f.id=COALESCE(t.family_id,s.family_id)
@@ -100,4 +101,10 @@ export async function listTaskRows(db:D1Database,auth:Authorization,filters:Task
 export async function getTaskRow(db:D1Database,auth:Authorization,id:string):Promise<TaskReadRow|null>{
   const w=readWhere(auth,{},id);
   return db.prepare(`SELECT ${READ_COLUMNS} ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<TaskReadRow>();
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export function taskWriteFence(auth:Authorization,id:string,version:number){
+  const w=readWhere(auth,{status:'open'},id);
+  return {sql:`SELECT 1 ${READ_FROM} WHERE ${w.sql} AND t.version=?`,params:[...w.params,version]};
 }

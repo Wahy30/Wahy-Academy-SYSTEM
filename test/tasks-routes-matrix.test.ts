@@ -40,12 +40,18 @@ async function setup() {
 beforeEach(resetFamilies);
 
 describe('tasks.read contract and row-level access',()=>{
-  it('registers exactly two GET routes and no tasks.write grant',()=>{
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  it('registers the read routes and owner/admin-only task write routes',()=>{
     expect(isPermission(permission)).toBe(true);
-    expect(isPermission('tasks.write')).toBe(false);
+    expect(isPermission('tasks.write')).toBe(true);
     for(const role of ROLES)expect(scopeFor(role,permission)).toBe(grants[role]);
+    for(const role of ROLES)expect(scopeFor(role,'tasks.write')).toBe(['owner','admin'].includes(role)?'all':null);
     expect(MODULES.find(m=>m.def.name==='tasks')!.def.routes.map(({method,path,permission})=>({method,path,permission}))).toEqual([
       {method:'GET',path:'/tasks',permission},{method:'GET',path:'/tasks/:id',permission},
+      {method:'POST',path:'/tasks',permission:'tasks.write'},
+      {method:'POST',path:'/tasks/:id/assign',permission:'tasks.write'},
+      {method:'POST',path:'/tasks/:id/complete',permission:'tasks.write'},
+      {method:'POST',path:'/tasks/:id/reschedule',permission:'tasks.write'},
     ]);
   });
   it('checks all roles, anonymous, and scoped/unscoped service tokens at both routes',async()=>{
@@ -54,7 +60,8 @@ describe('tasks.read contract and row-level access',()=>{
     for(const path of ['', '/'+f.mine]){
       expect((await call(frt,'GET',url+path)).status).toBe(401);
       for(const token of ['families.read','tasks.read','tasks.read,system.health'])expect((await call(frt,'GET',url+path,{token})).status).toBe(403);
-      expect((await call(frt,'POST',url+path,{role:'owner'})).status).toBe(404);
+      // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+      expect((await call(frt,'POST',url+path,{role:'owner',body:{}})).status).toBe(path?404:400);
     }
   });
   it('sales requires BOTH task and canonical family ownership; coordinator sees operational family/teacher rows only',async()=>{
@@ -112,7 +119,7 @@ describe('tasks.read contract and row-level access',()=>{
 describe('tasks read HTTP contract',()=>{
   it('uses a safe explicit projection, no-store, and performs no writes',async()=>{
     const f=await setup(), legacy=await task({scope:'system',type:'FAKE_UNKNOWN_TYPE',assignee:'FAKE_PRIVATE_ASSIGNEE'});
-    const tables=['tasks','families','users','events','audit_log','notification_queue'];
+    const tables=['tasks','families','users','events','audit_log','notification_queue','task_write_requests'];
     const before=await Promise.all(tables.map(t=>count('SELECT COUNT(*) AS n FROM '+t)));
     const r=await read('','admin');expect(r.status).toBe(200);expect(r.headers.get('Cache-Control')).toBe('no-store');
     const j=await r.json() as {rows:Record<string,unknown>[];next_cursor:string|null};
@@ -120,7 +127,8 @@ describe('tasks read HTTP contract',()=>{
     const d=await detail.json() as {task:Record<string,unknown>};
     expect(d.task).toEqual(j.rows.find(x=>x.id===f.mine));
     expect(d.task).toMatchObject({id:f.mine,scope:'family',type_key:'followup',family_id:f.own,assignee_id:'u_sales',status:'open',due_at:at});
-    expect(Object.keys(d.task).sort()).toEqual(['id','scope','family_id','teacher_id','subscription_id','type_key','label','due_at','assignee_id','status'].sort());
+    expect(Object.keys(d.task).sort()).toEqual(['id','scope','family_id','teacher_id','subscription_id','type_key','label','due_at','assignee_id','status','version'].sort());
+    expect(d.task.version).toBe(1);
     expect(j.rows.find(x=>x.id===legacy)).toMatchObject({type_key:null,assignee_id:null});
     expect(JSON.stringify([j,d])).not.toMatch(/FAKE_PRIVATE|FAKE_INTERNAL|FAKE_UNKNOWN|fake@example|dedupe_key|template_id|created_by|token_hash|last_error/);
     expect(await Promise.all(tables.map(t=>count('SELECT COUNT(*) AS n FROM '+t)))).toEqual(before);

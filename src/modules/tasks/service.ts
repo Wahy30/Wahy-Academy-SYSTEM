@@ -67,7 +67,8 @@ async function titleOf(db: D1Database, typeKey: TaskTypeKey, suffix?: string): P
 export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now: Date, taskId?: string): Promise<boolean> {
   if (await db.prepare('SELECT 1 FROM tasks WHERE dedupe_key = ?1').bind(t.dedupeKey).first()) return false;
   if (t.familyId) {
-    const famSql = t.contact ? CONTACTABLE_FAMILY_SQL : OPEN_FAMILY_SQL;
+    // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    const famSql = t.contact || CONTACT_TASK_TYPES.includes(t.typeKey) ? CONTACTABLE_FAMILY_SQL : OPEN_FAMILY_SQL;
     if (!(await db.prepare(famSql).bind(t.familyId).first())) return false;
     tx.assert(famSql, [t.familyId]);
   }
@@ -75,7 +76,7 @@ export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now:
   const id = taskId ?? ulid();
   const at = now.toISOString();
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const assignee = t.scope === 'system' && t.typeKey === 'system_alert' ? (await settingString(db, SYSTEM_ALERT_ASSIGNEE_SETTING)) || DEFAULT_SYSTEM_ALERT_ASSIGNEE : await resolveAssignee(db, t.assigneeId);
+  const assignee = t.typeKey === 'early_warning_overdue' ? DEFAULT_SYSTEM_ALERT_ASSIGNEE : t.scope === 'system' && t.typeKey === 'system_alert' ? (await settingString(db, SYSTEM_ALERT_ASSIGNEE_SETTING)) || DEFAULT_SYSTEM_ALERT_ASSIGNEE : await resolveAssignee(db, t.assigneeId);
   // Manual requests must never silently fall back to another assignee.
   if (taskId && assignee !== t.assigneeId) return false;
   const title = await titleOf(db, t.typeKey, t.suffix);
@@ -123,6 +124,16 @@ export function cancelContactTasks(tx: HandlerTx, familyId: string, now: Date): 
     [familyId, now.toISOString(), JSON.stringify(CONTACT_TASK_TYPES)],
     { entity: 'tasks', entityId: familyId, action: 'cancel', after: { family_id: familyId, reason: 'contact_opt_out', types: CONTACT_TASK_TYPES } },
   );
+}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export async function cancelPaidFollowups(db: D1Database, tx: HandlerTx, familyId: string, recordedAt: string, now: Date): Promise<void> {
+  const where = `family_id IN ${FAMILY_AND_MERGED_SQL} AND scope='family' AND type_key='followup' AND status='open' AND deleted_at IS NULL AND created_at<=?2`;
+  const args = [familyId, recordedAt];
+  if (!await db.prepare(`SELECT 1 FROM tasks WHERE ${where} LIMIT 1`).bind(...args).first()) return;
+  tx.assert(`SELECT 1 FROM tasks WHERE ${where} LIMIT 1`, args);
+  tx.run(`UPDATE tasks SET status='cancelled',updated_at=?3 WHERE ${where}`, [...args, now.toISOString()],
+    { entity:'tasks', entityId:familyId, action:'cancel', after:{reason:'payment_recorded',type_key:'followup'} });
 }
 
 /** في مهمة مفتوحة من النوع ده للمدرس ده؟ (مهمة حد الساعات مرة واحدة لحد ما تتقفل). */

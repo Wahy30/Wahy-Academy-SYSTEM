@@ -28,3 +28,11 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
 // Until the integrator approves the historical cutover, do not introduce API spend into the legacy store for a currency already represented in Billing.
 export const NO_META_BILLING_ACCOUNT="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ad_spend_accounts WHERE platform='meta' AND currency=?1)";
 export async function hasMetaBillingAccount(db:D1Database,currency:string){return !(await db.prepare(NO_META_BILLING_ACCOUNT).bind(currency).first());}
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// reviewed by ChatGPT and Gemini only, not an independent human review
+const TASK_PAYMENT_FROM = `FROM payments p WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id)`;
+export const ASSERT_TASK_PAYMENT = `SELECT 1 ${TASK_PAYMENT_FROM} AND p.family_id=?2 AND p.amount=?3 AND p.currency=?4 AND p.created_at=?5`;
+export async function taskPayment(db:D1Database,id:string):Promise<(PaymentRow & {created_at:string})|null>{
+  return db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.request_hash,p.deleted_at,p.created_at ${TASK_PAYMENT_FROM}`).bind(id).first<PaymentRow & {created_at:string}>();
+}

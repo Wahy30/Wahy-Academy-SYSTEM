@@ -37,6 +37,10 @@ export async function settingNumber(db: D1Database, key: string, fallback: numbe
   }
 }
 
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Commit-time equivalent of settingNumber for positive safe integers.
+export const NUMBER_SETTING_EQUALS_SQL = `SELECT 1 WHERE COALESCE((SELECT CASE WHEN json_valid(value_json) THEN CASE WHEN json_type(value_json) IN ('integer','real') AND json_extract(value_json,'$') BETWEEN 1 AND 9007199254740991 AND json_extract(value_json,'$')=CAST(json_extract(value_json,'$') AS INTEGER) THEN CAST(json_extract(value_json,'$') AS INTEGER) END END FROM settings WHERE key=?1 AND deleted_at IS NULL),?2)=?3`;
+
 /** قيمة نصية من settings (مثلًا user id محدد)، أو null. */
 export async function settingString(db: D1Database, key: string): Promise<string | null> {
   const r = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();

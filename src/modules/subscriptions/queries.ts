@@ -5,6 +5,7 @@ import { addDays, CAIRO_TZ as CAIRO, localDate, weekdayOf, zonedToUtc } from '..
 import type { DatedRecurring } from '../../shared/recurring';
 import { TEACHER_IDS_OF_USER_SQL, teacherScopeWhere } from '../teachers/queries';
 import { settingNumber } from '../core/queries';
+import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { BUSY_LESSON_STATUSES, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING, ERASED_STOP_REASON, SYSTEM_STOP_REASON, type ChangedByParty, type LessonStatus, type SubscriptionStatus } from './keys';
 
 export interface PackageRow {
@@ -150,6 +151,17 @@ export async function schedulesOf(db: D1Database, subscriptionId: string): Promi
 export const SUBSCRIPTION_UNCHANGED_SQL = 'SELECT 1 FROM subscriptions WHERE id = ?1 AND status = ?2 AND updated_at = ?3 AND deleted_at IS NULL';
 /** شرط tx.assert: الحصة ?1 لسه بحالتها ?2 ومتغيرتش (?3). */
 export const LESSON_UNCHANGED_SQL = 'SELECT 1 FROM lessons WHERE id = ?1 AND status = ?2 AND updated_at = ?3 AND deleted_at IS NULL';
+
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+const RECENT_ATTENDANCE_SQL = `SELECT id,status FROM lessons WHERE subscription_id=?1 AND deleted_at IS NULL AND starts_at<=?2 AND status NOT IN ('cancelled','rescheduled') ORDER BY starts_at DESC,id DESC LIMIT 2`;
+export const ABSENCE_EPISODE_SQL = `SELECT COALESCE((SELECT id FROM lessons WHERE subscription_id=?1 AND deleted_at IS NULL AND starts_at<=?2 AND status NOT IN ('cancelled','rescheduled','student_absent') ORDER BY starts_at DESC,id DESC LIMIT 1),'start') AS episode WHERE EXISTS (SELECT 1 FROM subscriptions WHERE id=?1 AND status='active' AND deleted_at IS NULL) AND (SELECT COUNT(*) FROM (${RECENT_ATTENDANCE_SQL}) WHERE status='student_absent')=2`;
+
+// Use the original audited change time, not mutable lesson.updated_at.
+const FAMILY_CHANGE_FROM = `FROM lessons l JOIN audit_log a ON a.entity='lessons' AND a.entity_id=l.id AND ((l.status='cancelled' AND a.action='cancel') OR (l.status='rescheduled' AND a.action='reschedule')) WHERE l.deleted_at IS NULL AND l.changed_by_party='family'`;
+export async function familyChangeTime(db: D1Database, lessonId: string): Promise<string|null> {
+  return (await db.prepare(`SELECT MIN(a.at) AS at ${FAMILY_CHANGE_FROM} AND l.id=?1`).bind(lessonId).first<{at:string|null}>())?.at ?? null;
+}
+export const FAMILY_CHANGE_WINDOW_SQL = `SELECT l.id,MIN(a.at) AS at ${FAMILY_CHANGE_FROM} AND l.family_id IN ${FAMILY_AND_MERGED_SQL} AND a.at>?2 AND a.at<=?3 GROUP BY l.id ORDER BY at,l.id LIMIT ?4`;
 
 // ---------- «المدرس/الطفل مشغول» (src/worker/teacher-busy.ts) ----------
 

@@ -37,6 +37,11 @@ beforeEach(async () => {
   ]);
 });
 
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+beforeEach(async () => {
+  const at = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO old_chat_batches(id,start_index,row_count,assignee_id,created_at,created_by,updated_at) VALUES ('old_chat_fx',0,10,'u_admin',?1,'user:u_admin',?1)").bind(at).run();
+});
 // Task 8a: staging fixtures use an isolated fake import session.
 beforeEach(async () => {
   const at = new Date().toISOString();
@@ -68,6 +73,11 @@ async function columns(table: string): Promise<string[]> {
  * `k` بيفرّق بين الكروت (الأرقام UNIQUE).
  */
 const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown[]]> = {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  old_chats: (f,k) => [
+    "INSERT INTO old_chats(id,batch_id,external_id,family_id,phone_e164,parent_name,raw_text,created_at,updated_at) VALUES (?1,'old_chat_fx',?1,?2,'+12125550109','Fake Parent','Fake chat',?3,?3)",
+    ['fake_chat_fx_'+k,f,nowIso()],
+  ],
   payment_requests: (f, k) => [
     "INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,100,'USD',?3,?4,?5,'pending',?3,'user:u_sales',?3)",
     ['pr_fx_'+k,f,nowIso(),k.toString(16).padStart(64,'0'),(k+100).toString(16).padStart(64,'0')],

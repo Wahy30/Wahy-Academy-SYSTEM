@@ -14,6 +14,8 @@ const STAFF: [string, Role][] = [
 ];
 
 export async function resetFamilies() {
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  await env.DB.batch([env.DB.prepare('DELETE FROM old_chats'),env.DB.prepare('DELETE FROM old_chat_batches')]);
   // stage_history append-only (trigger) — الاختبارات بس بتشيل الـ trigger مؤقتًا عشان تفضّي الجدول.
   const trg = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'stage_history_no_delete'").first<{ sql: string }>();
   await env.DB.batch([

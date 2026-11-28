@@ -57,6 +57,10 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // Staff retention/erasure remains unconfirmed (P03); no family or teacher erasure behavior changes.
   departments: { owner: 'billing', personal: {}, other: ['code','label_ar','expense_category_code','counts_as_acquisition_cost','active','payroll_backend','version','created_at','created_by','updated_at','updated_by'] },
   staff_members: { owner: 'billing', subject: 'staff', personal: { display_label: { cleared: 'null', guarded: false } }, other: ['id','user_id','teacher_id','department_code','active','version','created_at','created_by','updated_at','updated_by'] },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Opaque staff linkage is restricted to payroll; no copied names and no family-erasure behavior.
+  staff_payroll_documents: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
+  staff_payroll_history: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','staff_member_id','staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code','currency','amount','period_start','period_end','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   payroll_documents: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
   payroll_history: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','category_code','currency','amount','period_end','teacher_id','period_start','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   payroll_payments: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },

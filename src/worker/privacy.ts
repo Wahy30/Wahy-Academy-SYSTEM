@@ -19,7 +19,8 @@ export interface PersonalColumn {
  * - family (الافتراضي): بيتمسح بإخفاء هوية الأسرة على الكارت وكل الكروت اللي اتدمجت فيه (التيستات المولّدة).
  * - teacher: بيانات المدرس نفسه (مهمة ٥). مفيش إخفاء هوية لمدرس لسه — TODO(قرار المالك): لو اتطلب مسح بيانات مدرس.
  */
-export type PrivacySubject = 'family' | 'teacher';
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+export type PrivacySubject = 'family' | 'teacher' | 'staff';
 export interface TablePrivacy {
   /** الوحدة اللي بتكتب في الجدول (الكاتب الوحيد). */
   owner: string;
@@ -52,6 +53,10 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   payment_allocation_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_id','allocation_id','amount','currency','created_at','created_by'] },
   payment_reversal_receipts: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','created_at','created_by'] },
   credit_applications: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','origin_id','invoice_id','amount','currency','journal_id','idempotency_key_hash','created_at','created_by'] },
+  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // Staff retention/erasure remains unconfirmed (P03); no family or teacher erasure behavior changes.
+  departments: { owner: 'billing', personal: {}, other: ['code','label_ar','expense_category_code','counts_as_acquisition_cost','active','payroll_backend','version','created_at','created_by','updated_at','updated_by'] },
+  staff_members: { owner: 'billing', subject: 'staff', personal: { display_label: { cleared: 'null', guarded: false } }, other: ['id','user_id','teacher_id','department_code','active','version','created_at','created_by','updated_at','updated_by'] },
   payroll_documents: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
   payroll_history: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','category_code','currency','amount','period_end','teacher_id','period_start','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   payroll_payments: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },

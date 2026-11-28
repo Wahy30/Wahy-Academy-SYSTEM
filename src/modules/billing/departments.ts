@@ -1,0 +1,69 @@
+// proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+// Option A directory only. No wages or posting; history snapshots/transfers belong to later slices.
+// Design §2: requested existing admin_pay mappings are shared unconfirmed seeds only.
+import { ulid } from '../../shared/ulid';
+import type { Ctx } from './service';
+import { fields,code,label,flag,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { expenseCategory } from './expenses';
+import { invalid,conflict } from './validation';
+
+type Backend='teacher'|'staff';
+type DepartmentFacts={label_ar:string;expense_category_code:string;counts_as_acquisition_cost:number;active:number;payroll_backend:Backend};
+type Department=DepartmentFacts&{code:string;version:number;created_at:string;created_by:string;updated_at:string;updated_by:string};
+const FACTS=['label_ar','expense_category_code','counts_as_acquisition_cost','active','payroll_backend'] as const;
+const byCode=(ctx:Ctx,c:string)=>ctx.db.prepare('SELECT * FROM departments WHERE code=?1').bind(c).first<Department>();
+const directoryConflict=(e:unknown)=>ledgerConflict(e)||/billing_department_conflict|UNIQUE constraint failed: (departments|staff_members)/i.test(String(e));
+async function commit(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(directoryConflict(e))return conflict('department or staff directory changed');throw e;}}
+function facts(v:Record<string,unknown>):DepartmentFacts{
+  const b=v.payroll_backend;if(b!=='staff'&&b!=='teacher')return invalid('invalid payroll backend');
+  const name=label(v.label_ar);if(!/[\u0621-\u064A]/.test(name))return invalid('Arabic department label required');
+  const f:DepartmentFacts={label_ar:name,expense_category_code:code(v.expense_category_code),counts_as_acquisition_cost:flag(v.counts_as_acquisition_cost),active:flag(v.active),payroll_backend:b};
+  if(b==='teacher'?(f.expense_category_code!=='teacher_pay'||f.counts_as_acquisition_cost!==0):['ads','teacher_pay'].includes(f.expense_category_code))return invalid('invalid department expense category');
+  return f;
+}
+async function category(ctx:Ctx,f:DepartmentFacts){
+  const c=await expenseCategory(ctx,f.expense_category_code);
+  if(f.payroll_backend==='staff'&&!await ctx.db.prepare("SELECT 1 FROM ledger_accounts WHERE id=?1 AND code NOT IN ('ads','teacher_pay')").bind(c.account_id).first())return conflict('department expense category unavailable');
+}
+function version(v:unknown){if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1||v>=Number.MAX_SAFE_INTEGER)return invalid('invalid department version');return v;}
+export async function createDepartment(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx,true),v=fields(input,['code',...FACTS]),c=code(v.code),f=facts(v),at=ctx.now.toISOString();
+  await category(ctx,f);guardActor(ctx,actor);
+  ctx.tx.run('INSERT INTO departments(code,label_ar,expense_category_code,counts_as_acquisition_cost,active,payroll_backend,version,created_at,created_by,updated_at,updated_by) VALUES(?1,?2,?3,?4,?5,?6,1,?7,?8,?7,?8)',
+    [c,f.label_ar,f.expense_category_code,f.counts_as_acquisition_cost,f.active,f.payroll_backend,at,ctx.tx.actor],{entity:'departments',entityId:c,action:'create',after:{...f,version:1}});
+  await commit(ctx);return {code:c,version:1};
+}
+export async function reviseDepartment(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx,true),v=fields(input,['code','expected_version',...FACTS]),c=code(v.code),n=version(v.expected_version),f=facts(v),old=await byCode(ctx,c);
+  if(!old||old.version!==n||old.payroll_backend!==f.payroll_backend)return conflict('department changed');
+  await category(ctx,f);if(FACTS.every(k=>old[k]===f[k]))return {code:c,version:n};
+  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2',[c,n]);
+  ctx.tx.run('UPDATE departments SET label_ar=?2,expense_category_code=?3,counts_as_acquisition_cost=?4,active=?5,version=?6,updated_at=?7,updated_by=?8 WHERE code=?1 AND version=?9',
+    [c,f.label_ar,f.expense_category_code,f.counts_as_acquisition_cost,f.active,n+1,ctx.now.toISOString(),ctx.tx.actor,n],
+    {entity:'departments',entityId:c,action:'revise',before:{label_ar:old.label_ar,expense_category_code:old.expense_category_code,counts_as_acquisition_cost:old.counts_as_acquisition_cost,active:old.active,version:n},after:{...f,version:n+1}});
+  await commit(ctx);return {code:c,version:n+1};
+}
+export async function listDepartments(ctx:Ctx){
+  await ledgerAuth(ctx);
+  const rows=(await ctx.db.prepare('SELECT code,label_ar,expense_category_code,counts_as_acquisition_cost,active,payroll_backend,version FROM departments ORDER BY code LIMIT 501').all()).results;
+  if(rows.length>500)return conflict('department list exceeds limit');return rows;
+}
+function optionalId(v:unknown){if(v===null)return null;if(typeof v!=='string'||!/^[a-zA-Z0-9_:-]{1,128}$/.test(v))return invalid('invalid staff reference');return v;}
+export async function createStaffMember(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(input,['user_id','teacher_id','display_label','department_code','active']),user=optionalId(v.user_id),teacher=optionalId(v.teacher_id),department=code(v.department_code),active=flag(v.active);
+  const name=user!==null||teacher!==null?(v.display_label===null?null:invalid('linked staff uses canonical name')):label(v.display_label);
+  const d=await byCode(ctx,department);if(!d||d.active!==1)return conflict('department unavailable');
+  if((d.payroll_backend==='teacher')!==(teacher!==null))return conflict('staff backend mismatch');
+  const id=ulid(),at=ctx.now.toISOString();guardActor(ctx,actor);
+  ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2 AND active=1',[department,d.version]);
+  // Identity, uniqueness and linked-user consistency are checked atomically by the insert trigger.
+  ctx.tx.run('INSERT INTO staff_members(id,user_id,teacher_id,display_label,department_code,active,version,created_at,created_by,updated_at,updated_by) VALUES(?1,?2,?3,?4,?5,?6,1,?7,?8,?7,?8)',
+    [id,user,teacher,name,department,active,at,ctx.tx.actor],{entity:'staff_members',entityId:id,action:'create',after:{department_code:department,active,version:1}});
+  await commit(ctx);return {id,version:1};
+}
+// No identity data escapes these owner/admin-only directory reads; no writes on read.
+export async function listStaffMembers(ctx:Ctx,departmentCode:unknown){
+  await ledgerAuth(ctx);const c=code(departmentCode);if(!await byCode(ctx,c))return conflict('department unavailable');
+  const rows=(await ctx.db.prepare("SELECT s.id,s.user_id,s.teacher_id,CASE WHEN s.teacher_id IS NOT NULL THEN t.name WHEN s.user_id IS NOT NULL THEN u.name ELSE s.display_label END AS display_label,s.department_code,s.active,s.version FROM staff_members s LEFT JOIN teachers t ON t.id=s.teacher_id AND t.deleted_at IS NULL LEFT JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL WHERE s.department_code=?1 ORDER BY s.id LIMIT 501").bind(c).all()).results;
+  if(rows.length>500)return conflict('staff list exceeds limit');return rows;
+}

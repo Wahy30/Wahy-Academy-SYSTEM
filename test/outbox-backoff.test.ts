@@ -50,6 +50,7 @@ it('creates one audited daily alert per fixed failure kind with all dead event I
   const firstDay=await keys();
   expect(firstDay[0]!.title.split('\n').slice(1).sort()).toEqual([a,b].sort());
   expect(firstDay[1]!.title.split('\n').slice(1)).toEqual([bad]);
+  // Titles carry event ULIDs only (system ids, no personal data); raw error text and payload JSON stay out.
   for(const row of firstDay)expect(row.title).not.toMatch(/boom|\{/);
   expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='append_event' AND entity_id=(SELECT id FROM tasks WHERE dedupe_key='event_failed:handler_failure:2026-01-15')")).toBe(1);
   // A previously dead event can be re-queued and fail again on the same day; its ID must not be appended twice.

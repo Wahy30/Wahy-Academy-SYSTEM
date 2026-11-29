@@ -13,6 +13,8 @@ import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
+import { Reports } from '../modules/reports/ui/Reports';
+import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { Tasks } from '../modules/tasks/ui/Tasks';
 
@@ -21,6 +23,8 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'home': return <p>أهلًا {me.user.name}. باقي الشاشات بتيجي مع الوحدات الجاية.</p>;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <DecisionMetrics />;
+    case 'reports': return <Reports me={me} />;
+    case 'systemHealth': return <SystemHealth me={me} />;
     case 'families': return <Families me={me} initialId={familyId} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} />;

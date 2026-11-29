@@ -7,6 +7,7 @@ export const PAGES = [
   { key: 'home', label: 'الرئيسية' },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'decisionMetrics', label: 'لوحة القرارات' },
+  { key: 'reports', label: 'التقارير' },
   { key: 'families', label: 'الأسر والعملاء' },
   { key: 'pipeline', label: 'مراحل المبيعات' },
   { key: 'teachers', label: 'المدرسين' },
@@ -16,6 +17,7 @@ export const PAGES = [
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'tasks', label: 'المهام' },
   { key: 'users', label: 'المستخدمين' },
+  { key: 'systemHealth', label: 'صحة السيستم' },
   { key: 'settings', label: 'الإعدادات' },
   { key: 'imports', label: 'الاستيراد' },
   { key: 'account', label: 'حسابي' },
@@ -26,6 +28,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'home': return true;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
+    case 'reports': return permissionScope(me, 'reports.read') === 'all';
     case 'families': case 'pipeline': return can(me, 'families.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');
@@ -34,6 +37,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }
     case 'users': return can(me, 'users.manage');
+    case 'systemHealth': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'system.health') === 'all';
     // Preserve the authenticated-shell entry points; the API still enforces account.self.
     case 'settings': case 'account': return true;
     case 'imports': return can(me, 'imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');

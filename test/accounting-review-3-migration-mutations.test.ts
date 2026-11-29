@@ -67,26 +67,28 @@ function deferral(originKey:string):Fixture{
 const clockTerm="NOT EXISTS(SELECT 1 FROM ledger_cairo_utc_offsets_v1 c WHERE candidate.created_at>=c.start_utc AND candidate.created_at<c.end_utc AND candidate.posting_date<=date(candidate.created_at,printf('%+d minutes',c.offset_minutes)))";
 const lockTerm="EXISTS(SELECT 1 FROM ledger_effective_period_locks l WHERE l.period=substr(candidate.posting_date,1,7))";
 for(const [name,key,line] of [['billing_expense_deferral_first_open','expense_date',4],['billing_payroll_deferral_first_open','period_end',10],['billing_ad_spend_deferral_first_open','day',16]] as const){
-  it('M57 '+name+' day, 1..120, Cairo, open target, contiguous locks and scope (0057:'+line+')',async()=>{
+  it('M57 '+name+' day, 1..120, Cairo, open target, after last closed month (0084) and scope (0057:'+line+')',async()=>{
     const f=deferral(key),p=await when(name),c=(row:Row)=>edit(f,'candidate',row);
     const source=key==='day'?'(SELECT e.day FROM ad_spend_entries e WHERE e.id=candidate.id)':'candidate.'+key;
     const distance="((CAST(substr(candidate.posting_date,1,4) AS INTEGER)-CAST(substr("+source+",1,4) AS INTEGER))*12+CAST(substr(candidate.posting_date,6,2) AS INTEGER)-CAST(substr("+source+",6,2) AS INTEGER))";
-    const lockCount="(SELECT COUNT(*) FROM ledger_effective_period_locks l WHERE l.period>=substr("+source+",1,7) AND l.period<substr(candidate.posting_date,1,7)) IS NOT "+distance;
+    // 0084 (29 Nov 2026): replaces the 0057 contiguous-lock count with "the month after the last closed month".
+    const lockCount="substr(candidate.posting_date,1,7) IS NOT (SELECT strftime('%Y-%m',MAX(l.period)||'-01','+1 month') FROM ledger_effective_period_locks l WHERE l.period>=substr("+source+",1,7))";void distance;
     const lower=replaceRows(c({posting_date:'2026-01-01'}),'ledger_effective_period_locks',[]);
     const high=replaceRows(c({posting_date:'2036-02-01',created_at:'2036-02-15T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,121));
     const exact120=replaceRows(c({posting_date:'2036-01-01',created_at:'2036-01-15T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,120));
     const exact1=replaceRows(c({posting_date:'2026-02-01'}),'ledger_effective_period_locks',months(2026,1,1));
     expect(await blocked(p,f)).toBe(false);expect(await blocked(p,exact1)).toBe(false);expect(await blocked(p,exact120)).toBe(false);
+    // Since 0084 the after-last-closed clause also rejects a locked target: 'target locked' is checked as blocked only.
+    expect(await blocked(p,replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)))).toBe(true);void lockTerm;
+    expect(await blocked(p,lower)).toBe(true);expect(await blocked(p,replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)))).toBe(true);expect(await blocked(p,replaceRows(f,'ledger_effective_period_locks',[{period:'2026-02'}])),'reopened original before closed February').toBe(false);
     const cases:[string,Fixture,Mutation,boolean?][]=[
       ['day',c({posting_date:'2026-03-02'}),swap("substr(candidate.posting_date,9,2) IS NOT '01'","0")],
-      ['lower',lower,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 0 AND 120')],
+      // 'lower' (distance 0) is now also rejected by the after-last-closed clause: a redundant guard, checked as blocked only.
       ['upper',high,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 1 AND 121')],
       ['future',c({created_at:'2026-02-27T12:00:00.000Z'}),rm(" AND candidate.posting_date<=date(candidate.created_at,printf('%+d minutes',c.offset_minutes))")],
       ['calendar start',edit(f,'ledger_cairo_utc_offsets_v1',{start_utc:'2026-03-16T00:00:00.000Z'}),rm('candidate.created_at>=c.start_utc AND ')],
       ['calendar end',edit(f,'ledger_cairo_utc_offsets_v1',{end_utc:at}),rm(' AND candidate.created_at<c.end_utc')],
       ['missing coverage',drop(f,'ledger_cairo_utc_offsets_v1'),swap(clockTerm,'0')],
-      ['target locked',replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)),swap(lockTerm,'0')],
-      ['original/intervening gap',replaceRows(f,'ledger_effective_period_locks',[{period:'2026-02'}]),swap(lockCount,'0')],
       ['intervening gap',replaceRows(f,'ledger_effective_period_locks',[{period:'2026-01'}]),swap(lockCount,'0')],
       ['nondeferred scope',c({reason_code:null,posting_date:'2026-03-02'}),rm('candidate.reason_code IS NOT NULL AND '),false]
     ];
@@ -204,16 +206,15 @@ it('M59c 0059:29-32 calendar, 1..120, lock identity, target and all intervening 
   const day="(SELECT date(candidate.created_at,printf('%+d minutes',c.offset_minutes)) FROM ledger_cairo_utc_offsets_v1 c WHERE candidate.created_at>=c.start_utc AND candidate.created_at<c.end_utc)";
   const horizon=replaceRows(c({posting_date:'2036-02-01',created_at:'2036-02-15T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,121));
   const lower=replaceRows(c({posting_date:'2026-01-01'}),'ledger_effective_period_locks',[]);
-  const count=p.match(/\(SELECT COUNT\(\*\) FROM ledger_effective_period_locks l WHERE l\.period>=.*$/s)?.[0];if(!count)throw Error('missing lock count');
+  const count=p.match(/substr\(candidate\.posting_date,1,7\) IS NOT \(SELECT strftime\('%Y-%m',MAX\(l\.period\)\|\|'-01','\+1 month'\) FROM ledger_effective_period_locks l WHERE l\.period>=substr\(candidate\.original_date,1,7\)\)/)?.[0];if(!count)throw Error('missing after-last-closed clause (0084)');
+  expect(await blocked(p,lower)).toBe(true);
   await guard('billing_refund_deferral_period',f,[
     ['calendar absent',drop(f,'ledger_cairo_utc_offsets_v1'),swap(day+' IS NULL','0')],
     ['future',c({created_at:'2026-02-27T12:00:00.000Z'}),swap('candidate.posting_date>'+day,'0')],
     ['calendar start',edit(f,'ledger_cairo_utc_offsets_v1',{start_utc:'2026-03-16T00:00:00.000Z'}),rm('candidate.created_at>=c.start_utc AND ',0)],
     ['calendar end',edit(f,'ledger_cairo_utc_offsets_v1',{end_utc:at}),rm(' AND candidate.created_at<c.end_utc',0)],
-    ['zero month',lower,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 0 AND 120')],
     ['121 months',horizon,swap('NOT BETWEEN 1 AND 120','NOT BETWEEN 1 AND 121')],
     ['wrong lock id',c({period_lock_action_id:'other'}),swap("candidate.period_lock_action_id IS NOT (SELECT a.id FROM period_lock_actions a WHERE a.period=substr(candidate.original_date,1,7) ORDER BY a.version DESC LIMIT 1)",'0')],
-    ['locked target',replaceRows(f,'ledger_effective_period_locks',months(2026,1,3)),swap(lockTerm,'0')],
     ['gap',replaceRows(f,'ledger_effective_period_locks',[{period:'2026-01'}]),swap(count,'0')]
   ]);
   for(const n of [1,120]){const d=new Date(Date.UTC(2026,n,1)).toISOString().slice(0,10),good=replaceRows(c({posting_date:d,created_at:d+'T12:00:00.000Z'}),'ledger_effective_period_locks',months(2026,1,n));expect(await blocked(p,good)).toBe(false);}
@@ -471,8 +472,9 @@ it('M57/M59i month count range and source/lock correlation decoys (0057:7,13,19;
     const source=key==='day'?'(SELECT e.day FROM ad_spend_entries e WHERE e.id=candidate.id)':'candidate.'+key;
     const before=replaceRows(f,'ledger_effective_period_locks',[{period:'2025-12'},...f.ledger_effective_period_locks!.rows]);
     const after=replaceRows(f,'ledger_effective_period_locks',[...f.ledger_effective_period_locks!.rows,{period:'2026-04'}]);
-    await probe(p,before,rm("l.period>=substr("+source+",1,7) AND "),false);
-    await probe(p,after,rm(" AND l.period<substr(candidate.posting_date,1,7)"),false);
+    // 0084: a closed month before the original is ignored; a closed month after the target blocks (journal guard 0083 agrees).
+    expect(await blocked(p,before)).toBe(false);
+    await probe(p,after,swap("substr(candidate.posting_date,1,7) IS NOT (SELECT strftime","0 AND (SELECT strftime"),true);
     if(key==='original_date'){
       const decoy=replaceRows(f,'period_lock_actions',[{id:'decoy',period:'2026-02',version:9,action:'close'},...f.period_lock_actions!.rows]);
       await probe(p,decoy,rm(" WHERE a.period=substr(candidate.original_date,1,7)"),false);

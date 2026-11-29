@@ -1,7 +1,7 @@
 // Review 3: regression checks against the existing technical invariants at 7fd3e74. Fictional local D1 data only.
 // Money logic reviewed by ChatGPT only, not an independent human review. No policy or production changes.
 import { beforeAll,afterEach,it } from 'vitest';
-import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,snapshot,stmt,run,jan,mar,ulid,issues,owner } from './support/accounting-review-2';
+import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,reopen,snapshot,stmt,run,jan,mar,ulid,issues,owner } from './support/accounting-review-2';
 import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
@@ -85,6 +85,8 @@ it('R3-03 inconsistent invoice status is detected and blocks both service and DB
   }
   expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
   expect(await close('2026-03')).toMatchObject({locked:true,version:1});
+  // 29 Nov 2026 closed-month rule: later tests post in January, which a closed March would block; reopen to isolate them.
+  expect(await reopen('2026-03')).toMatchObject({locked:false,version:2});
 },timeout);
 
 // R3-04: authorized family erasure and the shared default-field redactor must preserve 0060's allocation evidence.

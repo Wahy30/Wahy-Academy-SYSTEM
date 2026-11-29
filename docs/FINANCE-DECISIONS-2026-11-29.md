@@ -17,6 +17,7 @@ Rule: a closed month never changes, and neither do the cumulative balances of an
 
 - A journal can post only into a month that is open **and has no closed month after it** (`isPeriodLocked`, `stageJournal`, DB trigger `ledger_journal_later_period_guard`, migration 0083).
 - A late entry (payment received in a closed month, deferred expense/payroll/ad spend) keeps its real date on the source row and posts on the first day of the first month after the **last** closed month, with its existing deferral record ("late" marker). `ledger-deferral.ts`.
+- The DB deferral guards (0053, 0057, 0059) now check "month after the last closed month" instead of "every month in between is closed" (migration 0084). The SQL mutation oracles in `test/accounting-review-3-migration-mutations.test.ts` and `test/accounting-review-5-constraint-coverage.test.ts` were updated to the new clause; the zero-month and locked-target guards became redundant with it and are now checked as blocked only.
 - Reopening an earlier month while a later month is closed is still allowed, but that month takes no postings until the later month is reopened too. Refusals say "a later accounting period is closed".
 - Close and reopen stay owner-only, service-level only (no HTTP route yet). A written reason for reopening is planned with the month-close screen, which comes with ledger activation (all ledger sources are still off by default).
 

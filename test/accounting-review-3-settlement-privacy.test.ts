@@ -1,7 +1,7 @@
 // Review 3 follow-up, fictional D1 data only. No production or policy changes.
 // Money logic reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
-import { env,expect,resetFamilies,ctx,admin,owner,active,invoice,receipt,close,snapshot,stmt,run,rows,jan,mar,ulid,issues } from './support/accounting-review-2';
+import { env,expect,resetFamilies,ctx,admin,owner,active,invoice,receipt,close,reopen,snapshot,stmt,run,rows,jan,mar,ulid,issues } from './support/accounting-review-2';
 import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
@@ -40,6 +40,8 @@ it('R3-08 paid to partial or open drift is detected and blocks service and raw p
     expect(await snapshot()).toEqual(pristine);expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
   }
   expect(await close('2026-03')).toMatchObject({locked:true,version:1});
+  // 29 Nov 2026 closed-month rule: later tests post in January, which a closed March would block; reopen to isolate them.
+  expect(await reopen('2026-03')).toMatchObject({locked:false,version:2});
 },timeout);
 
 // R3-09 acceptance (0038_credit_settlement.sql:333-355,407-415; 0060:5-17):

@@ -257,10 +257,11 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>defer(id,mar),'no eligible next open period within review limit');
     await defer(id,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===id)).toMatchObject({posting_date:'2026-04-01',reason_code:'late_restatement'});
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
-    proxy.batch=async stmts=>{await reopen('2026-02',apr);stable=await snapshot();return real.batch(stmts);};
+    proxy.batch=async stmts=>{await reopen('2026-03',apr);stable=await snapshot();return real.batch(stmts);};
     await expect(defer(other,apr,'late_restatement',proxy)).rejects.toMatchObject({code:'conflict'});
     expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
-    await defer(other,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===other)).toMatchObject({posting_date:'2026-02-01'});
+    // 29 Nov 2026 closed-month rule: the entry posts after the LAST closed month, so the race that matters is reopening that month (March).
+    await defer(other,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===other)).toMatchObject({posting_date:'2026-03-01'});
     expect(await reconcile()).toEqual([]);
   });
   it('a concurrent deferral with different reason or different posting date is not an exact replay',async()=>{

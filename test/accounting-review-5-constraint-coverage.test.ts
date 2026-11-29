@@ -127,11 +127,13 @@ it('R3-17g 0053 deferral source validates each receipt and journal fact',async()
   await variant(name,edit(f,'journal_entries',{currency:'EGP'}),' AND j.currency=p.currency','');
   await variant(name,edit(f,'journal_entries',{reversal_of:'old'}),' AND j.reversal_of IS NULL','');
 });
-it('R3-17h 0053 deferral period uses first eligible open month and lock evidence',async()=>{
+it('R3-17h 0053/0084 deferral period uses the month after the last closed month and lock evidence',async()=>{
   const f=deferral(),name='billing_payment_deferral_period';
   const gap={...f,ledger_effective_period_locks:rel({period:'2026-01'})};
   await cases(name,[['valid',f,false],['gap',gap,true],['target locked',append(f,'ledger_effective_period_locks',{period:'2026-03'}),true],['no calendar',drop(f,'ledger_cairo_utc_offsets_v1'),true],['wrong lock ID',edit(f,'candidate',{period_lock_action_id:'other'}),true],['latest lock required',append(f,'period_lock_actions',{id:'new',period:'2026-01',version:2}),true],['future posting',edit(f,'candidate',{created_at:'2026-02-15T12:00:00.000Z'}),true],['legacy lock accepted',edit(drop(f,'period_lock_actions'),'candidate',{period_lock_action_id:null}),false]]);
-  await variant(name,gap,'<>((CAST(substr(candidate.posting_date,1,4) AS INTEGER)','=((CAST(substr(candidate.posting_date,1,4) AS INTEGER)');
+  // 0084 (29 Nov 2026): the target is the month after the LAST closed month, so a reopened month before a later closed one is valid.
+  await cases(name,[['reopened original before a closed month',{...f,ledger_effective_period_locks:rel({period:'2026-02'})},false]]);
+  await variant(name,gap,"substr(candidate.posting_date,1,7) IS NOT (SELECT strftime","0 AND (SELECT strftime");
 });
 it('R3-17i 0053 deferral lines require exact integer amount, currency and unreversed accounts',async()=>{
   const f=deferral(),name='billing_payment_deferral_lines',tests:Case[]=[['valid',f,false],['one line', {...f,journal_lines:rel(f.journal_lines!.rows[0]!)},true],['extra line',append(f,'journal_lines',{...f.journal_lines!.rows[0]!,account_id:'other'}),true]];

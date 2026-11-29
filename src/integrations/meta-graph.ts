@@ -3,11 +3,14 @@
 // Explicit version/action semantics, no inferred leads, no FX, no token in URL or errors.
 import type { Env } from '../worker/env';
 import type { MetaDailySpend, MetaInsightsClient } from './meta-insights';
-import { isIsoDate } from '../shared/time';
+import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, localDate } from '../shared/time';
 import { sha256Hex } from '../shared/crypto';
 import { readJsonObject } from '../shared/body';
 export type MetaCredential={account_id:string;access_token:string};
-export interface MetaConnectionClient extends MetaInsightsClient { testConnection(date:string):Promise<void> }
+export interface MetaConnectionClient extends MetaInsightsClient {
+  testConnection(date: string): Promise<void>;
+  latestCompletedDay?(now: Date): Promise<string>;
+}
 export type MetaCredentialClientFactory=(credential:MetaCredential)=>MetaConnectionClient;
 export function validMetaCredential(v:unknown):v is MetaCredential{
   if(!v||typeof v!=='object'||Array.isArray(v))return false;
@@ -43,7 +46,7 @@ function actionCount(v:unknown,key:string):number{
 type GraphStage = 'account' | 'insights';
 type GraphFailure =
   | 'credentials_changed' | 'timeout' | 'network' | 'http' | 'redirect' | 'invalid_response'
-  | 'provider_error' | 'account_mismatch' | 'currency_mismatch' | 'timezone_mismatch';
+  | 'provider_error' | 'account_mismatch' | 'currency_mismatch' | 'timezone_mismatch' | 'invalid_timezone';
 
 export class MetaGraphError extends Error {
   constructor(stage: GraphStage, reason: GraphFailure, status?: number, provider?: unknown) {
@@ -95,12 +98,17 @@ export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:
       clearTimeout(timer);
     }
   };
-  const daily=async(date:string):Promise<MetaDailySpend|null>=>{
-    if(!isIsoDate(date))return bad();
-    const account=await get('account',{fields:'account_id,currency,timezone_name'});
+  const loadAccountZone = async (): Promise<string> => {
+    const account = await get('account', {fields: 'account_id,currency,timezone_name'});
     if (account.account_id !== credential.account_id) throw new MetaGraphError('account', 'account_mismatch');
     if (account.currency !== 'USD') throw new MetaGraphError('account', 'currency_mismatch');
-    if (account.timezone_name !== 'Africa/Cairo') throw new MetaGraphError('account', 'timezone_mismatch');
+    if (!isIanaZone(account.timezone_name)) throw new MetaGraphError('account', 'invalid_timezone');
+    return canonicalZone(account.timezone_name);
+  };
+  let accountZone: Promise<string> | undefined;
+  const getAccountZone = () => accountZone ??= loadAccountZone();
+  const daily=async(date:string):Promise<MetaDailySpend|null>=>{
+    if(!isIsoDate(date))return bad();
     const r=await get('insights',{level:'account',fields:'account_id,account_currency,date_start,date_stop,spend,impressions,actions',time_range:JSON.stringify({since:date,until:date}),time_increment:'1',limit:'2',action_attribution_windows:JSON.stringify(m.windows),action_report_time:m.reportTime});
     try {
       if(!Array.isArray(r.data)||r.data.length>1||(r.paging!==undefined&&object(r.paging).next))return bad();
@@ -115,12 +123,17 @@ export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:
     async fetchDailySpend(account, date) {
       if (account !== 'usd') return bad();
       try {
+        if (await getAccountZone() !== CAIRO_TZ) throw new MetaGraphError('account', 'timezone_mismatch');
         return await daily(date);
       } catch {
         return bad();
       }
     },
+    async latestCompletedDay(now) {
+      return addDays(localDate(now, await getAccountZone()), -1);
+    },
     async testConnection(date) {
+      await getAccountZone();
       await daily(date);
     },
   };

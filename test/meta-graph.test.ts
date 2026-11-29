@@ -17,7 +17,7 @@ it('dormant flags, fixed HTTPS origin, Authorization header only, exact USD mino
   expect(()=>graphMetaClient({...fixture,APP_ENV:'local'},credential)).toThrow('meta connection unavailable');
   const fetcher=fake(account,{data:[daily]});
   expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toEqual({amount_minor:1234,currency:'USD',impressions:42,conversations:2,leads:1});
-  for(const [url,opts] of fetcher.mock.calls){expect(new URL(String(url)).origin).toBe('https://graph.facebook.com');expect(String(url)).not.toContain(credential.access_token);expect(new Headers(opts?.headers).get('Authorization')).toBe('Bearer '+credential.access_token);expect(opts?.redirect).toBe('error');}
+  for(const [url,opts] of fetcher.mock.calls){expect(new URL(String(url)).origin).toBe('https://graph.facebook.com');expect(String(url)).not.toContain(credential.access_token);expect(new Headers(opts?.headers).get('Authorization')).toBe('Bearer '+credential.access_token);expect(opts?.redirect).toBe('manual');}
 });
 it.each([{data:[{...daily,spend:'0.001'}]},{data:[{...daily,account_currency:'EGP'}]},{data:[{...daily,date_stop:'2026-01-15'}]},{data:[{...daily,actions:{}}]},{data:[{...daily,actions:[{action_type:'fictional.lead',value:'1'},{action_type:'fictional.lead',value:'2'}]}]},{data:[daily,daily]},{data:[daily],paging:{next:'https://fictional.invalid'}},{error:{message:credential.access_token}}])('rejects ambiguous or invalid observation without exposing upstream data',async value=>{
   fake(account,value);await expect(graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).rejects.toThrow(/^meta connection unavailable$/);
@@ -46,6 +46,16 @@ it('identifies an unexpected account timezone before requesting insights', async
   const fetcher = fake({ ...account, timezone_name: 'UTC' }, { data: [] });
   await expect(graphMetaClient(fixture, credential).testConnection(day)).rejects.toThrow(
     /^meta graph account: timezone_mismatch$/,
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('rejects redirects without forwarding the authorization header', async () => {
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(null, { status: 302, headers: { location: 'https://other.invalid' } }),
+  );
+  await expect(graphMetaClient(fixture, credential).testConnection(day)).rejects.toThrow(
+    /^meta graph account: redirect http=302$/,
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

@@ -42,10 +42,21 @@ it('diagnoses Meta errors without recording messages or credentials', async () =
   );
 });
 
-it('identifies an unexpected account timezone before requesting insights', async () => {
-  const fetcher = fake({ ...account, timezone_name: 'UTC' }, { data: [] });
+it('tests the latest completed day in the Meta account timezone', async () => {
+  const fetcher = fake({ ...account, timezone_name: 'America/Los_Angeles' }, { data: [] });
+  const client = graphMetaClient(fixture, credential);
+  const selected = await client.latestCompletedDay!(new Date('2026-01-15T03:00:00Z'));
+  expect(selected).toBe('2026-01-13');
+  await client.testConnection(selected);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const query = new URL(String(fetcher.mock.calls[1]![0])).searchParams;
+  expect(JSON.parse(query.get('time_range')!)).toEqual({ since: selected, until: selected });
+});
+
+it('reports an invalid Meta timezone before requesting insights', async () => {
+  const fetcher = fake({ ...account, timezone_name: 'invalid' }, { data: [] });
   await expect(graphMetaClient(fixture, credential).testConnection(day)).rejects.toThrow(
-    /^meta graph account: timezone_mismatch$/,
+    /^meta graph account: invalid_timezone$/,
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

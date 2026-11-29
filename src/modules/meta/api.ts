@@ -3,7 +3,7 @@ import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
 import { csvRows, normalize, readBody } from './validation';
 import { readJson, readJsonObject } from '../../shared/body';
-import { connectionStatus, saveConnection, queueConnectionTest, disconnectConnection } from './connection';
+import { connectionStatus, saveConnection, queueConnectionTest, disconnectConnection, syncStatus as loadSyncStatus, spendSnapshot } from './connection';
 type C=Parameters<RouteHandler>[0];
 const ctx=(c:C):s.Ctx=>{
   if(!c.var.auth) throw new ApiError('unauthorized','login required');
@@ -30,3 +30,13 @@ export const connectionGet=secure(async c=>c.json(await connectionStatus(ctx(c),
 export const connectionSave=secure(async c=>c.json(await saveConnection(ctx(c),c.env,await readJsonObject(c.req.raw,'meta'))));
 export const connectionTest=secure(async c=>{await empty(c);return c.json(await queueConnectionTest(ctx(c),c.env),202);});
 export const connectionDisconnect=secure(async c=>{await empty(c);return c.json(await disconnectConnection(ctx(c)));});
+
+export const syncStatus=secure(async c=>{
+  c.header('Cache-Control', 'no-store');
+  return c.json(await loadSyncStatus(ctx(c),c.env));
+});
+export const snapshot=secure(async c=>{
+  await empty(c);
+  c.header('Cache-Control', 'no-store');
+  return c.json(await spendSnapshot(ctx(c),c.env));
+});

@@ -11,6 +11,8 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/meta/spend', handler: 'manual', permission: 'adSpend.manage' },
     { method: 'POST', path: '/meta/spend/import', handler: 'importCsv', permission: 'adSpend.manage' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method: 'GET', path: '/meta/spend/sync', handler: 'syncStatus', permission: 'settings.manage' },
+    { method: 'POST', path: '/meta/spend/snapshot', handler: 'snapshot', permission: 'settings.manage' },
     { method: 'GET', path: '/meta/connection', handler: 'connectionGet', permission: 'settings.manage' },
     { method: 'POST', path: '/meta/connection', handler: 'connectionSave', permission: 'settings.manage' },
     { method: 'POST', path: '/meta/connection/test', handler: 'connectionTest', permission: 'settings.manage' },

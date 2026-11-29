@@ -9,7 +9,7 @@ import { cairoToday, addDays } from '../../shared/time';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { hasMetaBillingAccount } from '../billing/queries';
 import { integrationKeyAvailable, openIntegrationValue, sealIntegrationValue } from '../../integrations/credential-crypto';
-import { graphMetaClient, metaLivePullReady, metaLiveReadReady, metaMappingFingerprint, validMetaCredential, type MetaCredential, type MetaCredentialClientFactory } from '../../integrations/meta-graph';
+import { MetaGraphError, graphMetaClient, metaLivePullReady, metaLiveReadReady, metaMappingFingerprint, validMetaCredential, type MetaCredential, type MetaCredentialClientFactory } from '../../integrations/meta-graph';
 import type { Ctx } from './service';
 import type { MetaPullConfig } from './daily-pull';
 export const META_CONNECTION_JOB='meta.testConnection';
@@ -87,18 +87,33 @@ export async function queueConnectionTest(ctx:Ctx,env:Env){
 export async function runConnectionTest(job:JobRecord,ctx:HandlerCtx,fake?:MetaCredentialClientFactory):Promise<JobBatchResult>{
   const p=job.payload as {revision?:unknown;mapping_fingerprint?:unknown}|null;
   if(job.type!==META_CONNECTION_JOB||ctx.tx.actor!=='job:'+META_CONNECTION_JOB||job.cursor!==null||typeof p?.revision!=='string')throw Error('invalid meta connection job');
+  let stage = 'load_credentials';
   try{
     const s=await read(ctx.env.DB);if(!s?.token_ciphertext||s.revision!==p.revision||s.test_job_id!==job.id)return {cursor:'superseded',done:true};
+    stage = 'deployment_config';
     if(!readAllowed(ctx.env)||p.mapping_fingerprint!==await metaMappingFingerprint(ctx.env))return {cursor:'deployment pending',done:true};
-    const c=client(ctx.env,await credential(ctx.env,s),s,fake);if(!c)return {cursor:'deployment pending',done:true};
+    stage = 'decrypt_credentials';
+    const savedCredential = await credential(ctx.env,s);
+    stage = 'initialize_client';
+    const c=client(ctx.env,savedCredential,s,fake);if(!c)return {cursor:'deployment pending',done:true};
+    stage = 'recheck_credentials';
     const latest=await read(ctx.env.DB);if(latest?.revision!==s.revision||latest.test_job_id!==job.id
 ||!latest.token_ciphertext)return {cursor:'superseded',done:true};
-    guard(ctx.tx,s);await c.testConnection(addDays(cairoToday(ctx.now),-1));
+    stage = 'test_client';
+    guard(ctx.tx,s);
+    const day = c.latestCompletedDay
+      ? await c.latestCompletedDay(ctx.now)
+      : addDays(cairoToday(ctx.now), -1);
+    await c.testConnection(day);
     return {cursor:'connected',done:true};
-  }catch{throw Error('meta connection test failed');}
+  } catch (error) {
+    if (ctx.env.APP_ENV === 'local') throw Error('meta connection test failed');
+    const detail = error instanceof MetaGraphError ? error.message : stage;
+    throw Error('meta connection test failed: ' + detail);
+  }
 }
 // The runtime owns commit; no credential in a job payload. Recheck the same revision and test receipt before financial writes.
-export async function storedPullConfig(ctx:HandlerCtx,fake?:MetaCredentialClientFactory):Promise<MetaPullConfig|undefined>{
+export async function storedPullConfig(ctx:Pick<HandlerCtx,'env'>,fake?:MetaCredentialClientFactory):Promise<MetaPullConfig|undefined>{
   try{
     if(!pullAllowed(ctx.env))return undefined;
     const s=await read(ctx.env.DB);if(!s?.token_ciphertext||!s.test_job_id||!tested(await readTest(ctx.env,s)))return undefined;
@@ -106,4 +121,24 @@ export async function storedPullConfig(ctx:HandlerCtx,fake?:MetaCredentialClient
     return {account:'usd',client:c,revision:s.revision,testJobId:s.test_job_id,mappingFingerprint:await metaMappingFingerprint(ctx.env)};
   }catch{throw Error('meta credential unavailable');}
 }
+export async function syncStatus(ctx: Ctx, env: Env) {
+  const status = await connectionStatus(ctx, env);
+  const {results: days} = await ctx.db.prepare(
+    "SELECT date, spend FROM ad_spend_daily WHERE account='usd' AND created_by='job:meta.pullDailySpend' AND deleted_at IS NULL ORDER BY date DESC LIMIT 30",
+  ).all<{date: string; spend: number}>();
+  return { ...status, days };
+}
+
+export async function spendSnapshot(ctx: Ctx, env: Env) {
+  await owner(ctx);
+  if (await hasMetaBillingAccount(ctx.db, 'USD')) return conflict();
+  const config = await storedPullConfig({env});
+  const client = config?.client;
+  if (!client?.latestCompletedDay) return conflict();
+
+  const date = addDays(await client.latestCompletedDay(ctx.now), 1);
+  const spend = await client.fetchDailySpend('usd', date);
+  return { date, requested_at: ctx.now.toISOString(), spend: spend?.amount_minor ?? null };
+}
+
 export const STORED_PULL_FENCE="SELECT 1 FROM integration_credentials c JOIN jobs j ON j.id=c.test_job_id WHERE c.id='meta' AND c.revision=?1 AND c.test_job_id=?2 AND c.token_ciphertext IS NOT NULL AND j.type='meta.testConnection' AND j.status='done' AND j.cursor='connected' AND j.deleted_at IS NULL AND json_extract(j.payload_json,'$.revision')=c.revision AND json_extract(j.payload_json,'$.mapping_fingerprint')=?3";

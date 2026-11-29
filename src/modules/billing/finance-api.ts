@@ -25,6 +25,11 @@ export const confirmExpenseRoute: RouteHandler = async (c) => { const ctx = awai
 export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 // ── Manual ad spend (gate A: owner only; ledgerAuth is NOT widened to marketing/admin) ──
 export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
+export const createManualAdSpendAccountRoute: RouteHandler = async c => {
+  const ctx = await financeCtx(c, 'A');
+  noQuery(c);
+  return c.json(await exp.createManualAdSpendAccount(ctx, await readJson(c.req.raw)), 201);
+};
 export const manualAdSpendRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.manualAdSpend(ctx, await readJson(c.req.raw))); };
 
 // ── Payroll (PR read / PW write / PO teacher-own). Static routes are registered before /:id. ──

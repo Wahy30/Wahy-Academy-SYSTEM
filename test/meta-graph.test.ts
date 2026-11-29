@@ -32,3 +32,20 @@ it('Meta omits actions, or one action type, when its count is zero: that is a re
   fake(account,{data:[noActions]});expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toEqual({amount_minor:1234,currency:'USD',impressions:42,conversations:0,leads:0});
   fake(account,{data:[{...daily,actions:[{action_type:'fictional.lead',value:'3'}]}]});expect(await graphMetaClient(fixture,credential).fetchDailySpend('usd',day)).toEqual({amount_minor:1234,currency:'USD',impressions:42,conversations:0,leads:3});
 });
+
+it('diagnoses Meta errors without recording messages or credentials', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(account)).mockResolvedValueOnce(
+    Response.json({ error: { code: 190, error_subcode: 463, message: credential.access_token } }, { status: 400 }),
+  );
+  await expect(graphMetaClient(fixture, credential).testConnection(day)).rejects.toThrow(
+    /^meta graph insights: provider_error http=400 code=190 subcode=463$/,
+  );
+});
+
+it('identifies an unexpected account timezone before requesting insights', async () => {
+  const fetcher = fake({ ...account, timezone_name: 'UTC' }, { data: [] });
+  await expect(graphMetaClient(fixture, credential).testConnection(day)).rejects.toThrow(
+    /^meta graph account: timezone_mismatch$/,
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

@@ -50,6 +50,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/expenses/:id/confirm', handler:'confirmExpenseRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses/:id/cancel', handler:'cancelExpenseRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ad-spend/accounts', handler:'adSpendAccountsRoute', permission:'adSpend.read' },
+    { method:'POST', path:'/billing/ad-spend/accounts', handler:'createManualAdSpendAccountRoute', permission:'adSpend.manage' },
     { method:'POST', path:'/billing/ad-spend/manual', handler:'manualAdSpendRoute', permission:'adSpend.manage' },
     { method:'GET', path:'/billing/payroll', handler:'listPayrollRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/payroll/mine', handler:'listOwnPayrollRoute', permission:'payroll.read' },

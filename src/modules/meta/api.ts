@@ -3,7 +3,7 @@ import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
 import { csvRows, normalize, readBody } from './validation';
 import { readJson, readJsonObject } from '../../shared/body';
-import { connectionStatus, saveConnection, queueConnectionTest, disconnectConnection } from './connection';
+import { connectionStatus, saveConnection, queueConnectionTest, disconnectConnection, syncStatus as loadSyncStatus, spendSnapshot, spendPeriod } from './connection';
 type C=Parameters<RouteHandler>[0];
 const ctx=(c:C):s.Ctx=>{
   if(!c.var.auth) throw new ApiError('unauthorized','login required');
@@ -22,11 +22,34 @@ export const importCsv:RouteHandler=async c=>{
 };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fixed errors only; never pass transport, DB, validation inputs or crypto exceptions to app logging.
-const secure=(run:RouteHandler):RouteHandler=>async c=>{
-  try{if(Object.keys(c.req.queries()).length)throw new ApiError('validation','unexpected query');return await run(c);}catch(e){if(e instanceof ApiError)throw new ApiError(e.code,'meta connection unavailable');throw new ApiError('internal','meta connection unavailable');}
+const secure=(run:RouteHandler, allowed: readonly string[] = []):RouteHandler=>async c=>{
+  try {
+    if (Object.entries(c.req.queries()).some(([key, values]) => !allowed.includes(key) || values?.length !== 1)) {
+      throw new ApiError('validation', 'unexpected query');
+    }
+    return await run(c);
+  } catch(e) {
+    if (e instanceof ApiError) throw new ApiError(e.code,'meta connection unavailable');
+    throw new ApiError('internal','meta connection unavailable');
+  }
 };
 const empty=async(c:C)=>{if(c.req.raw.body&&Object.keys(await readJsonObject(c.req.raw)).length)throw new ApiError('validation','unexpected fields');};
 export const connectionGet=secure(async c=>c.json(await connectionStatus(ctx(c),c.env)));
 export const connectionSave=secure(async c=>c.json(await saveConnection(ctx(c),c.env,await readJsonObject(c.req.raw,'meta'))));
 export const connectionTest=secure(async c=>{await empty(c);return c.json(await queueConnectionTest(ctx(c),c.env),202);});
 export const connectionDisconnect=secure(async c=>{await empty(c);return c.json(await disconnectConnection(ctx(c)));});
+
+export const syncStatus=secure(async c=>{
+  c.header('Cache-Control', 'no-store');
+  return c.json(await loadSyncStatus(ctx(c),c.env));
+});
+export const snapshot=secure(async c=>{
+  await empty(c);
+  c.header('Cache-Control', 'no-store');
+  return c.json(await spendSnapshot(ctx(c),c.env));
+});
+
+export const period=secure(async c=>{
+  c.header('Cache-Control', 'no-store');
+  return c.json(await spendPeriod(ctx(c), c.env, c.req.query('from') ?? '', c.req.query('to') ?? ''));
+}, ['from', 'to']);

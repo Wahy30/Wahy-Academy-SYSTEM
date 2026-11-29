@@ -33,7 +33,7 @@ beforeEach(async()=>{
 });
 afterEach(()=>{try{expect(globalThis.fetch).not.toHaveBeenCalled();}finally{vi.restoreAllMocks();}});
 it('every connection route is active-human-owner only; errors and reads never echo credential values',async()=>{
-  const rt=runtime(),ops=[['GET',path,undefined],['POST',path,{account_id,access_token:secret}],['POST',path+'/test',{}],['DELETE',path,{}]] as const;
+  const rt=runtime(),ops=[['GET',path,undefined],['POST',path,{account_id,access_token:secret}],['POST',path+'/test',{}],['DELETE',path,{}],['GET','/api/meta/spend/sync',undefined],['POST','/api/meta/spend/snapshot',{}],['GET','/api/meta/spend/period?from=2026-01-01&to=2026-01-02',undefined]] as const;
   for(const [method,p,body] of ops){
     for(const role of ['admin','marketing','sales','teacher','coordinator'] as const)expect((await request(rt,method,p,body,{role})).status).toBe(403);
     expect((await request(rt,method,p,body,{role:undefined,token:'settings.manage'})).status).toBe(403);
@@ -62,6 +62,8 @@ it('test is queued, not external I/O; verified revision pulls once, rotates safe
   await runDaily(local,rt,at);await runDaily(local,rt,at);const first=await job(META_PULL_JOB);
   expect(await runJobBatch(local,rt,first,at)).toBe('done');expect(await runJobBatch(local,rt,first,at)).toBe('skipped');expect(fakeFetch).toHaveBeenCalledTimes(1);
   expect(await env.DB.prepare('SELECT spend,currency FROM ad_spend_daily').first()).toEqual({spend:321,currency:'USD'});expect(await status(rt)).toMatchObject({pull_status:'observed'});
+  const synced = await request(rt, 'GET', '/api/meta/spend/sync');
+  expect(await synced.json()).toMatchObject({days: [{date: '2026-01-14', spend: 321}]});
   const prior=await row();expect((await save(rt,replacement)).status).toBe(200);expect((await row())?.revision).not.toBe(prior?.revision);expect((await row())?.token_ciphertext).not.toBe(prior?.token_ciphertext);
   expect(await status(rt)).toMatchObject({connection_status:'untested'});expect((await request(rt,'POST',path,{account_id:'987654321',access_token:replacement})).status).toBe(409);
   expect((await request(rt,'POST',path+'/test',{})).status).toBe(202);const oldJob=await job(META_CONNECTION_JOB);
@@ -98,4 +100,69 @@ it('disconnect during an observed pull prevents its financial commit',async()=>{
   let disconnectStatus=0;fakeFetch.mockImplementationOnce(async()=>{disconnectStatus=(await request(rt,'DELETE',path,{})).status;return {amount_minor:321,currency:'USD',impressions:12,conversations:2,leads:1};});
   const id=await job(META_PULL_JOB);expect(await runJobBatch(local,rt,id,at)).toBe('error');expect(disconnectStatus).toBe(200);expect(fakeFetch).toHaveBeenCalledTimes(1);expect(await spend()).toBe(0);
   expect(await runJobBatch(local,rt,id,new Date(at.getTime()+300000))).toBe('done');expect(fakeFetch).toHaveBeenCalledTimes(1);expect(await spend()).toBe(0);
+});
+
+it('reads the current account day without adding a daily spend row', async () => {
+  const rt = runtime();
+  const staging: Env = {
+    ...local, APP_ENV: 'staging', META_LIVE_READ_ENABLED: 'true', META_LIVE_PULL_ENABLED: 'true',
+    META_GRAPH_VERSION: 'v24.0', META_CONVERSATION_ACTION: 'conversation',
+    META_LEAD_ACTION: 'lead', META_ACTION_ATTRIBUTION_WINDOWS: '7d_click', META_ACTION_REPORT_TIME: 'impression',
+  };
+  const over = {envOverride: staging};
+  const fetcher = vi.mocked(globalThis.fetch);
+  const zone = 'America/Los_Angeles';
+  const graphAccount = {account_id, currency: 'USD', timezone_name: zone};
+  try {
+    expect((await request(rt, 'POST', path, {account_id, access_token: secret}, over)).status).toBe(200);
+    expect((await request(rt, 'POST', '/api/meta/spend/snapshot', {}, over)).status).toBe(409);
+    expect((await request(rt, 'POST', path + '/test', {}, over)).status).toBe(202);
+    fetcher.mockResolvedValueOnce(Response.json(graphAccount)).mockResolvedValueOnce(Response.json({data: []}));
+    expect(await runJobBatch(staging, rt, await job(META_CONNECTION_JOB), at)).toBe('done');
+
+    fetcher.mockResolvedValueOnce(Response.json(graphAccount)).mockImplementationOnce(async url => {
+      const query = new URL(String(url)).searchParams;
+      const day = JSON.parse(query.get('time_range')!).since;
+      return Response.json({data: [{
+        account_id, account_currency: 'USD', date_start: day, date_stop: day, spend: '3.21', impressions: '1',
+      }]});
+    });
+    const res = await request(rt, 'POST', '/api/meta/spend/snapshot', {}, over);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const snapshot = await res.json<{date: string; requested_at: string; spend: number}>();
+    const {localDate} = await import('../src/shared/time');
+    expect(snapshot.date).toBe(localDate(new Date(snapshot.requested_at), zone));
+    expect(snapshot.spend).toBe(321);
+    expect(await spend()).toBe(0);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    const period = '/api/meta/spend/period';
+    const selected = period + '?from=2026-01-10&to=2026-01-12';
+    const readOnly = {envOverride: {...staging, META_LIVE_PULL_ENABLED: 'false'}};
+    for (const bad of [period, selected + '&to=2026-01-13', period + '?from=2026-01-01&to=2026-04-01']) {
+      expect((await request(rt, 'GET', bad, undefined, readOnly)).status).toBe(400);
+    }
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    const spendRow = (date: string, spend: string) =>
+      ({account_id, account_currency: 'USD', date_start: date, date_stop: date, spend});
+    fetcher.mockResolvedValueOnce(Response.json(graphAccount)).mockImplementationOnce(async url => {
+      const query = new URL(String(url)).searchParams;
+      expect(JSON.parse(query.get('time_range')!)).toEqual({since: '2026-01-10', until: '2026-01-12'});
+      expect(query.get('time_increment')).toBe('1');
+      return Response.json({data: [spendRow('2026-01-12', '0'), spendRow('2026-01-10', '3.21')]});
+    });
+    const report = await request(rt, 'GET', selected, undefined, readOnly);
+    expect(report.status).toBe(200);
+    expect(report.headers.get('cache-control')).toBe('no-store');
+    expect(await report.json()).toMatchObject({total_minor: 321, days: [
+      {date: '2026-01-10', spend: 321}, {date: '2026-01-11', spend: null}, {date: '2026-01-12', spend: 0},
+    ]});
+    fetcher.mockResolvedValueOnce(Response.json(graphAccount)).mockResolvedValueOnce(
+      Response.json({data: [spendRow('2026-01-10', '3.21'), spendRow('2026-01-10', '3.21')]}),
+    );
+    expect((await request(rt, 'GET', selected, undefined, readOnly)).status).toBe(500);
+    expect(await spend()).toBe(0);
+  } finally {
+    fetcher.mockClear();
+  }
 });

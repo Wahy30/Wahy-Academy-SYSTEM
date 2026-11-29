@@ -4,7 +4,7 @@ import type { Ctx } from './service';
 import { conflict, invalid } from './validation';
 import { EXPENSE_CATEGORY_LIST_SQL, expenseState, createExpense, reviseExpense, cancelExpense } from './expenses';
 import { confirmExpense, readExpense } from './expense-ledger';
-import { enterManualAdSpend } from './ad-spend';
+import { createAdSpendAccount, enterManualAdSpend } from './ad-spend';
 import { body, bindId, notFound } from './finance-auth';
 
 const MAX_ROWS = 500;
@@ -53,6 +53,19 @@ export async function adSpendAccounts(ctx: Ctx) {
   if (rows.length > MAX_ROWS) return conflict('ad account list exceeds 500 rows');
   // Safe label: platform code + currency only, never the external platform account id or any token.
   return { can_enter_manual: true, rows: rows.map((r) => ({ id: r.id, label: r.platform + ' · ' + r.currency, currency: r.currency, sync_start_date: r.sync_start_date })) };
+}
+export async function createManualAdSpendAccount(ctx: Ctx, input: unknown) {
+  const v = only(body(input), ['account_id']);
+  if (typeof v.account_id !== 'string' || !/^(act_)?[0-9]{1,32}$/.test(v.account_id)) {
+    return invalid('invalid Meta ad account ID');
+  }
+  return createAdSpendAccount(ctx, {
+    platform: 'meta',
+    platform_account_id: v.account_id.replace(/^act_/, ''),
+    currency: 'EGP',
+    sync_start_date: null,
+    active: true,
+  });
 }
 export async function manualAdSpend(ctx: Ctx, input: unknown) {
   const v = only(body(input), ['account_id', 'day', 'campaign_key', 'currency', 'amount', 'kind', 'reason_code', 'idempotency_key']);

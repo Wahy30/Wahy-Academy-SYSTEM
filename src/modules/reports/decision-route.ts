@@ -41,10 +41,15 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
   const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01',to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';
   const as_of=now.toISOString(),period={from,to},end=zonedToUtc(to,'00:00',CAIRO_TZ).toISOString();
+  const savedMetaSpend = await ctx.db.prepare(
+    "SELECT COUNT(*) AS observed_days, SUM(spend) AS total_minor FROM ad_spend_daily WHERE account='usd' AND created_by='job:meta.pullDailySpend' AND deleted_at IS NULL AND date>=?1 AND date<?2",
+  ).bind(from,to).first<{observed_days: number; total_minor: number | null}>();
+  const meta_spend = savedMetaSpend && Number.isSafeInteger(savedMetaSpend.total_minor)
+    ? savedMetaSpend : {observed_days: 0, total_minor: null};
   if(end>as_of){
     const dto=buildDecisionMetrics({as_of,period,currencies:[]});
     for(const c of dto.currencies)c.metrics=c.metrics.map(v=>({...v,...unavailable('incomplete_period')}));
-    return {...dto,spend_coverage:null,attended_trials:unavailable('incomplete_period')};
+    return {...dto,meta_spend,spend_coverage:null,attended_trials:unavailable('incomplete_period')};
   }
   const [activity,first,cohorts,touches]=await Promise.all([
     readActivity(ctx.db,from,to,now),firstQualifyingPayments(ctx.db,as_of),cohortFacts(ctx.db,as_of),
@@ -88,5 +93,5 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     if(complement.has(c.currency)&&['cost_per_paid_conversion_ad_only','cac_full','payback_months','ltv_to_cac'].includes(v.key))return {...v,...unavailable('privacy_suppressed'),n:null,small_sample:true};
     return v;
   });
-  return {...dto,spend_coverage};
+  return {...dto,meta_spend,spend_coverage};
 }

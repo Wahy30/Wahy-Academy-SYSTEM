@@ -40,28 +40,72 @@ function actionCount(v:unknown,key:string):number{
   if(rows.length===0)return 0;
   if(rows.length!==1)return bad();return count(rows[0]!.value);
 }
+type GraphStage = 'account' | 'insights';
+type GraphFailure =
+  | 'credentials_changed' | 'timeout' | 'network' | 'http' | 'invalid_response'
+  | 'provider_error' | 'account_mismatch' | 'currency_mismatch' | 'timezone_mismatch';
+
+export class MetaGraphError extends Error {
+  constructor(stage: GraphStage, reason: GraphFailure, status?: number, provider?: unknown) {
+    const details = provider && typeof provider === 'object' ? provider as Record<string, unknown> : {};
+    const code = Number.isSafeInteger(details.code) ? ` code=${details.code}` : '';
+    const subcode = Number.isSafeInteger(details.error_subcode) ? ` subcode=${details.error_subcode}` : '';
+    super(`meta graph ${stage}: ${reason}${status === undefined ? '' : ` http=${status}`}${code}${subcode}`);
+  }
+}
 async function readBounded(response:Response):Promise<unknown>{
-  if(!response.ok||!response.body)return bad();
+  if(!response.body)return bad();
   const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});let length=0,body='';
   try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>64*1024){void reader.cancel().catch(()=>{});return bad();}body+=decoder.decode(value,{stream:true});}return await readJsonObject(new Request('https://wahy.invalid/local-response',{method:'POST',headers:{'content-type':'application/json'},body:body+decoder.decode()}));}finally{reader.releaseLock();}
 }
 export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:()=>Promise<boolean>):MetaConnectionClient{
   const m=mapping(env);if(!metaLiveReadReady(env)||!m||!validMetaCredential(credential))return bad();
-  const get=async(suffix:string,params:Record<string,string>):Promise<Record<string,unknown>>=>{
-    if(stillCurrent&&!await stillCurrent())return bad();
-    const url=new URL('https://graph.facebook.com/'+m.version+'/act_'+credential.account_id+suffix);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
-    try{const response=await fetch(url.toString(),{method:'GET',redirect:'error',signal:controller.signal,headers:{Authorization:'Bearer '+credential.access_token,Accept:'application/json'}});const r=object(await readBounded(response));if('error' in r)return bad();return r;}catch{return bad();}finally{clearTimeout(timer);}
+  const get = async (stage: GraphStage, params: Record<string, string>) => {
+    if (stillCurrent && !await stillCurrent()) throw new MetaGraphError(stage, 'credentials_changed');
+    const suffix = stage === 'insights' ? '/insights' : '';
+    const url = new URL('https://graph.facebook.com/' + m.version + '/act_' + credential.account_id + suffix);
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    let status: number | undefined;
+    try {
+      const response = await fetch(url.toString(), {
+        method: 'GET', redirect: 'error', signal: controller.signal,
+        headers: {Authorization: 'Bearer ' + credential.access_token, Accept: 'application/json'},
+      });
+      status = response.status;
+      let payload: Record<string, unknown>;
+      try {
+        payload = object(await readBounded(response));
+      } catch {
+        const reason = controller.signal.aborted ? 'timeout' : response.ok ? 'invalid_response' : 'http';
+        throw new MetaGraphError(stage, reason, status);
+      }
+      if ('error' in payload) throw new MetaGraphError(stage, 'provider_error', status, payload.error);
+      if (!response.ok) throw new MetaGraphError(stage, 'http', status);
+      return payload;
+    } catch (error) {
+      if (error instanceof MetaGraphError) throw error;
+      throw new MetaGraphError(stage, controller.signal.aborted ? 'timeout' : 'network', status);
+    } finally {
+      clearTimeout(timer);
+    }
   };
   const daily=async(date:string):Promise<MetaDailySpend|null>=>{
     if(!isIsoDate(date))return bad();
-    const account=await get('',{fields:'account_id,currency,timezone_name'});
-    if(account.account_id!==credential.account_id||account.currency!=='USD'||account.timezone_name!=='Africa/Cairo')return bad();
-    const r=await get('/insights',{level:'account',fields:'account_id,account_currency,date_start,date_stop,spend,impressions,actions',time_range:JSON.stringify({since:date,until:date}),time_increment:'1',limit:'2',action_attribution_windows:JSON.stringify(m.windows),action_report_time:m.reportTime});
-    if(!Array.isArray(r.data)||r.data.length>1||(r.paging!==undefined&&object(r.paging).next))return bad();
-    if(!r.data.length)return null;
-    const d=object(r.data[0]);if(d.account_id!==credential.account_id||d.account_currency!=='USD'||d.date_start!==date||d.date_stop!==date)return bad();
-    return {amount_minor:minor(d.spend),currency:'USD',impressions:count(d.impressions),conversations:actionCount(d.actions,m.conversation),leads:actionCount(d.actions,m.lead)};
+    const account=await get('account',{fields:'account_id,currency,timezone_name'});
+    if (account.account_id !== credential.account_id) throw new MetaGraphError('account', 'account_mismatch');
+    if (account.currency !== 'USD') throw new MetaGraphError('account', 'currency_mismatch');
+    if (account.timezone_name !== 'Africa/Cairo') throw new MetaGraphError('account', 'timezone_mismatch');
+    const r=await get('insights',{level:'account',fields:'account_id,account_currency,date_start,date_stop,spend,impressions,actions',time_range:JSON.stringify({since:date,until:date}),time_increment:'1',limit:'2',action_attribution_windows:JSON.stringify(m.windows),action_report_time:m.reportTime});
+    try {
+      if(!Array.isArray(r.data)||r.data.length>1||(r.paging!==undefined&&object(r.paging).next))throw new MetaGraphError('insights', 'invalid_response');
+      if(!r.data.length)return null;
+      const d=object(r.data[0]);if(d.account_id!==credential.account_id||d.account_currency!=='USD'||d.date_start!==date||d.date_stop!==date)throw new MetaGraphError('insights', 'invalid_response');
+      return {amount_minor:minor(d.spend),currency:'USD',impressions:count(d.impressions),conversations:actionCount(d.actions,m.conversation),leads:actionCount(d.actions,m.lead)};
+    } catch {
+      throw new MetaGraphError('insights', 'invalid_response');
+    }
   };
   return {async fetchDailySpend(account,date){if(account!=='usd')return bad();return daily(date);},async testConnection(date){await daily(date);}};
 }

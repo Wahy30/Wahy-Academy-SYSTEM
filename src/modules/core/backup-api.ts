@@ -2,7 +2,7 @@
 import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readConfigs } from '../../config/read';
-import { driveConfig } from '../../integrations/google-drive';
+import { driveLinkStatus } from './drive-link';
 import { BACKUP_KEYS, backupKeyValid, queueDriveBackup, readBackupStatus } from './drive-backup';
 
 const human = (c: Parameters<RouteHandler>[0]) => {
@@ -13,8 +13,9 @@ export const backupStatusGet: RouteHandler = async (c) => {
   human(c);
   if (Object.keys(c.req.queries()).length) throw new ApiError('validation', 'invalid query parameters');
   const env = c.env, cfg = await readConfigs(env.DB, BACKUP_KEYS);
-  const missing = [...(driveConfig(env) ? [] : ['GDRIVE_CLIENT_ID', 'GDRIVE_CLIENT_SECRET', 'GDRIVE_REFRESH_TOKEN', 'GDRIVE_FOLDER_ID'].filter((k) => !env[k as keyof typeof env])), ...(backupKeyValid(env) ? [] : ['BACKUP_ENC_KEY'])];
-  return c.json({ enabled: cfg['general.backup_drive_enabled'] === 1, every_days: cfg['general.backup_every_days'], keep_count: cfg['general.backup_keep_count'], configured: missing.length === 0, missing, last: await readBackupStatus(env.DB) });
+  const link = await driveLinkStatus(env), missing = [...(link.linked ? [] : ['google_drive_link']), ...(backupKeyValid(env) ? [] : ['BACKUP_ENC_KEY'])];
+  const owner = c.var.auth?.principal.kind === 'user' && c.var.auth.principal.role === 'owner';
+  return c.json({ enabled: cfg['general.backup_drive_enabled'] === 1, every_days: cfg['general.backup_every_days'], keep_count: cfg['general.backup_keep_count'], configured: missing.length === 0, missing, can_link: owner, link, last: await readBackupStatus(env.DB) });
 };
 export const backupRunNow: RouteHandler = async (c) => {
   human(c);

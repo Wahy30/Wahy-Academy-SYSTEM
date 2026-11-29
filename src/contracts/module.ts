@@ -108,6 +108,8 @@ export type RouteGuard = (c: Context<AppEnv>) => Promise<void>;
  */
 export type HandlerTx = Omit<Tx, 'commit'>;
 
+/** Ahmed 29 Nov 2026: single-request provider jobs started right after the reply (waitUntil); the Cron still retries them. */
+export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink'];
 export interface HandlerCtx {
   env: Env;
   tx: HandlerTx;

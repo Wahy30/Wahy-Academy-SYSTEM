@@ -1,6 +1,7 @@
 // Ahmed 29 Nov 2026: automatic backup copy to the owner's Google Drive (free; no R2, CLAUDE.md v2.2).
-// The only place that talks to Google. Credentials come from wrangler secrets only, never D1 or git:
-//   GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN (owner OAuth consent, scope drive.file), GDRIVE_FOLDER_ID.
+// The only place that talks to Google. Credentials come either from wrangler secrets
+//   GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN (owner OAuth consent, scope drive.file), GDRIVE_FOLDER_ID,
+// or (Ahmed 29 Nov 2026) from the settings screen link, stored encrypted in drive_credentials (core/drive-link.ts).
 import type { Env } from '../worker/env';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -25,6 +26,18 @@ async function call(url: string, init: RequestInit): Promise<Record<string, unkn
     // Never echo Google's body: it can contain request details.
     throw new Error(e instanceof Error && /^google drive \d+$/.test(e.message) ? e.message : 'google drive unavailable');
   } finally { clearTimeout(timer); }
+}
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+export function driveConsentUrl(clientId: string, redirectUri: string, state: string): string {
+  return AUTH_URL + '?' + new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: DRIVE_SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state });
+}
+/** One-time code from the consent redirect -> long-lived refresh token. */
+export async function driveExchangeCode(clientId: string, clientSecret: string, code: string, redirectUri: string): Promise<string> {
+  const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri, grant_type: 'authorization_code' });
+  const r = await call(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  if (typeof r.refresh_token !== 'string' || !r.refresh_token) throw new Error('google drive refresh token missing');
+  return r.refresh_token;
 }
 export async function driveAccessToken(c: DriveConfig): Promise<string> {
   const body = new URLSearchParams({ client_id: c.clientId, client_secret: c.clientSecret, refresh_token: c.refreshToken, grant_type: 'refresh_token' });

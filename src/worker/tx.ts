@@ -45,6 +45,8 @@ export interface TxOptions {
   runtimeCommitOnly?: boolean;
   /** بيتنادى بعد commit ناجح بالأحداث اللي اتكتبت (عشان الـ dispatcher). */
   onCommitted?: (eventIds: Ulid[]) => void;
+  /** Ahmed 29 Nov 2026: jobs enqueued in this tx, after a successful commit (so a short job can start right after the reply). */
+  onJobsCommitted?: (jobs: { id: Ulid; type: string }[]) => void;
 }
 
 export class TxImpl implements Tx {
@@ -52,6 +54,7 @@ export class TxImpl implements Tx {
   private stmts: D1PreparedStatement[] = [];
   private guards: D1PreparedStatement[] = [];
   private eventIds: Ulid[] = [];
+  private jobIds: { id: Ulid; type: string }[] = [];
   private writes = 0;
   private audits = 0;
   private done = false;
@@ -170,6 +173,7 @@ export class TxImpl implements Tx {
         .bind(id, type, payload === undefined ? null : JSON.stringify(payload), now, this.actor),
     );
     this.pushAudit({ entity: 'jobs', entityId: id, action: 'create', after: { type, payload } });
+    this.jobIds.push({ id, type });
     this.writes++;
     return id;
   }
@@ -224,6 +228,7 @@ export class TxImpl implements Tx {
     }
     const eventIds = [...this.eventIds];
     if (eventIds.length) this.o.onCommitted?.(eventIds);
+    if (this.jobIds.length) this.o.onJobsCommitted?.([...this.jobIds]);
     return { eventIds };
   }
 

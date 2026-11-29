@@ -6,7 +6,8 @@ import { readConfigs } from '../../config/read';
 import { encryptSecret, fromB64url } from '../../shared/crypto';
 import { addDays, cairoToday } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
-import { driveAccessToken, driveBackupFolders, driveConfig, driveFolder, driveTrash, driveUpload } from '../../integrations/google-drive';
+import { resolveDriveConfig } from './drive-link';
+import { driveAccessToken, driveBackupFolders, driveFolder, driveTrash, driveUpload } from '../../integrations/google-drive';
 import type { Env } from '../../worker/env';
 
 export const DRIVE_BACKUP_JOB = 'core.driveBackup';
@@ -18,7 +19,7 @@ export interface BackupStatus { status: 'not_configured' | 'queued' | 'running' 
 interface Cursor { folder: string; t: number; off: number; part: number; rows: number }
 
 export const backupKeyValid = (env: Env) => { try { return typeof env.BACKUP_ENC_KEY === 'string' && fromB64url(env.BACKUP_ENC_KEY).length === 32 && env.BACKUP_ENC_KEY !== env.TOTP_ENC_KEY && env.BACKUP_ENC_KEY !== env.INTEGRATION_ENC_KEY; } catch { return false; } };
-export const backupConfigured = (env: Env) => !!driveConfig(env) && backupKeyValid(env);
+export const backupConfigured = async (env: Env) => backupKeyValid(env) && !!(await resolveDriveConfig(env));
 export async function readBackupStatus(db: D1Database): Promise<BackupStatus | null> {
   const r = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(BACKUP_STATUS_KEY).first<{ value_json: string }>();
   let s: BackupStatus | null = null;
@@ -41,7 +42,7 @@ const pendingJob = (db: D1Database) => db.prepare("SELECT id FROM jobs WHERE typ
 export async function queueDriveBackup(ctx: HandlerCtx, force = false): Promise<'disabled' | 'not_configured' | 'not_due' | 'already_running' | 'queued'> {
   const cfg = await readConfigs(ctx.env.DB, BACKUP_KEYS), today = cairoToday(ctx.now), last = await readBackupStatus(ctx.env.DB);
   if (!force && cfg['general.backup_drive_enabled'] !== 1) return 'disabled';
-  if (!backupConfigured(ctx.env)) {
+  if (!(await backupConfigured(ctx.env))) {
     if (last?.status !== 'not_configured') writeStatus(ctx, { status: 'not_configured', date: last?.date ?? null, started_at: null, finished_at: null, files: 0, rows: 0, error: null });
     return 'not_configured';
   }
@@ -62,7 +63,7 @@ async function seal(env: Env, value: unknown) { return encryptSecret(new TextEnc
 const partName = (date: string, part: number) => `wahy-backup-${date}-part-${String(part).padStart(4, '0')}.json.enc`;
 
 export const runDriveBackup: JobRunner = async (job: JobRecord, ctx: HandlerCtx) => {
-  const env = ctx.env, db = env.DB, cfg = driveConfig(env), payload = job.payload as { date?: unknown } | null;
+  const env = ctx.env, db = env.DB, cfg = await resolveDriveConfig(env), payload = job.payload as { date?: unknown } | null;
   const date = typeof payload?.date === 'string' ? payload.date : cairoToday(ctx.now);
   const prev = await readBackupStatus(db);
   if (!cfg || !backupKeyValid(env)) { writeStatus(ctx, { status: 'not_configured', date, started_at: prev?.started_at ?? null, finished_at: null, files: 0, rows: 0, error: null }); return { cursor: null, done: true }; }

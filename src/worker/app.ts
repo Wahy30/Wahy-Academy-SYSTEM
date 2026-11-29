@@ -1,7 +1,8 @@
 import { Hono, type Context } from 'hono';
 import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
-import { CSRF_EXEMPT_GUARDS, type AppEnv } from '../contracts/module';
+import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
+import { runJobBatch } from './jobs';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -108,6 +109,14 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
           } catch {
             /* مفيش executionCtx (اختبار وحدة) — الـ Cron هيلمها */
           }
+        },
+        onJobsCommitted: (jobs) => {
+          // Short provider jobs (one Google/Meta request) start right after the reply instead of waiting for the 5-minute Cron.
+          // Still outside the user's request; the lease makes a parallel Cron run skip it.
+          const kick = jobs.filter((j) => RUN_AFTER_COMMIT_JOBS.includes(j.type));
+          if (!kick.length) return;
+          const work = (async () => { for (const j of kick) await runJobBatch(c.env, rt, j.id, now()); })().catch((e) => console.error('job kick', e));
+          try { c.executionCtx.waitUntil(work); } catch { /* unit test: the Cron picks it up */ }
         },
       });
       c.set('principal', principal);

@@ -10,6 +10,7 @@ import { authRetentionCleanup } from './auth-cleanup';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
 import { backupStatusGet, backupRunNow } from './backup-api';
+import { DRIVE_LINK_JOB, driveClientSave, driveLinkFinish, driveLinkStart, driveUnlink, runDriveLink } from './drive-link';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -53,12 +54,17 @@ export const def: ModuleDef = {
     // Ahmed 29 Nov 2026: Google Drive backup status and a manual run (owner/admin with settings.manage).
     { method: 'GET', path: '/settings/backup', handler: 'backupStatusGet', permission: 'settings.manage' },
     { method: 'POST', path: '/settings/backup/run', handler: 'backupRunNow', permission: 'settings.manage' },
+    // Ahmed 29 Nov 2026: link Google Drive from the screen (owner only, checked in the handler).
+    { method: 'POST', path: '/settings/backup/google/client', handler: 'driveClientSave', permission: 'settings.manage' },
+    { method: 'POST', path: '/settings/backup/google/start', handler: 'driveLinkStart', permission: 'settings.manage' },
+    { method: 'POST', path: '/settings/backup/google/finish', handler: 'driveLinkFinish', permission: 'settings.manage' },
+    { method: 'POST', path: '/settings/backup/google/unlink', handler: 'driveUnlink', permission: 'settings.manage' },
     { method: 'PATCH', path: '/settings/config/:key', handler: 'configSet', permission: 'settings.manage' },
   ],
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
   tables: [
     'settings', 'settings_change_history', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
-    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections',
+    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials',
   ],
   emits: [],
   handles: {
@@ -67,6 +73,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, backupStatusGet, backupRunNow }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup } };
+  daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink } };

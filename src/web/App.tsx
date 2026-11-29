@@ -7,6 +7,7 @@ import { Icon } from './icons';
 import { Login } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
+import { isDriveReturn } from '../modules/core/ui/BackupSettings';
 import { Account } from '../modules/core/ui/Account';
 import { Imports } from '../modules/imports/ui/Imports';
 import { Families } from '../modules/families/ui/Families';
@@ -60,7 +61,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
-  const [page, setPage] = useState<Page>('home'), [familyId, setFamilyId] = useState<string | undefined>();
+  const [page, setPage] = useState<Page>(() => isDriveReturn() && canOpenPage(me, 'settings') ? 'settings' : 'home'), [familyId, setFamilyId] = useState<string | undefined>();
   const navigate = (next: Page) => { setFamilyId(undefined); setPage(next); };
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) { setFamilyId(id); setPage('families'); } };
   const [menuOpen, setMenuOpen] = useState(false);

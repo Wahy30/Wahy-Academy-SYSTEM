@@ -3,13 +3,12 @@
 // Explicit version/action semantics, no inferred leads, no FX, no token in URL or errors.
 import type { Env } from '../worker/env';
 import type { MetaDailySpend, MetaInsightsClient } from './meta-insights';
-import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, localDate } from '../shared/time';
+import { addDays, canonicalZone, isIanaZone, isIsoDate, localDate } from '../shared/time';
 import { sha256Hex } from '../shared/crypto';
 import { readJsonObject } from '../shared/body';
 export type MetaCredential={account_id:string;access_token:string};
 export interface MetaConnectionClient extends MetaInsightsClient {
   testConnection(date: string): Promise<void>;
-  latestCompletedDay?(now: Date): Promise<string>;
 }
 export type MetaCredentialClientFactory=(credential:MetaCredential)=>MetaConnectionClient;
 export function validMetaCredential(v:unknown):v is MetaCredential{
@@ -46,7 +45,7 @@ function actionCount(v:unknown,key:string):number{
 type GraphStage = 'account' | 'insights';
 type GraphFailure =
   | 'credentials_changed' | 'timeout' | 'network' | 'http' | 'redirect' | 'invalid_response'
-  | 'provider_error' | 'account_mismatch' | 'currency_mismatch' | 'timezone_mismatch' | 'invalid_timezone';
+  | 'provider_error' | 'account_mismatch' | 'currency_mismatch' | 'invalid_timezone';
 
 export class MetaGraphError extends Error {
   constructor(stage: GraphStage, reason: GraphFailure, status?: number, provider?: unknown) {
@@ -123,7 +122,7 @@ export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:
     async fetchDailySpend(account, date) {
       if (account !== 'usd') return bad();
       try {
-        if (await getAccountZone() !== CAIRO_TZ) throw new MetaGraphError('account', 'timezone_mismatch');
+        await getAccountZone();
         return await daily(date);
       } catch {
         return bad();

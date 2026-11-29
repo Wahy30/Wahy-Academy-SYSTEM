@@ -61,6 +61,30 @@ describe('expense screen, proposed endpoints only',()=>{
   await prepareExpense();expect(document.activeElement).toBe(host.querySelector('.expense-review h3'));await click('رجوع');expect(document.activeElement?.textContent).toBe('تسجيل مصروف جديد');await click('مراجعة المصروف');await click('حفظ المسودة');expect(document.activeElement?.textContent).toBe('مسودة محفوظة');expect(host.querySelector('.expense-record [role=alert]')).toBeNull();
   await click('الصرف الإعلاني');expect(document.activeElement?.textContent).toBe('إدخال الصرف الإعلاني اليدوي');expect((field('اليوم (القاهرة)') as HTMLInputElement).dir).toBe('ltr');expect(Array.from(host.querySelectorAll<HTMLElement>('[tabindex]')).every(el=>el.tabIndex<=0)).toBe(true);expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
  });
+ it('registers an EGP account and separately previews current Meta spend', async () => {
+  let saved = false;
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+   if (url.endsWith('/accounts') && init?.method === 'POST') {
+    expect(JSON.parse(String(init.body))).toEqual({account_id: '12345'});
+    saved = true;
+    return response({account_id: account}, 201);
+   }
+   if (url.endsWith('/accounts')) return response(saved ? adCatalog : {...adCatalog, rows: []});
+   if (url.endsWith('/sync')) return response({connection_status: 'connected', pull_status: 'ready', days: []});
+   if (url.endsWith('/snapshot')) return response({date: day, requested_at: day + 'T12:00:00Z', spend: 1234});
+   return response(catalog);
+  });
+  vi.stubGlobal('fetch', fetch);
+  await render();
+  await click('الصرف الإعلاني');
+  await click('اسحب الآن');
+  expect(host.textContent).toContain(moneyText(1234, 'USD'));
+  await click('إضافة حساب إعلاني');
+  await value('معرّف حساب Meta المصري', '12345');
+  await click('حفظ الحساب');
+  expect(field('الحساب الإعلاني')?.value).toBe(account);
+  expect((field('العملة') as HTMLInputElement).value).toBe('EGP');
+ });
  it('reviews exact amount, saves only a draft, prevents duplicate click, then separately confirms without payment',async()=>{
   const pending=deferred<Response>();let state:Record<string,unknown>=baseRow;
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>{

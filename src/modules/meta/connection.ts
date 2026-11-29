@@ -113,7 +113,7 @@ export async function runConnectionTest(job:JobRecord,ctx:HandlerCtx,fake?:MetaC
   }
 }
 // The runtime owns commit; no credential in a job payload. Recheck the same revision and test receipt before financial writes.
-export async function storedPullConfig(ctx:HandlerCtx,fake?:MetaCredentialClientFactory):Promise<MetaPullConfig|undefined>{
+export async function storedPullConfig(ctx:Pick<HandlerCtx,'env'>,fake?:MetaCredentialClientFactory):Promise<MetaPullConfig|undefined>{
   try{
     if(!pullAllowed(ctx.env))return undefined;
     const s=await read(ctx.env.DB);if(!s?.token_ciphertext||!s.test_job_id||!tested(await readTest(ctx.env,s)))return undefined;
@@ -121,4 +121,24 @@ export async function storedPullConfig(ctx:HandlerCtx,fake?:MetaCredentialClient
     return {account:'usd',client:c,revision:s.revision,testJobId:s.test_job_id,mappingFingerprint:await metaMappingFingerprint(ctx.env)};
   }catch{throw Error('meta credential unavailable');}
 }
+export async function syncStatus(ctx: Ctx, env: Env) {
+  const status = await connectionStatus(ctx, env);
+  const {results: days} = await ctx.db.prepare(
+    "SELECT date, spend FROM ad_spend_daily WHERE account='usd' AND created_by='job:meta.pullDailySpend' AND deleted_at IS NULL ORDER BY date DESC LIMIT 30",
+  ).all<{date: string; spend: number}>();
+  return { ...status, days };
+}
+
+export async function spendSnapshot(ctx: Ctx, env: Env) {
+  await owner(ctx);
+  if (await hasMetaBillingAccount(ctx.db, 'USD')) return conflict();
+  const config = await storedPullConfig({env});
+  const client = config?.client;
+  if (!client?.latestCompletedDay) return conflict();
+
+  const date = addDays(await client.latestCompletedDay(ctx.now), 1);
+  const spend = await client.fetchDailySpend('usd', date);
+  return { date, requested_at: ctx.now.toISOString(), spend: spend?.amount_minor ?? null };
+}
+
 export const STORED_PULL_FENCE="SELECT 1 FROM integration_credentials c JOIN jobs j ON j.id=c.test_job_id WHERE c.id='meta' AND c.revision=?1 AND c.test_job_id=?2 AND c.token_ciphertext IS NOT NULL AND j.type='meta.testConnection' AND j.status='done' AND j.cursor='connected' AND j.deleted_at IS NULL AND json_extract(j.payload_json,'$.revision')=c.revision AND json_extract(j.payload_json,'$.mapping_fingerprint')=?3";

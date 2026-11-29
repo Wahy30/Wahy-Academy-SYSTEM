@@ -42,7 +42,7 @@ function actionCount(v:unknown,key:string):number{
 }
 type GraphStage = 'account' | 'insights';
 type GraphFailure =
-  | 'credentials_changed' | 'timeout' | 'network' | 'http' | 'invalid_response'
+  | 'credentials_changed' | 'timeout' | 'network' | 'http' | 'redirect' | 'invalid_response'
   | 'provider_error' | 'account_mismatch' | 'currency_mismatch' | 'timezone_mismatch';
 
 export class MetaGraphError extends Error {
@@ -70,10 +70,14 @@ export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:
     let status: number | undefined;
     try {
       const response = await fetch(url.toString(), {
-        method: 'GET', redirect: 'error', signal: controller.signal,
+        method: 'GET', redirect: 'manual', signal: controller.signal,
         headers: {Authorization: 'Bearer ' + credential.access_token, Accept: 'application/json'},
       });
       status = response.status;
+      if (status >= 300 && status < 400) {
+        await response.body?.cancel().catch(() => {});
+        throw new MetaGraphError(stage, 'redirect', status);
+      }
       let payload: Record<string, unknown>;
       try {
         payload = object(await readBounded(response));

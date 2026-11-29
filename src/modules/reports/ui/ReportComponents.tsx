@@ -4,7 +4,7 @@ import { formatDate, todayInCairo } from '../../../web/format';
 import { addDays } from '../../../shared/time';
 import type { Resource } from '../../../web/useResource';
 import { validMonth, validRange, type Measure, type Sample } from './client';
-const nf=new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2});
+const nf=new Intl.NumberFormat('ar-EG-u-nu-latn',{maximumFractionDigits:2});
 export function numberText(n:Measure|undefined,signed=false){if(typeof n!=='number'||!Number.isFinite(n))return 'غير متاح';const rounded=Math.abs(n)<.005?0:n;return (signed&&rounded>0?'+':'')+nf.format(rounded);}
 export function NumberValue({value,unit,signed=false}:{value:Measure|undefined;unit?:string;signed?:boolean}){return value==null?<span className="reports-unavailable">غير متاح</span>:<span className="reports-number"><bdi>{numberText(value,signed)}</bdi>{unit&&<small>{unit}</small>}</span>;}
 export function SampleView({sample}:{sample:Sample|null|undefined}){return sample?<span className="reports-sample"><span>العينة: <NumberValue value={sample.count}/></span>{sample.small_sample&&<span className="reports-small"><StatusBadge>عينة صغيرة</StatusBadge></span>}</span>:<span className="reports-sample">حجم العينة: <span className="reports-unavailable">غير متاح</span></span>;}

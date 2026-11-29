@@ -18,6 +18,7 @@
     "test:web": "vitest run --config vitest.web.config.ts"
   },
   "dependencies": {
+    "@fontsource/cairo": "^5.3.0",
     "hono": "^4.13.21",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -29,10 +30,10 @@
     "@types/react": "^19.3.1",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "27.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^4.1.12",
-    "wrangler": "^4.168.0",
-    "jsdom": "27.4.0"
+    "wrangler": "^4.168.0"
   }
 }

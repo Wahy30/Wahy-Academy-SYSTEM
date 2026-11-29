@@ -8,8 +8,8 @@ export function parseMinor(input:string):number|null {
 }
 export function moneyText(amount:unknown,currency:unknown):string {
   if(typeof amount!=='number'||!Number.isSafeInteger(amount)||!validCurrency(currency))return 'غير متاح';
-  const n=BigInt(amount),abs=n<0n?-n:n,whole=new Intl.NumberFormat('ar-EG',{maximumFractionDigits:0}).format(abs/100n),fraction=new Intl.NumberFormat('ar-EG',{minimumIntegerDigits:2,useGrouping:false}).format(abs%100n);
-  return (n<0n?'−':'')+whole+'٫'+fraction+' '+currency;
+  const n=BigInt(amount),abs=n<0n?-n:n,whole=new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(abs/100n),fraction=new Intl.NumberFormat('en-US',{minimumIntegerDigits:2,useGrouping:false}).format(abs%100n);
+  return (n<0n?'−':'')+whole+'.'+fraction+' '+currency;
 }
 export function splitMatches(total:number,allocations:readonly Allocation[]):boolean {
   let left=total;const seen=new Set<string>();

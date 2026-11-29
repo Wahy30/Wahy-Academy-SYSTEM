@@ -207,7 +207,7 @@ describe('booking DOM, loader gates and submit',()=>{
     expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(true);
     await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
     await set('عملة الاشتراك','EGP');expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
-    expect(host.textContent).not.toContain('12345');expect(host.querySelector('input[name=amount]')).toBeNull();
+    expect(host.textContent).not.toMatch(/12345|123\.45/);expect(host.querySelector('input[name=amount]')).toBeNull();
     await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toEqual(draft);expect(save).toHaveBeenCalledWith(created,capacity);
   });
   it('change no-op disabled, no currency or date control, then sends changed teacher only after confirm',async()=>{

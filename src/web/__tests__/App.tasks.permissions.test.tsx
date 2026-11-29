@@ -83,9 +83,12 @@ describe('task workspace permissions, requests and session fences',()=>{
     for(const role of ['owner','admin','sales','coordinator','marketing','teacher'] as const){
       current=me(role);
       if(role==='marketing'||role==='teacher')current.permissions.push('tasks.read');
+      const before=reads().length;
       await focus();expect(Boolean(nav())).toBe(!['marketing','teacher'].includes(role));
+      // Only the home dashboard counter may read tasks, and only for roles that can open the task page.
+      if(role==='marketing'||role==='teacher')expect(reads().length).toBe(before);
+      for(const c of reads().slice(before))expect(String(c[0])).toMatch(/\/api\/tasks\?status=open&limit=30$/);
     }
-    expect(reads()).toHaveLength(0);
   });
   it('fails closed when a required read dependency is missing',()=>{
     for(const permission of ['tasks.read','families.read','teachers.read','subscriptions.read']){

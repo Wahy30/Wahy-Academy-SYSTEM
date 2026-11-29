@@ -1,0 +1,58 @@
+// أسماء للعرض بدل الأكواد في الجداول: المدرسين والأسر وأطفالها، بنفس صلاحيات الحساب (قراءة بس).
+// لو الحساب مش مسموحله أو الطلب فشل، الجدول بيرجع يعرض الكود زي ما كان.
+import { useEffect, useMemo, useState } from 'react';
+import { api, type Me } from './api';
+import { can, permissionScope } from './access';
+
+export interface FamilyName { parent_name: string | null; children: Record<string, string> }
+export interface Directory { teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null }
+
+const MAX_FAMILIES = 60;
+const cache = new Map<string, Promise<unknown>>();
+const once = <T,>(key: string, load: () => Promise<T>): Promise<T> => {
+  let p = cache.get(key) as Promise<T> | undefined;
+  if (!p) { p = load(); cache.set(key, p); p.catch(() => cache.delete(key)); }
+  return p;
+};
+const rec = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
+
+async function loadTeachers(me: Me): Promise<Record<string, string>> {
+  const data = rec(await once('t:' + me.user.id, () => api<unknown>('GET', '/teachers')));
+  const out: Record<string, string> = {};
+  for (const t of Array.isArray(data?.teachers) ? data.teachers : []) { const r = rec(t); if (r && typeof r.id === 'string' && typeof r.name === 'string') out[r.id] = r.name; }
+  return out;
+}
+async function loadFamily(me: Me, id: string): Promise<FamilyName | null> {
+  const data = rec(await once('f:' + me.user.id + ':' + id, () => api<unknown>('GET', '/families/' + encodeURIComponent(id))));
+  const f = rec(data?.family);
+  if (!f || f.id !== id) return null;
+  const children: Record<string, string> = {};
+  for (const c of Array.isArray(data?.children) ? data.children : []) { const r = rec(c); if (r && typeof r.id === 'string' && typeof r.name === 'string' && r.name) children[r.id] = r.name; }
+  return { parent_name: typeof f.parent_name === 'string' && f.parent_name ? f.parent_name : null, children };
+}
+
+export function useDirectory(me: Me | undefined, familyIds: (string | null | undefined)[], needTeachers = true): Directory {
+  const teachersAllowed = !!me && needTeachers && can(me, 'teachers.read') && permissionScope(me, 'teachers.read') === 'all';
+  const familiesAllowed = !!me && can(me, 'families.read');
+  const ids = useMemo(() => familiesAllowed ? [...new Set(familyIds.filter((x): x is string => typeof x === 'string' && x.length > 0))].slice(0, MAX_FAMILIES) : [], [familiesAllowed, familyIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [teachers, setTeachers] = useState<Record<string, string>>({});
+  const [families, setFamilies] = useState<Record<string, FamilyName>>({});
+  useEffect(() => {
+    if (!teachersAllowed) return;
+    let live = true;
+    loadTeachers(me!).then(t => { if (live) setTeachers(t); }, () => undefined);
+    return () => { live = false; };
+  }, [teachersAllowed, me]);
+  useEffect(() => {
+    if (!ids.length) return;
+    let live = true;
+    for (const id of ids) loadFamily(me!, id).then(f => { if (live && f) setFamilies(old => old[id] ? old : { ...old, [id]: f }); }, () => undefined);
+    return () => { live = false; };
+  }, [ids, me]);
+  return {
+    teacher: id => (id && teachers[id]) || null,
+    family: id => (id && families[id]) || null,
+    child: (fid, cid) => (fid && cid && families[fid]?.children[cid]) || null,
+  };
+}
+export const shortId = (id: string | null | undefined) => id ? '…' + id.slice(-6) : '—';

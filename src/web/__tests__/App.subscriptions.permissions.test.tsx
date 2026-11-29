@@ -11,7 +11,8 @@ describe('Subscription and lesson navigation and session isolation',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const nav=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===label);
-  const open=async(label:string)=>{const b=nav(label);expect(b).toBeDefined();await act(async()=>b!.click());};
+  // Home dashboard counters read on mount; page assertions count only the page's own requests.
+  const open=async(label:string)=>{const b=nav(label);expect(b).toBeDefined();fetchMock.mockClear();await act(async()=>b!.click());};
   const focus=async()=>{await act(async()=>window.dispatchEvent(new Event('focus')));};
   const reads=()=>fetchMock.mock.calls.filter(c=>/^\/api\/(subscriptions|lessons)(\/|$)/.test(urlPath(c[0])));
   it.each(['subscriptions','lessons'] as const)('page_predicate_denies_%s_without_read',page=>expect(canOpenPage(without(me(),'subscriptions.read'),page)).toBe(false));
@@ -24,5 +25,5 @@ describe('Subscription and lesson navigation and session isolation',()=>{
   it.each([['الاشتراكات','/api/subscriptions',sub.id,{subscriptions:[sub]}],['الحصص','/api/lessons',lesson.id,{lessons:[lesson]}]] as const)('aborts_pending_%s_on_logout',async(label,path,id,data)=>{const slow=deferred<Response>();delay=slow.promise;delayPath=path;await render();await open(label);const req=reads().find(c=>urlPath(c[0])===path);expect(req).toBeDefined();const logout=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='خروج')!;await act(async()=>logout.click());expect(req?.[1]?.signal?.aborted).toBe(true);await act(async()=>slow.resolve(response(data)));expect(host.textContent).not.toContain(id);expect(nav(label)).toBeUndefined();});
   it('aborts_pending_subscription_on_session_user_change',async()=>{const slow=deferred<Response>();delay=slow.promise;await render();await open('الاشتراكات');const req=reads()[0];expect(req).toBeDefined();current=me('owner','fictional-other-user');await focus();expect(req?.[1]?.signal?.aborted).toBe(true);await act(async()=>slow.resolve(response({subscriptions:[sub]})));expect(host.textContent).not.toContain(sub.id);});
   it('same_session_focus_does_not_double_load',async()=>{await render();await open('الاشتراكات');expect(reads()).toHaveLength(1);await focus();expect(reads()).toHaveLength(1);});
-  it('billing_revocation_remounts_and_discards_old_money',async()=>{await render();await open('الاشتراكات');expect(host.textContent).toContain('67890 USD');current=without(current,'billing.read');await focus();expect(host.textContent).toContain(sub.id);expect(host.textContent).not.toContain('67890 USD');});
+  it('billing_revocation_remounts_and_discards_old_money',async()=>{await render();await open('الاشتراكات');expect(host.textContent).toContain('678.90 USD');current=without(current,'billing.read');await focus();expect(host.textContent).toContain(sub.id);expect(host.textContent).not.toContain('678.90 USD');});
 });

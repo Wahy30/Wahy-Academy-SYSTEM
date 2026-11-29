@@ -21,7 +21,7 @@ export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{la
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">غير متاح</span>;}
 export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){
-  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG')}</span><button type="button" className="billing-secondary" disabled={!next} onClick={()=>{if(next)onNext(next);}}>التالية</button></div>;
+  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} onClick={()=>{if(next)onNext(next);}}>التالية</button></div>;
 }
 export function AllocationList({items,currency}:{items:readonly {invoice_id:string;amount:number;status?:string}[];currency:string}){
   return items.length?<Table label="تخصيصات الدفعة"><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td><bdi className="billing-id">{a.invoice_id}</bdi></td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<Badge status={a.status}/>:'—'}</td></tr>)}</tbody></Table>:<EmptyState message="لا توجد تخصيصات معروضة."/>;

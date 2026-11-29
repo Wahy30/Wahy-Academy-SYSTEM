@@ -1,6 +1,32 @@
+import { Fragment } from 'react';
 import { canOpenPage, PAGES, type Page } from './access';
 import type { Me } from './api';
-// Top-bar page list: every page the account may open, in PAGES order.
+import { Icon } from './icons';
+
+// القايمة الجانبية: الصفحات المتاحة للحساب بس، متقسمة أقسام بالترتيب اللي الشغل بيمشي بيه.
+export const NAV_GROUPS: { title: string | null; pages: Page[] }[] = [
+  { title: null, pages: ['home'] },
+  { title: 'المبيعات والعملاء', pages: ['families', 'pipeline', 'trials', 'tasks'] },
+  { title: 'التعليم', pages: ['teachers', 'subscriptions', 'lessons'] },
+  { title: 'الفلوس', pages: ['billing', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'financeSettings'] },
+  { title: 'الأرقام والتقارير', pages: ['decisionMetrics', 'reports'] },
+  { title: 'النظام', pages: ['users', 'systemHealth', 'settings', 'imports', 'account'] },
+];
+export const PAGE_ICONS: Record<Page, string> = {
+  home: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', teachers: 'teacher', trials: 'trial',
+  subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders',
+  expenses: 'wallet', payroll: 'cash', payrollRead: 'cash', payrollOwn: 'cash', users: 'userCog', systemHealth: 'pulse', settings: 'gear', imports: 'upload', account: 'user',
+};
+export const pageLabel = (page: Page) => PAGES.find(p => p.key === page)?.label ?? '';
+export const pageGroup = (page: Page) => NAV_GROUPS.find(g => g.pages.includes(page))?.title ?? null;
+
 export function Navigation({ me, page, onNavigate }: { me: Me; page: Page; onNavigate: (page: Page) => void; onLogout?: () => void }) {
-  return <nav aria-label="القائمة الرئيسية">{PAGES.filter(p => canOpenPage(me, p.key)).map(p => <button type="button" key={p.key} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => onNavigate(p.key)}>{p.label}</button>)}</nav>;
+  const grouped = new Set(NAV_GROUPS.flatMap(g => g.pages));
+  const groups = [...NAV_GROUPS, { title: 'أخرى', pages: PAGES.map(p => p.key as Page).filter(k => !grouped.has(k)) }]
+    .map(g => ({ ...g, pages: g.pages.filter(p => canOpenPage(me, p)) }))
+    .filter(g => g.pages.length > 0);
+  return <nav aria-label="القائمة الرئيسية">{groups.map(g => <Fragment key={g.title ?? 'top'}>
+    {g.title && <div className="nav-group" aria-hidden="true">{g.title}</div>}
+    {g.pages.map(p => <button type="button" key={p} className={page === p ? 'active' : ''} aria-current={page === p ? 'page' : undefined} onClick={() => onNavigate(p)}><Icon name={PAGE_ICONS[p]} size={19} />{pageLabel(p)}</button>)}
+  </Fragment>)}</nav>;
 }

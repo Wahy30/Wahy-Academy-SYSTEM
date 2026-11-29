@@ -51,7 +51,7 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       <div className="screen-actions task-pagination">
         <button type="button" className="link" disabled={!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الصفحة السابقة</button>
-        <span>صفحة {new Intl.NumberFormat('ar-EG').format(cursors.length+1)}</span>
+        <span>صفحة {new Intl.NumberFormat('ar-EG-u-nu-latn').format(cursors.length+1)}</span>
         <button type="button" disabled={!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>الصفحة التالية</button>
       </div>
     </>}

@@ -1,9 +1,10 @@
 import type { Me } from '../../../web/api';
+import { moneyText } from '../../billing/ui/money';
 import { seeMoney } from './client';
 import { validCurrency, validMoney } from './validation';
-// Display raw integer minor units, not a quote or a computed price.
+// Stored integer minor units shown as a normal amount (e.g. 40.00 USD).
 export function MoneyDisplay({me,amount,currency}:{me:Me;amount:unknown;currency:unknown}){
   if(!seeMoney(me))return null;
-  const value=validMoney(amount)&&validCurrency(currency)?amount+' '+currency:null;
-  return <span className="sub-money">{value===null?'غير متاح':<><span dir="ltr">{value}</span><small> (سنت/قرش)</small></>}<small> غير مؤكد، المالك يأكد</small></span>;
+  const ok=validMoney(amount)&&validCurrency(currency);
+  return <span className="sub-money">{ok?<span className="money" dir="ltr">{moneyText(amount,currency)}</span>:'غير متاح'}</span>;
 }

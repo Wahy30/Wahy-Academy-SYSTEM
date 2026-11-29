@@ -134,7 +134,7 @@ describe('lifecycle DOM forms and gates',()=>{
     await render(<ResumeForm me={actor} subscription={released} labels={subLabels} locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     expect(t).toHaveBeenCalledTimes(1);expect(c).not.toHaveBeenCalled();expect(button('تأكيد إعادة الحجز')?.disabled).toBe(true);
     const select=host.querySelector<HTMLSelectElement>('select')!;await set(select,otherTeacher.id);
-    expect(c).toHaveBeenCalledTimes(1);expect(host.textContent).not.toContain('67890');expect(host.textContent).not.toContain('USD');expect(host.textContent).not.toContain('عملة الاشتراك');
+    expect(c).toHaveBeenCalledTimes(1);expect(host.textContent).not.toMatch(/67890|678\.90/);expect(host.textContent).not.toContain('USD');expect(host.textContent).not.toContain('عملة الاشتراك');
     expect(button('تأكيد إعادة الحجز')?.disabled).toBe(false);await click('تأكيد إعادة الحجز');expect(send).toHaveBeenCalledWith(rereserve,otherTeacher);
   });
   it.each(['pause','stop'] as const)('%s form enforces required field, exact note boundary, warning and forced submit guard',async kind=>{

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { advanceApiSession, api, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { accessKey, can, canOpenPage, type Page } from './access';
-import { Navigation } from './Navigation';
+import { Navigation, pageGroup, pageLabel } from './Navigation';
+import { Home } from './Home';
+import { Icon } from './icons';
 import { Login } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
@@ -25,9 +27,9 @@ import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { Tasks } from '../modules/tasks/ui/Tasks';
 
-function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void }) {
+function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; navigate: (page: Page) => void }) {
   switch (page) {
-    case 'home': return <p>أهلًا {me.user.name}. باقي الشاشات بتيجي مع الوحدات الجاية.</p>;
+    case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <DecisionMetrics />;
     case 'reports': return <Reports me={me} />;
@@ -59,14 +61,25 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const [page, setPage] = useState<Page>('home'), [familyId, setFamilyId] = useState<string | undefined>();
   const navigate = (next: Page) => { setFamilyId(undefined); setPage(next); };
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) { setFamilyId(id); setPage('families'); } };
-  return <div className="shell">
-    <header className="topbar">
-      <img src="/logo.jpg" alt="" className="logo-sm" />
-      <Navigation me={me} page={page} onNavigate={navigate} />
-      <span className="who">{me.user.name} · {ROLE_LABELS[me.user.role]}</span>
-      <button type="button" className="link" onClick={logout}>خروج</button>
-    </header>
-    <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
+  const [menuOpen, setMenuOpen] = useState(false);
+  const go = (next: Page) => { setMenuOpen(false); navigate(next); window.scrollTo?.({ top: 0 }); };
+  const group = pageGroup(page);
+  return <div className={menuOpen ? 'shell menu-open' : 'shell'}>
+    <aside className="sidebar" id="app-sidebar">
+      <div className="sidebar-brand"><img src="/logo.jpg" alt="" /><div><strong>أكاديمية وحي</strong><span>نظام الإدارة</span></div></div>
+      <Navigation me={me} page={page} onNavigate={go} />
+      <div className="sidebar-foot">قرآن · تجويد · دراسات إسلامية</div>
+    </aside>
+    <div className="scrim" onClick={() => setMenuOpen(false)} />
+    <div className="content">
+      <header className="topbar">
+        <button type="button" className="menu-toggle" aria-label="فتح القائمة" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={() => setMenuOpen(o => !o)}><Icon name="menu" /></button>
+        <div className="topbar-title">{group && <span className="crumb">{group}</span>}<strong>{pageLabel(page)}</strong></div>
+        <div className="user-chip"><span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span><span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span></div>
+        <button type="button" className="logout" onClick={logout}>خروج</button>
+      </header>
+      <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
+    </div>
   </div>;
 }
 export function App() {

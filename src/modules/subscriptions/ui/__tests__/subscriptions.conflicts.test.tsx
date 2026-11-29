@@ -134,7 +134,7 @@ describe('conflict DOM gates, display and input handling',()=>{
     const c={...open,note:privateNote,amount:67890,currency:'USD',price_list_id:'fictional-price'};
     await render(<><ConflictList data={{rows:[c],limitReached:false}} onOpen={vi.fn()}/><ConflictDetail me={me(role)} conflict={c} onBack={vi.fn()} onSaved={vi.fn()}/></>);
     expect(host.textContent).toContain(open.subscription_id);expect(host.textContent).toContain(open.teacher_id);expect(host.textContent).toContain('المدرس مشغول');expect(host.textContent).toContain('مفتوح');
-    expect(host.textContent).not.toContain(privateNote);expect(host.textContent).not.toContain('67890');expect(host.textContent).not.toContain('USD');
+    expect(host.textContent).not.toContain(privateNote);expect(host.textContent).not.toMatch(/67890|678\.90/);expect(host.textContent).not.toContain('USD');
     for(const label of ['حصة تعويض','إعادة توليد الحصة','تجاهل التضارب'])expect(!!button(label)).toBe(role!=='sales');
   });
   it.each([made,cancelled])('no resolution buttons for non-open row %j',async c=>{

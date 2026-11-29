@@ -13,7 +13,7 @@ interface User {
   updated_at: string;
 }
 const ROLES = Object.keys(ROLE_LABELS) as Role[];
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }) : '—');
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }) : '—');
 
 /** شاشة المستخدمين — المالك بس (users.manage). الـ API هو اللي بيمنع، مش الواجهة. */
 export function Users({ meId }: { meId: string }) {

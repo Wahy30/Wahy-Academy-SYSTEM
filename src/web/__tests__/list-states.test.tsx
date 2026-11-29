@@ -48,8 +48,12 @@ async function click(button:HTMLButtonElement|undefined|null){
   expect(button).toBeDefined();expect(button).not.toBeNull();expect(button!.disabled).toBe(false);
   await act(async()=>button!.click());
 }
+// The home dashboard reads counters on mount; only requests made after opening the page count here.
+let pageOpened=false;
 async function open(nav:string){
+  pageOpened=false;
   await act(async()=>root.render(<App/>));
+  pageOpened=true;
   await click(Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===nav));
 }
 const ordinary=(p:string)=>{
@@ -66,7 +70,7 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   let reads=0;
   const transport=vi.fn(async(url:string,init?:RequestInit)=>{
     const p=urlPath(url);
-    if(p!==path)return ordinary(p);
+    if(p!==path||!pageOpened)return ordinary(p);
     expect(init?.method).toBe('GET');
     switch(++reads){
       case 1:return initial.promise;

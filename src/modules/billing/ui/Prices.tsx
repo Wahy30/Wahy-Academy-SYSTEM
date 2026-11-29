@@ -23,24 +23,34 @@ export function Prices({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => <>
       <AddPrice data={d} busy={busy} onSave={(body) => act(() => createPrice(me, body), 'السعر اتسجل. محتاج تأكيد المالك.')} />
-      {d.packages.length ? d.packages.map((p) => <PackageCard key={p.id} me={me} pkg={p} rows={d.rows.filter((r) => r.package_id === p.id)} busy={busy}
-        onToggle={(active) => act(() => setPackageActive(me, p, active), active ? 'الباقة اتفعلت.' : 'الباقة اتوقف بيعها. الاشتراكات القائمة متأثرتش.')}
+      {d.packages.length ? [...new Set(d.packages.map((p) => p.lesson_minutes))].sort((a, b) => a - b).map((minutes) => <PackageGroup key={minutes} me={me} minutes={minutes} packages={d.packages.filter((p) => p.lesson_minutes === minutes).sort((a, b) => a.lessons_per_week - b.lessons_per_week)} rows={d.rows} busy={busy}
+        onToggle={(p, active) => act(() => setPackageActive(me, p, active), active ? 'الباقة اتفعلت.' : 'الباقة اتوقف بيعها. الاشتراكات القائمة متأثرتش.')}
         onConfirm={(r) => act(() => confirmPrice(me, r), 'السعر اتأكد.')}
         onWithdraw={(r) => act(() => withdrawPrice(me, r), 'السعر اتسحب.')} />) : <EmptyState message="مفيش باقات." />}
     </>}</Result>
   </section>;
 }
 
-function PackageCard({ me, pkg, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; pkg: PackageView; rows: PriceView[]; busy: boolean; onToggle: (active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
-  return <article className="billing-panel" aria-label={packageName(pkg)}>
-    <header className="billing-panel-heading"><h3>{packageName(pkg)} {pkg.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</h3>
-      {canTogglePackages(me) && pkg.updated_at && <button type="button" className="billing-secondary" disabled={busy} onClick={() => onToggle(!pkg.active)}>{pkg.active ? 'إيقاف البيع' : 'تفعيل البيع'}</button>}
-    </header>
-    {rows.length ? <ul className="billing-price-list">{rows.map((r) => <li key={r.id}>
-      <Money amount={r.amount} currency={r.currency} /> <span>من <bdi dir="ltr">{r.effective_from}</bdi></span> <StatusBadge>{STATE_LABEL[r.state]}</StatusBadge> {r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}
-      {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
-      {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
-    </li>)}</ul> : <p className="hint">مفيش سعر للباقة دي.</p>}
+function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; minutes: number; packages: PackageView[]; rows: PriceView[]; busy: boolean; onToggle: (p: PackageView, active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
+  return <article className="billing-panel" aria-label={`باقات ${minutes} دقيقة`}>
+    <header className="billing-panel-heading"><h3>حصة {minutes} دقيقة</h3></header>
+    <div className="screen-table-scroll"><table className="price-table" aria-label={`أسعار باقات ${minutes} دقيقة`}>
+      <thead><tr><th>الباقة</th><th>البيع</th><th>السعر الشهري</th><th>يبدأ من</th><th>حالة السعر</th><th>إجراءات</th></tr></thead>
+      <tbody>{packages.map((p) => { const list = rows.filter((r) => r.package_id === p.id); return <tr key={p.id} aria-label={packageName(p)}>
+        <td><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></td>
+        <td>{p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
+        <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر</span>}</td>
+        <td>{list.map((r) => <div key={r.id}><bdi dir="ltr">{r.effective_from}</bdi></div>)}</td>
+        <td>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</td>
+        <td><div className="screen-actions">
+          {list.map((r) => <span key={r.id} className="screen-actions">
+            {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
+            {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
+          </span>)}
+          {canTogglePackages(me) && p.updated_at && <button type="button" className="billing-secondary" disabled={busy} onClick={() => onToggle(p, !p.active)}>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</button>}
+        </div></td>
+      </tr>; })}</tbody>
+    </table></div>
   </article>;
 }
 

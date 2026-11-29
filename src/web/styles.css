@@ -332,3 +332,9 @@ main table { box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); border-radiu
 :is(.screen-table-scroll, .billing-scroll, .import-scroll) table { box-shadow: none; border-radius: 0; overflow: visible; }
 button.ref-link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem !important; font-weight: 600 !important; letter-spacing: .01em; padding: .2rem .45rem !important; min-height: 28px !important; background: var(--surface-2); border: 1px solid var(--border) !important; color: var(--brand); white-space: normal; word-break: break-all; max-width: 15rem; }
 button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important; border-color: #bcd8cf !important; }
+@media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .kpi { flex-direction: column; gap: .5rem; padding: .85rem; }
+  .kpi-icon { width: 36px; height: 36px; border-radius: 10px; }
+  .home-date { width: 100%; }
+}

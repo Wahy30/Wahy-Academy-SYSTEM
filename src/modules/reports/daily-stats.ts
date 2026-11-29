@@ -67,7 +67,7 @@ export async function readFunnelSummary(db:D1Database,from:string,to:string,basi
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Monitor the actively prioritized MTD window, not every rotating historical window.
 export async function readCurrentFunnelFreshness(db:D1Database,today:string){
-  const w=windowOf(today.slice(0,7)+'-01',shift(today,1));
+  const w=windowOf(today.slice(0,7)+'-01',shift(today,1),'event_date');
   const rows=(await db.prepare(`SELECT v.version,k.value AS metric_key,
     CASE WHEN EXISTS (SELECT 1 FROM daily_stats s WHERE s.stat_date=?3 AND s.metric_key=k.value AND COALESCE(s.currency,'')='') THEN ?3
       ELSE (SELECT MAX(s.stat_date) FROM daily_stats s WHERE s.stat_date<?3 AND s.metric_key=k.value AND COALESCE(s.currency,'')='') END AS last_stat_date,

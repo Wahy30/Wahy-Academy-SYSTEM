@@ -65,7 +65,6 @@ async function cancelFamilyFollowups(ctx:HandlerCtx,id:string){
   tx.assert(`SELECT 1 WHERE NOT EXISTS (${NO_OPEN_FAMILY_FOLLOWUP_SQL})`,[id]);
   tx.run(`UPDATE tasks SET status='cancelled',updated_at=?2 WHERE scope='family' AND family_id IN ${FAMILY_AND_MERGED_SQL} AND type_key='followup' AND status='open' AND deleted_at IS NULL`,[id,now.toISOString()],{entity:'tasks',entityId:id,action:'cancel',after:{family_id:id,reason:'payment_recorded',type_key:'followup'}});
 }
-export const onFollowupPayment:EventHandler<'payment.recorded'>=async(event,ctx)=>cancelFamilyFollowups(ctx,await canonicalFamilyId(ctx.env.DB,event.payload.familyId));
 // A previously paid family can acquire a new ancestry after its original payment event was processed.
 const CONVERTED_SQL=`SELECT 1 WHERE NOT EXISTS (${NO_PREVIOUS_CONVERSION_SQL}) OR NOT EXISTS (${NO_RECORDED_PAYMENT_SQL})`;
 export async function cancelConvertedFollowups(ctx:HandlerCtx,id:string){

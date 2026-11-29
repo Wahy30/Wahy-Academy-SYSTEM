@@ -66,7 +66,7 @@ describe('expense screen, proposed endpoints only',()=>{
     if (url.endsWith('/accounts')) return response(adCatalog);
     if (url.endsWith('/sync')) return response({connection_status: 'connected', pull_status: 'ready', days: []});
     if (url.includes('/period?')) return response({
-      from: day, to: '2020-01-02', account_today: '2020-01-02',
+      from: day, to: '2020-01-02', requested_to: '2020-01-03', account_today: '2020-01-02',
       total_minor: 1244, days: [{date: day, spend: 1244}, {date: '2020-01-02', spend: null}],
     });
     return response(catalog);
@@ -75,14 +75,15 @@ describe('expense screen, proposed endpoints only',()=>{
   await render();
   await click('الصرف الإعلاني');
   await value('من تاريخ', day);
-  await value('إلى تاريخ', '2020-01-02');
+  await value('إلى تاريخ', '2020-01-03');
   await click('عرض تقرير Meta');
-  expect(fetch).toHaveBeenCalledWith('/api/meta/spend/period?from=2020-01-01&to=2020-01-02',
+  expect(fetch).toHaveBeenCalledWith('/api/meta/spend/period?from=2020-01-01&to=2020-01-03',
     expect.objectContaining({method: 'GET'}));
   const report = host.querySelector('[aria-label="تقرير صرف Meta"]')!;
   expect(report.textContent).toContain(moneyText(1244,'USD'));
   expect(report.textContent).toContain('غير متاح');
   expect(report.textContent).toContain('تقديري');
+  expect(report.textContent).toContain('فالتقرير لحد اليوم ده');
  });
  it('registers an EGP account and separately previews current Meta spend', async () => {
   let saved = false;

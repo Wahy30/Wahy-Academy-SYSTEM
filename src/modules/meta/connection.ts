@@ -159,16 +159,21 @@ export async function spendPeriod(ctx: Ctx, env: Env, from: string, to: string):
   if (!client?.latestCompletedDay || !client.fetchSpendPeriod) return conflict();
 
   const account_today = addDays(await client.latestCompletedDay(ctx.now), 1);
-  if (to > account_today) throw new ApiError('validation', 'period ends after current account date');
-  const observed = await client.fetchSpendPeriod(from, to);
+  // Cairo can enter a new day before the linked account does.
+  const endsOnCairoToday = to === cairoToday(ctx.now);
+  const reportEnd = endsOnCairoToday && to > account_today ? account_today : to;
+  if (reportEnd > account_today || from > reportEnd) {
+    throw new ApiError('validation', 'period has dates after the current account date');
+  }
+  const observed = await client.fetchSpendPeriod(from, reportEnd);
   const spendByDate = new Map(observed.map(day => [day.date, day.spend]));
   const sum = Number(observed.reduce((total, day) => total + BigInt(day.spend), 0n));
   if (!Number.isSafeInteger(sum)) return unavailable();
   const days: MetaSpendPeriod['days'] = [];
-  for (let date = from; date <= to; date = addDays(date, 1)) {
+  for (let date = from; date <= reportEnd; date = addDays(date, 1)) {
     days.push({date, spend: spendByDate.get(date) ?? null});
   }
-  return {from, to, account_today, requested_at: ctx.now.toISOString(), total_minor: observed.length ? sum : null, days};
+  return {from, to: reportEnd, requested_to: to, account_today, requested_at: ctx.now.toISOString(), total_minor: observed.length ? sum : null, days};
 }
 
 export const STORED_PULL_FENCE="SELECT 1 FROM integration_credentials c JOIN jobs j ON j.id=c.test_job_id WHERE c.id='meta' AND c.revision=?1 AND c.test_job_id=?2 AND c.token_ciphertext IS NOT NULL AND j.type='meta.testConnection' AND j.status='done' AND j.cursor='connected' AND j.deleted_at IS NULL AND json_extract(j.payload_json,'$.revision')=c.revision AND json_extract(j.payload_json,'$.mapping_fingerprint')=?3";

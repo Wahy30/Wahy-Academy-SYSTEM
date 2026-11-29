@@ -50,6 +50,9 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
         {data.total_minor === null ? <span>Meta ما رجّعتش أرقام صرف للفترة دي.</span> :
           <Money amount={data.total_minor} currency="USD"/>}
       </div>
+      {data.requested_to && data.requested_to > data.to && <p className="note" role="status">
+        اخترت {formatDate(data.requested_to)}. حساب Meta لسه في يوم {formatDate(data.to)}، فالتقرير لحد اليوم ده.
+      </p>}
       {data.to === data.account_today && <p className="hint">الفترة تشمل اليوم الجاري. رقمه تقديري وقابل للتحديث.</p>}
       {data.days.some(day => day.spend === null) && <p className="hint">الأيام اللي Meta ما رجّعتش لها بيانات تظهر «غير متاح».</p>}
       <dl className="expense-values">{data.days.map(day =>

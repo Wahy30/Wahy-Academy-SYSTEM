@@ -161,6 +161,29 @@ it('reads the current account day without adding a daily spend row', async () =>
       Response.json({data: [spendRow('2026-01-10', '3.21'), spendRow('2026-01-10', '3.21')]}),
     );
     expect((await request(rt, 'GET', selected, undefined, readOnly)).status).toBe(500);
+
+    vi.useFakeTimers({toFake: ['Date']});
+    vi.setSystemTime(new Date('2026-11-29T22:18:00.000Z'));
+    try {
+      fetcher.mockResolvedValueOnce(Response.json(graphAccount)).mockImplementationOnce(async url => {
+        const range = new URL(String(url)).searchParams.get('time_range');
+        expect(JSON.parse(range!)).toEqual({since: '2026-09-15', until: '2026-11-29'});
+        return Response.json({data: [spendRow('2026-11-29', '3.21')]});
+      });
+      const cairoToday = await request(rt, 'GET', period + '?from=2026-09-15&to=2026-11-30', undefined, readOnly);
+      expect(cairoToday.status).toBe(200);
+      expect(await cairoToday.json()).toMatchObject({
+        from: '2026-09-15', to: '2026-11-29', requested_to: '2026-11-30', account_today: '2026-11-29', total_minor: 321,
+      });
+      const calls = fetcher.mock.calls.length;
+      fetcher.mockResolvedValueOnce(Response.json(graphAccount)).mockResolvedValueOnce(Response.json(graphAccount));
+      for (const range of ['from=2026-11-30&to=2026-11-30', 'from=2026-11-29&to=2026-12-01']) {
+        expect((await request(rt, 'GET', period + '?' + range, undefined, readOnly)).status).toBe(400);
+      }
+      expect(fetcher).toHaveBeenCalledTimes(calls + 2);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(await spend()).toBe(0);
   } finally {
     fetcher.mockClear();

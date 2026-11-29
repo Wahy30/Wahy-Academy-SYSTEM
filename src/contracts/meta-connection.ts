@@ -16,6 +16,7 @@ export function validMetaSpendPeriod(from: string, to: string): boolean {
 export type MetaSpendPeriod = {
   from: string;
   to: string;
+  requested_to: string;
   account_today: string;
   requested_at: string;
   total_minor: number | null;

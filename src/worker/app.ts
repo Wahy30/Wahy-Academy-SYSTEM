@@ -122,8 +122,9 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       if(route.method!=='GET'&&hasBody){
         const media=route.bodyMedia??(route.permission===PUBLIC_GUARDED?undefined:route.path==='/meta/spend/import'?'text/csv':'application/json');
         // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-        // Logout alone treats an actual zero-byte stream as bodyless; never trust Content-Length alone.
-        const length=req.headers.get('content-length'),allowEmpty=route.method==='POST'&&route.path==='/auth/logout'&&(length===null||/^0+$/.test(length));
+        // An actual zero-byte stream is bodyless on every route (a browser POST without a body still arrives as an
+        // empty stream, e.g. /auth/2fa/enroll); never trust Content-Length alone. Handlers that need a body reject it.
+        const length=req.headers.get('content-length'),allowEmpty=length===null||/^0+$/.test(length);
         if(media&&!allowEmpty)requireMedia(req,media);
         // Guards that inspect a body must use the shared bounded reader, not consume the raw stream.
         let bytes:Uint8Array|null;

@@ -136,7 +136,9 @@ const reason = (e: unknown) => {
   if (m === 'google drive 400' || m === 'google drive 401') return 'جوجل رفض الربط (الكود خلص أو بيانات العميل غلط). دوس الربط تاني.';
   if (m === 'google drive refresh token missing') return 'جوجل مرجعش تصريح دائم. دوس الربط تاني ووافق على كل الصلاحيات.';
   if (m === 'google drive 403') return 'Google Drive API مش مفعّل في مشروع جوجل، أو الحساب مش مضاف كمستخدم تجربة.';
-  return 'جوجل مش متاح دلوقتي. دوس الربط تاني بعد شوية.';
+  // Fixed internal tokens only (never Google's text), so a failure can be traced.
+  const code = /^(google drive [a-z0-9 ]{1,40}|integration credential unavailable)$/.test(m) ? m : 'unexpected';
+  return 'جوجل مش متاح دلوقتي. دوس الربط تاني بعد شوية. (' + code + ')';
 };
 /** Single attempt: the code works once, so a failure is recorded for the screen instead of retried. */
 export const runDriveLink: JobRunner = async (job, ctx) => {

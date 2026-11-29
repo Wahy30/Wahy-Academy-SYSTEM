@@ -21,6 +21,7 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 function fakeGoogle() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input)), b = new URLSearchParams(String(init?.body ?? ''));
+    expect(init?.redirect).toBe('manual'); // Workers throw on redirect: 'error'
     if (url.host === 'oauth2.googleapis.com' && b.get('grant_type') === 'authorization_code') return google.exchange(b);
     if (url.host === 'oauth2.googleapis.com') { google.token++; return json({ access_token: 'fake-access' }); }
     if (url.pathname === '/drive/v3/files' && (init?.method ?? 'GET') === 'GET') return json({ files: [] });

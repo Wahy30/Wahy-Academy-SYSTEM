@@ -18,7 +18,9 @@ export function driveConfig(env: Env): DriveConfig | null {
 async function call(url: string, init: RequestInit): Promise<Record<string, unknown>> {
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const r = await fetch(url, { ...init, redirect: 'error', signal: controller.signal });
+    // Workers reject redirect: 'error'; 'manual' + refusing 3xx keeps the same guarantee.
+    const r = await fetch(url, { ...init, redirect: 'manual', signal: controller.signal });
+    if (r.status >= 300 && r.status < 400) { await r.body?.cancel().catch(() => {}); throw new Error('google drive ' + r.status); }
     const text = await r.text();
     if (!r.ok) throw new Error('google drive ' + r.status);
     return text ? JSON.parse(text) as Record<string, unknown> : {};

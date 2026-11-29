@@ -533,3 +533,57 @@ export async function releasedPausesNeedingReview(db: D1Database, today: string,
       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.dedupe_key = 'pause_return_review:' || s.pause_id)
     ORDER BY s.pause_return_date, s.id LIMIT ?2`).bind(today, limit).all<SubscriptionRow>()).results;
 }
+
+// ===== المرحلة ٢ — فلاتر الشرائح (قراءة بس، بيرجّعوا family_id) =====
+/** أسر عندها اشتراك ساري (نشط أو موقوف مؤقتًا) — بيتشالوا من «حضروا تجربة ومشتركوش». */
+export const SEGMENT_HAS_LIVE_SUBSCRIPTION_SQL = `SELECT family_id FROM subscriptions WHERE status IN ('active', 'paused') AND deleted_at IS NULL`;
+/** ?1 = الحد: اشتراك موقوف مؤقتًا من قبله. */
+export const SEGMENT_PAUSED_SINCE_SQL = `SELECT family_id FROM subscriptions WHERE status = 'paused' AND deleted_at IS NULL AND paused_at <= ?1`;
+/** ?1 = الحد: وقفوا قبله ومعندهمش اشتراك ساري دلوقتي (الإيقاف بسبب «اتغير» أو «اتخفى» مش منهم). */
+export const SEGMENT_STOPPED_SINCE_SQL = `SELECT family_id FROM subscriptions WHERE status = 'stopped' AND deleted_at IS NULL AND stop_reason_key NOT IN ('changed', 'erased')
+  GROUP BY family_id HAVING MAX(COALESCE(end_date, updated_at)) <= substr(?1, 1, 10)`;
+
+// ===== المرحلة ٢ — تقرير التقدم الشهري (قراءة) =====
+export interface ProgressReportRow {
+  id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
+  memorized_from: string | null; memorized_to: string | null; level_key: string | null; rating: number; surah_completed: number;
+  teacher_notes: string | null; status: 'submitted' | 'reviewed' | 'sent'; submitted_at: string; reviewed_by: string | null; reviewed_at: string | null;
+  sent_to_parent_at: string | null; sent_by: string | null; created_at: string; updated_at: string;
+}
+export const getProgressReport = (db: D1Database, id: string) => db.prepare('SELECT * FROM progress_reports WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<ProgressReportRow>();
+
+/** نص رسالة التقرير لولي الأمر (المحادثات بتبعته). الاسم الأول للطفل بس. */
+export async function progressReportMessage(db: D1Database, reportId: string): Promise<{ familyId: string; text: string } | null> {
+  const r = await db.prepare(
+    `SELECT p.family_id, p.month, p.memorized_from, p.memorized_to, p.rating, p.surah_completed, p.teacher_notes, c.name AS child_name
+     FROM progress_reports p JOIN children c ON c.id = p.child_id WHERE p.id = ?1 AND p.deleted_at IS NULL AND p.status = 'sent'`,
+  ).bind(reportId).first<{ family_id: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; child_name: string | null }>();
+  if (!r) return null;
+  const first = (r.child_name ?? '').trim().split(/\s+/)[0] || '';
+  const lines = [
+    `تقرير شهر ${r.month}${first ? ' — ' + first : ''}`,
+    r.memorized_from || r.memorized_to ? `الحفظ: من ${r.memorized_from ?? '—'} إلى ${r.memorized_to ?? '—'}` : null,
+    `التقييم: ${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}`,
+    r.surah_completed ? 'ما شاء الله، ختم سورة هذا الشهر.' : null,
+    r.teacher_notes && r.teacher_notes !== '[REDACTED]' ? `ملاحظات المعلم: ${r.teacher_notes}` : null,
+    'أكاديمية وحي',
+  ];
+  return { familyId: r.family_id, text: lines.filter(Boolean).join('\n') };
+}
+
+/** الاشتراكات النشطة اللي ملهاش تقرير للشهر ده (مهام «املا تقرير التقدم» — للمدرس). الموقوف مؤقتًا مش منهم. */
+export async function subscriptionsMissingReport(db: D1Database, month: string, limit = 200) {
+  const r = await db.prepare(
+    `SELECT s.id, s.family_id, s.teacher_id, t.user_id AS teacher_user_id FROM subscriptions s JOIN teachers t ON t.id = s.teacher_id
+     WHERE s.status = 'active' AND s.deleted_at IS NULL AND s.start_date <= ?2
+       AND NOT EXISTS (SELECT 1 FROM progress_reports p WHERE p.subscription_id = s.id AND p.month = ?1 AND p.deleted_at IS NULL)
+     ORDER BY s.id LIMIT ?3`,
+  ).bind(month, month + '-31', limit).all<{ id: string; family_id: string; teacher_id: string; teacher_user_id: string | null }>();
+  return r.results;
+}
+/** تقارير اتكتبت ومتبعتتش من قبل الحد. */
+export async function unsentReportsBefore(db: D1Database, beforeIso: string, limit = 100) {
+  const r = await db.prepare(`SELECT id, family_id FROM progress_reports WHERE status <> 'sent' AND deleted_at IS NULL AND submitted_at < ?1 ORDER BY submitted_at LIMIT ?2`)
+    .bind(beforeIso, limit).all<{ id: string; family_id: string }>();
+  return r.results;
+}

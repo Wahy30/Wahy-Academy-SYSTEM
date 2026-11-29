@@ -143,6 +143,26 @@ const FIXTURES: Record<string, (familyId: string, k: number) => [string, unknown
     `INSERT INTO tasks (id, scope, family_id, type_key, title, due_at, assignee_id, created_at, updated_at) VALUES (?1, 'family', ?2, 'followup', 'Fake task title', ?3, 'u_admin', ?3, ?3)`,
     [`tk_fx_${k}`, f, nowIso()],
   ],
+  // المرحلة ٢ (migration 0087).
+  message_log: (f, k) => [
+    `INSERT INTO message_log (id, family_id, phone_e164, contact_name, direction, body, sent_via, status, at, ctwa_clid, ad_referral, created_at, updated_at)
+     VALUES (?1, ?2, ?3, 'Fake Contact', 'in', 'Fake message body', 'respondio_webhook', 'received', ?4, 'fake-clid', 1, ?4, ?4)`,
+    [`ml_fx_${k}`, f, `+1212555066${k}`, nowIso()],
+  ],
+  progress_reports: (f, k) => [
+    `INSERT INTO progress_reports (id, subscription_id, family_id, child_id, teacher_id, month, rating, teacher_notes, submitted_at, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, 'tch_fx', '2030-01', 4, 'Fake teacher note', ?5, ?5, ?5)`,
+    [`pr_fx_${k}`, `sub_fx_${k}`, f, `ch_fx_${k}`, nowIso()],
+  ],
+  testimonial_consents: (f, k) => [
+    `INSERT INTO testimonial_consents (id, family_id, scope, consent_given_at, recorded_by, method, evidence_ref, content_ref, created_at, updated_at)
+     VALUES (?1, ?2, 'ads', ?3, 'u_admin', 'whatsapp', 'Fake evidence', 'Fake testimonial', ?3, ?3)`,
+    [`tc_fx_${k}`, f, nowIso()],
+  ],
+  assistant_drafts: (f, k) => [
+    `INSERT INTO assistant_drafts (id, family_id, kind, body, status, created_at, updated_at) VALUES (?1, ?2, 'followup', 'Fake draft body', 'ready', ?3, ?3)`,
+    [`ad_fx_${k}`, f, nowIso()],
+  ],
 };
 /** جداول بمرجع أسرة ومفيهاش أعمدة شخصية — مش محتاجة fixture للمسح. */
 const NO_PERSONAL = Object.entries(PRIVACY_REGISTRY).filter(([, t]) => !Object.keys(t.personal).length).map(([k]) => k);

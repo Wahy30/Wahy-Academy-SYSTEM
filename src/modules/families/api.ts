@@ -46,3 +46,14 @@ export const preapprovedUpdate: RouteHandler = async (c) => c.json({ message: aw
 
 export const merge: RouteHandler = async (c) => c.json(await s.mergeFamilies(ctx(c), p(c, 'id'), await body(c)));
 export const anonymize: RouteHandler = async (c) => c.json(await s.anonymizeFamily(ctx(c), p(c, 'id'), await body(c)));
+
+// ===== المرحلة ٢ =====
+import * as p2 from './phase2';
+export const prioritySuggestion: RouteHandler = async (c) => c.json(await p2.decidePrioritySuggestion(ctx(c), p(c, 'id'), await body(c)));
+export const referralAsks: RouteHandler = async (c) => c.json(await p2.listReferralAsks(ctx(c), p(c, 'id')));
+export const referralAskCreate: RouteHandler = async (c) => c.json(await p2.recordReferralAsk(ctx(c), p(c, 'id'), c.req.raw.body ? await body(c) : {}), 201);
+export const referralAskOutcome: RouteHandler = async (c) => c.json(await p2.referralAskOutcome(ctx(c), p(c, 'id'), p(c, 'askId'), await body(c)));
+export const consents: RouteHandler = async (c) => c.json(await p2.listConsents(ctx(c), p(c, 'id')));
+export const consentCreate: RouteHandler = async (c) => c.json(await p2.recordConsent(ctx(c), p(c, 'id'), await body(c)), 201);
+export const consentWithdraw: RouteHandler = async (c) => c.json(await p2.withdrawConsent(ctx(c), p(c, 'id'), p(c, 'consentId')));
+export const testimonials: RouteHandler = async (c) => c.json(await p2.availableTestimonials(c.env.DB, c.req.query('scope')));

@@ -52,6 +52,10 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
       entity: 'lessons', entityId: final, action: 'merge', after: { source_family_id: S, rows: lessons.length, notes_cleared: anonymized },
     });
   }
+  // مرحلة ٢: تقارير التقدم بتتنقل مع الاشتراكات (ملاحظات المدرس بتتمسح لو النهائي متخفي).
+  tx.run(`UPDATE progress_reports SET family_id = ?2, ${clear('teacher_notes')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
+    entity: 'progress_reports', entityId: final, action: 'merge', after: { source_family_id: S, notes_cleared: anonymized },
+  });
   if (conflicts.length) {
     tx.run(`UPDATE lesson_conflicts SET family_id = ?2, ${clear('note')}, updated_at = ?3 WHERE family_id = ?1`, [S, final, at, anonymized ? 1 : 0], {
       entity: 'lesson_conflicts', entityId: final, action: 'merge', after: { source_family_id: S, rows: conflicts.length, notes_cleared: anonymized },
@@ -66,13 +70,14 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (event, { env, tx, now }) => {
   const { familyId } = event.payload;
   await eraseSubscriptionImports({env,tx,now},familyId);
-  const [subsR, lessonsR, conflictsR] = await env.DB.batch([
+  const [subsR, lessonsR, conflictsR, reportsR] = await env.DB.batch([
     env.DB.prepare(`SELECT id FROM subscriptions WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
     env.DB.prepare(`SELECT id FROM lessons WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
     env.DB.prepare(`SELECT id FROM lesson_conflicts WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
+    env.DB.prepare(`SELECT id FROM progress_reports WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`).bind(familyId),
   ]);
   const ids = (r: typeof subsR, entity: string) => (r!.results as { id: string }[]).map((x) => ({ entity, entityId: x.id }));
-  const targets = [...ids(subsR, 'subscriptions'), ...ids(lessonsR, 'lessons'), ...ids(conflictsR, 'lesson_conflicts')];
+  const targets = [...ids(subsR, 'subscriptions'), ...ids(lessonsR, 'lessons'), ...ids(conflictsR, 'lesson_conflicts'), ...ids(reportsR, 'progress_reports')];
   if (!targets.length) return;
   // M-10: التضاربات المفتوحة بتتقفل (cancelled/family_anonymized) + حدث لكل واحد ← مهمته بتتلغي. مفيش مهام جديدة على كارت متخفي.
   const open = (await env.DB.prepare(
@@ -91,6 +96,11 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     `UPDATE lessons SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,
     [familyId, at],
     { entity: 'lessons', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
+  );
+  tx.run(
+    `UPDATE progress_reports SET teacher_notes = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('teacher_notes')}`,
+    [familyId, at],
+    { entity: 'progress_reports', entityId: familyId, action: 'anonymize', after: { cleared: ['teacher_notes'] } },
   );
   tx.run(
     `UPDATE lesson_conflicts SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,

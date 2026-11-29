@@ -196,6 +196,52 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'rescheduled_to_id', 'makeup_of_id',
     ],
   },
+  // ===== المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦) — المحادثات وتقرير التقدم والموافقات والمساعد (migration 0087).
+  message_log: {
+    // نص الرسالة والرقم والاسم ومعرّف ميتا شخصيين. الرقم بيفضل لحد ما الرسالة تتربط بكارت (والبحث بيه)، وبيتمسح بالإخفاء.
+    owner: 'conversations',
+    personal: { body: R, phone_e164: N, contact_name: N, ctwa_clid: N },
+    other: [
+      ...BASE, 'family_id', 'channel', 'direction', 'message_type', 'template_id', 'category', 'sent_via', 'status', 'error_code', 'business_number',
+      'broadcast_id', 'at', 'by_user_id', 'external_id', 'provider_contact_id', 'ad_referral', 'ad_id', 'ad_campaign_id', 'attempts',
+    ],
+  },
+  whatsapp_windows: {
+    // cache مشتق من message_log (تواريخ بس).
+    owner: 'conversations',
+    personal: {},
+    other: [...BASE, 'family_id', 'last_client_msg_at', 'last_out_at', 'window_24h_until', 'window_72h_until', 'awaiting_since', 'escalated_at'],
+  },
+  broadcast_recipients: {
+    owner: 'conversations',
+    personal: {},
+    other: [...BASE, 'broadcast_id', 'family_id', 'status', 'skip_reason', 'message_id'],
+  },
+  progress_reports: {
+    // ملاحظات المدرس نص حر ← شخصي. الحفظ والتقييم بيفضلوا للتقارير.
+    owner: 'subscriptions',
+    personal: { teacher_notes: R },
+    other: [
+      ...BASE, 'subscription_id', 'family_id', 'child_id', 'teacher_id', 'month', 'memorized_from', 'memorized_to', 'level_key', 'rating', 'surah_completed',
+      'status', 'submitted_at', 'reviewed_by', 'reviewed_at', 'sent_to_parent_at', 'sent_by', 'message_id',
+    ],
+  },
+  referral_asks: {
+    owner: 'families',
+    personal: {},
+    other: [...BASE, 'family_id', 'trigger', 'trigger_ref_id', 'asked_at', 'asked_by', 'outcome', 'outcome_at'],
+  },
+  testimonial_consents: {
+    // الدليل (لينك/ملاحظة) والرأي نفسه شخصيين. الإخفاء بيسحب الموافقة كمان.
+    owner: 'families',
+    personal: { evidence_ref: R, content_ref: N },
+    other: [...BASE, 'family_id', 'scope', 'includes_child_media', 'consent_given_at', 'recorded_by', 'method', 'withdrawn_at', 'withdrawn_by'],
+  },
+  assistant_drafts: {
+    owner: 'assistant',
+    personal: { body: R },
+    other: [...BASE, 'family_id', 'kind', 'status', 'job_id', 'requested_by'],
+  },
   // ===== مهمة ٥ — المدرسين (subject: teacher). مفيش مرجع لأسرة، فمفيش دمج ولا إخفاء أسرة هنا.
   // `guarded: false` لأن مفيش إخفاء هوية لمدرس لسه (مفيش trigger يتحط).
   teachers: {

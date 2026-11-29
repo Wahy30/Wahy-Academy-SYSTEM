@@ -23,6 +23,9 @@ export async function resetFamilies() {
     env.DB.prepare('DELETE FROM stage_history'),
     ...(trg ? [env.DB.prepare(trg.sql)] : []),
   ]);
+  // المرحلة ٢: الرسايل والإرسال لشريحة وتقارير التقدم والموافقات والمساعد بيشاوروا على الكروت والاشتراكات ← تتمسح الأول.
+  await env.DB.batch(['broadcast_recipients', 'message_log', 'broadcasts', 'segments', 'message_templates', 'whatsapp_windows', 'progress_reports',
+    'referral_asks', 'testimonial_consents', 'assistant_drafts', 'assistant_usage', 'respondio_credentials'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
   await env.DB.batch([
     env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),

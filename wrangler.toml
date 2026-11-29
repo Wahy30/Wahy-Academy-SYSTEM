@@ -34,6 +34,10 @@ crons = ["*/5 * * * *", "0 3 * * *"]
 [env.staging.vars]
 APP_ENV = "staging"
 
+# المساعد الذكي (مرحلة ٢): Workers AI المجاني (10K neurons/يوم) — من غير مفتاح ولا كارت. الحد اليومي في الإعدادات.
+[env.staging.ai]
+binding = "AI"
+
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "wahy-staging"
@@ -51,6 +55,9 @@ crons = ["*/5 * * * *", "0 3 * * *"]
 
 [env.production.vars]
 APP_ENV = "production"
+
+[env.production.ai]
+binding = "AI"
 
 [[env.production.d1_databases]]
 binding = "DB"

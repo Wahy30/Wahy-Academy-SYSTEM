@@ -12,5 +12,7 @@ import { module as reports } from '../modules/reports/module';
 import { module as meta } from '../modules/meta/module';
 
 import { module as billing } from '../modules/billing/module';
+import { module as conversations } from '../modules/conversations/module';
+import { module as assistant } from '../modules/assistant/module';
 
-export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta, billing];
+export const MODULES: ModuleImpl[] = [core, families, pipeline, teachers, trials, subscriptions, tasks, reports, meta, billing, conversations, assistant];

@@ -47,6 +47,15 @@ export const EVENT_NAMES = [
   'task.escalated',
   'whatsapp.messageReceived', // مرحلة ٢
   'whatsapp.windowExpiring', // مرحلة ٢
+  // المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦): families ربطت رسالة برقم جديد بكارت (اتعمل أو اتلقى) ← conversations تربط سجل الرسايل.
+  'whatsapp.familyResolved',
+  // ولي أمر مستني رد أكتر من المهلة في وقت الشغل ← tasks بتعمل تصعيد. الرد بيقفله.
+  'whatsapp.replyOverdue',
+  'whatsapp.replied',
+  // المرحلة في respond.io (Lifecycle) اتغيرت من هناك ← pipeline بتقدّم الكارت (للأمام بس).
+  'whatsapp.lifecycleChanged',
+  // اقتراح طلب ترشيح (تقرير تقدم كويس) ← families بتسجل الطلب وtasks بتعمل المهمة.
+  'referral.askSuggested',
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
@@ -66,7 +75,7 @@ export interface EventPayloads {
   'family.qualified': { familyId: Ulid };
   'family.lost': { familyId: Ulid; reasonKey: string };
   'family.disqualified': { familyId: Ulid; reasonKey: string };
-  'family.prioritySuggested': { familyId: Ulid; priority: 'hot' | 'warm' | 'cold'; reason: string };
+  'family.prioritySuggested': { familyId: Ulid; priority: 'hot' | 'warm' | 'cold'; /** مفتاح من PRIORITY_REASON_KEYS (مفيش نص حر في الأحداث). */ reason: string };
   'family.merged': { targetFamilyId: Ulid; sourceFamilyId: Ulid };
   'family.anonymized': { familyId: Ulid };
   'family.mergeAuditRedaction': { familyId: Ulid; unit: 'subscriptions' | 'pipeline' | 'trials' };
@@ -112,6 +121,11 @@ export interface EventPayloads {
   'task.escalated': { taskId: Ulid };
   'whatsapp.messageReceived': { messageId: Ulid; familyId: Ulid | null };
   'whatsapp.windowExpiring': { familyId: Ulid; windowUntil: IsoDateTime };
+  'whatsapp.familyResolved': { messageId: Ulid; familyId: Ulid; created: boolean };
+  'whatsapp.replyOverdue': { familyId: Ulid; awaitingSince: IsoDateTime };
+  'whatsapp.replied': { familyId: Ulid; awaitingSince: IsoDateTime };
+  'whatsapp.lifecycleChanged': { familyId: Ulid; stageKey: StageKey };
+  'referral.askSuggested': { familyId: Ulid; reportId: Ulid; trigger: 'good_progress' | 'surah_completed' };
 }
 
 // ضمان إن الكتالوج والحمولات متطابقين.

@@ -687,6 +687,9 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   );
   tx.run(`UPDATE qualification_answers SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, T, at], m('qualification_answers', { ids: moved.qualification_answers }));
   tx.run(`UPDATE family_objections SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, T, at], m('objections', { ids: moved.objections }));
+  // مرحلة ٢: طلبات الترشيح وموافقات الآراء بتتنقل مع الكارت.
+  tx.run(`UPDATE referral_asks SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, T, at], m('referral_asks'));
+  tx.run(`UPDATE testimonial_consents SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, T, at], m('testimonial_consents'));
   // أول لمسة = الأقدم بين الكارتين.
   tx.run(
     `UPDATE ads_attribution SET touch = 'subsequent', updated_at = ?3 WHERE family_id IN (?1, ?2) AND deleted_at IS NULL AND touch = 'first'`,
@@ -789,6 +792,10 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     tx.run(`UPDATE family_objections SET note = NULL, updated_at = ?2 WHERE family_id IN ${family}`, [id, at], {
       entity: 'family_objections', entityId: id, action: 'anonymize', after: { cleared: ['note'] },
     });
+    // موافقات الآراء: الدليل والمحتوى بيتمسحوا، والموافقة بتتسحب (مفيش رأي متاح للإعلانات من كارت متخفي).
+    tx.run(`UPDATE testimonial_consents SET evidence_ref = ?3, content_ref = NULL, withdrawn_at = COALESCE(withdrawn_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`, [id, at, REDACTED], {
+      entity: 'testimonial_consents', entityId: id, action: 'anonymize', after: { cleared: ['evidence_ref', 'content_ref'] },
+    });
     // ctwa_clid معرّف ميتا مربوط بالشخص (نقطة ٢) — campaign_id/ad_id بيفضلوا للتقارير.
     tx.run(`UPDATE ads_attribution SET ctwa_clid = NULL, updated_at = ?2 WHERE family_id IN ${family} AND ctwa_clid IS NOT NULL`, [id, at], {
       entity: 'ads_attribution', entityId: id, action: 'anonymize', after: { cleared: ['ctwa_clid'] },
@@ -806,6 +813,8 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   await child('qualification_answers');
   await child('family_objections');
   await child('ads_attribution');
+  await child('testimonial_consents');
+  await child('referral_asks');
   (await ids(db, `SELECT id FROM referrals WHERE referrer_family_id IN ${family} OR referred_family_id IN ${family}`, id)).forEach((x) =>
     targets.push({ entity: 'referrals', entityId: x }),
   );

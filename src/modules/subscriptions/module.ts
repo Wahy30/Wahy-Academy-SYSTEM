@@ -2,7 +2,7 @@
 // الإيقاف المؤقت والإيقاف، تغيير الباقة كسطر جديد، وتنبيه حد ساعات المدرس، وتضارب التوليد (lesson_conflicts — M-03).
 // ملكية البيانات: الكاتب الوحيد لـ packages و subscriptions و schedules و lessons (privacy.ts: subscriptions و lessons subject family —
 // ملاحظة الحصة شخصية). price_list: الجدول اتعمل هنا (migration 0016 + seed) والكاتب بتاعه billing (مهمة ٩) — هنا قراءة بس.
-// progress_reports (مرحلة ٢) هيتضاف هنا لما يتبني.
+// progress_reports (مرحلة ٢): progress.ts.
 // الدمج والإخفاء: handlers.ts. المهام (حد الساعات) في وحدة tasks من الحدث. مفيش مهام تواصل من هنا.
 // الصلاحيات (CLAUDE.md §١١): الإدارة والتنسيق كامل · المبيعات قراءة · التسويق أرقام مجمعة · المدرس طلابه بس + تسجيل الحضور.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
@@ -39,11 +39,18 @@ export const def: ModuleDef = {
     // M-03: الحصص اللي اتخطت بسبب تضارب وقت التوليد + حلها (تعويض / إعادة توليد / تجاهل).
     { method: 'GET', path: '/lesson-conflicts', handler: 'conflicts', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lesson-conflicts/:id/resolve', handler: 'resolveConflict', permission: 'subscriptions.write' },
+    // مرحلة ٢: تقرير التقدم الشهري — المدرس بيكتب لطلابه، المتابعة بتراجع وتبعت.
+    { method: 'GET', path: '/progress-reports', handler: 'progressReports', permission: 'progressReports.read' },
+    { method: 'GET', path: '/progress-reports/pending', handler: 'progressPending', permission: 'progressReports.read' },
+    { method: 'POST', path: '/progress-reports', handler: 'progressSubmit', permission: 'progressReports.write' },
+    { method: 'POST', path: '/progress-reports/:id/review', handler: 'progressReview', permission: 'progressReports.review' },
+    { method: 'POST', path: '/progress-reports/:id/send', handler: 'progressSend', permission: 'progressReports.review' },
   ],
-  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows'],
+  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows', 'progress_reports'],
   emits: [
     'family.mergeAuditRedaction', 'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped', 'subscription.pauseHold',
     'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
+    'progressReport.submitted', 'progressReport.sent', 'referral.askSuggested',
   ],
   handles: {
     'family.merged': 'onFamilyMerged',

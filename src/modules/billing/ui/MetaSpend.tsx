@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { MetaConnectionStatus } from '../../../contracts/meta-connection';
+import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
 import { ErrorState, LoadingState } from '../../../web/components';
 import { formatDate } from '../../../web/format';
@@ -9,6 +9,56 @@ import { Money } from './parts';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
+
+function MetaPeriodReport({connected}: {connected: boolean}) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [filters, setFilters] = useState<{from: string; to: string} | null>(null);
+  const query = filters ? new URLSearchParams(filters).toString() : null;
+  const report = useResource(connected ? query : null, signal =>
+    api<MetaSpendPeriod>('GET', '/meta/spend/period?' + query, undefined, signal));
+  const data = report.resource.status === 'ready' ? report.resource.data : null;
+  const busy = report.resource.status === 'loading';
+  const invalid = !!from && !!to && !validMetaSpendPeriod(from, to);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!connected || busy || !validMetaSpendPeriod(from, to)) return;
+    if (filters?.from === from && filters.to === to) report.reload();
+    else setFilters({from, to});
+  }
+
+  return <section aria-label="تقرير صرف Meta">
+    <h4>صرف Meta خلال فترة</h4>
+    <form onSubmit={submit} className="billing-fields">
+      <label>من تاريخ<input type="date" dir="ltr" required value={from}
+        onChange={event => setFrom(event.target.value)}/></label>
+      <label>إلى تاريخ<input type="date" dir="ltr" required value={to} min={from || undefined}
+        onChange={event => setTo(event.target.value)}/></label>
+      <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
+      <button type="submit" className="primary-action" disabled={!connected || busy || invalid || !from || !to}>
+        {busy ? 'جاري جلب التقرير…' : 'عرض تقرير Meta'}
+      </button>
+    </form>
+    {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
+    {report.resource.status === 'error' && (report.resource.code === 'validation'
+      ? <p role="alert">راجع التواريخ. نهاية الفترة لازم تكون في يوم الحساب الحالي أو قبله.</p>
+      : <ErrorState message="تعذر جلب تقرير الفترة من Meta." retry={report.reload}/>)}
+    {data && <>
+      <div className="expense-total" role="status">
+        <span>الإنفاق المتاح من {formatDate(data.from)} إلى {formatDate(data.to)}</span>
+        {data.total_minor === null ? <span>Meta ما رجّعتش أرقام صرف للفترة دي.</span> :
+          <Money amount={data.total_minor} currency="USD"/>}
+      </div>
+      {data.to === data.account_today && <p className="hint">الفترة تشمل اليوم الجاري. رقمه تقديري وقابل للتحديث.</p>}
+      {data.days.some(day => day.spend === null) && <p className="hint">الأيام اللي Meta ما رجّعتش لها بيانات تظهر «غير متاح».</p>}
+      <dl className="expense-values">{data.days.map(day =>
+        <div key={day.date}><dt>{formatDate(day.date)}</dt><dd>{day.spend === null ? 'غير متاح' :
+          <Money amount={day.spend} currency="USD"/>}</dd></div>
+      )}</dl>
+    </>}
+  </section>;
+}
 
 export function MetaSpend() {
   const [request, setRequest] = useState(0);
@@ -49,6 +99,7 @@ export function MetaSpend() {
           timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit',
         })} بتوقيت القاهرة</span>
       </div>}
+      <MetaPeriodReport connected={data.connection_status === 'connected'}/>
       <h4>الأيام المكتملة</h4>
       {data.days.length ? <dl className="expense-values">{data.days.map(day =>
         <div key={day.date}><dt>{formatDate(day.date)}</dt><dd><Money amount={day.spend} currency="USD"/></dd></div>

@@ -5,10 +5,12 @@ import type { Env } from '../worker/env';
 import type { MetaDailySpend, MetaInsightsClient } from './meta-insights';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, localDate } from '../shared/time';
 import { sha256Hex } from '../shared/crypto';
+import { META_SPEND_MAX_DAYS, validMetaSpendPeriod } from '../contracts/meta-connection';
 import { readJsonObject } from '../shared/body';
 export type MetaCredential={account_id:string;access_token:string};
 export interface MetaConnectionClient extends MetaInsightsClient {
   testConnection(date: string): Promise<void>;
+  fetchSpendPeriod?(from: string, to: string): Promise<{date: string; spend: number}[]>;
 }
 export type MetaCredentialClientFactory=(credential:MetaCredential)=>MetaConnectionClient;
 export function validMetaCredential(v:unknown):v is MetaCredential{
@@ -119,6 +121,33 @@ export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:
     }
   };
   return {
+    async fetchSpendPeriod(from, to) {
+      if (!validMetaSpendPeriod(from, to)) return bad();
+      await getAccountZone();
+      const r = await get('insights', {
+        level: 'account',
+        fields: 'account_id,account_currency,date_start,date_stop,spend',
+        time_range: JSON.stringify({since: from, until: to}),
+        time_increment: '1',
+        limit: String(META_SPEND_MAX_DAYS + 1),
+      });
+      try {
+        if (!Array.isArray(r.data) || r.data.length > META_SPEND_MAX_DAYS ||
+            (r.paging !== undefined && object(r.paging).next)) return bad();
+        const dates = new Set<string>();
+        return r.data.map(row => {
+          const data = object(row);
+          const date = data.date_start;
+          if (!isIsoDate(date) || date < from || date > to || dates.has(date) ||
+              data.date_stop !== date || data.account_id !== credential.account_id ||
+              data.account_currency !== 'USD') return bad();
+          dates.add(date);
+          return {date, spend: minor(data.spend)};
+        });
+      } catch {
+        throw new MetaGraphError('insights', 'invalid_response');
+      }
+    },
     async fetchDailySpend(account, date) {
       if (account !== 'usd') return bad();
       try {

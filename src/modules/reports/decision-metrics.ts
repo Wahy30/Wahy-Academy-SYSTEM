@@ -1,3 +1,4 @@
+import type { MetaSpendMonth } from '../../contracts/meta-connection';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Pure DTO assembly; no DB, route, release approval, or independent human money review.
 import { CURRENCIES,type Currency } from '../../contracts/types';
@@ -21,7 +22,7 @@ const definitions=[
 ] as const;
 type Definition=(typeof definitions)[number];
 export type DecisionMetric=DecisionValue & {key:Definition[0];unit:Definition[1];basis:Definition[2];n:number|null;small_sample:boolean|null};
-export type DecisionMetricsDto={as_of:string;period:{from:string;to:string};currencies:{currency:Currency;metrics:DecisionMetric[]}[];attended_trials:DecisionValue;spend_coverage?:SpendCoverageByCurrency|null};
+export type DecisionMetricsDto={as_of:string;period:{from:string;to:string};currencies:{currency:Currency;metrics:DecisionMetric[]}[];attended_trials:DecisionValue;spend_coverage?:SpendCoverageByCurrency|null;meta_spend?:MetaSpendMonth};
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // F02: internal evidence from a trusted source reader, never accepted from HTTP or serialized in the DTO.
 // Until a reviewed acquisition-window/cost/reconciliation producer exists, the route supplies no evidence.

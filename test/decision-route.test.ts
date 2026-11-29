@@ -6,7 +6,7 @@ import { frt,createCard } from './support/families-harness';
 import { env,expect,resetFamilies,active,invoice,receipt,ctx,stmt,run,rows,snapshot,ulid,jan } from './support/accounting-review-2';
 import { record } from '../src/modules/billing/service';
 import { CURRENCIES } from '../src/contracts/types';
-import { addDays } from '../src/shared/time';
+import { addDays, cairoToday } from '../src/shared/time';
 import type { DecisionMetricsDto } from '../src/modules/reports/decision-metrics';
 
 const url='/api/reports/decision-metrics',month='2026-01',from=month+'-01',to='2026-02-01',at=jan.toISOString();
@@ -62,3 +62,13 @@ it('observed complete month gives separate CPA/LTV; missing spend day never beco
   blocked(metric(both,'EGP','cac_full'),'sales_cost_missing');
   expect(JSON.stringify(both)).not.toMatch(/family_id|payment_id|campaign_id|fake.parent/);
 },240000);
+
+it('shows saved Meta spend for the current month while leaving an open month’s CAC unavailable', async () => {
+  const now = new Date().toISOString();
+  const month = cairoToday(new Date(now)).slice(0, 7);
+  await run("INSERT INTO ad_spend_daily(id,date,account,currency,spend,impressions,conversations,leads,created_at,updated_at,created_by) VALUES(?1,?2,'usd','USD',250,0,0,0,?3,?3,'job:meta.pullDailySpend')",
+    ulid(), month + '-01', now);
+  const dto = await (await get('?month=' + month)).json<DecisionMetricsDto>();
+  expect(dto.meta_spend).toEqual({observed_days: 1, total_minor: 250});
+  blocked(metric(dto,'USD','cac_full'),'incomplete_period');
+});

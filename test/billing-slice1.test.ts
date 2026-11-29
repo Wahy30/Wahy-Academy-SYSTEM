@@ -42,7 +42,8 @@ describe('billing permissions and minimal response',()=>{
     expect((await call(frt,'GET',path,{token:'billing.revenueAggregate'})).status).toBe(403);
     expect((await call(frt,'POST',path,{body,role:'sales',origin:'https://other.example'})).status).toBe(403);
     expect((await call(frt,'POST','/api/billing/invoices',{body,role:'owner'})).status).toBe(404);
-    expect((await call(frt,'POST','/api/billing/refunds',{body,role:'owner'})).status).toBe(404);
+    // Ahmed 29 Nov 2026: refunds got a route (two-person approval); it stays closed while finance.refunds_enabled is off. Was: 404.
+    expect((await call(frt,'POST','/api/billing/refunds',{body,role:'owner'})).status).toBe(403);
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
     expect((await call(frt,'POST',path,{body,token:'billing.recordPayment'})).status).toBe(403);
     expect((await call(frt,'GET',path,{token:'billing.read'})).status).toBe(200);

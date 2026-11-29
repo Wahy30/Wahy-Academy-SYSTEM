@@ -8,13 +8,13 @@ export const NAV_GROUPS: { title: string | null; pages: Page[] }[] = [
   { title: null, pages: ['home'] },
   { title: 'المبيعات والعملاء', pages: ['families', 'pipeline', 'trials', 'tasks'] },
   { title: 'التعليم', pages: ['teachers', 'subscriptions', 'lessons'] },
-  { title: 'الفلوس', pages: ['billing', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'financeSettings'] },
+  { title: 'الفلوس', pages: ['billing', 'corrections', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'financeSettings'] },
   { title: 'الأرقام والتقارير', pages: ['decisionMetrics', 'reports'] },
   { title: 'النظام', pages: ['users', 'systemHealth', 'settings', 'imports', 'account'] },
 ];
 export const PAGE_ICONS: Record<Page, string> = {
   home: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', teachers: 'teacher', trials: 'trial',
-  subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders',
+  subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', corrections: 'undo', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders',
   expenses: 'wallet', payroll: 'cash', payrollRead: 'cash', payrollOwn: 'cash', users: 'userCog', systemHealth: 'pulse', settings: 'gear', imports: 'upload', account: 'user',
 };
 export const pageLabel = (page: Page) => PAGES.find(p => p.key === page)?.label ?? '';

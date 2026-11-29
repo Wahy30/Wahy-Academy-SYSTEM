@@ -19,7 +19,8 @@ import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, 
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherIdByUser } from '../teachers/queries';
 import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
 import { currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, schedulesOf, subscriptionScopeWhere, type ConflictRow, SUBSCRIPTION_UNCHANGED_SQL, usedWeeklyMinutes, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
-import { assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
+import { agreedPauseDates, assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
+import { readConfig } from '../../config/read';
 import { cancelConflicts, dropFutureLessons } from './lesson-ops';
 import { capacityView, checkPlan, fail, oneOf, schedulesInput, warnPercent, type Ctx, type Input, type Plan } from './booking';
 import { generate, horizonDays } from './lesson-generation';
@@ -365,7 +366,13 @@ export async function pause(ctx: Ctx, subId: string, input: Input) {
   const n = note(input.note);
   const { s, exp, at } = await loadSub(ctx, subId, input, ['active']);
   const until = addDays(localDate(ctx.now, s.schedule_tz), -1);
-  const policy = pauseDates(ctx.now, await pausePolicy(ctx.db));
+  const agreedHold = input.hold_until === undefined || input.hold_until === null ? null
+    : isIsoDate(input.hold_until) ? (input.hold_until as string) : fail('hold_until must be YYYY-MM-DD');
+  if (agreedHold !== null && agreedHold < addDays(today, 2)) fail('hold_until must be at least two days after today');
+  if (agreedHold !== null && agreedHold > addDays(today, 366)) fail('hold_until must be within a year');
+  const policy = agreedHold !== null
+    ? agreedPauseDates(ctx.now, ret, agreedHold, await readConfig(ctx.db, 'subscription.pause_reminder_days_before'))
+    : pauseDates(ctx.now, await pausePolicy(ctx.db));
   const pauseId = ulid();
   ctx.tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
   ctx.tx.run(

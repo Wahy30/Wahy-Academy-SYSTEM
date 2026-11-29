@@ -43,10 +43,21 @@ npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=2026-
 |---|---|---|---|---|
 | 2026-11-28 22:12 | المهندس (بتفويض المالك) | `00000000-000000e0-00005131-b041798a8c9fea1332187f8b600fe95e` | نجح: العلامة رجعت من `restore-check-20261128T201239Z` إلى `<none>` | staging بس (wahy-staging). البيانات تجريبية. مقترح من المهندس وChatGPT وGemini؛ المالك لسه ما شافهوش. |
 
-## ٣. export لـ Google Drive بتاع المالك — بعدين (placeholder)
-- **مش متنفذ دلوقتي.** بيتضاف لما المالك يجهز الحساب ويقرر (TASKS.md مهمة ٢).
-- الشكل المقترح لما ييجي (للنقاش، مش قرار): job في جدول `jobs` بيقسم الـ export دفعات (٥٠–١٠٠ صف) على Cron اليومي، والرفع من `src/integrations/` بس، والتوكن في `wrangler secret`. كل export يتسجل في `audit_log` (مين، إيه، إمتى).
-- TODO(المالك): حساب Google Drive، الفولدر، وهل الـ export مشفر.
+## ٣. نسخة مشفرة على Google Drive بتاع المالك (قرار أحمد ٢٩ نوفمبر ٢٠٢٦)
+- **بيتحكم فيها من الإعدادات:** «النسخ الاحتياطي التلقائي على Google Drive» (شغال/مقفول)، «النسخة كل كام يوم» (الافتراضي ١)، «عدد النسخ اللي تفضل» (الافتراضي ١٤، الأقدم بيروح سلة Drive). وزرار «اعمل نسخة دلوقتي».
+- **إزاي بتشتغل:** الـ Cron اليومي بيحط job في `jobs`، والـ Cron كل ٥ دقايق بيرفع دفعة (لحد ٦٠٠ صف) في ملف. أول ملف فيه شكل القاعدة (الجداول والـ indexes والـ triggers)، والباقي فيه كل صفوف كل الجداول. الملفات في فولدر `wahy-backup-YYYY-MM-DD` جوه الفولدر اللي المالك اختاره. الرفع من `src/integrations/google-drive.ts` بس.
+- **مشفرة دايمًا** (AES-GCM بمفتاح `BACKUP_ENC_KEY`). من غير المفتاح الملفات مبتتقريش، فلازم المالك يحفظ المفتاح مع كلمات السر بتاعته. لو المفتاح مش موجود السيستم مبيرفعش حاجة (fail closed).
+- **مش لحظة واحدة بالظبط:** الدفعات بتتاخد على مدار وقت قصير. الاسترجاع للحظة معينة بالظبط = D1 Time Travel (فوق). نسخة Drive للطوارئ لو حصلت مشكلة في حساب Cloudflare نفسه.
+- **الأسرار (wrangler secret بس، مش D1 ولا git):** `GDRIVE_CLIENT_ID`، `GDRIVE_CLIENT_SECRET`، `GDRIVE_REFRESH_TOKEN` (موافقة المالك مرة واحدة بصلاحية `drive.file` بس: السيستم يشوف الملفات اللي هو عملها بس)، `GDRIVE_FOLDER_ID`، `BACKUP_ENC_KEY` (٣٢ بايت base64url، مختلف عن مفاتيح التانيين).
+- **الإعداد مرة واحدة (مجاني):** مشروع في Google Cloud Console ← تفعيل Google Drive API ← OAuth client من نوع Desktop ← موافقة المالك بحسابه وأخذ refresh token ← فولدر في Drive وأخذ الـ ID من اللينك ← `wrangler secret put` للخمسة.
+- **الاسترجاع من Drive:** نزّل ملفات الفولدر، وبعدين:
+  ```bash
+  BACKUP_ENC_KEY=<المفتاح> node scripts/drive-backup-restore.mjs <الفولدر> > restore.sql
+  npx wrangler d1 create wahy-restore-<التاريخ>          # قاعدة جديدة فاضية، مش القاعدة الشغالة
+  npx wrangler d1 execute wahy-restore-<التاريخ> --remote --file=restore.sql
+  ```
+  الـ script بيعمل الجداول، وبعدين الصفوف، وبعدين الـ indexes والـ triggers. لو جزء ناقص بيقف ومبيطلعش SQL ناقص.
+- **التيستات:** `test/drive-backup.test.ts` (Google متمثل في الذاكرة) والـ script اتجرب محليًا على قاعدة SQLite صغيرة.
 
 ## ٤. اللي مش موجود (عن قصد)
-- مفيش R2، ولا أي تخزين ملفات مدفوع، ولا نسخ لخدمة خارجية دلوقتي.
+- مفيش R2 ولا أي تخزين ملفات مدفوع. النسخة الخارجية الوحيدة هي Drive بتاع المالك (مجاني).

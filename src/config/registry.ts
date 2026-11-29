@@ -20,6 +20,12 @@ export const CONFIG_REGISTRY=[
   {key:'payment.request_escalation_days',group:'payment',type:'int',min:1,max:30,default:3,sensitive:true,approval:true,class:2,decision:'Q15'},
   {key:'payment.request_late_review_days',group:'payment',type:'int',min:1,max:90,default:7,sensitive:true,approval:true,class:2,decision:'Q15'},
   {key:'academic.capacity_block_percent',group:'academic',type:'int',min:1,max:100,default:100,sensitive:true,approval:false,class:2,decision:'Q28'},
+  // Ahmed 29 Nov 2026: automatic encrypted backup copy to the owner's Google Drive (0 off, 1 on), every N days, keep the last N copies.
+  {key:'general.backup_drive_enabled',group:'general',type:'int',min:0,max:1,default:0,sensitive:true,approval:false,class:2,decision:'Q41'},
+  {key:'general.backup_every_days',group:'general',type:'int',min:1,max:30,default:1,sensitive:true,approval:false,class:2,decision:'Q41'},
+  {key:'general.backup_keep_count',group:'general',type:'int',min:1,max:60,default:14,sensitive:true,approval:false,class:2,decision:'Q41'},
+  // Ahmed 29 Nov 2026: pause hold follows the family agreement; reminder task N days before the return or hold end.
+  {key:'subscription.pause_reminder_days_before',group:'subscription',type:'int',min:1,max:30,default:3,sensitive:false,approval:false,class:2,decision:'Q40'},
   {key:'subscription.retry_key_retention_hours',group:'subscription',type:'int',min:1,max:168,default:24,sensitive:false,approval:false,class:2,decision:'Q30'},
   {key:'notifications.quiet_hours_start',group:'notifications',type:'int',min:0,max:23,default:21,sensitive:true,approval:true,class:2,decision:'Q33'},
   {key:'notifications.quiet_hours_end',group:'notifications',type:'int',min:0,max:23,default:8,sensitive:true,approval:true,class:2,decision:'Q33'},

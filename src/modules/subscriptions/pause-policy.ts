@@ -19,6 +19,18 @@ export async function pausePolicy(db: D1Database) {
   const days = Math.min(366, hold);
   return { days, warningDay: Math.min(days - 1, warning) };
 }
+/**
+ * Ahmed 29 Nov 2026: the hold length follows the agreement with the family. Staff may send an explicit hold end date;
+ * the reminder task falls `subscription.pause_reminder_days_before` days before the earlier of return and hold end,
+ * never before tomorrow and always before the hold ends.
+ */
+export function agreedPauseDates(start: Date, returnDate: string, holdUntil: string, reminderDaysBefore: number) {
+  const day = cairoToday(start), tomorrow = addDays(day, 1), anchor = returnDate < holdUntil ? returnDate : holdUntil;
+  let warningOn = addDays(anchor, -reminderDaysBefore);
+  if (warningOn < tomorrow) warningOn = tomorrow;
+  if (warningOn >= holdUntil) warningOn = addDays(holdUntil, -1);
+  return { holdUntil, warningOn };
+}
 export function pauseDates(start: Date, policy: { days: number; warningDay: number }) {
   const day = cairoToday(start);
   return { holdUntil: addDays(day, policy.days), warningOn: addDays(day, policy.warningDay) };

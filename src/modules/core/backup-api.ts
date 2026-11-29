@@ -1,0 +1,26 @@
+// Ahmed 29 Nov 2026: Google Drive backup status and a manual run from the settings screen. No secret value ever leaves the worker.
+import { ApiError } from '../../contracts/api';
+import type { RouteHandler } from '../../contracts/module';
+import { readConfigs } from '../../config/read';
+import { driveConfig } from '../../integrations/google-drive';
+import { BACKUP_KEYS, backupKeyValid, queueDriveBackup, readBackupStatus } from './drive-backup';
+
+const human = (c: Parameters<RouteHandler>[0]) => {
+  const p = c.var.auth?.principal;
+  if (!p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || c.var.auth?.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+};
+export const backupStatusGet: RouteHandler = async (c) => {
+  human(c);
+  if (Object.keys(c.req.queries()).length) throw new ApiError('validation', 'invalid query parameters');
+  const env = c.env, cfg = await readConfigs(env.DB, BACKUP_KEYS);
+  const missing = [...(driveConfig(env) ? [] : ['GDRIVE_CLIENT_ID', 'GDRIVE_CLIENT_SECRET', 'GDRIVE_REFRESH_TOKEN', 'GDRIVE_FOLDER_ID'].filter((k) => !env[k as keyof typeof env])), ...(backupKeyValid(env) ? [] : ['BACKUP_ENC_KEY'])];
+  return c.json({ enabled: cfg['general.backup_drive_enabled'] === 1, every_days: cfg['general.backup_every_days'], keep_count: cfg['general.backup_keep_count'], configured: missing.length === 0, missing, last: await readBackupStatus(env.DB) });
+};
+export const backupRunNow: RouteHandler = async (c) => {
+  human(c);
+  const result = await queueDriveBackup({ env: c.env, tx: c.var.tx, now: new Date() }, true);
+  if (result === 'not_configured') { await c.var.tx.commit(); throw new ApiError('conflict', 'google drive backup is not configured yet'); }
+  if (result === 'already_running') throw new ApiError('conflict', 'a backup is already running');
+  await c.var.tx.commit();
+  return c.json({ result });
+};

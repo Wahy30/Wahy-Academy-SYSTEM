@@ -1,0 +1,60 @@
+// Ahmed 29 Nov 2026: screens for overdue invoices, payment reversals and refunds. HTTP adapters only:
+// gate C (owner/admin with the full finance grant set) → strict input → the existing services, which re-check everything.
+import type { RouteHandler } from '../../contracts/module';
+import { CURRENCIES, type Currency } from '../../contracts/types';
+import { addDays, cairoToday } from '../../shared/time';
+import { financeCtx, noQuery, pathId, readShim } from './finance-auth';
+import { readOverdueSettings } from './overdue-planner';
+import { emitOverdueInvoices } from './overdue-service';
+import { reversePayment } from './payment-reversals';
+import { createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
+import { LIVE_FAMILY_SQL } from './queries';
+import { invalid, readJson } from './validation';
+
+const ALLOCATED = "(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
+const currencyOf = (v: unknown): Currency => (CURRENCIES as readonly string[]).includes(v as string) ? v as Currency : invalid('explicit supported currency required');
+
+/** Open or partial invoices past due + grace (Cairo day), oldest first, bounded. Read only. */
+export const overdueList: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'C'), q = noQuery(c, ['currency']), currency = currencyOf(q.currency?.[0]);
+  const grace = (await readOverdueSettings(ctx.db))['finance.overdue_grace_days'], cutoff = addDays(cairoToday(ctx.now), -grace);
+  const { results } = await ctx.db.prepare(`SELECT i.id,i.family_id,i.due_date,i.total,i.currency,i.status,${ALLOCATED} AS allocated,
+      EXISTS(SELECT 1 FROM events e WHERE e.name='invoice.overdue' AND json_extract(e.payload_json,'$.invoiceId')=i.id) AS marked
+    FROM invoices i WHERE i.currency=?1 AND i.due_date<?2 AND i.deleted_at IS NULL AND i.status IN ('open','partial')
+      AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')}) ORDER BY i.due_date,i.id LIMIT 200`).bind(currency, cutoff)
+    .all<{ id: string; family_id: string; due_date: string; total: number; currency: Currency; status: string; allocated: number; marked: number }>();
+  return c.json({ currency, grace_days: grace, cutoff, invoices: results.map((r) => ({ ...r, balance: r.total - r.allocated, marked: r.marked === 1 })) });
+};
+/** Records invoice.overdue for the next bounded batch (the tasks module opens the follow-up). */
+export const overdueEmit: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'C'); noQuery(c);
+  const v = await readJson(c.req.raw) as Record<string, unknown>;
+  if (!v || typeof v !== 'object' || Object.keys(v).some((k) => k !== 'currency')) return invalid('invalid overdue fields');
+  return c.json(await emitOverdueInvoices(ctx, currencyOf(v.currency)));
+};
+/** Live allocations of one payment, so the screens can build an exact refund split. */
+export const paymentAllocations: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c);
+  const p = await ctx.db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.paid_at,p.kind,
+      EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed,
+      COALESCE((SELECT SUM(amount) FROM refunds WHERE payment_id=p.id),0) AS refunded
+    FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
+    .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
+  if (!p) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
+  const { results } = await ctx.db.prepare('SELECT id,invoice_id,amount FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY id LIMIT 50').bind(id).all<{ id: string; invoice_id: string; amount: number }>();
+  return c.json({ payment: { ...p, reversed: p.reversed === 1 }, allocations: results });
+};
+export const reversePaymentRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await reversePayment(ctx, await readJson(c.req.raw))); };
+/** Refunds need two people: an owner/admin approves exact facts for another owner/admin, who then records it with the same one-time code. */
+export const refundSetup: RouteHandler = async (c) => {
+  const ctx = readShim(await financeCtx(c, 'C')); noQuery(c);
+  const p = ctx.auth.principal as { userId: string };
+  const enabled = !!await ctx.db.prepare("SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL AND value_json='true'").bind(REFUND_ENABLE_KEY).first();
+  const people = (await ctx.db.prepare("SELECT id,name,role FROM users WHERE active=1 AND deleted_at IS NULL AND role IN ('owner','admin') AND id<>?1 ORDER BY name LIMIT 20").bind(p.userId).all<{ id: string; name: string; role: string }>()).results;
+  const mine = (await ctx.db.prepare(`SELECT a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.created_at,u.name AS approved_by
+      FROM refund_approvals a LEFT JOIN users u ON 'user:'||u.id=a.created_by
+      WHERE a.requester_actor=?1 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) ORDER BY a.created_at DESC LIMIT 20`).bind('user:' + p.userId).all()).results;
+  return c.json({ enabled, requesters: people, pending: mine });
+};
+export const createRefundApprovalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createRefundApproval(ctx, await readJson(c.req.raw))); };
+export const recordRefundRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await recordRefund(ctx, await readJson(c.req.raw))); };

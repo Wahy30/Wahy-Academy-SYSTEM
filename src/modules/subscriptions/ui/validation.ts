@@ -129,12 +129,15 @@ export function lifecycleState(s:Subscription,kind:LifecycleKind){
 }
 export const heldCanResume=(s:Subscription,now=new Date())=>isIsoDate(s.pause_hold_until)&&s.pause_hold_until>localDate(now,CAIRO_TZ);
 export const validReturnDate=(date:unknown,now=new Date())=>isIsoDate(date)&&date>localDate(now,CAIRO_TZ)&&date<=addDays(localDate(now,CAIRO_TZ),366);
+/** Ahmed 29 Nov 2026: the hold end follows the agreement with the family (optional; empty = the default hold). */
+export const validHoldUntil=(date:unknown,now=new Date())=>isIsoDate(date)&&date>=addDays(localDate(now,CAIRO_TZ),2)&&date<=addDays(localDate(now,CAIRO_TZ),366);
 export function lifecycleRequest(s:Subscription,a:LifecycleAction,allowOverride:boolean,teacher?:Teacher,now=new Date()):{body:Record<string,unknown>;intent:LifecycleIntent}|null{
   if(!lifecycleState(s,a.kind)||!nonempty(s.id)||!instant(s.updated_at))return null;
   const version={expected_updated_at:s.updated_at},today=localDate(now,CAIRO_TZ);
   if(a.kind==='pause'){
     if(!validReturnDate(a.return_date,now)||!validNote(a.note))return null;
-    return {body:{...version,return_date:a.return_date,note:a.note.trim()||null},intent:{kind:a.kind,return_date:a.return_date}};
+    if(a.hold_until!==undefined&&a.hold_until!==''&&!validHoldUntil(a.hold_until,now))return null;
+    return {body:{...version,return_date:a.return_date,...(a.hold_until?{hold_until:a.hold_until}:{}),note:a.note.trim()||null},intent:{kind:a.kind,return_date:a.return_date}};
   }
   if(a.kind==='stop'){
     if(!oneOf(a.stop_reason_key,MANUAL_STOP_REASONS)||!validNote(a.note))return null;

@@ -21,6 +21,7 @@ export const PAGES = [
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'tasks', label: 'المهام' },
   { key: 'billing', label: 'الفواتير والمدفوعات' },
+  { key: 'corrections', label: 'المتأخرات والتصحيحات' },
   { key: 'issueInvoice', label: 'إصدار فاتورة' },
   { key: 'prices', label: 'الباقات والأسعار' },
   { key: 'financeSettings', label: 'إعدادات الفلوس' },
@@ -52,6 +53,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';
     case 'prices': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
+    case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'expenses': return expenseUiGrant(me)||manualAdUiGrant(me);
     case 'payroll': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'payrollRead': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');

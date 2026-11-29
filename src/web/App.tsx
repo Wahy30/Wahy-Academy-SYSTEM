@@ -22,6 +22,7 @@ import { Expenses } from '../modules/billing/ui/Expenses';
 import { Payroll } from '../modules/billing/ui/Payroll';
 import { Prices } from '../modules/billing/ui/Prices';
 import { FinanceSettings } from '../modules/billing/ui/FinanceSettings';
+import { Corrections } from '../modules/billing/ui/Corrections';
 import { Reports } from '../modules/reports/ui/Reports';
 import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -44,6 +45,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
     case 'billing': return <Billing me={me} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;
+    case 'corrections': return <Corrections me={me} />;
     case 'issueInvoice': return <IssueInvoice me={me} />;
     case 'expenses': return <Expenses me={me} />;
     case 'payroll': return <Payroll me={me} />;
@@ -52,7 +54,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
     case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} />;
+    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} me={me} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
     case 'imports': return <Imports userId={me.user.id} />;
   }

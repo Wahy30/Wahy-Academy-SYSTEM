@@ -18,6 +18,14 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/prices/:id/confirm', handler:'confirmPriceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
     { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },
+    // Ahmed 29 Nov 2026: overdue, reversal and refund screens (gate C re-checks owner/admin with the full finance grant set).
+    { method:'GET', path:'/billing/overdue', handler:'overdueList', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/overdue/emit', handler:'overdueEmit', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/payment-reversals', handler:'reversePaymentRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/refund-setup', handler:'refundSetup', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/refund-approvals', handler:'createRefundApprovalRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/refunds', handler:'recordRefundRoute', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },

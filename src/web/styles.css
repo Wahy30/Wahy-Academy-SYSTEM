@@ -338,3 +338,8 @@ button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important;
   .kpi-icon { width: 36px; height: 36px; border-radius: 10px; }
   .home-date { width: 100%; }
 }
+
+/* النسخ الاحتياطي في الإعدادات */
+.backup-status { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0.75rem 0; }
+.backup-status dt { color: var(--muted, #5b6b66); font-weight: 600; }
+.backup-status dd { margin: 0; }

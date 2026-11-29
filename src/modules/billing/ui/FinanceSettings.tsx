@@ -5,7 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './finance-settings-client';
 
-type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int';
+type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
 /** Display meta for known keys; unknown finance keys still show as plain integers. */
 const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'finance.invoice_discount_cap_bps': { label: 'أقصى خصم للإدارة على الفاتورة', kind: 'bps', hint: 'نسبة من إجمالي الفاتورة. الإدارة متقدرش تتخطاها.' },
@@ -19,34 +19,48 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'finance.backdate_days_sales': { label: 'أقصى أيام بأثر رجعي لطلب دفعة من المبيعات', kind: 'int' },
   'finance.future_skew_minutes': { label: 'سماحية الوقت المستقبلي للدفعة (دقيقة)', kind: 'int' },
   'finance.max_allocations': { label: 'أقصى عدد فواتير في تخصيص دفعة واحدة', kind: 'int' },
+  'subscription.pause_reminder_days_before': { label: 'التنبيه قبل رجوع الإيقاف المؤقت بكام يوم', kind: 'int', hint: 'مهمة للمسؤول عن الأسرة عشان يفكّرها بميعاد الرجوع.' },
+  'subscription.retry_key_retention_hours': { label: 'مدة حفظ مفاتيح إعادة المحاولة للاشتراكات (ساعة)', kind: 'int' },
+  'general.backup_drive_enabled': { label: 'النسخ الاحتياطي التلقائي على Google Drive', kind: 'toggle' },
+  'general.backup_every_days': { label: 'النسخة كل كام يوم', kind: 'int' },
+  'general.backup_keep_count': { label: 'عدد النسخ اللي تفضل على Drive', kind: 'int', hint: 'الأقدم بيتنقل لسلة Drive.' },
 };
 const ORDER = Object.keys(META);
 const MODES = [['0', 'مقفول'], ['1', 'نسبة'], ['2', 'مبلغ ثابت']] as const;
 const SCOPES = [['1', 'كل طفل بعد الأعلى سعرًا'], ['2', 'كل الأطفال']] as const;
+const TOGGLE = [['0', 'مقفول'], ['1', 'شغال']] as const;
+const choices = (k: Kind) => k === 'mode' ? MODES : k === 'scope' ? SCOPES : TOGGLE;
 const toText = (kind: Kind, v: number) => kind === 'bps' ? String(v / 100) : kind === 'money' ? (v / 100).toFixed(2) : String(v);
 function fromText(kind: Kind, t: string): number | null {
   const s = t.trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace('٫', '.');
   if (kind === 'bps' || kind === 'money') { if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) return null; const [w = '0', f = ''] = s.split('.'); return Number(w) * 100 + Number(f.padEnd(2, '0')); }
   return /^\d{1,9}$/.test(s) ? Number(s) : null;
 }
-const shown = (kind: Kind, v: number) => kind === 'bps' ? `${v / 100}%` : kind === 'money' ? (v / 100).toFixed(2) : kind === 'mode' ? MODES.find(([k]) => Number(k) === v)?.[1] ?? String(v) : kind === 'scope' ? SCOPES.find(([k]) => Number(k) === v)?.[1] ?? String(v) : String(v);
+const shown = (kind: Kind, v: number) => kind === 'bps' ? `${v / 100}%` : kind === 'money' ? (v / 100).toFixed(2) : kind === 'mode' ? MODES.find(([k]) => Number(k) === v)?.[1] ?? String(v) : kind === 'scope' ? SCOPES.find(([k]) => Number(k) === v)?.[1] ?? String(v) : kind === 'toggle' ? TOGGLE.find(([k]) => Number(k) === v)?.[1] ?? String(v) : String(v);
 
 export function FinanceSettings({ me }: { me: Me }) {
-  const { resource, reload } = useResource(canEditFinanceSettings(me) ? 'finance-settings:' + me.user.id : null, (s) => loadFinanceSettings(me, s));
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   if (!canEditFinanceSettings(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>إعدادات الفلوس</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الفلوس. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
+    <ConfigGroup me={me} group="finance" />
+  </section>;
+}
+/** Registered int settings of one group (owner/admin with settings.manage). Each change needs a reason and is recorded. */
+export function ConfigGroup({ me, group }: { me: Me; group: string }) {
+  const { resource, reload } = useResource(canEditFinanceSettings(me) ? 'config-settings:' + group + ':' + me.user.id : null, (s) => loadFinanceSettings(me, s, group));
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!canEditFinanceSettings(me)) return null;
+  return <>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(items) => <div className="billing-settings">{[...items].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
       <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>}</Result>
-  </section>;
+  </>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {
   const m = META[item.key] ?? { label: item.key, kind: 'int' as Kind }, [text, setText] = useState(toText(m.kind, item.value)), [reason, setReason] = useState(''), [busy, setBusy] = useState(false);
   const v = fromText(m.kind, text), valid = v !== null && v >= item.min && v <= item.max && v !== item.value && reason.trim().length > 0 && reason.length <= 200;
-  const input = m.kind === 'mode' || m.kind === 'scope'
-    ? <select value={text} onChange={(e) => setText(e.target.value)}>{(m.kind === 'mode' ? MODES : SCOPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+  const input = m.kind === 'mode' || m.kind === 'scope' || m.kind === 'toggle'
+    ? <select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     : <input dir="ltr" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={v === null || v < item.min || v > item.max} />;
   return <form className="billing-form billing-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}

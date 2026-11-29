@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { OldChats } from '../../imports/ui/OldChats';
+import type { Me } from '../../../web/api';
+import { ConfigGroup } from '../../billing/ui/FinanceSettings';
+import { canEditFinanceSettings } from '../../billing/ui/finance-settings-client';
+import { BackupSettings } from './BackupSettings';
 
 interface Label {
   key: string;
@@ -12,7 +16,7 @@ interface Label {
 
 /** الأسماء المعروضة للمراحل. المفتاح ثابت (بيظهر للعلم بس) — اللي بيتغير الاسم بس. */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false, onOpenFamily }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id:string)=>void }) {
+export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false, onOpenFamily, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id:string)=>void; me?: Me }) {
   const [labels, setLabels] = useState<Label[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
@@ -74,6 +78,7 @@ export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false
         </tbody>
       </table></div>
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
+      {me && canEditFinanceSettings(me) && <><BackupSettings me={me} /><section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">إعدادات الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section></>}
       {canManageMeta && <MetaConnection />}
       {canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
     </section>

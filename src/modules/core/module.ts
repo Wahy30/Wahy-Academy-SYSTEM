@@ -8,6 +8,8 @@ import { createImport, rejectImportRow, sealImport, completeImport, importReport
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
+import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
+import { backupStatusGet, backupRunNow } from './backup-api';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -48,6 +50,9 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
     { method: 'PATCH', path: '/settings/labels/:catalog/:key', handler: 'labelsSet', permission: 'settings.manage' },
     { method: 'GET', path: '/settings/config', handler: 'configList', permission: 'settings.manage' },
+    // Ahmed 29 Nov 2026: Google Drive backup status and a manual run (owner/admin with settings.manage).
+    { method: 'GET', path: '/settings/backup', handler: 'backupStatusGet', permission: 'settings.manage' },
+    { method: 'POST', path: '/settings/backup/run', handler: 'backupRunNow', permission: 'settings.manage' },
     { method: 'PATCH', path: '/settings/config/:key', handler: 'configSet', permission: 'settings.manage' },
   ],
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
@@ -62,6 +67,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, backupStatusGet, backupRunNow }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { authRetention: authRetentionCleanup } };
+  daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup } };

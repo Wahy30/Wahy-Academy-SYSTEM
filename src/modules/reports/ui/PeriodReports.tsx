@@ -43,6 +43,7 @@ export function MonthlyReport({me}:{me:Me}){
           <Metric label="الساعات الواقفة" value={r.current.hours.metrics.stopped_hours} unit="ساعة" tone="warning"/>
           <Metric label="الساعات آخر الشهر" value={r.current.hours.metrics.closing_hours} unit="ساعة"/>
           <Metric label="نسبة التوقف بالساعات" value={r.current.hours.metrics.hours_churn_percent} unit="٪" tone="warning"/>
+          <Metric label="نسبة التوقف بعدد الطلاب" value={r.current.hours.metrics.student_churn_percent} unit="٪"/>
           <Metric label="عدد التغييرات" value={r.current.hours.changes}/>
           <Metric label="الساعات الواقفة الشهر اللي فات" value={r.previous.hours?.metrics.stopped_hours??null} unit="ساعة"/>
         </div>}</section>

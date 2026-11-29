@@ -22,4 +22,10 @@ export interface Env {
   META_LEAD_ACTION?: string;
   META_ACTION_ATTRIBUTION_WINDOWS?: string;
   META_ACTION_REPORT_TIME?: string;
+  // Ahmed 29 Nov 2026: Google Drive backup copy (wrangler secret only). BACKUP_ENC_KEY = 32 bytes base64url; files are always encrypted.
+  GDRIVE_CLIENT_ID?: string;
+  GDRIVE_CLIENT_SECRET?: string;
+  GDRIVE_REFRESH_TOKEN?: string;
+  GDRIVE_FOLDER_ID?: string;
+  BACKUP_ENC_KEY?: string;
 }

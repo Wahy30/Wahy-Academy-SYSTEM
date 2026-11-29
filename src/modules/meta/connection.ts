@@ -1,7 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Owner-only write-only credentials. No provider I/O inside an HTTP request.
 import { ApiError } from '../../contracts/api';
-import type { ConnectionStatus, PullStatus, MetaConnectionStatus } from '../../contracts/meta-connection';
+import { validMetaSpendPeriod, type ConnectionStatus, type PullStatus, type MetaConnectionStatus, type MetaSpendPeriod } from '../../contracts/meta-connection';
 import type { HandlerCtx, HandlerTx, JobRecord, JobBatchResult } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -114,11 +114,21 @@ export async function runConnectionTest(job:JobRecord,ctx:HandlerCtx,fake?:MetaC
 }
 // The runtime owns commit; no credential in a job payload. Recheck the same revision and test receipt before financial writes.
 export async function storedPullConfig(ctx:Pick<HandlerCtx,'env'>,fake?:MetaCredentialClientFactory):Promise<MetaPullConfig|undefined>{
-  try{
-    if(!pullAllowed(ctx.env))return undefined;
-    const s=await read(ctx.env.DB);if(!s?.token_ciphertext||!s.test_job_id||!tested(await readTest(ctx.env,s)))return undefined;
-    const c=client(ctx.env,await credential(ctx.env,s),s,fake);if(!c)return undefined;
-    return {account:'usd',client:c,revision:s.revision,testJobId:s.test_job_id,mappingFingerprint:await metaMappingFingerprint(ctx.env)};
+  if (!pullAllowed(ctx.env)) return undefined;
+  const verified = await verifiedConnection(ctx.env, fake);
+  if (!verified) return undefined;
+  const {stored, connectedClient, testJobId} = verified;
+  return {account:'usd',client:connectedClient,revision:stored.revision,testJobId,
+    mappingFingerprint:await metaMappingFingerprint(ctx.env)};
+}
+
+async function verifiedConnection(env: Env, fake?: MetaCredentialClientFactory) {
+  try {
+    if (!readAllowed(env)) return undefined;
+    const stored = await read(env.DB);
+    if (!stored?.token_ciphertext || !stored.test_job_id || !tested(await readTest(env,stored))) return undefined;
+    const connectedClient = client(env, await credential(env,stored), stored, fake);
+    return connectedClient ? {stored, connectedClient, testJobId: stored.test_job_id} : undefined;
   }catch{throw Error('meta credential unavailable');}
 }
 export async function syncStatus(ctx: Ctx, env: Env) {
@@ -139,6 +149,26 @@ export async function spendSnapshot(ctx: Ctx, env: Env) {
   const date = addDays(await client.latestCompletedDay(ctx.now), 1);
   const spend = await client.fetchDailySpend('usd', date);
   return { date, requested_at: ctx.now.toISOString(), spend: spend?.amount_minor ?? null };
+}
+
+export async function spendPeriod(ctx: Ctx, env: Env, from: string, to: string): Promise<MetaSpendPeriod> {
+  await owner(ctx);
+  if (!validMetaSpendPeriod(from, to)) throw new ApiError('validation', 'invalid Meta spend period');
+  const verified = await verifiedConnection(env);
+  const client = verified?.connectedClient;
+  if (!client?.latestCompletedDay || !client.fetchSpendPeriod) return conflict();
+
+  const account_today = addDays(await client.latestCompletedDay(ctx.now), 1);
+  if (to > account_today) throw new ApiError('validation', 'period ends after current account date');
+  const observed = await client.fetchSpendPeriod(from, to);
+  const spendByDate = new Map(observed.map(day => [day.date, day.spend]));
+  const sum = Number(observed.reduce((total, day) => total + BigInt(day.spend), 0n));
+  if (!Number.isSafeInteger(sum)) return unavailable();
+  const days: MetaSpendPeriod['days'] = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    days.push({date, spend: spendByDate.get(date) ?? null});
+  }
+  return {from, to, account_today, requested_at: ctx.now.toISOString(), total_minor: observed.length ? sum : null, days};
 }
 
 export const STORED_PULL_FENCE="SELECT 1 FROM integration_credentials c JOIN jobs j ON j.id=c.test_job_id WHERE c.id='meta' AND c.revision=?1 AND c.test_job_id=?2 AND c.token_ciphertext IS NOT NULL AND j.type='meta.testConnection' AND j.status='done' AND j.cursor='connected' AND j.deleted_at IS NULL AND json_extract(j.payload_json,'$.revision')=c.revision AND json_extract(j.payload_json,'$.mapping_fingerprint')=?3";

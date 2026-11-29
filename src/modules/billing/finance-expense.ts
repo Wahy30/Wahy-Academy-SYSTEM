@@ -56,7 +56,7 @@ export async function adSpendAccounts(ctx: Ctx) {
 }
 export async function createManualAdSpendAccount(ctx: Ctx, input: unknown) {
   const v = only(body(input), ['account_id']);
-  if (typeof v.account_id !== 'string' || !/^(act_)?[0-9]{1,32}$/.test(v.account_id)) {
+  if (typeof v.account_id !== 'string' || !/^(act_)?[0-9]{8,32}$/.test(v.account_id)) {
     return invalid('invalid Meta ad account ID');
   }
   return createAdSpendAccount(ctx, {

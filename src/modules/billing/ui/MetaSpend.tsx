@@ -121,7 +121,7 @@ export function AddManualAdAccount({onAdded, reload}: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const accountId = id.trim().replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x660));
-    if (!/^(act_)?[0-9]{1,32}$/.test(accountId)) return;
+    if (!/^(act_)?[0-9]{8,32}$/.test(accountId)) return;
     const result = await mutation.run(signal => api<{account_id: string}>(
       'POST', '/billing/ad-spend/accounts', {account_id: accountId}, signal,
     ));
@@ -138,7 +138,7 @@ export function AddManualAdAccount({onAdded, reload}: {
     {open && <form onSubmit={save} className="billing-fields">
       <label>معرّف حساب Meta المصري
         <input dir="ltr" inputMode="numeric" maxLength={36} required value={id}
-          pattern="(act_)?[0-9٠-٩]{1,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>
+          pattern="(act_)?[0-9٠-٩]{8,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>
       </label>
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
       <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>

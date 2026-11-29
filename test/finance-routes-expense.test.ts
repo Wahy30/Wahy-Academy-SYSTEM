@@ -122,16 +122,17 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
   });
   it('registers only an EGP manual account for the owner and exposes it in the entry form', async () => {
     const path = '/billing/ad-spend/accounts';
-    await expectError(snapshot, () => http('POST', path, { role: 'admin', body: { account_id: 'act_12345' } }), 403, 'forbidden');
-    await expectError(snapshot, () => http('POST', path, { role: 'owner', body: { account_id: 'act_12345', currency: 'USD' } }), 400, 'validation');
-    const creation = await http('POST', path, { role: 'owner', body: { account_id: 'act_12345' } });
+    await expectError(snapshot, () => http('POST', path, { role: 'admin', body: { account_id: 'act_123456789' } }), 403, 'forbidden');
+    await expectError(snapshot, () => http('POST', path, { role: 'owner', body: { account_id: 'act_123456789', currency: 'USD' } }), 400, 'validation');
+    await expectError(snapshot, () => http('POST', path, { role: 'owner', body: { account_id: '12345' } }), 400, 'validation');
+    const creation = await http('POST', path, { role: 'owner', body: { account_id: 'act_123456789' } });
     expect(creation.status).toBe(201);
     const created = await creation.json<{account_id: string}>();
     expect(await ok(http('GET', path, {role: 'owner'}))).toEqual({
       can_enter_manual: true,
       rows: [{id: created.account_id, label: 'meta · EGP', currency: 'EGP', sync_start_date: null}],
     });
-    await expectError(snapshot, () => http('POST', path, { role: 'owner', body: { account_id: '12345' } }), 409, 'conflict');
+    await expectError(snapshot, () => http('POST', path, { role: 'owner', body: { account_id: '123456789' } }), 409, 'conflict');
     expect(await ok(http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(created.account_id, {currency: 'EGP'}) }))).toHaveProperty('entry_id');
   });
   it('replay same key+facts+actor; changed facts 409; invalid input 400; account level only; no journal, no Meta write', async () => {

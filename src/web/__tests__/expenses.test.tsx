@@ -89,7 +89,7 @@ describe('expense screen, proposed endpoints only',()=>{
   let saved = false;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
    if (url.endsWith('/accounts') && init?.method === 'POST') {
-    expect(JSON.parse(String(init.body))).toEqual({account_id: '12345'});
+    expect(JSON.parse(String(init.body))).toEqual({account_id: '123456789'});
     saved = true;
     return response({account_id: account}, 201);
    }
@@ -104,7 +104,7 @@ describe('expense screen, proposed endpoints only',()=>{
   await click('اسحب الآن');
   expect(host.textContent).toContain(moneyText(1234, 'USD'));
   await click('إضافة حساب إعلاني');
-  await value('معرّف حساب Meta المصري', '12345');
+  await value('معرّف حساب Meta المصري', '123456789');
   await click('حفظ الحساب');
   expect(field('الحساب الإعلاني')?.value).toBe(account);
   expect((field('العملة') as HTMLInputElement).value).toBe('EGP');

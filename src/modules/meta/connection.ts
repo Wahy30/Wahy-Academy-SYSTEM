@@ -100,7 +100,11 @@ export async function runConnectionTest(job:JobRecord,ctx:HandlerCtx,fake?:MetaC
     const latest=await read(ctx.env.DB);if(latest?.revision!==s.revision||latest.test_job_id!==job.id
 ||!latest.token_ciphertext)return {cursor:'superseded',done:true};
     stage = 'test_client';
-    guard(ctx.tx,s);await c.testConnection(addDays(cairoToday(ctx.now),-1));
+    guard(ctx.tx,s);
+    const day = c.latestCompletedDay
+      ? await c.latestCompletedDay(ctx.now)
+      : addDays(cairoToday(ctx.now), -1);
+    await c.testConnection(day);
     return {cursor:'connected',done:true};
   } catch (error) {
     if (ctx.env.APP_ENV === 'local') throw Error('meta connection test failed');

@@ -9,6 +9,7 @@ import { createMetaModule } from '../src/modules/meta/module';
 import { META_PULL_JOB } from '../src/modules/meta/daily-pull';
 import type { MetaDailySpend,MetaInsightsClient,MetaPullAccount } from '../src/integrations/meta-insights';
 import { call } from './support/harness';
+import { addDays, localDate } from '../src/shared/time';
 import { ulid } from '../src/shared/ulid';
 import { createAdSpendAccount } from '../src/modules/billing/ad-spend';
 import { def as billingDef } from '../src/modules/billing/module';
@@ -44,6 +45,18 @@ describe('fake daily Meta spend, existing manual/CSV store',()=>{
     expect(client.calls).toEqual([['usd',date]]);expect((await jobs()).results[0]).toMatchObject({status:'done',cursor:'observed',progress:1});
     expect((await spend()).results).toEqual([manual]);expect(await audits()-before).toBe(1);expect(await billing()).toBe(ledgerBefore);
     const res=await call(rt,'POST','/api/meta/spend',{role:'marketing',body:manual});expect(res.status).toBe(200);expect(await res.json()).toEqual({inserted:0,skipped:1});
+  });
+  it('queues and stores spend under the completed Meta account date', async () => {
+    const client = Object.assign(new FakeMetaInsightsClient(sample), {
+      async latestCompletedDay(at: Date) {
+        return addDays(localDate(at, 'America/Los_Angeles'), -1);
+      },
+    });
+    const rt = runtime(client), id = await queue(rt);
+    expect(await queue(rt)).toBe(id);
+    expect(await runJobBatch(local, rt, id, now)).toBe('done');
+    expect(client.calls).toEqual([['usd', '2026-01-13']]);
+    expect((await spend()).results).toEqual([{...manual, date: '2026-01-13'}]);
   });
   it('manual existing row is reused, not reinserted',async()=>{
     const rt=runtime(new FakeMetaInsightsClient(sample)),res=await call(rt,'POST','/api/meta/spend',{role:'marketing',body:manual});expect(res.status).toBe(200);

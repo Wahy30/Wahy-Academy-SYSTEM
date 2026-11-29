@@ -18,6 +18,7 @@ import { Billing } from '../modules/billing/ui/Billing';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
 import { Expenses } from '../modules/billing/ui/Expenses';
 import { Payroll } from '../modules/billing/ui/Payroll';
+import { Prices } from '../modules/billing/ui/Prices';
 import { Reports } from '../modules/reports/ui/Reports';
 import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -38,6 +39,7 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'lessons': return <Lessons me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'billing': return <Billing me={me} />;
+    case 'prices': return <Prices me={me} />;
     case 'issueInvoice': return <IssueInvoice me={me} />;
     case 'expenses': return <Expenses me={me} />;
     case 'payroll': return <Payroll me={me} />;

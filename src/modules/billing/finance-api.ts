@@ -3,6 +3,7 @@ import type { RouteHandler } from '../../contracts/module';
 import { readJson } from './validation';
 import { financeCtx, ownTeacher, pathId, noQuery } from './finance-auth';
 import { readPriceConfirmation,confirmPrice } from './price-confirmation';
+import { listPrices, createPrice, withdrawPrice } from './prices';
 import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
@@ -38,3 +39,7 @@ export const cancelPayrollRoute: RouteHandler = async (c) => { const ctx = await
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
 export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};
+// Packages and prices screen: owner/admin (gate I); confirmation stays owner-only.
+export const listPricesRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await listPrices(ctx));};
+export const createPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await createPrice(ctx,await readJson(c.req.raw)),201);};
+export const withdrawPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await withdrawPrice(ctx,c.req.param('id')!,await readJson(c.req.raw)));};

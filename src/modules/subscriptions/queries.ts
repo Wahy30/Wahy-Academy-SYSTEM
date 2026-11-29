@@ -14,6 +14,7 @@ export interface PackageRow {
   lesson_minutes: number;
   lessons_per_week: number;
   active: number;
+  updated_at?: string;
 }
 export interface PriceRow {
   id: string;
@@ -83,7 +84,7 @@ export interface LessonRow {
 // ---------- الباقات والأسعار ----------
 
 export async function listPackages(db: D1Database): Promise<PackageRow[]> {
-  return (await db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active FROM packages WHERE deleted_at IS NULL ORDER BY lesson_minutes, lessons_per_week').all<PackageRow>()).results;
+  return (await db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active, updated_at FROM packages WHERE deleted_at IS NULL ORDER BY lesson_minutes, lessons_per_week').all<PackageRow>()).results;
 }
 export async function getPackage(db: D1Database, id: string): Promise<PackageRow | null> {
   return db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active FROM packages WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<PackageRow>();

@@ -1,0 +1,50 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { canOpenPage } from '../access';
+import type { Me, Role } from '../api';
+import { Prices } from '../../modules/billing/ui/Prices';
+const all = ['billing.read', 'billing.recordPayment', 'settings.manage', 'account.self'];
+const me = (role: Role, permissions = all): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions });
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+const data = { today: '2026-11-29',
+  packages: [{ id: 'pkg_m30_w2', key: 'm30_w2', lesson_minutes: 30, lessons_per_week: 2, active: true, updated_at: '2026-11-25T00:00:00.000Z' }, { id: 'pkg_m60_w1', key: 'm60_w1', lesson_minutes: 60, lessons_per_week: 1, active: false, updated_at: '2026-11-25T00:00:00.000Z' }],
+  rows: [{ id: 'pl_a', package_id: 'pkg_m30_w2', currency: 'USD', amount: 4800, effective_from: '2026-11-01', updated_at: 'u1', confirmed: false, confirmed_at: null, in_use: true, state: 'current' },
+    { id: 'pl_b', package_id: 'pkg_m30_w2', currency: 'USD', amount: 5000, effective_from: '2027-01-01', updated_at: 'u2', confirmed: false, confirmed_at: null, in_use: false, state: 'scheduled' }] };
+describe('packages and prices screen', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  const buttons = (text: string) => Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === text);
+  it('only owner and admin can open the page', () => {
+    for (const role of ['owner', 'admin'] as const) expect(canOpenPage(me(role), 'prices')).toBe(true);
+    for (const role of ['sales', 'marketing', 'coordinator', 'teacher'] as const) expect(canOpenPage(me(role), 'prices')).toBe(false);
+  });
+  it('admin sees prices, cannot confirm, withdraws only unused rows and posts a new price in minor units', async () => {
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => init?.method === 'POST' ? json({}, 201) : json(data));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Prices me={me('admin')} />));
+    expect(host.textContent).toContain('30 دقيقة × 2 في الأسبوع');
+    expect(host.textContent).toContain('موقوفة');
+    expect(buttons('تأكيد السعر')).toHaveLength(0);
+    expect(buttons('سحب')).toHaveLength(1);
+    const [pkg, currency] = Array.from(host.querySelectorAll('select'));
+    const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
+    const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
+    await act(async () => { set(pkg!, 'pkg_m30_w2'); set(currency!, 'EGP'); set(amount, '١٢٠٠٫٥'); });
+    await act(async () => buttons('حفظ السعر')[0]!.click());
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(post[0]).toBe('/api/billing/prices');
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ package_id: 'pkg_m30_w2', currency: 'EGP', amount: 120050, effective_from: '2026-11-29' });
+  });
+  it('owner can confirm the exact displayed price version', async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}) : json(data));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Prices me={me('owner')} />));
+    expect(buttons('تأكيد السعر')).toHaveLength(2);
+    await act(async () => buttons('تأكيد السعر')[0]!.click());
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(post[0]).toBe('/api/billing/prices/pl_a/confirm');
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ package_id: 'pkg_m30_w2', currency: 'USD', amount: 4800, effective_from: '2026-11-01', expected_updated_at: 'u1' });
+  });
+});

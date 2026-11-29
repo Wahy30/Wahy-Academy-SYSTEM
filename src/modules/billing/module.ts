@@ -11,7 +11,10 @@ export const def: ModuleDef = {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method:'POST', path:'/billing/staff-members/:id/anonymize', handler:'staffAnonymize', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    { method:'GET', path:'/billing/prices', handler:'listPricesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/prices', handler:'createPriceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/prices/:id', handler:'readPriceConfirmationRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/prices/:id/withdraw', handler:'withdrawPriceRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/prices/:id/confirm', handler:'confirmPriceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
     { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },

@@ -18,6 +18,8 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/imports/:importId/subscriptions', handler: 'stageSubscription', permission: 'imports.manage' },
     { method: 'GET', path: '/imports/subscriptions/:id', handler: 'subscriptionImportStatus', permission: 'imports.manage' },
     { method: 'GET', path: '/subscriptions/packages', handler: 'packages', permission: 'subscriptions.read' },
+    // تفعيل/إيقاف بيع باقة — المالك والإدارة (شاشة الباقات والأسعار).
+    { method: 'PATCH', path: '/subscriptions/packages/:id', handler: 'setPackageActive', permission: 'settings.manage' },
     // الساعات الشهرية/المضافة/الواقفة (?month=YYYY-MM) — أرقام مجمعة.
     { method: 'GET', path: '/subscriptions/hours', handler: 'hours', permission: 'subscriptions.aggregate' },
     // ضغط المدرس (?teacher_id=) — تحذير الحجز.

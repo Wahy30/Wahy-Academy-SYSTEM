@@ -641,3 +641,27 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
 // ---------- الـ Cron والـ job ----------
 
 /** دفعة توليد (job): اشتراكات حصصها متولدة لأقل من الأفق، بالترتيب بعد الـ cursor. فحص «مشغول» لكل حصة + tx.assert. */
+
+// ---------- الباقات (شاشة الباقات والأسعار — قرار أحمد ٢٩ نوفمبر ٢٠٢٦) ----------
+/**
+ * تفعيل/إيقاف بيع باقة. المدة وعدد الحصص ثابتين (trigger packages_shape_locked)، والاشتراكات القائمة متتأثرش:
+ * الإيقاف بيمنع اشتراك جديد بالباقة دي بس. المالك والإدارة بس (settings.manage).
+ */
+export async function setPackageActive(ctx: Ctx, id: string, input: Input) {
+  const p = ctx.auth.principal;
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  const keys = Object.keys(input);
+  if (keys.length !== 2 || !keys.includes('active') || !keys.includes('expected_updated_at')) fail('body must be exactly {active, expected_updated_at}');
+  if (typeof input.active !== 'boolean') fail('active must be boolean');
+  const row = await ctx.db.prepare('SELECT id, key, active, updated_at FROM packages WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{ id: string; key: string; active: number; updated_at: string }>();
+  if (!row) throw new ApiError('not_found', 'package not found');
+  if (input.expected_updated_at !== row.updated_at) throw new ApiError('conflict', 'package changed; reload');
+  const active = input.active ? 1 : 0;
+  if (row.active === active) return { id, key: row.key, active: input.active, updated_at: row.updated_at };
+  const at = ctx.now.toISOString();
+  ctx.tx.expect('packages', id, row.updated_at);
+  ctx.tx.run('UPDATE packages SET active = ?2, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4', [id, active, at, row.updated_at],
+    { entity: 'packages', entityId: id, action: 'update', before: { active: row.active === 1 }, after: { active: input.active } });
+  await commit(ctx.tx);
+  return { id, key: row.key, active: input.active, updated_at: at };
+}

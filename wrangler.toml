@@ -55,6 +55,6 @@ APP_ENV = "production"
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "wahy-production"
-database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
+database_id = "2cb0936b-54a7-41f8-a921-c12e26b0d8de"
 migrations_dir = "migrations"
 

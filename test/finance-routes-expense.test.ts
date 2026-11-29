@@ -124,7 +124,9 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
     const path = '/billing/ad-spend/accounts';
     await expectError(snapshot, () => http('POST', path, { role: 'admin', body: { account_id: 'act_12345' } }), 403, 'forbidden');
     await expectError(snapshot, () => http('POST', path, { role: 'owner', body: { account_id: 'act_12345', currency: 'USD' } }), 400, 'validation');
-    const created = await ok<{account_id: string}>(http('POST', path, { role: 'owner', body: { account_id: 'act_12345' } }));
+    const creation = await http('POST', path, { role: 'owner', body: { account_id: 'act_12345' } });
+    expect(creation.status).toBe(201);
+    const created = await creation.json<{account_id: string}>();
     expect(await ok(http('GET', path, {role: 'owner'}))).toEqual({
       can_enter_manual: true,
       rows: [{id: created.account_id, label: 'meta · EGP', currency: 'EGP', sync_start_date: null}],

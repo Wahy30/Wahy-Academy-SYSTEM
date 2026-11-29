@@ -99,13 +99,25 @@ export function graphMetaClient(env:Env,credential:MetaCredential,stillCurrent?:
     if (account.timezone_name !== 'Africa/Cairo') throw new MetaGraphError('account', 'timezone_mismatch');
     const r=await get('insights',{level:'account',fields:'account_id,account_currency,date_start,date_stop,spend,impressions,actions',time_range:JSON.stringify({since:date,until:date}),time_increment:'1',limit:'2',action_attribution_windows:JSON.stringify(m.windows),action_report_time:m.reportTime});
     try {
-      if(!Array.isArray(r.data)||r.data.length>1||(r.paging!==undefined&&object(r.paging).next))throw new MetaGraphError('insights', 'invalid_response');
+      if(!Array.isArray(r.data)||r.data.length>1||(r.paging!==undefined&&object(r.paging).next))return bad();
       if(!r.data.length)return null;
-      const d=object(r.data[0]);if(d.account_id!==credential.account_id||d.account_currency!=='USD'||d.date_start!==date||d.date_stop!==date)throw new MetaGraphError('insights', 'invalid_response');
+      const d=object(r.data[0]);if(d.account_id!==credential.account_id||d.account_currency!=='USD'||d.date_start!==date||d.date_stop!==date)return bad();
       return {amount_minor:minor(d.spend),currency:'USD',impressions:count(d.impressions),conversations:actionCount(d.actions,m.conversation),leads:actionCount(d.actions,m.lead)};
     } catch {
       throw new MetaGraphError('insights', 'invalid_response');
     }
   };
-  return {async fetchDailySpend(account,date){if(account!=='usd')return bad();return daily(date);},async testConnection(date){await daily(date);}};
+  return {
+    async fetchDailySpend(account, date) {
+      if (account !== 'usd') return bad();
+      try {
+        return await daily(date);
+      } catch {
+        return bad();
+      }
+    },
+    async testConnection(date) {
+      await daily(date);
+    },
+  };
 }

@@ -1,0 +1,86 @@
+import { CURRENCIES, type Currency } from '../../../contracts/types';
+import { permissionScope, can } from '../../../web/access';
+import { api, HttpError, type Me } from '../../../web/api';
+export type InvoiceStatus='open'|'partial'|'paid'|'void';
+export type RequestStatus='pending'|'confirmed'|'rejected';
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus}
+export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string}
+export interface Allocation {invoice_id:string;amount:number}
+export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
+export interface Receipt {payment_id:string;amount:number;currency:Currency;allocations:RecordedAllocation[]}
+export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;allocations:Allocation[]}
+export interface RequestAck {request_id:string;status:RequestStatus}
+export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
+export interface Page<T> {rows:T[];next_cursor:string|null}
+export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[]}
+export type Mode='record'|'request';
+export const admin=(me:Me)=>me.user.role==='owner'||me.user.role==='admin';
+export const readBilling=(me:Me)=>permissionScope(me,'billing.read')==='all';
+export const writeBilling=(me:Me)=>permissionScope(me,'billing.recordPayment')==='all';
+export const canRecord=(me:Me)=>admin(me)&&readBilling(me)&&writeBilling(me);
+// Sales writes are own-scoped here (8e450df); the API re-checks the family scope.
+export const canRequest=(me:Me)=>(admin(me)&&writeBilling(me))||(me.user.role==='sales'&&permissionScope(me,'billing.recordPayment')==='own');
+export const canDecide=(me:Me)=>canRecord(me);
+export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');
+export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);
+export const validCurrency=(v:unknown):v is Currency=>CURRENCIES.includes(v as Currency);
+export const validAmount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
+const denied=()=>new HttpError(403,'forbidden');
+const malformed=()=>new HttpError(500,'internal');
+const invoiceStatuses:readonly string[]=['open','partial','paid','void'],requestStatuses:readonly string[]=['pending','confirmed','rejected'];
+// Technical decision, owner unconfirmed: null means unavailable, never zero or an empty successful response.
+export interface BillingGaps {
+  remaining(invoice:Invoice):number|null;
+  method(payment:Payment):string|null;
+  historicalAllocations(payment:Payment):readonly RecordedAllocation[]|null;
+  salesInvoiceChoices(familyId:string,currency:Currency):readonly {id:string;label:string}[]|null;
+}
+export const billingGaps:BillingGaps={remaining:()=>null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
+function query(cursor?:string,family?:string,status?:RequestStatus){
+  const q=new URLSearchParams({limit:'25'});if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);return '?'+q;
+}
+async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
+  const p=await api<Page<T>>('GET',path,undefined,signal);
+  if(!p||!Array.isArray(p.rows)||p.rows.some(r=>!r||!check(r))||(p.next_cursor!==null&&!validId(p.next_cursor)))throw malformed();return p;
+}
+const facts=(r:{id:string;family_id:string;currency:Currency})=>validId(r.id)&&validId(r.family_id)&&validCurrency(r.currency);
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string){
+  if(!readBilling(me))throw denied();
+  return page<Invoice>('/billing/invoices'+query(cursor,family),signal,r=>facts(r)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+}
+export async function payments(me:Me,signal:AbortSignal,cursor?:string){
+  if(!readBilling(me))throw denied();
+  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
+}
+function allocationsMatch(items:unknown,total:number):items is Allocation[]{
+  if(!Array.isArray(items)||!items.length||items.length>50)return false;
+  let remaining=total;const ids=new Set<string>();
+  for(const a of items){if(!a||!validId(a.invoice_id)||!validAmount(a.amount)||ids.has(a.invoice_id)||a.amount>remaining)return false;ids.add(a.invoice_id);remaining-=a.amount;}
+  return remaining===0;
+}
+export async function requests(me:Me,signal:AbortSignal,cursor?:string,status?:RequestStatus,family?:string,mine=false){
+  if(mine?!canRequest(me):!admin(me)||!readBilling(me))throw denied();
+  return page<PaymentRequest>('/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status),signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));
+}
+export async function reasons(me:Me,signal:AbortSignal){
+  if(!canReasons(me))throw denied();
+  const p=await api<{rows:Reason[]}>('GET','/billing/rejection-reasons',undefined,signal);
+  if(!Array.isArray(p.rows)||p.rows.some(r=>!r||typeof r.code!=='string'||typeof r.label!=='string'||typeof r.active!=='boolean'||typeof r.requires_note!=='boolean'))throw malformed();
+  return p.rows.filter(r=>r.active);
+}
+export async function record(me:Me,draft:Draft,signal:AbortSignal):Promise<Receipt>{
+  if(!canRecord(me))throw denied();
+  const r=await api<Receipt>('POST','/billing/payments',draft,signal);
+  if(!r||!validId(r.payment_id)||r.amount!==draft.amount||r.currency!==draft.currency||!allocationsMatch(r.allocations,draft.amount)||r.allocations.length!==draft.allocations.length||r.allocations.some(a=>!['partial','paid'].includes(a.status)||!draft.allocations.some(b=>b.invoice_id===a.invoice_id&&b.amount===a.amount)))throw malformed();
+  return r;
+}
+export async function submitRequest(me:Me,draft:Draft,signal:AbortSignal):Promise<RequestAck>{
+  if(!canRequest(me))throw denied();
+  const r=await api<RequestAck>('POST','/billing/payment-requests',draft,signal);
+  if(!r||!validId(r.request_id)||!requestStatuses.includes(r.status))throw malformed();return r;
+}
+export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject',body:{reason_code?:string;reason_note?:string},signal:AbortSignal){
+  if(!canDecide(me)||row.created_by==='user:'+me.user.id||row.status!=='pending'||(decision==='reject'&&!canReasons(me)))throw denied();
+  const r=await api<RequestAck&{confirmed_payment_id:string|null}>('POST','/billing/payment-requests/'+encodeURIComponent(row.id)+'/'+decision,body,signal);
+  if(!r||r.request_id!==row.id||r.status!==(decision==='confirm'?'confirmed':'rejected')||(decision==='confirm'?!validId(r.confirmed_payment_id):r.confirmed_payment_id!==null))throw malformed();return r;
+}

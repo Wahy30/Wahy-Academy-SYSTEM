@@ -1,0 +1,16 @@
+import { existsSync,readFileSync } from 'node:fs';
+import { describe,it,expect,vi,afterEach } from 'vitest';
+import { api,errorText } from '../api';
+import { EXPENSE_CONFLICTS } from '../../modules/billing/ui/expense-client';
+const root='src/modules/billing/',integrated=existsSync(root+'finance-api.ts')||existsSync(root+'finance-expense.ts');
+const cases=[["expenses.ts","expense replay differs","تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر."],["expenses.ts","expense draft changed","تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة."],["expense-ledger.ts","expense period locked; explicit deferral required","الفترة المحاسبية مغلقة. لا يمكن ترحيل المصروف؛ لا يوجد تأجيل تلقائي."],["ad-spend.ts","ad spend period locked","الفترة المحاسبية مغلقة. لا يمكن تسجيل الصرف الإعلاني لهذا اليوم."],["ad-spend.ts","manual spend replay differs","تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع سجل الصرف الإعلاني."],["ad-spend.ts","manual base not permitted","لا يُسمح بتسجيل إجمالي أساسي يدوي لهذا اليوم. راجع السجل."],["ad-spend.ts","adjustment requires existing base","التسوية تحتاج سجل صرف أساسيًا مؤهلًا. راجع السجل."]] as const;
+afterEach(()=>vi.unstubAllGlobals());
+describe('expense conflict message contract',()=>{
+  it.each(cases)('maps %s / %s to fixed Arabic only',async(_file,detail,copy)=>{
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({error:{code:'conflict',message:detail}}),{status:409})));
+    try{await api('POST','/billing/expenses',{},undefined,EXPENSE_CONFLICTS);throw Error('expected rejection');}catch(e){expect(errorText(e)).toBe(copy);}
+  });
+  it.skipIf(!integrated).each(cases)('pins server source %s / %s (integration only)',(file,detail,copy)=>{
+    expect(EXPENSE_CONFLICTS[detail]).toBe(copy);expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"')");
+  });
+});

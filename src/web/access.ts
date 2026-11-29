@@ -3,6 +3,10 @@ import type { Me } from './api';
 
 export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
 export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
+// UI only: live ledgerAuth additionally verifies an active, non-deleted human actor and a fresh transaction.
+export const ledgerUiGrant = (me: Me): boolean => (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.recordPayment')==='all';
+export const expenseUiGrant = ledgerUiGrant;
+export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [
   { key: 'home', label: 'الرئيسية' },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -16,6 +20,12 @@ export const PAGES = [
   { key: 'lessons', label: 'الحصص' },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'tasks', label: 'المهام' },
+  { key: 'billing', label: 'الفواتير والمدفوعات' },
+  { key: 'issueInvoice', label: 'إصدار فاتورة' },
+  { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
+  { key: 'payroll', label: 'مرتبات المدرسين' },
+  { key: 'payrollRead', label: 'استحقاقات المدرسين' },
+  { key: 'payrollOwn', label: 'مرتباتي' },
   { key: 'users', label: 'المستخدمين' },
   { key: 'systemHealth', label: 'صحة السيستم' },
   { key: 'settings', label: 'الإعدادات' },
@@ -36,6 +46,12 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }
+    case 'issueInvoice': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
+    case 'expenses': return expenseUiGrant(me)||manualAdUiGrant(me);
+    case 'payroll': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'payrollRead': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');
+    case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     case 'users': return can(me, 'users.manage');
     case 'systemHealth': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'system.health') === 'all';
     // Preserve the authenticated-shell entry points; the API still enforces account.self.

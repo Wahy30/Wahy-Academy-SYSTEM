@@ -1,3 +1,4 @@
+import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -32,6 +33,7 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
       <dl className="sales-details"><div><dt>المصدر</dt><dd>{labelFor(labels.sources,f.source_key)}</dd></div><div><dt>الأولوية</dt><dd>{f.priority?PRIORITY_LABELS[f.priority]??'—':'غير محددة'}</dd></div><div><dt>الدولة</dt><dd>{f.country??'—'}</dd></div><div><dt>المنطقة الزمنية</dt><dd>{f.timezone??'غير محددة — تحتاج مراجعة'}</dd></div><div><dt>المسؤول</dt><dd>{f.assignee_id===me.user.id?'حسابي':'موظف آخر'}</dd></div><div><dt>متابعة بتوقيت القاهرة</dt><dd>{formatInstant(f.next_step_at)}</dd></div>{f.timezone&&<div><dt>متابعة بتوقيت الأسرة</dt><dd>{formatInstant(f.next_step_at,f.timezone)}</dd></div>}{phones&&<><div><dt>البريد الإلكتروني</dt><dd>{f.email??'—'}</dd></div><div><dt>الولاية / المدينة</dt><dd>{f.state_city??'—'}</dd></div><div><dt>اللغة</dt><dd>{f.language??'—'}</dd></div><div><dt>الخطوة التالية</dt><dd>{f.next_step}</dd></div><div><dt>الملاحظات</dt><dd>{f.notes??'—'}</dd></div></>}</dl>
       {writable&&<button type="button" className="link" disabled={busy} onClick={()=>{if(window.confirm(f.contact_opt_out?'السماح بالتواصل مجددًا؟':'تسجيل طلب عدم التواصل؟'))void submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:!f.contact_opt_out})});}}>{f.contact_opt_out?'السماح بالتواصل':'عدم التواصل'}</button>}
       </section>{writable&&editing&&<FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/>}
+      <FamilyPaymentRequest me={me} family={f}/>
       <FamilyContacts contacts={contacts} phones={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyChildren children={children} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyQualification answers={qualification_answers} objections={objections} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/></>;

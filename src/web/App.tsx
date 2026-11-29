@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { advanceApiSession, api, onSessionExpired, ROLE_LABELS, type Me } from './api';
-import { accessKey, can, canOpenPage, PAGES, type Page } from './access';
+import { accessKey, can, canOpenPage, type Page } from './access';
+import { Navigation } from './Navigation';
 import { Login } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
@@ -13,6 +14,10 @@ import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
+import { Billing } from '../modules/billing/ui/Billing';
+import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
+import { Expenses } from '../modules/billing/ui/Expenses';
+import { Payroll } from '../modules/billing/ui/Payroll';
 import { Reports } from '../modules/reports/ui/Reports';
 import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -32,6 +37,12 @@ function PageContent({ page, me, refresh, familyId, openFamily }: { page: Page; 
     case 'subscriptions': return <Subscriptions me={me} />;
     case 'lessons': return <Lessons me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    case 'billing': return <Billing me={me} />;
+    case 'issueInvoice': return <IssueInvoice me={me} />;
+    case 'expenses': return <Expenses me={me} />;
+    case 'payroll': return <Payroll me={me} />;
+    case 'payrollRead': return <Payroll me={me} mode="read" />;
+    case 'payrollOwn': return <Payroll me={me} mode="own" />;
     case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -47,7 +58,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   return <div className="shell">
     <header className="topbar">
       <img src="/logo.jpg" alt="" className="logo-sm" />
-      <nav aria-label="القائمة الرئيسية">{PAGES.filter(p => canOpenPage(me, p.key)).map(p => <button type="button" key={p.key} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => navigate(p.key)}>{p.label}</button>)}</nav>
+      <Navigation me={me} page={page} onNavigate={navigate} />
       <span className="who">{me.user.name} · {ROLE_LABELS[me.user.role]}</span>
       <button type="button" className="link" onClick={logout}>خروج</button>
     </header>

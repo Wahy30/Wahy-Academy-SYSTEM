@@ -6,6 +6,7 @@ import { ApiError } from '../../contracts/api';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, listUsers, resetPassword, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
+import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { TxImpl } from '../../worker/tx';
 import { countDeadEvents, listDeadEvents } from './dead-events';
@@ -124,3 +125,13 @@ export const labelsGet: RouteHandler = async (c) => c.json({ labels: await getLa
 /** PATCH /api/settings/labels/:catalog/:key — settings.manage. */
 export const labelsSet: RouteHandler = async (c) =>
   c.json({ label: await setLabel(c.env.DB, c.var.tx, c.req.param('catalog')!, c.req.param('key')!, await body(c), new Date()) });
+
+// ---------- الإعدادات المسجلة (حدود الخصم وخصم الأخوات وغيرها) ----------
+/** GET /api/settings/config?group=finance — settings.manage، المالك والإدارة. */
+export const configList: RouteHandler = async (c) => {
+  const q = c.req.queries();
+  if (Object.keys(q).some((k) => k !== 'group' || q[k]?.length !== 1)) throw new ApiError('validation', 'invalid query parameters');
+  return c.json(await listConfig(c.env.DB, c.var.auth, c.req.query('group')));
+};
+/** PATCH /api/settings/config/:key — settings.manage، بسبب مكتوب وسجل تغييرات. */
+export const configSet: RouteHandler = async (c) => c.json(await setConfig(c.env.DB, c.var.tx, c.var.auth, c.req.param('key')!, await body(c), new Date()));

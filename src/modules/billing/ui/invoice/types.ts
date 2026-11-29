@@ -1,6 +1,7 @@
 import type { Currency } from '../../../../contracts/types';
+import type { SiblingPolicy } from '../../../../shared/sibling-discount';
 export type Discount={mode:'amount'|'bps';value:number};
-export type Policy={actor_role:'owner'|'admin';cap_bps:number;standard_cap_bps:number};
+export type Policy={actor_role:'owner'|'admin';cap_bps:number;standard_cap_bps:number;sibling?:SiblingPolicy};
 export type Reason='correction'|'duplicate'|'service_cancelled'|'other';
 export type LineInput={subscription_id:string;currency:Currency;amount:number;discount:Discount};
 export type DraftInput={family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;discount:Discount;lines:LineInput[]};
@@ -10,4 +11,4 @@ export type DraftView=Facts&{id:string;status:'draft'|'superseded'|'cancelled'|'
 export type FamilyChoice={id:string;name:string|null};
 export type InvoiceSubscription={id:string;childName:string|null;packageName:string|null;currency:Currency|null;agreedAmount:number|null;start:string;end:string|null};
 export type FamilyData={family:FamilyChoice;subscriptions:InvoiceSubscription[];limitReached:boolean};
-export type LineEdit={amount:string;source:'subscription'|'manual';discountMode:Discount['mode'];discountValue:string};
+export type LineEdit={amount:string;source:'subscription'|'manual';discountMode:Discount['mode'];discountValue:string;auto?:boolean};

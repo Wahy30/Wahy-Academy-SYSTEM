@@ -26,7 +26,17 @@ export const CONFIG_REGISTRY=[
   {key:'notifications.max_send_attempts',group:'notifications',type:'int',min:1,max:5,default:5,sensitive:true,approval:true,class:2,decision:'Q34'},
   {key:'notifications.retry_backoff_base_minutes',group:'notifications',type:'int',min:1,max:60,default:5,sensitive:true,approval:true,class:2,decision:'Q35'},
   {key:'notifications.trial_reminder_24h_lead_hours',group:'notifications',type:'int',min:1,max:168,default:24,sensitive:true,approval:true,class:2,decision:'Q36'},
-  {key:'notifications.trial_reminder_1h_lead_hours',group:'notifications',type:'int',min:1,max:168,default:1,sensitive:true,approval:true,class:2,decision:'Q36'}
+  {key:'notifications.trial_reminder_1h_lead_hours',group:'notifications',type:'int',min:1,max:168,default:1,sensitive:true,approval:true,class:2,decision:'Q36'},
+  // Ahmed 29 Nov 2026: discount limits and the sibling discount are set from settings by the administration.
+  {key:'finance.invoice_discount_cap_bps',group:'finance',type:'int',min:0,max:10000,default:2000,sensitive:true,approval:false,class:2,decision:'Q38'},
+  {key:'finance.invoice_discount_owner_cap_bps',group:'finance',type:'int',min:0,max:10000,default:10000,sensitive:true,approval:false,class:2,decision:'Q38'},
+  /** 0 off · 1 percent (sibling_discount_bps) · 2 fixed amount per line (sibling_discount_fixed_<currency>). */
+  {key:'finance.sibling_discount_mode',group:'finance',type:'int',min:0,max:2,default:0,sensitive:true,approval:false,class:2,decision:'Q39'},
+  {key:'finance.sibling_discount_bps',group:'finance',type:'int',min:0,max:10000,default:0,sensitive:true,approval:false,class:2,decision:'Q39'},
+  {key:'finance.sibling_discount_fixed_usd',group:'finance',type:'int',min:0,max:10000000,default:0,sensitive:true,approval:false,class:2,decision:'Q39'},
+  {key:'finance.sibling_discount_fixed_egp',group:'finance',type:'int',min:0,max:100000000,default:0,sensitive:true,approval:false,class:2,decision:'Q39'},
+  /** 1 every child after the highest-priced line · 2 every line, when the family has two or more active subscriptions. */
+  {key:'finance.sibling_discount_scope',group:'finance',type:'int',min:1,max:2,default:1,sensitive:true,approval:false,class:2,decision:'Q39'}
 ] as const satisfies readonly ConfigDefinition[];
 export type ConfigKey=(typeof CONFIG_REGISTRY)[number]['key'];
 export type DefinitionFor<K extends ConfigKey>=Extract<(typeof CONFIG_REGISTRY)[number],{key:K}>;

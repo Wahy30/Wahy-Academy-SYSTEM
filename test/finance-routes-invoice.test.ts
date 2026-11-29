@@ -10,6 +10,7 @@ import { cairoToday } from '../src/shared/time';
 const tables = ['invoice_drafts', 'invoice_draft_lines', 'invoice_draft_history', 'invoice_draft_requests', 'invoices', 'invoice_lines', 'invoice_issuances'];
 const snapshot = snapshotOf(tables), business = businessOf(tables);
 const at = new Date().toISOString();
+const SIB_OFF = { mode: 'off', bps: 0, fixed: { USD: 0, EGP: 0 }, scope: 'additional' };
 async function cleanup() {
   await wipe([...LEDGER_GUARDS, 'billing_draft_requests_no_delete', 'billing_draft_history_no_delete', 'billing_draft_lines_no_delete', 'billing_draft_no_delete', 'billing_issuance_no_delete'],
     ['journal_lines', 'journal_entries', 'period_lock_actions', 'period_locks', 'invoice_draft_requests', 'invoice_draft_history', 'invoice_draft_lines', 'invoice_drafts', 'invoice_issuances', 'payment_allocations', 'invoice_lines', 'payments', 'invoices'],
@@ -58,8 +59,8 @@ describe('INV role matrix and gates (AC-G01/G02)', () => {
 
 describe('INV-01 policy', () => {
   it('returns the actor cap without side effects; invalid setting = 409', async () => {
-    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'admin' }))).toEqual({ actor_role: 'admin', cap_bps: 2000, standard_cap_bps: 2000 });
-    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'owner' }))).toEqual({ actor_role: 'owner', cap_bps: 10000, standard_cap_bps: 2000 });
+    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'admin' }))).toEqual({ actor_role: 'admin', cap_bps: 2000, standard_cap_bps: 2000, sibling: SIB_OFF });
+    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'owner' }))).toEqual({ actor_role: 'owner', cap_bps: 10000, standard_cap_bps: 2000, sibling: SIB_OFF });
     await expectError(snapshot, () => http('GET', '/billing/invoice-discount-policy?x=1', { role: 'owner' }), 400, 'validation');
     await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)', ulid(), DISCOUNT_CAP_KEY, '"x"', at);
     await expectError(snapshot, () => http('GET', '/billing/invoice-discount-policy', { role: 'admin' }), 409, 'conflict');

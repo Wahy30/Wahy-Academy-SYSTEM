@@ -47,6 +47,8 @@ export const def: ModuleDef = {
     // الأسماء المعروضة (المفاتيح ثابتة في الكود)
     { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
     { method: 'PATCH', path: '/settings/labels/:catalog/:key', handler: 'labelsSet', permission: 'settings.manage' },
+    { method: 'GET', path: '/settings/config', handler: 'configList', permission: 'settings.manage' },
+    { method: 'PATCH', path: '/settings/config/:key', handler: 'configSet', permission: 'settings.manage' },
   ],
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
   tables: [

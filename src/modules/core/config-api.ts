@@ -1,0 +1,38 @@
+// Config Management API (registered class-2 settings only). Ahmed, 29 Nov 2026: the administration sets
+// discount limits and the sibling discount from settings. Owner and admin only; every change needs a reason
+// and lands in settings_change_history (append-only) through stageConfigChange.
+import { ApiError, type Authorization } from '../../contracts/api';
+import type { Tx } from '../../contracts/module';
+import { CONFIG_GROUPS, CONFIG_REGISTRY, type ConfigGroup } from '../../config/registry';
+import { resolveConfigValue } from '../../config/read';
+import { ulid } from '../../shared/ulid';
+import { stageConfigChange } from './settings-history';
+
+const EDITABLE = CONFIG_REGISTRY.filter((d) => d.class === 2 && d.type === 'int');
+function requireAdmin(auth: Authorization | null | undefined) {
+  const p = auth?.principal;
+  if (!auth || !p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+}
+export async function listConfig(db: D1Database, auth: Authorization | null | undefined, group: string | undefined) {
+  requireAdmin(auth);
+  if (group !== undefined && !(CONFIG_GROUPS as readonly string[]).includes(group)) throw new ApiError('validation', 'unknown config group');
+  const defs = EDITABLE.filter((d) => group === undefined || d.group === (group as ConfigGroup));
+  const stored = defs.length ? (await db.prepare('SELECT key,value_json FROM settings WHERE deleted_at IS NULL AND key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(defs.map((d) => d.key))).all<{ key: string; value_json: string }>()).results : [];
+  const raw = new Map(stored.map((r) => [r.key, r.value_json]));
+  return {
+    settings: defs.map((d) => ({ key: d.key, group: d.group, min: d.min, max: d.max, default: d.default, value: resolveConfigValue(d, raw.get(d.key) ?? null), customized: raw.has(d.key) })),
+  };
+}
+/** PATCH body: { value, expected_value, reason }. expected_value is the value the screen showed (optimistic check). */
+export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | null | undefined, key: string, input: Record<string, unknown>, now: Date) {
+  requireAdmin(auth);
+  const keys = Object.keys(input);
+  if (keys.length !== 3 || !['value', 'expected_value', 'reason'].every((k) => keys.includes(k))) throw new ApiError('validation', 'body must be exactly {value, expected_value, reason}');
+  const d = EDITABLE.find((x) => x.key === key);
+  if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
+  const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
+  if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload');
+  const h = await stageConfigChange(db, tx, { id: ulid(), key, newValue: input.value, reason: input.reason, now });
+  await tx.commit();
+  return { key, value: input.value, changed_at: h.changed_at };
+}

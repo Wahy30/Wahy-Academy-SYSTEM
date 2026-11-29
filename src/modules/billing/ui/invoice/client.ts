@@ -5,6 +5,7 @@ import { PACKAGE_LABELS,LIST_LIMIT_MAX } from '../../../subscriptions/keys';
 import { isIsoDate } from '../../../../shared/time';
 import { validId,validCurrency } from '../client';
 import { cap,minor,preview,sameFacts,confirmationProblem } from './validation';
+import { SIBLING_MODES,SIBLING_SCOPES,type SiblingPolicy } from '../../../../shared/sibling-discount';
 import type { DraftInput,DraftView,FamilyChoice,FamilyData,InvoiceSubscription,Policy,Reason } from './types';
 const denied=()=>new HttpError(403,'forbidden'),bad=()=>new HttpError(500,'internal');
 export const CREATE_CONFLICTS={'invoice draft replay differs':'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة؛ لن يتم إنشاء مفتاح بديل تلقائيًا.'} as const;
@@ -20,8 +21,10 @@ const path=(id:string)=>{if(!validId(id))throw new HttpError(400,'validation');r
 export async function policy(me:Me,signal:AbortSignal):Promise<Policy>{
   guard(me);const r=object(await api<unknown>('GET','/billing/invoice-discount-policy',undefined,signal));
   if(!r||r.actor_role!==me.user.role||(r.actor_role!=='owner'&&r.actor_role!=='admin')||!cap(r.cap_bps)||!cap(r.standard_cap_bps)||(r.actor_role==='admin'&&r.cap_bps!==r.standard_cap_bps))throw bad();
-  return {actor_role:r.actor_role,cap_bps:r.cap_bps,standard_cap_bps:r.standard_cap_bps};
+  return {actor_role:r.actor_role,cap_bps:r.cap_bps,standard_cap_bps:r.standard_cap_bps,...(sibling(r.sibling)?{sibling:r.sibling}:{})};
 }
+// Sibling discount policy (Q39). Anything malformed is treated as off; the server still enforces the cap.
+function sibling(v:unknown):v is SiblingPolicy{const o=object(v),f=object(o?.fixed);return !!o&&!!f&&(SIBLING_MODES as readonly unknown[]).includes(o.mode)&&(SIBLING_SCOPES as readonly unknown[]).includes(o.scope)&&cap(o.bps)&&Number.isSafeInteger(f.USD)&&(f.USD as number)>=0&&Number.isSafeInteger(f.EGP)&&(f.EGP as number)>=0;}
 export async function families(me:Me,signal:AbortSignal,cursor?:string):Promise<{rows:FamilyChoice[];next:string|null}>{
   guard(me);if(permissionScope(me,'families.read')!=='all')throw denied();
   const r=await listFamilies(me,{stage:'',phone:'',...(cursor?{cursor}:{})},signal);if(!r||!Array.isArray(r.families)||r.families.some(f=>!f||!validId(f.id))||(r.next_cursor!==null&&typeof r.next_cursor!=='string'))throw bad();

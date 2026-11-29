@@ -18,11 +18,11 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string}={}){
+function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy}={}){
   let facts:Facts|null=null,confirmed=false,policyCalls=0,saveCalls=0;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
-    if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:capPolicy);}
+    if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
     if(u.pathname==='/api/families')return response({families:[{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
     if(u.pathname==='/api/subscriptions')return response({subscriptions:rows});
@@ -171,4 +171,14 @@ describe('sales invoice pilot',()=>{
     expect(preview(p,capPolicy).ok).toBe(true);expect(preview({...p,discount:{mode:'amount',value:1}},capPolicy).ok).toBe(false);
     expect(preview({...p,lines:[{...p.lines[0]!,currency:'EGP'}]},capPolicy).ok).toBe(false);expect(preview({...p,discount:{mode:'amount',value:-0}},capPolicy).ok).toBe(false);
   });
+  it('prefills the sibling discount from settings and keeps a manual edit',async()=>{
+    const pol:Policy={...capPolicy,sibling:{mode:'percent',bps:1000,fixed:{USD:0,EGP:0},scope:'all'}};
+    await start(fake({policy:pol}));expect(host.querySelector('[data-sibling-note]')).not.toBeNull();await choose(0);
+    const values=()=>Array.from(host.querySelectorAll<HTMLInputElement>('input')).map(i=>i.value);
+    expect(values()).toContain('4.80');
+    const disc=Array.from(host.querySelectorAll<HTMLInputElement>('input')).find(i=>i.value==='4.80')!;await change(disc,'1');
+    const amount=Array.from(host.querySelectorAll<HTMLInputElement>('input')).find(i=>i.value==='48.00')!;await change(amount,'50');
+    expect(values()).toContain('1');expect(values()).not.toContain('5.00');
+  });
+  it('shows no sibling note when the policy has it off',async()=>{await start(fake());expect(host.querySelector('[data-sibling-note]')).toBeNull();});
 });

@@ -11,7 +11,11 @@ export function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeI
 export async function correctionKey(prefix:string,v:unknown){if(typeof v!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v))return invalid('UUID v4 required');return sha256(prefix+':'+v.toLowerCase());}
 export const correctionConflict=(e:unknown)=>ledgerConflict(e)||/billing_credit_conflict|billing_credit_immutable|UNIQUE constraint failed: (credit_notes|credit_note_history|credit_ledger|payment_reversals|payment_allocation_reversals|payment_reversal_receipts|credit_applications)/i.test(String(e));
 export async function enabledSource(ctx:Ctx,type:string){if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(type).first())return conflict('correction ledger source disabled');}
-export async function openDay(ctx:Ctx){const day=cairoToday(ctx.now);if(await isPeriodLocked(ctx.db,day))return conflict('correction accounting period locked');return day;}
+export async function openDay(ctx:Ctx){
+  const day=cairoToday(ctx.now);if(!await isPeriodLocked(ctx.db,day))return day;
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(day.slice(0,7)).first())return conflict('correction accounting period locked');
+  return conflict('a later accounting period is closed; reopen that period first');
+}
 export type RoleLine={role:'returns'|'receivable'|'family_credit'|'cash';debit:number;credit:number};
 export async function stageCorrection(ctx:Ctx,type:string,id:string,kind:string,cur:Currency,roles:RoleLine[]){
   await enabledSource(ctx,type);const day=await openDay(ctx);

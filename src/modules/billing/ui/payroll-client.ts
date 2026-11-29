@@ -109,4 +109,15 @@ export async function cancelPayrollDraft(me:Me,r:PayrollRow,reason:CancelReason,
   if(!canManagePayroll(me))throw denied();if(r.status!=='draft'||!validId(r.payroll_id)||!version(r.version)||!cancelReasons.some(([key])=>key===reason))throw invalid();
   return ack(await write('POST',path(r.payroll_id)+'/cancel',{payroll_id:r.payroll_id,expected_version:r.version,reason_code:reason},signal),r.payroll_id,r.version+1);
 }
+/** Slice D: one manual salary payment against a confirmed payroll document (amount in minor units, Cairo date, never future). */
+export function parsePaymentAmount(text:string):number|null{
+  const s=text.trim().replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace('٫','.');
+  if(!/^\d{1,9}(\.\d{1,2})?$/.test(s))return null;const [w='0',f='']=s.split('.');const n=Number(w)*100+Number(f.padEnd(2,'0'));return n>0?n:null;
+}
+export async function recordPayrollPaymentDraft(me:Me,r:PayrollRow,amount:number,paymentDate:string,key:string,signal:AbortSignal){
+  if(!canManagePayroll(me))throw denied();
+  if(r.status!=='confirmed'||!validId(r.payroll_id)||r.outstanding===null||!Number.isSafeInteger(amount)||amount<=0||amount>r.outstanding||!isIsoDate(paymentDate)||paymentDate>cairoToday(new Date())||(r.posting_date!==null&&paymentDate<r.posting_date))throw invalid();
+  const v=await write('POST',path(r.payroll_id)+'/payments',{payroll_id:r.payroll_id,currency:r.currency,amount,payment_date:paymentDate,idempotency_key:key},signal);
+  if(!object(v)||!validId(v.payroll_payment_id))throw bad();return {payroll_payment_id:v.payroll_payment_id as string};
+}
 export function unavailable(e:unknown){return e instanceof RequestError||e instanceof HttpError&&[403,404].includes(e.status);}

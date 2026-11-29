@@ -98,6 +98,14 @@ export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{curr
   const lines=[l('receivable',0,v.total,0),l('tuition',1,0,v.subtotal)];if(v.discount_total>0)lines.push(l('discount',1,v.discount_total,0));
   return stageMappedLegacy(ctx,d,await postingDate(ctx.db,d.instant),lines);
 }
+/** Legacy issueInvoice posts later from the invoice.issued handler; refuse up front when that posting could never land. */
+export async function requireOpenInvoicePeriod(ctx:LedgerStageCtx){
+  if(!await sourceEnabled(ctx.db,'invoice'))return;
+  const day=await postingDate(ctx.db,ctx.now.toISOString()),month=day.slice(0,7);
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(month).first())return conflict('invoice accounting period is closed');
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period>?1 LIMIT 1').bind(month).first())return conflict('a later accounting period is closed; reopen that period first');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period>=?1)',[month]);
+}
 
 /** A19: only a human-authorized caller may create deferral evidence; existing ledger state is rechecked in the batch. */
 async function stagePaymentLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLines:ExpectedLine[],allowDeferral:boolean){

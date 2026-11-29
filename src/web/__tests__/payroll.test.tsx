@@ -173,4 +173,15 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     current={...draft,period_end:draft.period_start};rows=[current];await render();await click('عرض التفاصيل');
     expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية');expect(button('تعديل المسودة')?.disabled).toBe(false);expect(button('إلغاء المسودة')?.disabled).toBe(false);expect(writes()).toHaveLength(0);
   });
+  it('admin records a manual salary payment against a confirmed payroll in minor units; read mode cannot',async()=>{
+    current=confirmed;rows=[confirmed];writeOverride=(p)=>p.endsWith('/payments')?Promise.resolve(response({payroll_payment_id:journal})):undefined;
+    await render();await click('عرض التفاصيل');expect(button('تسجيل الصرف')?.disabled).toBe(true);
+    await change('المبلغ ('+confirmed.currency+')','١٠٠٫٥');await change('تاريخ الصرف',cairoToday(new Date()));
+    expect(button('تسجيل الصرف')?.disabled).toBe(false);await click('تسجيل الصرف');
+    const w=writes().find(c=>String(c[0]).endsWith('/payments'))!;expect(new URL(String(w[0]),'https://x.test').pathname).toBe('/api/billing/payroll/'+id+'/payments');
+    expect(body(w)).toEqual({payroll_id:id,currency:'EGP',amount:10050,payment_date:cairoToday(new Date()),idempotency_key:key});
+    await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));expect(button('تسجيل الصرف')?.disabled).toBe(true);
+    await act(async()=>root.unmount());root=createRoot(host);await render(me('admin'),'read');await click('عرض التفاصيل');expect(button('تسجيل الصرف')).toBeUndefined();
+  });
 });
+

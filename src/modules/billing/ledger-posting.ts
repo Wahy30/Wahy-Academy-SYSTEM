@@ -37,6 +37,9 @@ async function replay(db:D1Database,v:Posting,old:Entry){
 }
 async function stage(ctx:LedgerStageCtx,v:Posting){
   const old=await find(ctx.db,v);if(old)return replay(ctx.db,v,old);
+  const month=v.posting_date.slice(0,7);
+  if(!await ctx.db.prepare(NO_LATER_LOCK_SQL).bind(month).first())return conflict('a later accounting period is closed; reopen that period first');
+  ctx.tx.assert(NO_LATER_LOCK_SQL,[month]);
   const id=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   ctx.tx.run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,'draft',?8,?9,?8)",[id,v.source_type,v.source_id,v.posting_kind,v.posting_date,v.currency,v.reversal_of,at,actor],{entity:'journal_entries',entityId:id,action:'create',after:{source_type:v.source_type,source_id:v.source_id,posting_kind:v.posting_kind,posting_date:v.posting_date,currency:v.currency,reversal_of:v.reversal_of,status:'draft'}});
   for(const l of v.lines){
@@ -73,7 +76,11 @@ export async function reverseJournal(ctx:Ctx,input:unknown){
   const lines=(await linesFor(ctx.db,id)).map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}));
   return postJournal(ctx,{source_type:'journal_reversal',source_id:id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:id,lines});
 }
-/** Read-only effective lock state, including versioned Phase B close/reopen actions. */
+/** Read-only effective lock state, including versioned Phase B close/reopen actions.
+ * Ahmed, 29 Nov 2026 (closed months stay untouched): a day can take postings only when its month AND every later month are open.
+ * A reopened month with a closed month after it stays locked for posting, so closed months' cumulative balances never move.
+ */
 export async function isPeriodLocked(db:D1Database,day:unknown):Promise<boolean>{
-  return !!await db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(date(day).slice(0,7)).first();
+  return !!await db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period>=?1 LIMIT 1').bind(date(day).slice(0,7)).first();
 }
+export const NO_LATER_LOCK_SQL='SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period>?1)';

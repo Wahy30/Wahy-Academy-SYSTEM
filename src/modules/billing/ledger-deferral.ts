@@ -1,18 +1,20 @@
-// Shared next-open-period rule; extracted unchanged from Phase G.
+// Shared next-open-period rule (Phase G), generalized 29 Nov 2026 (Ahmed: closed months stay untouched).
+// A late entry keeps its real date on the source row and posts on the first day of the first month after the
+// LAST closed month, so no closed month (and no closed month's cumulative balance) changes.
 import { cairoToday } from '../../shared/time';
 import type { LedgerStageCtx } from './ledger-posting';
 import { conflict } from './validation';
 const nextMonth=(d:string)=>{const y=Number(d.slice(0,4)),m=Number(d.slice(5,7));return String(y+(m===12?1:0)).padStart(4,'0')+'-'+String(m===12?1:m+1).padStart(2,'0')+'-01';};
 export async function deferralDay(ctx:LedgerStageCtx,day:string){
   const first=day.slice(0,7),today=cairoToday(ctx.now);
-  const locks=(await ctx.db.prepare('SELECT period FROM ledger_effective_period_locks WHERE period>=?1 AND period<=?2 ORDER BY period LIMIT 121').bind(first,today.slice(0,7)).all<{period:string}>()).results;
-  const closed=new Set(locks.map(x=>x.period));
-  if(!closed.has(first))return conflict('original ad spend period is open');
-  for(let d=nextMonth(day),n=1;d<=today&&n<=120;d=nextMonth(d),n++){
-    if(!closed.has(d.slice(0,7))){
-      ctx.tx.assert('SELECT 1 WHERE (SELECT COUNT(*) FROM ledger_effective_period_locks WHERE period>=?1 AND period<?2)=?3',[first,d.slice(0,7),n]);
-      return d;
-    }
+  const last=await ctx.db.prepare('SELECT MAX(period) AS period FROM ledger_effective_period_locks WHERE period>=?1').bind(first).first<{period:string|null}>();
+  if(!last?.period)return conflict('original ad spend period is open');
+  const target=nextMonth(last.period+'-01');
+  if(target>today){
+    const own=await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(first).first();
+    return conflict(own?'no eligible next open period within review limit':'a later accounting period is closed and no month after it is open yet');
   }
-  return conflict('no eligible next open period within review limit');
+  // The batch fails if any month from the target onwards is closed in the meantime, or the last closed month reopens.
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period>=?1) AND EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?2)',[target.slice(0,7),last.period]);
+  return target;
 }

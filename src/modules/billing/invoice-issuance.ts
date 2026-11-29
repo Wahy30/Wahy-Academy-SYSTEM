@@ -1,4 +1,5 @@
 // Service-only pilot, no HTTP or commercial price calculation. Unconfirmed, owner to confirm; reviewed by ChatGPT only.
+import { requireOpenInvoicePeriod } from './ledger-legacy';
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { isIsoDate } from '../../shared/time';
@@ -66,6 +67,7 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   const existing=await byKey(ctx.db,key);if(existing)return replay(existing,hash,actor,family);
   // AUD-015: reuse the draft policy and its commit-time settings guards for new legacy issues only.
   discountDecision(await discountPolicy(ctx,actorArgs),v);
+  await requireOpenInvoicePeriod(ctx);
   const {invoice_id:invoiceId}=await stageInvoiceRows(ctx,v,key,hash,actorArgs);
   try{await ctx.tx.commit();}catch(e){
     if(!(e instanceof ApiError&&e.code==='conflict')&&!/billing_issuance_conflict|billing_family_closed|UNIQUE constraint failed: invoice_issuances\./i.test(String(e)))throw e;

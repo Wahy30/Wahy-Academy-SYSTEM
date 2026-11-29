@@ -4,7 +4,7 @@ import type { Ctx } from './service';
 import { conflict, invalid, isId } from './validation';
 import { isPeriodLocked } from './ledger-posting';
 import { payrollState, createPayroll, revisePayroll, cancelPayroll } from './payroll';
-import { confirmPayroll, PAYROLL_OVERLAP_SQL } from './payroll-ledger';
+import { confirmPayroll, recordPayrollPayment, PAYROLL_OVERLAP_SQL } from './payroll-ledger';
 import { categoryRows } from './finance-expense';
 import { body, bindId, notFound } from './finance-auth';
 
@@ -76,4 +76,9 @@ export async function confirmPayrollRoute(ctx: Ctx, id: string, input: unknown) 
 export async function cancelPayrollRoute(ctx: Ctx, id: string, input: unknown) {
   const v = only(bindId(body(input), 'payroll_id', id, true), ['payroll_id', 'expected_version', 'reason_code']);await rowById(ctx.db, id);
   const r = await cancelPayroll(ctx, v);return { payroll_id: r.payroll_id, version: r.version };
+}
+/** Slice D (Ahmed, 29 Nov 2026): the administration records each salary payment by hand; the system never transfers money. */
+export async function payPayrollRoute(ctx: Ctx, id: string, input: unknown) {
+  const v = only(bindId(body(input), 'payroll_id', id, true), ['payroll_id', 'currency', 'amount', 'payment_date', 'idempotency_key']);await rowById(ctx.db, id);
+  const r = await recordPayrollPayment(ctx, v);return { payroll_payment_id: r.payroll_payment_id };
 }

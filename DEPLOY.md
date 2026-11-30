@@ -1,14 +1,18 @@
 # DEPLOY — النشر (مهمة ٠)
 
-## الحالة الحالية (٣٠ نوفمبر ٢٠٢٦، حسب أحمد)
+## الحالة الحالية (١ ديسمبر ٢٠٢٦)
 **الإنتاج شغال**، كله على الخطة المجانية:
-- الواجهة: Cloudflare Pages اسمه `wahy-ui` على الدومين المخصص **https://system.wahyacademy.online** (بيفتح صفحة الدخول).
-- الـ API: Worker اسمه `wahy-api-production` (اتنشر ٣٠ نوفمبر ٢٠٢٦)، same-origin على `/api/*`. `GET /api/health` بيرجع `ok`.
+- الواجهة: Cloudflare Pages اسمه `wahy-ui` على الدومين المخصص **https://system.wahyacademy.online** (بيفتح صفحة الدخول). **مش مربوط بـ git**: بيتنشر بـ `npm run build:web` ثم `npx wrangler pages deploy dist --project-name wahy-ui --branch main` (آخر نشر ١ ديسمبر ٢٠٢٦ من `b1c6376`).
+- الـ API: Worker اسمه `wahy-api-production` (آخر نشر ١ ديسمبر ٢٠٢٦ من `main` عند `b1c6376`)، same-origin على `/api/*`. `GET /api/health` بيرجع `ok`.
 - قاعدة البيانات: D1 اسمها `wahy-production`، وفيها بيانات حقيقية. **ممنوع أي تجربة عليها**. أي migration جديدة على staging الأول، وبعدين production بموافقة أحمد.
 
-**بنود كانت مكتوبة «قبل أي نشر» ولسه مش متسجل إنها خلصت:** قياس CPU طلب الدخول (PBKDF2) بالأرقام الفعلية، وأول تشغيل لـ `scripts/verify-restore-staging.sh` (TASKS.md مهمة ٢). وكمان مش متسجل هنا آخر migration اتطبقت على production.
+**بنود كانت مكتوبة «قبل أي نشر» ولسه مش متسجل إنها خلصت:** قياس CPU طلب الدخول (PBKDF2) بالأرقام الفعلية، وأول تشغيل لـ `scripts/verify-restore-staging.sh` (TASKS.md مهمة ٢). 
 
-الخطوات اللي تحت مرجع لإعادة الإعداد أو لـ staging. النشر بإيد المالك بس.
+**آخر migration مطبقة:** `0092_teacher_default_join_url.sql` على **staging و production الاتنين** (اتطبقت ١ ديسمبر ٢٠٢٦ بالترتيب: staging الأول، اتأكدنا من العمودين `lessons.join_url` و`teachers.default_join_url`، وبعدين production). `wrangler d1 migrations list` على الاتنين: مفيش حاجة معلقة.
+**نُشر في ١ ديسمبر ٢٠٢٦ (فوق اللي قبله):** لينك الحصة (`ابدأ الدرس`، migrations 0091 و0092 وقرارات اللينك)، لوحة المالك الكثيفة، ألوان Stitch، تبويبات الإعدادات حسب الدور. تحقق بعد النشر: `/`، `/login`، `/api/health` بيرجعوا 200 والـ bundle المنشور هو نفس بناء `main`. دخول فعلي على production ولوحة التحكم **متفحصوش** في الجولة دي.
+**النشر بالـ CLI:** `npm run db:migrate:staging` ← تحقق ← `npm run db:migrate:production` ← `npm run deploy:api:production` ← بناء ونشر Pages (فوق). محتاج `CLOUDFLARE_API_TOKEN`.
+
+الخطوات اللي تحت مرجع لإعادة الإعداد أو لـ staging. أي migration على production بعد تحقق staging وبموافقة المالك.
 
 ## ١. الحساب
 1. حساب Cloudflare (نفس حساب الداشبورد الشغال حسب CLAUDE.md §٥).
@@ -72,16 +76,17 @@ npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 ## بنود مفتوحة (TODO)
 - ~~ربط Worker route `/api/*` على دومين الـ Pages~~ **اتعمل على production** (`system.wahyacademy.online/api/health` بيرد).
 - export النسخة الاحتياطية لـ Google Drive (بعدين).
-- أول تشغيل لـ `scripts/verify-restore-staging.sh` وتسجيل النتيجة في docs/BACKUP.md (محتاج staging متنشر).
+- أول تشغيل لـ `scripts/verify-restore-staging.sh` وتسجيل النتيجة في docs/BACKUP.md (staging متنشر دلوقتي، فالتشغيل ممكن).
+- قياس CPU الفعلي لطلب الدخول (PBKDF2) من Analytics (فوق في §٨).
 
-## المرحلة ٣ — ميتا CAPI والجماهير (migration 0089)
+## المرحلة ٣ — ميتا CAPI والجماهير (migration 0089، متطبقة على production)
 - `npm run db:migrate:staging` (وبعد موافقة أحمد production). مفيش secret جديد: الربط من **الإعدادات ← ميتا — إرسال التحويلات** (قاعدة v2.3)، مشفر بـ `INTEGRATION_ENC_KEY`.
 - المطلوب من Business Manager: System User token فيه `ads_management`، رقم الـ Dataset (Pixel)، WhatsApp Business Account ID، وجمهورين Customer list فاضيين (اللي دفعوا / الحاليين).
 - أول تشغيل: حط **Test event code** من Events Manager ← فعّل الإرسال ← اتأكد إن الأحداث ظهرت في Test Events ← امسح الكود للتشغيل الفعلي.
 - الإرسال بيحصل من الـ Cron كل ٥ دقايق (مش جوه أي طلب). فشل نهائي ← مهمة تنبيه للإدارة + زرار «إعادة إرسال الفاشل».
 - تقرير الإعلانات: **التقارير ← الإعلانات (ميتا)**. الصرف لكل حملة/إعلان محتاج صفوف ad_spend_daily بمستوى الحملة أو الإعلان (CSV أو سحب بمستوى الإعلان) — السحب اليومي الحالي بمستوى الحساب بس.
 
-## المرحلة ٤ — لينكات الدفع والإيميل والبوابة (migration 0090)
+## المرحلة ٤ — لينكات الدفع والإيميل والبوابة (migration 0090، متطبقة على production)
 - `npm run db:migrate:staging` (وبعد موافقة أحمد production). **مفيش secret جديد**: PayPal و Gmail بيتربطوا من **الإعدادات** (قاعدة v2.3)، مشفرين بـ `INTEGRATION_ENC_KEY`.
 - PayPal: من developer.paypal.com اعمل App ← Client ID و Secret ← الإعدادات ← «لينكات الدفع» ← ابدأ بـ Sandbox ← «اختبر الاتصال» ← فعّل. الدفع المؤكد بيظهر في «طلبات الدفع» ومحتاج تأكيد الإدارة.
 - Gmail (الحساب: admin@wahyacademy.online): نفس مشروع Google Cloud بتاع النسخ الاحتياطي ← فعّل Gmail API ← OAuth client (Web) بنفس redirect URI ← الإعدادات ← «الإيميل» ← اربط Gmail ← «ابعت إيميل تجربة».

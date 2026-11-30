@@ -2,6 +2,7 @@ import { api, HttpError, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
 import { loadLabels, type Label } from '../../../web/labels';
 import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shared/time';
+import { validJoinUrl } from '../../subscriptions/keys';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, OCCURRENCES_MAX_DAYS } from '../keys';
 import { orderedSlots, orderedTeachers, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
 export type { Profile, Teacher, Slot, Staff } from './validation';
@@ -31,7 +32,8 @@ function parseProfile(data:unknown):Profile {
   if(!record(data)||!Array.isArray(data.availability))throw malformed();
   const teacher=parseTeacher(data.teacher),availability=orderedSlots(data.availability.map(parseSlot));
   if(new Set(availability.map(s=>s.id)).size!==availability.length)throw malformed();
-  return {teacher,availability};
+  if('default_join_url' in data&&!(data.default_join_url===null||validJoinUrl(data.default_join_url)))throw malformed();
+  return {teacher,availability,...('default_join_url' in data?{default_join_url:data.default_join_url as string|null}:{})};
 }
 function assertProfileScope(me:Me,p:Profile,id?:string){
   if(id!==undefined&&p.teacher.id!==id||!inTeacherScope(me,p.teacher))throw new HttpError(404,'not_found');

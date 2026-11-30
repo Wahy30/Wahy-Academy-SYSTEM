@@ -12,6 +12,7 @@ export interface TeacherRow {
   languages: string;
   max_weekly_minutes: number;
   active: number;
+  default_join_url?: string | null; // 0092
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -55,6 +56,14 @@ export async function getTeacherScoped(db: D1Database, auth: Authorization, id: 
     .first<TeacherRow>();
   if (!row) throw new ApiError('not_found', 'teacher not found');
   return row;
+}
+
+/** 0092 — الرابط الافتراضي لكل مدرس (للحصص اللي مفيش عليها رابط خاص). قراءة بس. */
+export async function teacherDefaultJoinUrls(db: D1Database, ids: readonly string[]): Promise<Map<string, string>> {
+  const uniq = [...new Set(ids)];
+  if (!uniq.length) return new Map();
+  const { results } = await db.prepare(`SELECT id, default_join_url FROM teachers WHERE default_join_url IS NOT NULL AND id IN (${uniq.map(() => '?').join(',')})`).bind(...uniq).all<{ id: string; default_join_url: string }>();
+  return new Map(results.map((r) => [r.id, r.default_join_url]));
 }
 
 /** للوحدات التانية: الملف من غير فلترة صلاحية. */

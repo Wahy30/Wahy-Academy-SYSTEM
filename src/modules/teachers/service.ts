@@ -14,6 +14,8 @@ import { fromRange, occurrencesIn, offsetRegimes, outsideAvailability, transitio
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
+import { scopeFor } from '../../contracts/permissions';
+import { validJoinUrl } from '../subscriptions/keys';
 import { bool, expected, fail, has, keyList, minutes, oneOf, queueTeacher, teacherUser, text, zone } from './create-ops';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS } from './keys';
@@ -76,9 +78,28 @@ export async function listTeachers(ctx: Ctx, q: { active?: string }) {
   return { teachers: results.map(teacherView) };
 }
 
+const canSeeJoinUrl = (auth: Authorization) =>
+  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.attendance') !== null : auth.principal.scopes.includes('subscriptions.attendance');
+
 export async function getProfile(ctx: Ctx, id: string) {
   const t = await getTeacherScoped(ctx.db, ctx.auth, id);
-  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView) };
+  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView), ...(canSeeJoinUrl(ctx.auth) ? { default_join_url: t.default_join_url ?? null } : {}) };
+}
+
+/** 0092 — الرابط الافتراضي لحصص المدرس: المدرس لنفسه (own)، والتنسيق والإدارة (all) — نفس صلاحية الإتاحة. */
+export async function setDefaultJoinUrl(ctx: Ctx, teacherId: string, input: Input) {
+  const raw = input.default_join_url;
+  const url = raw === null || raw === '' ? null : typeof raw === 'string' ? raw.trim() : undefined;
+  if (url === undefined || (url !== null && !validJoinUrl(url))) throw new ApiError('validation', 'default_join_url must be an https:// link (max 500 characters) or null');
+  await availabilityWriter(ctx.db, ctx.tx, ctx.auth, teacherId);
+  const t = await getTeacherScoped(ctx.db, ctx.auth, teacherId);
+  if ((t.default_join_url ?? null) !== url) {
+    ctx.tx.run('UPDATE teachers SET default_join_url = ?2, updated_at = ?3 WHERE id = ?1 AND deleted_at IS NULL', [teacherId, url, ctx.now.toISOString()], {
+      entity: 'teachers', entityId: teacherId, action: 'default_join_url', before: { default_join_url: t.default_join_url ?? null }, after: { default_join_url: url },
+    });
+    await commit(ctx.tx);
+  }
+  return getProfile(ctx, teacherId);
 }
 
 /** «بياناتي» — ملف المدرس المربوط بالحساب ده. */

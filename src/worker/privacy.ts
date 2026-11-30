@@ -271,7 +271,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     owner: 'teachers',
     subject: 'teacher',
     personal: { name: { cleared: 'redacted', guarded: false } },
-    other: [...BASE, 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active'],
+    other: [...BASE, 'user_id', 'gender', 'subjects', 'languages', 'max_weekly_minutes', 'active', 'default_join_url'],
   },
   teacher_availability: {
     owner: 'teachers',

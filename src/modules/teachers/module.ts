@@ -23,6 +23,7 @@ export const def: ModuleDef = {
     // الإتاحة: مواعيد فعلية لكل تاريخ بتوقيت مصر + العميل (?from=YYYY-MM-DD&days=&client_tz= أو family_id=)
     { method: 'GET', path: '/teachers/:id/availability', handler: 'occurrences', permission: 'teachers.read' },
     { method: 'POST', path: '/teachers/:id/availability', handler: 'addSlot', permission: 'teachers.availability.write' },
+    { method: 'POST', path: '/teachers/:id/default-join-url', handler: 'defaultJoinUrl', permission: 'teachers.availability.write' },
     { method: 'PATCH', path: '/teachers/:id/availability/:slotId', handler: 'updateSlot', permission: 'teachers.availability.write' },
     { method: 'DELETE', path: '/teachers/:id/availability/:slotId', handler: 'removeSlot', permission: 'teachers.availability.write' },
     // الأجور (CLAUDE.md §١١): الإدارة كامل، المدرس أجره بس.

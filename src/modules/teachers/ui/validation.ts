@@ -2,7 +2,7 @@ import { canonicalZone, isIanaZone, isLocalTime } from '../../../shared/time';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS, DEFAULT_AVAILABILITY_TZ } from '../keys';
 export interface Teacher { id:string; user_id:string|null; name:string; gender:string; subjects:string[]; languages:string[]; max_weekly_minutes:number; active:boolean; updated_at:string }
 export interface Slot { id:string; weekday:number; start_local:string; end_local:string; tz:string; updated_at:string }
-export interface Profile { teacher:Teacher; availability:Slot[] }
+export interface Profile { teacher:Teacher; availability:Slot[]; /** 0092 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ default_join_url?:string|null }
 export interface Staff { id:string; name:string; role:string; active:boolean }
 export type TeacherDraft={name:string;gender:string;subjects:string[];languages:string[];max_weekly_minutes:string;active:boolean;user_id:string|null};
 export type Range={weekday:number;start_local:string;end_local:string;tz:string};

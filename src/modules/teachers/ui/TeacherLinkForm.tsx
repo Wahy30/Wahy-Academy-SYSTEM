@@ -1,0 +1,30 @@
+// 0092 — الرابط الافتراضي لحصص المدرس (قرار أحمد): المدرس بيحطه لنفسه، والحصة اللي مفيش عليها رابط خاص بتستخدمه.
+import { useState, type FormEvent } from 'react';
+import { api, errorText } from '../../../web/api';
+import { validJoinUrl } from '../../subscriptions/keys';
+
+export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: string; initial: string | null; locked: boolean }) {
+  const [saved, setSaved] = useState(initial), [value, setValue] = useState(initial ?? ''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const trimmed = value.trim(), valid = trimmed === '' || validJoinUrl(trimmed), changed = trimmed !== (saved ?? '');
+  const save = async (url: string | null) => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api<{ default_join_url?: unknown }>('POST', `/teachers/${encodeURIComponent(teacherId)}/default-join-url`, { default_join_url: url });
+      const next = r?.default_join_url;
+      if (!(next === null || validJoinUrl(next))) throw new Error('malformed');
+      setSaved(next); setValue(next ?? ''); setMsg({ ok: true, text: url ? 'اتحفظ الرابط.' : 'اتشال الرابط.' });
+    } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
+  };
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!valid || !changed || busy || locked) return; void save(trimmed || null); };
+  return <section className="card" aria-labelledby={`tlink-h-${teacherId}`}>
+    <h3 id={`tlink-h-${teacherId}`}>رابط الحصص الافتراضي</h3>
+    <p className="hint">بيتستخدم لأي حصة مفيش عليها رابط خاص بيها. لازم يبدأ بـ https://. المبيعات مبتشوفوش.</p>
+    <form className="screen-filters" onSubmit={submit}>
+      <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
+      <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
+      {saved && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
+    </form>
+    {!valid && <p role="alert" className="hint">الرابط لازم يبدأ بـ https:// ومن غير مسافات.</p>}
+    {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
+  </section>;
+}

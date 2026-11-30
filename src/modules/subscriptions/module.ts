@@ -34,7 +34,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },
     { method: 'POST', path: '/lessons/:id/substitute', handler: 'substitute', permission: 'subscriptions.write' },
-    { method: 'POST', path: '/lessons/:id/join-url', handler: 'joinUrl', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/lessons/:id/join-url', handler: 'joinUrl', permission: 'subscriptions.attendance' },
     { method: 'POST', path: '/lessons/:id/cancel', handler: 'cancelLesson', permission: 'subscriptions.write' },
     { method: 'POST', path: '/lessons/:id/reschedule', handler: 'reschedule', permission: 'subscriptions.write' },
     // M-03: الحصص اللي اتخطت بسبب تضارب وقت التوليد + حلها (تعويض / إعادة توليد / تجاهل).

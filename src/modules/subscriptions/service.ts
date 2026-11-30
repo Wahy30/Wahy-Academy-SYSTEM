@@ -16,7 +16,7 @@ import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, lo
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
-import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherIdByUser } from '../teachers/queries';
+import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
 import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
 import { currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, schedulesOf, subscriptionScopeWhere, type ConflictRow, SUBSCRIPTION_UNCHANGED_SQL, usedWeeklyMinutes, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
 import { agreedPauseDates, assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
@@ -149,7 +149,9 @@ async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[
   const tz = await familyTimezones(db, ids);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const visible = await nonAnonymizedFamilyIds(db, ids);
+  const defaults = showLink ? await teacherDefaultJoinUrls(db, rows.map(r => r.teacher_id)) : new Map<string, string>();
   return rows.map((l) => {
+    const link = visible.has(l.family_id) ? (l.join_url ?? defaults.get(l.teacher_id) ?? null) : null;
     const ends = new Date(Date.parse(l.starts_at) + l.duration_min * 60_000).toISOString();
     const clientTz = tz.get(l.family_id) ?? null;
     return {
@@ -157,7 +159,7 @@ async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[
       starts_at: l.starts_at, ends_at: ends, duration_min: l.duration_min,
       cairo: localSide(l.starts_at, ends, CAIRO_TZ), client: clientTz ? localSide(l.starts_at, ends, clientTz) : null,
       status: l.status, changed_by_party: l.changed_by_party, rescheduled_to_id: l.rescheduled_to_id, makeup_of_id: l.makeup_of_id, note: visible.has(l.family_id) ? l.note : null,
-      ...(showLink ? { join_url: visible.has(l.family_id) ? (l.join_url ?? null) : null } : {}),
+      ...(showLink ? { join_url: link, join_url_source: link === null ? null : l.join_url ? 'lesson' : 'teacher' } : {}),
       updated_at: l.updated_at,
     };
   });

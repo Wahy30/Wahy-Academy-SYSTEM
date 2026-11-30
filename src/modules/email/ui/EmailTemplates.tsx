@@ -1,0 +1,30 @@
+// المرحلة ٤: نصوص الإيميلات (المالك والإدارة). الإيميل التسويقي لازم يفضل فيه {unsubscribe_link}.
+import { useState } from 'react';
+import { api, errorText } from '../../../web/api';
+import { useResource } from '../../../web/useResource';
+
+type T = { template_key: string; category: string; subject: string; body: string };
+const NAMES: Record<string, string> = { followup_1: 'متابعة أولى', followup_2: 'متابعة تانية', payment_link: 'لينك الدفع', overdue_reminder: 'تذكير فاتورة متأخرة', portal_login: 'دخول بوابة ولي الأمر' };
+
+export function EmailTemplates() {
+  const { resource, reload } = useResource('email-templates', (s) => api<{ templates: T[] }>('GET', '/email/templates', undefined, s));
+  const [open, setOpen] = useState<string | null>(null), [draft, setDraft] = useState<{ subject: string; body: string }>({ subject: '', body: '' });
+  const [busy, setBusy] = useState(false), [notice, setNotice] = useState<string | null>(null);
+  const list = resource.status === 'ready' && Array.isArray(resource.data?.templates) ? resource.data.templates : [];
+  const save = async (key: string) => { setBusy(true); setNotice(null); try { await api('PATCH', '/email/templates/' + key, draft); setOpen(null); setNotice('اتحفظ.'); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
+  return <section className="billing-panel" aria-labelledby="email-tpl-h">
+    <h3 id="email-tpl-h">نصوص الإيميلات</h3>
+    <p className="hint">المتغيرات: {'{parent_first_name}'} {'{amount}'} {'{link}'} {'{due_date}'} {'{unsubscribe_link}'}. أهالي أمريكا بيتكلموا إنجليزي غالبًا، فالنصوص الافتراضية إنجليزي.</p>
+    <ul className="plain-list">{list.map((t) => <li key={t.template_key}>
+      <strong>{NAMES[t.template_key] ?? t.template_key}</strong> {t.category === 'marketing' ? '(تسويقي)' : '(خدمي)'} · <span dir="ltr">{t.subject}</span>{' '}
+      {open !== t.template_key && <button type="button" className="billing-secondary" onClick={() => { setOpen(t.template_key); setDraft({ subject: t.subject, body: t.body }); }}>تعديل</button>}
+      {open === t.template_key && <div className="drive-fields">
+        <label>العنوان<input dir="ltr" value={draft.subject} maxLength={150} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
+        <label>النص<textarea dir="ltr" rows={8} value={draft.body} maxLength={4000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
+        <button type="button" disabled={busy} onClick={() => void save(t.template_key)}>احفظ</button>
+        <button type="button" className="billing-secondary" onClick={() => setOpen(null)}>إلغاء</button>
+      </div>}
+    </li>)}</ul>
+    {notice && <p role="status" className="billing-notice">{notice}</p>}
+  </section>;
+}

@@ -56,6 +56,11 @@ export const EVENT_NAMES = [
   'whatsapp.lifecycleChanged',
   // اقتراح طلب ترشيح (تقرير تقدم كويس) ← families بتسجل الطلب وtasks بتعمل المهمة.
   'referral.askSuggested',
+  // المرحلة ٤ (لينكات الدفع): لينك اتفتح للأسرة (email بيبعته لو متفعل) · PayPal أكد الدفع ← billing بتعمل «طلب دفعة» مستني تأكيد الإدارة.
+  'paylink.opened',
+  'paylink.paid',
+  // المرحلة ٤: ولي الأمر طلب وقف التواصل (لينك إلغاء الاشتراك في الإيميل) ← families بتعلّم contact_opt_out.
+  'family.optOutRequested',
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
@@ -126,6 +131,10 @@ export interface EventPayloads {
   'whatsapp.replied': { familyId: Ulid; awaitingSince: IsoDateTime };
   'whatsapp.lifecycleChanged': { familyId: Ulid; stageKey: StageKey };
   'referral.askSuggested': { familyId: Ulid; reportId: Ulid; trigger: 'good_progress' | 'surah_completed' };
+  'paylink.opened': { linkId: Ulid; familyId: Ulid; invoiceId: Ulid };
+  /** مبلغ وعملة اللي PayPal أكده (مطابق للينك) + رقم العملية عند PayPal (مش بيانات كارت). */
+  'paylink.paid': { linkId: Ulid; familyId: Ulid; invoiceId: Ulid; amountMinor: number; currency: string; providerTxnId: string };
+  'family.optOutRequested': { familyId: Ulid; source: 'email_unsubscribe' | 'portal' };
 }
 
 // ضمان إن الكتالوج والحمولات متطابقين.

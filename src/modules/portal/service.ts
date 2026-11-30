@@ -1,0 +1,220 @@
+// المرحلة ٤ — بوابة ولي الأمر (P4-03). **مقفولة افتراضيًا** (integrations.parent_portal_enabled = 0) لحد المراجعة القانونية (Q44).
+// - الدخول بلينك لمرة واحدة على إيميل الكارت (مفيش كلمة سر). الرد على «ابعتلي لينك» ثابت دايمًا (مفيش كشف إذا الإيميل مسجل).
+// - الجلسة كوكي __Host- (HttpOnly; Secure; SameSite=Lax) والتوكن متخزن hash بس.
+// - قراءة بس: أسماء الأطفال الأولى، الحصص الجاية، الفواتير المفتوحة ولينك الدفع، تقارير التقدم اللي اتبعتت.
+//   مفيش أرقام تليفون ولا بيانات مدرس غير الاسم الأول، ومفيش أي كتابة في بيانات الأسرة.
+import { ApiError } from '../../contracts/api';
+import type { EventHandler, HandlerCtx, JobBatchResult, JobRecord, PeriodicHook, RouteGuard, RouteHandler } from '../../contracts/module';
+import { readConfig } from '../../config/read';
+import { readJsonObject } from '../../shared/body';
+import { randomToken, sha256Hex } from '../../shared/crypto';
+import { ulid } from '../../shared/ulid';
+import { EMAIL_RE, GmailError } from '../../integrations/gmail';
+import { signLink, verifyLink } from '../../worker/signed-links';
+import { FAMILY_AND_MERGED_SQL } from '../families/queries';
+import { invoiceRows } from '../billing/queries';
+import { gmailSender, readTemplate, render, siteOrigin } from '../email/queries';
+
+export const PORTAL_SEND_JOB = 'portal.sendLogin';
+export const LOGIN_TTL_MS = 30 * 60_000;
+export const SESSION_TTL_MS = 12 * 60 * 60_000;
+/** أقل وقت بين لينكين لنفس الأسرة، وأقصى عدد في الساعة (منع إغراق الإيميل). */
+export const LOGIN_COOLDOWN_MS = 2 * 60_000;
+export const LOGIN_MAX_PER_HOUR = 5;
+export const PORTAL_COOKIE = '__Host-wahy_portal';
+const SEND_BATCH = 20;
+
+type C = Parameters<RouteHandler>[0];
+
+async function enabled(db: D1Database) { return (await readConfig(db, 'integrations.parent_portal_enabled')) === 1; }
+async function requireEnabled(c: C) { if (!(await enabled(c.env.DB))) throw new ApiError('not_found', 'not found'); }
+
+function readCookie(req: Request): string | null {
+  for (const part of (req.headers.get('Cookie') ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === PORTAL_COOKIE) return part.slice(i + 1).trim() || null;
+  }
+  return null;
+}
+const cookie = (token: string, ms: number) => `${PORTAL_COOKIE}=${token}; Path=/; Max-Age=${Math.floor(ms / 1000)}; HttpOnly; Secure; SameSite=Lax`;
+const clearCookie = () => `${PORTAL_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+
+interface SessionRow { id: string; family_id: string; expires_at: string; updated_at: string }
+/** الجلسة السارية لكارت لسه شغال (مش متدمج ولا متمسح ولا متخفي)، أو null. */
+async function currentSession(c: C, now: Date): Promise<SessionRow | null> {
+  const token = readCookie(c.req.raw);
+  if (!token || token.length > 100) return null;
+  return c.env.DB.prepare(
+    `SELECT s.id, s.family_id, s.expires_at, s.updated_at FROM portal_sessions s JOIN families f ON f.id = s.family_id
+     WHERE s.token_hash = ?1 AND s.revoked_at IS NULL AND s.deleted_at IS NULL AND s.expires_at > ?2
+       AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL`,
+  ).bind(await sha256Hex('portal:' + token), now.toISOString()).first<SessionRow>();
+}
+
+/** guard `portal_session`: البوابة متفعلة + جلسة سارية. */
+export const portalSessionGuard: RouteGuard = async (c) => {
+  // طلب كتابة فيه body ← يتفحص بنفس الـ parser المشترك الأول (JSON/media غلط = validation).
+  if (c.req.method !== 'GET' && c.req.raw.body !== null && c.req.header('content-length') !== '0') await readJsonObject(c.req.raw);
+  await requireEnabled(c);
+  if (!(await currentSession(c, new Date()))) throw new ApiError('unauthorized', 'sign in again');
+};
+
+// ===== ابعتلي لينك دخول =====
+export const requestLogin: RouteHandler = async (c) => {
+  await requireEnabled(c);
+  const b = await readJsonObject(c.req.raw);
+  if (Object.keys(b).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
+  const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+  if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError('validation', 'enter a valid email');
+  const now = new Date(), at = now.toISOString(), db = c.env.DB;
+  // كارت واحد بس (لو الإيميل على أكتر من كارت شغال ← مبنبعتش، والإدارة تدمج الأول).
+  const fams = (await db.prepare('SELECT id FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL LIMIT 2').bind(email).all<{ id: string }>()).results;
+  if (fams.length === 1) {
+    const familyId = fams[0]!.id;
+    const recent = await db.prepare('SELECT MAX(created_at) AS last, COUNT(*) AS n FROM portal_logins WHERE family_id = ?1 AND created_at > ?2')
+      .bind(familyId, new Date(now.getTime() - 3_600_000).toISOString()).first<{ last: string | null; n: number }>();
+    const cooling = recent?.last && Date.parse(recent.last) > now.getTime() - LOGIN_COOLDOWN_MS;
+    if (!cooling && (recent?.n ?? 0) < LOGIN_MAX_PER_HOUR) {
+      const id = ulid(), tx = c.var.tx;
+      tx.run("INSERT INTO portal_logins (id, family_id, status, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, 'queued', ?3, ?4, ?5, ?4)",
+        [id, familyId, new Date(now.getTime() + LOGIN_TTL_MS).toISOString(), at, tx.actor],
+        { entity: 'portal_logins', entityId: id, action: 'create', after: { family_id: familyId, status: 'queued' } });
+      tx.enqueueJob(PORTAL_SEND_JOB, {});
+      await tx.commit();
+    }
+  }
+  return c.json({ ok: true });
+};
+
+/** job: يبعت إيميلات الدخول المستنية (Gmail بعد الطلب). */
+export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
+  const { env, tx, now } = ctx, db = env.DB, at = now.toISOString();
+  const rows = (await db.prepare("SELECT id, family_id, expires_at, updated_at FROM portal_logins WHERE status = 'queued' AND deleted_at IS NULL ORDER BY id LIMIT ?1").bind(SEND_BATCH)
+    .all<{ id: string; family_id: string; expires_at: string; updated_at: string }>()).results;
+  if (!rows.length) return { cursor: null, done: true, processed: 0 };
+  const mark = (id: string, status: 'sent' | 'failed' | 'expired', error: string | null) =>
+    tx.run(`UPDATE portal_logins SET status = ?2, error = ?3, sent_at = CASE WHEN ?2 = 'sent' THEN ?4 ELSE sent_at END, updated_at = ?4 WHERE id = ?1 AND status = 'queued'`,
+      [id, status, error, at], { entity: 'portal_logins', entityId: id, action: status === 'sent' ? 'send' : status, after: { status, error } });
+  const sender = await gmailSender(env), origin = await siteOrigin(db), tpl = await readTemplate(db, 'portal_login');
+  for (const r of rows) {
+    if (r.expires_at <= at) { mark(r.id, 'expired', null); continue; }
+    if (!sender || !origin || !tpl || !(await enabled(db))) { mark(r.id, 'failed', 'not_configured'); continue; }
+    const f = await db.prepare('SELECT parent_name, email FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(r.family_id).first<{ parent_name: string | null; email: string | null }>();
+    const to = f?.email?.trim().toLowerCase() ?? '';
+    const token = await signLink(env, 'portal_login', r.id);
+    if (!f || !EMAIL_RE.test(to) || !token) { mark(r.id, 'failed', 'no_email'); continue; }
+    const vars = { parent_first_name: (f.parent_name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there', link: origin + '/portal?t=' + token };
+    try {
+      await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(tpl.body, vars) });
+      mark(r.id, 'sent', null);
+    } catch (e) {
+      mark(r.id, 'failed', e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');
+    }
+  }
+  return { cursor: null, done: rows.length < SEND_BATCH, processed: rows.length };
+}
+
+// ===== فتح اللينك ← جلسة =====
+export const verifyLogin: RouteHandler = async (c) => {
+  await requireEnabled(c);
+  const b = await readJsonObject(c.req.raw);
+  if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', 'unexpected fields');
+  const loginId = await verifyLink(c.env, 'portal_login', b.t);
+  if (!loginId) throw new ApiError('unauthorized', 'this link is not valid');
+  const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
+  const l = await db.prepare(
+    `SELECT l.id, l.family_id, l.updated_at FROM portal_logins l JOIN families f ON f.id = l.family_id
+     WHERE l.id = ?1 AND l.status = 'sent' AND l.expires_at > ?2 AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL`,
+  ).bind(loginId, at).first<{ id: string; family_id: string; updated_at: string }>();
+  if (!l) throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
+  const token = randomToken(), sid = ulid();
+  // مرة واحدة بس: لو لينك اتفتح مرتين في نفس اللحظة، واحد بس بيعدي (optimistic check).
+  tx.expect('portal_logins', l.id, l.updated_at);
+  tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
+    { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
+  tx.run('INSERT INTO portal_sessions (id, family_id, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5)',
+    [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor],
+    { entity: 'portal_sessions', entityId: sid, action: 'create', after: { family_id: l.family_id } });
+  await tx.commit();
+  c.header('Set-Cookie', cookie(token, SESSION_TTL_MS));
+  return c.json({ ok: true });
+};
+
+export const logout: RouteHandler = async (c) => {
+  const s = await currentSession(c, new Date());
+  if (s) {
+    const at = new Date().toISOString();
+    c.var.tx.run('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE id = ?1 AND revoked_at IS NULL', [s.id, at],
+      { entity: 'portal_sessions', entityId: s.id, action: 'revoke', after: { reason: 'logout' } });
+    await c.var.tx.commit();
+  }
+  c.header('Set-Cookie', clearCookie());
+  return c.json({ ok: true });
+};
+
+// ===== صفحة الأسرة (قراءة بس) =====
+const first = (s: string | null) => (s ?? '').trim().split(/\s+/)[0]?.slice(0, 40) ?? '';
+export const me: RouteHandler = async (c) => {
+  const now = new Date(), db = c.env.DB;
+  const s = await currentSession(c, now);
+  if (!s) throw new ApiError('unauthorized', 'sign in again');
+  const fam = s.family_id;
+  const f = await db.prepare('SELECT parent_name, timezone FROM families WHERE id = ?1').bind(fam).first<{ parent_name: string | null; timezone: string | null }>();
+  const children = (await db.prepare('SELECT id, name FROM children WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY created_at').bind(fam).all<{ id: string; name: string | null }>()).results;
+  const lessons = (await db.prepare(
+    `SELECT l.starts_at, l.duration_min, l.status, s.child_id, t.name AS teacher_name FROM lessons l
+     JOIN subscriptions s ON s.id = l.subscription_id LEFT JOIN teachers t ON t.id = l.teacher_id
+     WHERE l.family_id = ?1 AND l.deleted_at IS NULL AND l.status = 'scheduled' AND l.starts_at >= ?2 AND l.starts_at < ?3
+     ORDER BY l.starts_at LIMIT 30`,
+  ).bind(fam, now.toISOString(), new Date(now.getTime() + 14 * 86_400_000).toISOString())
+    .all<{ starts_at: string; duration_min: number; status: string; child_id: string; teacher_name: string | null }>()).results;
+  const inv = (await db.prepare("SELECT id, period_start, period_end, due_date FROM invoices WHERE family_id = ?1 AND status IN ('open','partial') AND deleted_at IS NULL ORDER BY due_date LIMIT 24")
+    .bind(fam).all<{ id: string; period_start: string; period_end: string; due_date: string | null }>()).results;
+  const amounts = new Map((await invoiceRows(db, inv.map((i) => i.id))).map((r) => [r.id, r]));
+  const links = new Map((await db.prepare("SELECT invoice_id, url FROM payment_links WHERE family_id = ?1 AND status = 'open' AND url IS NOT NULL").bind(fam).all<{ invoice_id: string; url: string }>()).results.map((l) => [l.invoice_id, l.url]));
+  const reports = (await db.prepare(
+    `SELECT month, child_id, memorized_from, memorized_to, rating, surah_completed FROM progress_reports
+     WHERE child_id IN (SELECT id FROM children WHERE family_id = ?1) AND sent_to_parent_at IS NOT NULL AND deleted_at IS NULL ORDER BY month DESC LIMIT 12`,
+  ).bind(fam).all<{ month: string; child_id: string; memorized_from: string | null; memorized_to: string | null; rating: number | null; surah_completed: number }>()).results;
+  const childName = new Map(children.map((ch) => [ch.id, first(ch.name)]));
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    parent_first_name: first(f?.parent_name ?? null),
+    timezone: f?.timezone ?? null,
+    children: children.map((ch) => ({ first_name: first(ch.name) })),
+    lessons: lessons.map((l) => ({ starts_at: l.starts_at, duration_min: l.duration_min, child: childName.get(l.child_id) ?? '', teacher: first(l.teacher_name) })),
+    invoices: inv.flatMap((i) => {
+      const a = amounts.get(i.id);
+      if (!a) return [];
+      return [{ period_start: i.period_start, period_end: i.period_end, due_date: i.due_date, currency: a.currency, total: a.total, balance: a.total - a.allocated, pay_url: links.get(i.id) ?? null }];
+    }),
+    reports: reports.map((r) => ({ month: r.month, child: childName.get(r.child_id) ?? '', memorized_from: r.memorized_from, memorized_to: r.memorized_to, rating: r.rating, surah_completed: r.surah_completed === 1 })),
+  });
+};
+
+// ===== الصيانة والخصوصية =====
+/** كل ٥ دقايق: لينكات الدخول اللي عدّت مهلتها ← expired (عشان السجل يبقى صادق). */
+export const portalCleanup: PeriodicHook = async ({ env, tx, now }) => {
+  const at = now.toISOString();
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM portal_logins WHERE status IN ('queued','sent') AND expires_at <= ?1").bind(at).first<{ n: number }>();
+  if (!n?.n) return;
+  tx.run("UPDATE portal_logins SET status = 'expired', updated_at = ?1 WHERE status IN ('queued','sent') AND expires_at <= ?1", [at],
+    { entity: 'portal_logins', entityId: 'expired', action: 'expire', after: { rows: n.n } });
+};
+
+/** دمج/إخفاء: كل الجلسات واللينكات المفتوحة للكروت دي بتتقفل (ولي الأمر يطلب لينك جديد على الكارت النهائي). */
+async function closeFor(env: HandlerCtx['env'], tx: HandlerCtx['tx'], now: Date, familyId: string, reason: string) {
+  const at = now.toISOString(), fams = `(SELECT value FROM json_each(?1))`;
+  const list = JSON.stringify(await familyAndMerged(env.DB, familyId));
+  const s = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_sessions WHERE revoked_at IS NULL AND family_id IN ${fams}`).bind(list).first<{ n: number }>();
+  if (s?.n) tx.run(`UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE revoked_at IS NULL AND family_id IN ${fams}`, [list, at],
+    { entity: 'portal_sessions', entityId: familyId, action: 'revoke', after: { reason, rows: s.n } });
+  const l = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_logins WHERE status IN ('queued','sent') AND family_id IN ${fams}`).bind(list).first<{ n: number }>();
+  if (l?.n) tx.run(`UPDATE portal_logins SET status = 'expired', updated_at = ?2 WHERE status IN ('queued','sent') AND family_id IN ${fams}`, [list, at],
+    { entity: 'portal_logins', entityId: familyId, action: 'expire', after: { reason, rows: l.n } });
+}
+async function familyAndMerged(db: D1Database, familyId: string): Promise<string[]> {
+  return (await db.prepare(`SELECT value AS id FROM (SELECT ?1 AS value UNION SELECT id FROM families WHERE id IN ${FAMILY_AND_MERGED_SQL})`).bind(familyId).all<{ id: string }>()).results.map((r) => r.id);
+}
+export const onFamilyMerged: EventHandler<'family.merged'> = async (e, { env, tx, now }) => closeFor(env, tx, now, e.payload.sourceFamilyId, 'merged');
+export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, { env, tx, now }) => closeFor(env, tx, now, e.payload.familyId, 'anonymized');

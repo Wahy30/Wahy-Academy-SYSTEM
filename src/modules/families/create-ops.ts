@@ -3,6 +3,7 @@ import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { normalizePhone, PhoneError, phoneDefaults } from '../../shared/phone';
+import { readConfig } from '../../config/read';
 import { ulid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
@@ -149,7 +150,7 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
   if (existing) throw new ApiError('conflict', 'الرقم مسجل');
 
   const primary = contacts.find((c) => c.is_primary)!;
-  const auto = phoneDefaults(primary.phone_e164);
+  const auto = phoneDefaults(primary.phone_e164, { canada: (await readConfig(db, 'crm_sales.market_canada')) === 1 });
   const manualTz = input.timezone === undefined || input.timezone === null || input.timezone === '' ? null : timeZone(input.timezone);
   const timezone = manualTz ?? auto.timezone;
   const timezone_source = manualTz ? 'manual' : 'auto';

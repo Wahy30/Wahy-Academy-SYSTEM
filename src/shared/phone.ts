@@ -98,11 +98,27 @@ const ZONES: Record<string, string> = {
   'Pacific/Honolulu': '808',
 };
 
+/**
+ * المرحلة ٤ (Q45): كندا كسوق — بيتفعل من الإعدادات (crm_sales.market_canada). نفس قاعدة أمريكا:
+ * أكواد بتعدي حدود منطقتين (807، 709، 867) أو مش جغرافية (600) مش هنا ← timezone = NULL والموظف بيحددها.
+ */
+const CA_ZONES: Record<string, string> = {
+  'America/Toronto': '226 249 289 343 365 382 416 437 519 548 613 647 683 705 742 753 905 263 354 367 418 438 450 468 514 579 581 819 873',
+  'America/Winnipeg': '204 431 584',
+  'America/Regina': '306 474 639',
+  'America/Edmonton': '368 403 587 780 825',
+  'America/Vancouver': '236 250 257 604 672 778',
+  'America/Halifax': '782 902',
+  'America/Moncton': '428 506',
+};
+
 const set = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
 const CANADA_SET = set(CANADA);
 const CARIBBEAN_SET = set(CARIBBEAN);
 const ZONE_BY_CODE = new Map<string, string>();
 for (const [zone, codes] of Object.entries(ZONES)) for (const c of set(codes)) ZONE_BY_CODE.set(c, zone);
+const CA_ZONE_BY_CODE = new Map<string, string>();
+for (const [zone, codes] of Object.entries(CA_ZONES)) for (const c of set(codes)) CA_ZONE_BY_CODE.set(c, zone);
 
 /** كام كود دولة شائع برّا أمريكا الشمالية — للعرض بس (الدولة). */
 const COUNTRY_PREFIX: [string, string, string | null][] = [
@@ -122,12 +138,17 @@ export interface PhoneDefaults {
   outOfMarket: boolean;
 }
 
+export interface MarketOptions {
+  /** كندا جوه السوق (إعداد crm_sales.market_canada). الافتراضي لأ. */
+  canada?: boolean;
+}
+
 /** القيم الافتراضية من رقم E.164 (لازم يكون متطبع). */
-export function phoneDefaults(e164: string): PhoneDefaults {
+export function phoneDefaults(e164: string, market: MarketOptions = {}): PhoneDefaults {
   const d = e164.replace(/^\+/, '');
   if (d.startsWith('1') && d.length === 11) {
     const area = d.slice(1, 4);
-    if (CANADA_SET.has(area)) return { country: 'CA', timezone: null, outOfMarket: true };
+    if (CANADA_SET.has(area)) return market.canada ? { country: 'CA', timezone: CA_ZONE_BY_CODE.get(area) ?? null, outOfMarket: false } : { country: 'CA', timezone: null, outOfMarket: true };
     if (CARIBBEAN_SET.has(area)) return { country: null, timezone: null, outOfMarket: true };
     if (US_TERRITORIES[area]) return { country: 'US', timezone: US_TERRITORIES[area]!, outOfMarket: true };
     return { country: 'US', timezone: ZONE_BY_CODE.get(area) ?? null, outOfMarket: false };
@@ -138,3 +159,5 @@ export function phoneDefaults(e164: string): PhoneDefaults {
 
 /** للاختبارات: مفيش area code متكرر بين منطقتين. */
 export const _zoneTableSize = () => ZONE_BY_CODE.size;
+/** للاختبارات: كل كود في جدول كندا موجود في قائمة أكواد كندا. */
+export const _canadaZoneCodes = () => [...CA_ZONE_BY_CODE.keys()].filter((c) => !CANADA_SET.has(c));

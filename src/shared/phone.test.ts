@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizePhone, phoneDefaults } from './phone';
+import { _canadaZoneCodes, normalizePhone, phoneDefaults } from './phone';
 
 // أرقام وهمية بس (555-01xx).
 describe('تطبيع الأرقام لـ E.164', () => {
@@ -41,4 +41,21 @@ describe('القيم الافتراضية من كود الرقم', () => {
     expect(phoneDefaults('+201000000001')).toEqual({ country: 'EG', timezone: 'Africa/Cairo', outOfMarket: true });
     expect(phoneDefaults('+447700900001').outOfMarket).toBe(true);
   });
+});
+
+// المرحلة ٤ (Q46): كندا كسوق — مقفولة افتراضيًا، ولما تتفعل المنطقة الزمنية من الـ area code (والمتشاركة بين منطقتين ← null).
+describe('كندا كسوق', () => {
+  it('افتراضيًا برّا السوق، ولما تتفعل جوه السوق بمنطقتها', () => {
+    expect(phoneDefaults('+14165550100')).toEqual({ country: 'CA', timezone: null, outOfMarket: true });
+    expect(phoneDefaults('+14165550100', { canada: true })).toEqual({ country: 'CA', timezone: 'America/Toronto', outOfMarket: false });
+    expect(phoneDefaults('+16045550100', { canada: true }).timezone).toBe('America/Vancouver');
+    expect(phoneDefaults('+14035550100', { canada: true }).timezone).toBe('America/Edmonton');
+    expect(phoneDefaults('+13065550100', { canada: true }).timezone).toBe('America/Regina');
+    expect(phoneDefaults('+19025550100', { canada: true }).timezone).toBe('America/Halifax');
+    expect(phoneDefaults('+18675550100', { canada: true })).toEqual({ country: 'CA', timezone: null, outOfMarket: false });
+    // الإعداد مبيأثرش على أمريكا ولا الكاريبي
+    expect(phoneDefaults('+12125550100', { canada: true })).toEqual(phoneDefaults('+12125550100'));
+    expect(phoneDefaults('+18765550100', { canada: true }).outOfMarket).toBe(true);
+  });
+  it('كل كود في جدول المناطق كندي فعلًا', () => expect(_canadaZoneCodes()).toEqual([]));
 });

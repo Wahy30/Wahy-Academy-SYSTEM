@@ -1,6 +1,7 @@
 // الأحداث اللي وحدة families بتسمعها. كل handler idempotent.
 import type { EventHandler } from '../../contracts/module';
 import { computeStage } from '../pipeline/queries';
+import { mergePath } from './queries';
 
 /**
  * cache المرحلة (CLAUDE.md §٦: المرحلة الحالية = آخر سطر في stage_history، و families.stage_key cache جنبه).
@@ -24,4 +25,19 @@ export const onStageChanged: EventHandler<'family.stageChanged'> = async (event,
       after: { stage_key: c.stage_key, lost_reason_key: c.lost_reason_key, disqualify_reason_key: c.disqualify_reason_key, history_id: c.last_history_id },
     },
   );
+};
+
+/**
+ * المرحلة ٤: ولي الأمر ضغط «إلغاء الاشتراك» من إيميل (أو من البوابة) ← «ماتتواصلوش معايا» على الكارت النهائي (CLAUDE.md §٧ قاعدة ٨).
+ * idempotent: لو متعلم قبل كده مبيعملش حاجة. وحدة families هي الكاتب الوحيد للكارت.
+ */
+export const onOptOutRequested: EventHandler<'family.optOutRequested'> = async (event, { env, tx, now }) => {
+  const path = await mergePath(env.DB, event.payload.familyId);
+  const id = path[path.length - 1]!;
+  const f = await env.DB.prepare('SELECT contact_opt_out, deleted_at, anonymized_at FROM families WHERE id = ?1').bind(id)
+    .first<{ contact_opt_out: number; deleted_at: string | null; anonymized_at: string | null }>();
+  if (!f || f.deleted_at || f.contact_opt_out === 1) return;
+  tx.run('UPDATE families SET contact_opt_out = 1, updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0', [id, now.toISOString()],
+    { entity: 'families', entityId: id, action: 'opt_out', before: { contact_opt_out: false }, after: { contact_opt_out: true, source: event.payload.source } });
+  tx.emit('family.updated', { familyId: id, fields: ['contact_opt_out'] });
 };

@@ -213,6 +213,20 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'family_id', 'event_key', 'source_id', 'idempotency_key', 'value_minor', 'currency', 'event_at', 'status', 'skip_reason', 'attempts',
       'next_attempt_at', 'last_error', 'sent_name', 'sent_at', 'trace_id', 'test_mode'],
   },
+  // ===== المرحلة ٤: لينكات الدفع والإيميل والبوابة. مفيش عمود شخصي — العنوان والاسم بيتقروا من الكارت وقت الإرسال ومبيتخزنوش.
+  payment_links: {
+    owner: 'paylinks',
+    personal: {},
+    other: [...BASE, 'family_id', 'invoice_id', 'provider', 'mode', 'amount', 'currency', 'status', 'provider_invoice_id', 'url', 'provider_txn_id', 'error',
+      'attempts', 'checks', 'next_check_at', 'expires_at', 'opened_at', 'paid_at', 'closed_at'],
+  },
+  email_log: {
+    owner: 'email',
+    personal: {},
+    other: [...BASE, 'family_id', 'kind', 'template_key', 'ref_id', 'dedupe_key', 'status', 'skip_reason', 'attempts', 'next_attempt_at', 'last_error', 'external_id', 'sent_at'],
+  },
+  portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error'] },
+  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at'] },
   whatsapp_windows: {
     // cache مشتق من message_log (تواريخ بس).
     owner: 'conversations',

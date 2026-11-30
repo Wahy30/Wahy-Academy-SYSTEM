@@ -5,7 +5,7 @@ import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { stageFamily, stageChild, familyImportStatus, childImportStatus, importFamily, importChild, familyImportCleanup } from './import-service';
 import { stageOldChats, classifyOldChat, convertOldChat, oldChatStatus, oldChatCleanup, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat } from './old-chat-service';
-import { onStageChanged } from './handlers';
+import { onOptOutRequested, onStageChanged } from './handlers';
 import { onWhatsappMessage, onPrioritySuggested, onReferralAskSuggested } from './phase2';
 
 export const def: ModuleDef = {
@@ -62,7 +62,7 @@ export const def: ModuleDef = {
   ],
   emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'whatsapp.familyResolved', 'consent.testimonialGiven', 'consent.testimonialWithdrawn'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
-  handles: { 'family.stageChanged': 'onStageChanged', 'whatsapp.messageReceived': 'onWhatsappMessage', 'family.prioritySuggested': 'onPrioritySuggested', 'referral.askSuggested': 'onReferralAskSuggested' },
+  handles: { 'family.stageChanged': 'onStageChanged', 'whatsapp.messageReceived': 'onWhatsappMessage', 'family.prioritySuggested': 'onPrioritySuggested', 'referral.askSuggested': 'onReferralAskSuggested', 'family.optOutRequested': 'onOptOutRequested' },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus, stageOldChats, oldChatStatus, convertOldChat, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat }, handlers: { onStageChanged, onWhatsappMessage, onPrioritySuggested, onReferralAskSuggested }, jobs: { 'imports.family': importFamily, 'imports.child': importChild, 'imports.oldChatClassify': classifyOldChat }, every5m: { importCleanup: familyImportCleanup, oldChatCleanup } };
+export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus, stageOldChats, oldChatStatus, convertOldChat, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat }, handlers: { onOptOutRequested, onStageChanged, onWhatsappMessage, onPrioritySuggested, onReferralAskSuggested }, jobs: { 'imports.family': importFamily, 'imports.child': importChild, 'imports.oldChatClassify': classifyOldChat }, every5m: { importCleanup: familyImportCleanup, oldChatCleanup } };

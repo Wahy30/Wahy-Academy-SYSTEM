@@ -10,9 +10,8 @@ import { formatDate } from '../../../web/format';
 import { parseMinor } from './money';
 import { Money, Result, Table } from './parts';
 import { canRecord, validId } from './client';
+import { loadOverdue, overdueSummary } from './overdue-client';
 
-type Overdue = { id: string; family_id: string; due_date: string; total: number; allocated: number; balance: number; marked: boolean; currency: Currency };
-type OverdueList = { currency: Currency; grace_days: number; cutoff: string; invoices: Overdue[] };
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number }[] };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
@@ -31,7 +30,7 @@ export function Corrections({ me }: { me: Me }) {
 
 function OverdueSection({ me }: { me: Me }) {
   const [currency, setCurrency] = useState<Currency>('USD'), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
-  const { resource, reload } = useResource('overdue:' + me.user.id + ':' + currency, (s) => api<OverdueList>('GET', '/billing/overdue?currency=' + currency, undefined, s));
+  const { resource, reload } = useResource('overdue:' + me.user.id + ':' + currency, (s) => loadOverdue(me, currency, s));
   const families = resource.status === 'ready' ? resource.data.invoices.map((i) => i.family_id) : [];
   const dir = useDirectory(me, families, false);
   const mark = async () => {
@@ -45,9 +44,14 @@ function OverdueSection({ me }: { me: Me }) {
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
-      <Table label="الفواتير المتأخرة"><thead><tr><th scope="col">الأسرة</th><th scope="col">ميعاد الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المدفوع</th><th scope="col">الباقي</th><th scope="col">الحالة</th><th scope="col">رقم الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td>{dir.family(i.family_id)?.parent_name ?? '—'}</td><td>{formatDate(i.due_date)}</td><td><Money amount={i.total} currency={i.currency} /></td><td><Money amount={i.allocated} currency={i.currency} /></td><td><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td>{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td><bdi className="cell-id" dir="ltr">{i.id}</bdi></td></tr>)}</tbody></Table>}</Result>
+      <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة"><thead><tr><th scope="col">الأسرة</th><th scope="col">ميعاد الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المدفوع</th><th scope="col">الباقي</th><th scope="col">الحالة</th><th scope="col">رقم الفاتورة</th></tr></thead>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td>{dir.family(i.family_id)?.parent_name ?? '—'}</td><td>{formatDate(i.due_date)}</td><td><Money amount={i.total} currency={i.currency} /></td><td><Money amount={i.allocated} currency={i.currency} /></td><td><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td>{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td><bdi className="cell-id" dir="ltr">{i.id}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
+}
+
+/** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
+export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSummary> }) {
+  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{summary.count} فاتورة متأخرة · الباقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}</p>;
 }
 
 function usePaymentLookup() {

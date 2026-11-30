@@ -1,0 +1,134 @@
+// لوحة المالك (شكل Stitch الكثيف — قرار أحمد ٣٠ نوفمبر ٢٠٢٦). القاعدة: كل رقم هنا جاي من نفس دالة التحميل ونفس الفلاتر الافتراضية
+// اللي بتستخدمها شاشة التفاصيل بتاعته، ومن غير أي حساب منفصل — فالرقم هنا = الرقم اللي هتلاقيه لما تفتح الكارت.
+// أي حاجة السيستم مبيغذيهاش لسه بتظهر في «مؤشرات لسه مش متاحة» من غير أرقام.
+import './ownerDashboard.css';
+import type { ReactNode } from 'react';
+import type { Me } from './api';
+import { ROLE_LABELS } from './api';
+import { canOpenPage, type Page } from './access';
+import type { PageArgs } from './App';
+import { useResource, type Resource } from './useResource';
+import { formatDate, formatInstant, todayInCairo } from './format';
+import { useDirectory } from './directory';
+import { EmptyState, ErrorState, LoadingState } from './components';
+import { canReadPeriodReports, canReadReports, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, previousMonth, type HealthStatus } from '../modules/reports/ui/client';
+import { Bars, defaultRange, numberText } from '../modules/reports/ui/ReportComponents';
+import { STAGE_DEFAULT_LABELS } from '../modules/reports/ui/FunnelReport';
+import { canReadOverdue, loadOverdue, overdueSummary } from '../modules/billing/ui/overdue-client';
+import { Money } from '../modules/billing/ui/parts';
+import { listSubscriptions, readSubscriptions } from '../modules/subscriptions/ui/client';
+import { defaultSubscriptions } from '../modules/subscriptions/ui/validation';
+import { canReadTasks, listTasks, taskLabel } from '../modules/tasks/ui/client';
+import type { StageKey } from '../contracts/types';
+
+type Nav = (page: Page, args?: PageArgs) => void;
+
+/** نفس الاستعلامات اللي بتفتح بيها كل شاشة تفاصيل (مصدّرة عشان اختبار المطابقة يستخدمها هو كمان). */
+export const DASHBOARD_SOURCES = {
+  hoursMonth: () => todayInCairo().slice(0, 7),                       // HoursReport: الشهر الحالي
+  monthlyMonth: () => previousMonth(todayInCairo().slice(0, 7)),      // MonthlyReport: الشهر اللي فات
+  funnelRange: () => defaultRange(),                                  // FunnelReport: آخر ٣٠ يوم
+  subscriptions: (status: 'active' | 'paused') => ({ ...defaultSubscriptions(), status }), // Subscriptions بفلتر الحالة
+  tasks: { status: 'open' as const, scope: '' as const },             // Tasks: الافتراضي «مفتوحة»
+};
+
+export const canSeeOwnerDashboard = (me: Me) => me.user.role === 'owner' || me.user.role === 'admin';
+
+/** الويدجتس اللي في تصميم Stitch والسيستم مش قادر يغذيها برقم حقيقي له شاشة تفاصيل. بتظهر من غير أرقام. */
+export const DASHBOARD_GAPS: readonly { label: string; why: string }[] = [
+  { label: 'إجمالي الإيراد الشهري', why: 'مفيش تقرير إيراد بالشهر في السيستم لسه؛ فيه قائمة الدفعات بس، وجمعها هنا هيبقى حساب منفصل عن أي شاشة.' },
+  { label: 'مسار الإيرادات الشهرية مقابل الهدف', why: 'مفيش هدف شهري متسجل، ولا سلسلة إيراد شهرية من السيستم.' },
+  { label: 'عملات غير الدولار والجنيه (ريال، درهم، يورو)', why: 'السيستم بيسجل USD وEGP بس، ومبيجمعش العملات في رقم واحد.' },
+];
+
+function useSource<T>(enabled: boolean, key: string, load: (s: AbortSignal) => Promise<T>) {
+  return useResource<T>(enabled ? key : null, load);
+}
+function State<T>({ r, retry, children }: { r: Resource<T>; retry: () => void; children: (d: T) => ReactNode }) {
+  if (r.status === 'ready') return <>{children(r.data)}</>;
+  if (r.status === 'error') return <ErrorState message={r.message} retry={retry} />;
+  return <LoadingState />;
+}
+function Kpi<T>({ id, label, sub, r, value, open, tone }: { id: string; label: string; sub: string; r: Resource<T>; value: (d: T) => ReactNode; open: () => void; tone?: string }) {
+  return <button type="button" className={'kpi dash-kpi ' + (tone ?? '')} data-kpi={id} onClick={open}>
+    <span className="kpi-body"><span className="kpi-label">{label}</span>
+      <span className="kpi-value">{r.status === 'ready' ? value(r.data) : r.status === 'error' ? <span className="dash-unavailable">تعذر التحميل</span> : '…'}</span>
+      <span className="kpi-sub">{sub}</span></span>
+  </button>;
+}
+function Panel({ title, hint, action, children, id }: { title: string; hint?: string; action?: ReactNode; children: ReactNode; id: string }) {
+  return <section className="dash-panel" aria-labelledby={id}><header><div><h3 id={id}>{title}</h3>{hint && <p className="hint">{hint}</p>}</div>{action}</header>{children}</section>;
+}
+const HEALTH: Record<HealthStatus, string> = { ok: 'سليم', stale: 'متأخر', failed: 'فيه فشل', unknown: 'غير معروف' };
+const FUNNEL_STAGES: StageKey[] = ['new_conversation', 'qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid', 'paid'];
+
+export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) {
+  const reports = canReadReports(me), period = canReadPeriodReports(me), overdue = canReadOverdue(me), subs = readSubscriptions(me) && canOpenPage(me, 'subscriptions'), tasks = canReadTasks(me), health = canReadSystemHealth(me);
+  const hoursMonth = DASHBOARD_SOURCES.hoursMonth(), monthlyMonth = DASHBOARD_SOURCES.monthlyMonth(), range = DASHBOARD_SOURCES.funnelRange();
+  const hours = useSource(reports, 'dash-hours:' + hoursMonth, s => loadHours(me, hoursMonth, s));
+  const monthly = useSource(period, 'dash-monthly:' + monthlyMonth, s => loadMonthly(me, monthlyMonth, s));
+  const weekly = useSource(period, 'dash-weekly', s => loadWeekly(me, s));
+  const funnel = useSource(reports, 'dash-funnel:' + range.from + range.to, s => loadFunnel(me, range.from, range.to, s));
+  const usd = useSource(overdue, 'dash-overdue-usd', s => loadOverdue(me, 'USD', s));
+  const egp = useSource(overdue, 'dash-overdue-egp', s => loadOverdue(me, 'EGP', s));
+  const active = useSource(subs, 'dash-subs-active', s => listSubscriptions(me, DASHBOARD_SOURCES.subscriptions('active'), s));
+  const paused = useSource(subs, 'dash-subs-paused', s => listSubscriptions(me, DASHBOARD_SOURCES.subscriptions('paused'), s));
+  const openTasks = useSource(tasks, 'dash-tasks', s => listTasks(me, DASHBOARD_SOURCES.tasks, s));
+  const sys = useSource(health, 'dash-health', s => loadSystemHealth(me, s));
+  const pausedRows = paused.resource.status === 'ready' ? paused.resource.data.rows : [];
+  const dir = useDirectory(me, pausedRows.map(r => r.family_id));
+  const date = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+
+  return <div className="owner-dash">
+    <section className="home-hero dash-hero">
+      <div><h1>أهلًا {me.user.name}</h1><p>{ROLE_LABELS[me.user.role]} · ملخص كل أقسام الأكاديمية. كل كارت بيفتح شاشة تفاصيله بنفس الرقم.</p></div>
+      <div className="home-date"><strong>{date}</strong><span>بتوقيت القاهرة</span></div>
+    </section>
+
+    <section className="dash-kpis" aria-label="أرقام سريعة">
+      {overdue && <Kpi id="overdue" label="المتأخرات" sub="فواتير عدّى ميعادها والمهلة" tone="warn" r={usd.resource} open={() => onNavigate('corrections')}
+        value={d => { const u = overdueSummary(d); const e = egp.resource.status === 'ready' ? overdueSummary(egp.resource.data) : null;
+          return <span className="dash-money"><span data-value={u.count}>{u.count} فاتورة · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
+      {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth} tone="warn" r={hours.resource} open={() => onNavigate('reports', { tab: 'hours' })}
+        value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{numberText(d.metrics.hours_churn_percent)}٪</span>} />}
+      {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} open={() => onNavigate('reports', { tab: 'monthly' })}
+        value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{numberText(p)}٪</span>; }} />}
+      {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} open={() => onNavigate('reports', { tab: 'weekly' })}
+        value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
+      {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="طلاب بيدرسوا دلوقتي" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
+        value={d => { return <span data-value={d.rows.length}>{d.limitReached ? '+' : ''}{d.rows.length}</span>; }} />}
+      {tasks && <Kpi id="open-tasks" label="مهام مفتوحة" sub="محتاجة حد يخلّصها" tone="warn" r={openTasks.resource} open={() => onNavigate('tasks')}
+        value={d => { return <span data-value={d.rows.length}>{d.next_cursor ? '+' : ''}{d.rows.length}</span>; }} />}
+    </section>
+
+    <div className="dash-grid">
+      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`الأسر اللي دخلت كل مرحلة · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel' })}>التفاصيل</button>}>
+        <State r={funnel.resource} retry={funnel.reload}>{f => !f.available ? <p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب؛ الأرقام غير متاحة مش صفر.</p>
+          : <Bars label="قمع التحويل" items={FUNNEL_STAGES.map(k => ({ label: STAGE_DEFAULT_LABELS[k], value: f.entered[k], sample: f.stageSamples[k] }))} />}</State>
+      </Panel>}
+
+      {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<button type="button" className="link" onClick={() => onNavigate('tasks')}>كل المهام</button>}>
+        <State r={openTasks.resource} retry={openTasks.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش مهام مفتوحة." /> :
+          <ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>}</State>
+      </Panel>}
+
+      {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات المتوقفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<button type="button" className="link" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</button>}>
+        <State r={paused.resource} retry={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات متوقفة مؤقتًا." /> :
+          <div className="screen-table-scroll"><table aria-label="اشتراكات محتاجة متابعة"><thead><tr><th>الأسرة</th><th>الطفل</th><th>منطقة الجدول</th><th>الرجوع المتوقع</th><th>المتفق عليه</th></tr></thead>
+            <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? '—'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? '—'}</bdi></td><td dir="ltr">{r.schedule_tz}</td><td>{formatDate(r.pause_return_date)}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : '—'}</td></tr>)}</tbody></table></div>}</State>
+      </Panel>}
+
+      {health && <Panel id="dash-health-h" title="تنبيهات النظام" hint="الـ Cron والأحداث والمهام المجدولة" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>
+        <State r={sys.resource} retry={sys.reload}>{h => <ul className="dash-list dash-health">
+          {([['الـ Cron (كل ٥ دقايق)', h.cron.every5m.status], ['الـ Cron اليومي', h.cron.daily.status], ['الأحداث', h.events.status], ['المهام المجدولة', h.jobs.status], ['الأرقام اليومية', h.dailyStats.status], ['تنبيهات مفتوحة', h.alerts.status]] as [string, HealthStatus][]).map(([l, s]) =>
+            <li key={l} className={'h-' + s}><strong>{l}</strong><span>{HEALTH[s]}</span></li>)}
+          {h.events.failed !== null && h.events.failed > 0 && <li className="h-failed"><strong>أحداث فشلت نهائيًا</strong><span>{numberText(h.events.failed)}</span></li>}
+        </ul>}</State>
+      </Panel>}
+
+      <Panel id="dash-gaps-h" title="مؤشرات لسه مش متاحة" hint="موجودة في التصميم، بس السيستم مبيطلعهاش برقم حقيقي لسه — فمش بنعرض أرقام ليها.">
+        <ul className="dash-gaps">{DASHBOARD_GAPS.map(g => <li key={g.label}><strong>{g.label}</strong><span>{g.why}</span></li>)}</ul>
+      </Panel>
+    </div>
+  </div>;
+}

@@ -7,7 +7,7 @@ import { useResource } from '../../../web/useResource';
 import { loadFunnel, reportGaps, type FunnelBasis } from './client';
 import { Bars, defaultRange, GapPanel, Metric, Period, RangeFilter, ReportEmpty, ReportResult } from './ReportComponents';
 // Match Core's STAGE_DEFAULT_LABELS (core/labels.ts) without importing its worker dependencies.
-const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
+export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
   new_conversation: 'محادثة جديدة',
   qualified: 'عميل مؤهل',
   trial_booked: 'تجربة محجوزة',

@@ -15,7 +15,7 @@ interface Row {
 interface Report { level: string; rows: Row[]; total: Row }
 export const canReadAdsReport = (me: Me) => ['owner', 'admin', 'marketing'].includes(me.user.role);
 const usd = (m: number | null) => m === null ? '—' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const REASON: Record<string, string> = { zero_denominator: '—', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص تكلفة المبيعات' };
+const REASON: Record<string, string> = { zero_denominator: '—', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص مرتبات المبيعات والتسويق' };
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) {
   if (!m) return <>—</>;
   const v = m.value === null ? (REASON[m.reason ?? ''] ?? '—') : kind === 'usd' ? usd(m.value) : kind === 'pct' ? Math.round(m.value * 100) + '٪' : m.value.toFixed(2) + '×';
@@ -50,6 +50,6 @@ export function AdsReport({ me }: { me: Me }) {
       <thead><tr><th scope="col">الحملة / الإعلان</th><th scope="col">الصرف</th><th scope="col">محادثات (ميتا)</th><th scope="col">محادثات (السيستم)</th><th scope="col">Leads (ميتا)</th><th scope="col">مؤهلين (السيستم)</th><th scope="col">تجارب محجوزة / حضرت</th><th scope="col">أسر دفعت</th><th scope="col">تكلفة المحادثة</th><th scope="col">CPQL</th><th scope="col">تكلفة التجربة (محجوزة / حاضرة)</th><th scope="col">تكلفة الأسرة المدفوعة</th><th scope="col">ROAS أول شهر</th><th scope="col">CAC</th></tr></thead>
       <tbody>{resource.data.rows.map((r, i) => line(r, label(r), String(i)))}{line(resource.data.total, 'الإجمالي', 'total')}</tbody>
     </DataTable>)}
-    <p className="reports-note">«ميتا» = اللي ميتا قالته (Insights). «السيستم» = اللي حصل فعلًا في الكروت. الفرق بينهم هو المطابقة. أقل من ٢٠ حالة عليها «عينة صغيرة». CAC محتاج تكلفة المبيعات ولسه مش متسجلة.</p>
+    <p className="reports-note">«ميتا» = اللي ميتا قالته (Insights). «السيستم» = اللي حصل فعلًا في الكروت. الفرق بينهم هو المطابقة. أقل من ٢٠ حالة عليها «عينة صغيرة». CAC = (الصرف + مرتبات أقسام التسويق والمبيعات للشهر من شاشة المرتبات) ÷ الأسر المدفوعة — أوتوماتيك، ولو شهر مفيهوش مرتبات بيبان «ناقص تكلفة المبيعات».</p>
   </>;
 }

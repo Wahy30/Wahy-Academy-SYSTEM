@@ -3,13 +3,14 @@
 // - الصرف من ad_spend_daily لنفس الفترة (بتاريخ اليوم بتوقيت القاهرة). المصري بـ spend_charged (شامل VAT ومصاريف البنك) بسعر صرف اليوم (قاعدة ٤).
 // - كل رقم جنبه مصدره: meta = اللي ميتا قالته، system = اللي حصل فعلًا (قاعدة ١). أقل من ٢٠ حالة ← small_sample (قاعدة ٣).
 // - التحويل النهائي = أول دفعة (القاعدة الذهبية). ROAS أول شهر = إيراد أول دفعة من الأسر دي ÷ الصرف.
-// - CAC محتاج تكلفة المبيعات: نفس نقطة الربط بتاعة decision-metrics (salesCostFor) — لحد ما تتأكد بيطلع unavailable.
+// - CAC = (الصرف + تكلفة المبيعات) ÷ الأسر المدفوعة. تكلفة المبيعات أوتوماتيك من مرتبات أقسام الاكتساب المؤكدة (salesCostByCurrency)،
+//   الجنيه بسعر صرف آخر يوم في الشهر. أي شهر في الفترة من غير مرتبات مؤكدة ← unavailable.
 import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import { STAGE_KEYS } from '../../contracts/types';
 import { getUserRef } from '../core/queries';
 import { addDays, CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
-import { salesCostFor } from './decision-route';
+import { salesCostByCurrency } from './decision-route';
 
 export type AdsLevel = 'campaign' | 'adset' | 'ad';
 export const ADS_MAX_DAYS = 92;
@@ -167,12 +168,23 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
   const total = finish(tot);
   const months = new Set<string>(); for (let d = from!; d < to!; d = addDays(d, 1)) months.add(d.slice(0, 7));
   let salesCost: number | null = 0;
-  for (const m of months) { const v = await salesCostFor(ctx.db, m, 'USD'); salesCost = salesCost === null || v === null ? null : salesCost + v; }
-  const cac: Metric = salesCost === null ? { value: null, source: 'meta+system', small_sample: total.system.paid_families < SMALL, reason: 'sales_cost_missing' }
+  let salesReason: Metric['reason'] = null;
+  for (const m of months) {
+    const v = await salesCostByCurrency(ctx.db, m);
+    if (v === null) { salesCost = null; salesReason = 'sales_cost_missing'; break; }
+    const monthEnd = addDays(m + '-01', 40).slice(0, 7) + '-01';
+    for (const [cur, amount] of Object.entries(v)) {
+      const usd = toUsdMinor(amount!, cur, addDays(monthEnd, -1), rates);
+      if (usd === null) { salesCost = null; salesReason = 'missing_exchange_rate'; break; }
+      salesCost = salesCost === null ? null : salesCost + usd;
+    }
+    if (salesCost === null) break;
+  }
+  const cac: Metric = salesCost === null ? { value: null, source: 'meta+system', small_sample: total.system.paid_families < SMALL, reason: salesReason }
     : ratio(total.meta.spend_usd_minor === null ? null : total.meta.spend_usd_minor + salesCost, total.system.paid_families, 'meta+system');
   return {
     period: { from, to, to_exclusive: true, timezone: CAIRO_TZ }, level, basis: 'first_conversation' as const, currency: 'USD' as const,
     spend_basis: { usd: 'spend', egp: 'spend_charged (VAT + bank fees), converted at the latest EGP/USD rate on or before each day' },
-    rows: list, total: { ...total, metrics: { ...total.metrics, cac } },
+    rows: list, total: { ...total, metrics: { ...total.metrics, cac } }, sales_cost_usd_minor: salesCost,
   };
 }

@@ -22,3 +22,6 @@ export const decisionMetrics: RouteHandler = async (c) => { c.header('Cache-Cont
 export const weekly: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await weeklyReport(ctx(c), c.req.queries())); };
 export const monthly: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await monthlyReport(ctx(c), c.req.queries())); };
 export const systemHealth: RouteHandler=async c=>{c.header('Cache-Control','no-store');return c.json(await readSystemHealth(ctx(c),new URL(c.req.url).searchParams));};
+// المرحلة ٣
+import { adsReport } from './ads';
+export const ads: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await adsReport(ctx(c), c.req.queries())); };

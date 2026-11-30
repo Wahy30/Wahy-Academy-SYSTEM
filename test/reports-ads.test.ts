@@ -1,0 +1,108 @@
+// معيار المرحلة ٣ (CLAUDE.md §١٢ + TASKS.md «مطابقة ميتا بالأكاديمية + مؤشرات الإعلانات»):
+// تكلفة المحادثة / CPQL / تكلفة التجربة / تكلفة الأسرة المدفوعة / ROAS أول شهر / CAC، بتاريخ أول محادثة، لكل حملة أو إعلان،
+// مع ميتا جنب السيستم، والمصري بسعر الصرف، وتنبيه «عينة صغيرة». بيانات وهمية بس.
+import { env } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ulid } from '../src/shared/ulid';
+import { sha256Hex } from '../src/shared/crypto';
+import { computeStage } from '../src/modules/pipeline/queries';
+import { toUsdMinor } from '../src/modules/reports/ads';
+import { createCard, req, resetFamilies } from './support/families-harness';
+
+let seq = 600;
+const day = '2026-10-10', clicked = '2026-10-10T12:00:00.000Z';
+async function adFamily(campaign: string, ad: string, account: 'usd' | 'egp', at = clicked) {
+  const c = await createCard('+1310555' + String(++seq).padStart(4, '0'));
+  await env.DB.prepare(`INSERT INTO ads_attribution (id, family_id, campaign_id, campaign_name, adset_id, ad_id, ad_account, clicked_at, touch, created_at, updated_at) VALUES (?1, ?2, ?3, 'Fake campaign ' || ?3, '50', ?4, ?5, ?6, 'first', ?6, ?6)`)
+    .bind(ulid(), c.family.id, campaign, ad, account, at).run();
+  return c.family.id;
+}
+async function qualify(f: string) {
+  const cur = await computeStage(env.DB, f);
+  expect((await req('POST', '/pipeline/families/' + f + '/move', 'admin', { to_stage_key: 'qualified', expected_last_history_id: cur.last_history_id })).status).toBe(200);
+}
+async function pay(f: string, amount: number, currency: 'USD' | 'EGP') {
+  const id = ulid();
+  await env.DB.prepare(`INSERT INTO payments (id, family_id, kind, amount, currency, paid_at, idempotency_key_hash, request_hash, created_at, updated_at) VALUES (?1, ?2, 'payment', ?3, ?4, ?5, ?6, ?7, ?5, ?5)`)
+    .bind(id, f, amount, currency, '2026-10-12T10:00:00.000Z', await sha256Hex('i' + id), await sha256Hex('r' + id)).run();
+}
+async function spend(account: 'usd' | 'egp', campaign: string, ad: string, minor: number, conversations: number, leads: number, date = day) {
+  await env.DB.prepare(`INSERT INTO ad_spend_daily (id, date, account, campaign_id, adset_id, ad_id, spend, spend_charged, currency, impressions, conversations, leads, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, '50', ?5, ?6, ?7, ?8, 1000, ?9, ?10, ?11, ?11)`)
+    .bind(ulid(), date, account, campaign, ad, account === 'egp' ? Math.round(minor / 1.2) : minor, account === 'egp' ? minor : null, account.toUpperCase(), conversations, leads, new Date().toISOString()).run();
+}
+const report = (q: string, role: any = 'owner') => req('GET', '/reports/ads?' + q, role);
+
+beforeEach(async () => {
+  await env.DB.batch(['payment_allocations', 'invoice_lines', 'payments', 'invoices', 'ad_spend_daily'].map((t) => env.DB.prepare('DELETE FROM ' + t)));
+  await resetFamilies();
+});
+
+describe('تقرير الإعلانات', () => {
+  it('الحسابات بتاريخ أول محادثة لكل حملة، ميتا جنب السيستم، وعينة صغيرة', async () => {
+    const a = await adFamily('900', '1', 'usd'), b = await adFamily('900', '2', 'usd'), c = await adFamily('900', '2', 'usd');
+    await adFamily('900', '1', 'usd', '2026-09-01T12:00:00.000Z'); // أول محادثة برّا الفترة ← مش في الفوج
+    await qualify(a); await qualify(b);
+    await pay(a, 20000, 'USD'); await pay(a, 5000, 'USD'); // أول دفعة بس في ROAS أول شهر
+    await spend('usd', '900', '1', 30000, 5, 4); await spend('usd', '900', '2', 30000, 2, 1);
+    const r = await report('from=2026-10-01&to=2026-11-01');
+    expect(r.status).toBe(200);
+    expect(r.json.basis).toBe('first_conversation');
+    const row = r.json.rows.find((x: any) => x.campaign_id === '900');
+    expect(row).toMatchObject({
+      ad_account: 'usd', name: 'Fake campaign 900',
+      meta: { spend_usd_minor: 60000, conversations: 7, leads: 5 },
+      system: { conversations: 3, qualified: 2, trials_booked: 0, paid_families: 1, first_payment_usd_minor: 20000 },
+      reconciliation: { conversations_gap: -4, leads_vs_qualified_gap: -3 },
+    });
+    expect(row.metrics.cost_per_conversation).toEqual({ value: 20000, source: 'meta+system', small_sample: true, reason: null });
+    expect(row.metrics.cpql.value).toBe(30000);
+    expect(row.metrics.cost_per_paid_family.value).toBe(60000);
+    expect(row.metrics.roas_first_month.value).toBeCloseTo(0.3333, 4);
+    expect(row.metrics.cost_per_trial_booked).toMatchObject({ value: null, reason: 'zero_denominator' });
+    expect(r.json.total.metrics.cac).toMatchObject({ value: null, reason: 'sales_cost_missing' });
+
+    const ads = await report('from=2026-10-01&to=2026-11-01&level=ad');
+    expect(ads.json.rows.map((x: any) => [x.ad_id, x.system.conversations, x.meta.spend_usd_minor]).sort()).toEqual([['1', 1, 30000], ['2', 2, 30000]]);
+    void c;
+  });
+
+  it('الصلاحيات: المالك والإدارة والتسويق بس، والمدخلات بتتحقق', async () => {
+    for (const role of ['owner', 'admin', 'marketing']) expect((await report('from=2026-10-01&to=2026-11-01', role)).status).toBe(200);
+    for (const role of ['sales', 'coordinator', 'teacher']) expect((await report('from=2026-10-01&to=2026-11-01', role)).status).toBe(403);
+    expect((await report('from=2026-10-01&to=2027-10-01')).status).toBe(400);
+    expect((await report('from=2026-10-01&to=2026-11-01&level=x')).status).toBe(400);
+  });
+
+  it('تحويل العملة بالاتجاهين', () => {
+    const rates = [{ from_currency: 'EGP', to_currency: 'USD', effective_date: '2026-01-01', rate_scaled: 20000 }];
+    expect(toUsdMinor(500000, 'EGP', '2026-02-01', rates)).toBe(10000);
+    expect(toUsdMinor(500000, 'EGP', '2025-12-31', rates)).toBeNull();
+    expect(toUsdMinor(123, 'USD', '2020-01-01', [])).toBe(123);
+  });
+  it('الحساب المصري بـ spend_charged بسعر الصرف، ومن غير سعر ← unavailable', async () => {
+    await adFamily('901', '7', 'egp');
+    await spend('egp', '901', '7', 500000, 3, 1); // 5,000 جنيه شامل VAT
+    let r = await report('from=2026-10-01&to=2026-11-01');
+    let row = r.json.rows.find((x: any) => x.campaign_id === '901');
+    expect(row.meta).toMatchObject({ spend_native_minor: 500000, spend_currency: 'EGP', spend_usd_minor: null });
+    expect(row.metrics.cost_per_conversation.reason).toBe('missing_exchange_rate');
+    await env.DB.prepare(`INSERT INTO exchange_rates (id, from_currency, to_currency, effective_date, rate_scaled, rate_scale, idempotency_key_hash, created_at, created_by) VALUES (?1, 'USD', 'EGP', '2026-10-01', 50000000, 1000000, ?2, ?3, 'u_admin')`)
+      .bind(ulid(), await sha256Hex('rate1'), new Date().toISOString()).run();
+    r = await report('from=2026-10-01&to=2026-11-01');
+    row = r.json.rows.find((x: any) => x.campaign_id === '901');
+    expect(row.meta.spend_usd_minor).toBe(10000); // 5,000 ÷ 50 = 100 دولار
+    expect(row.metrics.cost_per_conversation.value).toBe(10000);
+  });
+
+});
+
+describe('إكمال الإسناد من الصرف', () => {
+  it('أسرة جاية بـ ad_id بس (من respond.io) بتتنسب لحملتها من صفوف الصرف', async () => {
+    const c = await createCard('+1310555' + String(++seq).padStart(4, '0'));
+    await env.DB.prepare(`INSERT INTO ads_attribution (id, family_id, ad_id, ctwa_clid, clicked_at, touch, created_at, updated_at) VALUES (?1, ?2, '4242', 'clid-x', ?3, 'first', ?3, ?3)`)
+      .bind(ulid(), c.family.id, clicked).run();
+    await spend('usd', '905', '4242', 10000, 1, 0);
+    const r = await report('from=2026-10-01&to=2026-11-01');
+    expect(r.json.rows.find((x: any) => x.campaign_id === '905')).toMatchObject({ ad_account: 'usd', system: { conversations: 1 }, meta: { spend_usd_minor: 10000 } });
+  });
+});

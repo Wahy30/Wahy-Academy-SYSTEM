@@ -206,6 +206,13 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'broadcast_id', 'at', 'by_user_id', 'external_id', 'provider_contact_id', 'ad_referral', 'ad_id', 'ad_campaign_id', 'attempts',
     ],
   },
+  // ===== المرحلة ٣ (CLAUDE.md §١٠ ميتا): سجل التحويلات. مفيش عمود شخصي — الرقم والإيميل بيتشفروا وقت الإرسال ومبيتخزنوش.
+  meta_events: {
+    owner: 'meta',
+    personal: {},
+    other: [...BASE, 'family_id', 'event_key', 'source_id', 'idempotency_key', 'value_minor', 'currency', 'event_at', 'status', 'skip_reason', 'attempts',
+      'next_attempt_at', 'last_error', 'sent_name', 'sent_at', 'trace_id', 'test_mode'],
+  },
   whatsapp_windows: {
     // cache مشتق من message_log (تواريخ بس).
     owner: 'conversations',

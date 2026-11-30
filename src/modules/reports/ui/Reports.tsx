@@ -9,9 +9,10 @@ import { HoursReport } from './HoursReport';
 import { StopReasonsReport } from './StopReasonsReport';
 import { GapPanel } from './ReportComponents';
 import { MonthlyReport, WeeklyReport } from './PeriodReports';
+import { AdsReport, canReadAdsReport } from './AdsReport';
 const baseTabs=[['funnel','مراحل التحويل'],['hours','الساعات والنمو'],['stops','أسباب التوقف']] as const;
 const periodTabs=[['weekly','التقرير الأسبوعي'],['monthly','تقرير المالك الشهري']] as const;
-type Tab=typeof baseTabs[number][0]|typeof periodTabs[number][0];
+type Tab=typeof baseTabs[number][0]|typeof periodTabs[number][0]|'ads';
 export function Reports({me}:{me:Me}){
   if(!canReadReports(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me}/>;
@@ -19,8 +20,8 @@ export function Reports({me}:{me:Me}){
 function Screen({me}:{me:Me}){
   const [tab,setTab]=useState<Tab>('funnel');
   return <section className="reports-screen" dir="rtl"><PageHeader title="التقارير" action={<span className="reports-preview"><StatusBadge>نسخة تجريبية · قيد المراجعة</StatusBadge></span>}><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
-    <nav className="reports-tabs" aria-label="أقسام التقارير">{(canReadPeriodReports(me)?[...baseTabs,...periodTabs]:baseTabs).map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</nav>
-    <section className="reports-panel">{tab==='weekly'?<WeeklyReport me={me}/>:tab==='monthly'?<MonthlyReport me={me}/>:tab==='funnel'?<FunnelReport me={me}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</section>
+    <nav className="reports-tabs" aria-label="أقسام التقارير">{[...(canReadPeriodReports(me)?[...baseTabs,...periodTabs]:baseTabs),...(canReadAdsReport(me)?[['ads','الإعلانات (ميتا)'] as const]:[])].map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</nav>
+    <section className="reports-panel">{tab==='ads'?<AdsReport me={me}/>:tab==='weekly'?<WeeklyReport me={me}/>:tab==='monthly'?<MonthlyReport me={me}/>:tab==='funnel'?<FunnelReport me={me}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</section>
     <GapPanel items={[{label:'اكتمال البيانات',value:reportGaps.dataCompleteness,why:'مؤشر الاكتمال غير مرتبط بمصدر معتمد حاليًا.'}]}/>
   </section>;
 }

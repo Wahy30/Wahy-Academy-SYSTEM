@@ -53,3 +53,13 @@ export const period=secure(async c=>{
   c.header('Cache-Control', 'no-store');
   return c.json(await spendPeriod(ctx(c), c.env, c.req.query('from') ?? '', c.req.query('to') ?? ''));
 }, ['from', 'to']);
+
+// ===== المرحلة ٣: CAPI والجماهير =====
+import { capiStatus, saveCapi, queueCapiTest, retryFailed, queueAudienceSync, disconnectCapi } from './capi';
+const capiSecure=(run:RouteHandler):RouteHandler=>async c=>{c.header('Cache-Control','no-store');return run(c);};
+export const capiGet=capiSecure(async c=>c.json(await capiStatus(ctx(c),c.env)));
+export const capiSave=capiSecure(async c=>c.json(await saveCapi(ctx(c),c.env,await readJsonObject(c.req.raw,'meta'))));
+export const capiTest=capiSecure(async c=>{await empty(c);return c.json(await queueCapiTest(ctx(c),c.env),202);});
+export const capiRetry=capiSecure(async c=>{await empty(c);return c.json(await retryFailed(ctx(c),c.env),202);});
+export const audienceSync=capiSecure(async c=>{await empty(c);return c.json(await queueAudienceSync(ctx(c),c.env,c.req.param('key')),202);});
+export const capiDisconnect=capiSecure(async c=>{await empty(c);return c.json(await disconnectCapi(ctx(c),c.env));});

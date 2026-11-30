@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
+import { MetaCapi } from '../../meta/ui/MetaCapi';
 import { Templates } from '../../conversations/ui/Templates';
 import { OldChats } from '../../imports/ui/OldChats';
 import type { Me } from '../../../web/api';
@@ -84,6 +85,7 @@ export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false
       {me && canEditFinanceSettings(me) && <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>}
       {me && canEditFinanceSettings(me) && <Templates />}
       {canManageMeta && <MetaConnection />}
+      {canManageMeta && <MetaCapi />}
       {canManageMeta && <RespondioConnection />}
       {canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
     </section>

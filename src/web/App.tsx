@@ -20,6 +20,7 @@ import { ProgressReports } from '../modules/subscriptions/ui/ProgressReports';
 import { Conversations } from '../modules/conversations/ui/Conversations';
 import { Broadcasts } from '../modules/conversations/ui/Broadcasts';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
+import { WeeklySummary } from '../modules/assistant/ui/WeeklySummary';
 import { Billing } from '../modules/billing/ui/Billing';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
 import { Expenses } from '../modules/billing/ui/Expenses';
@@ -36,7 +37,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
   switch (page) {
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'decisionMetrics': return <DecisionMetrics />;
+    case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
     case 'reports': return <Reports me={me} />;
     case 'systemHealth': return <SystemHealth me={me} />;
     case 'families': return <Families me={me} initialId={familyId} />;

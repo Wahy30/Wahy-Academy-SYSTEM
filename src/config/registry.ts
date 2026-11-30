@@ -60,7 +60,23 @@ export const CONFIG_REGISTRY=[
   /** 0 off, 1 on: the assistant (Workers AI, free plan). Drafts only, never sends. */
   {key:'integrations.ai_enabled',group:'integrations',type:'int',min:0,max:1,default:0,sensitive:false,approval:false,class:2,decision:'Q42'},
   /** Daily neuron budget kept under the free 10,000. */
-  {key:'integrations.ai_daily_neuron_limit',group:'integrations',type:'int',min:100,max:10000,default:8000,sensitive:false,approval:false,class:2,decision:'Q42'}
+  {key:'integrations.ai_daily_neuron_limit',group:'integrations',type:'int',min:100,max:10000,default:8000,sensitive:false,approval:false,class:2,decision:'Q42'},
+  // Phase 4 (Ahmed 30 Nov 2026 «نفذ المرحلة الرابعة»). Everything off by default; the owner turns each on from Settings.
+  /** 0 off, 1 on: create a PayPal payment link automatically when a USD invoice is issued. */
+  {key:'integrations.paylink_auto_on_invoice',group:'integrations',type:'int',min:0,max:1,default:0,sensitive:true,approval:true,class:2,decision:'Q44'},
+  /** 0 off, 1 on: email the payment link to the parent when it opens (service email, not marketing). */
+  {key:'integrations.email_payment_link',group:'integrations',type:'int',min:0,max:1,default:0,sensitive:true,approval:true,class:2,decision:'Q44'},
+  /** 0 off, 1 on: email a reminder (with the open link if any) when an invoice becomes overdue. */
+  {key:'integrations.email_overdue_reminder',group:'integrations',type:'int',min:0,max:1,default:0,sensitive:true,approval:true,class:2,decision:'Q44'},
+  /** 0 off, 1 on: the parent portal. TODO(CLAUDE.md §11): turn on only after the legal privacy review. */
+  {key:'integrations.parent_portal_enabled',group:'integrations',type:'int',min:0,max:1,default:0,sensitive:true,approval:true,class:2,decision:'Q45'},
+  /** 0 off, 1 on: follow up +1 families by email once WhatsApp has been quiet for N days (CLAUDE.md §10 US rule). */
+  {key:'crm_sales.email_followup_enabled',group:'crm_sales',type:'int',min:0,max:1,default:0,sensitive:true,approval:true,class:2,decision:'Q44'},
+  {key:'crm_sales.email_followup_after_days',group:'crm_sales',type:'int',min:3,max:30,default:7,sensitive:true,approval:true,class:2,decision:'Q44'},
+  {key:'crm_sales.email_followup_every_days',group:'crm_sales',type:'int',min:3,max:60,default:7,sensitive:true,approval:true,class:2,decision:'Q44'},
+  {key:'crm_sales.email_followup_max',group:'crm_sales',type:'int',min:1,max:5,default:2,sensitive:true,approval:true,class:2,decision:'Q44'},
+  /** 0 off, 1 on: Canadian +1 numbers are inside the target market (timezone from the area code). Billing stays in USD until CAD is approved. */
+  {key:'crm_sales.market_canada',group:'crm_sales',type:'int',min:0,max:1,default:0,sensitive:true,approval:true,class:2,decision:'Q46'}
 ] as const satisfies readonly ConfigDefinition[];
 export type ConfigKey=(typeof CONFIG_REGISTRY)[number]['key'];
 export type DefinitionFor<K extends ConfigKey>=Extract<(typeof CONFIG_REGISTRY)[number],{key:K}>;

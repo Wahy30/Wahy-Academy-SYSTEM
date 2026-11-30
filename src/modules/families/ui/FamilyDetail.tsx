@@ -1,4 +1,5 @@
 import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
+import { FamilyPayLinks } from '../../paylinks/ui/FamilyPayLinks';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -35,6 +36,7 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
       {writable&&<button type="button" className="link" disabled={busy} onClick={()=>{if(window.confirm(f.contact_opt_out?'السماح بالتواصل مجددًا؟':'تسجيل طلب عدم التواصل؟'))void submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:!f.contact_opt_out})});}}>{f.contact_opt_out?'السماح بالتواصل':'عدم التواصل'}</button>}
       </section>{writable&&editing&&<FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/>}
       <FamilyPaymentRequest me={me} family={f}/>
+      {!f.anonymized_at&&!f.merged_into_id&&<FamilyPayLinks me={me} familyId={f.id}/>}
       <FamilyContacts contacts={contacts} phones={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyChildren children={children} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyQualification answers={qualification_answers} objections={objections} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>

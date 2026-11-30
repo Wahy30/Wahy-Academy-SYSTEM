@@ -351,3 +351,8 @@ button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important;
 .drive-fields { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: end; }
 .drive-fields label { display: grid; gap: .3rem; font-weight: 600; }
 .drive-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+
+/* المرحلة ٤: صفحات ولي الأمر العامة (إنجليزي، من غير القائمة). */
+.public-page { max-width: 640px; margin: 2rem auto; padding: 1rem; text-align: left; }
+.public-page .sidebar-brand { margin-bottom: 1.5rem; }
+.public-page form, .public-page section { margin: 1rem 0; display: grid; gap: .5rem; }

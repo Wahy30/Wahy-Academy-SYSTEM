@@ -9,6 +9,9 @@ import type { Me } from '../../../web/api';
 import { ConfigGroup } from '../../billing/ui/FinanceSettings';
 import { canEditFinanceSettings } from '../../billing/ui/finance-settings-client';
 import { BackupSettings } from './BackupSettings';
+import { PayPalConnection } from '../../paylinks/ui/PayPalConnection';
+import { GmailConnection } from '../../email/ui/GmailConnection';
+import { EmailTemplates } from '../../email/ui/EmailTemplates';
 
 interface Label {
   key: string;
@@ -87,6 +90,9 @@ export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false
       {canManageMeta && <MetaConnection />}
       {canManageMeta && <MetaCapi />}
       {canManageMeta && <RespondioConnection />}
+      {canManageMeta && <PayPalConnection />}
+      {canManageMeta && <GmailConnection />}
+      {me && canEditFinanceSettings(me) && <EmailTemplates />}
       {canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
     </section>
   );

@@ -7,6 +7,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { phoneDefaults } from '../../shared/phone';
+import { readConfig } from '../../config/read';
 import { parseLimit } from '../../shared/limit';
 import { assignee, bool, childFields, contactsInput, email, expected, fail, me, nextStepAt, oneOf, phone, queueChild, queueFamily, text, timeZone } from './create-ops';
 export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
@@ -200,7 +201,7 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
       .prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL')
       .bind(id)
       .first<{ phone_e164: string }>();
-    set.timezone = p ? phoneDefaults(p.phone_e164).timezone : null;
+    set.timezone = p ? phoneDefaults(p.phone_e164, { canada: (await readConfig(db, 'crm_sales.market_canada')) === 1 }).timezone : null;
     set.timezone_source = 'auto';
   } else if (has('timezone_source')) fail('timezone_source: send timezone to set manual, or "auto"');
 

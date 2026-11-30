@@ -27,7 +27,9 @@ export async function resetFamilies() {
   await env.DB.batch(['broadcast_recipients', 'message_log', 'broadcasts', 'segments', 'message_templates', 'whatsapp_windows', 'progress_reports',
     'referral_asks', 'testimonial_consents', 'assistant_drafts', 'assistant_usage', 'respondio_credentials',
     // المرحلة ٣: سجل تحويلات ميتا بيشاور على الكروت.
-    'meta_events', 'meta_audience_runs', 'meta_capi_credentials'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    'meta_events', 'meta_audience_runs', 'meta_capi_credentials',
+    // المرحلة ٤: الإيميل واللينكات والبوابة بيشاوروا على الكروت.
+    'email_log', 'payment_links', 'portal_sessions', 'portal_logins'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
   await env.DB.batch([
     env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),

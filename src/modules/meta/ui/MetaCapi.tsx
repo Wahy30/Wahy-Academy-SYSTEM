@@ -28,7 +28,7 @@ export function MetaCapi() {
   const [confirm, setConfirm] = useState(false);
   const raw = resource.status === 'ready' ? resource.data : null;
   // ردود ناقصة (نسخة قديمة من السيرفر) متكسرش الشاشة.
-  const d: View | null = raw ? { ...raw, events: { queued: 0, sent: 0, skipped: 0, failed: 0, last_sent_at: null, ...(raw.events ?? {}) }, audiences: Array.isArray(raw.audiences) ? raw.audiences : [] } : null;
+  const d: View | null = raw ? { ...raw, events: Object.assign({ queued: 0, sent: 0, skipped: 0, failed: 0, last_sent_at: null }, raw.events ?? {}), audiences: Array.isArray(raw.audiences) ? raw.audiences : [] } : null;
   const val = (k: keyof View) => f[k] ?? String((d?.[k] as string | null) ?? '');
   const field = (k: keyof View) => ({ value: val(k), onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }), disabled: busy, dir: 'ltr' as const });
   function save(e: FormEvent) {

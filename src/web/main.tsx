@@ -6,10 +6,11 @@ import '@fontsource/cairo/600.css';
 import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
 import { App } from './App';
+import { Portal, Unsubscribe } from './PublicPages';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {window.location.pathname === '/unsubscribe' ? <Unsubscribe /> : window.location.pathname === '/portal' ? <Portal /> : <App />}
   </StrictMode>,
 );

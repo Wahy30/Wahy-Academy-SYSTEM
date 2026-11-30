@@ -20,12 +20,12 @@
 .reports-note, .reports-period { color: #6c6254; font-size: .83rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
 .reports-period { padding: .55rem .8rem; background: #f5f0e3; border-radius: 8px; font-weight: 600; margin: 0; }
 .reports-period span { font-weight: 400; }
-.reports-notice { padding: .85rem 1rem; margin: 0; border-inline-start: 3px solid #b8892f; background: #faf4e7; color: #655133; border-radius: 8px; font-size: .9rem; }
+.reports-notice { padding: .85rem 1rem; margin: 0; border-inline-start: 3px solid var(--gold); background: color-mix(in srgb, var(--gold-soft) 45%, #fff); color: var(--gold-dark); border-radius: 8px; font-size: .9rem; }
 .reports-metric-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .75rem; }
 .reports-metric { display: grid; gap: .5rem; align-content: start; padding: 1rem; min-width: 0; border: 1px solid #e6d8bd; background: #fff; border-radius: 12px; }
 .reports-metric h4 { margin: 0; font-weight: 600; color: #665335; font-size: .87rem; overflow-wrap: anywhere; }
 .reports-metric-value { font-size: clamp(1.4rem,3vw,2rem); font-weight: 700; line-height: 1.4; color: #49391d; }
-.reports-tone-positive .reports-metric-value { color: #12644c; }
+.reports-tone-positive .reports-metric-value { color: var(--brand); }
 .reports-tone-warning .reports-metric-value { color: #92341f; }
 .reports-number { display: inline-flex; flex-wrap: wrap; gap: .35rem; align-items: baseline; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .reports-number bdi { overflow-wrap: anywhere; }
@@ -39,8 +39,8 @@
 .reports-bar-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; align-items: baseline; color: #514534; font-size: .9rem; overflow-wrap: anywhere; }
 .reports-bar-header .reports-number { font-weight: 700; }
 .reports-bar-track { height: .65rem; border-radius: 5px; overflow: hidden; background: #f1e8d7; }
-.reports-bar-track > span { display: block; height: 100%; background: #b8892f; border-radius: 5px; }
-.reports-bar-track > .positive { background: #12644c; }
+.reports-bar-track > span { display: block; height: 100%; background: var(--gold); border-radius: 5px; }
+.reports-bar-track > .positive { background: var(--brand); }
 .reports-bar-track > .warning { background: #a3361f; }
 .reports-breakdown { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .65rem; margin: 0; }
 .reports-breakdown .reports-metric-value { font-size: 1.35rem; }

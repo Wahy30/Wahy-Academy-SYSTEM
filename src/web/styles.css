@@ -1,14 +1,15 @@
 /* نظام تصميم وحي (نوفمبر ٢٠٢٦): أخضر زمردي للأفعال، ذهبي من اللوجو للمسات، خط Cairo محلي (من غير تحميل من برّا). */
 :root {
-  --brand: #0f5c4b;
-  --brand-hover: #0b4a3c;
-  --brand-soft: #e6f2ee;
-  --brand-ring: #0f5c4b33;
-  --gold: #b8892f;
-  --gold-dark: #8a6420;
-  --gold-soft: #f3e8cf;
-  --sidebar: #0d2f28;
-  --sidebar-2: #123b33;
+  /* مبنية على tokens.css — متغيرش الألوان هنا، غيّرها هناك. */
+  --brand: var(--wahy-primary);
+  --brand-hover: var(--wahy-container);
+  --brand-soft: color-mix(in srgb, var(--wahy-container) 10%, #fff);
+  --brand-ring: color-mix(in srgb, var(--wahy-container) 20%, transparent);
+  --gold: var(--wahy-gold);
+  --gold-dark: color-mix(in srgb, var(--wahy-gold) 80%, #000);
+  --gold-soft: var(--wahy-gold-light);
+  --sidebar: var(--wahy-primary);
+  --sidebar-2: var(--wahy-container);
   --sidebar-ink: #c9d8d3;
   --page: #f4f6f5;
   --surface: #ffffff;
@@ -19,11 +20,11 @@
   --ink-2: #33403c;
   --muted: #687571;
   --danger: #b3261e;
-  --danger-soft: #fdecea;
+  --danger-soft: var(--wahy-error-notice);
   --warning: #9a6700;
   --warning-soft: #fff5d6;
   --info: #1f5f8b;
-  --info-soft: #e8f1f8;
+  --info-soft: var(--wahy-surface-tint);
   --success: #1a7f4b;
   --success-soft: #e5f4ec;
   --radius: 10px;
@@ -94,7 +95,7 @@ dl { margin: 0; }
 
 /* ---------- الهيكل: قايمة جانبية + محتوى ---------- */
 .shell { min-height: 100vh; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
-.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: linear-gradient(180deg, var(--sidebar) 0, #0a2520 100%); color: var(--sidebar-ink); display: flex; flex-direction: column; border-inline-end: 1px solid #ffffff0d; scrollbar-width: thin; scrollbar-color: #ffffff26 transparent; }
+.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: linear-gradient(180deg, var(--sidebar) 0, color-mix(in srgb, var(--wahy-primary) 80%, #000) 100%); color: var(--sidebar-ink); display: flex; flex-direction: column; border-inline-end: 1px solid #ffffff0d; scrollbar-width: thin; scrollbar-color: #ffffff26 transparent; }
 .sidebar-brand { display: flex; align-items: center; gap: .75rem; padding: 1.2rem 1.25rem 1rem; border-bottom: 1px solid #ffffff12; }
 .sidebar-brand img { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; background: #fff; }
 .sidebar-brand strong { display: block; color: #fff; font-size: 1.02rem; line-height: 1.3; }
@@ -168,7 +169,7 @@ table.no-number > thead > tr::before, table.no-number > tbody > tr::before { con
 
 /* ---------- الرئيسية ---------- */
 .home { display: grid; gap: 1.5rem; max-width: 90rem; }
-.home-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.6rem 1.8rem; border-radius: 18px; color: #fff; background: radial-gradient(600px 300px at 0% 0%, #b8892f40 0, transparent 70%), linear-gradient(135deg, #0f5c4b 0, #0d2f28 100%); box-shadow: var(--shadow); }
+.home-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.6rem 1.8rem; border-radius: 18px; color: #fff; background: radial-gradient(600px 300px at 0% 0%, color-mix(in srgb, var(--gold) 25%, transparent) 0, transparent 70%), linear-gradient(135deg, var(--wahy-container) 0, var(--wahy-primary) 100%); box-shadow: var(--shadow); }
 .home-hero h1 { color: #fff; font-size: 1.6rem; margin: 0 0 .25rem; }
 .home-hero p { margin: 0; color: #cfe2dc; }
 .home-date { background: #ffffff1a; border: 1px solid #ffffff26; border-radius: 12px; padding: .6rem 1rem; text-align: center; min-width: 9rem; }
@@ -299,7 +300,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1px solid var(--border); }
 
 /* ---------- توحيد شاشات الفلوس والتقارير مع نظام التصميم ---------- */
-:is(.billing-screen, .billing-form, .billing-dialog, .invoice-screen, .expense-screen, .payroll-screen, .reports-screen, .followup-screen, .decision-screen) { --page: var(--surface-2); --surface: #fff; --ink: #17211e; --muted: #687571; --border: #e2e7e5; --primary: #0f5c4b; --gold: #b8892f; --gold-dark: #8a6420; --gold-soft: #f3e8cf; --danger: #b3261e; --success-soft: #e5f4ec; --info-soft: #e8f1f8; --warning-soft: #fff5d6; --danger-soft: #fdecea; --neutral-soft: #f4f6f5; }
+:is(.billing-screen, .billing-form, .billing-dialog, .invoice-screen, .expense-screen, .payroll-screen, .reports-screen, .followup-screen, .decision-screen) { --page: var(--surface-2); --surface: #fff; --ink: #17211e; --muted: #687571; --border: #e2e7e5; --primary: var(--brand); --danger: #b3261e; --success-soft: #e5f4ec; --warning-soft: #fff5d6; --neutral-soft: #f4f6f5; }
 .billing-screen .screen-heading h2, .billing-form .screen-heading h2, .reports-screen .screen-heading h2, .followup-screen .screen-heading h2, .decision-screen .screen-heading h2 { font-size: 1.55rem; color: var(--ink); }
 .billing-panel, .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
 .billing-panel h3, .billing-form legend { color: var(--ink); }

@@ -1,0 +1,10 @@
+/* ألوان وحي — المكان الوحيد للألوان الأساسية (لوحة نظام تصميم Stitch، اعتمدها أحمد ٣٠ نوفمبر ٢٠٢٦).
+   غيّر هنا بس: كل المتغيرات في styles.css وباقي ملفات الـ CSS مبنية على دول (فاتح/غامق/شفاف بـ color-mix). */
+:root {
+  --wahy-primary: #004335;        /* Primary — الأفعال الأساسية والشريط الجانبي */
+  --wahy-container: #0f5c4b;      /* Container — الأسطح الخضرا والـ hover */
+  --wahy-gold: #7d5700;           /* Gold Accent — اللمسات الذهبي والنصوص الذهبي */
+  --wahy-gold-light: #ffdeaa;     /* Gold Light — خلفيات ذهبي فاتحة */
+  --wahy-surface-tint: #e5eeff;   /* Surface Tint — خلفيات المعلومات */
+  --wahy-error-notice: #ffdad6;   /* Error Notice — خلفية رسايل الخطأ */
+}

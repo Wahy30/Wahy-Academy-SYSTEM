@@ -39,7 +39,7 @@ it('save, test, refresh, replace and confirmed disconnect; token is write-only',
 });
 it('owner settings only; role or permission loss unmounts the credential form',async()=>{
   let actor=me('owner');const fetcher=vi.fn(async(url:string)=>url==='/api/auth/me'?response(actor):url===path?response(empty):response({labels:[]}));vi.stubGlobal('fetch',fetcher);
-  await act(async()=>root.render(<App/>));await click('الإعدادات');expect(host.querySelector('.meta-connection')).not.toBeNull();fill();
+  await act(async()=>root.render(<App/>));await click('الإعدادات');await click('الربط والتكاملات');await act(async()=>host.querySelector<HTMLButtonElement>('button[aria-label="إدارة ربط صرف إعلانات ميتا"]')!.click());expect(host.querySelector('.meta-connection')).not.toBeNull();fill();
   actor=me('admin');fetcher.mockClear();await act(async()=>window.dispatchEvent(new Event('focus')));
   expect(host.querySelector('.meta-connection')).toBeNull();expect(fetcher.mock.calls.some(c=>c[0]===path)).toBe(false);expect(host.innerHTML).not.toContain(fake);
   actor={...me('owner'),permissions:me('owner').permissions.filter(p=>p!=='settings.manage')};fetcher.mockClear();await act(async()=>window.dispatchEvent(new Event('focus')));

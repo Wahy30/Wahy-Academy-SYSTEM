@@ -38,6 +38,7 @@ it.each(['owner','admin'] as const)('settings screen %s: owner-only, review acti
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
   try{
     await act(async()=>root.render(<App/>));await act(async()=>button('الإعدادات')!.click());
+    const oldChatsTab=button('استيراد المحادثات القديمة');if(role==='admin')expect(oldChatsTab).toBeUndefined();else await act(async()=>oldChatsTab!.click());
     const screen=host.querySelector('.old-chat-screen');
     if(role==='admin'){expect(screen).toBeNull();expect(fetcher.mock.calls.some(([url])=>url.includes('/old-chats'))).toBe(false);return;}
     expect(screen?.getAttribute('dir')).toBe('rtl');expect(screen?.querySelector('input[type=file]')).not.toBeNull();

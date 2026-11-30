@@ -31,7 +31,8 @@ it('respond.io card is owner-only in settings', async () => {
   let actor = me('owner');
   const fetcher = vi.fn(async (url: string) => url === '/api/auth/me' ? response(actor) : response({ labels: [], settings: [], items: [] }));
   vi.stubGlobal('fetch', fetcher);
-  await act(async () => root.render(<App />)); await click('الإعدادات');
+  await act(async () => root.render(<App />)); await click('الإعدادات'); await click('الربط والتكاملات');
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="إدارة ربط respond.io"]')!.click());
   expect(host.textContent).toContain('ربط respond.io');
   actor = me('admin'); fetcher.mockClear(); await act(async () => window.dispatchEvent(new Event('focus')));
   expect(host.textContent).not.toContain('ربط respond.io');

@@ -4,6 +4,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ConfigGroup } from '../../billing/ui/FinanceSettings';
+import { ErrorState, LoadingState } from '../../../web/components';
 
 type Link = { source: 'secrets' | 'screen' | null; client_saved: boolean; client_id: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null };
 type Status = { enabled: boolean; every_days: number; keep_count: number; configured: boolean; missing: string[]; can_link: boolean; link: Link; last: { status: string; date: string | null; finished_at: string | null; files: number; rows: number; error: string | null } | null };
@@ -42,7 +43,7 @@ export function BackupSettings({ me }: { me: Me }) {
     <header className="billing-panel-heading"><div><h3 id="backup-h">النسخ الاحتياطي</h3>
       <p className="hint">النسخ الأساسي تلقائي عند Cloudflare (D1 Time Travel): تقدر ترجّع القاعدة لأي لحظة في آخر ٣٠ يوم. وفوقه نسخة مشفرة بتتبعت لـ Google Drive بتاعك.</p></div>
       {d && <button type="button" className="billing-secondary" disabled={busy || !d.configured} onClick={() => void run()}>اعمل نسخة دلوقتي</button>}</header>
-    {resource.status === 'error' && <p role="alert">{resource.message}</p>}
+    {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <dl className="backup-status">
       <dt>ربط Google Drive</dt><dd>{link.linked ? `مربوط${link.linked_at ? ' من ' + formatInstant(link.linked_at) : ''} · الملفات في فولدر «Wahy Academy Backups»` : link.linking ? 'بنكمل الربط…' : 'لسه مش مربوط'}</dd>
       <dt>آخر نسخة</dt><dd>{d.last ? `${STATE[d.last.status] ?? d.last.status}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</dd>

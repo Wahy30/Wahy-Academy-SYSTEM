@@ -172,3 +172,10 @@ export const CHILD_UPCOMING_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT grou
 // المرحلة ٢ — فلتر شريحة «حضروا تجربة ومشتركوش من N يوم» (قراءة بس). ?1 = الحد (آخر تجربة حضروها قبله)، بيرجّع family_id.
 export const SEGMENT_TRIAL_ATTENDED_SQL = `SELECT t.family_id FROM trials t WHERE t.status = 'attended' AND t.deleted_at IS NULL
   GROUP BY t.family_id HAVING MAX(t.starts_at) <= ?1`;
+
+/** للمساعد: عدد التجارب حسب الحالة في فترة (بصلاحية الدور). */
+export async function trialCountsForAssistant(db: D1Database, auth: Authorization, fromIso: string, toIso: string) {
+  const s = trialScopeWhere(auth);
+  const { results } = await db.prepare(`SELECT status, COUNT(*) AS n FROM trials WHERE starts_at >= ? AND starts_at < ? AND ${s.sql} GROUP BY status`).bind(fromIso, toIso, ...s.params).all<{ status: string; n: number }>();
+  return Object.fromEntries(results.map((r) => [r.status, r.n]));
+}

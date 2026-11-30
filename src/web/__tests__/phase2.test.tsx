@@ -70,3 +70,15 @@ it('closed window: free text is blocked in the UI with the reason', async () => 
   expect(button('إرسال')!.disabled).toBe(true);
   expect(button('اكتبلي مسودة متابعة')).toBeUndefined();
 });
+
+it('weekly summary card and family conversation entry point', async () => {
+  const { WeeklySummary } = await import('../../modules/assistant/ui/WeeklySummary');
+  const { FamilyPhase2 } = await import('../../modules/families/ui/FamilyPhase2');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/assistant/weekly-summary') return response({ summary: { id: 'd1', body: 'ملخص تجريبي', status: 'ready', created_at: '2026-11-28T06:00:00Z' } });
+    return response({ items: [], allowed_now: false });
+  }));
+  await act(async () => root.render(<><WeeklySummary /><FamilyPhase2 me={me('sales')} familyId="fam_fx" closed={false} /></>));
+  expect(host.textContent).toContain('ملخص تجريبي');
+  expect(button('فتح المحادثة')).toBeDefined();
+});

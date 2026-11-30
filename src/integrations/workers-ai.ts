@@ -2,12 +2,13 @@
 // بيتنادى من jobs بس (مفيش اتصال جوه طلب المستخدم). أقل بيانات شخصية في الـ prompt: الاسم الأول بس، من غير أرقام أو إيميلات.
 import type { Env } from '../worker/env';
 
-export const ASSISTANT_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+/** Gemma 4 (26B MoE): عربي كويس وسريع ورخيص جدًا. Llama 3.1 8B اتشال من Workers AI. التفكير مقفول عشان السرعة. */
+export const ASSISTANT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export class AiUnavailable extends Error { constructor() { super('ai unavailable'); } }
 
-/** تقدير neurons (Workers AI بيحسب بالتوكن): ~٣ حروف للتوكن، أسعار llama-3.1-8b التقريبية. أعلى من الحقيقي عن قصد. */
+/** تقدير neurons (~٣ حروف للتوكن؛ Gemma 4 ≈ ٠٫٠٠٩ للتوكن الداخل و٠٫٠٢٧ للخارج). أعلى من الحقيقي عن قصد. */
 export function estimateNeurons(promptChars: number, outputTokens: number): number {
-  return Math.ceil((promptChars / 3) * 0.03 + outputTokens * 0.08) + 1;
+  return Math.ceil((promptChars / 3) * 0.012 + outputTokens * 0.04) + 1;
 }
 
 /** يشيل الأرقام الطويلة والإيميلات واللينكات من أي نص قبل ما يروح للموديل. */
@@ -18,7 +19,19 @@ export function scrub(text: string): string {
     .replace(/[+٠-٩0-9][\d٠-٩\s().-]{6,}[\d٠-٩]/g, '[رقم]');
 }
 
-export interface AssistantModel { complete(prompt: string, maxTokens: number): Promise<string> }
+/** يشيل الجمل/السطور المكررة (حماية لو الموديل لف في دايرة). */
+export function dedupe(text: string): string {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const line of text.split('\n')) {
+    const k = line.trim().replace(/\s+/g, ' ');
+    if (k && seen.has(k)) continue;
+    if (k) seen.add(k);
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export interface AssistantModel { complete(prompt: string, maxTokens: number, system?: string): Promise<string> }
 let fake: AssistantModel | undefined;
 /** للتيستات بس. */
 export function setFakeAssistantModel(m: AssistantModel | undefined) { fake = m; }
@@ -26,14 +39,16 @@ export function setFakeAssistantModel(m: AssistantModel | undefined) { fake = m;
 export function assistantModel(env: Env): AssistantModel | null {
   if (fake && env.APP_ENV === 'local') return fake;
   if (!env.AI) return null;
-  const ai = env.AI;
+  const ai = env.AI as unknown as { run(model: string, input: unknown): Promise<unknown> };
   return {
-    async complete(prompt, maxTokens) {
+    async complete(prompt, maxTokens, system) {
       let r: unknown;
-      try { r = await ai.run(ASSISTANT_MODEL, { prompt, max_tokens: maxTokens }); } catch { throw new AiUnavailable(); }
-      const text = (r as { response?: unknown } | null)?.response;
+      const messages = system ? [{ role: 'system', content: system }, { role: 'user', content: prompt }] : [{ role: 'user', content: prompt }];
+      try { r = await ai.run(ASSISTANT_MODEL, { messages, max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } }); } catch { throw new AiUnavailable(); }
+      const o = r as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
+      const text = typeof o?.response === 'string' ? o.response : o?.choices?.[0]?.message?.content;
       if (typeof text !== 'string' || !text.trim()) throw new AiUnavailable();
-      return text.trim();
+      return dedupe(text.trim());
     },
   };
 }

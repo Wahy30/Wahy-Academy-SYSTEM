@@ -6,6 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useAct, items } from '../../conversations/ui/shared';
+import { ThreadView } from '../../conversations/ui/Conversations';
 
 interface Consent { id: string; scope: string; includes_child_media: number; consent_given_at: string; method: string; evidence_ref: string | null; content_ref: string | null; withdrawn_at: string | null }
 interface Ask { id: string; trigger: string; asked_at: string; outcome: 'pending' | 'referred' | 'declined'; updated_at: string }
@@ -15,7 +16,15 @@ const OUTCOME: Record<Ask['outcome'], string> = { pending: 'مستني', referre
 const TRIGGER: Record<string, string> = { good_progress: 'تقرير تقدم كويس', surah_completed: 'ختم سورة', manual: 'يدوي' };
 
 export function FamilyPhase2({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {
-  return <>{can(me, 'consents.read') && <Consents me={me} familyId={familyId} closed={closed} />}{can(me, 'families.read') && <ReferralAsks me={me} familyId={familyId} closed={closed} />}</>;
+  return <>{can(me, 'families.read') && !closed && <FamilyConversation me={me} familyId={familyId} />}{can(me, 'consents.read') && <Consents me={me} familyId={familyId} closed={closed} />}{can(me, 'families.read') && <ReferralAsks me={me} familyId={familyId} closed={closed} />}</>;
+}
+
+function FamilyConversation({ me, familyId }: { me: Me; familyId: string }) {
+  const [open, setOpen] = useState(false);
+  return <section className="card"><h3>المحادثة والمساعد الذكي</h3>
+    {open ? <ThreadView me={me} familyId={familyId} onClose={() => setOpen(false)} />
+      : <><p className="hint">الرسايل، والإرسال، ومسودات المساعد واقتراح الأولوية.</p><button type="button" className="link" onClick={() => setOpen(true)}>فتح المحادثة</button></>}
+  </section>;
 }
 
 function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {

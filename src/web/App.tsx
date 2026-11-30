@@ -35,18 +35,20 @@ import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { Tasks } from '../modules/tasks/ui/Tasks';
 
-function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; navigate: (page: Page) => void }) {
+/** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
+export type PageArgs = { tab?: string; status?: string };
+function PageContent({ page, me, refresh, familyId, openFamily, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
-    case 'reports': return <Reports me={me} />;
+    case 'reports': return <Reports me={me} initialTab={args.tab} />;
     case 'systemHealth': return <SystemHealth me={me} />;
     case 'families': return <Families me={me} initialId={familyId} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} />;
     case 'trials': return <Trials me={me} />;
-    case 'subscriptions': return <Subscriptions me={me} />;
+    case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} />;
     case 'lessons': return <Lessons me={me} />;
     case 'progressReports': return <ProgressReports me={me} />;
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
@@ -71,10 +73,11 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
   const [page, setPage] = useState<Page>(() => (isDriveReturn() || isGmailReturn()) && canOpenPage(me, 'settings') ? 'settings' : 'home'), [familyId, setFamilyId] = useState<string | undefined>();
-  const navigate = (next: Page) => { setFamilyId(undefined); setPage(next); };
+  const [args, setArgs] = useState<PageArgs>({});
+  const navigate = (next: Page, nextArgs: PageArgs = {}) => { setFamilyId(undefined); setArgs(nextArgs); setPage(next); };
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) { setFamilyId(id); setPage('families'); } };
   const [menuOpen, setMenuOpen] = useState(false);
-  const go = (next: Page) => { setMenuOpen(false); navigate(next); window.scrollTo?.({ top: 0 }); };
+  const go = (next: Page, nextArgs?: PageArgs) => { setMenuOpen(false); navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
   const group = pageGroup(page);
   return <div className={menuOpen ? 'shell menu-open' : 'shell'}>
     <aside className="sidebar" id="app-sidebar">
@@ -90,7 +93,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
         <div className="user-chip"><span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span><span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span></div>
         <button type="button" className="logout" onClick={logout}>خروج</button>
       </header>
-      <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
+      <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
     </div>
     <AssistantChat page={pageLabel(page)} />
   </div>;

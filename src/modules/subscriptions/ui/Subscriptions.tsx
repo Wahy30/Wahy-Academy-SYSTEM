@@ -13,12 +13,12 @@ import { SubscriptionForm } from './SubscriptionForm';
 import { LifecycleEditor, SubscriptionActions } from './SubscriptionActions';
 import { CapacityWarning } from './CapacityWarning';
 import type { BookingCapacity, LifecycleKind, LifecycleResult, Subscription, SubscriptionLabels } from './types';
-export function Subscriptions({me}:{me:Me}){
+export function Subscriptions({me,initialStatus}:{me:Me;initialStatus?:string}){
   if(!readSubscriptions(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <SubscriptionScreen key={me.user.id+accessKey(me)} me={me}/>;
+  return <SubscriptionScreen key={me.user.id+accessKey(me)} me={me} initialStatus={initialStatus}/>;
 }
-function SubscriptionScreen({me}:{me:Me}){
-  const [view,setView]=useState<'list'|'packages'|'conflicts'>('list'),[id,setId]=useState<string|null>(null),[query,setQuery]=useState(defaultSubscriptions),[conflictDetailOpen,setConflictDetailOpen]=useState(false);
+function SubscriptionScreen({me,initialStatus}:{me:Me;initialStatus?:string}){
+  const [view,setView]=useState<'list'|'packages'|'conflicts'>('list'),[id,setId]=useState<string|null>(null),[query,setQuery]=useState(()=>({...defaultSubscriptions(),...(initialStatus==='active'||initialStatus==='paused'||initialStatus==='stopped'?{status:initialStatus}:{})})),[conflictDetailOpen,setConflictDetailOpen]=useState(false);
   const [form,setForm]=useState<{old?:Subscription;kind?:LifecycleKind}|null>(null),[savedCapacity,setSavedCapacity]=useState<BookingCapacity|null>(null),[resumeSummary,setResumeSummary]=useState<LifecycleResult['resumeSummary']>(undefined);
   function clearSummary(){setSavedCapacity(null);setResumeSummary(undefined);}
   const labels=useResource('subscription-labels',s=>subscriptionLabels(me,s));

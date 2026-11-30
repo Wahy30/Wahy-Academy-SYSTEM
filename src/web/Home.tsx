@@ -4,6 +4,8 @@ import { api, ROLE_LABELS, type Me } from './api';
 import { canOpenPage, permissionScope, type Page } from './access';
 import { Icon } from './icons';
 import { PAGE_ICONS, pageLabel } from './Navigation';
+import { OwnerDashboard, canSeeOwnerDashboard } from './OwnerDashboard';
+import type { PageArgs } from './App';
 
 // الرئيسية: أرقام سريعة من نفس الـ API بنفس صلاحيات الحساب، واختصارات للشغل اليومي.
 type Tile = { key: string; label: string; sub: string; page: Page; icon: string; tone?: string; load: (s: AbortSignal) => Promise<number | null> };
@@ -31,7 +33,11 @@ function tilesFor(me: Me): Tile[] {
 }
 const QUICK: Page[] = ['families', 'trials', 'subscriptions', 'lessons', 'tasks', 'billing', 'issueInvoice', 'reports', 'decisionMetrics', 'payrollOwn', 'account'];
 
-export function Home({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => void }) {
+export function Home({ me, onNavigate }: { me: Me; onNavigate: (page: Page, args?: PageArgs) => void }) {
+  if (canSeeOwnerDashboard(me)) return <OwnerDashboard me={me} onNavigate={onNavigate} />;
+  return <StaffHome me={me} onNavigate={onNavigate} />;
+}
+function StaffHome({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => void }) {
   const [tiles] = useState(() => tilesFor(me));
   const [values, setValues] = useState<Record<string, number | null | undefined>>({});
   useEffect(() => {

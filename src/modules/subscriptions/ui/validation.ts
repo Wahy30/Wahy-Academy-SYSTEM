@@ -1,6 +1,6 @@
 import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
@@ -48,8 +48,9 @@ export function parseSchedule(v:unknown):Schedule{
 export function parseLesson(v:unknown):Lesson{
   if(!record(v)||!nonempty(v.id)||!nonempty(v.subscription_id)||!nonempty(v.family_id)||!nonempty(v.teacher_id)||!nullableId(v.schedule_id)||!nullableDate(v.local_date)||!minute(v.starts_at)||!instant(v.ends_at)||!oneOf(v.duration_min,LESSON_MINUTES)||!oneOf(v.status,LESSON_STATUS_KEYS)||!(v.changed_by_party===null||oneOf(v.changed_by_party,CHANGED_BY_PARTY_KEYS))||!nullableId(v.rescheduled_to_id)||!nullableId(v.makeup_of_id)||!instant(v.updated_at))throw malformed();
   if(Date.parse(v.ends_at)-Date.parse(v.starts_at)!==v.duration_min*60_000)throw malformed();
+  if('join_url' in v&&!(v.join_url===null||validJoinUrl(v.join_url)))throw malformed();
   // Explicit allowlist: never copy lesson notes or unknown personal fields.
-  return {id:v.id,subscription_id:v.subscription_id,family_id:v.family_id,teacher_id:v.teacher_id,schedule_id:v.schedule_id,local_date:v.local_date,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:parseCairo(v.cairo),client:v.client===null?null:parseSide(v.client),status:v.status,changed_by_party:v.changed_by_party,rescheduled_to_id:v.rescheduled_to_id,makeup_of_id:v.makeup_of_id,updated_at:v.updated_at};
+  return {id:v.id,subscription_id:v.subscription_id,family_id:v.family_id,teacher_id:v.teacher_id,schedule_id:v.schedule_id,local_date:v.local_date,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:parseCairo(v.cairo),client:v.client===null?null:parseSide(v.client),status:v.status,changed_by_party:v.changed_by_party,rescheduled_to_id:v.rescheduled_to_id,makeup_of_id:v.makeup_of_id,updated_at:v.updated_at,...('join_url' in v?{join_url:v.join_url as string|null}:{})};
 }
 
 export const ATTENDANCE_STATUSES=['held','student_absent','teacher_absent'] as const;

@@ -64,7 +64,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
     case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} me={me} />;
+    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} onOpenUsers={canOpenPage(me, 'users') ? () => navigate('users') : undefined} me={me} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
     case 'imports': return <Imports userId={me.user.id} />;
   }

@@ -58,7 +58,7 @@ export function GmailConnection() {
       <div className="drive-fields">
         <label>Client ID<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={d.client_id ?? '1234-abc.apps.googleusercontent.com'} autoComplete="off" /></label>
         <label>Client secret<input dir="ltr" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></label>
-        <label>إيميل الإرسال (نفس حساب Gmail)<input dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} placeholder={d.from_address ?? 'academy@gmail.com'} /></label>
+        <label>إيميل الإرسال (نفس حساب Gmail)<input dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} placeholder={d.from_address ?? 'admin@wahyacademy.online'} /></label>
         <label>اسم المرسل<input value={name} onChange={(e) => setName(e.target.value)} placeholder={d.from_name ?? 'Wahy Academy'} maxLength={60} /></label>
         <button type="button" disabled={busy} onClick={() => void saveClient()}>احفظ</button>
         {edit && <button type="button" className="billing-secondary" onClick={() => setEdit(false)}>إلغاء</button>}

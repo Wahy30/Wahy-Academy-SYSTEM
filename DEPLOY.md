@@ -76,6 +76,6 @@ npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 ## المرحلة ٤ — لينكات الدفع والإيميل والبوابة (migration 0090)
 - `npm run db:migrate:staging` (وبعد موافقة أحمد production). **مفيش secret جديد**: PayPal و Gmail بيتربطوا من **الإعدادات** (قاعدة v2.3)، مشفرين بـ `INTEGRATION_ENC_KEY`.
 - PayPal: من developer.paypal.com اعمل App ← Client ID و Secret ← الإعدادات ← «لينكات الدفع» ← ابدأ بـ Sandbox ← «اختبر الاتصال» ← فعّل. الدفع المؤكد بيظهر في «طلبات الدفع» ومحتاج تأكيد الإدارة.
-- Gmail: نفس مشروع Google Cloud بتاع النسخ الاحتياطي ← فعّل Gmail API ← OAuth client (Web) بنفس redirect URI ← الإعدادات ← «الإيميل» ← اربط Gmail ← «ابعت إيميل تجربة».
+- Gmail (الحساب: admin@wahyacademy.online): نفس مشروع Google Cloud بتاع النسخ الاحتياطي ← فعّل Gmail API ← OAuth client (Web) بنفس redirect URI ← الإعدادات ← «الإيميل» ← اربط Gmail ← «ابعت إيميل تجربة».
 - كل الأتمتة مقفولة افتراضيًا (الإعدادات ← المحادثات والمتابعة / التكاملات). **بوابة ولي الأمر متتفتحش قبل المراجعة القانونية** لسياسة الخصوصية.
 - الصفحات العامة `/unsubscribe` و `/portal` بتشتغل من نفس الـ SPA (Pages بيرجّع index.html).

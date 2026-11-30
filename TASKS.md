@@ -12,7 +12,8 @@
 ### ٠. Scaffold `[Claude]` (سهلة)
 Pages + Worker (Hono) + D1 + بيئتين (staging/production) + Vitest + أول migration.
 - **تمام:** المشروع بيتنشر على staging، الـ API بيقرا ويكتب في D1، `npm test` و`npm run typecheck` شغالين.
-- **حالة النشر (٣٠ نوفمبر ٢٠٢٦، حسب أحمد):** ✅ production متنشر: Pages `wahy-ui` على https://system.wahyacademy.online + Worker `wahy-api-production` على `/api/*` (`/api/health` = ok) + D1 `wahy-production` فيها بيانات. التفاصيل في `DEPLOY.md`.
+- **حالة النشر (١ ديسمبر ٢٠٢٦):** آخر نشر من `main` عند `b1c6376`، وآخر migration `0092` على staging وproduction. التفاصيل في `DEPLOY.md`.
+- **حالة النشر (٣٠ نوفمبر ٢٠٢٦، حسب أحمد — الأساس):** ✅ production متنشر: Pages `wahy-ui` على https://system.wahyacademy.online + Worker `wahy-api-production` على `/api/*` (`/api/health` = ok) + D1 `wahy-production` فيها بيانات. التفاصيل في `DEPLOY.md`.
 
 ### ١. الأساس — العقود والأحداث والصلاحيات `[Claude]` (صعبة)
 `src/contracts/` (types, events, api, module, permissions) + outbox dispatcher + `event_handlers_done` + RBAC middleware + audit middleware + jobs runner + الـ Cron الاتنين.
@@ -30,7 +31,7 @@ auth منقول من الداشبورد + 2FA (TOTP) + الأدوار الستة
   - استرجاع لحظة معينة بـ D1 Time Travel على staging بيشتغل (خطوة تحقق مكتوبة). export الـ Google Drive بيتضاف لما المالك يجهزه.
 - **مطلوب قبل أي نشر** (من مراجعة PR #3):
   - قياس CPU تسجيل الدخول على staging: PBKDF2 بـ 100,000 iteration (أقصى حد workerd) ممكن يعدّي ~10ms CPU في الخطة المجانية. لو عدّى: نقرر (iterations أقل بقرار، أو حل تاني) قبل production.
-  - تشغيل `scripts/verify-restore-staging.sh` أول مرة وتسجيل النتيجة في `docs/BACKUP.md` (**لسه متشغلتش على staging**).
+  - تشغيل `scripts/verify-restore-staging.sh` أول مرة وتسجيل النتيجة في `docs/BACKUP.md` (**لسه متشغلتش على staging** (staging متنشر ومحدّث لـ 0092 دلوقتي، فممكن تتشغل)).
 - TODO (مهمة تنظيف بالـ jobs — بعدين): صفوف `login_attempts` القديمة و`user_sessions` المنتهية مبتتمسحش. محتاجة job تنظيف بدفعات على الـ Cron اليومي.
 
 ### ٣. families — كارت العميل `[جاهزة]` (سهلة · الدمج متوسطة)
@@ -283,3 +284,6 @@ Excel للمدرسين والأسر والأطفال والاشتراكات ال
 - [x] بوابة ولي الأمر — **مبنية ومقفولة لحد المراجعة القانونية للخصوصية** (صعبة). `test/phase4-portal.test.ts`
 - [x] أسواق تانية (كندا) — إعداد «كندا جوه السوق» + المنطقة الزمنية من الـ area code. عملة CAD اتأجلت للإضافات الجاية (أحمد، ٣٠ نوفمبر).
 - [x] أتمتة أعمق — لينك دفع تلقائي مع الفاتورة، إيميل اللينك، إيميل تذكير المتأخرات (كلها مقفولة افتراضيًا).
+
+## سجل النشر
+- **١ ديسمبر ٢٠٢٦:** اتدمجوا ونُشروا PR #7 و#9 و#10 و#11 و#8 و#12 (دمج بالترتيب ده، على `main` عند `b1c6376`): لينك الحصة (`lessons.join_url` — 0091، و`teachers.default_join_url` — 0092، وقرارات اللينك: المدرس يحط لينكه، افتراضي لكل مدرس، مخفي عن المبيعات) · لوحة المالك الكثيفة · ألوان Stitch من ملف واحد · تبويبات الإعدادات حسب الدور · توثيق حالة production. الـ migrations اتطبقت staging ثم production وتحققنا من الأعمدة.

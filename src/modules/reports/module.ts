@@ -11,6 +11,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/reports/acquisition', handler: 'acquisition', permission: 'reports.read' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/reports/decision-metrics', handler: 'decisionMetrics', permission: 'reports.read' },
+    // المرحلة ٣: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية (بتاريخ أول محادثة).
+    { method: 'GET', path: '/reports/ads', handler: 'ads', permission: 'reports.read' },
     { method: 'GET', path: '/reports/hours', handler: 'hours', permission: 'reports.read' },
     { method: 'GET', path: '/reports/stop-reasons', handler: 'stopReasons', permission: 'reports.read' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

@@ -132,3 +132,6 @@
 .health-status { display: inline-block; margin-block: .25rem; }
 .health-failed .screen-badge, .health-stale .screen-badge { background: #fbe3dc; color: #8a2b12; }
 .health-ok .screen-badge { background: #e2f3e5; color: #1f5f2c; }
+/* المرحلة ٣: فلتر تقرير الإعلانات */
+.reports-filter{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;margin:.75rem 0}
+.reports-filter label{display:flex;flex-direction:column;gap:.25rem;font-size:.9rem}

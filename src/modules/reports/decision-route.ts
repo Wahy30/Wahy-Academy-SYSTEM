@@ -16,7 +16,19 @@ import { buildDecisionMetrics,type DecisionCurrencyInput,type DecisionMetricsDto
 type Params=Record<string,string[]|undefined>;
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // One extension point for verified, allocated acquisition costs (not hardcoded departments or assumed zero).
-export async function salesCostFor(_db:D1Database,_month:string,_currency:Currency):Promise<number|null>{return null;}
+// أحمد (٣٠ نوفمبر ٢٠٢٦): تكلفة المبيعات بتتحسب أوتوماتيك من مرتبات الموظفين المؤكدة في الأقسام المعلّمة «تكلفة اكتساب»
+// (التسويق والمبيعات افتراضيًا — من شاشة الأقسام). آخر نسخة لكل مستند بشهر الفترة؛ المسودة والمؤكد بيتحسبوا
+// (تأكيد مرتبات الموظفين لسه مش موجود في السيستم)، والملغي والمعكوس لأ. مفيش أي مرتب للأقسام دي في الشهر ← null (ناقص، مش صفر).
+export const ACQUISITION_PAYROLL_SQL=`SELECT h.currency,SUM(h.amount) AS amount,COUNT(*) AS n FROM staff_payroll_history h
+ WHERE h.version=(SELECT MAX(x.version) FROM staff_payroll_history x WHERE x.payroll_id=h.payroll_id)
+ AND h.status IN ('draft','confirmed') AND h.counts_as_acquisition_cost=1 AND substr(h.period_start,1,7)=?1 GROUP BY h.currency`;
+export async function salesCostByCurrency(db:D1Database,month:string):Promise<Partial<Record<Currency,number>>|null>{
+  const rows=(await db.prepare(ACQUISITION_PAYROLL_SQL).bind(month).all<{currency:Currency;amount:number;n:number}>()).results;
+  return rows.length?Object.fromEntries(rows.map(r=>[r.currency,r.amount])):null;
+}
+export async function salesCostFor(db:D1Database,month:string,currency:Currency):Promise<number|null>{
+  const all=await salesCostByCurrency(db,month);return all===null?null:all[currency]??0;
+}
 const unavailable=(reason_code:Exclude<DecisionReason,null>)=>({value:null,availability:'unavailable' as const,reason_code});
 const monthOf=(iso:string)=>cairoToday(new Date(iso)).slice(0,7);
 const small=(n:number)=>n>0&&n<20;

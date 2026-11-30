@@ -109,7 +109,7 @@ export type RouteGuard = (c: Context<AppEnv>) => Promise<void>;
 export type HandlerTx = Omit<Tx, 'commit'>;
 
 /** Ahmed 29 Nov 2026: single-request provider jobs started right after the reply (waitUntil); the Cron still retries them. */
-export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink', 'conversations.send', 'conversations.testConnection', 'conversations.lifecycle', 'conversations.broadcast', 'assistant.draft', 'assistant.priority', 'assistant.chat'];
+export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink', 'conversations.send', 'conversations.testConnection', 'conversations.lifecycle', 'conversations.broadcast', 'assistant.draft', 'assistant.priority', 'assistant.chat', 'meta.capiTest', 'meta.capiSend', 'meta.audienceSync'];
 export interface HandlerCtx {
   env: Env;
   tx: HandlerTx;

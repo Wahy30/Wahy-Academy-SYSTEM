@@ -65,3 +65,10 @@ npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 - ربط Worker route `/api/*` على دومين الـ Pages (بيتعمل وقت النشر على staging — D1 وsecrets بس).
 - export النسخة الاحتياطية لـ Google Drive (بعدين).
 - أول تشغيل لـ `scripts/verify-restore-staging.sh` وتسجيل النتيجة في docs/BACKUP.md (محتاج staging متنشر).
+
+## المرحلة ٣ — ميتا CAPI والجماهير (migration 0089)
+- `npm run db:migrate:staging` (وبعد موافقة أحمد production). مفيش secret جديد: الربط من **الإعدادات ← ميتا — إرسال التحويلات** (قاعدة v2.3)، مشفر بـ `INTEGRATION_ENC_KEY`.
+- المطلوب من Business Manager: System User token فيه `ads_management`، رقم الـ Dataset (Pixel)، WhatsApp Business Account ID، وجمهورين Customer list فاضيين (اللي دفعوا / الحاليين).
+- أول تشغيل: حط **Test event code** من Events Manager ← فعّل الإرسال ← اتأكد إن الأحداث ظهرت في Test Events ← امسح الكود للتشغيل الفعلي.
+- الإرسال بيحصل من الـ Cron كل ٥ دقايق (مش جوه أي طلب). فشل نهائي ← مهمة تنبيه للإدارة + زرار «إعادة إرسال الفاشل».
+- تقرير الإعلانات: **التقارير ← الإعلانات (ميتا)**. الصرف لكل حملة/إعلان محتاج صفوف ad_spend_daily بمستوى الحملة أو الإعلان (CSV أو سحب بمستوى الإعلان) — السحب اليومي الحالي بمستوى الحساب بس.

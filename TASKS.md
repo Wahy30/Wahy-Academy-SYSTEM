@@ -12,6 +12,7 @@
 ### ٠. Scaffold `[Claude]` (سهلة)
 Pages + Worker (Hono) + D1 + بيئتين (staging/production) + Vitest + أول migration.
 - **تمام:** المشروع بيتنشر على staging، الـ API بيقرا ويكتب في D1، `npm test` و`npm run typecheck` شغالين.
+- **حالة النشر (٣٠ نوفمبر ٢٠٢٦، حسب أحمد):** ✅ production متنشر: Pages `wahy-ui` على https://system.wahyacademy.online + Worker `wahy-api-production` على `/api/*` (`/api/health` = ok) + D1 `wahy-production` فيها بيانات. التفاصيل في `DEPLOY.md`.
 
 ### ١. الأساس — العقود والأحداث والصلاحيات `[Claude]` (صعبة)
 `src/contracts/` (types, events, api, module, permissions) + outbox dispatcher + `event_handlers_done` + RBAC middleware + audit middleware + jobs runner + الـ Cron الاتنين.

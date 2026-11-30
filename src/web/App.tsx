@@ -21,6 +21,7 @@ import { Conversations } from '../modules/conversations/ui/Conversations';
 import { Broadcasts } from '../modules/conversations/ui/Broadcasts';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
 import { WeeklySummary } from '../modules/assistant/ui/WeeklySummary';
+import { AssistantChat } from '../modules/assistant/ui/AssistantChat';
 import { Billing } from '../modules/billing/ui/Billing';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
 import { Expenses } from '../modules/billing/ui/Expenses';
@@ -90,6 +91,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
       </header>
       <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
     </div>
+    <AssistantChat page={pageLabel(page)} />
   </div>;
 }
 export function App() {

@@ -253,6 +253,32 @@ describe('الحد اليومي للمساعد', () => {
   });
 });
 
+describe('شات المساعد العائم', () => {
+  it('السؤال بيترد في job، والأرقام حسب الدور، ومن غير بيانات أسر، وكل مستخدم بيشوف شاته بس', async () => {
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'إزاي أكتب تقرير؟' })).status).toBe(409); // مقفول
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai2', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    await createCard('+12125550411');
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p) { prompts.push(p); return 'افتح تقارير التقدم.'; } });
+    const a = await req('POST', '/assistant/chat', 'teacher', { question: 'إزاي أكتب تقرير؟ رقمي 01001234567', page: 'تقارير التقدم' });
+    expect(a.status).toBe(202);
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: '' })).status).toBe(400);
+    await settle();
+    const t = (await req('GET', '/assistant/chat', 'teacher')).json.items;
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ status: 'ready', answer: 'افتح تقارير التقدم.' });
+    expect(prompts[0]).toContain('مش مسموحله بأرقام');
+    expect(prompts[0]).not.toContain('01001234567');
+    expect(prompts[0]).not.toContain('+12125550411');
+    expect((await req('GET', '/assistant/chat', 'sales')).json.items).toHaveLength(0);
+    await req('POST', '/assistant/chat', 'owner', { question: 'كام كارت جديد؟' });
+    await settle();
+    expect(prompts[1]).toContain('كروت جديدة');
+    expect((await req('POST', '/assistant/chat/clear', 'teacher', {})).status).toBe(200);
+    expect((await req('GET', '/assistant/chat', 'teacher')).json.items).toHaveLength(0);
+  });
+});
+
 describe('تقرير التقدم الشهري', () => {
   it('المدرس بيكتب لطلابه بس ومبيبعتش؛ المتابعة بتبعت ← رسالة بنفس الحارس + طلب ترشيح لو التقرير كويس', async () => {
     const c = await createCard('+201000000301');

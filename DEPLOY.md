@@ -1,6 +1,14 @@
-# DEPLOY — نشر staging (مهمة ٠)
+# DEPLOY — النشر (مهمة ٠)
 
-> مفيش أي نشر اتعمل ولا حساب Cloudflare اتلمس. ده اللي المالك محتاج يعمله بنفسه. كله على الخطة المجانية.
+## الحالة الحالية (٣٠ نوفمبر ٢٠٢٦، حسب أحمد)
+**الإنتاج شغال**، كله على الخطة المجانية:
+- الواجهة: Cloudflare Pages اسمه `wahy-ui` على الدومين المخصص **https://system.wahyacademy.online** (بيفتح صفحة الدخول).
+- الـ API: Worker اسمه `wahy-api-production` (اتنشر ٣٠ نوفمبر ٢٠٢٦)، same-origin على `/api/*`. `GET /api/health` بيرجع `ok`.
+- قاعدة البيانات: D1 اسمها `wahy-production`، وفيها بيانات حقيقية. **ممنوع أي تجربة عليها**. أي migration جديدة على staging الأول، وبعدين production بموافقة أحمد.
+
+**بنود كانت مكتوبة «قبل أي نشر» ولسه مش متسجل إنها خلصت:** قياس CPU طلب الدخول (PBKDF2) بالأرقام الفعلية، وأول تشغيل لـ `scripts/verify-restore-staging.sh` (TASKS.md مهمة ٢). وكمان مش متسجل هنا آخر migration اتطبقت على production.
+
+الخطوات اللي تحت مرجع لإعادة الإعداد أو لـ staging. النشر بإيد المالك بس.
 
 ## ١. الحساب
 1. حساب Cloudflare (نفس حساب الداشبورد الشغال حسب CLAUDE.md §٥).
@@ -62,7 +70,7 @@ npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 `wrangler.toml` فيه الاتنين بس لكل بيئة: `*/5 * * * *` (outbox + jobs) و `0 3 * * *` (اليومي). بيشتغلوا تلقائي بعد `deploy` — مجانًا.
 
 ## بنود مفتوحة (TODO)
-- ربط Worker route `/api/*` على دومين الـ Pages (بيتعمل وقت النشر على staging — D1 وsecrets بس).
+- ~~ربط Worker route `/api/*` على دومين الـ Pages~~ **اتعمل على production** (`system.wahyacademy.online/api/health` بيرد).
 - export النسخة الاحتياطية لـ Google Drive (بعدين).
 - أول تشغيل لـ `scripts/verify-restore-staging.sh` وتسجيل النتيجة في docs/BACKUP.md (محتاج staging متنشر).
 

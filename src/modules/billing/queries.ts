@@ -66,3 +66,9 @@ export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Pr
     });
   }catch(e){if(/integer overflow/i.test(String(e)))return conflict('monthly revenue amount outside safe integer range');throw e;}
 }
+
+/** للمساعد (billing.read كامل بس): الفواتير المفتوحة اللي عدّى ميعادها، مجمعة بالعملة. */
+export async function overdueSummaryForAssistant(db: D1Database, today: string) {
+  const { results } = await db.prepare(`SELECT currency, COUNT(*) AS n, CAST(SUM(total) AS TEXT) AS total FROM invoices WHERE deleted_at IS NULL AND status IN ('open','partial') AND due_date < ?1 GROUP BY currency`).bind(today).all<{ currency: string; n: number; total: string }>();
+  return results;
+}

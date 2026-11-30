@@ -48,7 +48,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
   </section>;
 }
 
-function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; familyId: string; onClose: () => void; onOpenFamily?: (id: string) => void }) {
+export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; familyId: string; onClose: () => void; onOpenFamily?: (id: string) => void }) {
   const { resource, reload } = useResource<Thread>('thread:' + familyId, s => api('GET', '/conversations/' + encodeURIComponent(familyId), undefined, s));
   const templates = useResource<{ items: Template[] }>('templates', s => api('GET', '/conversations/templates', undefined, s));
   const drafts = useResource<{ items: Draft[] }>('drafts:' + familyId, s => api('GET', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', undefined, s));

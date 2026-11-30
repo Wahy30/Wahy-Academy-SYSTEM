@@ -40,6 +40,7 @@ export async function resetFamilies() {
   await env.DB.batch([env.DB.prepare('UPDATE trials SET rescheduled_from_id = NULL'), env.DB.prepare('DELETE FROM trials')]);
   // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.
   await clearTeacherSuspensions();
+  await env.DB.prepare('DELETE FROM assistant_chats').run();
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
     ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']

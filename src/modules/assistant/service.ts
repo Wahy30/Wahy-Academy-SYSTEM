@@ -7,6 +7,8 @@ import { readConfigs } from '../../config/read';
 import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
+import { runTool, TOOL_LIST } from './tools';
+import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
 import { awaitingCount, inboundCount, recentMessages } from '../conversations/queries';
@@ -14,8 +16,9 @@ import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFamily, getFamilyScoped
 
 export const DRAFT_JOB = 'assistant.draft';
 export const PRIORITY_JOB = 'assistant.priority';
+export const CHAT_JOB = 'assistant.chat';
 const REDACTED = '[REDACTED]';
-const MAX_OUT = { followup: 220, weekly_summary: 350, priority: 80 } as const;
+const MAX_OUT = { followup: 220, weekly_summary: 350, priority: 80, chat: 400 } as const;
 
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 
@@ -34,14 +37,15 @@ function charge(tx: HandlerTx, now: Date, neurons: number) {
 }
 
 /** بيكلم الموديل لو فيه ميزانية. null = الحد خلص النهارده (يكمل بكرة) أو المساعد مقفول. */
-async function ask(ctx: HandlerCtx, prompt: string, maxOut: number): Promise<string | null> {
+async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: string): Promise<string | null> {
   const b = await budget(ctx.env.DB, ctx.now);
-  const cost = estimateNeurons(prompt.length, maxOut);
+  const chars = prompt.length + (system?.length ?? 0);
+  const cost = estimateNeurons(chars, maxOut);
   if (!b.enabled || b.used + cost > b.limit) return null;
   const model = assistantModel(ctx.env);
   if (!model) return null;
-  const text = await model.complete(prompt, maxOut);
-  charge(ctx.tx, ctx.now, estimateNeurons(prompt.length, Math.min(maxOut, Math.ceil(text.length / 3))));
+  const text = await model.complete(prompt, maxOut, system);
+  charge(ctx.tx, ctx.now, estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3))));
   return text.slice(0, 2000);
 }
 
@@ -240,3 +244,100 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
   tx.run(`UPDATE assistant_drafts SET body = CASE WHEN body IS NULL THEN NULL ELSE '${REDACTED}' END, status = CASE WHEN status = 'pending' THEN 'failed' ELSE status END, updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`,
     [id, now.toISOString()], { entity: 'assistant_drafts', entityId: id, action: 'anonymize', after: { cleared: ['body'] } });
 };
+
+// ===== شات المساعد العائم =====
+// المساعد بيقرا من بيانات السيستم بأدوات ثابتة بصلاحية المستخدم (tools.ts)، ومبيعملش أي حاجة لوحده.
+const ROLE_AR: Record<string, string> = { owner: 'المالك', admin: 'الإدارة', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'مدرس' };
+const SYSTEM_GUIDE = [
+  'سيستم وحي: نظام إدارة أكاديمية قرآن وتجويد أونلاين (المدرسين في مصر والعملاء في أمريكا).',
+  'المراحل بالترتيب: محادثة جديدة، عميل مؤهل، تجربة محجوزة، تجربة حضرت، عرض اتقدم، مشترك (مستني الدفع)، مدفوع (أول دفعة = التحويل النهائي)، مستمر. والقفل: خسارة أو غير مؤهل وبسبب إجباري.',
+  'المؤهل: جوه السوق + رد على أسئلة التأهيل + مهتم بخدمة بنقدمها. كل كارت لازم عليه مصدر وخطوة جاية بتاريخ ومسؤول.',
+  'الشاشات: الأسر والعملاء (الكارت، الأطفال، الأرقام، الدمج)، مراحل المبيعات، المحادثات (رسايل respond.io، مستني رد، مسودات المساعد)، الإرسال لشريحة (معاينة ثم موافقة الإدارة ثم إرسال)، التجارب، الاشتراكات والحصص، تقارير التقدم (المدرس يكتب والمتابعة تراجع وتبعت)، المهام، الفواتير والمدفوعات، لوحة القرارات والتقارير، الإعدادات (كل ربط ببيانات دخول بيتعمل منها للمالك، وكل تغيير محتاج سبب).',
+  'قواعد: التجربة والاشتراك على مستوى الطفل والدفع على مستوى الأسرة. السيستم بيسجل الدفع ومبيحصّلش. ممنوع قوالب تسويقية لأرقام أمريكا برّه شباك ٢٤ ساعة. الأسرة اللي طالبة عدم التواصل مبيتبعتلهاش حاجة.',
+].join('\n');
+
+export async function chatList(ctx: Omit<Ctx, 'tx'>) {
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
+  const { results } = await ctx.db.prepare(`SELECT id, question, answer, status, created_at, updated_at FROM assistant_chats WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20`).bind(ctx.auth.principal.userId).all();
+  return { items: results.reverse() };
+}
+
+export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
+  const q = typeof input.question === 'string' ? input.question.trim() : '';
+  if (!q || q.length > 1000) throw new ApiError('validation', 'question: 1..1000 chars');
+  const page = typeof input.page === 'string' ? input.page.slice(0, 60) : null;
+  const b = await budget(ctx.db, ctx.now);
+  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled');
+  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit');
+  const pending = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM assistant_chats WHERE user_id = ?1 AND status = 'pending' AND deleted_at IS NULL`).bind(ctx.auth.principal.userId).first<{ n: number }>();
+  if ((pending?.n ?? 0) >= 2) throw new ApiError('conflict', 'assistant_busy');
+  const id = ulid(), at = ctx.now.toISOString();
+  const jobId = ctx.tx.enqueueJob(CHAT_JOB, { chatId: id });
+  ctx.tx.run(`INSERT INTO assistant_chats (id, user_id, question, page, status, job_id, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6, ?7, ?6)`,
+    [id, ctx.auth.principal.userId, q, page, jobId, at, ctx.tx.actor], { entity: 'assistant_chats', entityId: id, action: 'ask' });
+  await ctx.tx.commit();
+  return { id, status: 'pending' as const };
+}
+
+export async function chatClear(ctx: Ctx) {
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
+  const at = ctx.now.toISOString();
+  ctx.tx.run(`UPDATE assistant_chats SET deleted_at = ?2, question = '[REDACTED]', answer = NULL, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL`, [ctx.auth.principal.userId, at],
+    { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear' });
+  await ctx.tx.commit();
+  return { cleared: true };
+}
+
+export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
+  const id = (job.payload as { chatId?: unknown } | null)?.chatId;
+  if (typeof id !== 'string') return { cursor: 'invalid', done: true };
+  const db = ctx.env.DB;
+  const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, u.role FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string }>();
+  if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
+  const at = ctx.now.toISOString();
+  const finish = (status: 'ready' | 'failed', answer: string | null): JobBatchResult => {
+    ctx.tx.run(`UPDATE assistant_chats SET status = ?2, answer = ?3, updated_at = ?4 WHERE id = ?1 AND status = 'pending'`, [row.id, status, answer, at], { entity: 'assistant_chats', entityId: row.id, action: status });
+    return { cursor: status, done: true };
+  };
+  const { results: history } = await db.prepare(`SELECT question, answer FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string }>();
+  const user = { id: row.user_id, role: row.role as Role };
+  const past = history.reverse().map((h) => `سؤال سابق: ${scrub(h.question).slice(0, 300)}\nردك: ${h.answer.slice(0, 300)}`);
+  const question = scrub(row.question);
+  // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
+  let toolResult = '';
+  try {
+    const route = await ask(ctx, [...past.slice(-1), `السؤال: ${question}`, 'JSON:'].join('\n'), 60, [
+      'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
+      'الأدوات:', TOOL_LIST,
+    ].join('\n'));
+    const m = route?.match(/\{[\s\S]*\}/);
+    if (m) {
+      const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
+      if (typeof pick.tool === 'string' && pick.tool !== 'none') {
+        const args = pick.args && typeof pick.args === 'object' ? pick.args as Record<string, unknown> : {};
+        toolResult = await runTool(ctx.env.DB, user, pick.tool, args, ctx.now);
+      }
+    }
+  } catch (e) {
+    if (e instanceof AiUnavailable) throw e;
+    toolResult = '';
+  }
+  // خطوة ٢: الرد من نتيجة الأداة بس.
+  const system = [
+    'أنت «مساعد وحي»، مساعد ذكي جوه سيستم إدارة أكاديمية وحي. رد بالعربي المصري البسيط والمهذب، باختصار وبشكل منظم (نقط قصيرة لو فيه أكتر من معلومة). متكررش نفس الجملة.',
+    'ممنوع تخترع أرقام أو أسماء أو بيانات مش مكتوبة في «بيانات من السيستم». مبتقدرش تعمل أي تغيير أو تبعت أي رسالة؛ بتقرا وتشرح بس. لو البيانات مش كفاية قول كده واقترح الشاشة اللي فيها التفاصيل. معندكش تليفونات أو إيميلات.',
+    SYSTEM_GUIDE,
+    `دور المستخدم: ${ROLE_AR[row.role] ?? row.role}.${row.page ? ` الصفحة المفتوحة: ${scrub(row.page)}.` : ''} النهارده بتوقيت القاهرة: ${cairoDay(ctx.now)}.`,
+    toolResult ? `بيانات من السيستم (بصلاحية المستخدم):\n${toolResult}` : 'بيانات من السيستم: مفيش بيانات اتجابت للسؤال ده.',
+  ].join('\n');
+  const prompt = [...past, question].join('\n\n');
+  try {
+    const text = await ask(ctx, prompt, MAX_OUT.chat, system);
+    if (text === null) return finish('failed', null);
+    return finish('ready', text);
+  } catch (e) {
+    if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null);
+    throw e;
+  }
+}

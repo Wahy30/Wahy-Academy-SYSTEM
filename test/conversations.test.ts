@@ -253,6 +253,36 @@ describe('الحد اليومي للمساعد', () => {
   });
 });
 
+describe('شات المساعد العائم', () => {
+  it('بيختار أداة قراءة ويرد في job، بصلاحية المستخدم نفسه، من غير تليفونات، وكل مستخدم بيشوف شاته بس', async () => {
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'إزاي أكتب تقرير؟' })).status).toBe(409); // مقفول
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai2', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    await createCard('+12125550411', { parent_name: 'Fakeparent Zed', assignee_id: 'u_admin' });
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? 'تمام {"tool":"find_family","args":{"name":"Zed"}}' : 'الأسرة في مرحلة محادثة جديدة.'; } });
+    const a = await req('POST', '/assistant/chat', 'teacher', { question: 'أخبار أسرة Zed إيه؟ رقمي 01001234567', page: 'الرئيسية' });
+    expect(a.status).toBe(202);
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: '' })).status).toBe(400);
+    await settle();
+    const t = (await req('GET', '/assistant/chat', 'teacher')).json.items;
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ status: 'ready', answer: 'الأسرة في مرحلة محادثة جديدة.' });
+    expect(prompts[1]).toContain('مش مسموحله'); // المدرس ميشوفش الكروت
+    expect(prompts.join()).not.toContain('01001234567');
+    expect((await req('GET', '/assistant/chat', 'sales')).json.items).toHaveLength(0);
+    await req('POST', '/assistant/chat', 'sales', { question: 'أخبار أسرة Zed؟' });
+    await settle();
+    expect(prompts[3]).toContain('مفيش كارت'); // المبيعات: عملاؤه بس، والكارت ده مش عليه
+    await req('POST', '/assistant/chat', 'owner', { question: 'أخبار أسرة Zed؟' });
+    await settle();
+    expect(prompts[5]).toContain('Fakeparent Zed');
+    expect(prompts[5]).not.toContain('+12125550411');
+    expect(prompts[5]).not.toContain('fake.parent@example.test');
+    expect((await req('POST', '/assistant/chat/clear', 'teacher', {})).status).toBe(200);
+    expect((await req('GET', '/assistant/chat', 'teacher')).json.items).toHaveLength(0);
+  });
+});
+
 describe('تقرير التقدم الشهري', () => {
   it('المدرس بيكتب لطلابه بس ومبيبعتش؛ المتابعة بتبعت ← رسالة بنفس الحارس + طلب ترشيح لو التقرير كويس', async () => {
     const c = await createCard('+201000000301');

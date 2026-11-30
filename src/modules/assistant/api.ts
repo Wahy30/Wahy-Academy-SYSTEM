@@ -18,3 +18,6 @@ export const requestPriority: RouteHandler = async (c) => c.json(await s.request
 export const draft: RouteHandler = async (c) => c.json(await s.draftView(ctx(c), p(c, 'id')));
 export const closeDraft: RouteHandler = async (c) => c.json(await s.closeDraft(ctx(c), p(c, 'id'), await readJsonObject(c.req.raw)));
 export const weeklySummary: RouteHandler = async (c) => c.json({ summary: await s.latestWeeklySummary(c.env.DB) });
+export const chatList: RouteHandler = async (c) => c.json(await s.chatList(ctx(c)));
+export const chatAsk: RouteHandler = async (c) => c.json(await s.chatAsk(ctx(c), await readJsonObject(c.req.raw)), 202);
+export const chatClear: RouteHandler = async (c) => c.json(await s.chatClear(ctx(c)));

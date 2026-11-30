@@ -9,6 +9,7 @@ import { onPauseHold, releasedPauseReview } from './pause-holds';
 import { onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded } from './early-warnings';
 import { followupDaily, followupContinuation, FOLLOWUP_JOB } from './followup-cadence';
 import { whatsappBusinessReminder } from './system-tasks';
+import { onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent, progressReportsDaily } from './phase2';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
   onTrialOfferSent, onTrialRescheduled, onTrialReopened,
@@ -51,6 +52,12 @@ export const def: ModuleDef = {
     'lesson.rescheduled': 'onLessonScheduleChanged',
     'invoice.overdue': 'onInvoiceOverdue',
     'payment.recorded': 'onPaymentRecorded',
+    // مرحلة ٢
+    'whatsapp.replyOverdue': 'onReplyOverdue',
+    'whatsapp.replied': 'onReplied',
+    'referral.askSuggested': 'onReferralAskSuggested',
+    'progressReport.submitted': 'onProgressSubmitted',
+    'progressReport.sent': 'onProgressSent',
   },
 };
 
@@ -61,9 +68,10 @@ export const module: ModuleImpl = {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
     onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,
     onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded,
+    onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent,
   },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { releasedPauseReview, followupDaily, whatsappBusinessReminder },
+  daily: { releasedPauseReview, followupDaily, whatsappBusinessReminder, progressReportsDaily },
   jobs: { [FOLLOWUP_JOB]: followupContinuation },
   every5m: { groupLinkCheck, releasedPauseReview },
 };

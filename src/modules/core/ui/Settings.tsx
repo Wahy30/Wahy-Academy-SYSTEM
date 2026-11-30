@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
+import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
+import { Templates } from '../../conversations/ui/Templates';
 import { OldChats } from '../../imports/ui/OldChats';
 import type { Me } from '../../../web/api';
 import { ConfigGroup } from '../../billing/ui/FinanceSettings';
@@ -79,7 +81,10 @@ export function Settings({ canEdit, canManageMeta=false, canImportOldChats=false
       </table></div>
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
       {me && canEditFinanceSettings(me) && <><BackupSettings me={me} /><section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">إعدادات الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section></>}
+      {me && canEditFinanceSettings(me) && <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>}
+      {me && canEditFinanceSettings(me) && <Templates />}
       {canManageMeta && <MetaConnection />}
+      {canManageMeta && <RespondioConnection />}
       {canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
     </section>
   );

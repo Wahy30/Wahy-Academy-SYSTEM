@@ -54,8 +54,8 @@ describe('مراجعة ٥ — التسجيل: public_guarded', () => {
     expect(() => buildRuntime([mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public_guarded', guard: 'trust_me' as never }] })])).toThrow(/unknown guard/);
   });
   it('guard معروف بس مفيش تنفيذ متسجل ليه ← مرفوض', () => {
-    // webhook_signature لسه مالوش تنفيذ في السيستم الحقيقي (بييجي مع respond.io).
-    expect(() => buildRuntime([...MODULES, mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public_guarded', guard: 'webhook_signature' }] })])).toThrow(/no implementation/);
+    // webhook_signature تنفيذه في وحدة conversations (المرحلة ٢) — من غيرها مفيش تنفيذ.
+    expect(() => buildRuntime([mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'public_guarded', guard: 'webhook_signature' }] })])).toThrow(/no implementation/);
   });
   it('guard على route عادي ← مرفوض (الـ guard للـ public_guarded بس)', () => {
     expect(() => buildRuntime([mod({ routes: [{ method: 'POST', path: '/x', handler: 'h', permission: 'families.write', guard: 'login_rate_limit' }] })])).toThrow(/only on public_guarded/);

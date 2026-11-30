@@ -1,11 +1,12 @@
 // وحدة families (CLAUDE.md §٨): كارت العميل — الكارت، الأرقام والدمج، المصدر وخريطة الرسائل الجاهزة،
 // التأهيل، الاعتراضات، الترشيحات، «عملاء ضايعين»، opt-out، وإخفاء الهوية.
-// (referral_asks و testimonial_consents مرحلة ٢ — بيتضافوا هنا لما ييجوا.)
+// المرحلة ٢: الكارت التلقائي من respond.io، اقتراح الأولوية، طلب الترشيح، موافقات آراء الأهالي (phase2.ts).
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
 import { stageFamily, stageChild, familyImportStatus, childImportStatus, importFamily, importChild, familyImportCleanup } from './import-service';
 import { stageOldChats, classifyOldChat, convertOldChat, oldChatStatus, oldChatCleanup, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat } from './old-chat-service';
 import { onStageChanged } from './handlers';
+import { onWhatsappMessage, onPrioritySuggested, onReferralAskSuggested } from './phase2';
 
 export const def: ModuleDef = {
   name: 'families',
@@ -43,16 +44,25 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/preapproved-messages', handler: 'preapprovedCreate', permission: 'settings.manage' },
     { method: 'PATCH', path: '/preapproved-messages/:id', handler: 'preapprovedUpdate', permission: 'settings.manage' },
     // الإدارة بس (المالك + الإدارة)
+    // المرحلة ٢
+    { method: 'POST', path: '/families/:id/priority-suggestion', handler: 'prioritySuggestion', permission: 'families.write' },
+    { method: 'GET', path: '/families/:id/referral-asks', handler: 'referralAsks', permission: 'families.read' },
+    { method: 'POST', path: '/families/:id/referral-asks', handler: 'referralAskCreate', permission: 'families.write' },
+    { method: 'PATCH', path: '/families/:id/referral-asks/:askId', handler: 'referralAskOutcome', permission: 'families.write' },
+    { method: 'GET', path: '/families/:id/consents', handler: 'consents', permission: 'consents.read' },
+    { method: 'POST', path: '/families/:id/consents', handler: 'consentCreate', permission: 'consents.record' },
+    { method: 'POST', path: '/families/:id/consents/:consentId/withdraw', handler: 'consentWithdraw', permission: 'consents.record' },
+    { method: 'GET', path: '/testimonials', handler: 'testimonials', permission: 'consents.read' },
     { method: 'POST', path: '/families/:id/merge', handler: 'merge', permission: 'families.merge' },
     { method: 'POST', path: '/families/:id/anonymize', handler: 'anonymize', permission: 'families.anonymize' },
   ],
   tables: [
     'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
-    'ads_attribution', 'preapproved_map', 'referrals', 'import_family_rows', 'import_child_rows', 'old_chat_batches', 'old_chats',
+    'ads_attribution', 'preapproved_map', 'referrals', 'referral_asks', 'testimonial_consents', 'import_family_rows', 'import_child_rows', 'old_chat_batches', 'old_chats',
   ],
-  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized'],
+  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'whatsapp.familyResolved', 'consent.testimonialGiven', 'consent.testimonialWithdrawn'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
-  handles: { 'family.stageChanged': 'onStageChanged' },
+  handles: { 'family.stageChanged': 'onStageChanged', 'whatsapp.messageReceived': 'onWhatsappMessage', 'family.prioritySuggested': 'onPrioritySuggested', 'referral.askSuggested': 'onReferralAskSuggested' },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus, stageOldChats, oldChatStatus, convertOldChat, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat }, handlers: { onStageChanged }, jobs: { 'imports.family': importFamily, 'imports.child': importChild, 'imports.oldChatClassify': classifyOldChat }, every5m: { importCleanup: familyImportCleanup, oldChatCleanup } };
+export const module: ModuleImpl = { def, api: { ...api, stageFamily, stageChild, familyImportStatus, childImportStatus, stageOldChats, oldChatStatus, convertOldChat, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat }, handlers: { onStageChanged, onWhatsappMessage, onPrioritySuggested, onReferralAskSuggested }, jobs: { 'imports.family': importFamily, 'imports.child': importChild, 'imports.oldChatClassify': classifyOldChat }, every5m: { importCleanup: familyImportCleanup, oldChatCleanup } };

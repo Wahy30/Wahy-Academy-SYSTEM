@@ -133,6 +133,16 @@ export const onTrialOfferSent: EventHandler<'trial.offerSent'> = async (event, c
  * L-01 (مراجعة PR #8): اشتراك جديد ← «مشترك (مستني الدفع)». مش تحويل نهائي (الدفع هو التحويل — CLAUDE.md §١).
  * نفس قواعد advanceTo: أسرة مدفوعة/مستمرة مبترجعش لورا، وكارت اتقفل `lost` بعد الاشتراك مبيتفتحش من حدث متأخر.
  */
+/**
+ * المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦): المرحلة اتغيرت في respond.io (Lifecycle) ← الكارت بيتقدم للأمام بس، ولحد «عرض اتقدم».
+ * مدفوع/مستمر بييجوا من الدفع بس، والخسارة/عدم التأهيل محتاجين سبب ← من السيستم مش من respond.io. مفيش loop:
+ * الحركة دي بتطلع family.stageChanged ← بنبعت نفس المرحلة لـ respond.io ← لو رجع نفس الحدث، advanceTo مبيعملش حاجة (نفس المرحلة).
+ */
+export const LIFECYCLE_SYNC_STAGES: readonly StageKey[] = ['qualified', 'trial_booked', 'trial_attended', 'offer_sent'];
+export const onLifecycleChanged: EventHandler<'whatsapp.lifecycleChanged'> = async (event, ctx) => {
+  if (!LIFECYCLE_SYNC_STAGES.includes(event.payload.stageKey)) return;
+  return advanceTo(event.payload.stageKey, event.payload.familyId, event.at, ctx, false);
+};
 export const onSubscriptionCreated: EventHandler<'subscription.created'> = async (event, ctx) => advanceTo('subscribed_unpaid', event.payload.familyId, event.at, ctx);
 
 // Partial Task 9 — Billing Slice 1 (B), UNREVIEWED. Conversion belongs to pipeline, not billing.

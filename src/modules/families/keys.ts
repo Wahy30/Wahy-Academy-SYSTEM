@@ -65,3 +65,15 @@ export const PRIORITIES = ['hot', 'warm', 'cold'] as const;
  * TODO(الواجهة): الأسماء المعروضة. TODO(مراجعة المالك): القائمة.
  */
 export const ANONYMIZE_REASON_KEYS = ['erasure_request', 'legal_request', 'test_data', 'other'] as const;
+
+/** أسباب اقتراح الأولوية (المساعد بيختار مفتاح — مفيش نص حر في الأحداث). */
+export const PRIORITY_REASON_KEYS = ['asked_price', 'set_schedule', 'quick_reply', 'interested_hesitant', 'went_silent', 'not_interested'] as const;
+export type PriorityReasonKey = (typeof PRIORITY_REASON_KEYS)[number];
+export const PRIORITY_REASON_LABELS: Record<PriorityReasonKey, string> = {
+  asked_price: 'سأل عن السعر',
+  set_schedule: 'حدد مواعيد مناسبة',
+  quick_reply: 'بيرد بسرعة',
+  interested_hesitant: 'مهتم بس متردد',
+  went_silent: 'سكت بعد آخر رسالة',
+  not_interested: 'مش مهتم',
+};

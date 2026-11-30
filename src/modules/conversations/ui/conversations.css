@@ -1,0 +1,18 @@
+/* المحادثات والإرسال لشريحة وتقارير التقدم */
+.convo-late td { background: var(--cream); }
+.convo-thread { margin-top: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.convo-messages { list-style: none; padding: 0; margin: 1rem 0; display: flex; flex-direction: column; gap: .5rem; max-height: 28rem; overflow-y: auto; }
+.convo-messages li { max-width: 80%; padding: .6rem .8rem; border-radius: 12px; border: 1px solid var(--gold-soft); white-space: pre-wrap; }
+.convo-messages li.in { align-self: flex-start; background: #fff; }
+.convo-messages li.out { align-self: flex-end; background: var(--cream); }
+.convo-messages small { display: block; color: var(--muted); font-size: .8rem; margin-top: .25rem; }
+.convo-send { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .8rem; max-width: 40rem; }
+.convo-send label { display: grid; gap: .25rem; min-width: 0; }
+.convo-send label.check { display: flex; gap: .5rem; align-items: center; }
+.convo-send input, .convo-send select, .convo-send textarea, .convo-send button { min-height: 44px; box-sizing: border-box; max-width: 100%; }
+.convo-priority, .convo-drafts { margin: .8rem 0; padding: .7rem; border: 1px dashed var(--gold-soft); border-radius: 10px; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.convo-drafts { display: block; }
+.convo-list { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.convo-list li { padding: .5rem 0; border-bottom: 1px solid var(--gold-soft); overflow-wrap: anywhere; }
+.convo-preview, .convo-detail { margin-top: .8rem; padding: .7rem; background: var(--cream); border-radius: 10px; }
+@media (max-width: 640px) { .convo-messages li { max-width: 100%; } }

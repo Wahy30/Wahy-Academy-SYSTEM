@@ -76,7 +76,9 @@ export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now:
   const id = taskId ?? ulid();
   const at = now.toISOString();
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const assignee = t.typeKey === 'early_warning_overdue' ? DEFAULT_SYSTEM_ALERT_ASSIGNEE : t.scope === 'system' && t.typeKey === 'system_alert' ? (await settingString(db, SYSTEM_ALERT_ASSIGNEE_SETTING)) || DEFAULT_SYSTEM_ALERT_ASSIGNEE : await resolveAssignee(db, t.assigneeId);
+  // مرحلة ٢: «املا تقرير التقدم» للمدرس نفسه (حسابه نشط) — غير كده طابور التنسيق.
+  const teacherSelf = t.typeKey === 'progress_report_fill' && t.assigneeId ? await getUserRef(db, t.assigneeId) : null;
+  const assignee = teacherSelf?.active && teacherSelf.role === 'teacher' ? teacherSelf.id : t.typeKey === 'early_warning_overdue' ? DEFAULT_SYSTEM_ALERT_ASSIGNEE : t.scope === 'system' && t.typeKey === 'system_alert' ? (await settingString(db, SYSTEM_ALERT_ASSIGNEE_SETTING)) || DEFAULT_SYSTEM_ALERT_ASSIGNEE : await resolveAssignee(db, t.assigneeId);
   // Manual requests must never silently fall back to another assignee.
   if (taskId && assignee !== t.assigneeId) return false;
   const title = await titleOf(db, t.typeKey, t.suffix);

@@ -318,3 +318,52 @@ export async function stageCachePage(db: D1Database, afterId: string | null, lim
     .all<StageCacheRow>();
   return results;
 }
+
+// ===== المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦): المحادثات بتسأل هنا قبل أي إرسال =====
+export interface SendContact { phone_e164: string; has_whatsapp: number | null }
+/** الرقم اللي بنبعت عليه: الأساسي لو مش متعلم «مفيش واتساب»، وإلا أول رقم عليه واتساب. */
+export async function familySendContact(db: D1Database, familyId: string): Promise<SendContact | null> {
+  return db.prepare(
+    `SELECT phone_e164, has_whatsapp FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL AND phone_e164 IS NOT NULL
+     ORDER BY CASE WHEN has_whatsapp = 0 THEN 1 ELSE 0 END, is_primary DESC, created_at LIMIT 1`,
+  ).bind(familyId).first<SendContact>();
+}
+/** الكارت مفتوح (مش مدموج/ممسوح/متخفي) — شرط للـ commit قبل أي رسالة. */
+export const OPEN_UNANONYMIZED_FAMILY_SQL = 'SELECT 1 FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL';
+/** الكارت مفتوح ومن غير opt-out وقت الـ commit. */
+export const CONTACTABLE_FAMILY_SEND_SQL = OPEN_UNANONYMIZED_FAMILY_SQL + ' AND contact_opt_out = 0';
+/** فلتر شريحة «في مرحلة معينة» (قراءة بس). ?1 = مفتاح المرحلة. */
+export const SEGMENT_STAGE_IS_SQL = 'SELECT id AS family_id FROM families WHERE stage_key = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL';
+/** حقائق الإرسال لمجموعة كروت مرة واحدة (معاينة الشريحة). ids = JSON array. */
+export async function familiesSendFacts(db: D1Database, idsJson: string) {
+  const r = await db.prepare(
+    `SELECT f.id, f.contact_opt_out, f.anonymized_at, f.deleted_at, f.merged_into_id,
+       (SELECT c.phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.deleted_at IS NULL AND c.phone_e164 IS NOT NULL ORDER BY CASE WHEN c.has_whatsapp = 0 THEN 1 ELSE 0 END, c.is_primary DESC, c.created_at LIMIT 1) AS phone,
+       (SELECT c.has_whatsapp FROM family_contacts c WHERE c.family_id = f.id AND c.deleted_at IS NULL AND c.phone_e164 IS NOT NULL ORDER BY CASE WHEN c.has_whatsapp = 0 THEN 1 ELSE 0 END, c.is_primary DESC, c.created_at LIMIT 1) AS has_whatsapp
+     FROM families f WHERE f.id IN (SELECT value FROM json_each(?1))`,
+  ).bind(idsJson).all<{ id: string; contact_opt_out: number; anonymized_at: string | null; deleted_at: string | null; merged_into_id: string | null; phone: string | null; has_whatsapp: number | null }>();
+  return r.results;
+}
+/** فيه طلب ترشيح لنفس الأسرة في فترة الانتظار (غير طلب التقرير ده نفسه)؟ */
+export async function referralAskRecent(db: D1Database, familyId: string, sinceIso: string, exceptReportId: string): Promise<boolean> {
+  return !!(await db.prepare('SELECT 1 FROM referral_asks WHERE family_id = ?1 AND deleted_at IS NULL AND asked_at >= ?2 AND COALESCE(trigger_ref_id, \'\') <> ?3').bind(familyId, sinceIso, exceptReportId).first());
+}
+/** عدد الكروت الجديدة في فترة (ملخص الأسبوع للمساعد). */
+export async function newFamiliesCount(db: D1Database, fromIso: string, toIso: string): Promise<number> {
+  const r = await db.prepare('SELECT COUNT(*) AS n FROM families WHERE created_at >= ?1 AND created_at < ?2 AND merged_into_id IS NULL').bind(fromIso, toIso).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/** للمساعد: بحث بالاسم في الكروت اللي الدور يشوفها (من غير تليفونات ولا إيميلات). */
+export async function searchFamiliesForAssistant(db: D1Database, auth: Authorization, q: string, limit = 5) {
+  const s = scopeWhere(auth);
+  const like = '%' + q.replace(/[%_\\]/g, (m) => '\\' + m) + '%';
+  const { results } = await db.prepare(`SELECT id, parent_name, stage_key, priority, next_step, next_step_at, assignee_id, contact_opt_out, country, timezone
+    FROM families WHERE deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL AND parent_name LIKE ? ESCAPE '\\' AND ${s.sql} ORDER BY updated_at DESC LIMIT ?`)
+    .bind(like, ...s.params, limit).all<{ id: string; parent_name: string | null; stage_key: string; priority: string | null; next_step: string | null; next_step_at: string | null; assignee_id: string | null; contact_opt_out: number; country: string | null; timezone: string | null }>();
+  return results;
+}
+export async function childNames(db: D1Database, familyId: string): Promise<string[]> {
+  const { results } = await db.prepare('SELECT name FROM children WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY created_at').bind(familyId).all<{ name: string | null }>();
+  return results.map((r) => r.name ?? '').filter(Boolean);
+}

@@ -3,7 +3,7 @@
 // (مزامنة respond.io Lifecycle مرحلة ٢ — Claude.)
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
-import { onFamilyAnonymized, onFamilyMerged, onPaymentRecorded, onSubscriptionCreated, onTrialAttended, onTrialBooked, onTrialOfferSent } from './handlers';
+import { onFamilyAnonymized, onFamilyMerged, onLifecycleChanged, onPaymentRecorded, onSubscriptionCreated, onTrialAttended, onTrialBooked, onTrialOfferSent } from './handlers';
 
 export const def: ModuleDef = {
   name: 'pipeline',
@@ -28,7 +28,9 @@ export const def: ModuleDef = {
     // مهمة ٧ (L-01): الاشتراك بيقدّم المرحلة لـ subscribed_unpaid (مش تحويل — الدفع هو التحويل).
     'subscription.created': 'onSubscriptionCreated',
     'payment.recorded': 'onPaymentRecorded',
+    // المرحلة ٢: مزامنة Lifecycle من respond.io (للأمام بس).
+    'whatsapp.lifecycleChanged': 'onLifecycleChanged',
   },
 };
 
-export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended, onTrialOfferSent, onSubscriptionCreated, onPaymentRecorded } };
+export const module: ModuleImpl = { def, api, handlers: { onFamilyMerged, onFamilyAnonymized, onTrialBooked, onTrialAttended, onTrialOfferSent, onSubscriptionCreated, onPaymentRecorded, onLifecycleChanged } };

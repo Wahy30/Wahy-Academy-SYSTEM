@@ -16,7 +16,12 @@ import { Teachers } from '../modules/teachers/ui/Teachers';
 import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
+import { ProgressReports } from '../modules/subscriptions/ui/ProgressReports';
+import { Conversations } from '../modules/conversations/ui/Conversations';
+import { Broadcasts } from '../modules/conversations/ui/Broadcasts';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
+import { WeeklySummary } from '../modules/assistant/ui/WeeklySummary';
+import { AssistantChat } from '../modules/assistant/ui/AssistantChat';
 import { Billing } from '../modules/billing/ui/Billing';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
 import { Expenses } from '../modules/billing/ui/Expenses';
@@ -33,7 +38,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
   switch (page) {
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'decisionMetrics': return <DecisionMetrics />;
+    case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
     case 'reports': return <Reports me={me} />;
     case 'systemHealth': return <SystemHealth me={me} />;
     case 'families': return <Families me={me} initialId={familyId} />;
@@ -42,6 +47,9 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
     case 'trials': return <Trials me={me} />;
     case 'subscriptions': return <Subscriptions me={me} />;
     case 'lessons': return <Lessons me={me} />;
+    case 'progressReports': return <ProgressReports me={me} />;
+    case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
+    case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'billing': return <Billing me={me} />;
     case 'prices': return <Prices me={me} />;
@@ -83,6 +91,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
       </header>
       <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '')} page={page} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
     </div>
+    <AssistantChat page={pageLabel(page)} />
   </div>;
 }
 export function App() {

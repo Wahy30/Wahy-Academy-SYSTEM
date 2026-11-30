@@ -23,6 +23,9 @@ export async function resetFamilies() {
     env.DB.prepare('DELETE FROM stage_history'),
     ...(trg ? [env.DB.prepare(trg.sql)] : []),
   ]);
+  // المرحلة ٢: الرسايل والإرسال لشريحة وتقارير التقدم والموافقات والمساعد بيشاوروا على الكروت والاشتراكات ← تتمسح الأول.
+  await env.DB.batch(['broadcast_recipients', 'message_log', 'broadcasts', 'segments', 'message_templates', 'whatsapp_windows', 'progress_reports',
+    'referral_asks', 'testimonial_consents', 'assistant_drafts', 'assistant_usage', 'respondio_credentials'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
   await env.DB.batch([
     env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
@@ -33,6 +36,7 @@ export async function resetFamilies() {
   await env.DB.batch([env.DB.prepare('UPDATE trials SET rescheduled_from_id = NULL'), env.DB.prepare('DELETE FROM trials')]);
   // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.
   await clearTeacherSuspensions();
+  await env.DB.prepare('DELETE FROM assistant_chats').run();
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
     ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']

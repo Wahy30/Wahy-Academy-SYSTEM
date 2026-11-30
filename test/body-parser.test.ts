@@ -9,7 +9,7 @@ import { frt,n,resetFamilies } from './support/families-harness';
 beforeAll(resetFamilies);
 const app=createApp(frt,{resolvePrincipal:fakeResolver});
 const fakeId='01ARZ3NDEKTSV4RRFFQ69G5FAV';
-const writes=frt.routes.filter(({route})=>route.method!=='GET'&&route.path!=='/meta/spend/import').map(({route})=>[route.method,route.path] as const);
+const writes=frt.routes.filter(({route})=>route.method!=='GET'&&route.path!=='/meta/spend/import'&&route.path!=='/webhooks/respondio').map(({route})=>[route.method,route.path] as const);
 async function raw(method:string,path:string,body:BodyInit|null,media:string|null='application/json',length?:string){
   const ctx=createExecutionContext(),headers=new Headers({origin:ORIGIN,'x-test-role':'owner'});
   if(media!==null)headers.set('content-type',media);
@@ -29,6 +29,11 @@ it.each(writes)('%s %s rejects malformed JSON and non-JSON media before writing'
   expect(await raw(method,path,'{}','text/plain')).toEqual(failure(400,'expected application/json'));
   expect(await raw(method,path,new Uint8Array([123,125]),null)).toEqual(failure(400,'expected application/json'));
   expect(await counts()).toEqual(before);
+});
+
+// respond.io webhook: التوقيع بيتفحص قبل قراية الجسم — جسم بايظ من غير توقيع = 401 مش 400 (مفيش parsing لطلب مش موثوق).
+it('POST /webhooks/respondio checks the signature before parsing the body',async()=>{
+  for(const [body,media] of [['{','application/json'],['{}','text/plain']] as const) expect((await raw('POST','/webhooks/respondio',body,media)).status).toBe(401);
 });
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

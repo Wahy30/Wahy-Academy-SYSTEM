@@ -10,6 +10,7 @@ import { FamilyForm } from './FamilyForm';
 import { FamilyContacts } from './FamilyContacts';
 import { FamilyChildren } from './FamilyChildren';
 import { FamilyQualification } from './FamilyQualification';
+import { FamilyPhase2 } from './FamilyPhase2';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
 
 export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void}){
@@ -36,7 +37,8 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
       <FamilyPaymentRequest me={me} family={f}/>
       <FamilyContacts contacts={contacts} phones={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyChildren children={children} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
-      <FamilyQualification answers={qualification_answers} objections={objections} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/></>;
+      <FamilyQualification answers={qualification_answers} objections={objections} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
+      <FamilyPhase2 me={me} familyId={f.id} closed={!!f.anonymized_at}/></>;
     })()}
   </section>;
 }

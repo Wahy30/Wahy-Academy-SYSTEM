@@ -52,3 +52,9 @@ export async function settingString(db: D1Database, key: string): Promise<string
     return null;
   }
 }
+
+/** المستخدمين النشطين بدور معين (التوزيع التلقائي للكروت الجديدة من respond.io). مرتبين بالـ id. */
+export async function activeUserIdsByRole(db: D1Database, roles: readonly Role[]): Promise<string[]> {
+  const r = await db.prepare('SELECT id FROM users WHERE active = 1 AND deleted_at IS NULL AND role IN (SELECT value FROM json_each(?1)) ORDER BY id').bind(JSON.stringify(roles)).all<{ id: string }>();
+  return r.results.map((x) => x.id);
+}

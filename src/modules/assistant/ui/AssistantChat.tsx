@@ -1,4 +1,4 @@
-// زرار المساعد العائم: شات بيشرح السيستم ويرد بأرقام مجمعة حسب الدور. الرد بيتكتب في الخلفية (مفيش اتصال بالموديل جوه الطلب).
+// زرار المساعد العائم: شات بيقرا من بيانات السيستم بأدوات قراءة بصلاحية المستخدم. الرد بيتكتب في الخلفية (مفيش اتصال بالموديل جوه الطلب).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import './assistantChat.css';
@@ -31,10 +31,10 @@ export function AssistantChat({ page }: { page: string }) {
   }
   return <div className="assistant-chat" dir="rtl">
     {open && <section className="assistant-panel" role="dialog" aria-label="مساعد وحي">
-      <header><strong>مساعد وحي</strong><span className="hint">بيشرح السيستم ويرد بأرقام مجمعة بس.</span>
+      <header><strong>مساعد وحي</strong><span className="hint">بيقرا من بيانات السيستم حسب صلاحيتك، ومبيغيّرش حاجة.</span>
         <div><button type="button" className="link" onClick={() => void clear()}>مسح</button><button type="button" className="link" aria-label="قفل" onClick={() => setOpen(false)}>✕</button></div></header>
       <div className="assistant-list" ref={list}>
-        {items.length === 0 && <p className="hint">اسألني عن أي حاجة في السيستم: إزاي أعمل حاجة، معنى رقم أو مرحلة، أو فين ألاقي شاشة.</p>}
+        {items.length === 0 && <p className="hint">اسألني مثلًا: «أخبار أسرة أحمد إيه؟»، «كام تجربة الأسبوع ده؟»، «الإيراد آخر ٣٠ يوم؟»، «مهامي إيه؟»، أو إزاي أعمل حاجة في السيستم.</p>}
         {items.map(m => <div key={m.id}><p className="assistant-q"><bdi dir="auto">{m.question}</bdi></p>
           <p className="assistant-a">{m.status === 'pending' ? 'بيكتب…' : m.status === 'failed' ? 'معرفتش أرد دلوقتي. جرّب تاني بعد شوية.' : <bdi dir="auto">{m.answer}</bdi>}</p></div>)}
       </div>

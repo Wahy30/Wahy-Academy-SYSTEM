@@ -587,3 +587,10 @@ export async function unsentReportsBefore(db: D1Database, beforeIso: string, lim
     .bind(beforeIso, limit).all<{ id: string; family_id: string }>();
   return r.results;
 }
+
+/** للمساعد: عدد الاشتراكات حسب الحالة (بصلاحية الدور). */
+export async function subscriptionCountsForAssistant(db: D1Database, auth: Authorization) {
+  const s = subscriptionScopeWhere(auth);
+  const { results } = await db.prepare(`SELECT status, COUNT(*) AS n FROM subscriptions WHERE deleted_at IS NULL AND status IN ('active','paused') AND ${s.sql} GROUP BY status`).bind(...s.params).all<{ status: string; n: number }>();
+  return Object.fromEntries(results.map((r) => [r.status, r.n]));
+}

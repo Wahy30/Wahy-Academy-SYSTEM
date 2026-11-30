@@ -353,3 +353,17 @@ export async function newFamiliesCount(db: D1Database, fromIso: string, toIso: s
   const r = await db.prepare('SELECT COUNT(*) AS n FROM families WHERE created_at >= ?1 AND created_at < ?2 AND merged_into_id IS NULL').bind(fromIso, toIso).first<{ n: number }>();
   return r?.n ?? 0;
 }
+
+/** للمساعد: بحث بالاسم في الكروت اللي الدور يشوفها (من غير تليفونات ولا إيميلات). */
+export async function searchFamiliesForAssistant(db: D1Database, auth: Authorization, q: string, limit = 5) {
+  const s = scopeWhere(auth);
+  const like = '%' + q.replace(/[%_\\]/g, (m) => '\\' + m) + '%';
+  const { results } = await db.prepare(`SELECT id, parent_name, stage_key, priority, next_step, next_step_at, assignee_id, contact_opt_out, country, timezone
+    FROM families WHERE deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL AND parent_name LIKE ? ESCAPE '\\' AND ${s.sql} ORDER BY updated_at DESC LIMIT ?`)
+    .bind(like, ...s.params, limit).all<{ id: string; parent_name: string | null; stage_key: string; priority: string | null; next_step: string | null; next_step_at: string | null; assignee_id: string | null; contact_opt_out: number; country: string | null; timezone: string | null }>();
+  return results;
+}
+export async function childNames(db: D1Database, familyId: string): Promise<string[]> {
+  const { results } = await db.prepare('SELECT name FROM children WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY created_at').bind(familyId).all<{ name: string | null }>();
+  return results.map((r) => r.name ?? '').filter(Boolean);
+}

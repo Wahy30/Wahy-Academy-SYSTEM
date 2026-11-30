@@ -259,7 +259,7 @@ describe('شات المساعد العائم', () => {
     await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai2', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
     await createCard('+12125550411', { parent_name: 'Fakeparent Zed', assignee_id: 'u_admin' });
     const prompts: string[] = [];
-    setFakeAssistantModel({ async complete(p) { prompts.push(p); return p.endsWith('JSON:') ? 'تمام {"tool":"find_family","args":{"name":"Zed"}}' : 'الأسرة في مرحلة محادثة جديدة.'; } });
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? 'تمام {"tool":"find_family","args":{"name":"Zed"}}' : 'الأسرة في مرحلة محادثة جديدة.'; } });
     const a = await req('POST', '/assistant/chat', 'teacher', { question: 'أخبار أسرة Zed إيه؟ رقمي 01001234567', page: 'الرئيسية' });
     expect(a.status).toBe(202);
     expect((await req('POST', '/assistant/chat', 'teacher', { question: '' })).status).toBe(400);

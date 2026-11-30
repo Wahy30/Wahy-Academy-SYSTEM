@@ -6,7 +6,7 @@ import type { DailyHook, EventHandler, HandlerCtx, HandlerTx, JobBatchResult, Jo
 import { readConfigs } from '../../config/read';
 import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
-import { AiUnavailable, assistantModel, CHAT_MODEL, estimateChatNeurons, estimateNeurons, scrub } from '../../integrations/workers-ai';
+import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
@@ -37,15 +37,15 @@ function charge(tx: HandlerTx, now: Date, neurons: number) {
 }
 
 /** بيكلم الموديل لو فيه ميزانية. null = الحد خلص النهارده (يكمل بكرة) أو المساعد مقفول. */
-async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, chat = false): Promise<string | null> {
+async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: string): Promise<string | null> {
   const b = await budget(ctx.env.DB, ctx.now);
-  const est = chat ? estimateChatNeurons : estimateNeurons;
-  const cost = est(prompt.length, maxOut);
+  const chars = prompt.length + (system?.length ?? 0);
+  const cost = estimateNeurons(chars, maxOut);
   if (!b.enabled || b.used + cost > b.limit) return null;
-  const model = assistantModel(ctx.env, chat ? CHAT_MODEL : undefined);
+  const model = assistantModel(ctx.env);
   if (!model) return null;
-  const text = await model.complete(prompt, maxOut);
-  charge(ctx.tx, ctx.now, est(prompt.length, Math.min(maxOut, Math.ceil(text.length / 3))));
+  const text = await model.complete(prompt, maxOut, system);
+  charge(ctx.tx, ctx.now, estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3))));
   return text.slice(0, 2000);
 }
 
@@ -246,7 +246,7 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
 };
 
 // ===== شات المساعد العائم =====
-// المساعد بيشرح السيستم ويرد بأرقام مجمعة بس (لو الدور مسموحله بالتقارير). مبيشوفش أي بيانات أسرة، ومبيعملش أي حاجة لوحده.
+// المساعد بيقرا من بيانات السيستم بأدوات ثابتة بصلاحية المستخدم (tools.ts)، ومبيعملش أي حاجة لوحده.
 const ROLE_AR: Record<string, string> = { owner: 'المالك', admin: 'الإدارة', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'مدرس' };
 const SYSTEM_GUIDE = [
   'سيستم وحي: نظام إدارة أكاديمية قرآن وتجويد أونلاين (المدرسين في مصر والعملاء في أمريكا).',
@@ -258,7 +258,7 @@ const SYSTEM_GUIDE = [
 
 export async function chatList(ctx: Omit<Ctx, 'tx'>) {
   if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
-  const { results } = await ctx.db.prepare(`SELECT id, question, answer, status, created_at FROM assistant_chats WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20`).bind(ctx.auth.principal.userId).all();
+  const { results } = await ctx.db.prepare(`SELECT id, question, answer, status, created_at, updated_at FROM assistant_chats WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20`).bind(ctx.auth.principal.userId).all();
   return { items: results.reverse() };
 }
 
@@ -307,10 +307,10 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
   try {
-    const route = await ask(ctx, [
-      'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بـ JSON بس بالشكل {"tool":"اسم","args":{}} أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
-      TOOL_LIST, ...past, `السؤال: ${question}`, 'JSON:',
-    ].join('\n'), 60, true);
+    const route = await ask(ctx, [...past.slice(-1), `السؤال: ${question}`, 'JSON:'].join('\n'), 60, [
+      'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
+      'الأدوات:', TOOL_LIST,
+    ].join('\n'));
     const m = route?.match(/\{[\s\S]*\}/);
     if (m) {
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
@@ -324,18 +324,16 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     toolResult = '';
   }
   // خطوة ٢: الرد من نتيجة الأداة بس.
-  const prompt = [
-    'أنت «مساعد وحي» جوه سيستم إدارة الأكاديمية. رد بالعربي المصري البسيط، باختصار. ممنوع تخترع أرقام أو أسماء أو بيانات مش مكتوبة تحت.',
-    'مبتقدرش تعمل أي تغيير أو تبعت أي رسالة؛ بتقرا وتشرح بس. لو البيانات مش كفاية قول كده واقترح الشاشة اللي فيها التفاصيل. مفيش أرقام تليفونات أو إيميلات عندك.',
+  const system = [
+    'أنت «مساعد وحي»، مساعد ذكي جوه سيستم إدارة أكاديمية وحي. رد بالعربي المصري البسيط والمهذب، باختصار وبشكل منظم (نقط قصيرة لو فيه أكتر من معلومة). متكررش نفس الجملة.',
+    'ممنوع تخترع أرقام أو أسماء أو بيانات مش مكتوبة في «بيانات من السيستم». مبتقدرش تعمل أي تغيير أو تبعت أي رسالة؛ بتقرا وتشرح بس. لو البيانات مش كفاية قول كده واقترح الشاشة اللي فيها التفاصيل. معندكش تليفونات أو إيميلات.',
     SYSTEM_GUIDE,
     `دور المستخدم: ${ROLE_AR[row.role] ?? row.role}.${row.page ? ` الصفحة المفتوحة: ${scrub(row.page)}.` : ''} النهارده بتوقيت القاهرة: ${cairoDay(ctx.now)}.`,
-    toolResult ? `بيانات من السيستم (بصلاحية المستخدم):\n${toolResult}` : 'مفيش بيانات اتجابت للسؤال ده.',
-    ...past,
-    `سؤال المستخدم: ${question}`,
-    'ردك:',
+    toolResult ? `بيانات من السيستم (بصلاحية المستخدم):\n${toolResult}` : 'بيانات من السيستم: مفيش بيانات اتجابت للسؤال ده.',
   ].join('\n');
+  const prompt = [...past, question].join('\n\n');
   try {
-    const text = await ask(ctx, prompt, MAX_OUT.chat, true);
+    const text = await ask(ctx, prompt, MAX_OUT.chat, system);
     if (text === null) return finish('failed', null);
     return finish('ready', text);
   } catch (e) {

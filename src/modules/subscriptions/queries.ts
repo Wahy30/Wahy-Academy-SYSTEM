@@ -76,6 +76,8 @@ export interface LessonRow {
   rescheduled_to_id: string | null;
   makeup_of_id: string | null;
   note: string | null;
+  /** 0091 — رابط الحصة (https). */
+  join_url?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

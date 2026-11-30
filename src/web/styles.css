@@ -357,3 +357,8 @@ button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important;
 .public-page { max-width: 640px; margin: 2rem auto; padding: 1rem; text-align: left; }
 .public-page .sidebar-brand { margin-bottom: 1.5rem; }
 .public-page form, .public-page section { margin: 1rem 0; display: grid; gap: .5rem; }
+/* 0091 زرار «ابدأ الدرس» (لينك بشكل زرار) — كبير وسهل على موبايل المدرس. */
+a.start-lesson { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .55rem 1.25rem; border-radius: var(--radius); background: var(--brand); color: #fff; font-weight: 700; text-decoration: none; margin-top: .75rem; }
+a.start-lesson:hover { background: var(--brand-hover); }
+td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
+@media (max-width: 600px) { section > a.start-lesson { display: flex; width: 100%; } }

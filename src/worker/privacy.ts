@@ -194,6 +194,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [
       ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'status', 'changed_by_party',
       'rescheduled_to_id', 'makeup_of_id',
+      // 0091: لينك اجتماع الحصة (بتاع الأكاديمية/المدرس) — مش بيانات أسرة. ظهوره في الـ API لأصحاب subscriptions.attendance بس.
+      'join_url',
     ],
   },
   // ===== المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦) — المحادثات وتقرير التقدم والموافقات والمساعد (migration 0087).

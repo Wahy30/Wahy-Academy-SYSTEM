@@ -1,0 +1,59 @@
+// 0091 رابط الحصة في الواجهة: «ابدأ الدرس» بيظهر للي جاله الرابط بس، والفورم لأصحاب subscriptions.write بس، و https بس.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { LessonDetail } from '../LessonDetail';
+import { LessonList } from '../LessonList';
+import { parseLesson } from '../validation';
+import { lesson, lessonLabels, me, own, response } from './fixtures';
+
+const LINK = 'https://meet.example.test/abc-defg-hij';
+let host: HTMLDivElement, root: Root;
+beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+const start = () => host.querySelector<HTMLAnchorElement>('a.start-lesson');
+
+it('parseLesson: https or null only; missing key stays missing', () => {
+  expect(parseLesson({ ...lesson, join_url: LINK }).join_url).toBe(LINK);
+  expect(parseLesson({ ...lesson, join_url: null }).join_url).toBeNull();
+  expect('join_url' in parseLesson(lesson)).toBe(false);
+  for (const bad of ['http://meet.example.test/x', 'javascript:alert(1)', 5]) expect(() => parseLesson({ ...lesson, join_url: bad })).toThrow();
+});
+
+it('teacher: start button opens the link in a new tab, no edit form', async () => {
+  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, join_url: LINK }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={() => {}} />));
+  expect(start()?.href).toBe(LINK); expect(start()?.target).toBe('_blank'); expect(start()?.rel).toContain('noopener');
+  expect(host.querySelector('input[type=url]')).toBeNull();
+});
+
+it('no start button for a lesson that is not scheduled, or without a link', async () => {
+  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, status: 'held', join_url: LINK }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} />));
+  expect(start()).toBeNull();
+  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, join_url: null }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} />));
+  expect(start()).toBeNull(); expect(host.textContent).toContain('مفيش رابط لسه');
+});
+
+it('sales gets no join_url from the API, so nothing about the link renders', async () => {
+  await act(async () => root.render(<LessonList me={me('sales')} data={{ rows: [lesson], limitReached: false }} labels={lessonLabels} />));
+  expect(start()).toBeNull(); expect(host.textContent).not.toContain('الدرس');
+});
+
+it('coordinator saves an https link; http is blocked before any request', async () => {
+  const updated = { ...lesson, join_url: LINK, updated_at: '2026-11-25T10:00:00.000Z' };
+  const fetcher = vi.fn(async (_u: string, _i?: RequestInit) => response({ lesson: updated }));
+  vi.stubGlobal('fetch', fetcher);
+  const onUpdated = vi.fn();
+  await act(async () => root.render(<LessonDetail me={me('coordinator')} lesson={{ ...lesson, join_url: null }} own={null} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={onUpdated} />));
+  const input = host.querySelector<HTMLInputElement>('input[type=url]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => { setter.call(input, 'http://meet.example.test/x'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ الرابط')!;
+  expect(save.disabled).toBe(true); expect(host.querySelector('[role=alert]')).not.toBeNull();
+  await act(async () => { setter.call(input, LINK); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  expect(save.disabled).toBe(false);
+  await act(async () => save.click());
+  const [url, init] = fetcher.mock.calls[0]!;
+  expect(url).toBe('/api/lessons/fictional-lesson/join-url');
+  expect(JSON.parse(String(init!.body))).toEqual({ join_url: LINK, expected_updated_at: lesson.updated_at });
+  expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ join_url: LINK }));
+});

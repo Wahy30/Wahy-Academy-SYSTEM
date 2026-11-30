@@ -62,6 +62,16 @@ export const STOP_REASON_LABELS: Record<StopReason, string> = {
 /** ملاحظة اختيارية على الإيقاف/الإيقاف المؤقت/حل التضارب — نص حر شخصي (privacy.ts)، بحد أقصى. */
 export const NOTE_MAX = 500;
 
+/** رابط الحصة (0091): https بس، host حقيقي، من غير user:pass ولا مسافات، أقصاه ٥٠٠ حرف. مشترك بين السيرفر والواجهة. */
+export const JOIN_URL_MAX = 500;
+export function validJoinUrl(v: unknown): v is string {
+  if (typeof v !== 'string' || v.length < 12 || v.length > JOIN_URL_MAX || /\s/.test(v) || !v.startsWith('https://')) return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.') && !u.hostname.endsWith('.');
+  } catch { return false; }
+}
+
 /** سبب تخطي حد ساعات المدرس (L-02): مفاتيح ثابتة بس — مفيش نص حر في audit. */
 export const CAPACITY_OVERRIDE_KEYS = ['owner_approved', 'temporary_coverage', 'makeup_period', 'other'] as const;
 export type CapacityOverrideKey = (typeof CAPACITY_OVERRIDE_KEYS)[number];

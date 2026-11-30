@@ -13,7 +13,7 @@ export interface Subscription {
   replaces_subscription_id:string|null; schedule_tz:string; lessons_generated_until:string|null; schedules:Schedule[]; created_at:string; updated_at:string;
   agreed_amount?:number; currency?:Currency; price_list_id?:string|null; stop_note?:string|null; pause_note?:string|null;
 }
-export interface Lesson { id:string; subscription_id:string; family_id:string; teacher_id:string; schedule_id:string|null; local_date:string|null; starts_at:string; ends_at:string; duration_min:number; cairo:LocalSide; client:LocalSide|null; status:LessonStatus; changed_by_party:ChangedByParty|null; rescheduled_to_id:string|null; makeup_of_id:string|null; updated_at:string; /** 0091 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ join_url?:string|null }
+export interface Lesson { id:string; subscription_id:string; family_id:string; teacher_id:string; schedule_id:string|null; local_date:string|null; starts_at:string; ends_at:string; duration_min:number; cairo:LocalSide; client:LocalSide|null; status:LessonStatus; changed_by_party:ChangedByParty|null; rescheduled_to_id:string|null; makeup_of_id:string|null; updated_at:string; /** 0091 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ join_url?:string|null; /** 0092 — مصدر الرابط: الحصة نفسها ولا افتراضي المدرس. */ join_url_source?:'lesson'|'teacher'|null }
 export interface SubscriptionQuery { status:string; teacher_id:string; child_id:string; family_id:string; pause_reservation_state:string; limit:number }
 export interface LessonQuery { status:string; teacher_id:string; subscription_id:string; from:string; to:string; limit:number }
 export interface Limited<T> { rows:T[]; limitReached:boolean }

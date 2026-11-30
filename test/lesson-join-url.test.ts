@@ -1,4 +1,4 @@
-// 0091 رابط الحصة: https بس، الكتابة لأصحاب subscriptions.write، والظهور لأصحاب subscriptions.attendance (المدرس لحصصه بس). بيانات وهمية.
+// 0091 + 0092 رابط الحصة: https بس، الكتابة لأصحاب subscriptions.attendance (المدرس لحصصه بس) + افتراضي لكل مدرس، والظهور لأصحاب subscriptions.attendance (المدرس لحصصه بس). بيانات وهمية.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, CAIRO_TZ, localDate, weekdayOf } from '../src/shared/time';
@@ -67,10 +67,10 @@ describe('POST /lessons/:id/join-url', () => {
     expect(JSON.stringify(asOther.json)).not.toContain(LINK);
   });
 
-  it('المدرس والمبيعات مش مسموحلهم يكتبوا · http مرفوض · null بيشيل الرابط · الحصة المؤجلة بتاخد نفس الرابط', async () => {
+  it('المبيعات والتسويق مش مسموحلهم يكتبوا · http مرفوض · null بيشيل الرابط · الحصة المؤجلة بتاخد نفس الرابط', async () => {
     const t = await teacher();
     const { l } = await lessonFor('+12125550973', t);
-    for (const role of ['teacher', 'sales', 'marketing']) expect((await req('POST', `/lessons/${l.id}/join-url`, role as any, { join_url: LINK, expected_updated_at: l.updated_at })).status).toBe(403);
+    for (const role of ['sales', 'marketing']) expect((await req('POST', `/lessons/${l.id}/join-url`, role as any, { join_url: LINK, expected_updated_at: l.updated_at })).status).toBe(403);
     expect((await req('POST', `/lessons/${l.id}/join-url`, 'coordinator', { join_url: 'http://meet.example.test/x', expected_updated_at: l.updated_at })).status).toBe(400);
     const set = await req('POST', `/lessons/${l.id}/join-url`, 'coordinator', { join_url: LINK, expected_updated_at: l.updated_at });
     expect((await req('POST', `/lessons/${l.id}/join-url`, 'coordinator', { join_url: LINK, expected_updated_at: l.updated_at })).status).toBe(409);
@@ -83,6 +83,45 @@ describe('POST /lessons/:id/join-url', () => {
     const cleared = await req('POST', `/lessons/${replacement.id}/join-url`, 'coordinator', { join_url: null, expected_updated_at: replacement.updated_at });
     expect(cleared.status).toBe(200);
     expect(cleared.json.lesson.join_url).toBeNull();
+  });
+
+  it('المدرس بيحط رابط حصته بنفسه · مدرس تاني لأ', async () => {
+    const t = await teacher();
+    const t2 = await teacher('u_teacher2', { confirm_duplicate: true });
+    const { l } = await lessonFor('+12125550975', t);
+    const { l: other } = await lessonFor('+12125550976', t2);
+    const r = await req('POST', `/lessons/${l.id}/join-url`, 'teacher', { join_url: LINK, expected_updated_at: l.updated_at });
+    expect(r.status).toBe(200);
+    expect(r.json.lesson.join_url).toBe(LINK);
+    expect(r.json.lesson.join_url_source).toBe('lesson');
+    expect((await req('POST', `/lessons/${other.id}/join-url`, 'teacher', { join_url: LINK, expected_updated_at: other.updated_at })).status).toBe(404);
+  });
+
+  it('الرابط الافتراضي للمدرس: المدرس بيحطه لنفسه، الحصة من غير رابط بتستخدمه، ورابط الحصة بيغلبه، والمبيعات مبتشوفوش', async () => {
+    const t = await teacher();
+    const t2 = await teacher('u_teacher2', { confirm_duplicate: true });
+    const { sub, l } = await lessonFor('+12125550977', t);
+    const DEF = 'https://meet.example.test/teacher-room';
+    for (const role of ['sales', 'marketing']) expect((await req('POST', `/teachers/${t}/default-join-url`, role as any, { default_join_url: DEF })).status).toBe(403);
+    expect((await req('POST', `/teachers/${t2}/default-join-url`, 'teacher', { default_join_url: DEF })).status).toBe(404);
+    expect((await req('POST', `/teachers/${t}/default-join-url`, 'teacher', { default_join_url: 'http://x.test/a' })).status).toBe(400);
+    const set = await req('POST', `/teachers/${t}/default-join-url`, 'teacher', { default_join_url: DEF });
+    expect(set.status).toBe(200);
+    expect(set.json.default_join_url).toBe(DEF);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'teachers' AND entity_id = ?1 AND action = 'default_join_url'").bind(t).first('n')).toBe(1);
+    const viaDefault = (await list('teacher', sub.id)).json.lessons.find((x: any) => x.id === l.id);
+    expect(viaDefault.join_url).toBe(DEF);
+    expect(viaDefault.join_url_source).toBe('teacher');
+    const sales = await req('GET', `/teachers/${t}`, 'sales');
+    expect(sales.status).toBe(200);
+    expect('default_join_url' in sales.json).toBe(false);
+    expect(JSON.stringify((await list('sales', sub.id)).json)).not.toContain(DEF);
+    await req('POST', `/lessons/${l.id}/join-url`, 'coordinator', { join_url: LINK, expected_updated_at: l.updated_at });
+    const own = (await list('teacher', sub.id)).json.lessons.find((x: any) => x.id === l.id);
+    expect(own.join_url).toBe(LINK);
+    expect(own.join_url_source).toBe('lesson');
+    expect((await req('POST', `/teachers/${t}/default-join-url`, 'coordinator', { default_join_url: null })).json.default_join_url).toBeNull();
+    await expect(env.DB.prepare('UPDATE teachers SET default_join_url = ?2 WHERE id = ?1').bind(t, 'http://x.test/a').run()).rejects.toThrow();
   });
 
   it('الـ DB نفسها بترفض http', async () => {

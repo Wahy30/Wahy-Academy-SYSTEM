@@ -1,8 +1,9 @@
-// رابط الحصة (0091): زرار «ابدأ الدرس» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي معاه subscriptions.write.
+// رابط الحصة (0091 + 0092): زرار «ابدأ الدرس» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
 import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { validJoinUrl } from '../keys';
-import { canManageLessons } from './client';
+import { canAttendLesson } from './client';
+import type { Teacher } from '../../teachers/ui/client';
 import { parseLesson } from './validation';
 import type { Lesson } from './types';
 
@@ -12,27 +13,28 @@ export function StartLessonButton({ lesson }: { lesson: Lesson }) {
   return <a className="button primary-action start-lesson" href={lesson.join_url} target="_blank" rel="noopener noreferrer">ابدأ الدرس</a>;
 }
 
-export function LessonLinkForm({ me, lesson, locked, onUpdated }: { me: Me; lesson: Lesson; locked: boolean; onUpdated: (l: Lesson) => void }) {
-  const [value, setValue] = useState(lesson.join_url ?? ''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  if (!canManageLessons(me) || lesson.status !== 'scheduled' || !('join_url' in lesson)) return null;
-  const trimmed = value.trim(), valid = trimmed === '' || validJoinUrl(trimmed), changed = trimmed !== (lesson.join_url ?? '');
+export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me; lesson: Lesson; own: Teacher | null; locked: boolean; onUpdated: (l: Lesson) => void }) {
+  const ownLink = lesson.join_url_source === 'teacher' ? null : (lesson.join_url ?? null);
+  const [value, setValue] = useState(ownLink ?? ''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!canAttendLesson(me, lesson, own) || lesson.status !== 'scheduled' || !('join_url' in lesson)) return null;
+  const trimmed = value.trim(), valid = trimmed === '' || validJoinUrl(trimmed), changed = trimmed !== (ownLink ?? '');
   const save = async (url: string | null) => {
     setBusy(true); setMsg(null);
     try {
       const r = await api<{ lesson: unknown }>('POST', `/lessons/${encodeURIComponent(lesson.id)}/join-url`, { join_url: url, expected_updated_at: lesson.updated_at });
       const next = parseLesson(r?.lesson);
       if (next.id !== lesson.id) throw new Error('mismatch');
-      setValue(next.join_url ?? ''); setMsg({ ok: true, text: url ? 'اتحفظ الرابط.' : 'اتشال الرابط.' }); onUpdated(next);
+      setValue(next.join_url_source === 'teacher' ? '' : (next.join_url ?? '')); setMsg({ ok: true, text: url ? 'اتحفظ الرابط.' : 'اتشال الرابط.' }); onUpdated(next);
     } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); if (!valid || !changed || busy || locked) return; void save(trimmed || null); };
   return <section className="card" aria-labelledby={`link-h-${lesson.id}`}>
     <h3 id={`link-h-${lesson.id}`}>رابط الحصة</h3>
-    <p className="hint">رابط الاجتماع (Zoom أو Google Meet مثلًا). لازم يبدأ بـ https://. المدرس صاحب الحصة والتنسيق والإدارة بس اللي بيشوفوه.</p>
+    <p className="hint">رابط الاجتماع (Zoom أو Google Meet مثلًا). لازم يبدأ بـ https://. المدرس صاحب الحصة والتنسيق والإدارة بس اللي بيشوفوه.{lesson.join_url_source === 'teacher' && ' الحصة دي بتستخدم رابط المدرس الافتراضي لحد ما تحط رابط خاص بيها.'}</p>
     <form className="screen-filters" onSubmit={submit}>
       <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
       <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
-      {lesson.join_url && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
+      {ownLink && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
     </form>
     {!valid && <p role="alert" className="hint">الرابط لازم يبدأ بـ https:// ومن غير مسافات.</p>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}

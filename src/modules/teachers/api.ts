@@ -22,6 +22,7 @@ export const update: RouteHandler = async (c) => c.json(await s.updateTeacher(ct
 export const suspend: RouteHandler = async (c) => c.json(await s.suspendTeacher(ctx(c), p(c, 'id'), await body(c)));
 
 export const occurrences: RouteHandler = async (c) => c.json(await s.getOccurrences(ctx(c), p(c, 'id'), c.req.query()));
+export const defaultJoinUrl: RouteHandler = async (c) => c.json(await s.setDefaultJoinUrl(ctx(c), p(c, 'id'), await body(c)));
 export const addSlot: RouteHandler = async (c) => c.json(await s.addAvailability(ctx(c), p(c, 'id'), await body(c)), 201);
 export const updateSlot: RouteHandler = async (c) => c.json(await s.updateAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await body(c)));
 export const removeSlot: RouteHandler = async (c) => c.json(await s.removeAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await body(c)));

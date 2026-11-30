@@ -20,9 +20,21 @@ it('parseLesson: https or null only; missing key stays missing', () => {
   for (const bad of ['http://meet.example.test/x', 'javascript:alert(1)', 5]) expect(() => parseLesson({ ...lesson, join_url: bad })).toThrow();
 });
 
-it('teacher: start button opens the link in a new tab, no edit form', async () => {
-  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, join_url: LINK }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={() => {}} />));
+it('teacher: start button opens the link in a new tab, and the teacher can edit their own lesson link', async () => {
+  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, join_url: LINK, join_url_source: 'lesson' }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={() => {}} />));
   expect(start()?.href).toBe(LINK); expect(start()?.target).toBe('_blank'); expect(start()?.rel).toContain('noopener');
+  expect(host.querySelector<HTMLInputElement>('input[type=url]')?.value).toBe(LINK);
+});
+
+it('teacher: a lesson using the teacher default shows the start button and an empty own-link field', async () => {
+  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, join_url: LINK, join_url_source: 'teacher' }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={() => {}} />));
+  expect(start()?.href).toBe(LINK);
+  expect(host.querySelector<HTMLInputElement>('input[type=url]')?.value).toBe('');
+  expect(host.textContent).toContain('رابط المدرس الافتراضي');
+});
+
+it('teacher: no edit form on a lesson that is not theirs', async () => {
+  await act(async () => root.render(<LessonDetail me={me('teacher')} lesson={{ ...lesson, teacher_id: 'someone_else', join_url: LINK }} own={own} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={() => {}} />));
   expect(host.querySelector('input[type=url]')).toBeNull();
 });
 

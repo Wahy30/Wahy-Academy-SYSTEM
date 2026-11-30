@@ -16,6 +16,9 @@ import { Teachers } from '../modules/teachers/ui/Teachers';
 import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
+import { ProgressReports } from '../modules/subscriptions/ui/ProgressReports';
+import { Conversations } from '../modules/conversations/ui/Conversations';
+import { Broadcasts } from '../modules/conversations/ui/Broadcasts';
 import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
 import { Billing } from '../modules/billing/ui/Billing';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
@@ -42,6 +45,9 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate }: { pa
     case 'trials': return <Trials me={me} />;
     case 'subscriptions': return <Subscriptions me={me} />;
     case 'lessons': return <Lessons me={me} />;
+    case 'progressReports': return <ProgressReports me={me} />;
+    case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
+    case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'billing': return <Billing me={me} />;
     case 'prices': return <Prices me={me} />;

@@ -14,10 +14,13 @@ export const PAGES = [
   { key: 'reports', label: 'التقارير' },
   { key: 'families', label: 'الأسر والعملاء' },
   { key: 'pipeline', label: 'مراحل المبيعات' },
+  { key: 'conversations', label: 'المحادثات' },
+  { key: 'broadcasts', label: 'الإرسال لشريحة' },
   { key: 'teachers', label: 'المدرسين' },
   { key: 'trials', label: 'التجارب' },
   { key: 'subscriptions', label: 'الاشتراكات' },
   { key: 'lessons', label: 'الحصص' },
+  { key: 'progressReports', label: 'تقارير التقدم' },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'tasks', label: 'المهام' },
   { key: 'billing', label: 'الفواتير والمدفوعات' },
@@ -43,6 +46,9 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';
     case 'families': case 'pipeline': return can(me, 'families.read');
+    case 'conversations': return can(me, 'families.read');
+    case 'broadcasts': return can(me, 'broadcasts.draft');
+    case 'progressReports': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');
     case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';

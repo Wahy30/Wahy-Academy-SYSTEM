@@ -290,7 +290,7 @@ export async function thread(ctx: Omit<Ctx, 'tx'>, familyId: string) {
   const text = await sendFacts(ctx.db, f.id, { kind: 'text', category: null }, ctx.now);
   const w = text.window;
   return {
-    family: { id: f.id, parent_name: f.parent_name, stage_key: f.stage_key, contact_opt_out: f.contact_opt_out === 1, priority: f.priority, priority_suggested: f.priority_suggested, priority_suggested_reason: f.priority_suggested_reason },
+    family: { id: f.id, updated_at: f.updated_at, parent_name: f.parent_name, stage_key: f.stage_key, contact_opt_out: f.contact_opt_out === 1, priority: f.priority, priority_suggested: f.priority_suggested, priority_suggested_reason: f.priority_suggested_reason },
     phone: canSeePhones(ctx.auth) ? text.phone : null,
     window: w ? { window_24h_until: w.window_24h_until, window_72h_until: w.window_72h_until, awaiting_since: w.awaiting_since, escalated_at: w.escalated_at } : null,
     window_open: text.open,

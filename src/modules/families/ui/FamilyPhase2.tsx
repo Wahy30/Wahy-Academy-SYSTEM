@@ -1,0 +1,70 @@
+// على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة ٢).
+import { useState, type FormEvent } from 'react';
+import { api, type Me } from '../../../web/api';
+import { can, permissionScope } from '../../../web/access';
+import { useResource } from '../../../web/useResource';
+import { EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { cairoInputToUtc, formatInstant } from '../../../web/format';
+import { useAct, items } from '../../conversations/ui/shared';
+
+interface Consent { id: string; scope: string; includes_child_media: number; consent_given_at: string; method: string; evidence_ref: string | null; content_ref: string | null; withdrawn_at: string | null }
+interface Ask { id: string; trigger: string; asked_at: string; outcome: 'pending' | 'referred' | 'declined'; updated_at: string }
+const SCOPE: Record<string, string> = { ads: 'الإعلانات', website: 'الموقع', social: 'السوشيال' };
+const METHOD: Record<string, string> = { whatsapp: 'رسالة واتساب', call: 'مكالمة', form: 'فورم' };
+const OUTCOME: Record<Ask['outcome'], string> = { pending: 'مستني', referred: 'رشّح حد', declined: 'رفض' };
+const TRIGGER: Record<string, string> = { good_progress: 'تقرير تقدم كويس', surah_completed: 'ختم سورة', manual: 'يدوي' };
+
+export function FamilyPhase2({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {
+  return <>{can(me, 'consents.read') && <Consents me={me} familyId={familyId} closed={closed} />}{can(me, 'families.read') && <ReferralAsks me={me} familyId={familyId} closed={closed} />}</>;
+}
+
+function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {
+  const base = '/families/' + encodeURIComponent(familyId) + '/consents';
+  const { resource, reload } = useResource<{ items: Consent[] }>('consents:' + familyId, s => api('GET', base, undefined, s));
+  const { act, busy, Feedback } = useAct(reload);
+  const recorder = can(me, 'consents.record') && !closed, full = permissionScope(me, 'consents.read') === 'all';
+  const [scope, setScope] = useState('ads'), [method, setMethod] = useState('whatsapp'), [given, setGiven] = useState(''), [evidence, setEvidence] = useState(''), [content, setContent] = useState(''), [media, setMedia] = useState(false);
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const at = cairoInputToUtc(given); if (!at) return;
+    if (await act('POST', base, { scope, method, consent_given_at: at, evidence_ref: evidence.trim(), content_ref: content.trim() || null, includes_child_media: media }, 'اتسجلت الموافقة.')) { setEvidence(''); setContent(''); setGiven(''); setMedia(false); }
+  }
+  return <section className="card"><h3>موافقات آراء الأهالي</h3>
+    <p className="hint">الرأي ممنوع يتعلم «متاح» لنطاق من غير موافقة سارية عليه. السحب بيوقف الاستخدام من تاريخه. صور أو صوت الطفل محتاجين موافقة صريحة لوحدهم.</p>
+    {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
+    {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message="مفيش موافقات مسجلة." /> :
+      <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? c.scope}</b> · {METHOD[c.method] ?? c.method} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge>اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge>سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
+        {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
+        {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('تسجيل سحب الموافقة؟')) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
+    {recorder && <form className="convo-send" onSubmit={add}>
+      <label>النطاق<select value={scope} disabled={busy} onChange={e => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <label>تاريخ الموافقة (القاهرة)<input type="datetime-local" value={given} required disabled={busy} onChange={e => setGiven(e.target.value)} /></label>
+      <label>الدليل (لينك الرسالة أو ملاحظة)<input value={evidence} maxLength={500} required disabled={busy} onChange={e => setEvidence(e.target.value)} /></label>
+      <label>الرأي نفسه (نص أو لينك)<textarea rows={2} maxLength={2000} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={media} disabled={busy} onChange={e => setMedia(e.target.checked)} /> ولي الأمر وافق صراحةً على صور/صوت الطفل</label>
+      <button type="submit" disabled={busy}>تسجيل موافقة</button>
+    </form>}
+    <Feedback />
+  </section>;
+}
+
+function ReferralAsks({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {
+  const base = '/families/' + encodeURIComponent(familyId) + '/referral-asks';
+  const { resource, reload } = useResource<{ items: Ask[]; allowed_now: boolean }>('referral-asks:' + familyId, s => api('GET', base, undefined, s));
+  const { act, busy, Feedback } = useAct(reload);
+  const writable = can(me, 'families.write') && !closed;
+  return <section className="card"><h3>طلبات الترشيح</h3>
+    {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
+    {resource.status === 'ready' && <>
+      {items(resource.data).length === 0 ? <EmptyState message="ماطلبناش ترشيح من الأسرة دي." /> :
+        <ul className="convo-list">{items(resource.data).map(a => <li key={a.id}>{formatInstant(a.asked_at)} · {TRIGGER[a.trigger] ?? a.trigger} · <StatusBadge>{OUTCOME[a.outcome]}</StatusBadge>
+          {writable && a.outcome === 'pending' && <><button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'referred', expected_updated_at: a.updated_at }, 'اتسجل.')}>رشّح</button>
+            <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'declined', expected_updated_at: a.updated_at }, 'اتسجل.')}>رفض</button></>}</li>)}</ul>}
+      {writable && (resource.data.allowed_now
+        ? <button type="button" className="link" disabled={busy} onClick={() => void act('POST', base, {}, 'اتسجل طلب الترشيح.')}>سجّل إننا طلبنا ترشيح</button>
+        : <p className="hint">مينفعش نطلب ترشيح دلوقتي (طلبنا قريب، أو الأسرة طالبة عدم التواصل).</p>)}
+    </>}
+    <Feedback />
+  </section>;
+}

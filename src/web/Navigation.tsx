@@ -6,14 +6,14 @@ import { Icon } from './icons';
 // القايمة الجانبية: الصفحات المتاحة للحساب بس، متقسمة أقسام بالترتيب اللي الشغل بيمشي بيه.
 export const NAV_GROUPS: { title: string | null; pages: Page[] }[] = [
   { title: null, pages: ['home'] },
-  { title: 'المبيعات والعملاء', pages: ['families', 'pipeline', 'trials', 'tasks'] },
-  { title: 'التعليم', pages: ['teachers', 'subscriptions', 'lessons'] },
+  { title: 'المبيعات والعملاء', pages: ['families', 'pipeline', 'conversations', 'broadcasts', 'trials', 'tasks'] },
+  { title: 'التعليم', pages: ['teachers', 'subscriptions', 'lessons', 'progressReports'] },
   { title: 'الفلوس', pages: ['billing', 'corrections', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'financeSettings'] },
   { title: 'الأرقام والتقارير', pages: ['decisionMetrics', 'reports'] },
   { title: 'النظام', pages: ['users', 'systemHealth', 'settings', 'imports', 'account'] },
 ];
 export const PAGE_ICONS: Record<Page, string> = {
-  home: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', teachers: 'teacher', trials: 'trial',
+  home: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', conversations: 'chat', broadcasts: 'send', progressReports: 'report', teachers: 'teacher', trials: 'trial',
   subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', corrections: 'undo', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders',
   expenses: 'wallet', payroll: 'cash', payrollRead: 'cash', payrollOwn: 'cash', users: 'userCog', systemHealth: 'pulse', settings: 'gear', imports: 'upload', account: 'user',
 };

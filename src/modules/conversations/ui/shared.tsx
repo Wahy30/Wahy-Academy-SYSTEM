@@ -1,0 +1,42 @@
+// أدوات مشتركة لشاشات المرحلة التانية: تنفيذ كتابة واحدة في المرة + رسالة نتيجة.
+import { useState } from 'react';
+import { api } from '../../../web/api';
+import { useMutation } from '../../../web/useMutation';
+import './conversations.css';
+
+export function useAct(reload: () => void) {
+  const mutation = useMutation(), [notice, setNotice] = useState<string | null>(null);
+  const act = async <T,>(method: string, url: string, body: unknown, ok: string): Promise<T | null> => {
+    setNotice(null);
+    const r = await mutation.run(signal => api<T>(method, url, body, signal));
+    if (r.status === 'success') { setNotice(ok); reload(); return r.data; }
+    if (r.status === 'error' && r.code === 'conflict') reload();
+    return null;
+  };
+  const busy = mutation.pending || mutation.uncertain;
+  const Feedback = () => <>
+    {notice && <p role="status" className="note">{notice}</p>}
+    {mutation.message && <p role="alert" className="error">{mutation.message}</p>}
+    {mutation.uncertain && <button type="button" className="link" onClick={() => { mutation.resetAfterReview(); setNotice(null); reload(); }}>راجعت الحالة، السماح بمحاولة جديدة</button>}
+  </>;
+  return { act, busy, Feedback, setNotice };
+}
+
+export const SEND_BLOCK_TEXT: Record<string, string> = {
+  opt_out: 'طلب ماحدش يتواصل معاه',
+  window_closed: 'الشباك مقفول (رسالة حرة ممنوعة — استخدم قالب)',
+  us_marketing_block: 'قالب تسويقي لرقم أمريكي برّا الشباك',
+  no_whatsapp: 'مفيش رقم واتساب',
+  family_closed: 'الكارت مقفول أو متخفي',
+  sending_disabled: 'الإرسال مقفول من إعدادات respond.io',
+  provider_error: 'رفض من respond.io',
+  opt_out_or_closed: 'الكارت اتقفل أو طلب عدم التواصل',
+  not_connected: 'respond.io مش مربوط',
+  template_unlinked: 'القالب مش مربوط باسم في respond.io',
+};
+export const blockText = (k: string | null | undefined) => (k ? SEND_BLOCK_TEXT[k] ?? k : '');
+export const CATEGORY_LABELS: Record<string, string> = { marketing: 'تسويقي', utility: 'خدمي', service: 'خدمة عملاء' };
+export const MESSAGE_STATUS: Record<string, string> = { received: 'وصلت', queued: 'في الطابور', sent: 'اتبعتت', failed: 'فشلت', blocked: 'ممنوعة' };
+export interface Template { id: string; step_key: string; category: string; provider_name: string | null; language: string; body: string; active: number; updated_at: string }
+/** قراءة قائمة من رد السيرفر بأمان (رد ناقص أو غلط = قائمة فاضية). */
+export function items<T>(d: { items?: T[] } | null | undefined): T[] { return d && Array.isArray(d.items) ? d.items : []; }

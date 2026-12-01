@@ -9,6 +9,7 @@ import { sha256 } from './validation';
 const LAST="SELECT id,rate_scaled,effective_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' ORDER BY effective_date DESC,id DESC LIMIT 1";
 interface Last{id:string;rate_scaled:number;effective_date:string;status:string}
 export const fxRatesDaily:DailyHook=async ctx=>{
+  if(ctx.env.APP_ENV==='local')return; // local runs and other modules' tests never reach the public rate sources
   const db=ctx.env.DB,today=ctx.today,at=ctx.now.toISOString();
   const alert=(key:string,title:string)=>db.batch(systemAlertStatements(db,{dedupeKey:`fx_rate:${key}:${today}`,title,actor:'cron:daily',now:ctx.now}));
   if(await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held'").bind(today).first())return;

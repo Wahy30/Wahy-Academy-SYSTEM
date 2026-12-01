@@ -207,7 +207,7 @@ describe('Phase H unified ledger reports and close',()=>{
     const state=await readPeriodCloseChecklist(ctx(),{period:'2026-02',limit:1,after:null});
     expect(state).toMatchObject({scope:'global',ready:false,can_close:false,draft_journal_count:1,draft_journal_ids:[draftId]});await rejected(close);
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    // OD-06 deliberately shares one Arabic error; exercise every report kind at the posted-line cap.
+    // M1 (2026-12-01): no posted-line cap. Totals come from SQL aggregation; drill-down lines are capped per row.
     const cappedReports=['trial_balance','income_statement','cash_movements','balances','source_totals'].map(kind=>({kind,read:()=>report(kind,'USD',kind==='balances'?null:'2026-01-01')}));
     for(let start=0;start<251;start+=10){
       const stmts:D1PreparedStatement[]=[];
@@ -219,7 +219,11 @@ describe('Phase H unified ledger reports and close',()=>{
       await db.batch(stmts);
       if(start===240)for(const {kind,read} of cappedReports)expect(await read()).toMatchObject({kind,line_count:500,balanced:true});
     }
-    for(const {read} of cappedReports)await expect(read()).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
+    for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:502,balanced:true});
+      for(const row of r.rows){expect(row.lines.length).toBeLessThanOrEqual(200);expect(row.lines_truncated).toBe(row.line_count>row.lines.length);}}
+    const big=await report('trial_balance','USD','2026-01-01');
+    expect(big.total).toMatchObject({debit:502/2,credit:502/2});expect(big.rows.reduce((n,r)=>n+r.debit,0)).toBe(251);
+    expect(big.rows.every(r=>r.line_count===251&&r.lines.length===200&&r.lines_truncated)).toBe(true);
     expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
     await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});

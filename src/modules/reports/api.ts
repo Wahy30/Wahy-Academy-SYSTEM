@@ -25,3 +25,5 @@ export const systemHealth: RouteHandler=async c=>{c.header('Cache-Control','no-s
 // المرحلة ٣
 import { adsReport } from './ads';
 export const ads: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await adsReport(ctx(c), c.req.queries())); };
+import { marketingRevenue } from './marketing-revenue';
+export const marketingRevenueRoute: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await marketingRevenue(ctx(c), c.req.queries())); };

@@ -104,7 +104,7 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
   async function cancel(){if(!saved||remote?.status!=='draft'||editing||locked||!reason)return;setMessage(null);
     const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success')setCancelled(true);else outcome(result);
   }
-  if(issued&&saved)return <InvoiceReceipt id={issued} facts={saved.facts} data={data} edits={edits} headingRef={heading}/>;
+  if(issued&&saved)return <InvoiceReceipt id={issued} facts={saved.facts} data={data} edits={edits} headingRef={heading} onNew={back}/>;
   if(cancelled)return <section className="invoice-state"><h3 ref={heading} tabIndex={-1} role="status">تم إلغاء المسودة</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
   return <><InvoiceSteps step={editing?2:3}/>
     <section className="invoice-panel" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'غير متاح'}</h3><p className="invoice-note">الحد الحالي للخصم: <bdi dir="ltr">{percent(p.cap_bps)}</bdi> · الحد العادي: <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>. توجد سياسة حد منفصل للمالك. خصم الأخوات يُدخل يدويًا؛ لا توجد قاعدة تلقائية حاليًا. سعر الاشتراك قد يتضمن خصمًا سابقًا فلا تكرره.</p>

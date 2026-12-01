@@ -358,7 +358,7 @@ it.sequential('AC-21 OBSERVED control: without a merge, legacy refund-kind payme
  };
  await withLegacyRefundRow(own,async()=>{
   await execute(other);
-  const err=await rejection(()=>createRefundApproval(ctx(owner),same));expect(err.message).toContain('refund approval conflicts with existing records');
+  const err=await rejection(()=>createRefundApproval(ctx(owner),same));expect(err.message).toContain('refund blocked: family has a legacy refund record');
  });
  // Same unchanged request succeeds once the unrelated historical row in its
  // own family is removed; this isolates the family-scoped refusal.

@@ -85,6 +85,18 @@ async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment){
   ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id]);
   ctx.tx.assert('SELECT 1 FROM credit_balance_lots WHERE id=?1 AND family_id=?2 AND currency=?3 AND balance>=?4',[l.id,p.family_id,p.currency,v.amount]);
 }
+// QA-I15: the 0029/0037/0038 insert guards reject these cases with one opaque trigger error; name the cause before writing.
+const BLOCKERS:[string,string][]=[
+  ["SELECT 1 FROM payment_reversals WHERE payment_id=?1",'refund blocked: payment already reversed'],
+  ["SELECT 1 FROM payments p WHERE p.id=?1 AND p.amount<>COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.payment_id=p.id AND a.deleted_at IS NULL),0)",'refund blocked: payment not fully allocated'],
+  ["SELECT 1 FROM payments p JOIN payments l ON l.kind='refund' AND l.family_id=p.family_id WHERE p.id=?1",'refund blocked: family has a legacy refund record'],
+];
+const MANAGED="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') JOIN invoice_draft_history h ON h.invoice_id=a.invoice_id AND h.status='confirmed'";
+async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
+  for(const [sql,message] of BLOCKERS)if(await ctx.db.prepare(sql).bind(v.payment_id).first())return conflict(message);
+  // Policy (ACCOUNTING-RUNBOOK credit note line): a confirmed (ledger-managed) invoice is refunded only from its credit-note credit lot.
+  if(v.credit_lot_id===null&&await ctx.db.prepare(MANAGED).bind(v.allocations_json).first())return conflict('refund blocked: confirmed invoice needs a credit note first');
+}
 /** Approver authorizes exact refund facts for a distinct, mandatory requester. Approval never reserves a balance.
  * Only that requester can execute using the same UUID; consumed approvals stay immutable.
  */
@@ -92,7 +104,7 @@ export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   const role=await authorizeRefund(ctx),v=await normalizeApproval(input);await requireOther(ctx,v.requester_actor);
   const p=await livePayment(ctx,v.payment_id,v.currency),existing=await approvalByKey(ctx.db,v.idempotency_key_hash);
   if(existing)return sameApproval(existing,v,ctx.tx.actor);
-  await checkCreditRefund(ctx,v,p);guard(ctx,role,p,v.requester_actor);
+  await refundBlocker(ctx,v);await checkCreditRefund(ctx,v,p);guard(ctx,role,p,v.requester_actor);
   const approvalId=ulid(),at=ctx.now.toISOString();
   ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
     [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor,v.credit_lot_id],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor}});

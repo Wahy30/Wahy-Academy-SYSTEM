@@ -16,6 +16,14 @@ type PaymentFacts = { payment: { id: string; family_id: string; amount: number; 
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
 const REFUND_REASONS = [['service_cancelled', 'الخدمة اتلغت'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
+// QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
+export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
+  'refund blocked: confirmed invoice needs a credit note first': 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يتعمل من إشعار دائن (credit note) على الفاتورة الأول. الخطوة دي لسه مش موجودة في الشاشة.',
+  'refund blocked: payment already reversed': 'الدفعة دي اتعكست قبل كده، فمينفعش يتعمل عليها مرتجع.',
+  'refund blocked: payment not fully allocated': 'الدفعة دي مش متخصصة بالكامل على فواتير، والمرتجع محتاج تخصيص كامل.',
+  'refund blocked: family has a legacy refund record': 'الأسرة دي عليها مرتجع قديم متسجل بالطريقة القديمة، فالمرتجع الجديد محتاج مراجعة من المهندس.',
+  'refund payment unavailable or currency mismatch': 'الدفعة مش متاحة للمرتجع أو العملة مختلفة.',
+};
 const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? k;
 
 export function Corrections({ me }: { me: Me }) {
@@ -114,7 +122,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
   const submit = async () => {
     const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتخصص على الفواتير.'); return; }
     setBusy(true); setError(null); const key = crypto.randomUUID();
-    try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who }); setCode(key); }
+    try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who }, undefined, REFUND_CONFLICTS); setCode(key); }
     catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;

@@ -117,8 +117,9 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
   const rows=await listRows(ctx.db,kind,family,cursor,limit+1),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
-  // Family names only for a human billing reader (owner/admin); service tokens get null. Anonymized cards give null.
-  const names=ctx.auth.principal.kind==='user'?await familyNames(ctx.db,page.map(r=>r.family_id)):new Map<string,string|null>();
+  // Family names only for a human owner/admin (billing.read is granted to those two roles today; checked explicitly so a
+  // later grant to another role does not leak names). Service tokens and other roles get null. Anonymized cards give null.
+  const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,page.map(r=>r.family_id)):new Map<string,string|null>();
   const shaped=page.map(r=>{
     const base={...r,family_name:names.get(r.family_id)??null};
     if(kind!=='invoices')return base;

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
-import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './finance-settings-client';
+import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, canManageLedgerSources, loadLedgerSources, setLedgerSource, type ConfigItem, type LedgerSource } from './finance-settings-client';
 
 type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
 /** Display meta for known keys; unknown finance keys still show as plain integers. */
@@ -62,6 +62,38 @@ export function FinanceSettings({ me }: { me: Me }) {
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>إعدادات الفلوس</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الفلوس. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
     <ConfigGroup me={me} group="finance" />
+    <LedgerSources me={me} />
+  </section>;
+}
+/** Plain-language names for the ledger source codes; unknown codes show as the code itself. */
+const SOURCE_LABELS: Record<string, string> = {
+  invoice: 'إصدار الفواتير', payment: 'تسجيل الدفعات', refund: 'المرتجعات', credit_note: 'الإشعارات الدائنة', credit_application: 'استخدام رصيد الأسرة',
+  payment_reversal: 'عكس دفعة', expense: 'ترحيل المصروفات', expense_payment: 'سداد المصروفات', payroll_accrual: 'اعتماد استحقاق المدرسين',
+  payroll_payment: 'صرف مرتبات المدرسين', ad_spend: 'الصرف الإعلاني', journal_reversal: 'القيود العكسية (تصحيح)',
+};
+/** Owner-only switches for writing to the ledger. Off = confirm/post for that kind is refused; every change is audited. */
+function LedgerSources({ me }: { me: Me }) {
+  const allowed = canManageLedgerSources(me);
+  const { resource, reload } = useResource(allowed ? 'ledger-sources:' + me.user.id : null, (s) => loadLedgerSources(me, s));
+  const [pending, setPending] = useState<LedgerSource | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!allowed) return null;
+  async function apply(src: LedgerSource) {
+    setBusy(true); setNotice(null);
+    try { await setLedgerSource(me, src, !src.active); setNotice({ ok: true, text: (src.active ? 'اتقفل: ' : 'اتشغّل: ') + (SOURCE_LABELS[src.code] ?? src.code) }); setPending(null); reload(); }
+    catch (e) { setNotice({ ok: false, text: errorText(e) }); setPending(null); reload(); }
+    finally { setBusy(false); }
+  }
+  return <section className="billing-panel" aria-label="مصادر دفتر الحسابات">
+    <h3>مصادر دفتر الحسابات</h3>
+    <p className="hint">لما المصدر يكون مقفول، تأكيد العملية دي (فاتورة، مصروف، استحقاق…) بيترفض ومفيش حاجة بتتسجل. للمالك بس، وكل تغيير بيتسجل باسمك ووقته.</p>
+    <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
+      <span>{SOURCE_LABELS[src.code] ?? src.code} <bdi dir="ltr">({src.code})</bdi>: <strong>{src.active ? 'شغال' : 'مقفول'}</strong></span>{' '}
+      {pending?.code === src.code
+        ? <><button type="button" className="primary-action" disabled={busy} onClick={() => void apply(src)}>{src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'}</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
+        : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}
+    </li>)}</ul>}</Result>
   </section>;
 }
 /** Registered int settings of one group (owner/admin with settings.manage). Each change needs a reason and is recorded. */

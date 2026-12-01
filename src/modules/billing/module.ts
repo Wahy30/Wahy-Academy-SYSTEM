@@ -29,6 +29,9 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/refunds', handler:'recordRefundRoute', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.recordPayment' },
+    // A05 ledger source switches: owner only (gate L); every change is audited with before/after.
+    { method:'GET', path:'/billing/ledger/sources', handler:'ledgerSourcesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/sources/:code', handler:'setLedgerSourceRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.recordPayment' },

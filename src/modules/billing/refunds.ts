@@ -120,11 +120,27 @@ function replay(r:RefundRow,a:Approval,actor:string){
   if(r.approval_id!==a.id||r.created_by!==actor||r.payment_id!==a.payment_id||r.amount!==a.amount||r.currency!==a.currency||r.reason_code!==a.reason_code||r.allocations_json!==a.allocations_json||r.credit_lot_id!==a.credit_lot_id)return conflict('refund replay conflicts with existing records');
   return {refund_id:r.id};
 }
+/** M28: cancel an approval no refund has used yet (wrong recorder named, or no longer needed). The approver, the named recorder or an owner may cancel; a reason is required. */
+export async function cancelRefundApproval(ctx:Ctx,input:unknown):Promise<{approval_id:string;cancelled:true}>{
+  const role=await authorizeRefund(ctx),v=obj(input,['approval_id','reason']),approvalId=id(v.approval_id);
+  const reason=typeof v.reason==='string'?v.reason.trim():'';
+  if(reason.length<3||reason.length>200)return invalid('cancellation reason required (3 to 200 characters)');
+  const a=await approvalById(ctx.db,approvalId);
+  if(!a)return conflict('refund approval unavailable');
+  if(role!=='owner'&&a.created_by!==ctx.tx.actor&&a.requester_actor!==ctx.tx.actor)throw new ApiError('forbidden','only the approver, the named recorder or an owner can cancel');
+  if(await ctx.db.prepare('SELECT 1 FROM refund_approval_cancellations WHERE approval_id=?1').bind(approvalId).first())return {approval_id:approvalId,cancelled:true};
+  if(await ctx.db.prepare('SELECT 1 FROM refunds WHERE approval_id=?1').bind(approvalId).first())return conflict('refund approval already used');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE approval_id=?1)',[approvalId]);
+  ctx.tx.run('INSERT INTO refund_approval_cancellations(approval_id,reason,cancelled_by,cancelled_at) VALUES(?1,?2,?3,?4)',[approvalId,reason,ctx.tx.actor,ctx.now.toISOString()],{entity:'refund_approval_cancellations',entityId:approvalId,action:'create',after:{approval_id:approvalId,reason}});
+  try{await ctx.tx.commit();}catch(e){if(!knownConflict(e))throw e;return conflict('refund approval already used');}
+  return {approval_id:approvalId,cancelled:true};
+}
 /** Records an externally completed fictional refund; never transfers funds or changes original financial rows. */
 export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:string}>{
   const role=await authorizeRefund(ctx),v=obj(input,['approval_id','idempotency_key']),approvalId=id(v.approval_id),key=await keyHash(v.idempotency_key);
   const a=await approvalById(ctx.db,approvalId);
   if(!a||a.idempotency_key_hash!==key||a.requester_actor!==ctx.tx.actor)return conflict('refund approval unavailable');
+  if(await ctx.db.prepare('SELECT 1 FROM refund_approval_cancellations WHERE approval_id=?1').bind(approvalId).first())return conflict('refund approval was cancelled');
   await requireOther(ctx,a.created_by);
   const p=await livePayment(ctx,a.payment_id,a.currency),existing=await refundByKey(ctx.db,key);
   if(existing)return replay(existing,a,ctx.tx.actor);

@@ -10,7 +10,7 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
-import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
@@ -35,8 +35,8 @@ const reconcile=(after:unknown=null,limit=100,p:Principal=owner)=>reconcileLedge
 const backfill=(source_type:Source,source_id:string,p:Principal=owner)=>backfillLedgerSource(ctx(p),{source_type,source_id});
 const key=()=>crypto.randomUUID();
 const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
-const deleteOrder=['journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
-const guardNames=['ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
+const deleteOrder=['refund_approval_cancellations','journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
+const guardNames=['billing_refund_cancel_no_update','billing_refund_cancel_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
 let baseline:Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{baseline=await Promise.all(catalogTables.map(rows));});
 async function cleanup(){
@@ -388,5 +388,33 @@ describe('M7 refund follows the payment account',()=>{
     const r=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id,j=(await journal('refund',r))!;
     expect((await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND credit>0').bind(j.id).first<{account_id:string}>())!.account_id).toBe(bank);
     expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='refund' AND source_id=?1").bind(r).first()).toBeNull();
+  });
+});
+
+describe('M28 cancel a refund approval that names the wrong recorder',()=>{
+  async function approval(){
+    const f=await fixture('EGP');
+    const uuid=key(),a=await createRefundApproval(ctx(owner),{payment_id:f.payment,amount:50,currency:'EGP',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:uuid,allocations:[{allocation_id:f.allocation,amount:50}]});
+    return {a,uuid};
+  }
+  it('the named recorder cancels with a reason, the refund can no longer be recorded, and the cancel is idempotent',async()=>{
+    const {a,uuid}=await approval();
+    await expect(cancelRefundApproval(ctx(admin),{approval_id:a.approval_id,reason:'x'})).rejects.toThrow(/reason/);
+    expect(await cancelRefundApproval(ctx(admin),{approval_id:a.approval_id,reason:'اتحدد الشخص غلط'})).toEqual({approval_id:a.approval_id,cancelled:true});
+    expect(await cancelRefundApproval(ctx(owner),{approval_id:a.approval_id,reason:'again'})).toEqual({approval_id:a.approval_id,cancelled:true});
+    await expect(recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).rejects.toThrow(/cancelled/);
+    expect((await env.DB.prepare('SELECT reason FROM refund_approval_cancellations').all()).results.length).toBe(1);
+  });
+  it('an approval already used by a refund cannot be cancelled; a stranger cannot cancel; the database also blocks a refund on a cancelled approval',async()=>{
+    const {a,uuid}=await approval();
+    const stranger:Principal={kind:'user',userId:'u_other',role:'admin'};
+    await expect(cancelRefundApproval(ctx(stranger),{approval_id:a.approval_id,reason:'not mine'})).rejects.toThrow();
+    await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid});
+    await expect(cancelRefundApproval(ctx(owner),{approval_id:a.approval_id,reason:'too late'})).rejects.toThrow(/already used/);
+  });
+  it('the database itself blocks a refund row on a cancelled approval',async()=>{
+    const b=await approval();
+    await cancelRefundApproval(ctx(owner),{approval_id:b.a.approval_id,reason:'owner cancels'});
+    await expect(run("INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by) SELECT ?1,id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by FROM refund_approvals WHERE id=?2",ulid(),b.a.approval_id)).rejects.toThrow();
   });
 });

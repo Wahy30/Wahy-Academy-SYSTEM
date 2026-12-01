@@ -7,7 +7,7 @@ import { financeCtx, noQuery, pathId, readShim } from './finance-auth';
 import { readOverdueSettings } from './overdue-planner';
 import { emitOverdueInvoices } from './overdue-service';
 import { reversePayment } from './payment-reversals';
-import { createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
+import { cancelRefundApproval, createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
 
@@ -53,8 +53,9 @@ export const refundSetup: RouteHandler = async (c) => {
   const people = (await ctx.db.prepare("SELECT id,name,role FROM users WHERE active=1 AND deleted_at IS NULL AND role IN ('owner','admin') AND id<>?1 ORDER BY name LIMIT 20").bind(p.userId).all<{ id: string; name: string; role: string }>()).results;
   const mine = (await ctx.db.prepare(`SELECT a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.created_at,u.name AS approved_by
       FROM refund_approvals a LEFT JOIN users u ON 'user:'||u.id=a.created_by
-      WHERE a.requester_actor=?1 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) ORDER BY a.created_at DESC LIMIT 20`).bind('user:' + p.userId).all()).results;
+      WHERE a.requester_actor=?1 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations x WHERE x.approval_id=a.id) ORDER BY a.created_at DESC LIMIT 20`).bind('user:' + p.userId).all()).results;
   return c.json({ enabled, requesters: people, pending: mine });
 };
 export const createRefundApprovalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createRefundApproval(ctx, await readJson(c.req.raw))); };
+export const cancelRefundApprovalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const b = (await readJson(c.req.raw)) as Record<string, unknown>; return c.json(await cancelRefundApproval(ctx, { ...b, approval_id: c.req.param('id') })); };
 export const recordRefundRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await recordRefund(ctx, await readJson(c.req.raw))); };

@@ -25,6 +25,8 @@ export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund blocked: payment already reversed': 'الدفعة دي اتعكست قبل كده، فمينفعش يتعمل عليها مرتجع.',
   'refund blocked: payment not fully allocated': 'الدفعة دي مش متخصصة بالكامل على فواتير، والمرتجع محتاج تخصيص كامل.',
   'refund blocked: family has a legacy refund record': 'الأسرة دي عليها مرتجع قديم متسجل بالطريقة القديمة، فالمرتجع الجديد محتاج مراجعة من المهندس.',
+  'refund approval was cancelled': 'الموافقة دي اتلغت. اعمل موافقة جديدة.',
+  'refund approval already used': 'المرتجع ده اتسجل خلاص، فمينفعش تلغي الموافقة.',
   'refund payment unavailable or currency mismatch': 'الدفعة مش متاحة للمرتجع أو العملة مختلفة.',
 };
 const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? k;
@@ -211,11 +213,18 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
     try { await api('POST', '/billing/refunds', { approval_id: pick, idempotency_key: code.trim() }); setNotice({ ok: true, text: 'اتسجل المرتجع.' }); setPick(''); setCode(''); onDone(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
+  // M28: an approval that names the wrong recorder can be cancelled (with a reason) instead of staying stuck.
+  const cancel = async () => {
+    const reason = window.prompt('سبب إلغاء الموافقة (٣ حروف على الأقل)')?.trim(); if (!pick || !reason) return;
+    setBusy(true); setNotice(null);
+    try { await api('POST', `/billing/refund-approvals/${pick}/cancel`, { reason }); setNotice({ ok: true, text: 'اتلغت الموافقة. اعمل موافقة جديدة وحدد الشخص الصح.' }); setPick(''); setCode(''); onDone(); }
+    catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
+  };
   return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>٢. تسجيل مرتجع اتوافق عليه</legend>
     {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
       <div className="billing-fields"><label>المرتجع<select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">اختار</option>{setup.pending.map((a) => <option key={a.id} value={a.id}>{(a.amount / 100).toFixed(2)} {a.currency} · {label(REFUND_REASONS, a.reason_code)}{a.approved_by ? ' · وافق ' + a.approved_by : ''}</option>)}</select></label>
         <label>كود الموافقة<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} /></label></div>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-      <div className="billing-form-footer"><button type="submit" disabled={busy || !pick || !code.trim()}>سجّل المرتجع</button></div></>}
+      <div className="billing-form-footer"><button type="submit" disabled={busy || !pick || !code.trim()}>سجّل المرتجع</button><button type="button" className="secondary" disabled={busy || !pick} onClick={() => void cancel()}>إلغاء الموافقة دي</button></div></>}
   </fieldset></form>;
 }

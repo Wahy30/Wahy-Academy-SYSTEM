@@ -1,0 +1,47 @@
+// M45: manual rate rules. Fictional data only.
+import { afterEach,beforeEach,describe,expect,it } from 'vitest';
+import { env } from 'cloudflare:test';
+import { recordManualRate,readManualRateDays } from '../src/modules/billing/exchange-rates-manual';
+import { resetFamilies } from './support/families-harness';
+import { user,sctx,run,rows,wipe,uuid,snapshotOf } from './support/finance-routes';
+const now=new Date('2031-04-10T12:00:00.000Z');
+const ctx=(role:'owner'|'admin'='owner')=>sctx(user(role),now);
+const snapshot=snapshotOf(['exchange_rates']);
+const cleanup=()=>wipe(['billing_exchange_rates_no_delete'],['exchange_rates']);
+beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
+const v=(o:Record<string,unknown>={})=>({effective_date:'2031-04-09',rate:48.5,source:'cbe',reference:'CBE bulletin 9 Apr',confirm_large_change:false,idempotency_key:uuid(),...o});
+async function auto(day:string,rate:number,status='accepted'){await run(`INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('a${day}${status}','USD','EGP','${day}',${rate},1000000,'k${day}${status}','${day}T00:00:00Z','cron:daily','open_er_api+fawaz_jsdelivr','${status}')`);}
+async function rejected(f:()=>Promise<unknown>,code:string){const b=await snapshot();await expect(f()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(b);}
+describe('M45 manual exchange rate',()=>{
+  it('owner records a manual rate with source and reference; audited, replay is exact',async()=>{
+    const x=v(),r=await recordManualRate(ctx(),x);
+    expect(r).toMatchObject({effective_date:'2031-04-09',rate_scaled:48_500_000,source:'manual_cbe',status:'manual'});
+    const b=await snapshot();expect(await recordManualRate(ctx(),x)).toMatchObject({id:r.id});expect(await snapshot()).toEqual(b);
+    await rejected(()=>recordManualRate(ctx(),{...x,rate:49}),'conflict');
+    expect((await rows('audit_log')).filter(a=>a.entity==='exchange_rates'&&a.entity_id===r.id)).toHaveLength(1);
+  });
+  it('is owner only and needs a valid rate, source, reference and non-future date',async()=>{
+    await rejected(()=>recordManualRate(ctx('admin'),v()),'forbidden');
+    for(const bad of [{rate:0},{rate:-3},{rate:'48'},{rate:4.9},{rate:501},{source:'x'},{source:undefined},{reference:''},{reference:'ab'},{effective_date:'2031-04-11'}])await rejected(()=>recordManualRate(ctx(),v(bad)),'validation');
+  });
+  it('is refused while a validated automatic rate exists for that day, allowed when only carried or held',async()=>{
+    await auto('2031-04-09',48_500_000);await rejected(()=>recordManualRate(ctx(),v()),'conflict');
+    await auto('2031-04-08',48_000_000,'carried');await auto('2031-04-07',60_000_000,'held');
+    expect(await recordManualRate(ctx(),v({effective_date:'2031-04-08',rate:48}))).toMatchObject({status:'manual'});
+  });
+  it('needs an explicit confirmation when more than 3% away from the last rate',async()=>{
+    await auto('2031-04-05',50_000_000);
+    await rejected(()=>recordManualRate(ctx(),v({rate:52})),'conflict');
+    expect(await recordManualRate(ctx(),v({rate:51.5}))).toMatchObject({status:'manual'});
+    await rejected(()=>recordManualRate(ctx(),v({effective_date:'2031-04-10',rate:60,confirm_large_change:'yes'})),'validation');
+    expect(await recordManualRate(ctx(),v({effective_date:'2031-04-10',rate:60,confirm_large_change:true}))).toMatchObject({rate_scaled:60_000_000});
+  });
+  it('manual rows stay: never updated or deleted, and the month report counts manual days',async()=>{
+    const r=await recordManualRate(ctx(),v());
+    await expect(env.DB.prepare('DELETE FROM exchange_rates WHERE id=?1').bind(r.id).run()).rejects.toThrow();
+    await expect(env.DB.prepare("UPDATE exchange_rates SET status='accepted' WHERE id=?1").bind(r.id).run()).rejects.toThrow();
+    expect(await readManualRateDays(ctx('admin'),{period:'2031-04'})).toMatchObject({manual_days:1,rates:[{effective_date:'2031-04-09',source:'manual_cbe'}]});
+    expect(await readManualRateDays(ctx(),{period:'2031-05'})).toMatchObject({manual_days:0});
+    await expect(readManualRateDays(ctx(),{period:'2031-13'})).rejects.toMatchObject({code:'validation'});
+  });
+});

@@ -82,3 +82,8 @@ import { convertCurrency, recordOwnerDrawing, recordOwnerContribution } from './
 export const fxConversionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await convertCurrency(ctx, body(await readJson(c.req.raw)))); };
 export const ownerDrawingRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerDrawing(ctx, body(await readJson(c.req.raw)))); };
 export const ownerContributionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerContribution(ctx, body(await readJson(c.req.raw)))); };
+
+// ── M45: manual rate (owner only) and manual-rate days per month. ──
+import { recordManualRate, readManualRateDays } from './exchange-rates-manual';
+export const manualRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordManualRate(ctx, body(await readJson(c.req.raw)))); };
+export const manualRateDaysRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); return c.json(await readManualRateDays(ctx, { period: new URL(c.req.url).searchParams.get('period') })); };

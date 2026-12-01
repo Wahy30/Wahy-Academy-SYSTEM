@@ -1,0 +1,40 @@
+// M45: manual USD→EGP rate. Owner only (the owner session is already 2FA-verified at login). Append-only; never superseded, changed or deleted automatically.
+import { ulid } from '../../shared/ulid';
+import { cairoToday } from '../../shared/time';
+import type { Ctx } from './service';
+import { fields,date,ledgerAuth,guardActor } from './ledger-common';
+import { correctionKey } from './correction-common';
+import { invalid,conflict } from './validation';
+import { scaleRate,JUMP_PCT } from './fx-rate-sources';
+const SOURCES=['cbe','bank','other'] as const;
+const LAST="SELECT rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1";
+export interface ManualRate{id:string;effective_date:string;rate_scaled:number;source:string;reference:string;status:'manual'}
+export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate>{
+  const actor=await ledgerAuth(ctx,true),v=fields(input,['effective_date','rate','source','reference','confirm_large_change','idempotency_key']);
+  const day=date(v.effective_date),rate=scaleRate(v.rate);
+  if(day>cairoToday(ctx.now))return invalid('exchange rate date cannot be in the future');
+  if(rate===null)return invalid('rate must be a number between 5 and 500');
+  if(typeof v.source!=='string'||!(SOURCES as readonly string[]).includes(v.source))return invalid('rate source required: cbe, bank or other');
+  if(typeof v.reference!=='string'||v.reference.trim().length<3||v.reference.length>500)return invalid('rate reference of 3 to 500 characters required');
+  if(typeof v.confirm_large_change!=='boolean')return invalid('confirm_large_change must be boolean');
+  const key=await correctionKey('manual_rate',v.idempotency_key);
+  const old=await ctx.db.prepare("SELECT id,effective_date,rate_scaled,source,reference FROM exchange_rates WHERE idempotency_key_hash=?1").bind(key).first<{id:string;effective_date:string;rate_scaled:number;source:string;reference:string}>();
+  if(old){if(old.effective_date!==day||old.rate_scaled!==rate||old.source!=='manual_'+v.source||old.reference!==v.reference)return conflict('manual rate replay differs');return {...old,status:'manual'};}
+  // Only when the automatic rate is missing: no validated automatic rate for that day.
+  if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%'").bind(day).first())return conflict('an automatic rate is available for that day');
+  const last=await ctx.db.prepare(LAST).bind(day).first<{rate_scaled:number}>();
+  if(last&&Math.abs(rate-last.rate_scaled)*100/last.rate_scaled>JUMP_PCT&&v.confirm_large_change!==true)return conflict('rate differs from the last rate by more than 3%: explicit confirmation required');
+  guardActor(ctx,actor);
+  const id=ulid(),at=ctx.now.toISOString(),source='manual_'+v.source;
+  ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,reference) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,?6,?7,'manual',NULL,?8)",
+    [id,day,rate,key,at,ctx.tx.actor,source,v.reference],{entity:'exchange_rates',entityId:id,action:'create',after:{effective_date:day,source,status:'manual',reference:v.reference}});
+  try{await ctx.tx.commit();}catch(e){if(/billing_exchange_rate_conflict|UNIQUE constraint failed: exchange_rates/i.test(String(e)))return conflict('exchange rate changed; retry exact request');throw e;}
+  return {id,effective_date:day,rate_scaled:rate,source,reference:v.reference,status:'manual'};
+}
+/** Manual-rate days per month, for report flags and system health. */
+export async function readManualRateDays(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);const v=fields(input,['period']);
+  if(typeof v.period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.period))return invalid('period must be YYYY-MM');
+  const rows=(await ctx.db.prepare("SELECT effective_date,rate_scaled,source,reference FROM exchange_rates WHERE status='manual' AND substr(effective_date,1,7)=?1 ORDER BY effective_date,id LIMIT 100").bind(v.period).all<{effective_date:string;rate_scaled:number;source:string;reference:string}>()).results;
+  return {period:v.period,manual_days:new Set(rows.map(r=>r.effective_date)).size,rates:rows};
+}

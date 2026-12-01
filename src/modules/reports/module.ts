@@ -13,6 +13,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/reports/decision-metrics', handler: 'decisionMetrics', permission: 'reports.read' },
     // المرحلة ٣: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية (بتاريخ أول محادثة).
     { method: 'GET', path: '/reports/marketing-revenue', handler: 'marketingRevenueRoute', permission: 'reports.read' },
+    // حكم Claude: سطح التسويق الإعلاني فقط (من غير CAC ولا تكلفة مبيعات)، كوهورت شهري ثابت بحد k.
+    { method: 'GET', path: '/reports/marketing-ads', handler: 'marketingAdsRoute', permission: 'reports.read' },
     { method: 'GET', path: '/reports/ads', handler: 'ads', permission: 'reports.read' },
     { method: 'GET', path: '/reports/hours', handler: 'hours', permission: 'reports.read' },
     { method: 'GET', path: '/reports/stop-reasons', handler: 'stopReasons', permission: 'reports.read' },

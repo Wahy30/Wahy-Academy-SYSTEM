@@ -38,6 +38,12 @@ export const def: ModuleDef = {
     // A05 ledger source switches: owner only (gate L); every change is audited with before/after.
     { method:'GET', path:'/billing/ledger/sources', handler:'ledgerSourcesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/sources/:code', handler:'setLedgerSourceRoute', permission:'billing.recordPayment' },
+    // M2-M4: ledger reports, journal drill-down, period state, close checklist and lock (reopen is owner only with a reason).
+    { method:'GET', path:'/billing/ledger/reports', handler:'ledgerReportRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/journals/:id', handler:'ledgerJournalRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/periods/:period', handler:'ledgerPeriodStateRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/periods/:period/checklist', handler:'ledgerCloseChecklistRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/periods/:period/lock', handler:'ledgerPeriodLockRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.recordPayment' },

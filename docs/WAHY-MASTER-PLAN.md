@@ -24,6 +24,10 @@
 
 ---
 
+## القاعدة الثابتة: بيانات المراجعة على كل سجل
+
+**قاعدة ثابتة (أحمد، ١ ديسمبر ٢٠٢٦):** كل سجل بيتعمل لازم يشيل مين عمله ومتى ومين آخر من عدّله ومتى: `created_at` و`created_by` و`updated_at` و`updated_by`. بتتعيّن في طبقة الـ service من `ctx.tx.actor` والوقت، مش من العميل أبدًا. الجداول المالية append-only (فيها trigger بيمنع التعديل) محتاجة `created_*` بس، لأن التصحيح صف جديد. السجلات القديمة بتتعبّى بـ `legacy` مش بتخمين. أي جدول جديد من غير الحقول دي بيفشّل `test/schema-audit-fields.test.ts` (القايمة القديمة في `test/support/audit-fields-legacy.json` بتصغر بس، والبند م50 بيفضّيها).
+
 ## (ق) القرارات
 
 | # | القرار | المقترح / اللي اتقرر | الحالة | تم في |
@@ -121,7 +125,7 @@
 | م47 | استيراد CSV من PayPal والبنك: الرسوم والسعر الفعلي للتحويل (مصدر actual_conversion) | م32، م8 | ⬜ | — |
 | م48 | تقرير أثر الصرف: أجر المدرسين بالجنيه قصاد الإيراد بالدولار، وتنبيه لو السعر اتحرك كتير في الشهر | م38، م42 | ⬜ | — |
 | م49 | رابط المصدر (attribution) على شاشة السعر، المطلوب من open.er-api.com | م42 | ⬜ | — |
-| م50 | (طلب أحمد 7:12 PM) كل سجل يشيل created_at وupdated_at وcreated_by وupdated_by (مين ومتى) ويظهر في شاشات العرض. **الجرد (من الـ schema الفعلي، ١١٩ جدول):** ٣ جداول بس كاملة. الناقص `updated_by` في ٦٥ جدول قابل للتعديل (منهم families وchildren وsubscriptions وlessons وteachers وusers وinvoices وpayments وledger_accounts وjournal_entries وsettings وpackages وprice_list وtasks وtrials وreferrals و…)، ومعظمها فيه created_at/created_by/updated_at أصلًا. الجداول المالية append-only (٣٦ جدول زي refunds وjournal_lines وpayment_allocation_reversals) ماتحتاجش updated_*: التصحيح صف جديد، وده كفاية بـ created_*. ٩ جداول تشغيلية بتفتقد created_by (events وassistant_usage وdaily_stats وtx_guards و…) و٤ جداول credentials فيها created بس. الخطة: migrations additive (ADD COLUMN nullable) والتعبئة للقديم بقيمة `legacy` مش تخمين، والتعيين تلقائي في طبقة الـ service من `ctx.tx.actor` (مش من العميل أبدًا)، وسطر صغير «اتعمل بواسطة / آخر تعديل بواسطة» في شاشات التفاصيل. بعد بنود الصرف التلقائي (م42–م49) | — | ⬜ | — |
+| م50 | (طلب أحمد 7:12 PM) كل سجل يشيل created_at وupdated_at وcreated_by وupdated_by (مين ومتى) ويظهر في شاشات العرض. **الجرد (من الـ schema الفعلي، ١١٩ جدول؛ والاختبار `test/schema-audit-fields.test.ts` بيعد ٤٣ جدول قديم فيهم ٦٣ حقل ناقص، القايمة في `test/support/audit-fields-legacy.json`):** ٣ جداول بس كاملة. الناقص `updated_by` في ٦٥ جدول قابل للتعديل (منهم families وchildren وsubscriptions وlessons وteachers وusers وinvoices وpayments وledger_accounts وjournal_entries وsettings وpackages وprice_list وtasks وtrials وreferrals و…)، ومعظمها فيه created_at/created_by/updated_at أصلًا. الجداول المالية append-only (٣٦ جدول زي refunds وjournal_lines وpayment_allocation_reversals) ماتحتاجش updated_*: التصحيح صف جديد، وده كفاية بـ created_*. ٩ جداول تشغيلية بتفتقد created_by (events وassistant_usage وdaily_stats وtx_guards و…) و٤ جداول credentials فيها created بس. الخطة: migrations additive (ADD COLUMN nullable) والتعبئة للقديم بقيمة `legacy` مش تخمين، والتعيين تلقائي في طبقة الـ service من `ctx.tx.actor` (مش من العميل أبدًا)، وسطر صغير «اتعمل بواسطة / آخر تعديل بواسطة» في شاشات التفاصيل. بعد بنود الصرف التلقائي (م42–م49) | — | ⬜ | — |
 
 ---
 

@@ -170,6 +170,8 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 
 ## ٦ · نموذج البيانات (D1 / SQLite)
 
+**قاعدة ثابتة (أحمد، ١ ديسمبر ٢٠٢٦): أي جدول جديد لازم يشيل `created_at` و`created_by` و`updated_at` و`updated_by` (جداول append-only محتاجة `created_*` بس). بتتعيّن في الـ service من `ctx.tx.actor` مش من العميل، والقديم بيتعبّى `legacy`. الاختبار `test/schema-audit-fields.test.ts` بيفشل لو جدول جديد ناقص (راجع `docs/WAHY-MASTER-PLAN.md`، بند م50).**
+
 **قواعد عامة لكل جدول:** `id` (TEXT, ulid) · `created_at` · `created_by` · `updated_at` · `deleted_at` (الحذف بعلامة). الفلوس بتتخزن **integer بالسنت/القرش** مع عمود `currency` — ممنوع float. كل FK عليه index.
 
 **Snapshot ≠ تكرار:** السعر المتفق عليه في الاشتراك، وقيمة الفاتورة، ومبلغ الدفعة **بيتنسخوا وقت المعاملة** عن قصد — دي معاملة حصلت بالرقم ده، ومينفعش تتغير لما قائمة الأسعار تتغير. ده الاستثناء الوحيد لقاعدة "متنسخش".

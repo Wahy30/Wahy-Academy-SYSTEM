@@ -32,6 +32,15 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
   if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
   const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
   if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload');
+  const ADMIN_CAP = 'finance.invoice_discount_cap_bps', OWNER_CAP = 'finance.invoice_discount_owner_cap_bps';
+  if ((key === ADMIN_CAP || key === OWNER_CAP) && typeof input.value === 'number') {
+    // Accountant decision Q7: the owner cap can never be below the admin cap, whichever of the two is being changed.
+    const other = key === ADMIN_CAP ? OWNER_CAP : ADMIN_CAP, od = EDITABLE.find((x) => x.key === other)!;
+    const row = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(other).first<{ value_json: string }>();
+    const otherValue = Number(resolveConfigValue(od, row?.value_json ?? null));
+    const [admin, owner] = key === ADMIN_CAP ? [input.value, otherValue] : [otherValue, input.value];
+    if (owner < admin) throw new ApiError('validation', 'حد المالك لازم يكون أكبر من أو يساوي حد الإدارة');
+  }
   const h = await stageConfigChange(db, tx, { id: ulid(), key, newValue: input.value, reason: input.reason, now });
   await tx.commit();
   return { key, value: input.value, changed_at: h.changed_at };

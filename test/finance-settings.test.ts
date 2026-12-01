@@ -36,6 +36,15 @@ describe('config API', () => {
     expect((await set('sales', 'finance.sibling_discount_mode', { value: 2, expected_value: 1, reason: 'Sales cannot do this' })).status).toBe(403);
     expect((await set('owner', 'finance.unknown_key', { value: 1, expected_value: 0, reason: 'Unknown key test' })).status).toBe(404);
   });
+  it('Claude Q7: owner cap cannot be saved below the admin cap, whichever setting changes', async () => {
+    const msg = 'حد المالك لازم يكون أكبر من أو يساوي حد الإدارة';
+    const a = await set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 1500, expected_value: 10000, reason: 'Owner cap below admin cap' });
+    expect(a.status).toBe(400);expect(JSON.stringify(await a.json())).toContain(msg);
+    await ok(set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 3000, expected_value: 10000, reason: 'Lower owner cap' }));
+    const b = await set('owner', 'finance.invoice_discount_cap_bps', { value: 3500, expected_value: 2000, reason: 'Admin cap above owner cap' });
+    expect(b.status).toBe(400);expect(JSON.stringify(await b.json())).toContain(msg);
+    await ok(set('owner', 'finance.invoice_discount_cap_bps', { value: 3000, expected_value: 2000, reason: 'Equal caps are allowed' }));
+  });
   it('accepts every new key in the history table allowlist', async () => {
     for (const k of KEYS) {
       const d = CONFIG_REGISTRY.find((x) => x.key === k)!;

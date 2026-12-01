@@ -18,7 +18,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,readCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
 import { reversePayment,readPaymentReversal } from '../src/modules/billing/payment-reversals';
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
-import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
@@ -217,6 +217,27 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await rejected(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,1)));
     await enable('payment_reversal');await rejected(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)));
     expect(await issues()).toEqual([]);expect(await close()).toMatchObject({locked:true});
+  });
+  it('QA-I32: a pending refund approval reserves its credit lot; later approvals see only the remainder',async()=>{
+    const f=await surplus();await enable('refund');await cap(true,REFUND_ENABLE_KEY);
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
+    const full=refundInput(f.p.payment_id,String(a.id),300,f.lot);
+    const first=await createRefundApproval(ctx(owner),full);
+    // The lot is 300 and 300 is already pending approval: nothing remains for a second approval.
+    await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
+    // Cancelling the pending approval frees the reservation; a smaller approval then fits.
+    await cancelRefundApproval(ctx(owner),{approval_id:first.approval_id,reason:'no longer needed'});
+    const second=await createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),300,f.lot));
+    // A pending application-side consumer does not double count: execution re-checks net of OTHER pendings.
+    const third=await createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot));
+    await expect(third).toBeTruthy();
+    await rejectedMessage(()=>recordRefund(ctx(admin),{approval_id:third.approval_id,idempotency_key:crypto.randomUUID()}),'refund credit unavailable');
+    const r=await recordRefund(ctx(admin),{approval_id:second.approval_id,idempotency_key:crypto.randomUUID()});
+    expect(r.refund_id).toBeTruthy();
+    expect(await balance(f.f)).toMatchObject({balance:0});
+    // After execution the lot is consumed, so the leftover pending approval can never execute.
+    await rejectedMessage(()=>recordRefund(ctx(admin),{approval_id:third.approval_id,idempotency_key:crypto.randomUUID()}),'refund credit unavailable');
+    expect(await issues()).toEqual([]);
   });
   it('payment reversal rolls back every allocation and credit row on late failure, then exact concurrent replay succeeds',async()=>{
     const f=await confirmed(),p=await postedPayment(f.f,f.i,600);await enable('payment_reversal');

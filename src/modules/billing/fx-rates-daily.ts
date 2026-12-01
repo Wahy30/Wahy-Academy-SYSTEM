@@ -1,0 +1,30 @@
+// M43: daily automatic USD→EGP rate. Runs ONLY from the daily cron. Append-only: inserts a row per day (accepted, held or carried); never updates or deletes.
+// A manual rate is never superseded here. Held rows are ignored by every reader.
+import type { DailyHook } from '../../contracts/module';
+import { ulid } from '../../shared/ulid';
+import { systemAlertStatements } from '../../worker/alerts';
+import { fetchAllRates } from '../../integrations/fx-rates';
+import { decideRate,isStale } from './fx-rate-sources';
+import { sha256 } from './validation';
+const LAST="SELECT id,rate_scaled,effective_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' ORDER BY effective_date DESC,id DESC LIMIT 1";
+interface Last{id:string;rate_scaled:number;effective_date:string;status:string}
+export const fxRatesDaily:DailyHook=async ctx=>{
+  const db=ctx.env.DB,today=ctx.today,at=ctx.now.toISOString();
+  const alert=(key:string,title:string)=>db.batch(systemAlertStatements(db,{dedupeKey:`fx_rate:${key}:${today}`,title,actor:'cron:daily',now:ctx.now}));
+  if(await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held'").bind(today).first())return;
+  const last=await db.prepare(LAST).first<Last>(),results=await fetchAllRates();
+  const valid=results.filter(r=>r.ok).map(r=>({code:r.code,rate_scaled:r.rate_scaled!})),d=decideRate(valid,last?.rate_scaled??null);
+  const raw=JSON.stringify({results:results.map(r=>({code:r.code,rate_scaled:r.rate_scaled,error:r.error??null})),decision:d.status==='accepted'?'accepted':d.reason});
+  const insert=async(status:'accepted'|'held'|'carried',rate:number,source:string,carried:string|null)=>{
+    const key=await sha256(`fx_auto:${today}:${status}`);
+    ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,raw,carried_from_date) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,'cron:daily',?6,?7,?5,?8,?9)",
+      [ulid(),today,rate,key,at,source,status,raw,carried],{entity:'exchange_rates',entityId:'auto:'+today,action:'create',after:{effective_date:today,status,source}});
+  };
+  if(d.status==='accepted'){await insert('accepted',d.rate_scaled,d.sources.join('+'),null);return;}
+  const held=valid[0]?.rate_scaled;
+  if(d.reason==='jump_over_3pct_needs_owner'&&held)await insert('held',held,valid[0]!.code,null);
+  await alert(d.reason,d.reason==='jump_over_3pct_needs_owner'?'سعر الصرف اتغيّر أكتر من ٣٪ — محتاج تأكيد المالك قبل ما يتستخدم':'سعر الصرف التلقائي مجاش أو المصادر مش متفقة — السعر السابق مستمر');
+  // Carry the last usable rate forward so reports keep working; a carried row never replaces a real or manual rate for that day.
+  if(last&&d.reason!=='jump_over_3pct_needs_owner'&&!isStale(last.effective_date,today))await insert('carried',last.rate_scaled,'carried',last.effective_date);
+  else if(isStale(last?.effective_date??null,today))await alert('stale','سعر الصرف قديم (أكتر من ٥ أيام) — ادخل سعر يدوي أو راجع المصادر');
+};

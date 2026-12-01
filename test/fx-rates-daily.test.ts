@@ -1,0 +1,39 @@
+import { env } from 'cloudflare:test';
+import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+import { runDaily } from '../src/worker/cron';
+import { module as billing } from '../src/modules/billing/module';
+import { buildRuntime } from '../src/worker/registry';
+const rt=buildRuntime([billing]);
+const run=(at:Date)=>runDaily({...env,APP_ENV:'local'} as never,rt,at);
+const rows=async()=>(await env.DB.prepare("SELECT effective_date,rate_scaled,status,source,carried_from_date FROM exchange_rates WHERE created_by='cron:daily' ORDER BY effective_date,id").all()).results;
+function stub(map:Record<string,unknown>){
+  vi.spyOn(globalThis,'fetch').mockImplementation(async(u:RequestInfo|URL)=>{const url=String(u);const k=Object.keys(map).find(x=>url.includes(x));
+    if(!k||map[k]===null)throw new Error('down');return new Response(JSON.stringify(map[k]),{status:200});});
+}
+const ok=(er:number,a=er,b=er)=>({'open.er-api.com':{result:'success',rates:{EGP:er}},'jsdelivr':{usd:{egp:a}},'currency-api.pages.dev':{usd:{egp:b}}});
+const D=(d:string)=>new Date(d+'T10:00:00.000Z');
+describe('M43 daily FX fetch',()=>{
+  beforeEach(()=>{});afterEach(()=>vi.restoreAllMocks());
+  it('stores an accepted rate when two sources agree, once per day, append-only',async()=>{
+    stub(ok(48.5,48.6,48.4));const base=(await rows()).length;
+    expect((await run(D('2031-03-01'))).failed).toEqual([]);
+    const r=(await rows()).slice(base);expect(r).toEqual([{effective_date:'2031-03-01',rate_scaled:48_500_000,status:'accepted',source:'open_er_api+fawaz_jsdelivr',carried_from_date:null}]);
+    await run(D('2031-03-01'));expect((await rows()).length).toBe(base+1);
+  });
+  it('holds and alerts when sources disagree, carrying the last usable rate forward',async()=>{
+    stub(ok(48.5));await run(D('2031-03-02'));
+    stub(ok(48.5,60,70));await run(D('2031-03-03'));
+    const r=(await rows()).filter(x=>x.effective_date==='2031-03-03');
+    expect(r).toEqual([{effective_date:'2031-03-03',rate_scaled:48_500_000,status:'carried',source:'carried',carried_from_date:'2031-03-02'}]);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE title LIKE '%مش متفقة%'").first<{n:number}>())!.n).toBeGreaterThanOrEqual(1);
+  });
+  it('holds a jump over 3% (stored as held, unusable) until the owner confirms',async()=>{
+    stub(ok(50));await run(D('2031-03-04'));stub(ok(55));await run(D('2031-03-05'));
+    const r=(await rows()).filter(x=>x.effective_date==='2031-03-05');
+    expect(r).toEqual([{effective_date:'2031-03-05',rate_scaled:55_000_000,status:'held',source:'open_er_api',carried_from_date:null}]);
+  });
+  it('when every source is down it carries the last usable rate (never the held one) and alerts',async()=>{
+    stub({});await run(D('2031-03-06'));
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-06')).toEqual([{effective_date:'2031-03-06',rate_scaled:50_000_000,status:'carried',source:'carried',carried_from_date:'2031-03-04'}]);
+  });
+});

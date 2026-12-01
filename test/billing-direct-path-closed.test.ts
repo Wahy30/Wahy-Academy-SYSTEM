@@ -49,7 +49,7 @@ describe('E4 direct payment is human administration only',()=>{
   });
   it.each(['owner','admin'] as const)('%s can still record directly and replay; sales cannot retrieve the same payment by key',async role=>{
     const {f,i,body}=await fixture(),r=await call(frt,'POST',direct,{role,body});expect(r.status).toBe(200);
-    const result=await r.json<{payment_id:string}>();expect(result).toEqual({payment_id:expect.any(String),amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100,status:'partial'}]});
+    const result=await r.json<{payment_id:string}>();expect(result).toEqual({payment_id:expect.any(String),amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100,status:'partial'}],ledger_warning:expect.any(String)});
     expect(await rows('payments')).toMatchObject([{id:result.payment_id,family_id:f,amount:100,created_by:'user:u_'+role}]);
     expect(await rows('payment_allocations')).toMatchObject([{payment_id:result.payment_id,invoice_id:i,amount:100}]);
     expect((await rows('events')).filter(e=>e.name==='payment.recorded')).toHaveLength(1);

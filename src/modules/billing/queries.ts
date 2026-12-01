@@ -1,3 +1,4 @@
+import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { conflict } from './validation';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL } from '../families/queries';
@@ -21,7 +22,8 @@ export async function byKey(db:D1Database,hash:string){
 }
 export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
   const allocations=(await db.prepare('SELECT invoice_id,amount,invoice_status_after AS status FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY invoice_id LIMIT 51').bind(p.id).all<AllocationView>()).results;
-  return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations};
+  const posted=await db.prepare("SELECT 1 FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted' LIMIT 1").bind(p.id).first();
+  return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations,...(posted?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
 export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.

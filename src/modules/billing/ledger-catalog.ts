@@ -77,3 +77,9 @@ export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
   ctx.tx.run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE id=?1',[old.id,active,ctx.now.toISOString()],{entity:'financial_source_types',entityId:old.id,action:'update',before:{active:old.active},after:{active}});
   await commitCatalog(ctx);return {source_type_id:old.id};
 }
+/** M6: owner-only read of the account catalog, with the version stamp the update needs. */
+export async function listLedgerAccounts(ctx:Ctx){
+  await ledgerAuth(ctx,true);
+  const r=await ctx.db.prepare('SELECT id,code,label,account_type,active,updated_at FROM ledger_accounts ORDER BY account_type,code LIMIT 500').all<Account>();
+  return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,label:a.label,account_type:a.account_type,active:a.active===1,updated_at:a.updated_at}))};
+}

@@ -8,10 +8,17 @@ const REASONS=['client_invalid','server_rejected','dependency_failed'] as const;
 const DUPLICATES="'duplicate_or_ambiguous_teacher','duplicate_or_ambiguous_child','duplicate_or_ambiguous_subscription'";
 const UNION=KINDS.map(k=>`SELECT '${k}' AS kind,row_number,status,reason_key,job_id,'server' AS origin FROM ${TABLES[k]} WHERE import_id=?1 AND deleted_at IS NULL`).join(' UNION ALL ')+
   " UNION ALL SELECT kind,row_number,'failed',reason_key,NULL,'client' FROM import_rejections WHERE import_id=?1 AND deleted_at IS NULL";
-const COUNTS="SELECT kind,COUNT(*) AS total,SUM(status='succeeded') AS succeeded,SUM(status IN ('failed','erased')) AS failed,SUM(status='pending') AS pending,SUM(status='failed' AND COALESCE(reason_key,'') IN ("+DUPLICATES+")) AS duplicates_rejected,SUM(kind='subscriptions' AND status='succeeded' AND COALESCE(reason_key,'')='no_list_price') AS no_list_price FROM ("+UNION+") GROUP BY kind";
-const OWNER_SQL="SELECT id,status,rows_count,updated_at FROM imports WHERE id=?1 AND type='current_students' AND created_by=?2 AND deleted_at IS NULL";
-type Counts={total:number;succeeded:number;failed:number;pending:number;duplicates_rejected:number;no_list_price:number};
-type Session={id:string;status:string;rows_count:number;updated_at:string};
+// existing = succeeded by reusing a record that was already there (nothing new created).
+const EXISTING="'existing_family','existing_family_differs','existing_teacher'";
+const COUNTS="SELECT kind,COUNT(*) AS total,SUM(status='succeeded') AS succeeded,SUM(status='succeeded' AND COALESCE(reason_key,'') IN ("+EXISTING+")) AS existing,SUM(status IN ('failed','erased')) AS failed,SUM(status='pending') AS pending,SUM(status='failed' AND COALESCE(reason_key,'') IN ("+DUPLICATES+")) AS duplicates_rejected,SUM(kind='subscriptions' AND status='succeeded' AND COALESCE(reason_key,'')='no_list_price') AS no_list_price FROM ("+UNION+") GROUP BY kind";
+const OWNER_SQL="SELECT id,status,rows_count,updated_at,declared_teachers,declared_families,declared_children,declared_subscriptions FROM imports WHERE id=?1 AND type='current_students' AND created_by=?2 AND deleted_at IS NULL";
+type Counts={total:number;succeeded:number;existing:number;failed:number;pending:number;duplicates_rejected:number;no_list_price:number};
+type Session={id:string;status:string;rows_count:number;updated_at:string}&Partial<Record<`declared_${ImportKind}`,number|null>>;
+const declaredOf=(r:Session)=>Object.fromEntries(KINDS.map(k=>[k,r[`declared_${k}`]??null])) as Record<ImportKind,number|null>;
+export function declaredCounts(v:unknown):number[]{
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==KINDS.length||Object.keys(v).some(k=>!KINDS.includes(k as ImportKind)))throw invalid();
+  return KINDS.map(k=>{const n=(v as Record<string,unknown>)[k];if(typeof n!=='number'||!Number.isSafeInteger(n)||n<0||n>100000)throw invalid();return n;});
+}
 async function session(c:Parameters<RouteHandler>[0]){
   const userId=importUser(c.var.auth),db=c.env.DB,tx=c.var.tx,id=c.req.param('importId'),actor='user:'+userId;
   if(!id)throw new ApiError('not_found','import session not found');
@@ -25,7 +32,7 @@ function guard(s:Awaited<ReturnType<typeof session>>,status:string){
   s.tx.assert("SELECT 1 FROM imports WHERE id=?1 AND created_by=?2 AND status=?3 AND updated_at=?4 AND deleted_at IS NULL",[s.id,s.actor,status,s.row.updated_at]);
 }
 function summarize(rows:(Counts&{kind:ImportKind})[]){
-  const empty=():Counts=>({total:0,succeeded:0,failed:0,pending:0,duplicates_rejected:0,no_list_price:0});
+  const empty=():Counts=>({total:0,succeeded:0,existing:0,failed:0,pending:0,duplicates_rejected:0,no_list_price:0});
   const total=empty(),by_kind=Object.fromEntries(KINDS.map(k=>[k,empty()])) as Record<ImportKind,Counts>;
   for(const {kind,...r} of rows){by_kind[kind]=r;for(const key of Object.keys(total) as (keyof Counts)[])total[key]+=r[key];}
   return {...total,by_kind};
@@ -47,7 +54,8 @@ export const rejectImportRow:RouteHandler=async c=>{
 export const sealImport:RouteHandler=async c=>{
   const s=await session(c),body=await boundedBody(c);guard(s,'open');
   if(Object.keys(body).length!==KINDS.length||Object.keys(body).some(k=>!KINDS.includes(k as ImportKind)))throw invalid();
-  const declared=KINDS.map(k=>{const v=body[k];if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||v>100000)throw invalid();return v;});
+  const declared=declaredCounts(body),upfront=declaredOf(s.row);
+  if(KINDS.some((k,i)=>upfront[k]!==null&&upfront[k]!==declared[i]))throw conflict();
   const current=await counts(s.db,s.id);
   if(KINDS.some((k,i)=>current.by_kind[k].total!==declared[i]))throw conflict();
   // Guard all four counts, not just the total, so staging/rejection cannot slip in before seal.
@@ -78,5 +86,5 @@ export const importReport:RouteHandler=async c=>{
   ]);
   const current=sessionR!.results[0] as Session|undefined;if(!current)throw new ApiError('not_found','import session not found');
   const summary=summarize(countsR!.results as (Counts&{kind:ImportKind})[]),rows=(detail!.results as Detail[]).slice(0,100),last=rows[rows.length-1];
-  return c.json({status:current.status,...summary,rows,next:detail!.results.length>100&&last?{after_kind:last.kind,after_row:last.row_number}:null});
+  return c.json({status:current.status,declared:declaredOf(current),...summary,rows,next:detail!.results.length>100&&last?{after_kind:last.kind,after_row:last.row_number}:null});
 };

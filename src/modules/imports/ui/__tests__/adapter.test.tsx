@@ -62,8 +62,8 @@ test('G18a: preview marks valid multibyte row over byte budget and runner reject
     expect(p.issues).toEqual([]);expect(p.rows).toEqual([{kind:'families',...payload,issues:[{field:'row',code:'body_limit'}]}]);
     expect(()=>confirmPreview(p,1,1,false,true)).toThrow('not_confirmed');
     let status:Report['status']='open',rejected:Detail|undefined;
-    const tally=(n:number):Counts=>({total:n,succeeded:0,failed:n,pending:0,duplicates_rejected:0,no_list_price:0});
-    const report=():Report=>({...tally(rejected?1:0),status,by_kind:Object.fromEntries(KINDS.map(k=>[k,tally(k==='families'&&rejected?1:0)])) as Report['by_kind'],rows:rejected?[rejected]:[],next:null});
+    const tally=(n:number):Counts=>({total:n,succeeded:0,existing:0,failed:n,pending:0,duplicates_rejected:0,no_list_price:0});
+    const report=():Report=>({...tally(rejected?1:0),status,declared:{teachers:null,families:null,children:null,subscriptions:null},by_kind:Object.fromEntries(KINDS.map(k=>[k,tally(k==='families'&&rejected?1:0)])) as Report['by_kind'],rows:rejected?[rejected]:[],next:null});
     const client:ImportClient={create:vi.fn(async()=>({id:'fake-session',status:'open' as const})),stage:vi.fn(async()=>({id:'fake-row',status:'pending' as const})),rowStatus:vi.fn(async()=>{throw new Error('unexpected row status');}),reject:vi.fn(async(_id,kind,row_number,reason_key)=>{rejected={kind,row_number,status:'failed',reason_key,origin:'client'};return {};}),report:vi.fn(async()=>report()),seal:vi.fn(async()=>{status='sealed';return {};}),complete:vi.fn(async()=>{status='completed';return {};})};
     const result=await runImport({client,signal:new AbortController().signal,confirmed:confirmPreview(p,1,1,true,true),onSession:vi.fn(),onReport:vi.fn(),pause:async()=>{throw new Error('unexpected polling');}});
     expect(client.stage).not.toHaveBeenCalled();expect(client.reject).toHaveBeenCalledExactlyOnceWith('fake-session','families',2,'client_invalid');expect(result.status).toBe('completed');expect(result.failed).toBe(1);

@@ -29,7 +29,7 @@ export async function runImport(o:RunnerOptions):Promise<Report>{
   const expected=new Set(rows.map(r=>rowKey(r.kind,r.row_number)));
   if(expected.size!==rows.length||rows.length>LIMITS.rows)throw new Error('seal_mismatch');
   let id=o.sessionId;
-  if(!id){const created=await client.create();if(!validImportId(created.id)||created.status!=='open')throw new Error('uncertain_write');id=created.id;o.onSession(id);}
+  if(!id){const created=await client.create(declared);if(!validImportId(created.id)||created.status!=='open')throw new Error('uncertain_write');id=created.id;o.onSession(id);}
   const session=id;
   let state=await scanReport(client,session,signal), pending=state.report.pending, delay:number=LIMITS.pollMs;
   const stagedIds=new Map<string,string>();

@@ -4,6 +4,7 @@ import { beforeEach,expect,it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { createCard,frt,resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
+import { list as listBilling,type Ctx } from '../src/modules/billing/service';
 
 beforeEach(async()=>{await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
 const at=new Date(Date.now()-3600000).toISOString();
@@ -18,6 +19,12 @@ it('QA-I13: 24000 invoice paid in two equal 12000 installments; the second needs
   expect(row).toMatchObject({id:i,family_name:'Fictional Parent',total:24000,status:'partial',paid_amount:12000,remaining:12000});
   const warn=await pay(f,i,12000,'2');expect(warn.status).toBe(409);expect(await warn.json()).toEqual({error:{code:'conflict',message:'possible duplicate'}});
   const second=await pay(f,i,12000,'2',true);expect(second.status).toBe(200);
+  // Same key, body differs only by duplicate_ack: the 409 wrote nothing, so this is the first write for that key.
+  // The fingerprint excludes duplicate_ack, so a later retry of either body replays the same payment.
+  const id=(await second.json<{payment_id:string}>()).payment_id;
+  for(const ack of [true,undefined] as const){const again=await pay(f,i,12000,'2',ack);expect(again.status).toBe(200);expect((await again.json<{payment_id:string}>()).payment_id).toBe(id);}
+  expect((await env.DB.prepare("SELECT COUNT(*) n FROM payments WHERE family_id=?1").bind(f).first<{n:number}>())!.n).toBe(2);
+  expect(await env.DB.prepare("SELECT 1 FROM audit_log WHERE entity='payments' AND entity_id=?1 AND after_json LIKE '%duplicate_ack%'").bind(id).first()).not.toBeNull();
   [row]=await list('owner');
   expect(row).toMatchObject({status:'paid',paid_amount:24000,remaining:0});
   expect(row).not.toHaveProperty('allocated');
@@ -26,4 +33,11 @@ it('QA-I13: 24000 invoice paid in two equal 12000 installments; the second needs
 it('service tokens get no family name',async()=>{
   const f=(await createCard('+12125550192',{parent_name:'Fictional Parent'})).family.id;await invoice(f,5000);
   expect((await list('admin','billing.read'))[0]).toMatchObject({family_name:null,remaining:5000,paid_amount:0});
+});
+
+it('family_name only for owner/admin, even if another role were given billing.read',async()=>{
+  const f=(await createCard('+12125550193',{parent_name:'Fictional Parent'})).family.id;await invoice(f,5000);
+  const ctx=(role:'admin'|'sales'):Ctx=>({db:env.DB,now:new Date(),tx:undefined as never,auth:{principal:{kind:'user',userId:'u_'+role,role},permission:'billing.read',scope:'all'}});
+  expect((await listBilling(ctx('admin'),'invoices',{})).rows[0]).toMatchObject({family_name:'Fictional Parent'});
+  expect((await listBilling(ctx('sales'),'invoices',{})).rows[0]).toMatchObject({family_name:null});
 });

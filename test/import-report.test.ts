@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { runJobBatch } from '../src/worker/jobs';
-import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
+import { createCard, frt, n, req, resetFamilies, future } from './support/families-harness';
 import { call } from './support/harness';
 beforeEach(async()=>{
   await env.DB.batch(['import_subscription_rows','import_child_rows','import_family_rows','import_teacher_rows','import_rejections'].map(t=>env.DB.prepare('DELETE FROM '+t)));
@@ -116,4 +116,21 @@ it('completion rechecks succeeded count at commit when a terminal row is erased'
   expect((await req('POST',path+'/complete','admin',{}, {DB:proxy})).status).toBe(409);
   expect((await req('GET',path+'/report','admin')).json).toMatchObject({status:'sealed',total:1,succeeded:0,failed:1,pending:0});
   expect((await req('POST',path+'/complete','admin',{})).status).toBe(200);
+});
+it('QA-I16: a run that stops midway reports what never arrived, and reused families are not counted as created',async()=>{
+  const declared={teachers:0,families:2,children:3,subscriptions:0};
+  expect((await req('POST','/imports','admin',{declared:{...declared,children:-1}})).status).toBe(400);
+  expect((await req('POST','/imports','admin',{declared:{families:2}})).status).toBe(400);
+  const s=await req('POST','/imports','admin',{declared});expect(s.status).toBe(201);const path='/imports/'+s.json.id;
+  await createCard('+12125550186',{parent_name:'Fake Existing Parent'});
+  const cells=(phone:string)=>({phone,parent_name:'Fake Existing Parent',source_key:'other',assignee_id:'u_sales',next_step:'Fake review',next_step_at:future()});
+  for(const [row,phone] of [[1,'+12125550186'],[2,'+12125550187']] as const){const r=await req('POST',path+'/families','admin',{row_number:row,cells:cells(phone)});expect(r.status).toBe(202);expect(await runJobBatch(env,frt,r.json.job_id)).toBe('done');}
+  for(const row of [1,2]){const r=await req('POST',path+'/children','admin',{row_number:row,cells:{family_row_number:2,name:'Fake Child '+row}});expect(r.status).toBe(202);expect(await runJobBatch(env,frt,r.json.job_id)).toBe('done');}
+  // child row 3 is never sent: the browser run stopped.
+  const r=await req('GET',path+'/report','admin');expect(r.status).toBe(200);
+  expect(r.json).toMatchObject({status:'open',declared,total:4,succeeded:4,existing:1,failed:0,pending:0});
+  expect(r.json.by_kind.families).toMatchObject({total:2,succeeded:2,existing:1});
+  expect(r.json.by_kind.children).toMatchObject({total:2,succeeded:2,existing:0});
+  // the counts declared up front cannot be changed at seal time
+  expect((await req('POST',path+'/seal','admin',{...declared,children:2})).status).toBe(409);
 });

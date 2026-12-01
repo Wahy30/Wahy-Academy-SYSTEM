@@ -202,6 +202,7 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
     const v=refundInput(f.p.payment_id,String(a.id),200,f.lot),{credit_lot_id:_,...unlinked}=v;
     await rejected(()=>createRefundApproval(ctx(),unlinked));
+    await expect(createRefundApproval(ctx(),unlinked)).rejects.toMatchObject({code:'conflict',message:'refund blocked: confirmed invoice needs a credit note first'}); // QA-I15
     const approved=await createRefundApproval(ctx(owner),v);
     await applyCredit(ctx(admin),applicationInput(f.lot,target.i,150));
     await rejected(()=>recordRefund(ctx(admin),{approval_id:approved.approval_id,idempotency_key:v.idempotency_key}));

@@ -52,9 +52,15 @@ export async function createExpense(ctx:Ctx,input:unknown){
   try{await ctx.tx.commit();}catch(e){if(!expenseConflict(e))throw e;const winner=await firstByKey(ctx.db,key);if(winner){await ledgerAuth(ctx);return replayCreate(winner,f,ctx.tx.actor);}return conflict('expense changed');}
   return {expense_id:id,version:1};
 }
+/** QA-I33: a confirmed expense is not a "changed draft" — name the real path (void with a reason). */
+function expenseNotDraft(e:ExpenseState|null,version:number):never{
+  if(e?.status==='confirmed')return conflict('confirmed expense can only be voided with a reason');
+  if(e?.status==='voided')return conflict('voided expense is final');
+  return conflict(e?.status==='cancelled'?'expense already cancelled':'expense draft changed');
+}
 export async function reviseExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);
-  if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed');
+  if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   await expenseCategory(ctx,f.category_code);if(sameFacts(e,f))return {expense_id:id,version};
   const stored=newExpenseFacts(f,id,true);if(sameFacts(e,stored))return {expense_id:id,version};
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'draft',stored);await commitExpense(ctx);return {expense_id:id,version:version+1};
@@ -62,7 +68,7 @@ export async function reviseExpense(ctx:Ctx,input:unknown){
 export async function cancelExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {expense_id:id,version:e.version};
-  if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed');
+  if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   requireAccountingReason('expense_cancel',why);
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'cancelled',e,null,null,null,why);await commitExpense(ctx);return {expense_id:id,version:version+1};
 }

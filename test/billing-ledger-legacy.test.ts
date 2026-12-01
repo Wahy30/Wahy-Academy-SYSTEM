@@ -11,6 +11,7 @@ import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { convertCurrency,recordOwnerDrawing,recordOwnerContribution,expectedEgp } from '../src/modules/billing/ledger-fx';
+import { previewCsv,applyCsvRow,parseCsv,minor } from '../src/modules/billing/ledger-csv-import';
 import { createExchangeRate } from '../src/modules/billing/exchange-rates';
 import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee,reconcileAccount,listReconciliations } from '../src/modules/billing/ledger-treasury';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
@@ -574,5 +575,36 @@ describe('M32 FX conversion and M33 owner current account',()=>{
     const cash=await acct('cash');
     await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
     await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
+  });
+});
+
+describe('M47 CSV import (template format)',()=>{
+  const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  const H='kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount';
+  const n=async()=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='fx_conversion'").first<{n:number}>())!.n;
+  beforeEach(async()=>{await enable('fx_conversion');await rate('2026-01-01',48_500_000);});
+  it('parses quoted cells and strict decimal amounts',()=>{
+    expect(parseCsv('a,"b,c",d\n1,2,3')).toEqual([['a','b,c','d'],['1','2','3']]);
+    expect(minor('100')).toBe(10000);expect(minor('100.5')).toBe(10050);expect(minor('1.234')).toBeNull();expect(minor('-1')).toBeNull();expect(minor('0')).toBeNull();
+  });
+  it('preview is owner only, writes nothing, and lists every problem per row',async()=>{
+    const csv=[H,'conversion,2026-01-10,BANK-001,bank,cash,100.00,4800.00,,','conversion,2026-02-30,BANK-001,bank,cash,100,4800,,','conversion,2026-01-10,BANK-003,nope,cash,100,4800,,','gateway_fee,2026-01-10,F1,,,,,notanid,1'].join('\n'),before=await n();
+    await expect(previewCsv(ctx(admin),{csv})).rejects.toMatchObject({code:'forbidden'});
+    const r=await previewCsv(ctx(owner),{csv});
+    expect(r).toMatchObject({valid:1,invalid:3});expect(r.rows[1]!.problems).toEqual(['date must be YYYY-MM-DD','duplicate reference in file']);expect(r.rows[2]!.problems).toEqual(['unknown usd_account code']);
+    expect(r.rows[3]!.problems).toContain('payment_id must be a ULID');expect(await n()).toBe(before);
+    await expect(previewCsv(ctx(owner),{csv:'wrong,header\n1,2'})).rejects.toMatchObject({code:'validation'});
+  });
+  it('applies one row at a time, refuses a file with any invalid row, and a repeated row never posts twice',async()=>{
+    const good=[H,'conversion,2026-01-10,BANK-001,bank,cash,100.00,4800.00,,'].join('\n'),bad=good+'\nconversion,2026-01-10,BANK-002,nope,cash,1,1,,';
+    await expect(applyCsvRow(ctx(owner),{csv:bad,line:2})).rejects.toMatchObject({code:'validation'});expect(await n()).toBe(0);
+    await expect(applyCsvRow(ctx(admin),{csv:good,line:2})).rejects.toMatchObject({code:'forbidden'});
+    await expect(applyCsvRow(ctx(owner),{csv:good,line:9})).rejects.toMatchObject({code:'validation'});
+    expect(await applyCsvRow(ctx(owner),{csv:good,line:2})).toEqual({line:2,reference:'BANK-001',status:'posted'});
+    expect(await n()).toBe(2);// one journal per currency
+    await applyCsvRow(ctx(owner),{csv:good,line:2});expect(await n()).toBe(2);
+    const e=await env.DB.prepare("SELECT j.currency,SUM(l.debit)-SUM(l.credit) AS d FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id WHERE j.source_type='fx_conversion' GROUP BY j.currency").all<{d:number}>();
+    expect(e.results.map(x=>x.d)).toEqual([0,0]);
   });
 });

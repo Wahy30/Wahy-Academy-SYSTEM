@@ -43,6 +43,8 @@ export const def: ModuleDef = {
     // M2-M4: ledger reports, journal drill-down, period state, close checklist and lock (reopen is owner only with a reason).
     // M5: monthly exchange rate table (owner writes, owner/admin reads).
     { method:'GET', path:'/billing/exchange-rates', handler:'exchangeRatesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/csv-import/preview', handler:'ledgerCsvPreviewRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/csv-import/apply', handler:'ledgerCsvApplyRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/fx-sources', handler:'fxSourcesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/fx-sources/enable', handler:'fxSourceEnableRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/fx-sources/test', handler:'fxSourceTestRoute', permission:'billing.recordPayment' },

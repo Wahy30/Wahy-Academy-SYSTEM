@@ -48,4 +48,20 @@ describe('ledger treasury screen', () => {
     expect(post[0]).toBe('/api/billing/ledger/reconciliations');
     expect(JSON.parse(String(post[1]!.body))).toMatchObject({ account_id: 'la_bank', currency: 'EGP', statement_balance: 0 });
   });
+  it('CSV import: preview first, apply is blocked while a row has a problem, then posts row by row', async () => {
+    const pre = { rows: [{ line: 2, reference: 'R1', kind: 'conversion', problems: [] }, { line: 3, reference: 'R2', kind: 'conversion', problems: [] }], valid: 2, invalid: 0 };
+    const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json(String(u).includes('preview') ? pre : { status: 'posted' }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const sec = host.querySelector('section[aria-label="استيراد ملف"]')!;
+    const btn = (t: string) => [...sec.querySelectorAll('button')].find((b) => b.textContent === t) as HTMLButtonElement | undefined;
+    expect(btn('معاينة')!.disabled).toBe(true);
+    await act(async () => { const ta = sec.querySelector('textarea')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ta, 'kind,date\n1'); ta.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(btn('تسجيل كل الصفوف')).toBeUndefined();
+    await act(async () => btn('معاينة')!.click());
+    expect(sec.textContent).toContain('2 صف سليم');
+    await act(async () => btn('تسجيل كل الصفوف')!.click());
+    const posts = fetch.mock.calls.filter((c) => String(c[0]).endsWith('/apply')).map((c) => JSON.parse(String(c[1]!.body)).line);
+    expect(posts).toEqual([2, 3]);
+  });
 });

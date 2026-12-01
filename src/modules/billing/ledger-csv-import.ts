@@ -1,7 +1,7 @@
 // M47: CSV import for currency conversions (actual rate) and gateway fees. Owner only. A plain template, not a bank-specific format:
 //   kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount
 // kind = conversion (needs usd_account, egp_account codes + usd_amount, egp_amount) or gateway_fee (needs payment_id + fee_amount).
-// Preview writes nothing. Apply posts row by row through the same services as the screens; row ids are derived from the reference, so importing the same file twice never doubles a posting.
+// Preview writes nothing. Apply posts one row per request through the same services as the screens; row ids are derived from the reference, so importing the same file twice never doubles a posting.
 import type { Ctx } from './service';
 import { fields,ledgerAuth } from './ledger-common';
 import { isId,invalid,sha256 } from './validation';
@@ -58,18 +58,15 @@ export async function previewCsv(ctx:Ctx,input:unknown){
   }
   return {rows,valid:rows.filter(r=>r.problems.length===0).length,invalid:rows.filter(r=>r.problems.length>0).length};
 }
-/** Posts the valid rows only when EVERY row is valid (all or nothing at validation time); each posting is its own transaction and replay-safe. */
-export async function applyCsv(ctx:Ctx,mk:()=>Ctx,input:unknown){
-  const pre=await previewCsv(ctx,input);
+/** Posts ONE row (by line number) of a fully valid file. The screen calls it row by row so every posting is its own transaction; conversions are replay-safe because the id derives from the reference. */
+export async function applyCsvRow(ctx:Ctx,input:unknown){
+  const v=fields(input,['csv','line']),line=v.line;
+  if(typeof line!=='number'||!Number.isInteger(line)||line<1)return invalid('line number required');
+  const pre=await previewCsv(ctx,{csv:v.csv});
   if(pre.invalid>0)return invalid('fix the invalid rows first; nothing was posted');
-  const out:{line:number;reference:string;status:'posted'|'error';message?:string}[]=[];
-  for(const r of pre.rows){
-    try{
-      const c=mk();
-      if(r.kind==='conversion')await convertCurrency(c,{conversion_id:await rowId('conversion:'+r.reference),usd_account_id:await accountId(c,r.usd_account),egp_account_id:await accountId(c,r.egp_account),usd_amount:r.usd_amount,egp_amount:r.egp_amount,posting_date:r.date});
-      else await recordGatewayFee(c,{payment_id:r.payment_id,amount:r.fee_amount});
-      out.push({line:r.line,reference:r.reference,status:'posted'});
-    }catch(e){out.push({line:r.line,reference:r.reference,status:'error',message:String((e as Error)?.message??e).slice(0,200)});}
-  }
-  return {rows:out,posted:out.filter(x=>x.status==='posted').length,errors:out.filter(x=>x.status==='error').length};
+  const r=pre.rows.find(x=>x.line===line);
+  if(!r)return invalid('line not found');
+  if(r.kind==='conversion')await convertCurrency(ctx,{conversion_id:await rowId('conversion:'+r.reference),usd_account_id:await accountId(ctx,r.usd_account),egp_account_id:await accountId(ctx,r.egp_account),usd_amount:r.usd_amount,egp_amount:r.egp_amount,posting_date:r.date});
+  else await recordGatewayFee(ctx,{payment_id:r.payment_id,amount:r.fee_amount});
+  return {line:r.line,reference:r.reference,status:'posted'};
 }

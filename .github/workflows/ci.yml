@@ -1,5 +1,5 @@
-# CI تجريبي (pilot): بيشغّل typecheck والاختبارات وبناء الواجهة على كل push لفروع pilot/** وعلى أي PR.
-# صلاحيات قراءة بس، من غير أي secrets أو deploy. الاختبارات شغالة على D1 محلي (Miniflare/workerd) من غير حساب Cloudflare.
+# CI تجريبي (pilot): بيبني الواجهة (build:web) على كل push لفروع pilot/** وعلى أي PR. الـ typecheck والاختبارات في workflow اسمه Tests (sharded).
+# صلاحيات قراءة بس، من غير أي secrets أو deploy.
 name: CI
 
 on:
@@ -11,9 +11,9 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  build-web:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +21,4 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
       - run: npm run build:web

@@ -40,7 +40,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily_stats: { owner: 'reports', personal: {}, appendOnly: true, other: ['stat_date','metric_key','currency','value','source_version'] },
   // Billing A: no free text or raw payment references; retain financial facts on erasure.
-  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at'] },
+  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at', 'is_cash_type'] },
   financial_categories: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'code', 'category_type', 'created_at', 'created_by'] },
   financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
   financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },
@@ -85,7 +85,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount'] },
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   refund_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','refund_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
-  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash'] },
+  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id'] },
   refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor','credit_lot_id'] },
   refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id','credit_lot_id'] },
   payment_allocations: { owner: 'billing', personal: {}, other: [...BASE, 'payment_id', 'invoice_id', 'currency', 'amount', 'invoice_status_after'] },

@@ -96,3 +96,6 @@ export const fxSourceTestRoute: RouteHandler = async (c) => { const ctx = await 
 import { previewCsv, applyCsvRow } from './ledger-csv-import';
 export const ledgerCsvPreviewRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await previewCsv(ctx, body(await readJson(c.req.raw)))); };
 export const ledgerCsvApplyRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await applyCsvRow(ctx, body(await readJson(c.req.raw)))); };
+// ── QA-I28: post the missing journal for a payment/refund/invoice (owner only, reason required, audited). ──
+import { postMissingJournal } from './ledger-reconciliation';
+export const postMissingJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await postMissingJournal(ctx, body(await readJson(c.req.raw)))); };

@@ -9,7 +9,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,voidConfirmedInvoice,returnInvoiceToDraft,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
-import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { reconcileLedger,backfillLedgerSource,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { postJournal } from '../src/modules/billing/ledger-posting';
 import { amount as correctionAmount,enabledSource,openDay } from '../src/modules/billing/correction-common';
@@ -160,6 +160,23 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await rejected(()=>pay(f.f,target.i,657));await postedPayment(f.f,target.i,656);
     expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({outstanding:0});
     await rejected(()=>voidConfirmedInvoice(ctx(),correction(target.d)));expect(await issues()).toEqual([]);
+  });
+  it('QA-I28: owner posts the missing journal of a payment recorded while the source was off; audited, replay-safe, then it can be reversed',async()=>{
+    const f=await confirmed('USD',false);await enable('payment_reversal');await enable('journal_reversal');
+    const p=await record(ctx(admin),{family_id:f.f,amount:100,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:100}]});
+    const input={source_type:'payment',source_id:p.payment_id,reason:'الدفعة اتسجلت والمصدر مقفول'};
+    await expect(postMissingJournal(ctx(owner),input)).rejects.toMatchObject({code:'conflict'});// source still off
+    await enable('payment');
+    expect((await issues()).some(i=>i.source_id===p.payment_id&&i.issue==='missing')).toBe(true);
+    await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
+    await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
+    const r=await postMissingJournal(ctx(admin),input);expect(r).toBeTruthy();
+    expect((await issues()).filter(i=>i.source_id===p.payment_id)).toEqual([]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted'").bind(p.payment_id).first<{n:number}>()).toEqual({n:1});
+    const audit=(await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='ledger_backfill' AND entity_id=?1").bind(p.payment_id).all<{after_json:string}>()).results;
+    expect(audit).toHaveLength(1);expect(audit[0]!.after_json).toContain('الدفعة اتسجلت');
+    const before=await snapshot();await postMissingJournal(ctx(owner),input);expect(await snapshot()).toEqual(before);
+    expect(await reversePayment(ctx(admin),reversalInput(p.payment_id,'cash_correction'))).toMatchObject({payment_reversal_id:expect.any(String)});
   });
   it('unallocates a multi-invoice payment to reusable credit without changing original receipts',async()=>{
     const f=await confirmed(),target=await secondInvoice(f);await enable('payment_reversal');await enable('journal_reversal');await enable('credit_application');

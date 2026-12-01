@@ -132,6 +132,7 @@
 | م63 | إصلاح flake في meta-capi: دمج كارتين بعد تسجيل qualified عند الكارتين كان بيكرر الحدث (ترتيب outbox مش مضمون) — المصدر المكرر بيتعلّم محذوف بدل النقل | — | ✅ | 02/12/2026 12:38 AM |
 | م66 | (QA-I33، S3) المصروف المؤكد كان مالهوش تراجع ورسالة التعارض مضللة: مسار `POST /billing/expenses/:id/void` بقيد عكسي بسبب (الخدمة كانت جاهزة من غير route)، والأصل يفضل ظاهر، والـ cancel/revise على مصروف مؤكد بقوا بيسمّوا مسار الـ void بدل «expense draft changed» | — | ✅ | 02/12/2026 12:58 AM |
 | م67 | (مراجعة Gemini الأمنية، موديول 5، نقطة 2 — متأكدين منها في الكود) خمس جداول append-only كان ناقصها حارس duplicate-key: audit_log وaudit_redactions وstage_history وteacher_suspensions وpayment_requests — INSERT OR REPLACE كان ممكن يكتب فوق التاريخ من غير ما يشغّل حراس المسح. migration 0102 بحراس BEFORE INSERT على كل المفاتيح الفريدة (مفيش كود بيستخدم OR REPLACE أصلًا) | — | ✅ | 02/12/2026 01:05 AM |
+| م52 | QA-I28: دفعة اتسجلت والمصدر مقفول ملهاش قيد، بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر، ومفيش طريق في الـ UI/API لترحيل القيد (`backfillLedgerSource` كانت service بس). **أضفنا:** `POST /billing/ledger/post-missing-journal` للمالك أو الإدارة، بسبب إجباري، audited (`ledger_backfill`)، لدفعة فقط ومصدر «الدفعات» لازم يكون مفتوح، نفس فحوصات الـ backfill (فترة مقفولة = deferral)، وفورم في «الأرصدة والتحويلات». ورسالة عكس الدفعة بقت واضحة بالعربي (`REVERSAL_CONFLICTS`) | م2 | 🟣 | 01/12/2026 09:12 PM |
 
 ---
 

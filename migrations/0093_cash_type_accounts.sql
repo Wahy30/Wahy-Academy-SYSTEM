@@ -8,8 +8,12 @@ CREATE TRIGGER billing_payment_reversal_original_cash BEFORE INSERT ON payment_r
 WHEN NOT EXISTS(SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE l.entry_id=NEW.original_journal_id AND a.is_cash_type=1 AND l.category_version_id IS NULL AND l.debit=NEW.amount AND l.credit=0 AND l.reverses_line_id IS NULL)
 BEGIN SELECT RAISE(ABORT,'billing_credit_conflict'); END;
 DROP TRIGGER billing_payment_reversal_counterpart;
+-- Codex review on PR #22 (finding 2): a cash correction must credit the SAME cash-type account that received the
+-- payment, not just any cash-type account; otherwise correcting a bank payment silently deflates the cash account.
 CREATE TRIGGER billing_payment_reversal_counterpart BEFORE INSERT ON payment_reversals
-WHEN NOT EXISTS(SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE l.entry_id=NEW.journal_id AND (CASE NEW.mode WHEN 'to_credit' THEN a.code='family_credit' ELSE a.is_cash_type=1 END) AND l.category_version_id IS NULL AND l.debit=0 AND l.credit=NEW.amount AND l.reverses_line_id IS NULL)
+WHEN NOT EXISTS(SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE l.entry_id=NEW.journal_id AND l.category_version_id IS NULL AND l.debit=0 AND l.credit=NEW.amount AND l.reverses_line_id IS NULL
+ AND (CASE NEW.mode WHEN 'to_credit' THEN a.code='family_credit'
+  ELSE a.is_cash_type=1 AND EXISTS(SELECT 1 FROM journal_lines ol JOIN ledger_accounts oa ON oa.id=ol.account_id WHERE ol.entry_id=NEW.original_journal_id AND oa.is_cash_type=1 AND ol.category_version_id IS NULL AND ol.debit=NEW.amount AND ol.credit=0 AND ol.reverses_line_id IS NULL AND ol.account_id=l.account_id) END))
 BEGIN SELECT RAISE(ABORT,'billing_credit_conflict'); END;
 DROP TRIGGER billing_credit_refunds_journal_credit;
 CREATE TRIGGER billing_credit_refunds_journal_credit BEFORE INSERT ON refunds

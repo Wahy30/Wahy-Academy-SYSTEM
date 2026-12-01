@@ -13,7 +13,7 @@ export const LEGACY_TYPES=['invoice','payment','refund'] as const;
 export type LegacyType=(typeof LEGACY_TYPES)[number];
 export interface LegacyDocument{source_type:LegacyType;source_id:string;posting_kind:string;currency:Currency;instant:string;amount:number;gross:number;discount:number;valid:number}
 export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'}
-interface ExpectedLine{account_id?:string;role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
+interface ExpectedLine{account_id?:string|null;role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
 interface Mapping{account_id:string;category_version_id:string|null}
 export function legacyType(v:unknown):LegacyType{if(!LEGACY_TYPES.includes(v as LegacyType))return invalid('unsupported legacy source type');return v as LegacyType;}
 export async function sourceEnabled(db:D1Database,type:LegacyType){
@@ -31,7 +31,7 @@ async function postingDate(db:D1Database,instant:string){
   if(!calendar||calendar.day!==day)return conflict('Cairo accounting calendar unavailable or differs');return day;
 }
 async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
-  if(line.account_id!==undefined){
+  if(line.account_id!==undefined&&line.account_id!==null){
     const r=await db.prepare("SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'").bind(line.account_id).first<Mapping>();
     if(!r)return conflict('legacy accounting mapping unavailable');return r;
   }
@@ -57,7 +57,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
     return {journal_id:saved.id,inserted:false};
   }
   if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
-  const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
+  const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit,account_id FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
 
   // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
   ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);

@@ -108,16 +108,18 @@ export function ConfigGroup({ me, group }: { me: Me; group: string }) {
   </>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {
-  const m = META[item.key] ?? { label: item.key, kind: 'int' as Kind }, [text, setText] = useState(toText(m.kind, item.value)), [reason, setReason] = useState(''), [busy, setBusy] = useState(false);
+  const m = META[item.key] ?? { label: item.key, kind: 'int' as Kind }, [text, setText] = useState(toText(m.kind, item.value)), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [tried, setTried] = useState(false);
   const v = fromText(m.kind, text), valid = v !== null && v >= item.min && v <= item.max && v !== item.value && reason.trim().length > 0 && reason.length <= 200;
+  /** QA-I21: a refused save always says why, instead of doing nothing. */
+  const problem = v === null ? 'القيمة مش صحيحة.' : v < item.min || v > item.max ? `القيمة لازم تكون بين ${shown(m.kind, item.min)} و${shown(m.kind, item.max)}.` : v === item.value ? 'القيمة زي الحالية، مفيش حاجة تتغير.' : reason.trim().length === 0 ? 'اكتب سبب التغيير قبل الحفظ.' : reason.length > 200 ? 'السبب أطول من 200 حرف.' : null;
   const input = m.kind === 'mode' || m.kind === 'scope' || m.kind === 'toggle'
     ? <select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     : <input dir="ltr" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={v === null || v < item.min || v > item.max} />;
-  return <form className="billing-form billing-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
+  return <form className="billing-form billing-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
       <div className="billing-fields"><label>القيمة الجديدة{m.kind === 'bps' ? ' (%)' : ''}{input}</label><label>السبب<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
-      <div className="billing-form-footer"><button type="submit" disabled={busy || !valid}>حفظ</button></div>
+      <div className="billing-form-footer">{tried && problem && <p role="alert" className="billing-notice">{problem}</p>}<button type="submit" disabled={busy}>حفظ</button></div>
     </fieldset>
   </form>;
 }

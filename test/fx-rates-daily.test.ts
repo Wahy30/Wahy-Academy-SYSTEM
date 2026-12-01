@@ -65,4 +65,27 @@ describe('M43 daily FX fetch',()=>{
     expect((await run(D('2031-03-20'))).failed).toEqual([]);
     expect((await rows()).filter(x=>x.effective_date==='2031-03-20'&&x.status==='held')).toHaveLength(1);
   });
+  it('a repeated run on a carried day does not fail or duplicate the carried row, and a recovered source is recorded',async()=>{
+    // Rates track the future-dated manual row (2031-04-01, 70 EGP) so the jump check accepts them.
+    stub(ok(70));await run(D('2031-04-10'));
+    stub({});await run(D('2031-04-11'));
+    expect((await run(D('2031-04-11'))).failed).toEqual([]);
+    expect((await rows()).filter(x=>x.effective_date==='2031-04-11')).toHaveLength(1);
+    stub(ok(70.2));await run(D('2031-04-11'));
+    const r=(await rows()).filter(x=>x.effective_date==='2031-04-11');
+    expect(r.map(x=>x.status).sort()).toEqual(['accepted','carried']);
+  });
+  it('a manual rate recorded while the fetch is in flight is never superseded by the automatic row',async()=>{
+    vi.spyOn(globalThis,'fetch').mockImplementation(async(u:RequestInfo|URL)=>{
+      const url=String(u);
+      if(url.includes('open.er-api.com')){
+        await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES('m3','USD','EGP','2031-04-20',70000000,1000000,'mk3','2031-04-20T00:00:00Z','user:u_owner','manual_cbe','manual','ref')").run();
+        return new Response(JSON.stringify({result:'success',rates:{EGP:70.3}}),{status:200});
+      }
+      if(url.includes('jsdelivr'))return new Response(JSON.stringify({usd:{egp:70.4}}),{status:200});
+      throw new Error('down');
+    });
+    await run(D('2031-04-20'));
+    expect((await env.DB.prepare("SELECT status FROM exchange_rates WHERE effective_date='2031-04-20'").all()).results).toEqual([{status:'manual'}]);
+  });
 });

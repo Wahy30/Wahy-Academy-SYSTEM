@@ -45,7 +45,7 @@ async function cleanup(){
   const restore=catalogTables.flatMap((table,i)=>baseline[i]!.map(row=>{
     const keys=Object.keys(row);return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
-  await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);
+  await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);
 }
 beforeEach(async()=>{await cleanup();await resetFamilies();});
 afterEach(cleanup);
@@ -342,5 +342,51 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
     for(const limit of [0,101])await expect(reconcile(null,limit)).rejects.toMatchObject({code:'validation'});
     for(const invalid of [{...cursor,source_id:'x'.repeat(257)},{...cursor,issue:'not_an_issue'}])await expect(reconcile(invalid)).rejects.toMatchObject({code:'validation'});
     expect((await reconcile(null,100)).issues).toContainEqual(cursor);expect(await snapshot()).toEqual(before);
+  });
+});
+
+describe('M7 receiving account on a payment',()=>{
+  async function setup(){
+    const f=await fixture('EGP');await enable('payment');
+    const bank=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='bank'").first<{id:string}>())!.id;
+    const inv=(await env.DB.prepare('SELECT id FROM invoices LIMIT 1').first<{id:string}>())!.id;
+    return {f,bank,inv};
+  }
+  const pay=(f:string,inv:string,extra:Record<string,unknown>)=>record(ctx(admin),{family_id:f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],...extra});
+  it('posts the cash side to the chosen cash-type account and keeps reconciliation clean',async()=>{
+    const {f,bank,inv}=await setup();
+    const p=(await pay(f.f,inv,{account_id:bank})).payment_id;
+    const j=(await journal('payment',p))!;
+    const line=await env.DB.prepare("SELECT account_id,debit FROM journal_lines WHERE entry_id=?1 AND debit>0").bind(j.id).first<{account_id:string;debit:number}>();
+    expect(line).toEqual({account_id:bank,debit:300});
+    expect(await semanticLines(j.id)).toEqual([{role_code:'cash',is_category:0,debit:300,credit:0,currency:'EGP'},{role_code:'receivable',is_category:0,debit:0,credit:300,currency:'EGP'}]);
+    expect((await env.DB.prepare('SELECT account_id FROM payments WHERE id=?1').bind(p).first<{account_id:string}>())!.account_id).toBe(bank);
+    expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='payment' AND source_id=?1").bind(p).first()).toBeNull();
+  });
+  it('a payment without account_id still posts to the cash account',async()=>{
+    const {f,inv}=await setup();const p=(await pay(f.f,inv,{})).payment_id,j=(await journal('payment',p))!;
+    const cash=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='cash'").first<{id:string}>())!.id;
+    expect((await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND debit>0').bind(j.id).first<{account_id:string}>())!.account_id).toBe(cash);
+  });
+  it('refuses accounts that are not active cash-type asset accounts',async()=>{
+    const {f,inv}=await setup();
+    const recv=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='receivable'").first<{id:string}>())!.id;
+    await expect(pay(f.f,inv,{account_id:recv})).rejects.toThrow(/cash-type/);
+    await expect(pay(f.f,inv,{account_id:'nope'})).rejects.toThrow(/cash-type/);
+    await expect(pay(f.f,inv,{account_id:'bad id!'})).rejects.toThrow(/ledger account id/);
+  });
+});
+
+describe('M7 refund follows the payment account',()=>{
+  it('a refund of a bank payment credits the bank account',async()=>{
+    const f=await fixture('EGP');await enable('payment');await enable('refund');
+    const bank=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='bank'").first<{id:string}>())!.id;
+    const inv=(await env.DB.prepare('SELECT id FROM invoices LIMIT 1').first<{id:string}>())!.id;
+    const p=(await record(ctx(admin),{family_id:f.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bank})).payment_id;
+    const alloc=(await env.DB.prepare('SELECT id FROM payment_allocations WHERE payment_id=?1').bind(p).first<{id:string}>())!.id,uuid=key();
+    const a=await createRefundApproval(ctx(owner),{payment_id:p,amount:100,currency:'EGP',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:uuid,allocations:[{allocation_id:alloc,amount:100}]});
+    const r=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id,j=(await journal('refund',r))!;
+    expect((await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND credit>0').bind(j.id).first<{account_id:string}>())!.account_id).toBe(bank);
+    expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='refund' AND source_id=?1").bind(r).first()).toBeNull();
   });
 });

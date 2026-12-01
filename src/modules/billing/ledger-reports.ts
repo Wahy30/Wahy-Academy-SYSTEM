@@ -10,8 +10,8 @@ const MAX_HISTORY=500;
 const TOO_MANY_ROWS='النتيجة كبيرة، اختار فترة أضيق';
 const KINDS=['trial_balance','income_statement','cash_movements','balances','source_totals'] as const;
 type Kind=typeof KINDS[number];
-interface LedgerLine {line_id:string;journal_id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;account_id:string;account_code:string;account_type:string;category_code:string|null;category_version_id:string|null;debit:number;credit:number;reversal_of:string|null;original_source_type:string|null;original_source_id:string|null;reverses_line_id:string|null;receipt_paid_at:string|null;receipt_created_at:string|null;payment_deferral_reason:string|null;refund_created_at:string|null;refund_deferral_reason:string|null}
-const SELECT=`SELECT l.id AS line_id,j.id AS journal_id,j.source_type,j.source_id,j.posting_kind,j.posting_date,j.currency,l.account_id,a.code AS account_code,a.account_type,c.code AS category_code,l.category_version_id,l.debit,l.credit,j.reversal_of,o.source_type AS original_source_type,o.source_id AS original_source_id,l.reverses_line_id,p.paid_at AS receipt_paid_at,p.created_at AS receipt_created_at,pd.reason_code AS payment_deferral_reason,rf.created_at AS refund_created_at,rd.reason_code AS refund_deferral_reason
+interface LedgerLine {line_id:string;journal_id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;account_id:string;account_code:string;is_cash:number;account_type:string;category_code:string|null;category_version_id:string|null;debit:number;credit:number;reversal_of:string|null;original_source_type:string|null;original_source_id:string|null;reverses_line_id:string|null;receipt_paid_at:string|null;receipt_created_at:string|null;payment_deferral_reason:string|null;refund_created_at:string|null;refund_deferral_reason:string|null}
+const SELECT=`SELECT l.id AS line_id,j.id AS journal_id,j.source_type,j.source_id,j.posting_kind,j.posting_date,j.currency,l.account_id,a.code AS account_code,a.is_cash_type AS is_cash,a.account_type,c.code AS category_code,l.category_version_id,l.debit,l.credit,j.reversal_of,o.source_type AS original_source_type,o.source_id AS original_source_id,l.reverses_line_id,p.paid_at AS receipt_paid_at,p.created_at AS receipt_created_at,pd.reason_code AS payment_deferral_reason,rf.created_at AS refund_created_at,rd.reason_code AS refund_deferral_reason
  FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id JOIN ledger_accounts a ON a.id=l.account_id
  LEFT JOIN financial_category_history h ON h.id=l.category_version_id LEFT JOIN financial_categories c ON c.id=h.category_id
  LEFT JOIN journal_entries o ON o.id=j.reversal_of
@@ -25,7 +25,7 @@ function revenue(l:LedgerLine){return l.account_type==='revenue'||l.account_type
 function expense(l:LedgerLine){return l.account_type==='expense'?l.debit-l.credit:0;}
 function pnl(l:LedgerLine){return ['revenue','contra_revenue','expense'].includes(l.account_type);}
 function groupKey(kind:Kind,l:LedgerLine):string|null{
-  if(kind==='income_statement'&&!pnl(l)||kind==='cash_movements'&&!cash.has(l.account_code)||kind==='balances'&&!controls.has(l.account_code))return null;
+  if(kind==='income_statement'&&!pnl(l)||kind==='cash_movements'&&!(l.is_cash===1||cash.has(l.account_code))||kind==='balances'&&!controls.has(l.account_code))return null;
   const effective=l.original_source_type??l.source_type;
   if(kind==='income_statement')return JSON.stringify([l.account_id,l.category_code,effective]);
   if(kind==='source_totals')return JSON.stringify([effective]);
@@ -36,7 +36,7 @@ const totals=():Totals=>({debit:0,credit:0,revenue:0,expense:0,net_income:0,cash
 function accumulate(t:Totals,l:LedgerLine){
   if(!Number.isSafeInteger(l.debit)||!Number.isSafeInteger(l.credit)||l.debit<0||l.credit<0||(l.debit>0)===(l.credit>0))return conflict('invalid posted ledger line');
   t.debit=add(t.debit,l.debit);t.credit=add(t.credit,l.credit);t.revenue=add(t.revenue,revenue(l));t.expense=add(t.expense,expense(l));t.net_income=add(t.revenue,-t.expense);t.debit_balance=add(t.debit,-t.credit);
-  if(cash.has(l.account_code)){t.cash_in=add(t.cash_in,l.debit);t.cash_out=add(t.cash_out,l.credit);t.cash_net=add(t.cash_in,-t.cash_out);}
+  if(l.is_cash===1||cash.has(l.account_code)){t.cash_in=add(t.cash_in,l.debit);t.cash_out=add(t.cash_out,l.credit);t.cash_net=add(t.cash_in,-t.cash_out);}
 }
 // A positive normal balance follows the account's normal side, not its P&L contribution.
 // Source totals have no account type: retain their signed debit balance. Never emit negative zero.
@@ -62,7 +62,7 @@ export function compareKeys(a:string,b:string):number{
 const KIND_FILTER:Record<Kind,string>={
   trial_balance:'1=1',source_totals:'1=1',
   income_statement:"account_type IN ('revenue','contra_revenue','expense')",
-  cash_movements:"account_code IN ('cash','bank','gateway')",
+  cash_movements:"(is_cash=1 OR account_code IN ('cash','bank','gateway'))",
   balances:"account_code IN ('receivable','family_credit','expense_payable','salary_payable')"
 };
 // json_array() renders the same text as JSON.stringify of the same values, so keys and cursors keep their old shape.
@@ -87,7 +87,7 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
   let stats:SelectionStats|null,groupRows:GroupRow[];
   try{
     stats=await ctx.db.prepare(`WITH sel AS (${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3) SELECT COUNT(*) AS line_count,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN debit<0 OR credit<0 OR (debit>0)=(credit>0) THEN 1 ELSE 0 END) AS bad FROM sel`).bind(...binds).first<SelectionStats>();
-    groupRows=(await ctx.db.prepare(`${sel} SELECT gk,MIN(account_id) AS account_id,MIN(account_code) AS account_code,MIN(account_type) AS account_type,MIN(category_code) AS category_code,MIN(${EFFECTIVE}) AS effective,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN account_type IN ('revenue','contra_revenue') THEN credit-debit ELSE 0 END) AS revenue,SUM(CASE WHEN account_type='expense' THEN debit-credit ELSE 0 END) AS expense,SUM(CASE WHEN account_code IN ('cash','bank','gateway') THEN debit ELSE 0 END) AS cash_in,SUM(CASE WHEN account_code IN ('cash','bank','gateway') THEN credit ELSE 0 END) AS cash_out,COUNT(*) AS line_count FROM g GROUP BY gk ORDER BY gk`).bind(...binds).all<GroupRow>()).results;
+    groupRows=(await ctx.db.prepare(`${sel} SELECT gk,MIN(account_id) AS account_id,MIN(account_code) AS account_code,MIN(account_type) AS account_type,MIN(category_code) AS category_code,MIN(${EFFECTIVE}) AS effective,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN account_type IN ('revenue','contra_revenue') THEN credit-debit ELSE 0 END) AS revenue,SUM(CASE WHEN account_type='expense' THEN debit-credit ELSE 0 END) AS expense,SUM(CASE WHEN (is_cash=1 OR account_code IN ('cash','bank','gateway')) THEN debit ELSE 0 END) AS cash_in,SUM(CASE WHEN (is_cash=1 OR account_code IN ('cash','bank','gateway')) THEN credit ELSE 0 END) AS cash_out,COUNT(*) AS line_count FROM g GROUP BY gk ORDER BY gk`).bind(...binds).all<GroupRow>()).results;
   }catch(e){if(/integer overflow/i.test(String(e)))return conflict('ledger report total exceeds safe integer');throw e;}
   if(!stats||!Number.isSafeInteger(stats.line_count))return conflict('ledger report selection unavailable');
   if((stats.bad??0)!==0)return conflict('invalid posted ledger line');

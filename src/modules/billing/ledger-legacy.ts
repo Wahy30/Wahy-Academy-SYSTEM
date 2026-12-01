@@ -13,7 +13,7 @@ export const LEGACY_TYPES=['invoice','payment','refund'] as const;
 export type LegacyType=(typeof LEGACY_TYPES)[number];
 export interface LegacyDocument{source_type:LegacyType;source_id:string;posting_kind:string;currency:Currency;instant:string;amount:number;gross:number;discount:number;valid:number}
 export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'}
-interface ExpectedLine{role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
+interface ExpectedLine{account_id?:string;role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
 interface Mapping{account_id:string;category_version_id:string|null}
 export function legacyType(v:unknown):LegacyType{if(!LEGACY_TYPES.includes(v as LegacyType))return invalid('unsupported legacy source type');return v as LegacyType;}
 export async function sourceEnabled(db:D1Database,type:LegacyType){
@@ -31,6 +31,10 @@ async function postingDate(db:D1Database,instant:string){
   if(!calendar||calendar.day!==day)return conflict('Cairo accounting calendar unavailable or differs');return day;
 }
 async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
+  if(line.account_id!==undefined){
+    const r=await db.prepare("SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'").bind(line.account_id).first<Mapping>();
+    if(!r)return conflict('legacy accounting mapping unavailable');return r;
+  }
   const sql=line.is_category===1?"SELECT a.id AS account_id,h.id AS category_version_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND h.active=1 AND a.active=1 AND h.version=(SELECT MAX(h2.version) FROM financial_category_history h2 WHERE h2.category_id=c.id) AND a.account_type=c.category_type"
     :"SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE code=?1 AND active=1 AND account_type=CASE WHEN ?1='family_credit' THEN 'liability' ELSE 'asset' END";
   const result=await db.prepare(sql).bind(line.role_code).first<Mapping>();
@@ -121,10 +125,10 @@ async function stagePaymentLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLi
     [id,d.source_id,j.journal_id,original,day,reason,action?.id??null,at,ctx.tx.actor],{entity:'payment_posting_deferrals',entityId:id,action:'create',after:{payment_id:d.source_id,journal_id:j.journal_id,original_date:original,posting_date:day,reason_code:reason,period_lock_action_id:action?.id??null}});
   return j;
 }
-export async function stageNewPaymentLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;paid_at:string}){
+export async function stageNewPaymentLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;paid_at:string;account_id?:string}){
   const d:LegacyDocument={source_type:'payment',source_id:id,posting_kind:'record',currency:v.currency,instant:v.paid_at,amount:v.amount,gross:v.amount,discount:0,valid:1};
   const l=(role_code:string,debit:number,credit:number):ExpectedLine=>({role_code,is_category:0,currency:v.currency,debit,credit});
-  return stagePaymentLedger(ctx,d,[l('cash',v.amount,0),l('receivable',0,v.amount)],true);
+  return stagePaymentLedger(ctx,d,[{...l('cash',v.amount,0),...(v.account_id!==undefined?{account_id:v.account_id}:{})},l('receivable',0,v.amount)],true);
 }
 
 /** R2-06: new unlinked refunds post on their actual recorded Cairo day; only authorized backfill may defer historical ones. */
@@ -141,8 +145,10 @@ async function stageRefundLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLin
     [id,d.source_id,j.journal_id,original,day,reason,action?.id??null,at,ctx.tx.actor],{entity:'refund_posting_deferrals',entityId:id,action:'create',after:{refund_id:d.source_id,journal_id:j.journal_id,original_date:original,posting_date:day,reason_code:reason,period_lock_action_id:action?.id??null}});
   return j;
 }
-export async function stageNewRefundLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number}){
+export async function stageNewRefundLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;payment_id?:string}){
+  // M7: the refund leaves the account the original payment went into (default cash when none was chosen).
+  const acct=v.payment_id===undefined?null:(await ctx.db.prepare('SELECT account_id FROM payments WHERE id=?1').bind(v.payment_id).first<{account_id:string|null}>())?.account_id??null;
   const d:LegacyDocument={source_type:'refund',source_id:id,posting_kind:'refund',currency:v.currency,instant:ctx.now.toISOString(),amount:v.amount,gross:v.amount,discount:0,valid:1};
   const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,currency:v.currency,debit,credit});
-  return stageRefundLedger(ctx,d,[l('returns',1,v.amount,0),l('cash',0,0,v.amount)],false);
+  return stageRefundLedger(ctx,d,[l('returns',1,v.amount,0),{...l('cash',0,0,v.amount),...(acct!==null?{account_id:acct}:{})}],false);
 }

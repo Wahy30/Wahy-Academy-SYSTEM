@@ -25,10 +25,12 @@ function opaque(v:unknown,field:string):string{if(typeof v!=='string'||!UUID.tes
 export interface AllocationInput{invoice_id:string;amount:number}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function duplicateAck(value:unknown):boolean{if(value!==undefined&&typeof value!=='boolean')return invalid('duplicate_ack must be boolean');return value===true;}
-export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[];duplicate_ack?:boolean}
+export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[];duplicate_ack?:boolean;account_id?:string}
 export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=false,allowAck=false):PaymentInput{
-  const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations',...(allowAck?['duplicate_ack']:[])]),ack=duplicateAck(v.duplicate_ack);
+  const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations',...(allowAck?['duplicate_ack','account_id']:[])]),ack=duplicateAck(v.duplicate_ack);
   const family_id=id(v.family_id,'family_id'),total=amount(v.amount);
+  // M7: optional receiving account (cash, bank, gateway, wallet...). Omitted means the default 'cash' account.
+  if(v.account_id!==undefined&&(typeof v.account_id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(v.account_id)))return invalid('account_id must be a ledger account id');
   if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required');
   const paid_at=v.paid_at;
   if(typeof paid_at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(paid_at)||!isIsoDate(paid_at.slice(0,10))||!Number.isFinite(Date.parse(paid_at))||new Date(paid_at).toISOString()!==paid_at)return invalid('paid_at must be a valid UTC ISO instant');
@@ -45,7 +47,7 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
     seen.add(invoice_id);remaining-=n;return {invoice_id,amount:n};
   }).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id));
   if(remaining!==0)return invalid('allocations must equal payment amount');
-  return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations,...(ack?{duplicate_ack:true}:{})};
+  return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations,...(ack?{duplicate_ack:true}:{}),...(typeof v.account_id==='string'?{account_id:v.account_id}:{})};
 }
 export async function sha256(v:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));

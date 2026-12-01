@@ -77,7 +77,7 @@ const netSql=FAMILY_ROOTS_CTE+`,
  SELECT m.family_id AS family_root_id,j.currency,CAST(SUM(l.debit-l.credit) AS TEXT) AS net_cash_minor
  FROM customer_journals j LEFT JOIN family_roots m ON m.id=j.family_id
  JOIN journal_lines l ON l.entry_id=j.id AND l.currency=j.currency JOIN ledger_accounts a ON a.id=l.account_id
- WHERE a.code IN (SELECT value FROM json_each(?3))
+ WHERE (a.is_cash_type=1 OR a.code IN (SELECT value FROM json_each(?3)))
  GROUP BY m.family_id,j.currency ORDER BY m.family_id,j.currency`;
 export async function netCashByRootFamily(db:D1Database,cutoffIso:string):Promise<NetCashFact[]>{
   const params=cutoff(cutoffIso);

@@ -21,10 +21,11 @@ async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput
   if(saved.amount!==v.amount||saved.currency!==v.currency||saved.allocations.length!==v.allocations.length||saved.allocations.some(a=>requested.get(a.invoice_id)!==a.amount)||await db.prepare('SELECT 1 FROM ledger_payment_allocation_audit_issues WHERE source_id=?1').bind(p.id).first())return conflict('recorded payment allocation facts differ');
   return saved;
 }
-export type PaymentFacts=Pick<PaymentInput,'family_id'|'amount'|'currency'|'paid_at'|'allocations'>;
+const CASH_ACCOUNT_SQL="SELECT 1 FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'";
+export type PaymentFacts=Pick<PaymentInput,'family_id'|'amount'|'currency'|'paid_at'|'allocations'|'account_id'>;
 export async function paymentIdentity(v:PaymentInput){
   const key=await sha256('billing:key:'+v.idempotency_key),ref=v.txn_ref===null?null:await sha256('billing:ref:'+v.txn_ref);
-  const fingerprint=await sha256(JSON.stringify([v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]));
+  const fingerprint=await sha256(JSON.stringify(v.account_id===undefined?[v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]:[v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations,v.account_id]));
   return {key,ref,fingerprint};
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -64,10 +65,15 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   const ledgerActive=await sourceEnabled(ctx.db,'payment');
   ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0]);
   if(ledgerActive)guardActor(ctx,await ledgerAuth(ctx));
+  const accountId=v.account_id??null;
+  if(accountId!==null){
+    if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account');
+    ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId]);
+  }
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
-  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10)",
-    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor],
-    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,...(options.duplicateAck?{duplicate_ack:true}:{})}});
+  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by,account_id) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10,?11)",
+    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor,accountId],
+    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,...(accountId!==null?{account_id:accountId}:{}),...(options.duplicateAck?{duplicate_ack:true}:{})}});
   for(const a of allocations){
     const allocationId=ulid(),old=byId.get(a.invoice_id)!;
     ctx.tx.run('INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)',

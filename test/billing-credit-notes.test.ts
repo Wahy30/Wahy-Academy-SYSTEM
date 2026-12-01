@@ -168,9 +168,9 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await expect(postMissingJournal(ctx(owner),input)).rejects.toMatchObject({code:'conflict'});// source still off
     await enable('payment');
     expect((await issues()).some(i=>i.source_id===p.payment_id&&i.issue==='missing')).toBe(true);
-    await expect(postMissingJournal(ctx(admin),input)).rejects.toMatchObject({code:'forbidden'});
+    await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
     await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
-    const r=await postMissingJournal(ctx(owner),input);expect(r).toBeTruthy();
+    const r=await postMissingJournal(ctx(admin),input);expect(r).toBeTruthy();
     expect((await issues()).filter(i=>i.source_id===p.payment_id)).toEqual([]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted'").bind(p.payment_id).first<{n:number}>()).toEqual({n:1});
     const audit=(await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='ledger_backfill' AND entity_id=?1").bind(p.payment_id).all<{after_json:string}>()).results;

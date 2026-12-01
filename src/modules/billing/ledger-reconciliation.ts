@@ -80,10 +80,10 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:st
   return result;
 }
 
-/** QA-I28: owner-only, audited action that posts the ledger entry a payment (or refund/invoice) is missing, for example because its source was OFF when it was recorded. Same checks as the automatic backfill; a reason is required. */
+/** QA-I28: owner-or-admin (accountant decision Q5), audited action that posts the ledger entry a payment (or refund/invoice) is missing, for example because its source was OFF when it was recorded. Same checks as the automatic backfill; a reason is required. */
 export async function postMissingJournal(ctx:Ctx,input:unknown){
   const v=fields(input,['source_type','source_id','reason']);
   if(v.source_type!=='payment')return invalid('only payments can be posted this way');
   if(typeof v.reason!=='string'||v.reason.trim().length<3||v.reason.length>500)return invalid('reason of 3 to 500 characters required');
-  return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:v.source_id},{reason:v.reason.trim(),owner:true});
+  return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:v.source_id},{reason:v.reason.trim(),owner:false});
 }

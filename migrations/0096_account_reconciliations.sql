@@ -16,3 +16,7 @@ CREATE TRIGGER billing_account_reconciliations_no_update BEFORE UPDATE ON accoun
 BEGIN SELECT RAISE(ABORT,'ledger_immutable'); END;
 CREATE TRIGGER billing_account_reconciliations_no_delete BEFORE DELETE ON account_reconciliations
 BEGIN SELECT RAISE(ABORT,'ledger_immutable'); END;
+-- Gemini module 5 review: INSERT OR REPLACE bypasses no_update/no_delete on D1 (REPLACE deletes fire no triggers). Historical reconciliation rows stay put.
+CREATE TRIGGER billing_account_reconciliations_no_replace BEFORE INSERT ON account_reconciliations
+WHEN EXISTS(SELECT 1 FROM account_reconciliations x WHERE x.id=NEW.id)
+BEGIN SELECT RAISE(ABORT,'ledger_immutable'); END;

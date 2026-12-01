@@ -28,10 +28,16 @@ export async function openDay(ctx:Ctx){
   if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(day.slice(0,7)).first())return conflict('correction accounting period locked');
   return conflict('a later accounting period is closed; reopen that period first');
 }
-export type RoleLine={role:'returns'|'receivable'|'family_credit'|'cash';debit:number;credit:number};
+export type RoleLine={role:'returns'|'receivable'|'family_credit'|'cash';debit:number;credit:number;account_id?:string|null};
 export async function stageCorrection(ctx:Ctx,type:string,id:string,kind:string,cur:Currency,roles:RoleLine[]){
   await enabledSource(ctx,type);const day=await openDay(ctx);
   const lines=await Promise.all(roles.filter(l=>l.debit||l.credit).map(async l=>{
+    // Explicit receiving account (Codex on PR #22): a cash correction credits the account that received the payment.
+    if(l.account_id!==undefined&&l.account_id!==null){
+      const a=await ctx.db.prepare("SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'").bind(l.account_id).first<{account_id:string;category_version_id:string|null}>();
+      if(!a)return conflict('correction accounting mapping unavailable');
+      return {...a,currency:cur,debit:l.debit,credit:l.credit,reverses_line_id:null};
+    }
     const sql=l.role==='returns'?"SELECT a.id AS account_id,h.id AS category_version_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND h.active=1 AND a.active=1 AND a.account_type=c.category_type AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id)":"SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE code=?1 AND active=1 AND account_type=?2";
     const a=await ctx.db.prepare(sql).bind(...(l.role==='returns'?[l.role]:[l.role,l.role==='family_credit'?'liability':'asset'])).first<{account_id:string;category_version_id:string|null}>();
     if(!a)return conflict('correction accounting mapping unavailable');return {...a,currency:cur,debit:l.debit,credit:l.credit,reverses_line_id:null};

@@ -3,8 +3,8 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
-export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus}
-export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string}
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;paid_amount?:number|null;remaining?:number|null}
+export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null}
 export interface Allocation {invoice_id:string;amount:number}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
 export interface Receipt {payment_id:string;amount:number;currency:Currency;allocations:RecordedAllocation[]}
@@ -12,7 +12,10 @@ export interface PaymentRequest {id:string;family_id:string;amount:number;curren
 export interface RequestAck {request_id:string;status:RequestStatus}
 export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
 export interface Page<T> {rows:T[];next_cursor:string|null}
-export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[]}
+export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true}
+/** QA-I13: the server warns on an equal payment (same family, currency, amount and invoice split within 7 days). A person can confirm it is a separate installment. */
+export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر ٧ أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
+const PAYMENT_CONFLICTS={'possible duplicate':DUPLICATE_WARNING};
 export type Mode='record'|'request';
 export const admin=(me:Me)=>me.user.role==='owner'||me.user.role==='admin';
 export const readBilling=(me:Me)=>permissionScope(me,'billing.read')==='all';
@@ -35,7 +38,9 @@ export interface BillingGaps {
   historicalAllocations(payment:Payment):readonly RecordedAllocation[]|null;
   salesInvoiceChoices(familyId:string,currency:Currency):readonly {id:string;label:string}[]|null;
 }
-export const billingGaps:BillingGaps={remaining:()=>null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
+// remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
+const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
+export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
 function query(cursor?:string,family?:string,status?:RequestStatus){
   const q=new URLSearchParams({limit:'25'});if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);return '?'+q;
 }
@@ -46,11 +51,11 @@ async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Pr
 const facts=(r:{id:string;family_id:string;currency:Currency})=>validId(r.id)&&validId(r.family_id)&&validCurrency(r.currency);
 export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string){
   if(!readBilling(me))throw denied();
-  return page<Invoice>('/billing/invoices'+query(cursor,family),signal,r=>facts(r)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  return page<Invoice>('/billing/invoices'+query(cursor,family),signal,r=>facts(r)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
 export async function payments(me:Me,signal:AbortSignal,cursor?:string){
   if(!readBilling(me))throw denied();
-  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
+  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&optionalName(r.family_name)&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
 }
 function allocationsMatch(items:unknown,total:number):items is Allocation[]{
   if(!Array.isArray(items)||!items.length||items.length>50)return false;
@@ -70,7 +75,7 @@ export async function reasons(me:Me,signal:AbortSignal){
 }
 export async function record(me:Me,draft:Draft,signal:AbortSignal):Promise<Receipt>{
   if(!canRecord(me))throw denied();
-  const r=await api<Receipt>('POST','/billing/payments',draft,signal);
+  const r=await api<Receipt>('POST','/billing/payments',draft,signal,PAYMENT_CONFLICTS);
   if(!r||!validId(r.payment_id)||r.amount!==draft.amount||r.currency!==draft.currency||!allocationsMatch(r.allocations,draft.amount)||r.allocations.length!==draft.allocations.length||r.allocations.some(a=>!['partial','paid'].includes(a.status)||!draft.allocations.some(b=>b.invoice_id===a.invoice_id&&b.amount===a.amount)))throw malformed();
   return r;
 }
@@ -79,8 +84,8 @@ export async function submitRequest(me:Me,draft:Draft,signal:AbortSignal):Promis
   const r=await api<RequestAck>('POST','/billing/payment-requests',draft,signal);
   if(!r||!validId(r.request_id)||!requestStatuses.includes(r.status))throw malformed();return r;
 }
-export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject',body:{reason_code?:string;reason_note?:string},signal:AbortSignal){
+export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject',body:{reason_code?:string;reason_note?:string;duplicate_ack?:true},signal:AbortSignal){
   if(!canDecide(me)||row.created_by==='user:'+me.user.id||row.status!=='pending'||(decision==='reject'&&!canReasons(me)))throw denied();
-  const r=await api<RequestAck&{confirmed_payment_id:string|null}>('POST','/billing/payment-requests/'+encodeURIComponent(row.id)+'/'+decision,body,signal);
+  const r=await api<RequestAck&{confirmed_payment_id:string|null}>('POST','/billing/payment-requests/'+encodeURIComponent(row.id)+'/'+decision,body,signal,PAYMENT_CONFLICTS);
   if(!r||r.request_id!==row.id||r.status!==(decision==='confirm'?'confirmed':'rejected')||(decision==='confirm'?!validId(r.confirmed_payment_id):r.confirmed_payment_id!==null))throw malformed();return r;
 }

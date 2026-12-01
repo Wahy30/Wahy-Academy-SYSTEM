@@ -3,6 +3,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
+import { familyNames } from '../families/queries';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
@@ -115,6 +116,15 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
-  const rows=await listRows(ctx.db,kind,family,cursor,limit+1),page=rows.slice(0,limit);
-  return {rows:page,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  const rows=await listRows(ctx.db,kind,family,cursor,limit+1),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
+  // Family names only for a human billing reader (owner/admin); service tokens get null. Anonymized cards give null.
+  const names=ctx.auth.principal.kind==='user'?await familyNames(ctx.db,page.map(r=>r.family_id)):new Map<string,string|null>();
+  const shaped=page.map(r=>{
+    const base={...r,family_name:names.get(r.family_id)??null};
+    if(kind!=='invoices')return base;
+    const {allocated,...rest}=base,total=r.total!;
+    const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;
+    return {...rest,paid_amount:Number.isSafeInteger(allocated)?allocated:null,remaining};
+  });
+  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

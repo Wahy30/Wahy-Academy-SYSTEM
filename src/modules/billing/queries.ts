@@ -24,8 +24,9 @@ export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentVie
   return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations};
 }
 export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number){
-  const cols=kind==='invoices'?'id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status':'id,family_id,kind,amount,currency,paid_at';
-  const sql='SELECT '+cols+' FROM '+kind+' WHERE deleted_at IS NULL AND id>?1'+(family===null?'':' AND family_id=?3')+' ORDER BY id LIMIT ?2';
+  // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
+  const cols=kind==='invoices'?`i.id,i.family_id,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${ALLOCATED} AS allocated`:'i.id,i.family_id,i.kind,i.amount,i.currency,i.paid_at';
+  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND i.id>?1'+(family===null?'':' AND i.family_id=?3')+' ORDER BY i.id LIMIT ?2';
   return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family])).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

@@ -1,0 +1,66 @@
+// QA-I14: the reversal form with real input events — type the payment number, load it, choose, confirm, submit.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../api';
+import { Corrections } from '../../modules/billing/ui/Corrections';
+const me: Me = { user: { id: 'fictional-owner', name: 'تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'settings.manage', 'families.read', 'account.self'] };
+const PAY = '01J00000000000000000000001', PAY2 = '01J00000000000000000000002', INV = '01J00000000000000000000009', FAM = '01J00000000000000000000008';
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+const facts = (id: string, reversed = false) => ({ payment: { id, family_id: FAM, amount: 12000, currency: 'USD', paid_at: '2026-11-30T10:00:00.000Z', kind: 'payment', reversed, refunded: 0 }, allocations: [{ id: '01J00000000000000000000007', invoice_id: INV, amount: 12000 }] });
+describe('payment reversal form', () => {
+  let host: HTMLDivElement, root: Root, fetch: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    fetch = vi.fn(async (u: string, init?: RequestInit) => {
+      const url = String(u);
+      if (url.includes('/allocations')) return json(facts(url.includes(PAY2) ? PAY2 : PAY));
+      if (url.includes('/billing/payment-reversals')) return json({ reversal_id: '01J00000000000000000000006' });
+      if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [] });
+      if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
+      void init; return json({ families: [], teachers: [], rows: [], next_cursor: null });
+    });
+    vi.stubGlobal('fetch', fetch);
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  const section = () => host.querySelector('[aria-labelledby="reversal-h"]')!;
+  const typeInto = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const button = (text: string) => Array.from(section().querySelectorAll('button')).find((b) => b.textContent === text)!;
+  async function load(id: string) {
+    const input = section().querySelector<HTMLInputElement>('input[placeholder="01J..."]')!;
+    await act(async () => typeInto(input, id));
+    await act(async () => button('هات بيانات الدفعة').click());
+    return input;
+  }
+  it('enables «اعكس الدفعة» after load + confirm, keeps the typed number, and posts the reversal', async () => {
+    await act(async () => root.render(<Corrections me={me} />));
+    const input = await load(PAY);
+    expect(input.value).toBe(PAY);
+    expect(section().textContent).toContain('متخصصة على 1 فاتورة');
+    const submit = button('اعكس الدفعة');
+    expect(submit.disabled).toBe(true);
+    const sure = section().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => sure.click());
+    expect(sure.checked).toBe(true);
+    expect(submit.disabled).toBe(false);
+    expect(input.value).toBe(PAY);
+    await act(async () => submit.click());
+    const post = fetch.mock.calls.find(([u, i]) => String(u).includes('/billing/payment-reversals') && i?.method === 'POST')!;
+    expect(JSON.parse(String(post[1]!.body))).toMatchObject({ payment_id: PAY, currency: 'USD', mode: 'cash_correction', reason_code: 'recording_error' });
+  });
+  it('a confirmation does not carry over to another payment or another reason', async () => {
+    await act(async () => root.render(<Corrections me={me} />));
+    await load(PAY);
+    const sure = () => section().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => sure().click());
+    expect(button('اعكس الدفعة').disabled).toBe(false);
+    await load(PAY2);
+    expect(sure().checked).toBe(false);
+    expect(button('اعكس الدفعة').disabled).toBe(true);
+    await act(async () => sure().click());
+    const reason = section().querySelectorAll('select')[1] as HTMLSelectElement;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(reason, 'duplicate_payment'); reason.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(sure().checked).toBe(false);
+    expect(button('اعكس الدفعة').disabled).toBe(true);
+  });
+});

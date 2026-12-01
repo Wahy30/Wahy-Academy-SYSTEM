@@ -243,7 +243,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
   });
   it('zero is read-only even with source enabled; disabled source and open-period deferral reject specifically',async()=>{
     const a=await account(),z=await entry(a,0),id=await entry(await account(),100);
-    await rejectedMessage(()=>backfillAdSpend(ctx(),id),'correction ledger source disabled');
+    await rejectedMessage(()=>backfillAdSpend(ctx(),id),'ad_spend ledger source disabled');
     await rejectedMessage(()=>defer(z,now),'zero spend needs no deferral');
     await enableSpend();await rejectedMessage(()=>defer(id,feb),'original ad spend period is open');
     const stable=await snapshot();expect(await backfillAdSpend(ctx(),z)).toEqual({journal_id:null,inserted:false});expect(await snapshot()).toEqual(stable);

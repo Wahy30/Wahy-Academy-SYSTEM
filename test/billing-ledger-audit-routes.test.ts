@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { req, resetFamilies } from './support/families-harness';
 
 beforeAll(async () => { await resetFamilies(); });
-type Ev = { entity: string; action: string; source_code: string | null; account_code: string | null; actor: string; actor_name: string | null; at: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null };
+type Ev = { id: string; entity: string; action: string; source_code: string | null; account_code: string | null; actor: string; actor_name: string | null; at: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null };
 describe('ledger audit view', () => {
   it.each(['admin', 'sales', 'teacher'] as const)('%s cannot read it', async (role) => { expect((await req('GET', '/billing/ledger/audit', role)).status).toBe(403); });
   it('owner sees who switched a source, who closed and reopened a month with the reason, newest first, with paging', async () => {

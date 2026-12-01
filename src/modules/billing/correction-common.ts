@@ -10,7 +10,19 @@ export function currency(v:unknown):Currency{if(!CURRENCIES.includes(v as Curren
 export function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('positive integer minor units required');return v;}
 export async function correctionKey(prefix:string,v:unknown){if(typeof v!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v))return invalid('UUID v4 required');return sha256(prefix+':'+v.toLowerCase());}
 export const correctionConflict=(e:unknown)=>ledgerConflict(e)||/billing_credit_conflict|billing_credit_immutable|UNIQUE constraint failed: (credit_notes|credit_note_history|credit_ledger|payment_reversals|payment_allocation_reversals|payment_reversal_receipts|credit_applications)/i.test(String(e));
-export async function enabledSource(ctx:Ctx,type:string){if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(type).first())return conflict('correction ledger source disabled');}
+/** QA-I20: the refusal names the source that is actually off. Only credit notes keep the old "correction" wording. */
+export async function enabledSource(ctx:Ctx,type:string){
+  if(await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(type).first())return;
+  switch(type){
+    case 'expense':return conflict('expense ledger source disabled');
+    case 'expense_payment':return conflict('expense_payment ledger source disabled');
+    case 'payroll_accrual':return conflict('payroll_accrual ledger source disabled');
+    case 'payroll_payment':return conflict('payroll_payment ledger source disabled');
+    case 'journal_reversal':return conflict('journal_reversal ledger source disabled');
+    case 'ad_spend':return conflict('ad_spend ledger source disabled');
+    default:return conflict('correction ledger source disabled');
+  }
+}
 export async function openDay(ctx:Ctx){
   const day=cairoToday(ctx.now);if(!await isPeriodLocked(ctx.db,day))return day;
   if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(day.slice(0,7)).first())return conflict('correction accounting period locked');

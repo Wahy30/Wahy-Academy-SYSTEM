@@ -32,6 +32,7 @@ export const PAGES = [
   { key: 'exchangeRates', label: 'أسعار الصرف' },
   { key: 'ledgerAccounts', label: 'الحسابات المالية' },
   { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
+  { key: 'fxSettings', label: 'مصدر سعر الصرف' },
   { key: 'ledgerAudit', label: 'سجل التغييرات المحاسبية' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
@@ -63,6 +64,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'issueInvoice': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'ledgerAudit':
     case 'ledgerTreasury':
+    case 'fxSettings':
     case 'ledgerAccounts': return me.user.role==='owner'&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'exchangeRates':
     case 'ledgerReports': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';

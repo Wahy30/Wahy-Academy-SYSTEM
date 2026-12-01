@@ -4,8 +4,9 @@ import type { DailyHook } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { systemAlertStatements } from '../../worker/alerts';
 import { fetchAllRates } from '../../integrations/fx-rates';
-import { decideRate,isStale,pctDiff,AGREE_PCT } from './fx-rate-sources';
+import { FX_SOURCES,decideRate,isStale,pctDiff,AGREE_PCT } from './fx-rate-sources';
 import { sha256 } from './validation';
+import { enabledFxCodes } from './fx-settings';
 const LAST="SELECT id,rate_scaled,effective_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' ORDER BY effective_date DESC,id DESC LIMIT 1";
 interface Last{id:string;rate_scaled:number;effective_date:string;status:string}
 export const fxRatesDaily:DailyHook=async ctx=>{
@@ -15,7 +16,7 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   const today_row=await db.prepare("SELECT status,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held' ORDER BY id DESC LIMIT 1").bind(today).first<{status:string;rate_scaled:number}>();
   // A validated or manual rate for today stays. A manual rate is never superseded: we only compare it with the source and alert on a gap over 1%.
   if(today_row&&today_row.status==='accepted')return;
-  const last=await db.prepare(LAST).first<Last>(),results=await fetchAllRates();
+  const last=await db.prepare(LAST).first<Last>(),enabled=new Set(await enabledFxCodes(db)),results=await fetchAllRates(FX_SOURCES.filter(x=>enabled.has(x.code)));
   const valid=results.filter(r=>r.ok).map(r=>({code:r.code,rate_scaled:r.rate_scaled!})),d=decideRate(valid,last?.rate_scaled??null);
   const raw=JSON.stringify({results:results.map(r=>({code:r.code,rate_scaled:r.rate_scaled,error:r.error??null})),decision:d.status==='accepted'?'accepted':d.reason});
   const insert=async(status:'accepted'|'held'|'carried',rate:number,source:string,carried:string|null)=>{

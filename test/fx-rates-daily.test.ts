@@ -5,7 +5,7 @@ import { module as billing } from '../src/modules/billing/module';
 import { buildRuntime } from '../src/worker/registry';
 const rt=buildRuntime([billing]);
 const run=(at:Date)=>runDaily({...env,APP_ENV:'staging'} as never,rt,at);
-const rows=async()=>(await env.DB.prepare("SELECT effective_date,rate_scaled,status,source,carried_from_date FROM exchange_rates WHERE created_by='cron:daily' ORDER BY effective_date,id").all()).results;
+const rows=async()=>(await env.DB.prepare("SELECT effective_date,rate_scaled,status,source,carried_from_date FROM exchange_rates WHERE created_by='cron:daily' ORDER BY effective_date,id").all<{effective_date:string;rate_scaled:number;status:string;source:string;carried_from_date:string|null}>()).results;
 function stub(map:Record<string,unknown>){
   vi.spyOn(globalThis,'fetch').mockImplementation(async(u:RequestInfo|URL)=>{const url=String(u);const k=Object.keys(map).find(x=>url.includes(x));
     if(!k||map[k]===null)throw new Error('down');return new Response(JSON.stringify(map[k]),{status:200});});

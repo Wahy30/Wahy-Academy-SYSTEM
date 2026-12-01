@@ -3,7 +3,7 @@
 import type { Ctx } from './service';
 import { conflict, invalid } from './validation';
 import { EXPENSE_CATEGORY_LIST_SQL, expenseState, createExpense, reviseExpense, cancelExpense } from './expenses';
-import { confirmExpense, readExpense } from './expense-ledger';
+import { confirmExpense, readExpense, voidExpense } from './expense-ledger';
 import { createAdSpendAccount, enterManualAdSpend } from './ad-spend';
 import { body, bindId, notFound } from './finance-auth';
 
@@ -42,6 +42,10 @@ export async function confirmExpenseRoute(ctx: Ctx, id: string, input: unknown) 
   if (v.deferral_reason !== null) return invalid('deferral not permitted on this route');
   await existing(ctx, id);
   const r = await confirmExpense(ctx, v);return { expense_id: r.expense_id, version: r.version, journal_id: r.journal_id };
+}
+export async function voidExpenseRoute(ctx: Ctx, id: string, input: unknown) {
+  const v = only(bindId(body(input), 'expense_id', id, true), ['expense_id', 'expected_version', 'reason_code']);await existing(ctx, id);
+  const r = await voidExpense(ctx, v);return { expense_id: r.expense_id, version: r.version, journal_id: r.journal_id };
 }
 export async function cancelExpenseRoute(ctx: Ctx, id: string, input: unknown) {
   const v = only(bindId(body(input), 'expense_id', id, true), ['expense_id', 'expected_version', 'reason_code']);await existing(ctx, id);

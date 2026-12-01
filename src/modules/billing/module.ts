@@ -93,6 +93,7 @@ export const def: ModuleDef = {
     { method:'PATCH', path:'/billing/expenses/:id', handler:'reviseExpenseRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses/:id/confirm', handler:'confirmExpenseRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses/:id/cancel', handler:'cancelExpenseRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/expenses/:id/void', handler:'voidExpenseRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ad-spend/accounts', handler:'adSpendAccountsRoute', permission:'adSpend.read' },
     { method:'POST', path:'/billing/ad-spend/accounts', handler:'createManualAdSpendAccountRoute', permission:'adSpend.manage' },
     { method:'POST', path:'/billing/ad-spend/manual', handler:'manualAdSpendRoute', permission:'adSpend.manage' },

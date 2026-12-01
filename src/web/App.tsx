@@ -29,6 +29,7 @@ import { Expenses } from '../modules/billing/ui/Expenses';
 import { Payroll } from '../modules/billing/ui/Payroll';
 import { Prices } from '../modules/billing/ui/Prices';
 import { FinanceSettings } from '../modules/billing/ui/FinanceSettings';
+import { LedgerReports } from '../modules/billing/ui/LedgerReports';
 import { Corrections } from '../modules/billing/ui/Corrections';
 import { Reports } from '../modules/reports/ui/Reports';
 import { SystemHealth } from '../modules/reports/ui/SystemHealth';
@@ -57,6 +58,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
     case 'billing': return <Billing me={me} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;
+    case 'ledgerReports': return <LedgerReports me={me} />;
     case 'corrections': return <Corrections me={me} />;
     case 'issueInvoice': return <IssueInvoice me={me} />;
     case 'expenses': return <Expenses me={me} />;

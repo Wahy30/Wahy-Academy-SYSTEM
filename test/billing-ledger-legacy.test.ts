@@ -17,7 +17,7 @@ import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KE
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
-import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { setFinancialSourceActive,reviseFinancialCategory } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { isPeriodLocked } from '../src/modules/billing/ledger-posting';
@@ -634,5 +634,39 @@ describe('Codex PR #22 review fixes',()=>{
     for(const inv of invoices)await backfill('invoice',inv.id);
     expect((await env.DB.prepare("SELECT source_type,issue FROM ledger_legacy_journal_issues").all()).results).toEqual([]);
     await expect(close()).resolves.toMatchObject({period:'2026-01',locked:true});
+  });
+});
+
+describe('Codex PR #24 review fixes',()=>{
+  const acct3=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  const putRate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:key()});
+  const conv=(cid:string,egp:number)=>convertCurrency(ctx(admin),{conversion_id:cid,usd_account_id:'la_cash',egp_account_id:'la_bank',usd_amount:10000,egp_amount:egp,posting_date:'2026-01-10'});
+  beforeEach(async()=>{await enable('fx_conversion');});
+  it('replays a conversion with its original reference rate even after a newer rate exists',async()=>{
+    await putRate('2026-01-01',48_500_000);
+    const cid=ulid(),first=await conv(cid,485000);
+    await putRate('2026-01-05',50_000_000);
+    const second=await conv(cid,485000);
+    expect(second.usd_journal_id).toBe(first.usd_journal_id);
+    expect(second.egp_journal_id).toBe(first.egp_journal_id);
+    expect(second.reference_rate_id).toBe(first.reference_rate_id);
+    expect(second.expected_egp).toBe(first.expected_egp);
+  });
+  it('a fresh conversion after a newer rate still uses the latest rate on or before its posting date',async()=>{
+    await putRate('2026-01-01',48_500_000);
+    const cid=ulid(),first=await conv(cid,485000);
+    await putRate('2026-01-05',50_000_000);
+    const other=await conv(ulid(),500000);
+    expect(other.reference_rate_id).not.toBe(first.reference_rate_id);
+    expect(other.expected_egp).toBe(500000);
+  });
+  it('books the difference to the latest active fx_difference category version',async()=>{
+    await putRate('2026-01-01',48_500_000);
+    const rev=await reviseFinancialCategory(ctx(owner),{category_id:'fc_fx_difference',expected_version:1,label:'FX conversion difference (v2)',account_id:'la_fx_difference',active:true});
+    expect(rev.version).toBe(2);
+    const r=await conv(ulid(),480000); // expected 485000 -> loss 5000
+    const l=await env.DB.prepare('SELECT category_version_id FROM journal_lines WHERE entry_id=?1 AND category_version_id IS NOT NULL').bind(r.egp_journal_id).first<{category_version_id:string}>();
+    expect(r.kind).toBe('loss');
+    expect(l!.category_version_id).toBe(rev.version_id);
   });
 });

@@ -107,6 +107,18 @@ export async function familyTimezones(db: D1Database, ids: string[]): Promise<Ma
   return out;
 }
 
+/** Display names for screens that list many families' records (billing). Anonymized or deleted cards give null. */
+export async function familyNames(db: D1Database, ids: readonly string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (!ids.length) return out;
+  const { results } = await db
+    .prepare('SELECT id, CASE WHEN anonymized_at IS NULL AND deleted_at IS NULL THEN parent_name END AS name FROM families WHERE id IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify([...new Set(ids)]))
+    .all<{ id: string; name: string | null }>();
+  for (const r of results) out.set(r.id, r.name?.trim() || null);
+  return out;
+}
+
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Read-time erasure fence; absent families fail closed. Merged ancestors are marked by anonymize itself.
 export async function nonAnonymizedFamilyIds(db: D1Database, ids: readonly string[]): Promise<Set<string>> {

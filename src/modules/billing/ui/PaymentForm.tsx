@@ -6,7 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/ui/client';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { billingGaps, canRecord, canRequest, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
+import { DUPLICATE_WARNING, billingGaps, canRecord, canRequest, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
 import { parseMinor, splitMatches } from './money';
 import { AllocationList, Badge, Money, Pager, Result, Unavailable } from './parts';
 type Line={id:string;invoice:string;amount:string};
@@ -18,7 +18,7 @@ export function PaymentForm(props:Props){
 }
 function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[familyName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>cairoDateTimeInput(new Date().toISOString())),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
-  const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false);
+  const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[separate,setSeparate]=useState(false);
   const sequence=useRef(1),attempt=useRef<Draft|null>(null),mutation=useMutation(),busy=mutation.pending||mutation.uncertain||!!review||!!receipt;
   const families=useResource(privileged&&!fixedFamily?JSON.stringify(familyCursors):null,s=>listFamilies(me,{stage:'',phone:'',cursor:familyCursors.at(-1)},s));
   const choices=useResource(privileged&&validId(family)?JSON.stringify([family,invoiceCursors]):null,s=>invoices(me,s,invoiceCursors.at(-1),family));
@@ -26,7 +26,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const salesChoices=!privileged&&currency?billingGaps.salesInvoiceChoices(family,currency):null;
   function resetLines(){setLines([{id:String(sequence.current++),invoice:'',amount:''}]);setInvoiceCursors([]);}
   function changeLine(id:string,patch:Partial<Line>){setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
-  function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');
+  function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
     const total=parseMinor(amount),paidAt=cairoInputToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0}));
     if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة.');return;}
     const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations};
@@ -36,15 +36,16 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   async function send(draft:Draft){
     if(mutation.pending)return;
     if(mutation.uncertain){if(!retryReviewed||attempt.current!==draft)return;mutation.resetAfterReview();}
-    attempt.current=draft;setError('');setRetryReviewed(false);
+    attempt.current=draft;setError('');setRetryReviewed(false);setDuplicate(null);
     const result=await mutation.run<Receipt|RequestAck>(s=>mode==='record'?record(me,draft,s):submitRequest(me,draft,s));
     if(result.status==='success'){setReview(null);setReceipt(result.data);onSaved?.();}
-    if(result.status==='error'){setReview(null);setError(result.message);if(result.code==='conflict')choices.reload();}
+    if(result.status==='error'){setReview(null);if(mode==='record'&&result.code==='conflict'&&result.message===DUPLICATE_WARNING&&!draft.duplicate_ack){setDuplicate(draft);setSeparate(false);return;}setError(result.message);if(result.code==='conflict')choices.reload();}
     if(result.status==='uncertain'){setReview(null);setError(result.message);}
   }
   if(receipt)return <section className="billing-panel billing-receipt" role="status"><h3>{'payment_id' in receipt?'تم تسجيل الدفعة':'تم استلام طلب التسجيل'}</h3>{'payment_id' in receipt?<><Money amount={receipt.amount} currency={receipt.currency}/><p>مرجع الدفعة: <bdi className="billing-id">{receipt.payment_id}</bdi></p><AllocationList items={receipt.allocations} currency={receipt.currency}/></>:<><Badge status={receipt.status}/><p>مرجع الطلب: <bdi className="billing-id">{receipt.request_id}</bdi></p><p>الطلب المعلق مش دفعة مؤكدة ولا إيراد.</p></>}{onClose&&<button type="button" className="billing-secondary" onClick={onClose}>رجوع</button>}</section>;
   return <section className="billing-panel billing-form"><header className="screen-heading"><div><h3>{mode==='record'?'تسجيل دفعة':'طلب تسجيل دفعة'}</h3><p className="hint">{mode==='record'?'تسجيل مبلغ تم استلامه بالفعل، بدون تحصيل إلكتروني.':'الطلب بيتراجع بواسطة مسؤول تاني قبل تسجيله كدفعة.'}</p></div>{onClose&&<button type="button" className="billing-secondary" disabled={busy} onClick={onClose}>رجوع</button>}</header>
     {error&&!mutation.uncertain&&<ErrorState message={error}/>}
+    {duplicate&&!mutation.uncertain&&<div className="billing-gap" role="alert"><p>{DUPLICATE_WARNING}</p><label className="billing-check"><input type="checkbox" checked={separate} onChange={e=>setSeparate(e.target.checked)}/>اتأكدت إن دي دفعة منفصلة ومش نفس الدفعة متسجلة مرتين</label><div className="screen-actions"><button type="button" className="primary-action" disabled={!separate||mutation.pending} onClick={()=>void send({...duplicate,duplicate_ack:true})}>سجّلها كدفعة منفصلة</button><button type="button" className="billing-secondary" disabled={mutation.pending} onClick={()=>setDuplicate(null)}>إلغاء</button></div></div>}
     {mutation.uncertain&&<div className="billing-gap" role="alert"><p>النتيجة غير مؤكدة. راجع سجل العمليات مع الإدارة قبل إعادة نفس الطلب. متعملش طلب جديد، ولا تغادر الصفحة قبل المراجعة.</p><label className="billing-check"><input type="checkbox" checked={retryReviewed} onChange={e=>setRetryReviewed(e.target.checked)}/>راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف</label><button type="button" className="billing-secondary" disabled={!retryReviewed||!attempt.current} onClick={()=>{const draft=attempt.current;if(draft)setReview(draft);}}>مراجعة إعادة المحاولة</button></div>}
     <form onSubmit={prepare} autoComplete="off"><fieldset disabled={busy}><legend>بيانات الدفعة</legend><div className="billing-fields">
       {fixedFamily?<label>الأسرة<input value={fixedFamily.parent_name??fixedFamily.id} readOnly/></label>:<div><label>الأسرة<select required value={family} onChange={e=>{setFamily(e.target.value);setFamilyName(e.target.selectedOptions[0]?.text??'');resetLines();}}><option value="">اختار الأسرة</option>{family&&(families.resource.status!=='ready'||!families.resource.data.families.some(f=>f.id===family))&&<option value={family}>{familyName||family}</option>}{families.resource.status==='ready'&&families.resource.data.families.filter(f=>inFamilyScope(me,f)).map(f=><option key={f.id} value={f.id}>{f.parent_name??f.id}</option>)}</select></label><Result resource={families.resource} reload={families.reload}>{p=><Pager count={familyCursors.length} next={p.next_cursor} onBack={()=>setFamilyCursors(c=>c.slice(0,-1))} onNext={c=>setFamilyCursors(old=>[...old,c])}/>}</Result></div>}

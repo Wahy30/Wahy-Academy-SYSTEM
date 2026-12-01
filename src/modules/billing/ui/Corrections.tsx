@@ -1,7 +1,7 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
 import './billing.css';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -75,6 +75,9 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
 function ReversalSection() {
   const lookup = usePaymentLookup(), [mode, setMode] = useState<'cash_correction' | 'to_credit'>('cash_correction'), [reason, setReason] = useState('recording_error');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false);
+  // The confirmation belongs to one payment and one choice: loading another payment or changing type/reason clears it.
+  const confirmedFor = useRef<PaymentFacts | null>(null);
+  if (confirmedFor.current !== lookup.facts) { confirmedFor.current = lookup.facts; if (sure) setSure(false); }
   const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && sure;
   const submit = async () => {
     if (!p) return; setBusy(true); setNotice(null);
@@ -85,8 +88,8 @@ function ReversalSection() {
     <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }}><fieldset><legend>بيانات العكس</legend>
       <PaymentLookup lookup={lookup} />
       <div className="billing-fields">
-        <label>نوع العكس<select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
-        <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
+        <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       </div>
       <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}

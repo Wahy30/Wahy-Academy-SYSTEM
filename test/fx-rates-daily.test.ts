@@ -36,4 +36,27 @@ describe('M43 daily FX fetch',()=>{
     stub({});await run(D('2031-03-06'));
     expect((await rows()).filter(x=>x.effective_date==='2031-03-06')).toEqual([{effective_date:'2031-03-06',rate_scaled:49_000_000,status:'carried',source:'carried',carried_from_date:'2031-03-04'}]);
   });
+  it('keeps the original accepted date across carry chains and stops carrying once it is 5+ days stale',async()=>{
+    stub(ok(48.5));await run(D('2031-03-10'));
+    stub({});for(const d of ['2031-03-11','2031-03-12','2031-03-13','2031-03-14','2031-03-15'])await run(D(d));
+    const carried=(await rows()).filter(x=>x.status==='carried'&&x.effective_date>='2031-03-10');
+    expect(carried.length).toBe(5);
+    expect(carried.every(x=>x.carried_from_date==='2031-03-10')).toBe(true);
+    await run(D('2031-03-16'));
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-16')).toEqual([]);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE title LIKE '%قديم%'").first<{n:number}>())!.n).toBeGreaterThanOrEqual(1);
+  });
+  it('never carries a future-dated manual rate into today',async()=>{
+    stub(ok(48.5));await run(D('2031-03-17'));
+    await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES('m2','USD','EGP','2031-04-01',70000000,1000000,'mk2','2031-03-17T00:00:00Z','user:u_owner','manual_cbe','manual','ref')").run();
+    stub({});await run(D('2031-03-18'));
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-18')).toEqual([{effective_date:'2031-03-18',rate_scaled:48_500_000,status:'carried',source:'carried',carried_from_date:'2031-03-17'}]);
+  });
+  it('a repeated run on a held day does not fail or duplicate the held row',async()=>{
+    stub(ok(49));await run(D('2031-03-19'));
+    stub(ok(55));
+    expect((await run(D('2031-03-20'))).failed).toEqual([]);
+    expect((await run(D('2031-03-20'))).failed).toEqual([]);
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-20'&&x.status==='held')).toHaveLength(1);
+  });
 });

@@ -6,14 +6,16 @@ import { systemAlertStatements } from '../../worker/alerts';
 import { fetchAllRates } from '../../integrations/fx-rates';
 import { decideRate,isStale } from './fx-rate-sources';
 import { sha256 } from './validation';
-const LAST="SELECT id,rate_scaled,effective_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' ORDER BY effective_date DESC,id DESC LIMIT 1";
-interface Last{id:string;rate_scaled:number;effective_date:string;status:string}
+const LAST="SELECT id,rate_scaled,effective_date,carried_from_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1";
+interface Last{id:string;rate_scaled:number;effective_date:string;carried_from_date:string|null;status:string}
 export const fxRatesDaily:DailyHook=async ctx=>{
   if(ctx.env.APP_ENV==='local')return; // local runs and other modules' tests never reach the public rate sources
   const db=ctx.env.DB,today=ctx.today,at=ctx.now.toISOString();
   const alert=(key:string,title:string)=>db.batch(systemAlertStatements(db,{dedupeKey:`fx_rate:${key}:${today}`,title,actor:'cron:daily',now:ctx.now}));
   if(await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held'").bind(today).first())return;
-  const last=await db.prepare(LAST).first<Last>(),results=await fetchAllRates();
+  const last=await db.prepare(LAST).bind(today).first<Last>(),results=await fetchAllRates();
+  // The original accepted date, preserved across carry chains, drives the staleness check so an old rate cannot be carried forever.
+  const origin=last?last.carried_from_date??last.effective_date:null;
   const valid=results.filter(r=>r.ok).map(r=>({code:r.code,rate_scaled:r.rate_scaled!})),d=decideRate(valid,last?.rate_scaled??null);
   const raw=JSON.stringify({results:results.map(r=>({code:r.code,rate_scaled:r.rate_scaled,error:r.error??null})),decision:d.status==='accepted'?'accepted':d.reason});
   const insert=async(status:'accepted'|'held'|'carried',rate:number,source:string,carried:string|null)=>{
@@ -23,9 +25,9 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   };
   if(d.status==='accepted'){await insert('accepted',d.rate_scaled,d.sources.join('+'),null);return;}
   const held=valid[0]?.rate_scaled;
-  if(d.reason==='jump_over_3pct_needs_owner'&&held)await insert('held',held,valid[0]!.code,null);
+  if(d.reason==='jump_over_3pct_needs_owner'&&held&&!await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='held' LIMIT 1").bind(today).first())await insert('held',held,valid[0]!.code,null);
   await alert(d.reason,d.reason==='jump_over_3pct_needs_owner'?'سعر الصرف اتغيّر أكتر من ٣٪ — محتاج تأكيد المالك قبل ما يتستخدم':'سعر الصرف التلقائي مجاش أو المصادر مش متفقة — السعر السابق مستمر');
   // Carry the last usable rate forward so reports keep working; a carried row never replaces a real or manual rate for that day.
-  if(last&&d.reason!=='jump_over_3pct_needs_owner'&&!isStale(last.effective_date,today))await insert('carried',last.rate_scaled,'carried',last.effective_date);
-  else if(isStale(last?.effective_date??null,today))await alert('stale','سعر الصرف قديم (أكتر من ٥ أيام) — ادخل سعر يدوي أو راجع المصادر');
+  if(last&&d.reason!=='jump_over_3pct_needs_owner'&&!isStale(origin,today))await insert('carried',last.rate_scaled,'carried',origin);
+  else if(isStale(origin,today))await alert('stale','سعر الصرف قديم (أكتر من ٥ أيام) — ادخل سعر يدوي أو راجع المصادر');
 };

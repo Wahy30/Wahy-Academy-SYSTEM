@@ -90,6 +90,10 @@ describe('sales invoice pilot',()=>{
     await act(async()=>release());expect(button('تأكيد وإصدار')).toBeTruthy();expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain(moneyText(0,'USD'));expect(host.textContent).toContain('تاريخ الاستحقاق');expect(host.textContent).toContain('لا يمكن تعديلها');expect(host.textContent).toContain('صافي البند');expect(posts(fetch)).toHaveLength(1);
     await act(async()=>{button('تأكيد وإصدار').click();button('تأكيد وإصدار').click();});expect(posts(fetch)).toHaveLength(2);expect(host.querySelector('.invoice-receipt')).not.toBeNull();expect(host.querySelector('input')).toBeNull();expect(button('تأكيد وإصدار')).toBeUndefined();expect(host.textContent).toContain('ليس إيصال سداد');
   });
+  it('QA-I17b: after issuing, «إصدار فاتورة جديدة» goes back to the family picker',async()=>{
+    await prepared();await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('تم إصدار الفاتورة');
+    await click('إصدار فاتورة جديدة');expect(host.querySelector('.invoice-receipt')).toBeNull();expect(button('اختيار الأسرة')).toBeTruthy();expect(host.querySelector('[aria-current=step]')?.textContent).toContain('الأسرة');
+  });
   it('retries a lost create acknowledgement with exactly the same UUID and facts, without an automatic retry',async()=>{
     const fetch=await prepared(fake({uncertainSave:true}));await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(1);expect(button('حفظ كمسودة').disabled).toBe(true);expect(button('رجوع للتعديل').disabled).toBe(true);expect(button('تأكيد وإصدار')).toBeUndefined();
     const firstBody=JSON.parse(String(posts(fetch)[0]?.[1]?.body));expect(firstBody.idempotency_key).toBe(uuid1);expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');

@@ -8,6 +8,8 @@ import { resolveConfigValue } from '../../config/read';
 import { ulid } from '../../shared/ulid';
 import { stageConfigChange } from './settings-history';
 
+/** QA-I30: keys only the owner may change (the permission matrix says owner-only); an admin gets 403. */
+const OWNER_ONLY_KEYS: readonly string[] = ['finance.invoice_discount_owner_cap_bps'];
 const EDITABLE = CONFIG_REGISTRY.filter((d) => d.class === 2 && d.type === 'int');
 function requireAdmin(auth: Authorization | null | undefined) {
   const p = auth?.principal;
@@ -30,6 +32,7 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
   if (keys.length !== 3 || !['value', 'expected_value', 'reason'].every((k) => keys.includes(k))) throw new ApiError('validation', 'body must be exactly {value, expected_value, reason}');
   const d = EDITABLE.find((x) => x.key === key);
   if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
+  if (OWNER_ONLY_KEYS.includes(key) && (auth!.principal as { role?: string }).role !== 'owner') throw new ApiError('forbidden', 'owner required for this setting');
   const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
   if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload');
   const ADMIN_CAP = 'finance.invoice_discount_cap_bps', OWNER_CAP = 'finance.invoice_discount_owner_cap_bps';

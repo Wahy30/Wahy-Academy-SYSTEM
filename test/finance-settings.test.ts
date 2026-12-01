@@ -45,6 +45,13 @@ describe('config API', () => {
     expect(b.status).toBe(400);expect(JSON.stringify(await b.json())).toContain(msg);
     await ok(set('owner', 'finance.invoice_discount_cap_bps', { value: 3000, expected_value: 2000, reason: 'Equal caps are allowed' }));
   });
+  it('QA-I30: only the owner may change the owner discount cap; an admin gets 403 and nothing is written', async () => {
+    const r = await set('admin', 'finance.invoice_discount_owner_cap_bps', { value: 5000, expected_value: 10000, reason: 'Admin must not change the owner cap' });
+    expect(r.status).toBe(403);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM settings_change_history WHERE setting_key='finance.invoice_discount_owner_cap_bps'").first<{ n: number }>())!.n).toBe(0);
+    await ok(set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 5000, expected_value: 10000, reason: 'Owner may change it' }));
+    expect((await set('admin', 'finance.invoice_discount_cap_bps', { value: 1500, expected_value: 2000, reason: 'Admin cap stays admin-editable' })).status).toBe(200);
+  });
   it('accepts every new key in the history table allowlist', async () => {
     for (const k of KEYS) {
       const d = CONFIG_REGISTRY.find((x) => x.key === k)!;

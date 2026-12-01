@@ -32,6 +32,13 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
   if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
   const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
   if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload');
+  // QA-I22: the owner's discount cap can never sit below the admin cap (owner is the higher authority).
+  const ADMIN_CAP = 'finance.invoice_discount_cap_bps', OWNER_CAP = 'finance.invoice_discount_owner_cap_bps';
+  if ((key === ADMIN_CAP || key === OWNER_CAP) && typeof input.value === 'number') {
+    const otherKey = key === ADMIN_CAP ? OWNER_CAP : ADMIN_CAP, od = EDITABLE.find((x) => x.key === otherKey)!;
+    const other = resolveConfigValue(od, (await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(otherKey).first<{ value_json: string }>())?.value_json ?? null);
+    if (typeof other === 'number' && (key === OWNER_CAP ? input.value < other : input.value > other)) throw new ApiError('validation', 'owner discount cap must be at least the admin discount cap');
+  }
   const h = await stageConfigChange(db, tx, { id: ulid(), key, newValue: input.value, reason: input.reason, now });
   await tx.commit();
   return { key, value: input.value, changed_at: h.changed_at };

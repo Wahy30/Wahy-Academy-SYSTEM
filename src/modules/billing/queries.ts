@@ -8,7 +8,7 @@ export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM p
 export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number}
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null}
 export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid'}
-export interface PaymentView{payment_id:string;amount:number;currency:Currency;allocations:AllocationView[]}
+export interface PaymentView{payment_id:string;amount:number;currency:Currency;allocations:AllocationView[];ledger_warning?:string}
 // Settlement includes confirmed credit-note debt reductions (cash receipts remain separate).
 const ALLOCATED="(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
 export async function invoiceRows(db:D1Database,ids:string[]){

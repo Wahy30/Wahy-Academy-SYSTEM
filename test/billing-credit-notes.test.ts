@@ -19,6 +19,9 @@ import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,re
 import { reversePayment,readPaymentReversal } from '../src/modules/billing/payment-reversals';
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
 import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { runDaily } from '../src/worker/cron';
+import { module as billingModule } from '../src/modules/billing/module';
+import { buildRuntime } from '../src/worker/registry';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
@@ -405,5 +408,22 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>reversePayment(ctx(admin),v),'payment reversal incomplete');
     await rejectedMessage(()=>readPaymentReversal(ctx(),r.payment_reversal_id),'payment reversal incomplete');
     expect(await issues()).toContainEqual({source_type:'payment_reversal',source_id:r.payment_reversal_id,issue:'invalid_source'});
+  });
+});
+
+describe('Accountant Q6: payment with the ledger source OFF',()=>{
+  it('is recorded with a warning, raises one daily alert, and a backfilled payment clears the count',async()=>{
+    const f=await confirmed('USD',false),p=await pay(f.f,f.i,856);
+    expect(p).toMatchObject({payment_id:expect.any(String),ledger_warning:'الدفعة اتسجلت لكن من غير قيد في الدفتر (مصدر الدفعات مقفول). رحّلها قبل قفل الشهر.'});
+    const rt=buildRuntime([billingModule]),run=()=>runDaily({...env,APP_ENV:'staging'} as never,rt,new Date('2031-05-01T10:00:00.000Z')),alerts=async()=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key='payment_without_journal:2031-05-01'").first<{n:number}>())!.n;
+    expect((await run()).failed).toEqual([]);expect(await alerts()).toBe(1);
+    await run();expect(await alerts()).toBe(1);
+    await enable('payment');await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
+    const {PAYMENT_WITHOUT_JOURNAL_SQL}=await import('../src/modules/billing/payment-journal-alert');
+    expect((await env.DB.prepare(PAYMENT_WITHOUT_JOURNAL_SQL).first<{n:number}>())!.n).toBe(0);
+  });
+  it('gives no warning when the payment source is ON',async()=>{
+    const f=await confirmed('USD',true),p=await pay(f.f,f.i,856);
+    expect(p).not.toHaveProperty('ledger_warning');
   });
 });

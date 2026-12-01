@@ -9,7 +9,10 @@ export interface RatioUsd{usd_minor:number;usd_part:number;egp_part:number;egp_a
 export function egpToUsd(egpMinor:number,rateScaled:number):number{
   if(!Number.isSafeInteger(egpMinor)||egpMinor<0)return invalid('invalid EGP amount');
   if(!Number.isSafeInteger(rateScaled)||rateScaled<=0)return invalid('invalid rate');
-  const r=BigInt(rateScaled);return Number((BigInt(egpMinor)*BigInt(FX_RATE_SCALE)+r/2n)/r);
+  // Codex P2: the exact BigInt quotient can exceed Number.MAX_SAFE_INTEGER; Number() would silently lose minor units.
+  const r=BigInt(rateScaled),n=(BigInt(egpMinor)*BigInt(FX_RATE_SCALE)+r/2n)/r;
+  if(n>BigInt(Number.MAX_SAFE_INTEGER))return invalid('converted amount too large');
+  return Number(n);
 }
 export async function effectiveRate(db:D1Database,day:string):Promise<RatioRate|null>{
   return await db.prepare("SELECT rate_scaled,effective_date,source,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<RatioRate>();
@@ -21,5 +24,7 @@ export async function ratioUsd(db:D1Database,totals:{USD:number;EGP:number},day:
   const rate=await effectiveRate(db,day);
   if(!rate)return conflict('no USD to EGP rate on or before this day; record the rate first');
   const conv=egpToUsd(totals.EGP,rate.rate_scaled);
-  return {usd_minor:totals.USD+conv,usd_part:totals.USD,egp_part:totals.EGP,egp_as_usd:conv,rate};
+  const combined=totals.USD+conv;
+  if(!Number.isSafeInteger(combined))return invalid('combined USD total too large');
+  return {usd_minor:combined,usd_part:totals.USD,egp_part:totals.EGP,egp_as_usd:conv,rate};
 }

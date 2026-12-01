@@ -1,12 +1,14 @@
 // HTTP adapters for the finance screens (docs/CLAUDE-CODE-API-REQUESTS.md). No business logic: gate → strict input → service.
 import type { RouteHandler } from '../../contracts/module';
-import { readJson } from './validation';
-import { financeCtx, ownTeacher, pathId, noQuery } from './finance-auth';
+import { readJson, invalid } from './validation';
+import { financeCtx, ownTeacher, pathId, noQuery, body } from './finance-auth';
 import { readPriceConfirmation,confirmPrice } from './price-confirmation';
 import { listPrices, createPrice, withdrawPrice } from './prices';
 import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
+import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
+import { code as ledgerCode } from './ledger-common';
 
 // ── Invoice (gate I) ──
 export const invoiceDiscountPolicy: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.invoicePolicy(ctx)); };
@@ -49,3 +51,12 @@ export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx
 export const listPricesRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await listPrices(ctx));};
 export const createPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await createPrice(ctx,await readJson(c.req.raw)),201);};
 export const withdrawPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await withdrawPrice(ctx,c.req.param('id')!,await readJson(c.req.raw)));};
+
+// ── Ledger source switches (gate L: owner only). Turning a source on lets confirm/post write journals for it. ──
+export const ledgerSourcesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listFinancialSources(ctx)); };
+export const setLedgerSourceRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'L'); noQuery(c);
+  const source_type = ledgerCode(c.req.param('code')), b = body(await readJson(c.req.raw));
+  if (Object.keys(b).some((k) => k !== 'active' && k !== 'expected_updated_at') || typeof b.expected_updated_at !== 'string') return invalid('invalid ledger fields');
+  return c.json(await setFinancialSourceActive(ctx, { source_type, active: b.active, expected_updated_at: b.expected_updated_at }));
+};

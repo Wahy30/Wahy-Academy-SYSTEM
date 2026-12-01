@@ -20,6 +20,8 @@ export const GATES = {
   E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
+  L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;

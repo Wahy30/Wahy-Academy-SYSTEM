@@ -62,6 +62,12 @@ export async function registerFinancialSource(ctx:Ctx,input:unknown){
   ctx.tx.run('INSERT INTO financial_source_types(id,code,active,created_at,created_by,updated_at) VALUES(?1,?2,0,?3,?4,?3)',[id,c,at,ctx.tx.actor],{entity:'financial_source_types',entityId:id,action:'create',after:{code:c,active:0}});
   await commitCatalog(ctx);return {source_type_id:id};
 }
+/** Owner-only read of the source switches (code, on/off, version stamp for the optimistic check). */
+export async function listFinancialSources(ctx:Ctx){
+  await ledgerAuth(ctx,true);
+  const r=await ctx.db.prepare('SELECT code,active,updated_at FROM financial_source_types ORDER BY code').all<{code:string;active:number;updated_at:string}>();
+  return {sources:r.results.map(x=>({code:x.code,active:x.active===1,updated_at:x.updated_at}))};
+}
 export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx,true),v=fields(input,['source_type','active','expected_updated_at']),c=code(v.source_type),active=flag(v.active);
   const old=await ctx.db.prepare('SELECT id,active,updated_at FROM financial_source_types WHERE code=?1').bind(c).first<{id:string;active:number;updated_at:string}>();

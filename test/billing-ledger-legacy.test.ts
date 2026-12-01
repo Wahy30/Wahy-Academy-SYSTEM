@@ -669,4 +669,13 @@ describe('Codex PR #24 review fixes',()=>{
     expect(r.kind).toBe('loss');
     expect(l!.category_version_id).toBe(rev.version_id);
   });
+  it('a replay after an FX category revision reuses the posted journal category snapshot',async()=>{
+    await putRate('2026-01-01',48_500_000);
+    const cid=ulid(),first=await conv(cid,480000); // loss 5000 booked on category v1
+    const rev=await reviseFinancialCategory(ctx(owner),{category_id:'fc_fx_difference',expected_version:1,label:'FX conversion difference (v2)',account_id:'la_fx_difference',active:true});
+    expect(rev.version).toBe(2);
+    const second=await conv(cid,480000);
+    expect(second.usd_journal_id).toBe(first.usd_journal_id);
+    expect(second.egp_journal_id).toBe(first.egp_journal_id);
+  });
 });

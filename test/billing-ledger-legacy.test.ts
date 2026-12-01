@@ -10,6 +10,8 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
+import { convertCurrency,recordOwnerDrawing,recordOwnerContribution,expectedEgp } from '../src/modules/billing/ledger-fx';
+import { createExchangeRate } from '../src/modules/billing/exchange-rates';
 import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee,reconcileAccount,listReconciliations } from '../src/modules/billing/ledger-treasury';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
@@ -24,7 +26,7 @@ const rt=buildRuntime([module]),at='2026-01-15T22:30:00.000Z',now=new Date(at),d
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 const TYPES=['invoice','payment','refund'] as const;
 type Source=(typeof TYPES)[number];
-type Treasury='opening_balance'|'account_transfer'|'gateway_fee';
+type Treasury='opening_balance'|'account_transfer'|'gateway_fee'|'fx_conversion'|'owner_drawing'|'owner_contribution';
 function ctx(p:Principal=owner,db=env.DB):Ctx{
   return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
 }
@@ -515,5 +517,62 @@ describe('M11 monthly account reconciliation',()=>{
     await reconcileAccount(ctx(admin),base);
     await expect(run("UPDATE account_reconciliations SET statement_balance=1")).rejects.toThrow(/immutable/);
     await expect(run("DELETE FROM account_reconciliations")).rejects.toThrow(/immutable/);
+  });
+});
+
+describe('M32 FX conversion and M33 owner current account',()=>{
+  const bal=async(id:string,cur:string)=>(await env.DB.prepare("SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=?1 AND e.status='posted' AND l.currency=?2").bind(id,cur).first<{b:number}>())!.b;
+  const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  beforeEach(async()=>{for(const t of ['fx_conversion','owner_drawing','owner_contribution'] as const)await enable(t);});
+  it('expectedEgp rounds half up and survives amounts past 2^53 when multiplied',()=>{
+    expect(expectedEgp(10000,48_500_000)).toBe(485000);expect(expectedEgp(1,500_000)).toBe(1);expect(expectedEgp(1,499_999)).toBe(0);
+    expect(expectedEgp(1_000_000_000_000,50_000_000)).toBe(50_000_000_000_000);
+  });
+  it('records both amounts, books a loss against the reference rate, and each currency stays balanced on its own',async()=>{
+    await rate('2026-01-01',48_500_000);
+    const usd=await acct('bank'),egp=await acct('cash'),id=ulid();
+    const t={conversion_id:id,usd_account_id:usd,egp_account_id:egp,usd_amount:10000,egp_amount:480000,posting_date:'2026-01-10'};
+    const r=await convertCurrency(ctx(admin),t);
+    expect(r).toMatchObject({expected_egp:485000,difference:5000,kind:'loss',reference_rate_scaled:48_500_000});
+    expect(await bal(usd,'USD')).toBe(-10000);expect(await bal(egp,'EGP')).toBe(480000);
+    expect(await bal('la_fx_clearing','USD')).toBe(10000);expect(await bal('la_fx_clearing','EGP')).toBe(-485000);
+    expect(await bal('la_fx_difference','EGP')).toBe(5000);expect(await bal('la_fx_difference','USD')).toBe(0);
+    const per=(await env.DB.prepare("SELECT e.currency,SUM(l.debit)-SUM(l.credit) AS d FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE e.source_type='fx_conversion' GROUP BY e.currency").all<{currency:string;d:number}>()).results;
+    expect(per.map(x=>x.d)).toEqual([0,0]);
+    expect(await convertCurrency(ctx(admin),t)).toEqual(r);
+    expect(await bal(egp,'EGP')).toBe(480000);
+  });
+  it('a better actual rate than the reference is booked as a gain (credit)',async()=>{
+    await rate('2026-01-01',48_500_000);
+    const r=await convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:await acct('bank'),egp_account_id:await acct('cash'),usd_amount:10000,egp_amount:490000,posting_date:'2026-01-10'});
+    expect(r).toMatchObject({difference:-5000,kind:'gain'});expect(await bal('la_fx_difference','EGP')).toBe(-5000);
+  });
+  it('refuses without a reference rate, with the same account twice, a future date, a changed replay, and for other roles',async()=>{
+    const usd=await acct('bank'),egp=await acct('cash'),base={conversion_id:ulid(),usd_account_id:usd,egp_account_id:egp,usd_amount:100,egp_amount:4800,posting_date:'2025-12-31'};
+    await rate('2026-01-01',48_500_000);
+    await expect(convertCurrency(ctx(admin),base)).rejects.toThrow(/reference rate/);
+    await expect(convertCurrency(ctx(admin),{...base,posting_date:'2026-01-10',egp_account_id:usd})).rejects.toThrow(/two different/);
+    await expect(convertCurrency(ctx(admin),{...base,posting_date:'2027-01-10'})).rejects.toThrow(/future/);
+    await expect(convertCurrency(ctx(sales),{...base,posting_date:'2026-01-10'})).rejects.toThrow();
+    await convertCurrency(ctx(admin),{...base,posting_date:'2026-01-10'});
+    await expect(convertCurrency(ctx(admin),{...base,posting_date:'2026-01-10',egp_amount:4700})).rejects.toThrow(/conflicts/);
+  });
+  it('owner drawing and contribution: owner only, move the owner current account, never touch revenue or expense',async()=>{
+    const cash=await acct('cash');
+    await expect(recordOwnerDrawing(ctx(admin),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:100,posting_date:'2026-01-10'})).rejects.toThrow(/administration/);
+    await recordOwnerContribution(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1000,posting_date:'2026-01-10'});
+    const d={transaction_id:ulid(),account_id:cash,currency:'EGP',amount:300,posting_date:'2026-01-11'};
+    const r=await recordOwnerDrawing(ctx(owner),d);
+    expect(await recordOwnerDrawing(ctx(owner),d)).toEqual(r);
+    expect(await bal(cash,'EGP')).toBe(700);expect(await bal('la_owner_current','EGP')).toBe(-700);
+    const pnl=(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE a.account_type IN ('revenue','expense','contra_revenue')").first<{n:number}>())!.n;
+    expect(pnl).toBe(0);
+  });
+  it('is refused while the sources are switched off (production gate)',async()=>{
+    await run("UPDATE financial_source_types SET active=0 WHERE code IN ('fx_conversion','owner_drawing','owner_contribution')");
+    const cash=await acct('cash');
+    await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
   });
 });

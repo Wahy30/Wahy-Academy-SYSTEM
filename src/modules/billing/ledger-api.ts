@@ -76,3 +76,9 @@ export const accountTransferRoute: RouteHandler = async (c) => { const ctx = awa
 export const gatewayFeeRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await recordGatewayFee(ctx, body(await readJson(c.req.raw)))); };
 export const accountReconciliationsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['period']); return c.json(await listReconciliations(ctx, { period: one(q, 'period') })); };
 export const reconcileAccountRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await reconcileAccount(ctx, body(await readJson(c.req.raw)))); };
+
+// ── M32/M33: FX conversion between a USD and an EGP account; owner drawings and contributions (owner only). ──
+import { convertCurrency, recordOwnerDrawing, recordOwnerContribution } from './ledger-fx';
+export const fxConversionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await convertCurrency(ctx, body(await readJson(c.req.raw)))); };
+export const ownerDrawingRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerDrawing(ctx, body(await readJson(c.req.raw)))); };
+export const ownerContributionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerContribution(ctx, body(await readJson(c.req.raw)))); };

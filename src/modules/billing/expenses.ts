@@ -56,7 +56,9 @@ export async function createExpense(ctx:Ctx,input:unknown){
 function expenseNotDraft(e:ExpenseState|null,version:number):never{
   if(e?.status==='confirmed')return conflict('confirmed expense can only be voided with a reason');
   if(e?.status==='voided')return conflict('voided expense is final');
-  return conflict(e?.status==='cancelled'?'expense already cancelled':'expense draft changed');
+  if(e?.status==='cancelled')return conflict('expense already cancelled');
+  // Literal call: expense-conflict-source.test.tsx pins this exact message in this file.
+  return conflict('expense draft changed');
 }
 export async function reviseExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);

@@ -15,6 +15,12 @@ const byId=(db:D1Database,id:string)=>db.prepare(SELECT_NOTE+' WHERE n.id=?1').b
 const byKey=(db:D1Database,key:string)=>db.prepare(SELECT_NOTE+' WHERE n.idempotency_key_hash=?1').bind(key).first<Note>();
 const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
 const REFUNDED="SELECT 1 FROM refunds r JOIN json_each(r.allocations_json) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.invoice_id=?1 AND r.credit_lot_id IS NULL LIMIT 1";
+/** Reason codes the credit note screen may offer (same parsing as the write path; null if the setting is invalid). */
+export async function creditReasonCodes(db:D1Database):Promise<string[]|null>{
+  const raw=(await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(CREDIT_REASON_KEY).first<{value_json:string}>())?.value_json??null;
+  let codes:unknown=DEFAULT_REASONS;if(raw!==null){try{codes=JSON.parse(raw);}catch{return null;}}
+  return Array.isArray(codes)&&codes.length>=1&&codes.length<=20&&codes.every(c=>typeof c==='string'&&/^[a-z0-9_]{1,64}$/.test(c))&&new Set(codes).size===codes.length?codes as string[]:null;
+}
 async function reason(ctx:Ctx,v:unknown){
   const raw=(await ctx.db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(CREDIT_REASON_KEY).first<{value_json:string}>())?.value_json??null;
   let codes:unknown=DEFAULT_REASONS;if(raw!==null){try{codes=JSON.parse(raw);}catch{return conflict('invalid credit reason setting');}}

@@ -1,7 +1,7 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
 import './billing.css';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -13,12 +13,15 @@ import { canRecord, validId } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number }[] };
+type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
 const REFUND_REASONS = [['service_cancelled', 'الخدمة اتلغت'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
 // QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
 export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
-  'refund blocked: confirmed invoice needs a credit note first': 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يتعمل من إشعار دائن (credit note) على الفاتورة الأول. الخطوة دي لسه مش موجودة في الشاشة.',
+  'refund blocked: confirmed invoice needs a credit note first': 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يكون من رصيد إشعار دائن. اعمل إشعار دائن وأكّده من القسم اللي فوق، وبعدين اختار رصيده هنا.',
+  'refund credit unavailable': 'رصيد الإشعار الدائن مش كفاية أو مش متاح للمبلغ ده.',
+  'refund credit does not match allocation': 'رصيد الإشعار الدائن ده مش على نفس الفاتورة اللي الدفعة متخصصة عليها.',
   'refund blocked: payment already reversed': 'الدفعة دي اتعكست قبل كده، فمينفعش يتعمل عليها مرتجع.',
   'refund blocked: payment not fully allocated': 'الدفعة دي مش متخصصة بالكامل على فواتير، والمرتجع محتاج تخصيص كامل.',
   'refund blocked: family has a legacy refund record': 'الأسرة دي عليها مرتجع قديم متسجل بالطريقة القديمة، فالمرتجع الجديد محتاج مراجعة من المهندس.',
@@ -29,9 +32,10 @@ const label = (list: readonly (readonly [string, string])[], k: string) => list.
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتمسح.</p></div></div>
+    <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتمسح.</p></div></div>
     <OverdueSection me={me} />
     <ReversalSection />
+    <CreditNoteSection me={me} />
     <RefundSection me={me} />
   </section>;
 }
@@ -105,6 +109,58 @@ function ReversalSection() {
     </fieldset></form></section>;
 }
 
+// Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
+type NoteRow = { id: string; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
+type InvoiceCredit = { invoice: { id: string; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
+const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'الخدمة اتلغت', other: 'سبب تاني' };
+const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
+export const CREDIT_CONFLICTS: Readonly<Record<string, string>> = {
+  'confirmed invoice unavailable': 'الفاتورة دي مش متأكدة في الحسابات أو مش متاحة، فمينفعش عليها إشعار دائن.',
+  'creditable balance exceeded': 'المبلغ أكبر من اللي فاضل يتعمل عليه إشعار دائن في الفاتورة دي.',
+  'correction ledger source disabled': 'مصدر «الإشعار الدائن» مقفول في دفتر الحسابات. المالك يفتحه من «إعدادات الفلوس».',
+  'payment must reconcile before credit': 'دفعة على الفاتورة دي لسه متطابقتش مع دفتر الحسابات، فمينفعش يطلع رصيد للأسرة قبل المطابقة.',
+  'invoice already refunded': 'الفاتورة دي اترجع عليها مرتجع قديم، فمينفعش عليها إشعار دائن.',
+  'credit note unavailable': 'الإشعار الدائن ده مش متاح أو حالته اتغيرت.',
+  'credit note changed': 'الإشعار الدائن اتغير في نفس الوقت. حدّث وجرّب تاني.',
+  'credit confirmation changed': 'التأكيد اتغير في نفس الوقت. حدّث وجرّب تاني.',
+  'correction accounting period locked': 'الشهر المحاسبي ده مقفول.',
+};
+function CreditNoteSection({ me }: { me: Me }) {
+  const [id, setId] = useState(''), [data, setData] = useState<InvoiceCredit | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [amountText, setAmount] = useState(''), [reason, setReason] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = async (invoiceId = id.trim()) => {
+    setError(null);
+    if (!validId(invoiceId)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
+    setBusy(true);
+    try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setData(null); setError(errorText(e)); } finally { setBusy(false); }
+  };
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true); setNotice(null);
+    try { await fn(); setNotice({ ok: true, text: ok }); await load(data!.invoice.id); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
+  };
+  const i = data?.invoice, amount = parseMinor(amountText), canCreate = !!i && i.managed && !!reason && amount !== null && amount > 0 && amount <= (data?.creditable ?? 0);
+  const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'اتعملت مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
+  const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مدفوعة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
+  const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
+  return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
+    <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
+      <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="01J..." /></label>
+        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()}>هات بيانات الفاتورة</button></div></div>
+      {error && <p role="alert" className="billing-notice">{error}</p>}
+      {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
+      {data && data.notes.length > 0 && <Table label="الإشعارات الدائنة على الفاتورة"><thead><tr><th scope="col">المبلغ</th><th scope="col">السبب</th><th scope="col">الحالة</th><th scope="col">اتشال من الدين</th><th scope="col">بقى رصيد</th><th scope="col">إجراء</th></tr></thead>
+        <tbody>{data.notes.map((n) => { const mine = n.created_by === 'user:' + me.user.id; return <tr key={n.id}><td><Money amount={n.amount} currency={n.currency} /></td><td>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</td><td>{NOTE_STATUS[n.status]}</td><td>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : '—'}</td><td>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : '—'}</td>
+          <td>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : '—'}</td></tr>; })}</tbody></Table>}
+      {i?.managed && <><div className="billing-fields">
+        <label>مبلغ الإشعار ({i.currency})<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && !canCreate} /></label>
+        <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{(data!.reasons ?? []).map((r) => <option key={r} value={r}>{CREDIT_REASONS[r] ?? r}</option>)}</select></label>
+      </div>
+      {data!.reasons === null && <p role="alert" className="billing-notice">أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.</p>}
+      <div className="billing-form-footer"><button type="submit" disabled={busy || !canCreate}>اعمل مسودة إشعار دائن</button></div></>}
+      {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    </fieldset></form></section>;
+}
+
 function RefundSection({ me }: { me: Me }) {
   const { resource, reload } = useResource('refund-setup:' + me.user.id, (s) => api<Setup>('GET', '/billing/refund-setup', undefined, s));
   return <section className="billing-panel" aria-labelledby="refund-h"><header className="billing-panel-heading"><div><h3 id="refund-h">المرتجعات</h3><p className="hint">المرتجع محتاج شخصين: واحد من الإدارة أو المالك يوافق، والتاني يسجّله بعد ما الفلوس ترجع فعلًا للأسرة بالكود اللي بيطلع من الموافقة.</p></div></header>
@@ -116,19 +172,29 @@ function RefundSection({ me }: { me: Me }) {
 function RefundApprove({ setup }: { setup: Setup }) {
   const lookup = usePaymentLookup(), [amountText, setAmount] = useState(''), [reason, setReason] = useState('service_cancelled'), [who, setWho] = useState('');
   const [code, setCode] = useState<string | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
-  const p = lookup.facts?.payment, amount = parseMinor(amountText), left = p ? p.amount - p.refunded : 0;
-  const valid = !!p && !p.reversed && amount !== null && amount <= left && !!who;
-  const split = () => { let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
+  // Credit lots (from confirmed credit notes) on this payment's invoices: a confirmed invoice is refunded only from one of them.
+  const [lots, setLots] = useState<CreditLot[] | null>(null), [lotId, setLotId] = useState('');
+  useEffect(() => {
+    setLots(null); setLotId(''); const f = lookup.facts; if (!f) return; const c = new AbortController();
+    api<{ lots: CreditLot[] }>('GET', '/billing/families/' + f.payment.family_id + '/credit?currency=' + f.payment.currency, undefined, c.signal)
+      .then((r) => { if (!c.signal.aborted) setLots(r.lots.filter((l) => l.balance > 0 && l.invoice_id !== null && f.allocations.some((a) => a.invoice_id === l.invoice_id))); }).catch(() => { if (!c.signal.aborted) setLots([]); });
+    return () => c.abort();
+  }, [lookup.facts]);
+  const lot = lots?.find((l) => l.id === lotId) ?? null, lotAllocation = lot ? lookup.facts?.allocations.find((a) => a.invoice_id === lot.invoice_id) ?? null : null;
+  const p = lookup.facts?.payment, amount = parseMinor(amountText), left = p ? Math.min(p.amount - p.refunded, lot ? Math.min(lot.balance, lotAllocation?.amount ?? 0) : Infinity) : 0;
+  const valid = !!p && !p.reversed && amount !== null && amount > 0 && amount <= left && !!who && (!lot || !!lotAllocation);
+  const split = () => { if (lot) return lotAllocation && amount !== null && amount <= lotAllocation.amount ? [{ allocation_id: lotAllocation.id, amount }] : null; let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
   const submit = async () => {
     const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتخصص على الفواتير.'); return; }
     setBusy(true); setError(null); const key = crypto.randomUUID();
-    try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who }, undefined, REFUND_CONFLICTS); setCode(key); }
+    try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); setCode(key); }
     catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
   return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>١. موافقة على مرتجع</legend>
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
+      <label>من رصيد إشعار دائن<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} · فاتورة {l.invoice_id!.slice(-6)}</option>)}</select></label>
       <label>المبلغ{p ? ` (${p.currency})` : ''}<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && (amount === null || amount > left)} /></label>
       <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{REFUND_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>اللي هيسجّل المرتجع<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">اختار</option>{setup.requesters.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>

@@ -27,6 +27,12 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/refund-setup', handler:'refundSetup', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/refund-approvals', handler:'createRefundApprovalRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/refunds', handler:'recordRefundRoute', permission:'billing.recordPayment' },
+    // Ahmed 1 Dec 2026 (QA-I15 option A): credit notes, so refunds on confirmed invoices go through the note's credit (gate C).
+    { method:'GET', path:'/billing/invoices/:id/credit', handler:'invoiceCredit', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/credit-notes', handler:'createCreditNoteRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/credit-notes/:id/confirm', handler:'confirmCreditNoteRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/credit-notes/:id/cancel', handler:'cancelCreditNoteRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/families/:id/credit', handler:'familyCredit', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.recordPayment' },
     // A05 ledger source switches: owner only (gate L); every change is audited with before/after.

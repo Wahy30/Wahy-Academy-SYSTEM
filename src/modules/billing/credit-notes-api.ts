@@ -1,0 +1,38 @@
+// Ahmed 1 Dec 2026 (QA-I15, option A): refunds on a confirmed invoice go through a credit note and its credit lot.
+// HTTP adapters only: gate C (owner/admin with the full finance grant set) → strict input → the existing services,
+// which re-check everything (ledgerAuth, distinct confirmer, reconciled cash, ledger source, period locks).
+import type { RouteHandler } from '../../contracts/module';
+import { CURRENCIES, type Currency } from '../../contracts/types';
+import { financeCtx, noQuery, notFound, pathId, readShim } from './finance-auth';
+import { cancelCreditNote, confirmCreditNote, createCreditNote, creditReasonCodes, readFamilyCredit } from './credit-notes';
+import { LIVE_FAMILY_SQL } from './queries';
+import { invalid, readJson } from './validation';
+
+const SETTLED = "(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
+const NOTES = "SELECT n.id,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.debt_reduction,h.credit_amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id) WHERE n.invoice_id=?1 ORDER BY n.created_at,n.id LIMIT 50";
+const empty = async (c: Parameters<RouteHandler>[0]) => { const v = await readJson(c.req.raw); if (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) return; return invalid('no body fields allowed'); };
+
+/** One invoice's credit position: is it confirmed (managed), what is already credited, its notes, and the allowed reasons. */
+export const invoiceCredit: RouteHandler = async (c) => {
+  const ctx = readShim(await financeCtx(c, 'C')); noQuery(c); const id = pathId(c);
+  const i = await ctx.db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,${SETTLED} AS settled,
+      EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=i.id AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)) AS managed
+    FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')})`).bind(id)
+    .first<{ id: string; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: number }>();
+  if (!i) return notFound('invoice unavailable');
+  const notes = (await ctx.db.prepare(NOTES).bind(id).all<{ id: string; amount: number; status: string }>()).results;
+  const credited = notes.filter((n) => n.status === 'confirmed').reduce((a, n) => a + n.amount, 0);
+  return c.json({ invoice: { ...i, managed: i.managed === 1 }, credited, creditable: Math.max(i.total - credited, 0), notes, reasons: await creditReasonCodes(ctx.db) });
+};
+export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createCreditNote(ctx, await readJson(c.req.raw))); };
+export const confirmCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await confirmCreditNote(ctx, id)); };
+export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await cancelCreditNote(ctx, id)); };
+/** Spendable credit lots of a family, each with the invoice of the credit note it came from (needed for a linked refund). */
+export const familyCredit: RouteHandler = async (c) => {
+  const ctx = readShim(await financeCtx(c, 'C')), q = noQuery(c, ['currency']), id = pathId(c), cur = q.currency?.[0];
+  if (!(CURRENCIES as readonly string[]).includes(cur as string)) return invalid('explicit supported currency required');
+  const credit = await readFamilyCredit(ctx, { family_id: id, currency: cur });
+  const ids = credit.lots.filter((l) => l.source_type === 'credit_note').map((l) => l.source_id);
+  const invoiceOf = new Map((await ctx.db.prepare('SELECT id,invoice_id FROM credit_notes WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids)).all<{ id: string; invoice_id: string }>()).results.map((r) => [r.id, r.invoice_id]));
+  return c.json({ ...credit, lots: credit.lots.map((l) => ({ ...l, invoice_id: l.source_type === 'credit_note' ? invoiceOf.get(l.source_id) ?? null : null })) });
+};

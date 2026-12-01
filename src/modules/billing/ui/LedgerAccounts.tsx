@@ -1,0 +1,44 @@
+// Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
+import './billing.css';
+import { useState } from 'react';
+import { api, errorText, type Me } from '../../../web/api';
+import { useResource } from '../../../web/useResource';
+import { Result, Table } from './parts';
+import { canChangePeriodLock } from './ledger-reports-client';
+
+export interface AccountRow { account_id: string; code: string; label: string; account_type: string; active: boolean; updated_at: string }
+const TYPES: Record<string, string> = { asset: 'أصل (كاش، بنك، محفظة)', liability: 'التزام', equity: 'حقوق ملكية', revenue: 'إيراد', contra_revenue: 'خصم من الإيراد', expense: 'مصروف' };
+export const validCode = (v: string) => /^[a-z0-9_]{1,64}$/.test(v);
+
+export function LedgerAccounts({ me }: { me: Me }) {
+  if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  const [code, setCode] = useState(''), [name, setName] = useState(''), [type, setType] = useState('asset'), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const { resource, reload } = useResource('ledger-accounts:' + me.user.id, (s) => api<{ accounts: AccountRow[] }>('GET', '/billing/ledger/accounts', undefined, s));
+  async function run(op: () => Promise<unknown>, ok: string) {
+    setBusy(true); setNotice(null);
+    try { await op(); setNotice({ ok: true, text: ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); reload(); }
+  }
+  const create = () => run(async () => { await api('POST', '/billing/ledger/accounts', { code, label: name.trim(), account_type: type, active: true }); setCode(''); setName(''); }, 'الحساب اتضاف.');
+  const toggle = (a: AccountRow) => run(() => api('POST', '/billing/ledger/accounts/' + encodeURIComponent(a.account_id), { label: a.label, active: !a.active, expected_updated_at: a.updated_at }), a.active ? 'الحساب اتوقف.' : 'الحساب اشتغل.');
+  const canAdd = validCode(code) && name.trim().length > 0 && name.trim().length <= 120;
+  return <section className="billing-screen">
+    <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (كاش، بنك، بوابة دفع، محافظ). مفيش مسح: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    <section className="billing-panel" aria-label="الحسابات">
+      <Result resource={resource} reload={reload}>{(r) => <Table label="الحسابات المالية">
+        <thead><tr><th scope="col">الكود</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
+        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.code}</td><td>{a.label}</td><td>{TYPES[a.account_type] ?? a.account_type}</td><td>{a.active ? 'شغال' : 'موقوف'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
+      </Table>}</Result>
+    </section>
+    <section className="billing-panel" aria-label="إضافة حساب">
+      <h3>إضافة حساب</h3>
+      <div className="billing-fields">
+        <label>الكود (حروف إنجليزي صغيرة وأرقام و_)<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="vodafone_cash" /></label>
+        <label>الاسم<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+        <label>النوع<select value={type} onChange={(e) => setType(e.target.value)}>{Object.keys(TYPES).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}</select></label>
+      </div>
+      {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}
+      <button type="button" disabled={busy || !canAdd} onClick={() => void create()}>إضافة</button>
+    </section>
+  </section>;
+}

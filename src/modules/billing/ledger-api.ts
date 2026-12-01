@@ -69,8 +69,10 @@ export const ledgerAuditRoute: RouteHandler = async (c) => {
 };
 
 // ── M8/M9/M10: owner-entered gateway fee, opening balances and internal transfers. ──
-import { setOpeningBalance, listOpeningBalances, transferBetweenAccounts, recordGatewayFee } from './ledger-treasury';
+import { setOpeningBalance, listOpeningBalances, transferBetweenAccounts, recordGatewayFee, reconcileAccount, listReconciliations } from './ledger-treasury';
 export const openingBalancesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listOpeningBalances(ctx)); };
 export const setOpeningBalanceRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await setOpeningBalance(ctx, body(await readJson(c.req.raw)))); };
 export const accountTransferRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await transferBetweenAccounts(ctx, body(await readJson(c.req.raw)))); };
 export const gatewayFeeRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await recordGatewayFee(ctx, body(await readJson(c.req.raw)))); };
+export const accountReconciliationsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['period']); return c.json(await listReconciliations(ctx, { period: one(q, 'period') })); };
+export const reconcileAccountRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await reconcileAccount(ctx, body(await readJson(c.req.raw)))); };

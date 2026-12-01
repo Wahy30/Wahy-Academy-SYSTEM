@@ -10,7 +10,7 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
-import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee } from '../src/modules/billing/ledger-treasury';
+import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee,reconcileAccount,listReconciliations } from '../src/modules/billing/ledger-treasury';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
@@ -36,8 +36,8 @@ const reconcile=(after:unknown=null,limit=100,p:Principal=owner)=>reconcileLedge
 const backfill=(source_type:Source,source_id:string,p:Principal=owner)=>backfillLedgerSource(ctx(p),{source_type,source_id});
 const key=()=>crypto.randomUUID();
 const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
-const deleteOrder=['refund_approval_cancellations','journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
-const guardNames=['billing_refund_cancel_no_update','billing_refund_cancel_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
+const deleteOrder=['account_reconciliations','refund_approval_cancellations','journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
+const guardNames=['billing_account_reconciliations_no_update','billing_account_reconciliations_no_delete','billing_refund_cancel_no_update','billing_refund_cancel_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
 let baseline:Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{baseline=await Promise.all(catalogTables.map(rows));});
 async function cleanup(){
@@ -471,5 +471,39 @@ describe('M8/M9/M10 gateway fee, opening balances, internal transfers',()=>{
     await expect(recordGatewayFee(ctx(admin),{payment_id:p,amount:301})).rejects.toThrow(/exceed/);
     await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/unavailable/);
     expect((await env.DB.prepare("SELECT posting_date FROM journal_entries WHERE id=?1").bind(r.journal_id).first<{posting_date:string}>())!.posting_date).toBe('2026-01-16');
+  });
+});
+
+describe('M11 monthly account reconciliation',()=>{
+  const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  it('compares the statement with the ledger per account and currency, supersedes older checks, and flags a stale check',async()=>{
+    const bank=await acct('bank'),cash=await acct('cash');
+    await setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:1000});
+    await transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:cash,to_account_id:bank,currency:'EGP',amount:250,posting_date:'2026-01-10'});
+    const miss=await reconcileAccount(ctx(admin),{account_id:bank,currency:'EGP',period:'2026-12',statement_balance:1200});
+    expect(miss).toMatchObject({ledger_balance:1250,difference:-50,reconciled:false});
+    const ok=await reconcileAccount(ctx(admin),{account_id:bank,currency:'EGP',period:'2026-12',statement_balance:1250});
+    expect(ok).toMatchObject({difference:0,reconciled:true});
+    const jan=await reconcileAccount(ctx(admin),{account_id:bank,currency:'EGP',period:'2026-01',statement_balance:250});
+    expect(jan).toMatchObject({ledger_balance:250,reconciled:true});
+    let l=await listReconciliations(ctx(admin),{period:'2026-12'});
+    const row=l.accounts.find(a=>a.account_id===bank&&a.currency==='EGP')!;
+    expect(row.check).toMatchObject({reconciled:true,difference:0,stale:false});
+    expect(l.accounts.find(a=>a.account_id===bank&&a.currency==='USD')).toBeUndefined();
+    await transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:cash,to_account_id:bank,currency:'EGP',amount:5,posting_date:'2026-01-11'});
+    l=await listReconciliations(ctx(admin),{period:'2026-12'});
+    expect(l.accounts.find(a=>a.account_id===bank&&a.currency==='EGP')!.check).toMatchObject({stale:true});
+    expect(l.accounts.find(a=>a.account_id===bank&&a.currency==='EGP')!.ledger_balance).toBe(1255);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM account_reconciliations').first<{n:number}>())!.n).toBe(3);
+  });
+  it('validates input, rejects non cash-type accounts and other roles, and rows are append-only',async()=>{
+    const bank=await acct('bank'),base={account_id:bank,currency:'EGP',period:'2026-12',statement_balance:0};
+    await expect(reconcileAccount(ctx(admin),{...base,period:'2026-13'})).rejects.toThrow(/YYYY-MM/);
+    await expect(reconcileAccount(ctx(admin),{...base,statement_balance:1.5})).rejects.toThrow(/integer/);
+    await expect(reconcileAccount(ctx(admin),{...base,account_id:await acct('tuition')})).rejects.toThrow(/cash, bank or gateway/);
+    await expect(reconcileAccount(ctx(sales),base)).rejects.toThrow();
+    await reconcileAccount(ctx(admin),base);
+    await expect(run("UPDATE account_reconciliations SET statement_balance=1")).rejects.toThrow(/immutable/);
+    await expect(run("DELETE FROM account_reconciliations")).rejects.toThrow(/immutable/);
   });
 });

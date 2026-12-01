@@ -22,9 +22,9 @@ describe('ledger treasury screen', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
   it('sends a transfer in minor units with a ULID id and keeps the button off for the same account on both sides', async () => {
-    const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ journal_id: 'j' }) : json(String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [{ account_id: 'la_bank', currency: 'EGP', amount: 12500 }] } : accts)); vi.stubGlobal('fetch', fetch);
+    const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ journal_id: 'j' }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [{ account_id: 'la_bank', label: 'بنك', currency: 'EGP', ledger_balance: 12500, check: { statement_balance: 12000, difference: -500, reconciled: false, checked_at: '2026-12-01T10:00:00.000Z', stale: false } }] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [{ account_id: 'la_bank', currency: 'EGP', amount: 12500 }] } : accts)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
-    expect(host.textContent).toContain('بنك');
+    expect(host.textContent).toContain('بنك'); expect(host.textContent).toContain('فيه فرق');
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
@@ -37,5 +37,15 @@ describe('ledger treasury screen', () => {
     expect(post[0]).toBe('/api/billing/ledger/transfers');
     expect(isUlid(b.transfer_id)).toBe(true);
     expect({ ...b, transfer_id: 'x' }).toEqual({ transfer_id: 'x', from_account_id: 'la_cash', to_account_id: 'la_bank', currency: 'EGP', amount: 4050, posting_date: '2026-12-02' });
+  });
+  it('sends a zero statement balance and a signed difference stays visible (reconciliation form)', async () => {
+    const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ reconciled: true }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts)); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const sec = host.querySelector('section[aria-label="المطابقة الشهرية"]')!;
+    await act(async () => { set(sec.querySelector('select')!, 'la_bank'); set(sec.querySelectorAll('input')[1]!, '0'); });
+    await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'سجّل المطابقة') as HTMLButtonElement).click());
+    const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
+    expect(post[0]).toBe('/api/billing/ledger/reconciliations');
+    expect(JSON.parse(String(post[1]!.body))).toMatchObject({ account_id: 'la_bank', currency: 'EGP', statement_balance: 0 });
   });
 });

@@ -8,6 +8,7 @@ import { canChangePeriodLock } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
 
 interface Cash { account_id: string; code: string; label: string }
+interface Recon { account_id: string; label: string; currency: string; ledger_balance: number; check: null | { statement_balance: number; difference: number; reconciled: boolean; checked_at: string; stale: boolean } }
 interface Opening { account_id: string; currency: string; amount: number }
 const CURS = ['EGP', 'USD'] as const;
 export function LedgerTreasury({ me }: { me: Me }) {
@@ -16,13 +17,16 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const [oAcc, setOAcc] = useState(''), [oCur, setOCur] = useState<string>('EGP'), [oAmt, setOAmt] = useState('');
   const [tFrom, setTFrom] = useState(''), [tTo, setTTo] = useState(''), [tCur, setTCur] = useState<string>('EGP'), [tAmt, setTAmt] = useState(''), [tDay, setTDay] = useState('');
   const [fPay, setFPay] = useState(''), [fAmt, setFAmt] = useState('');
+  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7)), [rAcc, setRAcc] = useState(''), [rCur, setRCur] = useState<string>('EGP'), [rAmt, setRAmt] = useState('');
   const accounts = useResource('cash-accounts:' + me.user.id, (s) => api<{ accounts: Cash[] }>('GET', '/billing/ledger/cash-accounts', undefined, s));
   const openings = useResource('opening-balances:' + me.user.id, (s) => api<{ opening_date: string; balances: Opening[] }>('GET', '/billing/ledger/opening-balances', undefined, s));
+  const recon = useResource('reconciliations:' + me.user.id + ':' + period, (s) => api<{ period: string; accounts: Recon[] }>('GET', '/billing/ledger/reconciliations?period=' + period, undefined, s));
   async function run(op: () => Promise<unknown>, ok: string) {
     setBusy(true); setNotice(null);
-    try { await op(); setNotice({ ok: true, text: ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); openings.reload(); }
+    try { await op(); setNotice({ ok: true, text: ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); openings.reload(); recon.reload(); }
   }
-  const o = parseMinor(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt);
+  const zeroOk = (v: string) => /^\s*[0٠]([.٫][0٠]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
+  const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt);
   const name = (id: string) => accounts.resource.status === 'ready' ? accounts.resource.data.accounts.find((a) => a.account_id === id)?.label ?? id : id;
   const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.label}</option>)}</>;
   return <section className="billing-screen">
@@ -61,6 +65,20 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>الرسوم<input dir="ltr" inputMode="decimal" value={fAmt} onChange={(e) => setFAmt(e.target.value)} /></label>
         </div>
         <button type="button" disabled={busy || !fPay || f === null || f <= 0} onClick={() => void run(async () => { await api('POST', '/billing/ledger/gateway-fees', { payment_id: fPay, amount: f }); setFAmt(''); }, 'اتسجّلت الرسوم على الدفعة.')}>تسجيل الرسوم</button>
+      </section>
+      <section className="billing-panel" aria-label="المطابقة الشهرية">
+        <h3>مطابقة شهرية لكل حساب</h3>
+        <div className="billing-fields"><label>الشهر<input dir="ltr" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></label></div>
+        {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <p className="hint">مفيش حركة على حسابات نقدية لحد الشهر ده.</p> : <Table label="المطابقة الشهرية">
+          <thead><tr><th scope="col">الحساب</th><th scope="col">رصيد الدفاتر</th><th scope="col">رصيد الكشف</th><th scope="col">الفرق</th><th scope="col">الحالة</th></tr></thead>
+          <tbody>{d.accounts.map((x) => <tr key={x.account_id + x.currency}><td>{x.label}</td><td dir="ltr">{moneyText(x.ledger_balance, x.currency)}</td><td dir="ltr">{x.check ? moneyText(x.check.statement_balance, x.currency) : '—'}</td><td dir="ltr">{x.check ? moneyText(x.check.difference, x.currency) : '—'}</td><td>{!x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق'}</td></tr>)}</tbody>
+        </Table>}</Result>}
+        <div className="billing-fields">
+          <label>الحساب<select value={rAcc} onChange={(e) => setRAcc(e.target.value)}>{opts(a.accounts)}</select></label>
+          <label>العملة<select value={rCur} onChange={(e) => setRCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <label>رصيد الكشف في آخر الشهر<input dir="ltr" inputMode="decimal" value={rAmt} onChange={(e) => setRAmt(e.target.value)} /></label>
+        </div>
+        <button type="button" disabled={busy || !validPeriod || !rAcc || r === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/reconciliations', { account_id: rAcc, currency: rCur, period, statement_balance: r }); setRAmt(''); }, 'اتسجّلت المطابقة.')}>سجّل المطابقة</button>
       </section>
     </>}</Result>
   </section>;

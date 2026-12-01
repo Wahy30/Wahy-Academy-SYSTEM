@@ -86,6 +86,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   refund_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','refund_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id'] },
+  account_reconciliations: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'account_id', 'currency', 'period', 'statement_balance', 'ledger_balance', 'difference', 'reconciled', 'created_at', 'created_by'] },
   refund_approval_cancellations: { owner: 'billing', personal: {}, appendOnly: true, other: ['approval_id', 'reason', 'cancelled_by', 'cancelled_at'] },
   refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor','credit_lot_id'] },
   refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id','credit_lot_id'] },

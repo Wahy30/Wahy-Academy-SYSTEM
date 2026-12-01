@@ -75,3 +75,38 @@ export async function recordGatewayFee(ctx:Ctx,input:unknown){
   return postJournal(ctx,{source_type:'gateway_fee',source_id:p.id,posting_kind:'fee',posting_date:cairoToday(new Date(p.paid_at)),currency:p.currency,reversal_of:null,
     lines:[line(feeAccount!.account_id,p.currency,amount,0,cat.id),line(p.account_id,p.currency,0,amount)]});
 }
+
+/** M11: statement balance (typed by the owner or admin from the bank or gateway statement) against the ledger balance up to the end of the month.
+ * Append-only: each check is a new row; the difference is computed in SQL from posted journals, per currency, never summed across currencies. */
+const PERIOD=/^\d{4}-(0[1-9]|1[0-2])$/;
+const LEDGER_BAL=`SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id
+  WHERE l.account_id=?1 AND l.currency=?2 AND e.status='posted' AND e.posting_date<=?3||'-31'`;
+export async function reconcileAccount(ctx:Ctx,input:unknown){
+  const args=await ledgerAuth(ctx);
+  const v=fields(input,['account_id','currency','period','statement_balance']),a=await cashAccount(ctx,v.account_id,'reconciled'),c=cur(v.currency);
+  if(typeof v.period!=='string'||!PERIOD.test(v.period))return invalid('period must be YYYY-MM');
+  const st=typeof v.statement_balance==='number'&&Number.isSafeInteger(v.statement_balance)?v.statement_balance:invalid('integer minor units required');
+  const ledger=(await ctx.db.prepare(LEDGER_BAL).bind(a.id,c,v.period).first<{b:number}>())!.b,diff=st-ledger,id=ulid(),at=ctx.now.toISOString();
+  guardActor(ctx,args);
+  ctx.tx.assert('SELECT 1 WHERE ('+LEDGER_BAL+')=?4',[a.id,c,v.period,ledger]);
+  ctx.tx.run('INSERT INTO account_reconciliations(id,account_id,currency,period,statement_balance,ledger_balance,difference,reconciled,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)',
+    [id,a.id,c,v.period,st,ledger,diff,diff===0?1:0,at,ctx.tx.actor],{entity:'account_reconciliations',entityId:id,action:'create',after:{account_id:a.id,currency:c,period:v.period,statement_balance:st,ledger_balance:ledger,difference:diff}});
+  try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('ledger changed while reconciling; retry');throw e;}
+  return {reconciliation_id:id,account_id:a.id,currency:c,period:v.period,statement_balance:st,ledger_balance:ledger,difference:diff,reconciled:diff===0};
+}
+/** One row per active cash-type account and currency with activity or a check: live ledger balance, the latest check, and whether the ledger moved since it. */
+export async function listReconciliations(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);
+  const v=fields(input,['period']);if(typeof v.period!=='string'||!PERIOD.test(v.period))return invalid('period must be YYYY-MM');
+  const rows=(await ctx.db.prepare(`WITH pairs AS (
+      SELECT a.id AS account_id,a.label,c.currency FROM ledger_accounts a JOIN (SELECT 'EGP' AS currency UNION ALL SELECT 'USD') c
+      WHERE a.is_cash_type=1 AND a.account_type='asset' AND a.active=1)
+    SELECT p.account_id,p.label,p.currency,
+      (SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=p.account_id AND l.currency=p.currency AND e.status='posted' AND e.posting_date<=?1||'-31') AS ledger_balance,
+      r.id AS reconciliation_id,r.statement_balance,r.ledger_balance AS checked_ledger_balance,r.difference,r.reconciled,r.created_at AS checked_at
+    FROM pairs p LEFT JOIN account_reconciliations r ON r.id=(SELECT MAX(x.id) FROM account_reconciliations x WHERE x.period=?1 AND x.account_id=p.account_id AND x.currency=p.currency)
+    WHERE r.id IS NOT NULL OR EXISTS(SELECT 1 FROM journal_lines l WHERE l.account_id=p.account_id AND l.currency=p.currency)
+    ORDER BY p.label,p.currency LIMIT 200`).bind(v.period).all<{account_id:string;label:string;currency:string;ledger_balance:number;reconciliation_id:string|null;statement_balance:number|null;checked_ledger_balance:number|null;difference:number|null;reconciled:number|null;checked_at:string|null}>()).results;
+  return {period:v.period,accounts:rows.map(r=>({account_id:r.account_id,label:r.label,currency:r.currency,ledger_balance:r.ledger_balance,
+    check:r.reconciliation_id===null?null:{reconciliation_id:r.reconciliation_id,statement_balance:r.statement_balance,difference:r.difference,reconciled:r.reconciled===1,checked_at:r.checked_at,stale:r.checked_ledger_balance!==r.ledger_balance}}))};
+}

@@ -26,7 +26,7 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
     const reverse={...pair,from_currency:'EGP',to_currency:'USD'};expect(await readExchangeRates(ctx(),reverse)).toEqual([]);
     const c=await createExchangeRate(ctx('owner'),{...input(),...reverse,rate_scaled:76543});expect(await readExchangeRates(ctx(),reverse)).toEqual([c]);
     expect(await money()).toEqual(before);const audit=(await rows('audit_log')).filter(x=>x.entity==='exchange_rates'&&[a.id,b.id,c.id].some(id=>id===x.entity_id));expect(audit).toHaveLength(3);expect(audit).toContainEqual(expect.objectContaining({entity_id:a.id,action:'create',actor:'user:u_owner'}));
-    expect(def.tables).toContain('exchange_rates');expect(def.routes.filter(r=>/exchange.rate/i.test(r.path)).map(r=>r.method+' '+r.path)).toEqual(['GET /billing/exchange-rates','POST /billing/exchange-rates']);
+    expect(def.tables).toContain('exchange_rates');expect(def.routes.filter(r=>/exchange.rate/i.test(r.path)).map(r=>r.method+' '+r.path)).toEqual(['GET /billing/exchange-rates','POST /billing/exchange-rates/manual','GET /billing/exchange-rates/manual-days','POST /billing/exchange-rates']);
   });
   it('replays exact actor/key/facts only, without a second write or audit',async()=>{
     const v=input(),a=await createExchangeRate(ctx('owner'),v),before=await snapshot();expect(await createExchangeRate(ctx('owner'),v)).toEqual(a);expect(await snapshot()).toEqual(before);

@@ -35,5 +35,11 @@ describe('M43 daily FX fetch',()=>{
   it('when every source is down it carries the last usable rate (never the held one) and alerts',async()=>{
     stub({});await run(D('2031-03-06'));
     expect((await rows()).filter(x=>x.effective_date==='2031-03-06')).toEqual([{effective_date:'2031-03-06',rate_scaled:49_000_000,status:'carried',source:'carried',carried_from_date:'2031-03-04'}]);
+  });  it('never supersedes a manual rate: keeps it and alerts when the source differs by more than 1%',async()=>{
+    await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES('m1','USD','EGP','2031-03-09',49000000,1000000,'mk1','2031-03-09T00:00:00Z','user:u_owner','manual_cbe','manual','ref')").run();
+    stub(ok(52));await run(D('2031-03-09'));
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-09')).toEqual([]);
+    expect((await env.DB.prepare("SELECT status,rate_scaled FROM exchange_rates WHERE effective_date='2031-03-09'").all()).results).toEqual([{status:'manual',rate_scaled:49000000}]);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE title LIKE '%اليدوي%'").first<{n:number}>())!.n).toBeGreaterThanOrEqual(1);
   });
 });

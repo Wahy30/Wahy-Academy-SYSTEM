@@ -43,6 +43,8 @@ export const def: ModuleDef = {
     // M2-M4: ledger reports, journal drill-down, period state, close checklist and lock (reopen is owner only with a reason).
     // M5: monthly exchange rate table (owner writes, owner/admin reads).
     { method:'GET', path:'/billing/exchange-rates', handler:'exchangeRatesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/exchange-rates/manual', handler:'manualRateRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/exchange-rates/manual-days', handler:'manualRateDaysRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/exchange-rates', handler:'createExchangeRateRoute', permission:'billing.recordPayment' },
     // M25: audit view (owner only).
     { method:'GET', path:'/billing/ledger/audit', handler:'ledgerAuditRoute', permission:'billing.recordPayment' },

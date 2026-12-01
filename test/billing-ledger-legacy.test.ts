@@ -57,7 +57,7 @@ async function cleanup(){
   await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);}
 beforeEach(async()=>{await cleanup();await resetFamilies();});
 afterEach(cleanup);
-async function enable(type:Source|Treasury){
+async function enable(type:Source|Treasury|'payment_reversal'){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
   await setFinancialSourceActive(ctx(),{source_type:type,active:true,expected_updated_at:s!.updated_at});
 }

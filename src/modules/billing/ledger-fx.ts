@@ -47,7 +47,10 @@ export async function convertCurrency(ctx:Ctx,input:unknown){
   if(!rate)return conflict('no USD to EGP reference rate on or before this date; record the rate first');
   const expected=expectedEgp(usd,rate.rate_scaled),diff=expected-egp; // > 0 loss, < 0 gain
   guardActor(ctx,args);
-  const catVersion=diff!==0?(await ctx.db.prepare(CATEGORY_SQL).first<{id:string}>())?.id??null:null;
+  // Codex re-review on PR #24: a replay reuses the posted journal's category snapshot; only new conversions resolve the latest active version.
+  const catVersion=diff!==0?(stored
+    ?(await ctx.db.prepare("SELECT l.category_version_id AS id FROM journal_lines l JOIN journal_entries j ON j.id=l.entry_id WHERE j.source_type='fx_conversion' AND j.source_id=?1 AND j.posting_kind='egp_leg' AND l.category_version_id IS NOT NULL LIMIT 1").bind(v.conversion_id).first<{id:string|null}>())?.id??null
+    :(await ctx.db.prepare(CATEGORY_SQL).first<{id:string}>())?.id??null):null;
   if(diff!==0&&!catVersion)return conflict('fx_difference category unavailable');
   if(!stored)ctx.tx.run('INSERT INTO fx_conversion_rates(conversion_id,reference_rate_id,created_at,created_by) VALUES(?1,?2,?3,?4)',[v.conversion_id,rate.id,ctx.now.toISOString(),ctx.tx.actor],{entity:'fx_conversion_rates',entityId:v.conversion_id,action:'create',after:{reference_rate_id:rate.id}});
   const usdLeg=await stageJournal(ctx,{source_type:'fx_conversion',source_id:v.conversion_id,posting_kind:'usd_leg',posting_date:day,currency:'USD',reversal_of:null,

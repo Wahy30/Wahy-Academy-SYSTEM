@@ -116,7 +116,10 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
       expect(JSON.stringify(r)).not.toContain('fake_');
       await ok(http('POST', '/billing/ad-spend/manual', { role, body: spend(a) }));
     } else {
-      await expectError(snapshot, () => http('GET', '/billing/ad-spend/accounts', { role }), 403, 'forbidden');
+      if (role === 'admin') {// QA-I31: admin may read the account list, read-only
+        const r = await ok<{ can_enter_manual: boolean; rows: unknown[] }>(http('GET', '/billing/ad-spend/accounts', { role }));
+        expect(r.can_enter_manual).toBe(false);
+      } else await expectError(snapshot, () => http('GET', '/billing/ad-spend/accounts', { role }), 403, 'forbidden');
       await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role, body: spend(a) }), 403, 'forbidden');
     }
   });

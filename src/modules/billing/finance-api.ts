@@ -26,7 +26,7 @@ export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await
 export const confirmExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.confirmExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 // ── Manual ad spend (gate A: owner only; ledgerAuth is NOT widened to marketing/admin) ──
-export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
+export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'AR'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
 export const createManualAdSpendAccountRoute: RouteHandler = async c => {
   const ctx = await financeCtx(c, 'A');
   noQuery(c);

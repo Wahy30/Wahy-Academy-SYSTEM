@@ -18,6 +18,8 @@ export const GATES = {
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
   C: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** QA-I31 (ruling relayed by the parent): admin may READ the manual ad-spend accounts; every write stays gate A (owner only). */
+  AR: { route: ['adSpend.read'], grants: ['adSpend.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */

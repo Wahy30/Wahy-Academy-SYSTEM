@@ -24,6 +24,7 @@ const rt=buildRuntime([module]),at='2026-01-15T22:30:00.000Z',now=new Date(at),d
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 const TYPES=['invoice','payment','refund'] as const;
 type Source=(typeof TYPES)[number];
+type Treasury='opening_balance'|'account_transfer'|'gateway_fee';
 function ctx(p:Principal=owner,db=env.DB):Ctx{
   return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
 }
@@ -50,7 +51,7 @@ async function cleanup(){
 }
 beforeEach(async()=>{await cleanup();await resetFamilies();});
 afterEach(cleanup);
-async function enable(type:Source){
+async function enable(type:Source|Treasury){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
   await setFinancialSourceActive(ctx(),{source_type:type,active:true,expected_updated_at:s!.updated_at});
 }
@@ -421,6 +422,14 @@ describe('M28 cancel a refund approval that names the wrong recorder',()=>{
 });
 
 describe('M8/M9/M10 gateway fee, opening balances, internal transfers',()=>{
+  beforeEach(async()=>{for(const t of ['opening_balance','account_transfer','gateway_fee'] as const)await enable(t);});
+  it('every treasury posting is refused while its source is switched off (production gate)',async()=>{
+    await run("UPDATE financial_source_types SET active=0 WHERE code IN ('opening_balance','account_transfer','gateway_fee')");
+    const bank=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='bank'").first<{id:string}>())!.id;
+    await expect(setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5})).rejects.toThrow(/switched off/);
+    await expect(transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:bank,to_account_id:bank,currency:'EGP',amount:5,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
+    await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/switched off/);
+  });
   const bal=async(id:string,cur='EGP')=>(await env.DB.prepare("SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=?1 AND e.status='posted' AND l.currency=?2").bind(id,cur).first<{b:number}>())!.b;
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
   it('opening balance: owner only, dated 2026-12-01, against opening equity, editable by reversal, never summed across currencies',async()=>{
@@ -475,6 +484,7 @@ describe('M8/M9/M10 gateway fee, opening balances, internal transfers',()=>{
 });
 
 describe('M11 monthly account reconciliation',()=>{
+  beforeEach(async()=>{for(const t of ['opening_balance','account_transfer'] as const)await enable(t);});
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
   it('compares the statement with the ledger per account and currency, supersedes older checks, and flags a stale check',async()=>{
     const bank=await acct('bank'),cash=await acct('cash');

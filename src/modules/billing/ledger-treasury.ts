@@ -18,6 +18,9 @@ async function cashAccount(ctx:Ctx,id:unknown,what:string):Promise<Acct>{
   if(!a||a.active!==1||a.account_type!=='asset'||a.is_cash_type!==1)return conflict(what+' account must be an active cash, bank or gateway account');
   return a;
 }
+async function requireSource(ctx:Ctx,code:string){
+  if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(code).first())return conflict('ledger source "'+code+'" is switched off; the owner enables it in the ledger sources screen');
+}
 const line=(account_id:string,currency:Currency,debit:number,credit:number,category_version_id:string|null=null)=>({account_id,category_version_id,currency,debit,credit,reverses_line_id:null});
 
 /** M9: owner only. The opening balance of an account is the net of its opening journals (all dated 2026-12-01).
@@ -25,7 +28,7 @@ const line=(account_id:string,currency:Currency,debit:number,credit:number,categ
 const OPENING_NET=`SELECT COALESCE(SUM(l.debit-l.credit),0) AS net FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id
   WHERE e.source_type='opening_balance' AND e.status='posted' AND e.currency=?2 AND l.account_id=?1`;
 export async function setOpeningBalance(ctx:Ctx,input:unknown){
-  const args=await ledgerAuth(ctx,true);
+  const args=await ledgerAuth(ctx,true);await requireSource(ctx,'opening_balance');
   const v=fields(input,['account_id','currency','amount']),a=await cashAccount(ctx,v.account_id,'opening'),c=cur(v.currency);
   const amount=typeof v.amount==='number'&&Number.isSafeInteger(v.amount)&&v.amount>=0?v.amount:invalid('nonnegative integer minor units required');
   const net=(await ctx.db.prepare(OPENING_NET).bind(a.id,c).first<{net:number}>())!.net,delta=amount-net;
@@ -48,7 +51,7 @@ export async function listOpeningBalances(ctx:Ctx){
 
 /** M10: owner or admin. Moves money between two cash-type accounts of one currency; nothing is created or lost. */
 export async function transferBetweenAccounts(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);
+  await ledgerAuth(ctx);await requireSource(ctx,'account_transfer');
   const v=fields(input,['transfer_id','from_account_id','to_account_id','currency','amount','posting_date']);
   if(!isId(v.transfer_id))return invalid('transfer_id must be a ULID');
   if(v.from_account_id===v.to_account_id)return invalid('transfer needs two different accounts');
@@ -59,7 +62,7 @@ export async function transferBetweenAccounts(ctx:Ctx,input:unknown){
 
 /** M8: owner or admin. The gateway or bank keeps a fee out of a recorded payment: expense up, the payment's account down. One fee per payment. */
 export async function recordGatewayFee(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);
+  await ledgerAuth(ctx);await requireSource(ctx,'gateway_fee');
   const v=fields(input,['payment_id','amount']);
   if(!isId(v.payment_id))return invalid('payment_id must be a ULID');
   const amount=amt(v.amount);

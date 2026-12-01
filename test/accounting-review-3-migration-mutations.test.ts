@@ -161,7 +161,7 @@ function refundFixture():Fixture{
     ledger_cairo_utc_offsets_v1:calendar(),ledger_effective_period_locks:rel(...months(2026,1,2) as [Row,...Row[]]),
     period_lock_actions:rel({id:'lock',period:'2026-01',version:1,action:'close'}),period_locks:empty('period'),
     journal_lines:rel({entry_id:'journal',currency:'USD',account_id:'cash',category_version_id:null,reverses_line_id:null,debit:0,credit:100},{entry_id:'journal',currency:'USD',account_id:'returns',category_version_id:'version',reverses_line_id:null,debit:100,credit:0}),
-    ledger_accounts:rel({id:'cash',code:'cash',account_type:'asset'},{id:'returns',code:'returns',account_type:'contra_revenue'}),
+    ledger_accounts:rel({id:'cash',code:'cash',account_type:'asset',is_cash_type:1},{id:'returns',code:'returns',account_type:'contra_revenue',is_cash_type:0}),
     financial_category_history:rel({id:'version',account_id:'returns',category_id:'category'}),
     financial_categories:rel({id:'category',code:'returns',category_type:'contra_revenue'}),
     financial_source_types:rel({code:'refund',active:1}),refund_posting_deferrals:empty('id','refund_id','journal_id')
@@ -235,7 +235,7 @@ for(const [name,activeMode] of [['billing_refund_deferral_lines',false],['billin
     add('journal_lines',index,index===0?'credit':'debit',99,' AND l.'+(index===0?'credit':'debit')+'='+(activeMode?'candidate.amount':'r.amount'));
     add('journal_lines',index,index===0?'debit':'credit',1,' AND l.'+(index===0?'debit':'credit')+'=0');
     if(index===0){
-      add('ledger_accounts',0,'code','other'," AND a.code='cash'");
+      add('ledger_accounts',0,'is_cash_type',0," AND a.is_cash_type=1");
       add('ledger_accounts',0,'account_type','liability'," AND a.account_type='asset'");
       add('journal_lines',0,'category_version_id','version',' AND l.category_version_id IS NULL');
     }else{

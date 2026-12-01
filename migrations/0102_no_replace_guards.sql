@@ -9,8 +9,9 @@ BEGIN SELECT RAISE(ABORT,'core_audit_immutable'); END;
 CREATE TRIGGER core_audit_redactions_no_replace BEFORE INSERT ON audit_redactions
 WHEN EXISTS(SELECT 1 FROM audit_redactions x WHERE x.id=NEW.id)
 BEGIN SELECT RAISE(ABORT,'core_audit_immutable'); END;
+-- Chain-key leg mirrors the partial uq_stage_history_chain index (0008): merged and deleted rows stay out of the chain keyspace so a merge move never aborts the merge line. The id leg stays unconditional (no id reuse, ever).
 CREATE TRIGGER core_stage_history_no_replace BEFORE INSERT ON stage_history
-WHEN EXISTS(SELECT 1 FROM stage_history x WHERE x.id=NEW.id OR (x.family_id=NEW.family_id AND COALESCE(x.prev_id,'')=COALESCE(NEW.prev_id,'')))
+WHEN EXISTS(SELECT 1 FROM stage_history x WHERE x.id=NEW.id OR (x.family_id=NEW.family_id AND x.merged_from_family_id IS NULL AND x.deleted_at IS NULL AND COALESCE(x.prev_id,'')=COALESCE(NEW.prev_id,'')))
 BEGIN SELECT RAISE(ABORT,'core_stage_history_immutable'); END;
 CREATE TRIGGER core_teacher_suspensions_no_replace BEFORE INSERT ON teacher_suspensions
 WHEN EXISTS(SELECT 1 FROM teacher_suspensions x WHERE x.id=NEW.id)

@@ -198,7 +198,8 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
   try {
     await tx.commit();
   } catch (e) {
-    if (/UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))) {
+    // UNIQUE index or migration 0102 core_stage_history_no_replace: same optimistic-concurrency loss, same 409.
+    if (/UNIQUE constraint failed|core_stage_history_immutable/i.test(String((e as Error)?.message ?? e))) {
       throw new ApiError('conflict', 'card moved since you loaded the board; reload');
     }
     // migration 0011: الكارت اتدمج أو اتخفى بين القراية والـ commit.

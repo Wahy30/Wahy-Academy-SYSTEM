@@ -39,6 +39,9 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ledger/sources', handler:'ledgerSourcesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/sources/:code', handler:'setLedgerSourceRoute', permission:'billing.recordPayment' },
     // M2-M4: ledger reports, journal drill-down, period state, close checklist and lock (reopen is owner only with a reason).
+    // M5: monthly exchange rate table (owner writes, owner/admin reads).
+    { method:'GET', path:'/billing/exchange-rates', handler:'exchangeRatesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/exchange-rates', handler:'createExchangeRateRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reports', handler:'ledgerReportRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/journals/:id', handler:'ledgerJournalRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/periods/:period', handler:'ledgerPeriodStateRoute', permission:'billing.recordPayment' },

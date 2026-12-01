@@ -35,3 +35,11 @@ export const ledgerPeriodLockRoute: RouteHandler = async (c) => {
   if (b.action === 'reopen' && typeof b.reason !== 'string') return invalid('reopen reason required');
   return c.json(await changePeriodLock(ctx, { ...b, period: period(c) }));
 };
+
+// ── M5: monthly exchange rates (append-only; newest id wins for a pair and date). Read owner/admin, write owner only. ──
+import { createExchangeRate, listExchangeRates } from './exchange-rates';
+export const exchangeRatesRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['from_currency', 'to_currency', 'limit']);
+  return c.json({ rates: await listExchangeRates(ctx, { from_currency: one(q, 'from_currency'), to_currency: one(q, 'to_currency'), limit: page(q, 24) }) });
+};
+export const createExchangeRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await createExchangeRate(ctx, await readJson(c.req.raw))); };

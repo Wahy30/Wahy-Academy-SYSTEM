@@ -42,3 +42,9 @@ export async function readExchangeRates(ctx:Ctx,input:unknown):Promise<ExchangeR
   const rows=(await ctx.db.prepare(`SELECT ${COLS} FROM exchange_rates WHERE from_currency=?1 AND to_currency=?2 AND effective_date=?3 ORDER BY id LIMIT 101`).bind(p.from_currency,p.to_currency,p.effective_date).all<ExchangeRate>()).results;
   if(rows.length>100)return conflict('exchange rate history exceeds read limit');return rows;
 }
+/** M5: newest effective dates first, for the rate table screen. Exact pair only; no conversion, inverse or fallback. */
+export async function listExchangeRates(ctx:Ctx,input:unknown):Promise<ExchangeRate[]>{
+  await ledgerAuth(ctx);const v=fields(input,['from_currency','to_currency','limit']),p=pair({...v,effective_date:'2000-01-01'}),limit=v.limit;
+  if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('invalid exchange rate limit');
+  return (await ctx.db.prepare(`SELECT ${COLS} FROM exchange_rates WHERE from_currency=?1 AND to_currency=?2 ORDER BY effective_date DESC,id DESC LIMIT ?3`).bind(p.from_currency,p.to_currency,limit).all<ExchangeRate>()).results;
+}

@@ -1,0 +1,50 @@
+// Monthly exchange rate screen (master plan M5). Reference only: nothing here converts or sums USD and EGP. Owner writes, owner/admin reads.
+import './billing.css';
+import { useState } from 'react';
+import { api, errorText, type Me } from '../../../web/api';
+import { useResource } from '../../../web/useResource';
+import { Result, Table } from './parts';
+import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
+
+export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
+const CUR = ['USD', 'EGP'] as const;
+/** "51.25" -> 51250000. Exact string math, at most 6 decimals, no floats. Null when invalid or not positive. */
+export function scaleRate(text: string): number | null {
+  const m = /^(\d{1,9})(?:\.(\d{1,6}))?$/.exec(text.trim()); if (!m) return null;
+  const n = Number(m[1]) * 1_000_000 + Number((m[2] ?? '').padEnd(6, '0'));
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+export const showRate = (scaled: number, scale: number) => { const s = String(scaled).padStart(7, '0'), cut = s.length - Math.log10(scale); return (s.slice(0, cut) + '.' + s.slice(cut)).replace(/0+$/, '').replace(/\.$/, '.0'); };
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function ExchangeRates({ me }: { me: Me }) {
+  if (!canReadLedgerReports(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  const owner = canChangePeriodLock(me);
+  const [from, setFrom] = useState<string>('USD'), [date, setDate] = useState(today()), [rate, setRate] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [key, setKey] = useState(() => crypto.randomUUID());
+  const to = from === 'USD' ? 'EGP' : 'USD', scaled = scaleRate(rate), dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const { resource, reload } = useResource(['exchange-rates', me.user.id, from].join(':'), (s) => api<{ rates: RateRow[] }>('GET', `/billing/exchange-rates?from_currency=${from}&to_currency=${to}`, undefined, s));
+  async function save() {
+    if (scaled === null || !dateOk) return;
+    setBusy(true); setNotice(null);
+    try { await api('POST', '/billing/exchange-rates', { from_currency: from, to_currency: to, effective_date: date, rate_scaled: scaled, idempotency_key: key }); setNotice({ ok: true, text: 'السعر اتسجل.' }); setRate(''); setKey(crypto.randomUUID()); }
+    catch (e) { setNotice({ ok: false, text: errorText(e) }); }
+    finally { setBusy(false); reload(); }
+  }
+  return <section className="billing-screen">
+    <div className="screen-heading"><div><h2>أسعار الصرف</h2><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل؛ لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></div></div>
+    <section className="billing-panel" aria-label="الأسعار">
+      <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
+      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : <Table label="أسعار الصرف">
+        <thead><tr><th scope="col">ساري من</th><th scope="col">السعر</th><th scope="col">اتسجل</th></tr></thead>
+        <tbody>{r.rates.map((x) => <tr key={x.id}><td dir="ltr">{x.effective_date}</td><td dir="ltr">1 {x.from_currency} = {showRate(x.rate_scaled, x.rate_scale)} {x.to_currency}</td><td dir="ltr">{x.created_at.slice(0, 10)}</td></tr>)}</tbody>
+      </Table>}</Result>
+    </section>
+    {owner ? <section className="billing-panel" aria-label="تسجيل سعر">
+      <h3>تسجيل سعر جديد</h3>
+      <div className="billing-fields"><label>ساري من<input type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label></div>
+      {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
+      {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+      <button type="button" disabled={busy || scaled === null || !dateOk} onClick={() => void save()}>تسجيل</button>
+    </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}
+  </section>;
+}

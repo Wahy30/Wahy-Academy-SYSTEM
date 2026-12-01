@@ -51,6 +51,14 @@ function normalBalance(accountType:string|null,debitBalance:number):number{
 interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;source_type:string|null;line_count:number;lines:LedgerLine[];lines_truncated:boolean;journal_ids:string[];normal_balance:number}
 /** Drill-down lines kept per row. Totals are always computed in SQL over the whole selection, never from these lines. */
 export const MAX_ROW_LINES=200;
+/** Drill-down lines kept in one whole response; rows past the budget keep their totals and say lines_truncated. */
+export const MAX_RESPONSE_LINES=1000;
+/** SQLite orders text bytewise (UTF-8), which equals code point order. JS < and > compare UTF-16 units and differ for astral characters. */
+export function compareKeys(a:string,b:string):number{
+  const x=Array.from(a),y=Array.from(b);
+  for(let i=0;i<Math.min(x.length,y.length);i++){const d=x[i]!.codePointAt(0)!-y[i]!.codePointAt(0)!;if(d!==0)return d<0?-1:1;}
+  return x.length===y.length?0:x.length<y.length?-1:1;
+}
 const KIND_FILTER:Record<Kind,string>={
   trial_balance:'1=1',source_totals:'1=1',
   income_statement:"account_type IN ('revenue','contra_revenue','expense')",
@@ -92,14 +100,15 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
     return {g,t};
   });
   total.net_income=add(total.revenue,-total.expense);total.debit_balance=add(total.debit,-total.credit);total.cash_net=add(total.cash_in,-total.cash_out);
-  const eligible=mapped.filter(m=>after===null||m.g.gk>(after as string)),page=eligible.slice(0,limit),source=kind==='source_totals',income=kind==='income_statement';
+  const eligible=mapped.filter(m=>after===null||compareKeys(m.g.gk,after as string)>0),page=eligible.slice(0,limit),source=kind==='source_totals',income=kind==='income_statement';
   const byKey=new Map<string,LedgerLine[]>();
   if(page.length>0){
     const lines=(await ctx.db.prepare(`${sel},ranked AS (SELECT g.*,ROW_NUMBER() OVER (PARTITION BY gk ORDER BY posting_date,journal_id,line_id) AS rn FROM g WHERE gk IN (SELECT value FROM json_each(?4))) SELECT line_id,journal_id,source_type,source_id,posting_kind,posting_date,currency,account_id,account_code,account_type,category_code,category_version_id,debit,credit,reversal_of,original_source_type,original_source_id,reverses_line_id,receipt_paid_at,receipt_created_at,payment_deferral_reason,refund_created_at,refund_deferral_reason,gk FROM ranked WHERE rn<=${MAX_ROW_LINES} ORDER BY gk,rn`).bind(...binds,JSON.stringify(page.map(m=>m.g.gk))).all<LedgerLine&{gk:string}>()).results;
     for(const {gk,...l} of lines){const a=byKey.get(gk);if(a)a.push(l as LedgerLine);else byKey.set(gk,[l as LedgerLine]);}
   }
+  let budget=MAX_RESPONSE_LINES;
   const rows:ReportRow[]=page.map(({g,t})=>{
-    const ls=byKey.get(g.gk)??[];
+    const all=byKey.get(g.gk)??[],ls=all.slice(0,Math.max(0,budget));budget-=ls.length;
     return {...t,key:g.gk,account_id:source?null:g.account_id,account_code:source?null:g.account_code,account_type:source?null:g.account_type,category_code:income?g.category_code:null,source_type:source||income?g.effective:null,line_count:g.line_count,lines:ls,lines_truncated:g.line_count>ls.length,journal_ids:[...new Set(ls.map(l=>l.journal_id))],normal_balance:normalBalance(source?null:g.account_type,t.debit_balance)};
   });
   return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};

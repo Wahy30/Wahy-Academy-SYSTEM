@@ -28,12 +28,12 @@ describe('M43 daily FX fetch',()=>{
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE title LIKE '%مش متفقة%'").first<{n:number}>())!.n).toBeGreaterThanOrEqual(1);
   });
   it('holds a jump over 3% (stored as held, unusable) until the owner confirms',async()=>{
-    stub(ok(50));await run(D('2031-03-04'));stub(ok(55));await run(D('2031-03-05'));
+    stub(ok(49));await run(D('2031-03-04'));stub(ok(55));await run(D('2031-03-05'));
     const r=(await rows()).filter(x=>x.effective_date==='2031-03-05');
     expect(r).toEqual([{effective_date:'2031-03-05',rate_scaled:55_000_000,status:'held',source:'open_er_api',carried_from_date:null}]);
   });
   it('when every source is down it carries the last usable rate (never the held one) and alerts',async()=>{
     stub({});await run(D('2031-03-06'));
-    expect((await rows()).filter(x=>x.effective_date==='2031-03-06')).toEqual([{effective_date:'2031-03-06',rate_scaled:50_000_000,status:'carried',source:'carried',carried_from_date:'2031-03-04'}]);
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-06')).toEqual([{effective_date:'2031-03-06',rate_scaled:49_000_000,status:'carried',source:'carried',carried_from_date:'2031-03-04'}]);
   });
 });

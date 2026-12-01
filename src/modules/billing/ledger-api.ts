@@ -59,3 +59,10 @@ export const updateLedgerAccountRoute: RouteHandler = async (c) => {
   if (Object.keys(b).some((k) => !['label', 'active', 'expected_updated_at'].includes(k))) return invalid('invalid account fields');
   return c.json(await updateLedgerAccount(ctx, { ...b, account_id: c.req.param('id') }));
 };
+
+// ── M25: owner-only audit view (source switches, month lock/reopen, account catalog). ──
+import { readLedgerAudit } from './ledger-audit';
+export const ledgerAuditRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'L'), q = noQuery(c, ['limit', 'after']);
+  return c.json(await readLedgerAudit(ctx, { limit: page(q, 50), after: one(q, 'after') }));
+};

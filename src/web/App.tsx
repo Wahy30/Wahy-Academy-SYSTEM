@@ -32,6 +32,7 @@ import { FinanceSettings } from '../modules/billing/ui/FinanceSettings';
 import { LedgerReports } from '../modules/billing/ui/LedgerReports';
 import { ExchangeRates } from '../modules/billing/ui/ExchangeRates';
 import { LedgerAccounts } from '../modules/billing/ui/LedgerAccounts';
+import { LedgerAudit } from '../modules/billing/ui/LedgerAudit';
 import { Corrections } from '../modules/billing/ui/Corrections';
 import { Reports } from '../modules/reports/ui/Reports';
 import { SystemHealth } from '../modules/reports/ui/SystemHealth';
@@ -63,6 +64,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
     case 'ledgerReports': return <LedgerReports me={me} />;
     case 'exchangeRates': return <ExchangeRates me={me} />;
     case 'ledgerAccounts': return <LedgerAccounts me={me} />;
+    case 'ledgerAudit': return <LedgerAudit me={me} />;
     case 'corrections': return <Corrections me={me} />;
     case 'issueInvoice': return <IssueInvoice me={me} />;
     case 'expenses': return <Expenses me={me} />;

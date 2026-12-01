@@ -42,6 +42,8 @@ export const def: ModuleDef = {
     // M5: monthly exchange rate table (owner writes, owner/admin reads).
     { method:'GET', path:'/billing/exchange-rates', handler:'exchangeRatesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/exchange-rates', handler:'createExchangeRateRoute', permission:'billing.recordPayment' },
+    // M25: audit view (owner only).
+    { method:'GET', path:'/billing/ledger/audit', handler:'ledgerAuditRoute', permission:'billing.recordPayment' },
     // M6: account catalog (owner only).
     { method:'GET', path:'/billing/ledger/accounts', handler:'ledgerAccountsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/accounts', handler:'createLedgerAccountRoute', permission:'billing.recordPayment' },

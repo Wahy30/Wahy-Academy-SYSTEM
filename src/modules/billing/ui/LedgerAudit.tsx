@@ -1,0 +1,34 @@
+// Audit view (master plan M25). Owner only: who switched a ledger source, closed or reopened a month (with the reason), or changed an account, and when.
+import './billing.css';
+import { useState } from 'react';
+import { api, type Me } from '../../../web/api';
+import { useResource } from '../../../web/useResource';
+import { Result, Table } from './parts';
+import { canChangePeriodLock } from './ledger-reports-client';
+
+export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+const on = (v: unknown) => (v === 1 || v === true ? 'شغال' : 'مقفول');
+export function describeEvent(e: AuditEvent): string {
+  if (e.entity === 'financial_source_types') return `مصدر «${e.source_code ?? '؟'}»: ${e.action === 'create' ? 'اتسجّل' : `${on(e.before?.active)} ← ${on(e.after?.active)}`}`;
+  if (e.entity === 'period_lock_actions') { const p = String(e.after?.period ?? e.before?.period ?? '؟'), reason = typeof e.after?.reason === 'string' ? ` · السبب: ${e.after.reason}` : ''; return `${e.action === 'close' ? 'إقفال' : 'فتح'} شهر ${p}${reason}`; }
+  if (e.entity === 'ledger_accounts') return `حساب «${e.account_code ?? '؟'}»: ${e.action === 'create' ? 'اتضاف' : 'اتعدّل'}`;
+  return e.entity + ' ' + e.action;
+}
+const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' });
+export function LedgerAudit({ me }: { me: Me }) {
+  if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  const [cursors, setCursors] = useState<string[]>([]), after = cursors.length ? cursors[cursors.length - 1]! : null;
+  const { resource, reload } = useResource(['ledger-audit', me.user.id, after ?? ''].join(':'), (s) => api<{ events: AuditEvent[]; next_cursor: string | null }>('GET', '/billing/ledger/audit?limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), undefined, s));
+  return <section className="billing-screen">
+    <div className="screen-heading"><div><h2>سجل التغييرات المحاسبية</h2><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس والمالك بس.</p></div></div>
+    <section className="billing-panel" aria-label="السجل">
+      <Result resource={resource} reload={reload}>{(r) => <>
+        {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <Table label="سجل التغييرات">
+          <thead><tr><th scope="col">الوقت (القاهرة)</th><th scope="col">مين</th><th scope="col">إيه اللي حصل</th></tr></thead>
+          <tbody>{r.events.map((e) => <tr key={e.id}><td>{when(e.at)}</td><td>{e.actor_name ?? e.actor}</td><td>{describeEvent(e)}</td></tr>)}</tbody>
+        </Table>}
+        <div className="billing-pager"><button type="button" className="billing-secondary" disabled={cursors.length === 0} onClick={() => setCursors(cursors.slice(0, -1))}>السابقة</button><button type="button" className="billing-secondary" disabled={!r.next_cursor} onClick={() => setCursors([...cursors, r.next_cursor!])}>التالية</button></div>
+      </>}</Result>
+    </section>
+  </section>;
+}

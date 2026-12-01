@@ -44,7 +44,7 @@ it('no_replace guards block duplicate keys and pass fresh rows (predicates)', as
   expect(await blocked('core_audit_redactions_no_replace', { id: 'b' }, { audit_redactions: rel({ id: 'a' }) })).toBe(false);
   expect(await blocked('core_teacher_suspensions_no_replace', { id: 'a' }, { teacher_suspensions: rel({ id: 'a' }) })).toBe(true);
   expect(await blocked('core_teacher_suspensions_no_replace', { id: 'b' }, { teacher_suspensions: rel({ id: 'a' }) })).toBe(false);
-  const sh = { stage_history: rel({ id: 's1', family_id: 'f1', prev_id: null }) };
+  const sh = { stage_history: rel({ id: 's1', family_id: 'f1', prev_id: null, merged_from_family_id: null, deleted_at: null }) };
   expect(await blocked('core_stage_history_no_replace', { id: 's2', family_id: 'f1', prev_id: null }, sh)).toBe(true); // chain key
   expect(await blocked('core_stage_history_no_replace', { id: 's1', family_id: 'f2', prev_id: 'x' }, sh)).toBe(true); // id
   expect(await blocked('core_stage_history_no_replace', { id: 's2', family_id: 'f2', prev_id: null }, sh)).toBe(false);
@@ -56,5 +56,5 @@ it('no_replace guards block duplicate keys and pass fresh rows (predicates)', as
   expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: 'pay1' }, pr2)).toBe(true); // confirmed payment
   expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null }, pr2)).toBe(false);
   // an empty table never blocks
-  expect(await blocked('core_stage_history_no_replace', { id: 's1', family_id: 'f1', prev_id: null }, { stage_history: empty('id', 'family_id', 'prev_id') })).toBe(false);
+  expect(await blocked('core_stage_history_no_replace', { id: 's1', family_id: 'f1', prev_id: null }, { stage_history: empty('id', 'family_id', 'prev_id', 'merged_from_family_id', 'deleted_at') })).toBe(false);
 });

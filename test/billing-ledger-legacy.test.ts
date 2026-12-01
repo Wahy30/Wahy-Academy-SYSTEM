@@ -12,6 +12,9 @@ import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee,reconcileAccount,listReconciliations } from '../src/modules/billing/ledger-treasury';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { reversePayment } from '../src/modules/billing/payment-reversals';
+import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
+import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
@@ -37,8 +40,8 @@ const reconcile=(after:unknown=null,limit=100,p:Principal=owner)=>reconcileLedge
 const backfill=(source_type:Source,source_id:string,p:Principal=owner)=>backfillLedgerSource(ctx(p),{source_type,source_id});
 const key=()=>crypto.randomUUID();
 const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
-const deleteOrder=['account_reconciliations','refund_approval_cancellations','journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
-const guardNames=['billing_account_reconciliations_no_update','billing_account_reconciliations_no_delete','billing_refund_cancel_no_update','billing_refund_cancel_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
+const deleteOrder=['invoice_draft_requests','invoice_draft_history','invoice_draft_lines','invoice_drafts','account_reconciliations','refund_approval_cancellations','payment_reversal_receipts','payment_allocation_reversals','payment_reversals','journal_lines','journal_entries','period_lock_actions','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types','refunds','refund_approvals','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'] as const;
+const guardNames=['billing_draft_requests_no_update','billing_draft_requests_no_delete','billing_draft_no_delete','billing_draft_lines_no_delete','billing_draft_history_no_delete','billing_account_reconciliations_no_update','billing_account_reconciliations_no_delete','billing_refund_cancel_no_update','billing_refund_cancel_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_payment_reversal_receipts_no_update','billing_payment_reversal_receipts_no_delete','billing_payment_allocation_reversals_no_update','billing_payment_allocation_reversals_no_delete','billing_payment_reversals_no_update','billing_payment_reversals_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
 let baseline:Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{baseline=await Promise.all(catalogTables.map(rows));});
 async function cleanup(){
@@ -47,8 +50,7 @@ async function cleanup(){
   const restore=catalogTables.flatMap((table,i)=>baseline[i]!.map(row=>{
     const keys=Object.keys(row);return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
-  await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);
-}
+  await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);}
 beforeEach(async()=>{await cleanup();await resetFamilies();});
 afterEach(cleanup);
 async function enable(type:Source|Treasury){
@@ -515,5 +517,63 @@ describe('M11 monthly account reconciliation',()=>{
     await reconcileAccount(ctx(admin),base);
     await expect(run("UPDATE account_reconciliations SET statement_balance=1")).rejects.toThrow(/immutable/);
     await expect(run("DELETE FROM account_reconciliations")).rejects.toThrow(/immutable/);
+  });
+});
+
+describe('Codex PR #22 review fixes',()=>{
+  const acct2=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  async function bankPayment(){
+    const f=await fixture('EGP');await enable('invoice');await enable('payment');
+    const bank=await acct2('bank');
+    const src=(await env.DB.prepare('SELECT child_id,teacher_id FROM subscriptions LIMIT 1').first<{child_id:string;teacher_id:string}>())!;
+    const sub=ulid();
+    await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',300,'EGP','2026-01-01','Africa/Cairo',?5,?5)",sub,src.child_id,f.f,src.teacher_id,at);
+    const discount={mode:'amount',value:0},d=await createInvoiceDraft(ctx(admin),{family_id:f.f,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',currency:'EGP',discount,lines:[{subscription_id:sub,currency:'EGP',amount:300,discount}]});
+    const inv=(await confirmInvoiceDraft(ctx(admin),{draft_id:d.draft_id})).invoice_id;
+    const p=(await record(ctx(admin),{family_id:f.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bank})).payment_id;
+    return {f,bank,p};
+  }
+  it('a cash_correction reversal credits the same account that received the payment',async()=>{
+    await enable('payment_reversal');
+    const {bank,p}=await bankPayment();
+    const r=await reversePayment(ctx(admin),{payment_id:p,currency:'EGP',mode:'cash_correction',reason_code:'recording_error',idempotency_key:key()});
+    const credit=await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND credit>0 AND category_version_id IS NULL').bind(r.journal_id).first<{account_id:string}>();
+    expect(credit!.account_id).toBe(bank);
+    expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='payment_reversal' AND source_id=?1").bind(r.payment_reversal_id).first()).toBeNull();
+  });
+  it('the database rejects a cash correction credited to a different cash-type account',async()=>{
+    await enable('payment_reversal');
+    const {bank,p}=await bankPayment();
+    const cash=await acct2('cash'),original=(await journal('payment',p))!;
+    const jid=ulid(),rid=ulid();
+    await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,updated_at,created_by) VALUES(?1,'payment_reversal',?2,'cash_correction','2026-01-16','EGP','draft',?3,?3,'user:u_admin')",jid,rid,at);
+    await run("INSERT INTO journal_lines(id,entry_id,account_id,currency,debit,credit,created_at,created_by) VALUES(?1,?2,?3,'EGP',300,0,?4,'user:u_admin')",ulid(),jid,await acct2('receivable'),at);
+    await run("INSERT INTO journal_lines(id,entry_id,account_id,currency,debit,credit,created_at,created_by) VALUES(?1,?2,?3,'EGP',0,300,?4,'user:u_admin')",ulid(),jid,cash,at);
+    await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error',?3,?4,?5,?6,'user:u_admin')",rid,p,original.id,jid,'x'.repeat(64),at)).rejects.toThrow(/billing_credit_conflict/);
+    expect(bank).not.toBe(cash);
+  });
+  it('authorized backfill posts a bank payment to its stored bank account',async()=>{
+    const f=await fixture('EGP');
+    const bank=await acct2('bank'),inv=(await env.DB.prepare('SELECT id FROM invoices LIMIT 1').first<{id:string}>())!.id;
+    const p=(await record(ctx(admin),{family_id:f.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bank})).payment_id;
+    expect(await journal('payment',p)).toBeNull();
+    await enable('payment');
+    await backfill('payment',p);
+    const j=(await journal('payment',p))!;
+    expect((await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND debit>0').bind(j.id).first<{account_id:string}>())!.account_id).toBe(bank);
+    expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='payment' AND source_id=?1").bind(p).first()).toBeNull();
+  });
+  it('treasury source types register in the reconciliation view and never block month close',async()=>{
+    for(const t of ['invoice','payment','refund'] as const)await enable(t);
+    for(const t of ['opening_balance','account_transfer','gateway_fee'] as const)await enable(t);
+    const f=await fixture('EGP');
+    const bank=await acct2('bank'),cash=await acct2('cash');
+    await setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5000});
+    await transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:bank,to_account_id:cash,currency:'EGP',amount:100,posting_date:'2026-01-10'});
+    await recordGatewayFee(ctx(admin),{payment_id:f.payment,amount:5});
+    const invoices=(await env.DB.prepare('SELECT id FROM invoices').all<{id:string}>()).results;
+    for(const inv of invoices)await backfill('invoice',inv.id);
+    expect((await env.DB.prepare("SELECT source_type,issue FROM ledger_legacy_journal_issues").all()).results).toEqual([]);
+    await expect(close()).resolves.toMatchObject({period:'2026-01',locked:true});
   });
 });

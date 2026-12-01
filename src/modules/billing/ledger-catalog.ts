@@ -83,6 +83,12 @@ export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
   ctx.tx.run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE id=?1',[old.id,active,ctx.now.toISOString()],{entity:'financial_source_types',entityId:old.id,action:'update',before:{active:old.active},after:{active}});
   await commitCatalog(ctx);return {source_type_id:old.id};
 }
+/** M7: owner or admin read of the active cash-type accounts a payment can be received into (no version stamps). */
+export async function listCashAccounts(ctx:Ctx){
+  await ledgerAuth(ctx);
+  const r=await ctx.db.prepare("SELECT id,code,label FROM ledger_accounts WHERE active=1 AND is_cash_type=1 AND account_type='asset' ORDER BY code LIMIT 100").all<{id:string;code:string;label:string}>();
+  return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,label:a.label}))};
+}
 /** M6: owner-only read of the account catalog, with the version stamp the update needs. */
 export async function listLedgerAccounts(ctx:Ctx){
   await ledgerAuth(ctx,true);

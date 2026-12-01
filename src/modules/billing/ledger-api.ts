@@ -45,12 +45,13 @@ export const exchangeRatesRoute: RouteHandler = async (c) => {
 export const createExchangeRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await createExchangeRate(ctx, await readJson(c.req.raw))); };
 
 // ── M6: financial account catalog. Owner only for reads and writes (the services require the owner themselves). ──
-import { createLedgerAccount, updateLedgerAccount, listLedgerAccounts } from './ledger-catalog';
+import { createLedgerAccount, updateLedgerAccount, listLedgerAccounts, listCashAccounts } from './ledger-catalog';
+export const cashAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await listCashAccounts(ctx)); };
 export const ledgerAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listLedgerAccounts(ctx)); };
 export const createLedgerAccountRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const b = body(await readJson(c.req.raw));
-  if (Object.keys(b).some((k) => !['code', 'label', 'account_type', 'active'].includes(k))) return invalid('invalid account fields');
+  if (Object.keys(b).some((k) => !['code', 'label', 'account_type', 'active', 'is_cash_type'].includes(k))) return invalid('invalid account fields');
   return c.json(await createLedgerAccount(ctx, b));
 };
 export const updateLedgerAccountRoute: RouteHandler = async (c) => {

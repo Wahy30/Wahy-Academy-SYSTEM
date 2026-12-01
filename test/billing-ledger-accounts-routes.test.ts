@@ -31,3 +31,21 @@ describe('ledger account catalog routes', () => {
     expect((await upd({ label: 'x', active: false, expected_updated_at: row.updated_at })).status).toBe(409);
   });
 });
+
+describe('M7 cash-type accounts', () => {
+  it('owner creates a cash-type wallet; admin can read the cash-type list; sales cannot; liabilities cannot be cash-type', async () => {
+    const created = await req('POST', '/billing/ledger/accounts', 'owner', { ...make('wallet_m7', 'محفظة M7'), is_cash_type: true });
+    expect(created.status).toBe(200);
+    await req('POST', '/billing/ledger/accounts', 'owner', make('plain_m7', 'حساب عادي'));
+    const codes = (await req('GET', '/billing/ledger/cash-accounts', 'admin')).json.accounts.map((a: { code: string }) => a.code);
+    expect(codes).toEqual(expect.arrayContaining(['cash', 'bank', 'gateway', 'wallet_m7']));
+    expect(codes).not.toContain('plain_m7');
+    expect(codes).not.toContain('receivable');
+    expect((await req('GET', '/billing/ledger/cash-accounts', 'sales')).status).toBe(403);
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { ...make('liab_m7', 'x', 'liability'), is_cash_type: true })).status).toBe(400);
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { ...make('bad_m7'), is_cash_type: 'yes' })).status).toBe(400);
+    const listed = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts;
+    expect(listed.find((a: { code: string }) => a.code === 'wallet_m7')).toMatchObject({ is_cash_type: true });
+    expect(listed.find((a: { code: string }) => a.code === 'plain_m7')).toMatchObject({ is_cash_type: false });
+  });
+});

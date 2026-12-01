@@ -6,7 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/ui/client';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { DUPLICATE_WARNING, billingGaps, canRecord, canRequest, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
+import { DUPLICATE_WARNING, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
 import { parseMinor, splitMatches } from './money';
 import { AllocationList, Badge, Money, Pager, Result, Unavailable } from './parts';
 type Line={id:string;invoice:string;amount:string};
@@ -20,6 +20,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[familyName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>cairoDateTimeInput(new Date().toISOString())),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
   const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[separate,setSeparate]=useState(false);
   const sequence=useRef(1),attempt=useRef<Draft|null>(null),mutation=useMutation(),busy=mutation.pending||mutation.uncertain||!!review||!!receipt;
+  const [accountId,setAccountId]=useState(''),accounts=useResource(mode==='record'&&privileged?'cash-accounts':null,s=>cashAccounts(s));
   const families=useResource(privileged&&!fixedFamily?JSON.stringify(familyCursors):null,s=>listFamilies(me,{stage:'',phone:'',cursor:familyCursors.at(-1)},s));
   const choices=useResource(privileged&&validId(family)?JSON.stringify([family,invoiceCursors]):null,s=>invoices(me,s,invoiceCursors.at(-1),family));
   const selectable=choices.resource.status==='ready'?choices.resource.data.rows.filter(i=>i.currency===currency&&(i.status==='open'||i.status==='partial')):[];
@@ -29,7 +30,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
     const total=parseMinor(amount),paidAt=cairoInputToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0}));
     if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة.');return;}
-    const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations};
+    const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations,...(mode==='record'&&accountId?{account_id:accountId}:{})};
     try{const previous=attempt.current;const same=previous&&JSON.stringify({...previous,idempotency_key:undefined})===JSON.stringify(facts);const draft:Draft={...facts,idempotency_key:same&&previous?previous.idempotency_key:crypto.randomUUID()};setReview(draft);}
     catch{setError('تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.');}
   }
@@ -52,7 +53,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       <label>العملة<select required value={currency} onChange={e=>{setCurrency(e.target.value as Currency|'');resetLines();}}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
       <label>المبلغ المستلم (بالعملة المختارة)<input required dir="ltr" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></label>
       <label>تاريخ ووقت الدفع (القاهرة)<input required type="datetime-local" value={date} onChange={e=>setDate(e.target.value)}/></label>
-      <div className="billing-full"><span className="billing-field-label">وسيلة الدفع</span><Unavailable>الـ API الحالي لا يدعم تسجيل الوسيلة.</Unavailable></div>
+      {mode==='record'?<label className="billing-full">الحساب المستلِم (كاش، بنك، بوابة، محفظة)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">الافتراضي (كاش)</option>{accounts.resource.status==='ready'&&accounts.resource.data.map(a=><option key={a.account_id} value={a.account_id}>{a.label}</option>)}</select></label>:<div className="billing-full"><span className="billing-field-label">وسيلة الدفع</span><Unavailable>الـ API الحالي لا يدعم تسجيل الوسيلة.</Unavailable></div>}
     </div></fieldset><fieldset disabled={busy}><legend>توزيع الدفعة على الفواتير</legend><p className="hint">ادخل مبلغ كل تخصيص. السيرفر بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
       {!privileged&&!salesChoices&&<Unavailable>اختيار الفواتير للمبيعات لسه غير متاح. استخدم معرّف فاتورة معروف للأسرة فقط؛ بدون عرض أسعار أو أرصدة.</Unavailable>}
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<p className="hint">مفيش فواتير مفتوحة أو جزئية بالعملة دي في الصفحة الحالية.</p>}</>}</Result>}

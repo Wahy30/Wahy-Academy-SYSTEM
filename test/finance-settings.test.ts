@@ -45,6 +45,18 @@ describe('config API', () => {
     expect(b.status).toBe(400);expect(JSON.stringify(await b.json())).toContain(msg);
     await ok(set('owner', 'finance.invoice_discount_cap_bps', { value: 3000, expected_value: 2000, reason: 'Equal caps are allowed' }));
   });
+  it('Codex P2 (#29): concurrent cap updates cannot leave owner cap below admin cap', async () => {
+    // Two updates that each pass against the OLD counterpart: admin 2000->8000 while owner 10000->3000.
+    const [r1, r2] = await Promise.all([
+      set('owner', 'finance.invoice_discount_cap_bps', { value: 8000, expected_value: 2000, reason: 'Raise admin cap' }),
+      set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 3000, expected_value: 10000, reason: 'Lower owner cap' }),
+    ]);
+    expect([r1.status, r2.status].filter((x) => x === 200).length).toBe(1);
+    const j = await ok<{ settings: { key: string; value: number }[] }>(http('GET', '/settings/config?group=finance', { role: 'owner' }));
+    const admin = j.settings.find((x) => x.key === 'finance.invoice_discount_cap_bps')!.value;
+    const owner = j.settings.find((x) => x.key === 'finance.invoice_discount_owner_cap_bps')!.value;
+    expect(owner).toBeGreaterThanOrEqual(admin);
+  });
   it('QA-I30: only the owner may change the owner discount cap; an admin gets 403 and nothing is written', async () => {
     const r = await set('admin', 'finance.invoice_discount_owner_cap_bps', { value: 5000, expected_value: 10000, reason: 'Admin must not change the owner cap' });
     expect(r.status).toBe(403);

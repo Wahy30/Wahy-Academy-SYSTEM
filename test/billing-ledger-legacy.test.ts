@@ -576,6 +576,9 @@ describe('M32 FX conversion and M33 owner current account',()=>{
     const cash=await acct('cash');
     await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
     await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
+  });
+});
+
 describe('Codex PR #22 review fixes',()=>{
   const acct2=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
   async function bankPayment(){

@@ -38,7 +38,7 @@ export async function convertCurrency(ctx:Ctx,input:unknown){
   const usdAcct=await cashAccount(ctx,v.usd_account_id,'USD'),egpAcct=await cashAccount(ctx,v.egp_account_id,'EGP');
   if(usdAcct===egpAcct)return invalid('conversion needs two different accounts');
   const usd=amt(v.usd_amount,'usd_amount'),egp=amt(v.egp_amount,'egp_amount'),day=futureCheck(ctx,date(v.posting_date));
-  const rate=await ctx.db.prepare("SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<{id:string;rate_scaled:number}>();
+  const rate=await ctx.db.prepare("SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<{id:string;rate_scaled:number}>();
   if(!rate)return conflict('no USD to EGP reference rate on or before this date; record the rate first');
   const expected=expectedEgp(usd,rate.rate_scaled),diff=expected-egp; // > 0 loss, < 0 gain
   guardActor(ctx,args);

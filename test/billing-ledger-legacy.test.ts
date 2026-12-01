@@ -727,6 +727,15 @@ describe('M38 ratio metrics in USD at the effective rate',()=>{
     expect(a).toMatchObject({usd_minor:2500,usd_part:500,egp_part:100000,egp_as_usd:2000,rate:{rate_scaled:50_000_000,effective_date:'2030-01-10'}});
     expect((await ratioUsd(env.DB,{USD:0,EGP:96_000},'2030-01-05')).rate).toMatchObject({effective_date:'2030-01-01'});
     expect(await effectiveRate(env.DB,'2000-01-01')).toBeNull();
+  });
+  it('rejects a converted amount above the safe integer range instead of losing minor units (Codex P2 #31)',()=>{
+    expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,3)).toThrow(/too large/);
+    expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,1)).toThrow(/too large/);
+  });
+  it('rejects a combined USD total above the safe integer range (Codex P2 #31)',async()=>{
+    await rate('2031-01-01',48_000_000);
+    await expect(ratioUsd(env.DB,{USD:Number.MAX_SAFE_INTEGER,EGP:96_000},'2031-01-02')).rejects.toMatchObject({code:'validation'});
+    expect(await ratioUsd(env.DB,{USD:Number.MAX_SAFE_INTEGER-2000,EGP:96_000},'2031-01-02')).toMatchObject({usd_minor:Number.MAX_SAFE_INTEGER});
     await expect(ratioUsd(env.DB,{USD:1,EGP:0},'bad')).rejects.toMatchObject({code:'validation'});
   });
 });

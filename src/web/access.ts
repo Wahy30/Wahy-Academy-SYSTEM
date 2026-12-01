@@ -31,6 +31,7 @@ export const PAGES = [
   { key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر' },
   { key: 'exchangeRates', label: 'أسعار الصرف' },
   { key: 'ledgerAccounts', label: 'الحسابات المالية' },
+  { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
   { key: 'ledgerAudit', label: 'سجل التغييرات المحاسبية' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
@@ -61,6 +62,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }
     case 'issueInvoice': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'ledgerAudit':
+    case 'ledgerTreasury':
     case 'ledgerAccounts': return me.user.role==='owner'&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'exchangeRates':
     case 'ledgerReports': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';

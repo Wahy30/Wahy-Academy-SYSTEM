@@ -1,0 +1,41 @@
+// Opening balances, transfers and gateway fees screen (master plan M8-M10): owner only, minor units, a valid ULID transfer id.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me, Role } from '../api';
+import { canOpenPage } from '../access';
+import { LedgerTreasury } from '../../modules/billing/ui/LedgerTreasury';
+import { isUlid } from '../../shared/ulid';
+const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'], scopes: { 'billing.read': 'all', 'billing.recordPayment': 'all' } } as unknown as Me);
+const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+const accts = { accounts: [{ account_id: 'la_cash', code: 'cash', label: 'كاش' }, { account_id: 'la_bank', code: 'bank', label: 'بنك' }] };
+const set = (el: Element, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
+describe('ledger treasury screen', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  it('only the owner opens the page, and an admin makes no request', async () => {
+    expect(canOpenPage(me('owner'), 'ledgerTreasury')).toBe(true);
+    for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerTreasury')).toBe(false);
+    const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('admin')} />));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('sends a transfer in minor units with a ULID id and keeps the button off for the same account on both sides', async () => {
+    const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ journal_id: 'j' }) : json(String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [{ account_id: 'la_bank', currency: 'EGP', amount: 12500 }] } : accts)); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    expect(host.textContent).toContain('بنك');
+    const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
+    const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
+    const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    expect(btn().disabled).toBe(true);
+    await act(async () => { set(sel('2'), 'la_bank'); });
+    expect(btn().disabled).toBe(false);
+    await act(async () => btn().click());
+    const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!; const b = JSON.parse(String(post[1]!.body));
+    expect(post[0]).toBe('/api/billing/ledger/transfers');
+    expect(isUlid(b.transfer_id)).toBe(true);
+    expect({ ...b, transfer_id: 'x' }).toEqual({ transfer_id: 'x', from_account_id: 'la_cash', to_account_id: 'la_bank', currency: 'EGP', amount: 4050, posting_date: '2026-12-02' });
+  });
+});

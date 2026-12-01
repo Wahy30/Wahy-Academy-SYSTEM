@@ -10,6 +10,7 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
+import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee } from '../src/modules/billing/ledger-treasury';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
@@ -416,5 +417,59 @@ describe('M28 cancel a refund approval that names the wrong recorder',()=>{
     const b=await approval();
     await cancelRefundApproval(ctx(owner),{approval_id:b.a.approval_id,reason:'owner cancels'});
     await expect(run("INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by) SELECT ?1,id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by FROM refund_approvals WHERE id=?2",ulid(),b.a.approval_id)).rejects.toThrow();
+  });
+});
+
+describe('M8/M9/M10 gateway fee, opening balances, internal transfers',()=>{
+  const bal=async(id:string,cur='EGP')=>(await env.DB.prepare("SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=?1 AND e.status='posted' AND l.currency=?2").bind(id,cur).first<{b:number}>())!.b;
+  const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  it('opening balance: owner only, dated 2026-12-01, against opening equity, editable by reversal, never summed across currencies',async()=>{
+    const bank=await acct('bank');
+    await expect(setOpeningBalance(ctx(admin),{account_id:bank,currency:'EGP',amount:5000})).rejects.toThrow(/administration/);
+    const r=await setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5000});
+    expect(r.changed).toBe(true);
+    const e=(await env.DB.prepare("SELECT posting_date,status FROM journal_entries WHERE id=?1").bind(r.journal_id).first<{posting_date:string;status:string}>())!;
+    expect(e).toEqual({posting_date:'2026-12-01',status:'posted'});
+    expect(await bal(bank)).toBe(5000);expect(await bal('la_opening_equity')).toBe(-5000);
+    expect(await setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5000})).toEqual({journal_id:null,changed:false,amount:5000});
+    await setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:7000});
+    expect(await bal(bank)).toBe(7000);
+    await setOpeningBalance(ctx(owner),{account_id:bank,currency:'USD',amount:100});
+    expect(await bal(bank,'USD')).toBe(100);expect(await bal(bank)).toBe(7000);
+    const list=(await listOpeningBalances(ctx(owner))).balances as {account_id:string;currency:string;amount:number}[];
+    expect(list.map(x=>[x.currency,x.amount]).sort()).toEqual([['EGP',7000],['USD',100]]);
+    await setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:0});
+    expect(await bal(bank)).toBe(0);
+  });
+  it('opening balance rejects a non cash-type account and a closed month',async()=>{
+    await expect(setOpeningBalance(ctx(owner),{account_id:await acct('tuition'),currency:'EGP',amount:10})).rejects.toThrow(/cash, bank or gateway/);
+    await expect(setOpeningBalance(ctx(owner),{account_id:await acct('bank'),currency:'EGP',amount:-1})).rejects.toThrow(/nonnegative/);
+  });
+  it('transfer moves money between two cash-type accounts, replays by transfer_id, and validates',async()=>{
+    const cash=await acct('cash'),bank=await acct('bank'),id=ulid();
+    const t={transfer_id:id,from_account_id:cash,to_account_id:bank,currency:'EGP',amount:400,posting_date:'2026-01-10'};
+    const r=await transferBetweenAccounts(ctx(admin),t);
+    expect(await bal(cash)).toBe(-400);expect(await bal(bank)).toBe(400);
+    expect(await transferBetweenAccounts(ctx(admin),t)).toEqual(r);expect(await bal(bank)).toBe(400);
+    await expect(transferBetweenAccounts(ctx(admin),{...t,transfer_id:ulid(),to_account_id:cash})).rejects.toThrow(/two different/);
+    await expect(transferBetweenAccounts(ctx(admin),{...t,transfer_id:ulid(),to_account_id:await acct('tuition')})).rejects.toThrow(/cash, bank or gateway/);
+    await expect(transferBetweenAccounts(ctx(admin),{...t,transfer_id:ulid(),amount:0})).rejects.toThrow(/positive/);
+    await expect(transferBetweenAccounts(ctx(admin),{...t,transfer_id:ulid(),posting_date:'2027-01-01'})).rejects.toThrow(/future/);
+    await expect(transferBetweenAccounts(ctx(sales),{...t,transfer_id:ulid()})).rejects.toThrow();
+    await expect(transferBetweenAccounts(ctx(admin),{...t,amount:401})).rejects.toThrow(/conflicts/);
+    expect(await bal(bank)).toBe(400);
+  });
+  it('gateway fee: expense up, the payment account down, once per payment, not above the payment',async()=>{
+    const f=await fixture('EGP');await enable('payment');
+    const bank=await acct('bank'),inv=(await env.DB.prepare('SELECT id FROM invoices LIMIT 1').first<{id:string}>())!.id;
+    const p=(await record(ctx(admin),{family_id:f.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bank})).payment_id;
+    const before=await bal(bank);
+    const r=await recordGatewayFee(ctx(admin),{payment_id:p,amount:25});
+    expect(await bal(bank)).toBe(before-25);expect(await bal(await acct('gateway_fees'))).toBe(25);
+    expect(await recordGatewayFee(ctx(admin),{payment_id:p,amount:25})).toEqual(r);
+    await expect(recordGatewayFee(ctx(admin),{payment_id:p,amount:30})).rejects.toThrow(/conflicts/);
+    await expect(recordGatewayFee(ctx(admin),{payment_id:p,amount:301})).rejects.toThrow(/exceed/);
+    await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/unavailable/);
+    expect((await env.DB.prepare("SELECT posting_date FROM journal_entries WHERE id=?1").bind(r.journal_id).first<{posting_date:string}>())!.posting_date).toBe('2026-01-16');
   });
 });

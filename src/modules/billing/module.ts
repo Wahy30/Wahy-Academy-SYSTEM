@@ -47,6 +47,10 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ledger/audit', handler:'ledgerAuditRoute', permission:'billing.recordPayment' },
     // M6: account catalog (owner only).
     { method:'GET', path:'/billing/ledger/cash-accounts', handler:'cashAccountsRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/opening-balances', handler:'openingBalancesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/opening-balances', handler:'setOpeningBalanceRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/transfers', handler:'accountTransferRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/gateway-fees', handler:'gatewayFeeRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/accounts', handler:'ledgerAccountsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/accounts', handler:'createLedgerAccountRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/accounts/:id', handler:'updateLedgerAccountRoute', permission:'billing.recordPayment' },

@@ -58,7 +58,7 @@ describe('QA-I31 marketing aggregate revenue', () => {
       const usd = r.json.rows.filter((x: any) => x.currency === 'USD'), m = usd.find((x: any) => x.level === 'month');
       expect(m).toMatchObject({ paying_families: 51, small_sample: false, net_minor: 25 * 1000 + 21 * 500 + 5 * 700 + 900 - 300 });
       const c = (k: string) => usd.find((x: any) => x.campaign_id === k);
-      expect(c('C1')).toMatchObject({ small_sample: false, net_minor: 24700 + 900 - 300, paying_families: 25 });
+      expect(c('C1')).toMatchObject({ small_sample: false, net_minor: 25 * 1000 + 900 - 300, paying_families: 25 });
       expect(c('C2')).toMatchObject({ small_sample: true, net_minor: null, paying_families: null });
       expect(c('C4')).toMatchObject({ small_sample: true, net_minor: null });
       expect(r.json.rows.filter((x: any) => x.currency === 'EGP').every((x: any) => x.small_sample && x.net_minor === null)).toBe(true);

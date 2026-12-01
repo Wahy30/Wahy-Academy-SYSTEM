@@ -112,7 +112,16 @@ export async function marketingAds(ctx: Ctx, q: Record<string, string[] | undefi
     else {
       try {
         const h = await hoursReport(ctx.db, month, 1000);
-        hours = { value: Math.round((h.added_hours / (total.spend.usd_minor / 100)) * 100) / 100, small_sample: false, reason: null };
+        // القاعدة نفسها زي باقي الأرقام: لو الأسر اللي زادت ساعاتها أقل من k، النسبة ممكن تفضح ساعات أسرة واحدة جنب الصرف المنشور.
+        const [y2, m2] = month.split('-').map(Number), ms = month + '-01', mnext = m2 === 12 ? `${y2! + 1}-01-01` : `${y2}-${String(m2! + 1).padStart(2, '0')}-01`;
+        const contributing = (await ctx.db.prepare(
+          `SELECT COUNT(DISTINCT c.family_id) AS n FROM subscriptions s JOIN children c ON c.id = s.child_id JOIN packages p ON p.id = s.package_id
+           LEFT JOIN subscriptions o ON o.id = s.replaces_subscription_id LEFT JOIN packages op ON op.id = o.package_id
+           WHERE s.deleted_at IS NULL AND s.start_date >= ?1 AND s.start_date < ?2
+             AND (s.replaces_subscription_id IS NULL OR p.lesson_minutes * p.lessons_per_week > op.lesson_minutes * op.lessons_per_week)`,
+        ).bind(ms, mnext).first<{ n: number }>())?.n ?? 0;
+        if (h.added_hours > 0 && contributing < k) hours = { value: null, small_sample: true, reason: null };
+        else hours = { value: Math.round((h.added_hours / (total.spend.usd_minor / 100)) * 100) / 100, small_sample: false, reason: null };
       } catch (e) {
         if (!(e instanceof HoursReportLimitError)) throw e;
         hours = { value: null, small_sample: false, reason: 'source_limit_exceeded' };

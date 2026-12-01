@@ -5,7 +5,7 @@ import { fields,date,sourceId,ledgerAuth } from './ledger-common';
 import { currency } from './correction-common';
 import { invalid,conflict } from './validation';
 import { adEntryReason,historyReason,visibleAccountingReason } from './accounting-reasons';
-const MAX_LINES=500,MAX_HISTORY=500;
+const MAX_HISTORY=500;
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 const TOO_MANY_ROWS='النتيجة كبيرة، اختار فترة أضيق';
 const KINDS=['trial_balance','income_statement','cash_movements','balances','source_totals'] as const;
@@ -48,26 +48,70 @@ function normalBalance(accountType:string|null,debitBalance:number):number{
     default:return conflict('unknown ledger account type');
   }
 }
-interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;source_type:string|null;lines:LedgerLine[]}
+interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;source_type:string|null;line_count:number;lines:LedgerLine[];lines_truncated:boolean;journal_ids:string[];normal_balance:number}
+/** Drill-down lines kept per row. Totals are always computed in SQL over the whole selection, never from these lines. */
+export const MAX_ROW_LINES=200;
+/** Drill-down lines kept in one whole response; rows past the budget keep their totals and say lines_truncated. */
+export const MAX_RESPONSE_LINES=1000;
+/** SQLite orders text bytewise (UTF-8), which equals code point order. JS < and > compare UTF-16 units and differ for astral characters. */
+export function compareKeys(a:string,b:string):number{
+  const x=Array.from(a),y=Array.from(b);
+  for(let i=0;i<Math.min(x.length,y.length);i++){const d=x[i]!.codePointAt(0)!-y[i]!.codePointAt(0)!;if(d!==0)return d<0?-1:1;}
+  return x.length===y.length?0:x.length<y.length?-1:1;
+}
+const KIND_FILTER:Record<Kind,string>={
+  trial_balance:'1=1',source_totals:'1=1',
+  income_statement:"account_type IN ('revenue','contra_revenue','expense')",
+  cash_movements:"account_code IN ('cash','bank','gateway')",
+  balances:"account_code IN ('receivable','family_credit','expense_payable','salary_payable')"
+};
+// json_array() renders the same text as JSON.stringify of the same values, so keys and cursors keep their old shape.
+const EFFECTIVE='COALESCE(original_source_type,source_type)';
+const KIND_KEY:Record<Kind,string>={
+  trial_balance:'json_array(account_id)',balances:'json_array(account_id)',cash_movements:'json_array(account_id)',
+  income_statement:`json_array(account_id,category_code,${EFFECTIVE})`,source_totals:`json_array(${EFFECTIVE})`
+};
+const SELECTION=(kind:Kind)=>`WITH sel AS (${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3), g AS (SELECT sel.*,${KIND_KEY[kind]} AS gk FROM sel WHERE ${KIND_FILTER[kind]})`;
+interface GroupRow{gk:string;account_id:string;account_code:string;account_type:string;category_code:string|null;effective:string;debit:number;credit:number;revenue:number;expense:number;cash_in:number;cash_out:number;line_count:number}
+interface SelectionStats{line_count:number;debit:number|null;credit:number|null;bad:number|null}
 /** All totals cover the full bounded selection, never just the current row page.
+ * Aggregation runs in SQL, so there is no line cap. Each row carries at most MAX_ROW_LINES drill-down lines (lines_truncated says so).
  * Posted movements only; balances are cumulative through as_of (period_end), not current subledger status.
- * Cursor is live, not a durable snapshot across requests. Narrow selection above the hard cap.
+ * Cursor is live, not a durable snapshot across requests.
  */
 export async function readLedgerReport(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
   if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('invalid ledger report period or kind');
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100||after!==null&&(typeof after!=='string'||after.length>512))return invalid('invalid ledger report page');
-  const lines=(await ctx.db.prepare(SELECT+" AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3 ORDER BY j.posting_date,j.id,l.id LIMIT 501").bind(cur,start,end).all<LedgerLine>()).results;
-  if(lines.length>MAX_LINES)return conflict(TOO_MANY_ROWS);
-  const groups=new Map<string,ReportRow>(),total=totals(),all=totals();
-  for(const l of lines){
-    accumulate(all,l);const key=groupKey(kind,l);if(key===null)continue;
-    let r=groups.get(key);if(!r){const source=kind==='source_totals',income=kind==='income_statement';r={...totals(),key,account_id:source?null:l.account_id,account_code:source?null:l.account_code,account_type:source?null:l.account_type,category_code:income?l.category_code:null,source_type:source||income?l.original_source_type??l.source_type:null,lines:[]};groups.set(key,r);}
-    accumulate(r,l);accumulate(total,l);r.lines.push(l);
+  const sel=SELECTION(kind),binds=[cur,start,end];
+  let stats:SelectionStats|null,groupRows:GroupRow[];
+  try{
+    stats=await ctx.db.prepare(`WITH sel AS (${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3) SELECT COUNT(*) AS line_count,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN debit<0 OR credit<0 OR (debit>0)=(credit>0) THEN 1 ELSE 0 END) AS bad FROM sel`).bind(...binds).first<SelectionStats>();
+    groupRows=(await ctx.db.prepare(`${sel} SELECT gk,MIN(account_id) AS account_id,MIN(account_code) AS account_code,MIN(account_type) AS account_type,MIN(category_code) AS category_code,MIN(${EFFECTIVE}) AS effective,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN account_type IN ('revenue','contra_revenue') THEN credit-debit ELSE 0 END) AS revenue,SUM(CASE WHEN account_type='expense' THEN debit-credit ELSE 0 END) AS expense,SUM(CASE WHEN account_code IN ('cash','bank','gateway') THEN debit ELSE 0 END) AS cash_in,SUM(CASE WHEN account_code IN ('cash','bank','gateway') THEN credit ELSE 0 END) AS cash_out,COUNT(*) AS line_count FROM g GROUP BY gk ORDER BY gk`).bind(...binds).all<GroupRow>()).results;
+  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('ledger report total exceeds safe integer');throw e;}
+  if(!stats||!Number.isSafeInteger(stats.line_count))return conflict('ledger report selection unavailable');
+  if((stats.bad??0)!==0)return conflict('invalid posted ledger line');
+  if(!Number.isSafeInteger(stats.debit??0)||!Number.isSafeInteger(stats.credit??0))return conflict('ledger report total exceeds safe integer');
+  if((stats.debit??0)!==(stats.credit??0))return conflict('posted ledger selection is unbalanced');
+  const total=totals(),mapped=groupRows.map(g=>{
+    for(const n of [g.debit,g.credit,g.revenue,g.expense,g.cash_in,g.cash_out,g.line_count])if(!Number.isSafeInteger(n))return conflict('ledger report total exceeds safe integer');
+    const t=totals();t.debit=g.debit;t.credit=g.credit;t.revenue=g.revenue;t.expense=g.expense;t.net_income=add(g.revenue,-g.expense);t.debit_balance=add(g.debit,-g.credit);t.cash_in=g.cash_in;t.cash_out=g.cash_out;t.cash_net=add(g.cash_in,-g.cash_out);
+    for(const f of ['debit','credit','revenue','expense','cash_in','cash_out'] as const)total[f]=add(total[f],t[f]);
+    return {g,t};
+  });
+  total.net_income=add(total.revenue,-total.expense);total.debit_balance=add(total.debit,-total.credit);total.cash_net=add(total.cash_in,-total.cash_out);
+  const eligible=mapped.filter(m=>after===null||compareKeys(m.g.gk,after as string)>0),page=eligible.slice(0,limit),source=kind==='source_totals',income=kind==='income_statement';
+  const byKey=new Map<string,LedgerLine[]>();
+  if(page.length>0){
+    const lines=(await ctx.db.prepare(`${sel},ranked AS (SELECT g.*,ROW_NUMBER() OVER (PARTITION BY gk ORDER BY posting_date,journal_id,line_id) AS rn FROM g WHERE gk IN (SELECT value FROM json_each(?4))) SELECT line_id,journal_id,source_type,source_id,posting_kind,posting_date,currency,account_id,account_code,account_type,category_code,category_version_id,debit,credit,reversal_of,original_source_type,original_source_id,reverses_line_id,receipt_paid_at,receipt_created_at,payment_deferral_reason,refund_created_at,refund_deferral_reason,gk FROM ranked WHERE rn<=${MAX_ROW_LINES} ORDER BY gk,rn`).bind(...binds,JSON.stringify(page.map(m=>m.g.gk))).all<LedgerLine&{gk:string}>()).results;
+    for(const {gk,...l} of lines){const a=byKey.get(gk);if(a)a.push(l as LedgerLine);else byKey.set(gk,[l as LedgerLine]);}
   }
-  if(all.debit!==all.credit)return conflict('posted ledger selection is unbalanced');
-  const sorted=[...groups.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0),eligible=sorted.filter(r=>after===null||r.key>(after as string)),rows=eligible.slice(0,limit).map(r=>({...r,journal_ids:[...new Set(r.lines.map(l=>l.journal_id))],normal_balance:normalBalance(r.account_type,r.debit_balance)}));
-  return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:lines.length,row_count:sorted.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
+  let budget=MAX_RESPONSE_LINES;
+  const rows:ReportRow[]=page.map(({g,t})=>{
+    const all=byKey.get(g.gk)??[],ls=all.slice(0,Math.max(0,budget));budget-=ls.length;
+    return {...t,key:g.gk,account_id:source?null:g.account_id,account_code:source?null:g.account_code,account_type:source?null:g.account_type,category_code:income?g.category_code:null,source_type:source||income?g.effective:null,line_count:g.line_count,lines:ls,lines_truncated:g.line_count>ls.length,journal_ids:[...new Set(ls.map(l=>l.journal_id))],normal_balance:normalBalance(source?null:g.account_type,t.debit_balance)};
+  });
+  return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }
 interface JournalHeader{id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;reversal_of:string|null;status:string}
 const HEADER="SELECT id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status FROM journal_entries WHERE id=?1 AND status='posted'";

@@ -22,7 +22,7 @@ import { createPayroll } from '../src/modules/billing/payroll';
 import { confirmPayroll,recordPayrollPayment } from '../src/modules/billing/payroll-ledger';
 import { createAdSpendAccount,ingestAdSpend } from '../src/modules/billing/ad-spend';
 import { backfillAdSpend } from '../src/modules/billing/ad-spend-ledger';
-import { readLedgerReport,readLedgerJournal } from '../src/modules/billing/ledger-reports';
+import { readLedgerReport,readLedgerJournal,compareKeys,MAX_RESPONSE_LINES } from '../src/modules/billing/ledger-reports';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
 import { createCard,resetFamilies } from './support/families-harness';
@@ -207,7 +207,7 @@ describe('Phase H unified ledger reports and close',()=>{
     const state=await readPeriodCloseChecklist(ctx(),{period:'2026-02',limit:1,after:null});
     expect(state).toMatchObject({scope:'global',ready:false,can_close:false,draft_journal_count:1,draft_journal_ids:[draftId]});await rejected(close);
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    // OD-06 deliberately shares one Arabic error; exercise every report kind at the posted-line cap.
+    // M1 (2026-12-01): no posted-line cap. Totals come from SQL aggregation; drill-down lines are capped per row.
     const cappedReports=['trial_balance','income_statement','cash_movements','balances','source_totals'].map(kind=>({kind,read:()=>report(kind,'USD',kind==='balances'?null:'2026-01-01')}));
     for(let start=0;start<251;start+=10){
       const stmts:D1PreparedStatement[]=[];
@@ -219,11 +219,45 @@ describe('Phase H unified ledger reports and close',()=>{
       await db.batch(stmts);
       if(start===240)for(const {kind,read} of cappedReports)expect(await read()).toMatchObject({kind,line_count:500,balanced:true});
     }
-    for(const {read} of cappedReports)await expect(read()).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
+    for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:502,balanced:true});
+      for(const row of r.rows){expect(row.lines.length).toBeLessThanOrEqual(200);expect(row.lines_truncated).toBe(row.line_count>row.lines.length);}}
+    const big=await report('trial_balance','USD','2026-01-01');
+    expect(big.total).toMatchObject({debit:502/2,credit:502/2});expect(big.rows.reduce((n,r)=>n+r.debit,0)).toBe(251);
+    expect(big.rows.every(r=>r.line_count===251&&r.lines.length===200&&r.lines_truncated)).toBe(true);
     expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
     await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});
   },30000);
+  it('M1 review: SQL totals include every line of a long row, one response keeps a bounded number of lines, currencies stay apart',async()=>{
+    await enable('expense_payment');const db=env.DB,N=210,debitAccounts=['la_expense_payable','la_salary_payable','la_receivable'],creditAccounts=['la_cash','la_bank','la_gateway'];
+    const journal=(cur:'USD'|'EGP')=>{const j=ulid();return {j,head:db.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,'expense_payment',?2,'pay','2026-01-14',?3,'draft',?4,'user:u_admin',?4)").bind(j,ulid(),cur,at)};};
+    const line=(j:string,cur:string,account:string,debit:number,credit:number)=>db.prepare("INSERT INTO journal_lines(id,entry_id,currency,account_id,debit,credit,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,'user:u_admin')").bind(ulid(),j,cur,account,debit,credit,at);
+    for(let start=0;start<N;start+=10){const stmts:D1PreparedStatement[]=[];
+      for(let i=start;i<Math.min(start+10,N);i++){const {j,head}=journal('USD');stmts.push(head);
+        // Posted last, after the lines exist, like the other fixtures in this file.
+        debitAccounts.forEach((a,k)=>stmts.push(line(j,'USD',a,k+1,0)));creditAccounts.forEach((a,k)=>stmts.push(line(j,'USD',a,0,k+1)));
+        stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));}
+      await db.batch(stmts);}
+    const egp=journal('EGP');await db.batch([egp.head,line(egp.j,'EGP','la_expense_payable',7,0),line(egp.j,'EGP','la_cash',0,7),db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(egp.j,at)]);
+    const usd=await report('trial_balance','USD');
+    expect(usd.line_count).toBe(N*6);expect(usd.rows).toHaveLength(6);
+    // Row totals come from SQL over all 210 lines, not from the (at most 200) lines carried for drill-down.
+    const payable=usd.rows.find(r=>r.account_code==='expense_payable')!;
+    expect(payable).toMatchObject({line_count:N,debit:N*1,credit:0});expect(payable.lines.length).toBeLessThanOrEqual(200);expect(payable.lines_truncated).toBe(true);
+    expect(payable.lines.reduce((n,l)=>n+l.debit,0)).toBeLessThan(payable.debit);
+    expect(usd.rows.reduce((n,r)=>n+r.debit,0)).toBe(N*6);expect(usd.total).toMatchObject({debit:N*6,credit:N*6});
+    // One response never carries more than MAX_RESPONSE_LINES drill-down lines, and a row cut by the budget says so.
+    const carried=usd.rows.reduce((n,r)=>n+r.lines.length,0);expect(carried).toBe(MAX_RESPONSE_LINES);
+    expect(usd.rows.every(r=>r.lines_truncated===r.line_count>r.lines.length)).toBe(true);expect(usd.rows.some(r=>r.lines.length===0&&r.lines_truncated)).toBe(true);
+    // EGP is a separate report: its one journal never enters USD totals, and USD lines never enter EGP.
+    const e=await report('trial_balance','EGP');expect(e).toMatchObject({line_count:2,currency:'EGP',total:{debit:7,credit:7}});
+    expect(e.rows.flatMap(r=>r.lines).every(l=>l.currency==='EGP')).toBe(true);expect(usd.rows.flatMap(r=>r.lines).every(l=>l.currency==='USD')).toBe(true);
+  },60000);
+  it('cursor order follows SQL byte order, including characters outside the basic plane',()=>{
+    // UTF-16 comparison puts U+1F600 (surrogates start at D83D) before U+FF21; SQLite byte order puts it after.
+    expect('\u{1F600}'<'\uFF21').toBe(true);expect(compareKeys('\u{1F600}','\uFF21')).toBe(1);expect(compareKeys('\uFF21','\u{1F600}')).toBe(-1);
+    expect(compareKeys('a','ab')).toBe(-1);expect(compareKeys('b','a')).toBe(1);expect(compareKeys('x','x')).toBe(0);
+  });
   // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('each expense/payroll reconciliation view independently blocks service close and atomic raw close',async()=>{
     await enableAll();const f=await fixture(),e=await expense('USD'),p=await payroll(f.t,'USD');

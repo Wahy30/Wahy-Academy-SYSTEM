@@ -1,0 +1,45 @@
+// M2-M4 (master plan batch 1): HTTP adapters over the existing ledger report, journal, period state, close checklist and lock services.
+// Gate I (owner/admin) for reads, gate L (owner only) to close or reopen. The services re-check ledgerAuth themselves.
+import type { RouteHandler } from '../../contracts/module';
+import { financeCtx, noQuery, body } from './finance-auth';
+import { readLedgerReport, readLedgerJournal } from './ledger-reports';
+import { readPeriodState, changePeriodLock } from './ledger-periods';
+import { readPeriodCloseChecklist } from './ledger-close-checklist';
+import { invalid, readJson } from './validation';
+
+const one = (q: Record<string, string[]>, k: string): string | null => q[k]?.[0] ?? null;
+const page = (q: Record<string, string[]>, def: number) => {
+  const raw = one(q, 'limit'); if (raw === null) return def;
+  if (!/^\d{1,3}$/.test(raw)) return invalid('invalid limit'); return Number(raw);
+};
+const period = (c: Parameters<RouteHandler>[0]) => c.req.param('period');
+/** GET /billing/ledger/reports?kind&currency&period_end[&period_start][&limit][&after]. Balances take no period_start. */
+export const ledgerReportRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['kind', 'currency', 'period_start', 'period_end', 'limit', 'after']);
+  return c.json(await readLedgerReport(ctx, { kind: one(q, 'kind'), currency: one(q, 'currency'), period_start: one(q, 'period_start'), period_end: one(q, 'period_end'), limit: page(q, 50), after: one(q, 'after') }));
+};
+export const ledgerJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readLedgerJournal(ctx, c.req.param('id'))); };
+export const ledgerPeriodStateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readPeriodState(ctx, period(c))); };
+/** GET /billing/ledger/periods/:period/checklist[?limit&after] where after is the JSON cursor returned as next_cursor. */
+export const ledgerCloseChecklistRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['limit', 'after']), raw = one(q, 'after');
+  let after: unknown = null;
+  if (raw !== null) { try { after = JSON.parse(raw); } catch { return invalid('invalid cursor'); } }
+  return c.json(await readPeriodCloseChecklist(ctx, { period: period(c), limit: page(q, 50), after }));
+};
+/** POST /billing/ledger/periods/:period/lock { action, expected_version, expected_locked, reason? }. Reopen requires a reason, written to the audit record. */
+export const ledgerPeriodLockRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'L'); noQuery(c);
+  const b = body(await readJson(c.req.raw)), allowed = ['action', 'expected_version', 'expected_locked', 'reason'];
+  if (Object.keys(b).some((k) => !allowed.includes(k))) return invalid('invalid period fields');
+  if (b.action === 'reopen' && typeof b.reason !== 'string') return invalid('reopen reason required');
+  return c.json(await changePeriodLock(ctx, { ...b, period: period(c) }));
+};
+
+// ── M5: monthly exchange rates (append-only; newest id wins for a pair and date). Read owner/admin, write owner only. ──
+import { createExchangeRate, listExchangeRates } from './exchange-rates';
+export const exchangeRatesRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['from_currency', 'to_currency', 'limit']);
+  return c.json({ rates: await listExchangeRates(ctx, { from_currency: one(q, 'from_currency'), to_currency: one(q, 'to_currency'), limit: page(q, 24) }) });
+};
+export const createExchangeRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await createExchangeRate(ctx, await readJson(c.req.raw))); };

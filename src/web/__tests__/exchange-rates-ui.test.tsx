@@ -1,0 +1,37 @@
+// Exchange rate screen (master plan M5): access, exact rate scaling, owner-only form, separate currencies.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me, Role } from '../api';
+import { canOpenPage } from '../access';
+import { ExchangeRates, scaleRate, showRate } from '../../modules/billing/ui/ExchangeRates';
+const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'] });
+const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+const rate = { id: 'r1', from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-12-01', rate_scaled: 51_250_000, rate_scale: 1_000_000, created_by: 'user:x', created_at: '2026-12-01T10:00:00.000Z' };
+describe('exchange rate screen', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  it('scales rates exactly and rejects bad text', () => {
+    expect(scaleRate('51.25')).toBe(51_250_000); expect(scaleRate('0.000001')).toBe(1); expect(scaleRate('50')).toBe(50_000_000);
+    for (const t of ['', '0', '0.0', '-1', '1.2345678', 'abc', '1e3', '1,5']) expect(scaleRate(t)).toBeNull();
+    expect(showRate(51_250_000, 1_000_000)).toBe('51.25'); expect(showRate(50_000_000, 1_000_000)).toBe('50.0'); expect(showRate(1, 1_000_000)).toBe('0.000001');
+  });
+  it('only owner and admin can open the page', () => {
+    for (const r of ['owner', 'admin'] as const) expect(canOpenPage(me(r), 'exchangeRates')).toBe(true);
+    for (const r of ['sales', 'teacher', 'coordinator'] as const) expect(canOpenPage(me(r), 'exchangeRates')).toBe(false);
+  });
+  it('lists rates for admin without a form, owner gets the form and saves with a key', async () => {
+    const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? json({ ...rate }) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<ExchangeRates me={me('admin')} />));
+    expect(host.textContent).toContain('1 USD = 51.25 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+    await act(async () => root.render(<ExchangeRates me={me('owner')} />));
+    const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '51.5'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => btn.click());
+    const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!, body = JSON.parse(String(post[1]!.body));
+    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000 }); expect(typeof body.idempotency_key).toBe('string');
+  });
+});

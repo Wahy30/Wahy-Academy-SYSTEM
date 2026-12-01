@@ -84,7 +84,7 @@ describe('strict payment JSON on real HTTP route',()=>{
     await bad('{'+root+','+valid.slice(1),'invalid JSON or UTF-8');
     await bad('{"outer":{"x":1},"outer":2}','invalid JSON or UTF-8');
     const r=await raw(valid);expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({payment_id:expect.any(String),amount:3,currency:'USD',allocations:allocations.map(a=>({...a,status:'partial'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id))});
+    expect(await r.json()).toEqual({payment_id:expect.any(String),amount:3,currency:'USD',allocations:allocations.map(a=>({...a,status:'partial'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id)),ledger_warning:expect.any(String)});
     expect(await count('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f)).toBe(1);
     expect(await count('SELECT COUNT(*) AS n FROM payment_allocations')).toBe(2);
   });

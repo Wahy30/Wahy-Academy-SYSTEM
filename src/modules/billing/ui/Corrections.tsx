@@ -17,6 +17,12 @@ type CreditLot = { id: string; source_type: string; source_id: string; currency:
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
 const REFUND_REASONS = [['service_cancelled', 'الخدمة اتلغت'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
+// QA-I28: plain words for why a payment reversal is refused.
+export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
+  'payment must reconcile before reversal': 'الدفعة دي ملهاش قيد مرحّل في دفتر الحسابات (غالبًا اتسجلت والمصدر مقفول). المالك يرحّل القيد الناقص من «الأرصدة والتحويلات»، وبعدها يعكسها.',
+  'refunded payment cannot be reversed': 'الدفعة دي عليها مرتجع، فمينفعش تتعكس.',
+  'original payment period locked or unavailable': 'شهر الدفعة الأصلي مقفول أو القيد الأصلي مش متاح. افتح الشهر الأول أو راجع المالك.',
+};
 // QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
 export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund blocked: confirmed invoice needs a credit note first': 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يكون من رصيد إشعار دائن. اعمل إشعار دائن وأكّده من القسم اللي فوق، وبعدين اختار رصيده هنا.',
@@ -95,7 +101,7 @@ function ReversalSection() {
   const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && sure;
   const submit = async () => {
     if (!p) return; setBusy(true); setNotice(null);
-    try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, idempotency_key: crypto.randomUUID() }); setNotice({ ok: true, text: 'اتعكست الدفعة، والفواتير رجعت مفتوحة بالمبلغ ده.' }); setSure(false); await lookup.load(); }
+    try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: 'اتعكست الدفعة، والفواتير رجعت مفتوحة بالمبلغ ده.' }); setSure(false); await lookup.load(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <section className="billing-panel" aria-labelledby="reversal-h"><header className="billing-panel-heading"><div><h3 id="reversal-h">عكس دفعة</h3><p className="hint">لدفعة اتسجلت غلط أو مرتين. الدفعة الأصلية بتفضل في السجل، وبيتعمل قيد عكسي. الفلوس مبتتحركش من هنا.</p></div></header>

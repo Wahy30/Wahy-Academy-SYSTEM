@@ -61,12 +61,13 @@ export async function readLedgerHealth(ctx:Ctx){
  * duplicates, orphans or unsupported legacy refund payments. A19 permits a human-authorized
  * missing payment or unlinked historical refund to be explicitly deferred; other closed sources remain blocked. Caller loops missing IDs.
  */
-export async function backfillLedgerSource(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['source_type','source_id']),type=legacyType(v.source_type),id=sourceId(v.source_id);
+export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:string;owner:boolean}){
+  const actor=await ledgerAuth(ctx,why?.owner===true),v=fields(input,['source_type','source_id']),type=legacyType(v.source_type),id=sourceId(v.source_id);
   if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
   guardActor(ctx,actor);
   const result=await stageLegacy(ctx,type,id,undefined,true);
   if(ctx.tx.pending===0)return result;
+  if(why)ctx.tx.run('UPDATE payments SET updated_at=updated_at WHERE id=?1',[id],{entity:'ledger_backfill',entityId:id,action:'create',after:{source_type:type,reason:why.reason}});
   try{await ctx.tx.commit();}catch(e){
     if(!ledgerConflict(e)&&!/billing_(payment|refund)_deferral_conflict/i.test(String(e)))throw e;
     if((await sourceIssues(ctx.db,type,id)).length===0){
@@ -77,4 +78,12 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown){
     return conflict('legacy backfill conflicts with existing records');
   }
   return result;
+}
+
+/** QA-I28: owner-only, audited action that posts the ledger entry a payment (or refund/invoice) is missing, for example because its source was OFF when it was recorded. Same checks as the automatic backfill; a reason is required. */
+export async function postMissingJournal(ctx:Ctx,input:unknown){
+  const v=fields(input,['source_type','source_id','reason']);
+  if(v.source_type!=='payment')return invalid('only payments can be posted this way');
+  if(typeof v.reason!=='string'||v.reason.trim().length<3||v.reason.length>500)return invalid('reason of 3 to 500 characters required');
+  return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:v.source_id},{reason:v.reason.trim(),owner:true});
 }

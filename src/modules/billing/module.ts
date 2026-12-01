@@ -51,6 +51,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/ledger/opening-balances', handler:'setOpeningBalanceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reconciliations', handler:'accountReconciliationsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/reconciliations', handler:'reconcileAccountRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/post-missing-journal', handler:'postMissingJournalRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/fx-conversions', handler:'fxConversionRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/owner-drawings', handler:'ownerDrawingRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/owner-contributions', handler:'ownerContributionRoute', permission:'billing.recordPayment' },

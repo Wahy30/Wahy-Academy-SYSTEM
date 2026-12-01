@@ -82,3 +82,7 @@ import { convertCurrency, recordOwnerDrawing, recordOwnerContribution } from './
 export const fxConversionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await convertCurrency(ctx, body(await readJson(c.req.raw)))); };
 export const ownerDrawingRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerDrawing(ctx, body(await readJson(c.req.raw)))); };
 export const ownerContributionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerContribution(ctx, body(await readJson(c.req.raw)))); };
+
+// ── QA-I28: post the missing journal for a payment/refund/invoice (owner only, reason required, audited). ──
+import { postMissingJournal } from './ledger-reconciliation';
+export const postMissingJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await postMissingJournal(ctx, body(await readJson(c.req.raw)))); };

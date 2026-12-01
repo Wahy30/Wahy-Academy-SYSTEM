@@ -130,6 +130,29 @@ describe('marketing ad-only metrics (/reports/marketing-ads)', () => {
     expect(row((await view('marketing')).json).counts.conversations).toEqual({ value: null, small_sample: true }); // 12 < 20
   });
 
+  it('suppresses hours per dollar when fewer than k families contribute the added hours', async () => {
+    const t = await req('POST', '/teachers', 'admin', { name: 'Fake Teacher Hours', gender: 'female', subjects: ['tajweed'], languages: ['ar'], max_weekly_minutes: 600 });
+    expect(t.status).toBe(201);
+    const sub = async (phone: string) => {
+      const f = await createCard(phone);
+      const ch = await req('POST', '/families/' + f.family.id + '/children', 'admin', { name: 'Fake Child' });
+      expect(ch.status).toBe(201);
+      await env.DB.prepare("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-10-05','Africa/Cairo',?5,?5)")
+        .bind(ulid(), ch.json.children[0].id, f.family.id, t.json.teacher.id, new Date().toISOString()).run();
+    };
+    await spend('usd', '907', '1', 200000, 25, 0);
+    await fullCoverage();
+    for (let i = 0; i < 3; i++) await sub('+1310777' + String(1000 + i));
+    let r = await view('marketing');
+    expect(r.status).toBe(200);
+    expect(r.json.total.metrics.hours_added_per_dollar).toMatchObject({ value: null, small_sample: true });
+    for (let i = 3; i < 25; i++) await sub('+1310777' + String(1000 + i));
+    r = await view('marketing');
+    expect(r.status).toBe(200);
+    expect(r.json.total.metrics.hours_added_per_dollar.small_sample).toBe(false);
+    expect(r.json.total.metrics.hours_added_per_dollar.value).toBeGreaterThan(0);
+  });
+
   it('closed month without complete day coverage makes the ad-only numbers unavailable like full CAC', async () => {
     const fams = [];
     for (let i = 0; i < 25; i++) fams.push(await adFamily('904', '1', 'usd'));

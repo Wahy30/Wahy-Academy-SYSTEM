@@ -87,3 +87,9 @@ export const ownerContributionRoute: RouteHandler = async (c) => { const ctx = a
 import { recordManualRate, readManualRateDays } from './exchange-rates-manual';
 export const manualRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordManualRate(ctx, body(await readJson(c.req.raw)))); };
 export const manualRateDaysRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); return c.json(await readManualRateDays(ctx, { period: new URL(c.req.url).searchParams.get('period') })); };
+
+// ── M44: FX source settings (owner only for changes and the test). ──
+import { listFxSources, setFxSourceEnabled, testFxSource } from './fx-settings';
+export const fxSourcesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listFxSources(ctx)); };
+export const fxSourceEnableRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await setFxSourceEnabled(ctx, body(await readJson(c.req.raw)))); };
+export const fxSourceTestRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await testFxSource(ctx, body(await readJson(c.req.raw)))); };

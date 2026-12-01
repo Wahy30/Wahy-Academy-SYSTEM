@@ -24,7 +24,7 @@ function facts(v:Record<string,unknown>):RateFacts{
 }
 const byKey=(db:D1Database,key:string)=>db.prepare(`SELECT ${COLS} FROM exchange_rates WHERE idempotency_key_hash=?1`).bind(key).first<ExchangeRate>();
 export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<ExchangeRate>{
-  const actor=await ledgerAuth(ctx),v=fields(input,[...PAIR,'rate_scaled','idempotency_key']),f=facts(v),key=await correctionKey('exchange_rate',v.idempotency_key),old=await byKey(ctx.db,key);
+  const actor=await ledgerAuth(ctx,true),v=fields(input,[...PAIR,'rate_scaled','idempotency_key']),f=facts(v),key=await correctionKey('exchange_rate',v.idempotency_key),old=await byKey(ctx.db,key);
   if(old){if(old.created_by!==ctx.tx.actor||old.rate_scale!==FX_RATE_SCALE||old.rate_scaled!==f.rate_scaled||PAIR.some(k=>old[k]!==f[k]))return conflict('exchange rate replay differs');return old;}
   const row:ExchangeRate={id:ulid(),...f,rate_scale:FX_RATE_SCALE,created_at:ctx.now.toISOString(),created_by:ctx.tx.actor};
   guardActor(ctx,actor);

@@ -13,6 +13,7 @@ import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/led
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { postJournal } from '../src/modules/billing/ledger-posting';
 import { amount as correctionAmount,enabledSource,openDay } from '../src/modules/billing/correction-common';
+import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { ulid } from '../src/shared/ulid';
 import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,readCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
@@ -170,7 +171,7 @@ describe('Phase D2 settlement and credit consumption',()=>{
     expect(await snapshot()).toEqual(before);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment_reversal'").first<{n:number}>()).toEqual({n:0});
   });
-  it('QA-I26: month-close check flags a payment reversal whose payment was never posted',async()=>{
+  it('QA-I26: month-close check flags a payment reversal whose payment was never posted (view, checklist count, close trigger)',async()=>{
     const f=await confirmed();await enable('payment_reversal');await enable('journal_reversal');
     const q=await postedPayment(f.f,f.i,200);await reversePayment(ctx(admin),reversalInput(q.payment_id,'cash_correction'));
     const st=await env.DB.prepare("SELECT updated_at FROM financial_source_types WHERE code='payment'").first<{updated_at:string}>();
@@ -182,6 +183,7 @@ describe('Phase D2 settlement and credit consumption',()=>{
     expect(def).toContain('FROM payment_reversals r');
     const probe=def.replace('FROM payment_reversals r',"FROM (SELECT 'good' AS id,?1 AS payment_id UNION ALL SELECT 'bad',?2) r");
     expect((await env.DB.prepare(probe).bind(q.payment_id,p.payment_id).all()).results).toEqual([{source_type:'payment_reversal',source_id:'bad',issue:'orphan'}]);
+    expect(await readPeriodCloseChecklist(ctx(),{period:'2026-01',limit:100,after:null})).toMatchObject({orphan_payment_reversal_count:0});
     expect(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='ledger_period_payment_reversal_original'").first()).toBeTruthy();
   });
   it('unallocates a multi-invoice payment to reusable credit without changing original receipts',async()=>{

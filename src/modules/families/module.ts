@@ -26,6 +26,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/families', handler: 'list', permission: 'families.read' },
     { method: 'GET', path: '/families/lost', handler: 'lost', permission: 'families.read' },
     { method: 'GET', path: '/families/lookup', handler: 'lookup', permission: 'families.phones.read' },
+    { method: 'GET', path: '/families/names', handler: 'names', permission: 'families.read' },
     { method: 'GET', path: '/families/:id', handler: 'get', permission: 'families.read' },
     { method: 'POST', path: '/families', handler: 'create', permission: 'families.write' },
     { method: 'PATCH', path: '/families/:id', handler: 'update', permission: 'families.write' },

@@ -78,6 +78,24 @@ function familyView(f: FamilyRow) {
   };
 }
 
+const firstWord = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.trim().split(/\s+/)[0]! : null;
+/** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
+export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
+  const ids = [...new Set((rawIds ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
+  if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  const names: Record<string, { parent_name: string | null; children: Record<string, string> }> = {};
+  if (ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing') return { names };
+  const sc = scopeWhere(ctx.auth, 'f.assignee_id');
+  const ph = ids.map(() => '?').join(',');
+  const fams = (await ctx.db.prepare(`SELECT f.id, f.parent_name FROM families f WHERE f.id IN (${ph}) AND f.deleted_at IS NULL AND ${sc.sql}`).bind(...ids, ...sc.params).all<{ id: string; parent_name: string | null }>()).results;
+  if (fams.length === 0) return { names };
+  const fph = fams.map(() => '?').join(',');
+  const kids = (await ctx.db.prepare(`SELECT id, family_id, name FROM children WHERE family_id IN (${fph}) AND deleted_at IS NULL`).bind(...fams.map((f) => f.id)).all<{ id: string; family_id: string; name: string | null }>()).results;
+  for (const f of fams) names[f.id] = { parent_name: firstWord(f.parent_name), children: {} };
+  for (const k of kids) { const n = firstWord(k.name); if (n) names[k.family_id]!.children[k.id] = n; }
+  return { names };
+}
+
 export async function getCard(ctx: Ctx, id: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, id);
   const phones = canSeePhones(ctx.auth);

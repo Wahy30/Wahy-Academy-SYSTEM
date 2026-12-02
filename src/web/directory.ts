@@ -7,7 +7,7 @@ import { can, permissionScope } from './access';
 export interface FamilyName { parent_name: string | null; children: Record<string, string> }
 export interface Directory { teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null }
 
-const MAX_FAMILIES = 60;
+const MAX_FAMILIES = 100;
 const cache = new Map<string, Promise<unknown>>();
 const once = <T,>(key: string, load: () => Promise<T>): Promise<T> => {
   let p = cache.get(key) as Promise<T> | undefined;
@@ -22,13 +22,20 @@ async function loadTeachers(me: Me): Promise<Record<string, string>> {
   for (const t of Array.isArray(data?.teachers) ? data.teachers : []) { const r = rec(t); if (r && typeof r.id === 'string' && typeof r.name === 'string') out[r.id] = r.name; }
   return out;
 }
-async function loadFamily(me: Me, id: string): Promise<FamilyName | null> {
-  const data = rec(await once('f:' + me.user.id + ':' + id, () => api<unknown>('GET', '/families/' + encodeURIComponent(id))));
-  const f = rec(data?.family);
-  if (!f || f.id !== id) return null;
-  const children: Record<string, string> = {};
-  for (const c of Array.isArray(data?.children) ? data.children : []) { const r = rec(c); if (r && typeof r.id === 'string' && typeof r.name === 'string' && r.name) children[r.id] = r.name; }
-  return { parent_name: typeof f.parent_name === 'string' && f.parent_name ? f.parent_name : null, children };
+/** One batched call (first names only, scope-filtered by the server). Ids missing from the answer are out of this account's scope. */
+async function loadFamilies(me: Me, ids: string[]): Promise<Record<string, FamilyName>> {
+  const data = rec(await once('fn:' + me.user.id + ':' + [...ids].sort().join(','), () => api<unknown>('GET', '/families/names?ids=' + ids.map(encodeURIComponent).join(','))));
+  const out: Record<string, FamilyName> = {};
+  const names = rec(data?.names);
+  for (const id of ids) {
+    const f = rec(names?.[id]);
+    if (!f) continue;
+    const children: Record<string, string> = {};
+    const kids = rec(f.children);
+    for (const [cid, nm] of Object.entries(kids ?? {})) if (typeof nm === 'string' && nm) children[cid] = nm;
+    out[id] = { parent_name: typeof f.parent_name === 'string' && f.parent_name ? f.parent_name : null, children };
+  }
+  return out;
 }
 
 export function useDirectory(me: Me | undefined, familyIds: (string | null | undefined)[], needTeachers = true): Directory {
@@ -46,7 +53,7 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   useEffect(() => {
     if (!ids.length) return;
     let live = true;
-    for (const id of ids) loadFamily(me!, id).then(f => { if (live && f) setFamilies(old => old[id] ? old : { ...old, [id]: f }); }, () => undefined);
+    loadFamilies(me!, ids).then(f => { if (live) setFamilies(old => ({ ...old, ...f })); }, () => undefined);
     return () => { live = false; };
   }, [ids, me]);
   return {

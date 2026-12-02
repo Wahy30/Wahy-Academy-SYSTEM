@@ -31,7 +31,8 @@ it('footer rows come only from academy settings; empty fields never appear and n
   const bare = buildFooter({ ...academy, whatsapp: '', email: '  ', website: '' }, 'ar');
   expect(bare.filter(r => r.icon)).toEqual([]); expect(bare.map(r => r.text)).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية تجريبية']);
   const full = buildFooter({ ...academy, address: 'Cairo', payment_details: 'Bank X\n\n IBAN 1 ', invoice_notes: 'Pay on time' }, 'en').map(r => r.text);
-  expect(full).toEqual(expect.arrayContaining(['Pay on time', 'Payment details', 'Bank X', 'IBAN 1', 'Cairo']));
+  expect(full).toEqual(expect.arrayContaining(['Pay on time', 'Cairo']));
+  expect(full).not.toContain('Payment details'); expect(full).not.toContain('Bank X'); expect(full).not.toContain('IBAN 1');
   expect(buildFooter({ ...academy, payment_details: '' }, 'en').some(r => r.text === 'Payment details')).toBe(false);
   expect(JSON.stringify(buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234').footer)).not.toMatch(/wahy|@|\+20/i);
 });

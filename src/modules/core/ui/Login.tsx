@@ -51,7 +51,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <form className="card login-card" onSubmit={submit}>
-        <img src="/logo.jpg" alt="أكاديمية وحي" className="logo" />
+        <img src="/logo.png" alt="أكاديمية وحي" className="logo" />
         <h1>سيستم وحي</h1>
         {step === 'password' && (
           <>

@@ -53,8 +53,6 @@ export function buildFooter(a: AcademyInfo, lang: InvoiceLang): InvoiceFooterRow
   const T = TEXT[lang], name = (lang === 'en' ? a.name_en || a.name : a.name || a.name_en).trim(), rows: InvoiceFooterRow[] = [{ text: T.notReceipt }];
   if (lang === 'ar') rows.push({ text: name ? 'شكرًا لثقتكم ب' + name : 'شكرًا لثقتكم' }); else rows.push({ text: name ? 'Thank you for choosing ' + name : 'Thank you' });
   const notes = a.invoice_notes.trim(); if (notes) rows.push({ text: notes });
-  const pay = a.payment_details.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 8);
-  if (pay.length) { rows.push({ text: T.payment, title: true }); for (const l of pay) rows.push({ text: l }); }
   if (a.whatsapp.trim()) rows.push({ icon: 'whatsapp', text: isolateLtr(a.whatsapp.trim()) });
   if (a.email.trim()) rows.push({ icon: 'email', text: isolateLtr(a.email.trim()) });
   if (a.website.trim()) rows.push({ icon: 'web', text: isolateLtr(a.website.trim()) });

@@ -118,7 +118,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const group = pageGroup(page);
   return <div className={menuOpen ? 'shell menu-open' : 'shell'}>
     <aside className="sidebar" id="app-sidebar">
-      <div className="sidebar-brand"><img src="/logo.jpg" alt="" /><div><strong>أكاديمية وحي</strong><span>نظام الإدارة</span></div></div>
+      <div className="sidebar-brand"><img src="/logo.png" alt="" /><div><strong>أكاديمية وحي</strong><span>نظام الإدارة</span></div></div>
       <Navigation me={me} page={page} onNavigate={go} />
       <div className="sidebar-foot">قرآن · تجويد · دراسات إسلامية</div>
     </aside>

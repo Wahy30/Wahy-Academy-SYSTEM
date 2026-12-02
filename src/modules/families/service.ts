@@ -97,9 +97,14 @@ export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
   const sc = scopeWhere(ctx.auth, 'f.assignee_id');
   // One JSON parameter for the ids (D1 allows 100 bound variables per statement), same visibility as the family card: not deleted/merged, not anonymized, inside scope.
   const idsJson = JSON.stringify(ids);
-  const fams = (await ctx.db.prepare(`SELECT f.id, f.parent_name FROM families f WHERE f.id IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND ${sc.sql}`).bind(idsJson, ...sc.params).all<{ id: string; parent_name: string | null }>()).results;
+  // استعلامين مستقلين ← batch واحد (رحلة واحدة لـ D1 بدل اتنين ورا بعض)؛ الأطفال بيتفلتروا بنفس شروط الأسرة فمفيش اعتماد على النتيجة الأولى.
+  const [famRes, kidRes] = await ctx.db.batch<any>([
+    ctx.db.prepare(`SELECT f.id, f.parent_name FROM families f WHERE f.id IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND ${sc.sql}`).bind(idsJson, ...sc.params),
+    ctx.db.prepare(`SELECT c.id, c.family_id, c.name FROM children c JOIN families f ON f.id = c.family_id WHERE c.family_id IN (SELECT value FROM json_each(?)) AND c.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND ${sc.sql}`).bind(idsJson, ...sc.params),
+  ]);
+  const fams = famRes!.results as { id: string; parent_name: string | null }[];
   if (fams.length === 0) return render();
-  const kids = (await ctx.db.prepare(`SELECT c.id, c.family_id, c.name FROM children c JOIN families f ON f.id = c.family_id WHERE c.family_id IN (SELECT value FROM json_each(?)) AND c.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND ${sc.sql}`).bind(idsJson, ...sc.params).all<{ id: string; family_id: string; name: string | null }>()).results;
+  const kids = kidRes!.results as { id: string; family_id: string; name: string | null }[];
   for (const f of fams) names.set(f.id, { parent_name: firstWord(f.parent_name), children: new Map() });
   for (const k of kids) { const n = firstWord(k.name); const e = names.get(k.family_id); if (n && e) e.children.set(k.id, n); }
   return render();

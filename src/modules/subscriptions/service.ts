@@ -88,16 +88,14 @@ const canSeeNotes = (auth: Authorization) =>
 /** L-03: الباقات والجداول لكل القائمة بقراية واحدة (batch) بدل اتنين لكل اشتراك. */
 async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date) {
   if (!rows.length) return [];
-  const [pk, sc] = await db.batch([
+  const [[pk, sc], visible] = await Promise.all([db.batch([
     db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active FROM packages WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...new Set(rows.map((r) => r.package_id))])),
     db.prepare(`SELECT id, subscription_id, weekday, start_local, tz FROM schedules WHERE subscription_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
       ORDER BY weekday, start_local, id`).bind(JSON.stringify(rows.map((r) => r.id))),
-  ]);
+  ]), nonAnonymizedFamilyIds(db, canSeeNotes(auth) ? rows.map(r => r.family_id) : [])]);
   const pkgs = new Map((pk!.results as PackageRow[]).map((p) => [p.id, p]));
   const scheds = new Map<string, ScheduleRow[]>();
   for (const r of sc!.results as ScheduleRow[]) scheds.set(r.subscription_id, [...(scheds.get(r.subscription_id) ?? []), r]);
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const visible = await nonAnonymizedFamilyIds(db, canSeeNotes(auth) ? rows.map(r => r.family_id) : []);
   return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now, visible.has(r.family_id)));
 }
 
@@ -146,10 +144,8 @@ const canSeeJoinUrl = (auth: Authorization) =>
 async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[]) {
   const showLink = canSeeJoinUrl(auth);
   const ids = rows.map(r => r.family_id);
-  const tz = await familyTimezones(db, ids);
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const visible = await nonAnonymizedFamilyIds(db, ids);
-  const defaults = showLink ? await teacherDefaultJoinUrls(db, rows.map(r => r.teacher_id)) : new Map<string, string>();
+  // القراءات المستقلة بالتوازي (كل واحدة رحلة لـ D1)؛ اسم الطفل بعد ما نعرف الأسر المسموحة.
+  const [tz, visible, defaults] = await Promise.all([familyTimezones(db, ids), nonAnonymizedFamilyIds(db, ids), showLink ? teacherDefaultJoinUrls(db, rows.map(r => r.teacher_id)) : Promise.resolve(new Map<string, string>())]);
   // اسم الطفل بس (مش سجل الأسرة) للحصة المسموح بيها؛ المدرس بيعرف يتعرف على الطالب من غير صلاحية families.read. أسرة مخفية الهوية ← مفيش اسم.
   const childNames = new Map<string, string>();
   const subIds = [...new Set(rows.filter((r) => visible.has(r.family_id)).map((r) => r.subscription_id))];

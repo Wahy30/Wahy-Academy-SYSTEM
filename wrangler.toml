@@ -32,6 +32,11 @@ preview_urls = false
 # Staging runs the same schedule as production: 5-minute cron plus the daily one.
 crons = ["*/5 * * * *", "0 3 * * *"]
 
+# D1 staging بيشتغل في WNAM والمستخدمين في مصر: كل استعلام كان رحلة عبر المحيط. Smart Placement بيقرّب الـ Worker من الـ D1 (رحلة واحدة من المتصفح بدل رحلة لكل استعلام).
+# staging بس لحد ما يتقاس قبل/بعد؛ مش على production.
+[env.staging.placement]
+mode = "smart"
+
 [env.staging.vars]
 APP_ENV = "staging"
 

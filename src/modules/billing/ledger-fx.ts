@@ -7,7 +7,7 @@ import { isId,invalid,conflict } from './validation';
 import type { Ctx } from './service';
 import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { stageJournal } from './ledger-posting';
-import { FX_RATE_SCALE } from './exchange-rates';
+import { DIRECTION_BOUNDS as FX_BOUNDS,FX_RATE_SCALE } from './exchange-rates';
 import type { Currency } from '../../contracts/types';
 
 const CATEGORY_SQL="SELECT id FROM financial_category_history WHERE category_id='fc_fx_difference' AND active=1 ORDER BY version DESC LIMIT 1"; // latest active version (recordGatewayFee pattern), never a pinned id
@@ -33,6 +33,7 @@ export function expectedEgp(usdMinor:number,rateScaled:number):number{
   if(n>BigInt(Number.MAX_SAFE_INTEGER))return invalid('converted amount too large');
   return neg?-Number(n):Number(n);
 }
+const FX_USD_EGP_BOUNDS=FX_BOUNDS['USD:EGP']!;
 export async function convertCurrency(ctx:Ctx,input:unknown){
   const args=await ledgerAuth(ctx);await requireSource(ctx,'fx_conversion');
   const v=fields(input,['conversion_id','usd_account_id','egp_account_id','usd_amount','egp_amount','posting_date']);
@@ -45,7 +46,8 @@ export async function convertCurrency(ctx:Ctx,input:unknown){
   const stored=await ctx.db.prepare('SELECT reference_rate_id FROM fx_conversion_rates WHERE conversion_id=?1').bind(v.conversion_id).first<{reference_rate_id:string}>();
   const rate=stored
     ?await ctx.db.prepare('SELECT id,rate_scaled FROM exchange_rates WHERE id=?1').bind(stored.reference_rate_id).first<{id:string;rate_scaled:number}>()
-    :await ctx.db.prepare("SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<{id:string;rate_scaled:number}>();
+    // تدقيق ٣٠ M4: اختيار مرجع لتحويل جديد بيفشل مغلق ضد صفوف ما قبل الحارس — صف خارج حدود الاتجاه ميتختارش، بيتخطى لأحدث صف سليم. إعادة التشغيل من مرجع مخزن مبتتغيرش.
+    :await ctx.db.prepare(`SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${FX_USD_EGP_BOUNDS[0]} AND ${FX_USD_EGP_BOUNDS[1]} ORDER BY effective_date DESC,id DESC LIMIT 1`).bind(day).first<{id:string;rate_scaled:number}>();
   if(!rate)return conflict('no USD to EGP reference rate on or before this date; record the rate first');
   const expected=expectedEgp(usd,rate.rate_scaled),diff=expected-egp; // > 0 loss, < 0 gain
   guardActor(ctx,args);

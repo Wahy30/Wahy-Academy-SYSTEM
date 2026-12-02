@@ -1,6 +1,7 @@
 // M38 (accountant decision Q16, relayed by the parent): reports stay per currency. For RATIO metrics only (CAC, margin, payback, LTV) amounts are
 // expressed in USD: USD stays as is, EGP is converted at the effective rate (latest non-held USD to EGP rate on or before the metric day).
 // The rate and its date are returned with the number so the screen shows them next to it. Source journals are never changed.
+import { DIRECTION_BOUNDS } from './exchange-rates';
 import { FX_RATE_SCALE } from './exchange-rates';
 import { invalid,conflict } from './validation';
 export interface RatioRate{rate_scaled:number;effective_date:string;source:string|null;status:string}
@@ -15,7 +16,8 @@ export function egpToUsd(egpMinor:number,rateScaled:number):number{
   return Number(n);
 }
 export async function effectiveRate(db:D1Database,day:string):Promise<RatioRate|null>{
-  return await db.prepare("SELECT rate_scaled,effective_date,source,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<RatioRate>();
+  // تدقيق ٣٠ M4: نفس الفشل المغلق — صف موروث خارج حدود الاتجاه ميتختارش لحساب جديد.
+  return await db.prepare(`SELECT rate_scaled,effective_date,source,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]} ORDER BY effective_date DESC,id DESC LIMIT 1`).bind(day).first<RatioRate>();
 }
 /** Combines per-currency totals into one USD figure for a ratio. Without an EGP amount no rate is needed. With one and no rate: conflict (never guess a rate). */
 export async function ratioUsd(db:D1Database,totals:{USD:number;EGP:number},day:string):Promise<RatioUsd>{

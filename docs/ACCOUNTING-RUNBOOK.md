@@ -126,4 +126,19 @@ Other operational/notification settings are in src/config/registry.ts and the ow
 - Late legacy receipt decision A19, full legacy raw immutability A06, legacy adoption, paid expense/payroll correction, reversal-origin refunds, final teacher/child privacy/retention, accounting/legal sign-off. Missing or corrupt documents outside the supported paths have no safe generic repair service.
 - This is a static code-grounded operating guide. No live workflow was exercised; exact UI route names, operational escalation SLA, accounting/legal validity, actual D1 production capacity and real settings are unverified. Obtain owner approval and independent human accountant/lawyer review before real use.
 
+## 9. FX legacy inventory (audit t30 M4)
+
+New conversions and ratio calculations never select an out-of-direction-bounds rate (fail closed at selection). Before relying on that, inventory rows that predate the 0105/0120 guards on each environment (staging first, then production at go-live):
+
+```sql
+SELECT from_currency, to_currency, COUNT(*) AS rows_total,
+  SUM(CASE WHEN (from_currency='USD' AND to_currency='EGP' AND (rate_scaled<5000000 OR rate_scaled>500000000))
+        OR (from_currency='EGP' AND to_currency='USD' AND (rate_scaled<2000 OR rate_scaled>200000)) THEN 1 ELSE 0 END) AS out_of_bounds
+FROM exchange_rates WHERE status<>'held' GROUP BY 1,2;
+```
+
+- `out_of_bounds = 0`: item closed, documented. Nothing else to do — selection already fails closed.
+- `out_of_bounds > 0`: record a reviewed replacement manual rate for the affected direction/day range (owner, confirm_large_change flow); the bad rows stay in place untouched (immutable history) and are simply never selected.
+- Historical journals keep their original stored reference; replay is unaffected either way.
+
 Technical reference: src/modules/billing/{ledger-common,ledger-catalog,ledger-posting,ledger-legacy,ledger-reconciliation,ledger-periods,ledger-close-checklist,ledger-deferral,ledger-reports,invoice-drafts,invoice-lifecycle,credit-notes,credit-applications,payment-reversals,refunds,ad-spend,ad-spend-ledger,expenses,expense-ledger,payroll,payroll-ledger,service,requests}.ts; src/config/registry.ts; migrations/0030–0044. Policy references use the current owner register IDs; do not treat this snapshot as another approval register.

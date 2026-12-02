@@ -562,6 +562,23 @@ describe('M32 FX conversion and M33 owner current account',()=>{
     await convertCurrency(ctx(admin),{...base,posting_date:'2026-01-10'});
     await expect(convertCurrency(ctx(admin),{...base,posting_date:'2026-01-10',egp_amount:4700})).rejects.toThrow(/conflicts/);
   });
+  it('M4: صف موروث خارج حدود الاتجاه (0080/0099 manual_legacy) ميتختارش مرجعًا لتحويل جديد — بيتخطى لأحدث سعر سليم، ولو هو الوحيد يرفض بفشل مغلق',async()=>{
+    // محاكاة صف من عهد 0080 (قبل حارس 0105/0120): بنحفظ الحارس وبنرجعه زي ما هو بعد الإدراج — نفس نمط accounting-a20
+    const legacy=async(d:string,n:number,key:string)=>{
+      const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+      await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+      await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,'user:u_owner','manual_legacy','accepted')").bind(ulid(),d,n,key,new Date().toISOString()).run();
+      await env.DB.prepare(g).run();
+    };
+    await rate('2026-01-01',48_500_000);
+    await legacy('2026-01-05',1_000_000,'legacy_m4_a'); // 1 EGP/USD — زبالة ما قبل الحارس، أحدث من السعر السليم
+    const usd=await acct('bank'),egp=await acct('cash');
+    const r=await convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:usd,egp_account_id:egp,usd_amount:10000,egp_amount:485000,posting_date:'2026-01-10'});
+    expect(r).toMatchObject({expected_egp:485000,difference:0,reference_rate_scaled:48_500_000}); // اتخطى للسليم الأقدم
+    await legacy('2025-12-01',2_000_000,'legacy_m4_b'); // صف زبالة تاني هو الوحيد المؤهل قبل يناير
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:usd,egp_account_id:egp,usd_amount:100,egp_amount:4850,posting_date:'2025-12-15'})).rejects.toThrow(/reference rate/); // الموروث وحده = فشل مغلق
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM fx_conversion_rates r JOIN exchange_rates e ON e.id=r.reference_rate_id WHERE e.rate_scaled<5000000").first<{n:number}>()).toMatchObject({n:0}); // مفيش مرجع اتخزن من صف زبالة
+  });
   it('owner drawing and contribution: owner only, move the owner current account, never touch revenue or expense',async()=>{
     const cash=await acct('cash');
     await expect(recordOwnerDrawing(ctx(admin),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:100,posting_date:'2026-01-10'})).rejects.toThrow(/administration/);
@@ -816,6 +833,16 @@ describe('M38 ratio metrics in USD at the effective rate',()=>{
     expect(a).toMatchObject({usd_minor:2500,usd_part:500,egp_part:100000,egp_as_usd:2000,rate:{rate_scaled:50_000_000,effective_date:'2030-01-10'}});
     expect((await ratioUsd(env.DB,{USD:0,EGP:96_000},'2030-01-05')).rate).toMatchObject({effective_date:'2030-01-01'});
     expect(await effectiveRate(env.DB,'2000-01-01')).toBeNull();
+  });
+  it('M4: النسب بردو بتتخطى صفوف ما قبل الحارس خارج الحدود وتفشل مغلقة لو مفيش غيرها',async()=>{
+    // تواريخ 2045 بعيدة عن أسعار الاختبارات التانية (الجدول append-only ومشترك جوه الملف)
+    await rate('2045-01-01',48_000_000);
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES(?1,'USD','EGP','2045-01-10',1000000,1000000,'legacy_m4_ratio',?2,'user:u_owner','manual_legacy','accepted')").bind(ulid(),new Date().toISOString()).run();
+    await env.DB.prepare(g).run();
+    expect((await ratioUsd(env.DB,{USD:0,EGP:96_000},'2045-01-15')).rate).toMatchObject({effective_date:'2045-01-01',rate_scaled:48_000_000}); // الأحدث زبالة ← بيتخطى
+    expect((await effectiveRate(env.DB,'2045-01-15'))).toMatchObject({effective_date:'2045-01-01'});
   });
   it('rejects a converted amount above the safe integer range instead of losing minor units (Codex P2 #31)',()=>{
     expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,3)).toThrow(/too large/);

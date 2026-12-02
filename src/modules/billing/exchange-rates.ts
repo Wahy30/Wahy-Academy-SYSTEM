@@ -11,7 +11,7 @@ import { JUMP_PCT } from './fx-rate-sources';
 export const FX_RATE_SCALE=1_000_000;
 // t21: provenance يدوي صريح بس — ممنوع انتحال مصدر تلقائي أو حالة accepted عشان اليوم مايتقفلش على سعر ملفّق.
 // تدقيق ٣٠ M2: الحدود حسب الاتجاه — USD→EGP من ٥ لـ ٥٠٠ جنيه للدولار، والعكس EGP→USD من ٠٫٠٠٢ لـ ٠٫٢ دولار للجنيه (شامل الطرفين). نفس الحدود في ترحيل 0120.
-const DIRECTION_BOUNDS:Record<string,readonly [number,number]>={'USD:EGP':[5_000_000,500_000_000],'EGP:USD':[2_000,200_000]};
+export const DIRECTION_BOUNDS:Record<string,readonly [number,number]>={'USD:EGP':[5_000_000,500_000_000],'EGP:USD':[2_000,200_000]};
 const LAST_USD_EGP="SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1";
 const MANUAL_SOURCES=['manual_cbe','manual_bank','manual_other'] as const;
 interface RatePair{from_currency:Currency;to_currency:Currency;effective_date:string}

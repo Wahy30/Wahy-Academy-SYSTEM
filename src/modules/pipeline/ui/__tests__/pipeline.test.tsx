@@ -49,7 +49,7 @@ describe('pipeline sales guards',()=>{
     await expect(getBoard(me('teacher'),signal())).rejects.toMatchObject({code:'forbidden'});expect(transport).not.toHaveBeenCalled();
   });
   it('blocks_move_for_read_only_user',async()=>{
-    await render('marketing');expect(host.textContent).toContain('أسرة تجريبية');expect(button('نقل الكارت')).toBeUndefined();
+    await render('marketing');expect(host.textContent).toContain('أسرة تجريبية');expect(button('نقل بطاقة الأسرة')).toBeUndefined();
     const body=moveBody(card(),'qualified','','')!;
     await expect(moveCard(me('marketing'),card(),body,signal())).rejects.toMatchObject({code:'forbidden'});expect(posts()).toHaveLength(0);
   });
@@ -99,31 +99,31 @@ describe('pipeline sales guards',()=>{
     postAck=ack({history_id:'fictional-wrong'});await expect(moveCard(me('sales'),card(),moveBody(card(),'qualified','','')!,signal())).rejects.toMatchObject({code:'internal'});
   });
   it('blocks_move_for_anonymized_card',async()=>{
-    detail=family(true);await render('sales');await click('نقل الكارت');expect(host.textContent).toContain('الكارت غير متاح للتعديل');
+    detail=family(true);await render('sales');await click('نقل بطاقة الأسرة');expect(host.textContent).toContain('بطاقة الأسرة غير متاح للتعديل');
     expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.querySelector('fieldset')?.disabled).toBe(true);expect(posts()).toHaveLength(0);
   });
   it('uses_only_catalog_reasons_for_terminal_move',async()=>{
-    await render('sales');await click('نقل الكارت');await choose('lost');
+    await render('sales');await click('نقل بطاقة الأسرة');await choose('lost');
     expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.textContent).toContain('سبب سعر مخصص');expect(host.textContent).not.toContain('خارج السوق مخصص');
     await choose('price',1);expect(button('تأكيد النقل')?.disabled).toBe(false);
     await choose('disqualified');expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.textContent).toContain('خارج السوق مخصص');
   });
   it('supports_keyboard_move_without_drag',async()=>{
-    await render('sales');const move=button('نقل الكارت');expect(move?.type).toBe('button');expect(move?.disabled).toBe(false);
-    await click('نقل الكارت');const select=host.querySelector('select');expect(select).toBeInstanceOf(HTMLSelectElement);expect(document.activeElement).toBe(select);await choose('qualified');expect(button('تأكيد النقل')?.type).toBe('submit');
+    await render('sales');const move=button('نقل بطاقة الأسرة');expect(move?.type).toBe('button');expect(move?.disabled).toBe(false);
+    await click('نقل بطاقة الأسرة');const select=host.querySelector('select');expect(select).toBeInstanceOf(HTMLSelectElement);expect(document.activeElement).toBe(select);await choose('qualified');expect(button('تأكيد النقل')?.type).toBe('submit');
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     expect(posts()).toHaveLength(1);expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({to_stage_key:'qualified',expected_last_history_id:null});
     expect([...host.querySelectorAll('section[aria-label]')].find(el=>el.getAttribute('aria-label')===columnLabel('qualified'))?.textContent).toContain('أسرة تجريبية');
   });
   it('requires_board_review_after_uncertain_move',async()=>{
-    serverFailure=true;await render('sales');await click('نقل الكارت');await choose('qualified');await click('تأكيد النقل');
-    expect(posts()).toHaveLength(1);expect(button('نقل الكارت')?.disabled).toBe(true);expect(button('تحديث اللوحة')?.disabled).toBe(true);
+    serverFailure=true;await render('sales');await click('نقل بطاقة الأسرة');await choose('qualified');await click('تأكيد النقل');
+    expect(posts()).toHaveLength(1);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(true);expect(button('تحديث اللوحة')?.disabled).toBe(true);
     expect(requests('GET','/api/pipeline/board')).toHaveLength(1);
     await click('مراجعة اللوحة من السيرفر');expect(requests('GET','/api/pipeline/board')).toHaveLength(2);
-    expect(posts()).toHaveLength(1);expect(button('نقل الكارت')?.disabled).toBe(false);
+    expect(posts()).toHaveLength(1);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(false);
   });
   it('refreshes_after_conflict_without_replay',async()=>{
-    conflict=true;await render('sales');await click('نقل الكارت');await choose('qualified');await click('تأكيد النقل');
+    conflict=true;await render('sales');await click('نقل بطاقة الأسرة');await choose('qualified');await click('تأكيد النقل');
     expect(posts()).toHaveLength(1);expect(requests('GET','/api/pipeline/board')).toHaveLength(2);expect(button('تأكيد النقل')).toBeUndefined();
     expect([...host.querySelectorAll('section[aria-label]')].find(el=>el.getAttribute('aria-label')===columnLabel('trial_booked'))?.textContent).toContain('أسرة تجريبية');expect(host.textContent).toContain('البيانات اتغيرت');
   });

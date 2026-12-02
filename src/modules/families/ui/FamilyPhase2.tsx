@@ -49,8 +49,8 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
       <label>النطاق<select value={scope} disabled={busy} onChange={e => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>تاريخ الموافقة (القاهرة)<input type="datetime-local" value={given} required disabled={busy} onChange={e => setGiven(e.target.value)} /></label>
-      <label>الدليل (لينك الرسالة أو ملاحظة)<input value={evidence} maxLength={500} required disabled={busy} onChange={e => setEvidence(e.target.value)} /></label>
-      <label>الرأي نفسه (نص أو لينك)<textarea rows={2} maxLength={2000} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
+      <label>الدليل (رابط الرسالة أو ملاحظة)<input value={evidence} maxLength={500} required disabled={busy} onChange={e => setEvidence(e.target.value)} /></label>
+      <label>الرأي نفسه (نص أو رابط)<textarea rows={2} maxLength={2000} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
       <label className="check"><input type="checkbox" checked={media} disabled={busy} onChange={e => setMedia(e.target.checked)} /> ولي الأمر وافق صراحةً على صور/صوت الطفل</label>
       <button type="submit" disabled={busy}>تسجيل موافقة</button>
     </form>}

@@ -34,7 +34,7 @@ export function Broadcasts({ me }: { me: Me }) {
   async function createSegment(e: FormEvent) {
     e.preventDefault(); if (!f) return;
     const params = f.params.includes('stage_key') ? { stage_key: stage } : { days: Number(days) };
-    if (await act('POST', '/conversations/segments', { name: name.trim(), filter_key: filter, params }, 'اتعملت الشريحة.')) setName('');
+    if (await act('POST', '/conversations/segments', { name: name.trim(), filter_key: filter, params }, 'تمّ إنشاء الشريحة.')) setName('');
   }
   async function doPreview() {
     setPreview(null);
@@ -42,7 +42,7 @@ export function Broadcasts({ me }: { me: Me }) {
     if (r) setPreview(r);
   }
   async function createBroadcast() {
-    if (await act('POST', '/conversations/broadcasts', { segment_id: segment, ...message() }, 'اتعملت مسودة إرسال. محتاجة موافقة الإدارة أو المالك.')) { setPreview(null); setText(''); setTpl(''); }
+    if (await act('POST', '/conversations/broadcasts', { segment_id: segment, ...message() }, 'تمّ إنشاء مسودة إرسال. محتاجة موافقة الإدارة أو المالك.')) { setPreview(null); setText(''); setTpl(''); }
   }
   const msgReady = tpl !== '' || text.trim().length > 0;
   return <section className="conversations" dir="rtl">
@@ -75,9 +75,9 @@ export function Broadcasts({ me }: { me: Me }) {
     <section className="card"><h3>الإرسالات</h3>
       {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState message={list.resource.message} retry={list.reload} />}
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
-        <DataTable label="الإرسالات" mobileCards><thead><tr><th>الشريحة</th><th>الرسالة</th><th>الحالة</th><th>اتبعت / اتستبعد / فشل</th><th>اتعملت</th><th></th></tr></thead>
+        <DataTable label="الإرسالات" mobileCards><thead><tr><th>الشريحة</th><th>الرسالة</th><th>الحالة</th><th>اتبعت / اتستبعد / فشل</th><th>تاريخ الإنشاء</th><th></th></tr></thead>
           <tbody>{items(list.resource.data).map(b => <tr key={b.id}><td data-label="الشريحة">{b.segment_name}</td><td data-label="الرسالة">{b.template_step_key ? `قالب ${b.template_step_key}` : <bdi dir="auto">{(b.body ?? '').slice(0, 60)}</bdi>}</td>
-            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? b.status}</StatusBadge></td><td data-label="النتيجة">{b.sent_count} / {b.skipped_count} / {b.failed_count} من {b.recipients_count}</td><td data-label="اتعملت">{formatInstant(b.created_at)}</td>
+            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? b.status}</StatusBadge></td><td data-label="النتيجة">{b.sent_count} / {b.skipped_count} / {b.failed_count} من {b.recipients_count}</td><td data-label="تاريخ الإنشاء">{formatInstant(b.created_at)}</td>
             <td><button type="button" className="link" onClick={() => setOpen(open === b.id ? null : b.id)}>{open === b.id ? 'قفل' : 'تفاصيل'}</button></td></tr>)}</tbody></DataTable>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
     </section>

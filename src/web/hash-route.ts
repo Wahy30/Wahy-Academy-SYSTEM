@@ -21,7 +21,7 @@ export function parseHash(hash: string): RouteState | null {
   if (status) args.status = status;
   if (q.get('basis') === 'first_conversation') args.basis = 'first_conversation';
   let familyId: string | undefined;
-  if (segs[1]) { try { familyId = decodeURIComponent(segs[1]); } catch { return null; } } // هاش مكسور الترميز (لينك اتقصّ في شات مثلًا) ← null مش URIError وشاشة بيضا (مراجعة UX: H2)
+  if (segs[1]) { try { familyId = decodeURIComponent(segs[1]); } catch { return null; } } // هاش مكسور الترميز (رابط اتقصّ في شات مثلًا) ← null مش URIError وشاشة بيضا (مراجعة UX: H2)
   return { page: page as Page, ...(familyId ? { familyId } : {}), args };
 }
 

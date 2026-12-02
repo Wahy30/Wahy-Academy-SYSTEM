@@ -75,7 +75,7 @@ export function Portal() {
     if (token) {
       const r = await post('/portal/verify', { t: token });
       if (r.status === 404) return setState('off');
-      if (!r.ok) { await post('/portal/logout', {}); return setState('badlink'); } // لينك بايظ ← منعرضش بيانات أي جلسة قديمة
+      if (!r.ok) { await post('/portal/logout', {}); return setState('badlink'); } // رابط بايظ ← منعرضش بيانات أي جلسة قديمة
     }
     await load();
   };

@@ -5,7 +5,7 @@ import type { Teacher } from '../../teachers/ui/client';
 import { canAct, canRebook, type TrialLabels } from './client';
 import type { Action, BookingFamily, Trial } from './validation';
 import { TrialReportForm } from './TrialReportForm';
-const options:readonly {label:string;action:Action}[]=[{label:'حضرت',action:{kind:'attendance',status:'attended'}},{label:'محضرتش',action:{kind:'attendance',status:'no_show'}},{label:'اللينك اتبعت',action:{kind:'group',group_link_sent:true}},{label:'الأسرة دخلت الجروب',action:{kind:'group',group_joined:true}},{label:'إلغاء التجربة',action:{kind:'cancel'}},{label:'تسجيل إرسال العرض',action:{kind:'offer'}}];
+const options:readonly {label:string;action:Action}[]=[{label:'حضرت',action:{kind:'attendance',status:'attended'}},{label:'محضرتش',action:{kind:'attendance',status:'no_show'}},{label:'الرابط اتبعت',action:{kind:'group',group_link_sent:true}},{label:'الأسرة دخلت جروب واتساب التجربة',action:{kind:'group',group_joined:true}},{label:'إلغاء التجربة',action:{kind:'cancel'}},{label:'تسجيل إرسال العرض',action:{kind:'offer'}}];
 export function TrialActions({me,trial,own,known,family,labels,busy,onAction,onRebook}:{me:Me;trial:Trial;own:Teacher|null;known:readonly Trial[];family:BookingFamily|null;labels:TrialLabels;busy:boolean;onAction:(a:Action)=>void;onRebook:()=>void}){
   const [confirm,setConfirm]=useState<{label:string;action:Action}|null>(null),[report,setReport]=useState(false);
   const canReport=canAct(me,trial,own,'report');
@@ -14,7 +14,7 @@ export function TrialActions({me,trial,own,known,family,labels,busy,onAction,onR
     {canRebook(me,trial,own,known,family)&&<button type="button" className="link" disabled={busy||report||!!confirm} onClick={onRebook}>إعادة الحجز</button>}
     {canReport&&<button type="button" className="primary-action" disabled={busy||report||!!confirm} onClick={()=>setReport(true)}>{trial.report?'تعديل التقرير':'كتابة التقرير'}</button>}</div>
     {!choices.length&&!canRebook(me,trial,own,known,family)&&!canReport&&<p className="hint">مفيش إجراءات متاحة لحالة التجربة وصلاحيات حسابك.</p>}
-    {confirm&&<ConfirmDialog title={confirm.label} busy={busy} confirmLabel="تأكيد الإجراء" onCancel={()=>setConfirm(null)} onConfirm={()=>{if(!busy&&canAct(me,trial,own,confirm.action.kind))onAction(confirm.action);}}><p>{confirm.action.kind==='offer'?'ده تسجيل إن العرض اتبعت بالفعل، مش إرسال رسالة أو تغيير مرحلة الكارت.':confirm.action.kind==='group'?'ده تسجيل حالة الجروب فقط، مش إنشاء جروب أو إرسال لينك.':'تأكيد تسجيل الإجراء على التجربة الحالية؟'}</p></ConfirmDialog>}
+    {confirm&&<ConfirmDialog title={confirm.label} busy={busy} confirmLabel="تأكيد الإجراء" onCancel={()=>setConfirm(null)} onConfirm={()=>{if(!busy&&canAct(me,trial,own,confirm.action.kind))onAction(confirm.action);}}><p>{confirm.action.kind==='offer'?'ده تسجيل إن العرض اتبعت بالفعل، مش إرسال رسالة أو تغيير مرحلة بطاقة الأسرة.':confirm.action.kind==='group'?'ده تسجيل حالة جروب واتساب التجربة فقط، مش إنشاء جروب أو إرسال رابط.':'تأكيد تسجيل الإجراء على التجربة الحالية؟'}</p></ConfirmDialog>}
     {report&&canReport&&<TrialReportForm trial={trial} labels={labels.child_levels} busy={busy} onSave={onAction} onCancel={()=>setReport(false)}/>}
   </section>;
 }

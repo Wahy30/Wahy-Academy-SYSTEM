@@ -38,7 +38,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
   }
   return <>{mutation.message&&<ErrorState message={mutation.message}/>}
     {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<button type="button" className="link" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</button>}</div>}
-    {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان الكارت اتعمل قبل أي محاولة جديدة.</p>}
+    {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان بطاقة الأسرة اتعمل قبل أي محاولة جديدة.</p>}
     <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>
     {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
   </>;

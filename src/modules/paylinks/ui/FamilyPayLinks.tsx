@@ -1,4 +1,4 @@
-// المرحلة ٤: لينكات الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). اللينك بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
+// المرحلة ٤: رابطات الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). الرابط بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -18,13 +18,13 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   useEffect(() => { if (!pending) return; const t = setTimeout(reload, 3000); return () => clearTimeout(t); }, [pending, reload, d]);
   if (!allowed || !d || !Array.isArray(d.links) || (!d.enabled && !d.links.length)) return null;
   const act = async (fn: () => Promise<unknown>) => { setBusy(true); setNotice(null); try { await fn(); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
-  const copy = (u: string) => { void navigator.clipboard?.writeText(u); setNotice('اللينك اتنسخ — ابعته لولي الأمر.'); };
+  const copy = (u: string) => { void navigator.clipboard?.writeText(u); setNotice('الرابط اتنسخ — ابعته لولي الأمر.'); };
   return <section className="card billing-panel" aria-labelledby={'paylinks-' + familyId}>
-    <h3 id={'paylinks-' + familyId}>لينكات الدفع</h3>
-    {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <button type="button" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))}>اعمل لينك دفع</button></li>)}</ul>}
+    <h3 id={'paylinks-' + familyId}>رابطات الدفع</h3>
+    {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <button type="button" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))}>اعمل رابط دفع</button></li>)}</ul>}
     {d.links.length > 0 && <ul className="plain-list">{d.links.map((l) => <li key={l.id}>
       {usd(l.amount)} · {STATUS[l.status] ?? l.status}{l.error && l.status !== 'open' ? ` (${l.error})` : ''} · {formatInstant(l.created_at)}
-      {l.status === 'open' && l.url && <> <button type="button" className="billing-secondary" onClick={() => copy(l.url!)}>انسخ اللينك</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel'))}>إلغاء</button></>}
+      {l.status === 'open' && l.url && <> <button type="button" className="billing-secondary" onClick={() => copy(l.url!)}>انسخ الرابط</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel'))}>إلغاء</button></>}
     </li>)}</ul>}
     {notice && <p role="status" className="billing-notice">{notice}</p>}
   </section>;

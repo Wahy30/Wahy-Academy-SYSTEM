@@ -62,18 +62,18 @@ it('submit_does_not_forward_move_to_mutation_while_uncertain_until_review',async
   async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
   async function choose(){const select=host.querySelector('select');expect(select).toBeTruthy();await act(async()=>{select!.value='qualified';select!.dispatchEvent(new Event('change',{bubbles:true}));});}
   await act(async()=>root.render(<Pipeline me={sales} onOpenFamily={vi.fn()}/>));
-  await click('نقل الكارت');await choose();
+  await click('نقل بطاقة الأسرة');await choose();
   const retainedSubmit=probe.onMove;expect(typeof retainedSubmit).toBe('function');
   await click('تأكيد النقل');
   expect(writes).toBe(1);expect(reads).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
-  expect(button('تأكيد النقل')).toBeUndefined();expect(button('نقل الكارت')?.disabled).toBe(true);
+  expect(button('تأكيد النقل')).toBeUndefined();expect(button('نقل بطاقة الأسرة')?.disabled).toBe(true);
   // Bypass the hidden dialog deliberately: assert the submit guard itself, not
   // merely useMutation's independent protection against sending another POST.
   await act(async()=>{retainedSubmit!(body);});
   expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   await click('مراجعة اللوحة من السيرفر');
-  expect(reads).toBe(2);expect(button('نقل الكارت')?.disabled).toBe(false);
-  await click('نقل الكارت');await choose();await click('تأكيد النقل');
+  expect(reads).toBe(2);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(false);
+  await click('نقل بطاقة الأسرة');await choose();await click('تأكيد النقل');
   expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
   expect(button('تأكيد النقل')).toBeUndefined();
 });

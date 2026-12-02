@@ -151,7 +151,7 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
     {message&&<ErrorState message={message}/>}
     {needsReview&&<section className="card" aria-label="مراجعة طلب الإنشاء">
       <h3>مراجعة طلب الإنشاء</h3>
-      <p>ممكن تكون المهمة اتعملت بالفعل. بيانات الطلب ومفتاحه محفوظين في الشاشة الحالية لمنع إنشاء مهمة مكررة.</p>
+      <p>ممكن تكون المهمة تمّت بالفعل. بيانات الطلب ومفتاحه محفوظين في الشاشة الحالية لمنع إنشاء مهمة مكررة.</p>
       {!reviewing&&<button type="button" disabled={mutation.pending} onClick={()=>setReviewing(true)}>مراجعة قائمة المهام</button>}
       {reviewing&&resource.status==='loading'&&<LoadingState/>}
       {reviewing&&resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}

@@ -11,7 +11,7 @@ import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import type { BookingSlot, LifecycleAction, Subscription, SubscriptionLabels } from './types';
 export function ResumeForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
   if(canLifecycle(me,s,'resume'))return <form className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(!locked&&heldCanResume(s))onSubmit({kind:'resume'});}}>
-    <p className="hint">الرجوع لنفس الاشتراك والجدول. السيرفر بيتحقق من الحصص والإتاحة.</p>{!heldCanResume(s)&&<ErrorState message="حجز المكان محتاج تحديث من السيرفر قبل الرجوع."/>}
+    <p className="hint">الرجوع لنفس الاشتراك والجدول. السيرفر بيتحقق من الحصص وأوقات التدريس المتاحة.</p>{!heldCanResume(s)&&<ErrorState message="حجز المكان محتاج تحديث من السيرفر قبل الرجوع."/>}
     <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!heldCanResume(s)}>تأكيد الرجوع</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>;
   if(!canLifecycle(me,s,'rereserve'))return null;
   return <ReleasedForm me={me} subscription={s} labels={labels} locked={locked} onSubmit={onSubmit} onCancel={onCancel}/>;

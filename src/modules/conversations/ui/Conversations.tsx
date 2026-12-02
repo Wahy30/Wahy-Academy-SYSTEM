@@ -33,14 +33,14 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message={view === 'awaiting' ? 'مفيش حد مستني رد.' : 'مفيش محادثات لسه.'} /> :
-      <DataTable label="المحادثات" mobileCards><thead><tr><th>ولي الأمر</th><th>آخر رسالة</th><th>مستني من</th><th>الشباك (٢٤ ساعة)</th><th></th></tr></thead>
+      <DataTable label="المحادثات" mobileCards><thead><tr><th>ولي الأمر</th><th>آخر رسالة</th><th>مستني من</th><th>نافذة الـ24 ساعة</th><th></th></tr></thead>
         <tbody>{items(resource.data).map(i => {
           const late = i.waiting_work_minutes !== null && i.waiting_work_minutes >= resource.data.sla_minutes;
           return <tr key={i.family_id} className={late ? 'convo-late' : undefined}>
             <td data-label="ولي الأمر"><NameText>{i.parent_name}</NameText>{i.escalated_at && <> <StatusBadge>اتصعّد</StatusBadge></>}</td>
             <td data-label="آخر رسالة"><bdi dir="auto">{i.last_body ?? '—'}</bdi></td>
             <td data-label="مستني من">{i.waiting_work_minutes === null ? '—' : `${i.waiting_work_minutes} دقيقة شغل`}{late && <> <StatusBadge>متأخر</StatusBadge></>}</td>
-            <td data-label="الشباك">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
+            <td data-label="نافذة الـ24 ساعة">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
             <td><button type="button" className="link" onClick={() => setOpen(i.family_id)}>فتح</button></td>
           </tr>;
         })}</tbody></DataTable>)}
@@ -76,8 +76,8 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
   return <section className="card convo-thread" aria-labelledby="thread-h">
     <div className="screen-heading"><div><h3 id="thread-h"><NameText>{t.family.parent_name}</NameText></h3>
       {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge>عدم التواصل</StatusBadge>}
-      <p className="hint">{t.window_open ? `الشباك مفتوح لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'الشباك مقفول: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا الشباك.'}</p></div>
-      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح الكارت</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
+      <p className="hint">{t.window_open ? `نافذة الـ24 ساعة مفتوحة لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'نافذة الـ24 ساعة مقفولة: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا نافذة الـ24 ساعة.'}</p></div>
+      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
 
     {(t.family.priority_suggested || (writable && aiOn)) && <div className="convo-priority">
       {t.family.priority&&<span>الأولوية الحالية: {PRIORITY[t.family.priority] ?? t.family.priority}</span>}

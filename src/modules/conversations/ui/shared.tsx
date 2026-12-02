@@ -24,13 +24,13 @@ export function useAct(reload: () => void) {
 
 export const SEND_BLOCK_TEXT: Record<string, string> = {
   opt_out: 'طلب ماحدش يتواصل معاه',
-  window_closed: 'الشباك مقفول (رسالة حرة ممنوعة — استخدم قالب)',
-  us_marketing_block: 'قالب تسويقي لرقم أمريكي برّا الشباك',
+  window_closed: 'نافذة الـ24 ساعة مقفولة (رسالة حرة ممنوعة — استخدم قالب)',
+  us_marketing_block: 'قالب تسويقي لرقم أمريكي برّا نافذة الـ24 ساعة',
   no_whatsapp: 'مفيش رقم واتساب',
-  family_closed: 'الكارت مقفول أو متخفي',
+  family_closed: 'بطاقة الأسرة مقفول أو متخفي',
   sending_disabled: 'الإرسال مقفول من إعدادات respond.io',
   provider_error: 'رفض من respond.io',
-  opt_out_or_closed: 'الكارت اتقفل أو طلب عدم التواصل',
+  opt_out_or_closed: 'بطاقة الأسرة اتقفل أو طلب عدم التواصل',
   not_connected: 'respond.io مش مربوط',
   template_unlinked: 'القالب مش مربوط باسم في respond.io',
 };

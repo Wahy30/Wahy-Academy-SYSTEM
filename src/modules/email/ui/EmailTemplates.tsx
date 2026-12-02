@@ -4,7 +4,7 @@ import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 
 type T = { template_key: string; category: string; subject: string; body: string };
-const NAMES: Record<string, string> = { followup_1: 'متابعة أولى', followup_2: 'متابعة تانية', payment_link: 'لينك الدفع', overdue_reminder: 'تذكير فاتورة متأخرة', portal_login: 'دخول بوابة ولي الأمر' };
+const NAMES: Record<string, string> = { followup_1: 'متابعة أولى', followup_2: 'متابعة تانية', payment_link: 'رابط الدفع', overdue_reminder: 'تذكير فاتورة متأخرة', portal_login: 'دخول بوابة ولي الأمر' };
 
 export function EmailTemplates() {
   const { resource, reload } = useResource('email-templates', (s) => api<{ templates: T[] }>('GET', '/email/templates', undefined, s));

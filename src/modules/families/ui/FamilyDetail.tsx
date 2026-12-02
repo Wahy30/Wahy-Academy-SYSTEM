@@ -26,7 +26,7 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
     if(result.status==='success'){setEditing(false);setNotice('تم الحفظ.');reload();}
     if(result.status==='error'){setNotice(result.message);if(result.code==='conflict'){setEditing(false);reload();}}
   }
-  return <section><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث الكارت</button></div>
+  return <section><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
     {notice&&<p className="note" role="status">{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية غير مؤكدة.'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من السيرفر</button>}

@@ -14,7 +14,7 @@ type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
 export function PaymentForm(props:Props){
   if(props.mode==='record'?!canRecord(props.me):!canRequest(props.me))return <ErrorState message="الإجراء مش متاح لحسابك."/>;
-  if(!canRecord(props.me)&&!props.fixedFamily)return <ErrorState message="اختار الأسرة من الكارت الخاص بيها."/>;
+  if(!canRecord(props.me)&&!props.fixedFamily)return <ErrorState message="اختار الأسرة من بطاقة الأسرة الخاص بيها."/>;
   return <Form {...props}/>;
 }
 function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){

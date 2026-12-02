@@ -9,7 +9,7 @@ import type { ConnectionStatus,PullStatus,MetaConnectionStatus } from '../../../
 import './metaConnection.css';
 const path='/meta/connection';
 const connectionLabels:Record<ConnectionStatus,string>={not_configured:'غير مربوط',key_unavailable:'مفتاح التشفير غير متاح',deployment_pending:'بانتظار تهيئة النشر',untested:'محفوظ، لم يُختبر',testing:'جاري اختبار الاتصال',connected:'تم اختبار الاتصال',failed:'تعذر الاتصال'};
-const pullLabels:Record<PullStatus,string>={'not configured':'غير مربوط','awaiting connection':'بانتظار نجاح الاختبار','deployment pending':'بانتظار تفعيل السحب عند النشر','blocked: accounting cutover':'متوقف لحين مطابقة مصدر المحاسبة',ready:'جاهز للجدولة',queued:'في قائمة الانتظار',running:'جاري السحب',observed:'تم رصد الصرف',missing:'لا توجد بيانات مرصودة',failed:'تعذر السحب'};
+const pullLabels:Record<PullStatus,string>={'not configured':'غير مربوط','awaiting connection':'بانتظار نجاح الاختبار','deployment pending':'بانتظار تفعيل السحب عند النشر','blocked: accounting cutover':'السحب موقوف لحد مطابقة مصدر المحاسبة',ready:'جاهز للجدولة',queued:'في قائمة الانتظار',running:'جاري السحب',observed:'تم رصد الصرف',missing:'لا توجد بيانات مرصودة',failed:'تعذر السحب'};
 const label=(labels:Record<string,string>,key:unknown)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(labels,key)?labels[key]:'غير متاح';
 export function MetaConnection(){
   const {resource,reload}=useResource<MetaConnectionStatus>('meta-connection',signal=>api('GET',path,undefined,signal));

@@ -40,7 +40,7 @@ export function ProgressReports({ me }: { me: Me }) {
             <td><div className="screen-actions">
               {writer && r.status !== 'sent' && <button type="button" className="link" disabled={busy} onClick={() => setEditing({ subscription_id: r.subscription_id, name: r.child_name, report: r })}>تعديل</button>}
               {reviewer && r.status === 'submitted' && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/review', { expected_updated_at: r.updated_at }, 'اتراجع.')}>مراجعة</button>}
-              {reviewer && r.status !== 'sent' && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('إرسال التقرير لولي الأمر؟')) void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/send', { expected_updated_at: r.updated_at }, 'اتبعت (أو اتسجل ممنوع لو الشباك مقفول — شوف المحادثة).'); }}>إرسال للأهل</button>}
+              {reviewer && r.status !== 'sent' && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('إرسال التقرير لولي الأمر؟')) void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/send', { expected_updated_at: r.updated_at }, 'اتبعت (أو اتسجل ممنوع لو نافذة الـ24 ساعة مقفولة — شوف المحادثة).'); }}>إرسال للأهل</button>}
             </div></td></tr>)}</tbody></DataTable>)}
     </section>
     <Feedback />

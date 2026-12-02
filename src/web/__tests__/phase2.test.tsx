@@ -67,7 +67,7 @@ it('closed window: free text is blocked in the UI with the reason', async () => 
   await act(async () => root.render(<Conversations me={me('sales')} />));
   expect(host.textContent).toContain('متأخر');
   await click('فتح');
-  expect(host.textContent).toContain('الشباك مقفول');
+  expect(host.textContent).toContain('نافذة الـ24 ساعة مقفولة');
   expect(button('إرسال')!.disabled).toBe(true);
   expect(button('اكتبلي مسودة متابعة')).toBeUndefined();
 });

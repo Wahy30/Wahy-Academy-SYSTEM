@@ -17,6 +17,6 @@ it('while names load the detail shows a loading mark, never a raw id; ids stay o
 it('empty values are not shown: no end date, no previous subscription, no generated-until', async () => {
   await act(async () => root.render(<SubscriptionDetail me={me()} subscription={{ ...sub, end_date: null, replaces_subscription_id: null, lessons_generated_until: null }} labels={subLabels} family={null} />));
   const terms = [...host.querySelectorAll('dt')].map(d => d.textContent);
-  for (const t of ['النهاية (غير شاملة)', 'الاشتراك السابق', 'توليد الحصص حتى']) expect(terms).not.toContain(t);
+  for (const t of ['النهاية (غير شاملة)', 'الاشتراك السابق', 'الحصص متجهزة لحد']) expect(terms).not.toContain(t);
   expect(host.textContent).not.toContain('—');
 });

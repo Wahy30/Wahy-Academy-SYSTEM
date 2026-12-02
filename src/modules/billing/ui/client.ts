@@ -106,3 +106,12 @@ export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject
   const r=await api<RequestAck&{confirmed_payment_id:string|null}>('POST','/billing/payment-requests/'+encodeURIComponent(row.id)+'/'+decision,body,signal,PAYMENT_CONFLICTS);
   if(!r||r.request_id!==row.id||r.status!==(decision==='confirm'?'confirmed':'rejected')||(decision==='confirm'?!validId(r.confirmed_payment_id):r.confirmed_payment_id!==null))throw malformed();return r;
 }
+
+/** مسودات الفواتير المفتوحة لقايمة الفواتير. مش فواتير: مفيش رقم، وبتتعرض بحالة «مسودة» ومبتدخلش في أي إجمالي. */
+export interface DraftRow{id:string;family_id:string;family_name:string|null;due_date:string;currency:Currency;total:number}
+export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]>{
+  if(!canRecord(me))return [];
+  const r=await api<{rows?:unknown}>('GET','/billing/invoice-drafts',undefined,signal);
+  if(!r||!Array.isArray(r.rows))throw malformed();
+  return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total}]:[];});
+}

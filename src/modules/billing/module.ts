@@ -85,6 +85,7 @@ export const def: ModuleDef = {
     // Finance screens pilot (docs/CLAUDE-CODE-API-REQUESTS.md). Route key is never sufficient: handlers re-check gates + ledgerAuth.
     { method:'GET', path:'/billing/invoice-discount-policy', handler:'invoiceDiscountPolicy', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts', handler:'createInvoiceDraftRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/invoice-drafts', handler:'listInvoiceDraftsRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/invoice-drafts/:id', handler:'readInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/revise', handler:'reviseInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/cancel', handler:'cancelInvoiceDraftRoute', permission:'billing.recordPayment' },

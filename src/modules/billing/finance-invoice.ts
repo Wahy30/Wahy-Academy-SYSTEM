@@ -1,3 +1,4 @@
+import { familyNames } from '../families/queries';
 // Sales invoice routes INV-01..06 (docs/CLAUDE-CODE-API-REQUESTS.md §3). Pilot only, owner unconfirmed; fictional data in tests.
 // Thin adapters over invoice-drafts/invoice-lifecycle: no SQL money logic here, no issueInvoice, no generic journal posting.
 import { ApiError } from '../../contracts/api';
@@ -24,6 +25,12 @@ async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
   const d = await draftRow(ctx.db, id);
   if (!d || !await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()) return notFound('draft unavailable');
   return d;
+}
+/** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. مش فواتير: مفيش رقم فاتورة، وبتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. */
+export async function listOpenDrafts(ctx: Ctx) {
+  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
+  const names = await familyNames(ctx.db, rows.map((r) => r.family_id));
+  return { rows: rows.map((r) => ({ ...r, status: 'draft' as const, family_name: names.get(r.family_id) ?? null })) };
 }
 export async function readDraftView(ctx: Ctx, id: string) {
   const d = await liveDraft(ctx, id), lines = await draftLines(ctx.db, id);

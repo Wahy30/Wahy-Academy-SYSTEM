@@ -39,4 +39,11 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   // a draft (second, unconfirmed, other period) returns its status and no image data
   const d2=await createInvoiceDraft(ctx(),{...b,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'} as never);
   const rd=await doc(d2.draft_id);expect(rd.status).toBe(200);expect(await rd.json()).toEqual({draft:{status:'draft',invoice_id:null}});
+  // open drafts list for the billing list: only the unconfirmed draft, never the confirmed one
+  const open=d2;
+  const lr=await call(frt,'GET','/api/billing/invoice-drafts',{role:'admin'});expect(lr.status).toBe(200);
+  const lj=await lr.json<{rows:{id:string;status:string;family_name:string|null;total:number}[]}>();
+  expect(lj.rows.map(x=>x.id)).toEqual([open.draft_id]);expect(lj.rows[0]).toMatchObject({status:'draft',family_name:'Fictional Parent',total:900});
+  const il=await call(frt,'GET','/api/billing/invoices',{role:'admin'});expect((await il.json<{rows:{id:string}[]}>()).rows.map(x=>x.id)).not.toContain(open.draft_id);
+  expect((await call(frt,'GET','/api/billing/invoice-drafts',{role:'sales'})).status).toBe(403);
 });

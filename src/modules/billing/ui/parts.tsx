@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import type { Resource } from '../../../web/useResource';
 import { moneyText } from './money';
-export const statusLabels:Record<string,string>={open:'مفتوحة',partial:'مدفوعة جزئيًا',paid:'مدفوعة',void:'ملغاة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
+export const statusLabels:Record<string,string>={open:'مفتوحة',partial:'مدفوعة جزئيًا',paid:'مدفوعة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
 export function Badge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{statusLabels[status]??'غير متاحة'}</StatusBadge></span>;}
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">غير متاح حاليًا</span><small>{children}</small></span>;}

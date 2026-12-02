@@ -40,3 +40,13 @@ it('إضافة رقم مكبوت لكارت مفتوح ← إيميل الكار
   expect(await sup('messages', { email: 'fake.inh3b@example.test' })).toBe(true);
   expect(await sup('messages', { phone: '+12125550306' })).toBe(true);
 });
+
+it('N2: رفع الكبت عن الكارت الناتج من الدمج بيرفع هويات الكارت المندمج كمان (مفيش صفوف يتيمة)', async () => {
+  const a = await createCard('+12125550307', { email: 'fake.inh4a@example.test' });
+  expect((await req('POST', `/families/${a.family.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: a.family.updated_at })).status).toBe(200);
+  const b = await createCard('+12125550308', { email: 'fake.inh4b@example.test' });
+  expect((await req('POST', `/families/${b.family.id}/merge`, 'admin', { source_family_id: a.family.id, expected_updated_at: await fresh(b.family.id), source_expected_updated_at: await fresh(a.family.id) })).status).toBe(200);
+  expect(await sup('ads', { email: 'fake.inh4a@example.test' })).toBe(true);
+  expect((await req('POST', `/families/${b.family.id}/opt-out`, 'admin', { opt_out: false, channel: 'ads', evidence: 'written consent', expected_updated_at: await fresh(b.family.id) })).status).toBe(200);
+  for (const o of [{ email: 'fake.inh4a@example.test' }, { email: 'fake.inh4b@example.test' }, { phone: '+12125550307' }, { phone: '+12125550308' }]) expect(await sup('ads', o)).toBe(false);
+});

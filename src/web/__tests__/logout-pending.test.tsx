@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { markLogoutPending, clearLogoutPending, hasLogoutPending } from '../logout-pending';
 
 describe('logout-pending scopes', () => {
-  beforeEach(() => { sessionStorage.clear(); });
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
   it('staff marker is invisible to the portal and vice versa', () => {
     expect(hasLogoutPending('staff')).toBe(false);
     expect(hasLogoutPending('portal')).toBe(false);
@@ -22,5 +22,17 @@ describe('logout-pending scopes', () => {
     expect(hasLogoutPending('staff')).toBe(true); // الموظفين فتحوا الأول
     expect(sessionStorage.getItem('wahy.logoutPending')).toBeNull(); // القديم اتشال
     expect(hasLogoutPending('portal')).toBe(true); // ونية خروج البوابة مضاعتش
+  });
+  it('audit-29 م٩: العلامة بتفضل بعد قفل التاب (localStorage) وعلامة session القديمة بتتنقل ليه', () => {
+    markLogoutPending('staff');
+    sessionStorage.clear(); // تاب جديد/إعادة تشغيل المتصفح
+    expect(hasLogoutPending('staff')).toBe(true);
+    expect(hasLogoutPending('portal')).toBe(false);
+    clearLogoutPending('staff');
+    expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull();
+    sessionStorage.setItem('wahy.logoutPending.portal', '1'); // علامة اتكتبت بنسخة أقدم
+    expect(hasLogoutPending('portal')).toBe(true);
+    expect(localStorage.getItem('wahy.logoutPending.portal')).toBe('1');
+    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
   });
 });

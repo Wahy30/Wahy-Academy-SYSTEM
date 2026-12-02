@@ -282,7 +282,11 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   ).results.map((r) => r.phone_e164);
   const ids = await suppressionIdentities({ email: before.email, phones });
   if (optOut) writeSuppression(tx, channel, ids, id, at);
-  else await liftSuppression(db, tx, channel, await suppressionMatchIdentities({ email: before.email, phones }), evidence!, at);
+  else {
+    // رفع الكبت بيشمل كمان الصفوف اللي الكارت ده نفسه كتبها (مثلًا هويات كارت اندمج فيه) عشان متفضلش يتيمة.
+    const own = (await db.prepare(`SELECT identity_kind AS kind, identity_hash AS hash FROM opt_out_suppression WHERE family_id IN (SELECT ?1 UNION SELECT id FROM families WHERE merged_into_id = ?1) AND channel = ?2 AND lifted_at IS NULL AND reason <> 'erasure'`).bind(id, channel).all<{ kind: 'email' | 'phone'; hash: string }>()).results;
+    await liftSuppression(db, tx, channel, [...(await suppressionMatchIdentities({ email: before.email, phones })), ...own], evidence!, at);
+  }
   tx.emit('family.updated', { familyId: id, fields: [flag] });
   await commit(tx);
   return getCard(ctx, id);

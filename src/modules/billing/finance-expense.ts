@@ -23,6 +23,13 @@ export async function createExpenseRoute(ctx: Ctx, input: unknown) {
   return { expense_id: r.expense_id, version: r.version };
 }
 async function existing(ctx: Ctx, id: string) { const e = await expenseState(ctx.db, id); if (!e) return notFound('expense unavailable'); return e; }
+/** 02n: قائمة مسودات المصروفات (الأحدث الأول). مسودات فقط وإسقاط محدود: مفيش journal ولا تاريخ ولا مستند. owner/admin بنفس بوابة باقي مسارات المصروفات. */
+export async function listExpenseDrafts(ctx: Ctx) {
+  const rows = (await ctx.db.prepare("SELECT expense_id, version, category_code, currency, amount, expense_date, payee_label, description FROM expense_state WHERE status = 'draft' ORDER BY created_at DESC, expense_id DESC LIMIT 101")
+    .all<{ expense_id: string; version: number; category_code: string; currency: string; amount: number; expense_date: string; payee_label: string; description: string }>()).results;
+  const truncated = rows.length > 100;
+  return { truncated, rows: rows.slice(0, 100) };
+}
 export async function readExpenseRoute(ctx: Ctx, id: string) {
   await existing(ctx, id);
   const r = await readExpense(ctx, id), e = r.expense, confirmed = e.status === 'confirmed';

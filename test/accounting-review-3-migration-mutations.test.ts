@@ -154,8 +154,9 @@ for(const [name,line] of [['billing_deferred_payment_family_immutable',4],['bill
 // 0059 receipt and active-refund predicates. Each CTE is a read-only representation
 // of exact stored facts, including deliberately inconsistent defensive controls.
 function refundFixture():Fixture{
-  return {candidate:rel({id:'deferral',refund_id:'refund',journal_id:'journal',original_date:original,posting_date:posting,reason_code:'closed_period_late_refund',period_lock_action_id:'lock',created_at:at,created_by:'user:admin',credit_lot_id:null,currency:'USD',amount:100}),
-    refunds:rel({id:'refund',credit_lot_id:null,created_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100}),
+  return {candidate:rel({id:'deferral',refund_id:'refund',journal_id:'journal',original_date:original,posting_date:posting,reason_code:'closed_period_late_refund',period_lock_action_id:'lock',created_at:at,created_by:'user:admin',credit_lot_id:null,currency:'USD',amount:100,payment_id:'p'}),
+    refunds:rel({id:'refund',credit_lot_id:null,created_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100,payment_id:'p'}),
+    payments:rel({id:'p',account_id:'cash'}),
     journal_entries:rel({id:'journal',source_type:'refund',source_id:'refund',posting_kind:'refund',status:'posted',currency:'USD',reversal_of:null,posting_date:posting,created_at:at,created_by:'user:admin'}),
     users:rel({id:'admin',active:1,deleted_at:null,role:'admin'}),
     ledger_cairo_utc_offsets_v1:calendar(),ledger_effective_period_locks:rel(...months(2026,1,2) as [Row,...Row[]]),
@@ -238,6 +239,8 @@ for(const [name,activeMode] of [['billing_refund_deferral_lines',false],['billin
       add('ledger_accounts',0,'is_cash_type',0," AND a.is_cash_type=1");
       add('ledger_accounts',0,'account_type','liability'," AND a.account_type='asset'");
       add('journal_lines',0,'category_version_id','version',' AND l.category_version_id IS NULL');
+      // 0106: the cash leg must hit the account the payment names.
+      cases.push(['payment account',edit(f,'payments',{account_id:'other'}),swap('((SELECT p.account_id FROM payments p WHERE p.id='+(activeMode?'candidate.payment_id':'r.payment_id')+') IS NULL OR l.account_id=(SELECT p.account_id FROM payments p WHERE p.id='+(activeMode?'candidate.payment_id':'r.payment_id')+'))','1')]);
     }else{
       add('financial_categories',0,'code','other'," AND c.code='returns'");
       // Category/account type equality independently fails if just account type differs.
@@ -349,8 +352,8 @@ async function issueProbe(p:string,f:Fixture,m:Mutation,want:IssueRow[],after:Is
 }
 function legacyFixture(type:'refund'|'payment'):Fixture{
   const f=refundFixture(),kind=type==='refund'?'refund':'record',source='source';
-  const line={entry_id:'journal',source_id:source,currency:'USD',role_code:'cash',is_category:0,debit:0,credit:100,mapping_valid:1,reverses_line_id:null};
-  const expected={source_id:source,currency:'USD',role_code:'cash',is_category:0,debit:0,credit:100};
+  const line={entry_id:'journal',source_id:source,currency:'USD',role_code:'cash',is_category:0,debit:0,credit:100,mapping_valid:1,reverses_line_id:null,account_id:'cash'};
+  const expected={source_id:source,currency:'USD',role_code:'cash',is_category:0,debit:0,credit:100,account_id:'cash'};
   return {...f,['ledger_legacy_'+type+'_facts']:rel({source_id:source,currency:'USD',valid:1}),
     ['ledger_'+type+'_posting_dates']:rel({source_id:source,valid:1,posting_date:posting,deferral_id:'defer',deferred_journal_id:'journal'}),
     ['ledger_legacy_'+type+'_expected_lines']:rel(expected,{...expected,role_code:'receivable',debit:100,credit:0}),
@@ -379,7 +382,7 @@ for(const type of ['refund','payment'] as const)it('M'+(type==='refund'?'59f':'6
   await issueProbe(p,noDeferral,rm('x.deferral_id IS NULL OR '),[],[issue('amount_mismatch')]);
   const lineCount="(SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM "+expectedLines+" e WHERE e.source_id=d.source_id)";
   await issueProbe(p,replaceRows(f,'journal_lines',[...f.journal_lines!.rows,{entry_id:'journal'}]),swap(lineCount,'0'),[issue('amount_mismatch')]);
-  for(const [col,value,anchor] of [['entry_id','other','l.entry_id=j.id AND '],['currency','EGP',' AND l.currency=e.currency'],['role_code','other',' AND l.role_code=e.role_code'],['is_category',1,' AND l.is_category=e.is_category'],['debit',1,' AND l.debit=e.debit'],['credit',99,' AND l.credit=e.credit'],['mapping_valid',0,' AND l.mapping_valid=1'],['reverses_line_id','other',' AND l.reverses_line_id IS NULL']] as const)
+  for(const [col,value,anchor] of [['entry_id','other','l.entry_id=j.id AND '],['currency','EGP',' AND l.currency=e.currency'],['role_code','other',' AND l.role_code=e.role_code'],['is_category',1,' AND l.is_category=e.is_category'],['debit',1,' AND l.debit=e.debit'],['credit',99,' AND l.credit=e.credit'],['mapping_valid',0,' AND l.mapping_valid=1'],['reverses_line_id','other',' AND l.reverses_line_id IS NULL'],['account_id','other',' AND (e.account_id IS NULL OR l.account_id=e.account_id)']] as const)
     await issueProbe(p,edit(f,'ledger_legacy_actual_lines',{[col]:value}),rm(anchor),[issue('amount_mismatch')]);
   // Removing the source id/type/status filters must not let decoy journal
   // rows satisfy missing-posting or create false mismatches.
@@ -497,7 +500,8 @@ it('M59j 0059:36-37,47-48 line parent and account/category join predicates',asyn
       const fixture=replaceRows(wrong,'journal_lines',[...wrong.journal_lines!.rows,filler]);
       await probe(p,fixture,activeMode?rm('l.entry_id=j.id AND ',index):swap('JOIN journal_lines l ON l.entry_id=candidate.journal_id','JOIN journal_lines l ON 1',index));
     }
-    await probe(p,edit(f,'journal_lines',{account_id:'other'},0),swap('a.id=l.account_id','1'));
+    // Isolate the account join: the payment names the same wrong account so only a.id=l.account_id fails.
+    await probe(p,edit(edit(f,'journal_lines',{account_id:'other'},0),'payments',{account_id:'other'}),swap('a.id=l.account_id','1'));
     await probe(p,edit(f,'financial_category_history',{category_id:'other'}),swap('c.id=h.category_id','1'));
     await probe(p,edit(f,'ledger_accounts',{id:'other'},1),rm('a.id=h.account_id AND '));
     if(!activeMode){

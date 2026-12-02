@@ -110,7 +110,7 @@ it('R3-17f 0052 receipt-backed invoice money and identity operands are independe
 });
 function deferral():Fixture{
   return {candidate:rel({id:'d',payment_id:'p',journal_id:'j',original_date:original,posting_date:posting,reason_code:'closed_period_late_receipt',period_lock_action_id:'lock',created_at:at,created_by:'user:u'}),
-    payments:rel({id:'p',kind:'payment',deleted_at:null,paid_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100}),
+    payments:rel({id:'p',kind:'payment',deleted_at:null,paid_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100,account_id:'cash'}),
     journal_entries:rel({id:'j',source_type:'payment',source_id:'p',posting_kind:'record',status:'posted',currency:'USD',reversal_of:null,posting_date:posting,created_at:at,created_by:'user:u'}),
     users:rel({id:'u',active:1,deleted_at:null,role:'admin'}),ledger_cairo_utc_offsets_v1:calendar(),
     period_lock_actions:rel({id:'lock',period:'2026-01',version:1}),ledger_effective_period_locks:rel({period:'2026-01'},{period:'2026-02'}),

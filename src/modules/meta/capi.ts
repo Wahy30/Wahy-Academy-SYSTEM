@@ -8,6 +8,7 @@ import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
+import { sha256Hex } from '../../shared/crypto';
 import { cairoToday } from '../../shared/time';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, mergePath } from '../families/queries';
@@ -24,6 +25,10 @@ export const CAPI_TEST_JOB = 'meta.capiTest';
 export const AUDIENCE_SYNC_JOB = 'meta.audienceSync';
 export const CAPI_BATCH = 50;
 export const AUDIENCE_BATCH = 200;
+export const REMOVE_BATCH = 200;
+/** إزالة أكتر من العدد ده دفعة واحدة (وهي كمان أكتر من نصف السجل) ← وقف أمان «review_required» من غير أي إزالة (قرار قابل للتعديل بموافقة أحمد). */
+export const REMOVAL_SAFETY_MAX = 500;
+export const AUDIENCE_REMOVE_JOB = 'meta.audienceRemove';
 export const CAPI_MAX_ATTEMPTS = 5;
 /** ميتا بترفض أحداث أقدم من ٧ أيام. */
 export const CAPI_MAX_AGE_MS = 7 * 86_400_000;
@@ -263,6 +268,8 @@ export const onPaymentRecorded: EventHandler<'payment.recorded'> = async (e, ctx
 /** دمج: سطور source بتتنقل للكارت النهائي (المفاتيح الثابتة بتفضل زي ما هي). */
 export const onFamilyMerged: EventHandler<'family.merged'> = async (e, { env, tx, now }) => {
   const S = e.payload.sourceFamilyId;
+  const inAudience = await env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE family_id = ?1 AND removed_at IS NULL LIMIT 1').bind(S).first();
+  if (inAudience) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_id: S }); // كارت المصدر بقاش مستحق بعد الدمج
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_events WHERE family_id = ?1').bind(S).first<{ n: number }>();
   if (!n?.n) return;
   const path = await mergePath(env.DB, S);
@@ -287,9 +294,10 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, {
   const id = e.payload.familyId;
   const ids = await mergedFamilyIds(env.DB, id);
   const q = await env.DB.prepare("SELECT COUNT(*) AS n FROM meta_events WHERE status = 'queued' AND family_id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids)).first<{ n: number }>();
-  if (!q?.n) return;
-  tx.run("UPDATE meta_events SET status = 'skipped', skip_reason = 'family_anonymized', updated_at = ?2 WHERE status = 'queued' AND family_id IN (SELECT value FROM json_each(?1))",
+  if (q?.n) tx.run("UPDATE meta_events SET status = 'skipped', skip_reason = 'family_anonymized', updated_at = ?2 WHERE status = 'queued' AND family_id IN (SELECT value FROM json_each(?1))",
     [JSON.stringify(ids), now.toISOString()], { entity: 'meta_events', entityId: id, action: 'anonymize', after: { rows: q.n } });
+  const inAudience = await env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE family_id IN (SELECT value FROM json_each(?1)) AND removed_at IS NULL LIMIT 1').bind(JSON.stringify(ids)).first();
+  if (inAudience) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_id: id });
 };
 async function mergedFamilyIds(db: D1Database, id: string): Promise<string[]> {
   const r = await db.prepare(`SELECT id FROM families WHERE id IN ${FAMILY_AND_MERGED_SQL}`).bind(id).all<{ id: string }>();
@@ -388,16 +396,16 @@ export async function runCapiSend(_job: JobRecord, ctx: HandlerCtx): Promise<Job
 }
 
 // ===== الجماهير =====
-interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number }
+interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number; removed_count?: number; started_at: string }
 /** دفعة: ٢٠٠ أسرة بالترتيب (cursor = آخر id + رقم الدفعة). أول دفعة بتبدأ session الاستبدال، والأخيرة بتقفله. */
 export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, at = now.toISOString();
   const runId = (job.payload as { run_id?: unknown } | null)?.run_id;
   const run = typeof runId === 'string' ? await env.DB.prepare('SELECT * FROM meta_audience_runs WHERE id = ?1').bind(runId).first<RunRow>() : null;
   if (!run || run.job_id !== job.id || run.status !== 'running') return { cursor: 'superseded', done: true };
-  const finish = (status: 'done' | 'failed' | 'empty' | 'superseded', sent: number, error: string | null): JobBatchResult => {
-    tx.run(`UPDATE meta_audience_runs SET status = ?2, families_sent = ?3, error = ?4, finished_at = ?5, updated_at = ?5 WHERE id = ?1 AND status = 'running'`,
-      [run.id, status, sent, error, at], { entity: 'meta_audience_runs', entityId: run.id, action: status, after: { families_sent: sent, error } });
+  const finish = (status: 'done' | 'failed' | 'empty' | 'superseded', sent: number, error: string | null, removed = 0): JobBatchResult => {
+    tx.run(`UPDATE meta_audience_runs SET status = ?2, families_sent = ?3, error = ?4, removed_count = ?6, finished_at = ?5, updated_at = ?5 WHERE id = ?1 AND status = 'running'`,
+      [run.id, status, sent, error, at, removed], { entity: 'meta_audience_runs', entityId: run.id, action: status, after: { families_sent: sent, removed_count: removed, error } });
     return { cursor: status, done: true };
   };
   const s = await readCapi(env.DB);
@@ -405,7 +413,40 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   if (!s || current !== run.audience_id) return finish('superseded', run.families_sent, null);
   const client = await capiClient(env, s);
   if (!client) return finish('failed', run.families_sent, 'not_configured');
-  const [seqRaw, after] = (job.cursor ?? '1:').split(/:(.*)/s) as [string, string];
+  const cursor0 = job.cursor ?? '1:';
+  // مرحلة الإزالة: بعد آخر صفحة استحقاق، أي عضو في السجل last_sent_at أقدم من بداية التشغيل ده بيتشال من ميتا (opt-out/تخفي/قفل بيفضلوا مستهدَفين لولاه).
+  if (cursor0.startsWith('rem:')) {
+    const afterHash = cursor0.slice(4);
+    const ledgerTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1').bind(run.audience_id).first<{ n: number }>())?.n ?? 0;
+    const pendingTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2').bind(run.audience_id, run.started_at).first<{ n: number }>())?.n ?? 0;
+    if (pendingTotal > REMOVAL_SAFETY_MAX && pendingTotal * 2 > ledgerTotal) return finish('failed', run.families_sent, 'review_required'); // وقف أمان ضد مسح الجمهور كله بغلطة
+    const pageRows = await env.DB.prepare(
+      `SELECT member_hash, em_hash, ph_hash FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2 AND member_hash > ?3 ORDER BY member_hash LIMIT ?4`,
+    ).bind(run.audience_id, run.started_at, afterHash, REMOVE_BATCH + 1).all<{ member_hash: string; em_hash: string | null; ph_hash: string | null }>();
+    const rem = (pageRows.results ?? []).slice(0, REMOVE_BATCH), remLast = (pageRows.results ?? []).length <= REMOVE_BATCH;
+    if (!rem.length) {
+      const sent0 = run.families_sent;
+      return finish(sent0 === 0 ? 'empty' : 'done', sent0, null, run.removed_count ?? 0);
+    }
+    try {
+      const r = await client.removeAudienceBatch(run.audience_id, rem.map((m) => [m.em_hash ?? '', m.ph_hash ?? '']));
+      if (r.received < rem.length) throw new MetaCapiError('partial_remove', true);
+    } catch (e) {
+      const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
+      if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);
+      return finish('failed', run.families_sent, err.code, run.removed_count ?? 0);
+    }
+    for (const m of rem) tx.run('UPDATE meta_audience_members SET removed_at = ?3, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+      [run.audience_id, m.member_hash, at], { entity: 'meta_audience_members', entityId: run.audience_id + ':' + m.member_hash, action: 'removed' });
+    const removed = (run.removed_count ?? 0) + rem.length;
+    if (!remLast) {
+      tx.run('UPDATE meta_audience_runs SET removed_count = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, removed, at, 'running'],
+        { entity: 'meta_audience_runs', entityId: run.id, action: 'progress', after: { removed_count: removed } });
+      return { cursor: 'rem:' + rem[rem.length - 1]!.member_hash, done: false, processed: rem.length };
+    }
+    return finish(run.families_sent === 0 ? 'empty' : 'done', run.families_sent, null, removed);
+  }
+  const [seqRaw, after] = cursor0.split(/:(.*)/s) as [string, string];
   const seq = Number(seqRaw) || 1;
   const page = await audienceFamiliesPage(env.DB, run.audience_key, after ?? '', AUDIENCE_BATCH + 1);
   const batch = page.slice(0, AUDIENCE_BATCH), last = page.length <= AUDIENCE_BATCH;
@@ -414,7 +455,11 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
     const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
     if (h.em || h.ph) rows.push([h.em ?? '', h.ph ?? '']);
   }
-  if (seq === 1 && rows.length === 0 && last) return finish('empty', 0, null); // ميتا مبتقبلش استبدال بقائمة فاضية — الجمهور بيفضل زي ما هو.
+  if (seq === 1 && rows.length === 0 && last) { // ميتا مبتقبلش استبدال بقائمة فاضية: منعملش usersreplace، وبنكمل لمرحلة الإزالة عشان اللي بقاش مستحق يتشال.
+    const pending = (await env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2 LIMIT 1').bind(run.audience_id, run.started_at).first());
+    if (!pending) return finish('empty', 0, null, 0);
+    return { cursor: 'rem:', done: false, processed: 0 };
+  }
   try {
     if (rows.length || last) {
       const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + rows.length;
@@ -426,11 +471,68 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
     return finish('failed', run.families_sent, err.code);
   }
   const sent = run.families_sent + rows.length;
-  if (last) return finish('done', sent, null);
+  for (let i = 0; i < rows.length; i++) {
+    const [em, ph] = rows[i]!;
+    const mh = await sha256Hex(em + ':' + ph);
+    tx.run(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?7)
+      ON CONFLICT (audience_id, member_hash) DO UPDATE SET last_sent_at = excluded.last_sent_at, removed_at = NULL, remove_error = NULL, updated_at = excluded.updated_at`,
+      [run.audience_id, mh, run.audience_key, em || null, ph || null, batch[i]!.family_id, at],
+      { entity: 'meta_audience_members', entityId: run.audience_id + ':' + mh, action: 'sent' });
+  }
+  if (last) {
+    tx.run('UPDATE meta_audience_runs SET families_sent = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, sent, at, 'running'],
+      { entity: 'meta_audience_runs', entityId: run.id, action: 'progress', after: { families_sent: sent } });
+    return { cursor: 'rem:', done: false, processed: batch.length };
+  }
   tx.run('UPDATE meta_audience_runs SET families_sent = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, sent, at, 'running'],
     { entity: 'meta_audience_runs', entityId: run.id, action: 'progress', after: { families_sent: sent } });
   return { cursor: (seq + 1) + ':' + batch[batch.length - 1]!.family_id, done: false, processed: batch.length };
 }
+
+/** إزالة فورية لأسرة واحدة من كل الجماهير المتظبطة (opt-out/تخفي/دمج) — مش مستنية مزامنة الأسبوع. */
+export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
+  const { env, tx, now } = ctx, at = now.toISOString();
+  const familyId = (job.payload as { family_id?: unknown } | null)?.family_id;
+  if (typeof familyId !== 'string') return { cursor: 'done', done: true };
+  const s = await readCapi(env.DB);
+  const client = s ? await capiClient(env, s) : null;
+  if (!s || !client) return { cursor: 'done', done: true }; // مفيش ربط: المزامنة الأسبوعية هتلحق الإزالة
+  const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE family_id = ?1 AND removed_at IS NULL').bind(familyId)
+    .all<{ audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>();
+  const byAudience = new Map<string, NonNullable<typeof members.results>>();
+  for (const m of members.results ?? []) {
+    if (m.audience_id !== s.paid_audience_id && m.audience_id !== s.current_audience_id) continue; // جمهور قديم اتغيرت إعداداته: إزالته قرار المالك (مسجل في الخطة)
+    byAudience.set(m.audience_id, [...(byAudience.get(m.audience_id) ?? []), m]);
+  }
+  for (const [audId, list] of byAudience) {
+    try {
+      const r = await client.removeAudienceBatch(audId, list.map((m) => [m.em_hash ?? '', m.ph_hash ?? '']));
+      if (r.received < list.length) throw new MetaCapiError('partial_remove', true);
+    } catch (e) {
+      const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
+      if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);
+      for (const m of list) tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+        [audId, m.member_hash, err.code, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'remove_failed' });
+      continue;
+    }
+    for (const m of list) tx.run('UPDATE meta_audience_members SET removed_at = ?3, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+      [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
+  }
+  return { cursor: 'done', done: true };
+}
+
+/** opt-out (من أي طريق: البوابة/الإيميل/المالك) ← إزالة فورية من جماهير ميتا. */
+export const onOptOutAudience: EventHandler<'family.optOutRequested' | 'family.updated'> = async (event, ctx) => {
+  const id = event.payload.familyId;
+  if (event.name === 'family.updated') {
+    if (!(event.payload as { fields?: unknown }).fields || !((event.payload as { fields: unknown[] }).fields).includes('contact_opt_out')) return;
+    const f = await ctx.env.DB.prepare('SELECT contact_opt_out FROM families WHERE id = ?1').bind(id).first<{ contact_opt_out: number }>();
+    if (f?.contact_opt_out !== 1) return;
+  }
+  const has = await ctx.env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE family_id = ?1 AND removed_at IS NULL LIMIT 1').bind(id).first();
+  if (has) ctx.tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_id: id });
+};
 
 /** Cron اليومي: مزامنة أسبوعية تلقائية (يوم الاتنين بتوقيت القاهرة) لأي جمهور متظبط. */
 export async function audienceWeekly(ctx: HandlerCtx & { today: string }) {

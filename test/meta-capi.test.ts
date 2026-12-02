@@ -48,7 +48,7 @@ const eventCalls = () => calls.filter((c) => c.url.endsWith('/events'));
 beforeAll(async () => { await resetFamilies(); });
 beforeEach(async () => {
   calls.length = 0;
-  await env.DB.batch(['meta_events', 'meta_audience_runs', 'meta_capi_credentials', 'jobs', 'event_handlers_done', 'events'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['meta_events', 'meta_audience_runs', 'meta_capi_credentials', 'meta_audience_members', 'jobs', 'event_handlers_done', 'events'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare("DELETE FROM tasks WHERE type_key = 'system_alert'").run();
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('network forbidden'));
   setMetaCapiFetcher(async (url, init) => { calls.push({ url, auth: new Headers(init.headers).get('authorization'), body: init.body ? JSON.parse(String(init.body)) : null }); return reply(url); });
@@ -221,5 +221,121 @@ describe('الجماهير', () => {
     expect(raw).not.toContain(await sha256Hex(paidOut.email)); expect(raw).not.toContain(await sha256Hex(notPaid.email)); expect(raw).not.toContain(paid.email);
     expect(c[0]!.body.session).toMatchObject({ batch_seq: 1, last_batch_flag: true });
     expect((await req('GET', '/meta/capi', 'owner')).json.audiences).toEqual([expect.objectContaining({ key: 'paid', status: 'done', families_sent: allPaid })]);
+  });
+});
+
+describe('إزالة أعضاء الجمهور (خصوصية)', () => {
+  const hex64 = (seed: number) => seed.toString(16).padStart(64, '0');
+  const member = async (audId: string, seed: number, over: Record<string, unknown> = {}) => {
+    const at = new Date(Date.now() - 86400000).toISOString();
+    await env.DB.prepare(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+      VALUES (?1, ?2, 'paid', ?3, ?4, ?5, ?6, ?6, ?6, ?6)`).bind(audId, hex64(seed), hex64(seed + 1000), hex64(seed + 2000), 'fam_' + seed, at).run();
+  };
+  const removed = (audId: string) => n('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NOT NULL', audId);
+  const delCalls = () => calls.filter((x) => x.url.endsWith('/users'));
+
+  it('مفيش مستحقين خالص ← الأعضاء القدامى بيتشالوا بـ DELETE، ومفيش usersreplace فاضي', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    for (let i = 1; i <= 3; i++) await member('700000001', i);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    for (const c of calls.filter((x) => x.url.includes('usersreplace'))) expect(c.body.payload.data.length).toBeGreaterThan(0); // ممنوع استبدال فاضي أبدًا
+    expect(delCalls()).toHaveLength(1);
+    const gone1 = delCalls()[0]!.body.payload.data.map((r: string[]) => r[0]);
+    for (const i of [1, 2, 3]) expect(gone1).toContain(hex64(i + 1000));
+    expect(await removed('700000001')).toBe(3);
+    const run = await env.DB.prepare("SELECT status, removed_count FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run).toMatchObject({ status: 'done', removed_count: 3 });
+  });
+
+  it('استحقاق جزئي: المستحق بيتبعت، والباقي بس بيتشال', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    await payment(a.id);
+    const em = await sha256Hex(a.email), ph = await sha256Hex(a.phone.slice(1));
+    const at = new Date(Date.now() - 86400000).toISOString();
+    await env.DB.prepare(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+      VALUES ('700000001', ?1, 'paid', ?2, ?3, ?4, ?5, ?5, ?5, ?5)`).bind(await sha256Hex(em + ':' + ph), em, ph, a.id, at).run();
+    await member('700000001', 11); await member('700000001', 12);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    expect(calls.filter((x) => x.url.includes('usersreplace'))).toHaveLength(1);
+    expect(delCalls()).toHaveLength(1);
+    const gone = delCalls()[0]!.body.payload.data.map((r: string[]) => r[0]);
+    expect(gone).toContain(hex64(1011)); expect(gone).toContain(hex64(1012));
+    expect(gone).not.toContain(em);
+    expect(await removed('700000001')).toBe(2);
+    const run = await env.DB.prepare("SELECT status, removed_count FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run).toMatchObject({ status: 'done', removed_count: 2 });
+  });
+
+  it('فشل الإزالة المؤقت بيتراجع ويتعاد؛ الدائم ← run فاشلة والأعضاء مستنيين', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    await member('700000001', 21);
+    const okReply = reply;
+    let failOnce = true, delTries = 0;
+    reply = (url) => url.endsWith('/users') ? (++delTries && failOnce ? (failOnce = false, new Response('{"error":{"code":1,"is_transient":true}}', { status: 500 })) : okReply(url)) : okReply(url);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    expect(delTries).toBeGreaterThanOrEqual(2); // المحاولة الفاشلة اتعادت بنفس الصفوف
+    expect(await removed('700000001')).toBe(1);
+    // غير قابل لإعادة المحاولة
+    await member('700000001', 22);
+    reply = (url) => url.endsWith('/users') ? new Response('{"error":{"code":190}}', { status: 400 }) : okReply(url);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    reply = okReply;
+    const run = await env.DB.prepare("SELECT status, error FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run!.status).toBe('failed');
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND member_hash = ?1 AND removed_at IS NULL").bind(hex64(22)).first<{ n: number }>()).toEqual({ n: 1 });
+  });
+
+  it('أكتر من صفحة إزالة: ٤٥٠ عضو ← ٣ مكالمات بالترتيب من غير تكرار', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    for (let i = 1; i <= 450; i++) await member('700000001', i);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    const d = delCalls();
+    expect(d.map((x) => x.body.payload.data.length)).toEqual([200, 200, 50]);
+    const all = d.flatMap((x) => x.body.payload.data.map((r: string[]) => r[0]));
+    expect(new Set(all).size).toBe(450);
+    expect(await removed('700000001')).toBe(450);
+  });
+
+  it('وقف الأمان: إزالة كتلة ضخمة من السجل ← review_required من غير أي مكالمة حذف', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    for (let i = 1; i <= 600; i++) await member('700000001', i);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    expect(delCalls()).toHaveLength(0);
+    expect(await removed('700000001')).toBe(0);
+    const run = await env.DB.prepare("SELECT status, error FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run).toMatchObject({ status: 'failed', error: 'review_required' });
+  });
+
+  it('إعادة نفس المزامنة من غير تغيير ← مفيش مكالمات حذف', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    await payment(a.id);
+    for (const i of [1, 2]) {
+      expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+      await settle();
+    }
+    expect(delCalls()).toHaveLength(0);
+  });
+
+  it('opt-out لأسرة في الجمهور ← إزالة فورية بمكالمة واحدة من غير انتظار الأسبوع', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    await payment(a.id);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    expect(delCalls()).toHaveLength(0);
+    const fresh = (await req('GET', `/families/${a.id}`, 'owner')).json.family;
+    expect((await req('POST', `/families/${a.id}/opt-out`, 'owner', { opt_out: true, expected_updated_at: fresh.updated_at })).status).toBe(200);
+    await settle();
+    expect(delCalls()).toHaveLength(1);
+    expect(delCalls()[0]!.body.payload.data).toEqual([[await sha256Hex(a.email), await sha256Hex(a.phone.slice(1))]]);
+    expect(await removed('700000001')).toBe(1);
   });
 });

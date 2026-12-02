@@ -79,6 +79,8 @@ export interface MetaCapiClient {
   sendEvents(events: Record<string, unknown>[], testEventCode: string | null): Promise<{ eventsReceived: number; traceId: string | null }>;
   /** استبدال كامل لأعضاء جمهور (usersreplace) على دفعات في session واحدة. */
   replaceAudienceBatch(audienceId: string, rows: [string, string][], session: { id: number; seq: number; last: boolean; estimatedTotal: number }): Promise<{ received: number }>;
+  /** إزالة أعضاء من الجمهور: DELETE على users edge بنفس شكل الحمولة (hashes بس). */
+  removeAudienceBatch(audienceId: string, rows: [string, string][]): Promise<{ received: number }>;
 }
 
 const ID = /^[0-9]{1,32}$/;
@@ -87,7 +89,7 @@ export const validGraphVersion = (v: unknown): v is string => typeof v === 'stri
 export function metaCapiClient(cred: MetaCapiCredential, fetcher: Fetcher = (u, i) => fetch(u, i)): MetaCapiClient {
   if (!ID.test(cred.datasetId) || !validGraphVersion(cred.graphVersion)) throw new MetaCapiError('invalid_config', false);
   const base = META_GRAPH_BASE + cred.graphVersion + '/';
-  async function call(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async function call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> {
     let res: Response;
     try {
       // التوكن في الـ body/الهيدر مش في الـ URL (عشان ميتسجلش في أي log).
@@ -136,6 +138,12 @@ export function metaCapiClient(cred: MetaCapiCredential, fetcher: Fetcher = (u, 
         payload: { schema: ['EMAIL', 'PHONE'], data: rows },
         session: { session_id: session.id, batch_seq: session.seq, last_batch_flag: session.last, estimated_num_total: session.estimatedTotal },
       });
+      const n = Number(r.num_received ?? rows.length);
+      return { received: Number.isSafeInteger(n) ? n : rows.length };
+    },
+    async removeAudienceBatch(audienceId, rows) {
+      if (!ID.test(audienceId)) throw new MetaCapiError('invalid_audience', false);
+      const r = await call('DELETE', audienceId + '/users', { payload: { schema: ['EMAIL', 'PHONE'], data: rows } });
       const n = Number(r.num_received ?? rows.length);
       return { received: Number.isSafeInteger(n) ? n : rows.length };
     },

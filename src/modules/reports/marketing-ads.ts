@@ -1,4 +1,4 @@
-// Claude's ruling (relayed by the parent): marketing sees AD-ONLY metrics per campaign and fixed Cairo month at k
+// Marketing sees AD-ONLY metrics per campaign and fixed Cairo month at k
 // (settings reports.small_sample_k, code floor 10): cost per conversation, cost per qualified lead, cost per trial,
 // cost per paying family (ads only — never labelled CAC), first-month ROAS rounded to 1 decimal, and monthly hours
 // added per dollar (total row only). Full CAC, LTV and payback stay owner/admin (accountant when that role exists);

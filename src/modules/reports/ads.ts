@@ -60,7 +60,7 @@ async function requireAdsReader(db: D1Database, auth: Authorization) {
   if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
   const p = auth.principal;
   // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
-  // /reports/marketing-ads (حكم Claude: التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
+  // /reports/marketing-ads (التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
   // المبيعات «أرقام الفريق» بس ← ممنوع هنا.
   if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
   const u = await getUserRef(db, p.userId);

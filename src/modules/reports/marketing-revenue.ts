@@ -1,4 +1,4 @@
-// QA-I31 (ruling relayed by the parent): aggregate-only revenue view for marketing (and owner/admin).
+// QA-I31: aggregate-only revenue view for marketing (and owner/admin).
 // Revenue = payments minus refunds, dated by paid_at in Cairo time. USD and EGP stay separate; the effective EGP rate is shown next to EGP rows.
 // The response never carries a family, invoice or payment identifier or a per-family amount. Any month or campaign with fewer than 20 paying
 // families returns small_sample with no amount; when exactly one campaign of a currency is hidden, the next smallest is hidden too so the hidden
@@ -17,13 +17,15 @@ export interface RevenueRow{level:'month'|'campaign';campaign_id:string|null;cur
 // attributed through the original payment's family; payments kind='refund' is the legacy mirror and is subtracted too.
 // D1 rejects wide compound SELECTs, so payments, refunds and legacy refunds are three small statements merged below.
 const SRC="SELECT r.family_id AS root,XX.currency,XX.amount,COALESCE(t.campaign_id,'unattributed') AS campaign FROM ";
-const PAY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='payment' AND p.paid_at>=?1 AND p.paid_at<?2";
+// مراجعة cxn39: إيصال اتصحح نقدًا (cash_correction منشور بإيصاله) مبيتعدّش إيراد ولا أسرة دافعة — نفس شرط payment-facts.ts. to_credit بيحتفظ بالنقد فمبيتشالش.
+const CASH_CORRECTED=" AND NOT EXISTS(SELECT 1 FROM payment_reversals pr JOIN payment_reversal_receipts ps ON ps.id=pr.id JOIN journal_entries pj ON pr.journal_id=pj.id AND pr.id=pj.source_id AND pr.currency=pj.currency AND pr.mode='cash_correction' AND pj.source_type='payment_reversal' AND pj.posting_kind='cash_correction' AND pj.status='posted' AND pj.reversal_of IS NULL WHERE pr.payment_id=p.id AND pr.currency=p.currency)";
+const PAY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='payment' AND p.paid_at>=?1 AND p.paid_at<?2"+CASH_CORRECTED;
 const REF_SRC="refunds rf JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rf.created_at>=?1 AND rf.created_at<?2";
 const LEGACY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='refund' AND p.paid_at>=?1 AND p.paid_at<?2";
 const q=(src:string,alias:string,families:boolean)=>firstTouchCte()+`,src AS (${SRC.replaceAll('XX',alias)}${src})
 SELECT 'month' AS level,NULL AS campaign_id,currency,${families?'COUNT(DISTINCT root)':'0'} AS families,SUM(amount) AS net FROM src GROUP BY currency
 UNION ALL SELECT 'campaign',campaign,currency,${families?'COUNT(DISTINCT root)':'0'},SUM(amount) FROM src GROUP BY campaign,currency ORDER BY 1,3,2 LIMIT 501`;
-const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
+export const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
 export async function requireReportsReader(ctx:Ctx){
   const a=ctx.auth,p=a.principal;
   if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||!scopeFor(p.role,'reports.read'))throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');

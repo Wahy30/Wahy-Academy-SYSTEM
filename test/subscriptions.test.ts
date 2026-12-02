@@ -183,6 +183,44 @@ describe('منع التضارب (حصة ٣٠ وحصة ٦٠ لنفس المدرس
     expect(ok.status).toBe(201);
   });
 
+  it('تأجيل حصة لنص ساعة بعد ميعادها (متداخل مع نفسها) ← 201 مش 409 (الحصة المنقولة مش بتتضارب مع نفسها)', async () => {
+    const t = await teacher();
+    const a = await family('+12125550931');
+    const sa = await subscribed(a.childId, t, 60, [['19:00']]);
+    const l = (await lessonsOf(sa.id))[0];
+    const r = await req('POST', `/lessons/${l.id}/reschedule`, 'coordinator', { starts_at: at('19:30'), changed_by_party: 'family', expected_updated_at: l.updated_at });
+    expect(r.json, JSON.stringify(r.json)).toBeTruthy(); expect(r.status, JSON.stringify(r.json)).toBe(201);
+    const after = await lessonsOf(sa.id);
+    expect(after.find((x: any) => x.id === l.id)).toMatchObject({ status: 'rescheduled', rescheduled_to_id: r.json.lesson.id });
+    expect(after.find((x: any) => x.id === r.json.lesson.id)).toMatchObject({ status: 'scheduled', changed_by_party: null });
+  });
+
+  it('تأجيل الحصة التانية (بعد تأجيل الأولى) ومرتين ورا بعض لنفس الاشتراك ← 201 وكل مرة سبب مفهوم لو اترفض', async () => {
+    const t = await teacher();
+    const a = await family('+12125550932');
+    const sa = await subscribed(a.childId, t, 60, [['19:00']]);
+    const ls = await lessonsOf(sa.id);
+    const first = await req('POST', `/lessons/${ls[0].id}/reschedule`, 'coordinator', { starts_at: at('20:00'), changed_by_party: 'teacher', expected_updated_at: ls[0].updated_at });
+    expect(first.status, JSON.stringify(first.json)).toBe(201);
+    const again = await req('POST', `/lessons/${first.json.lesson.id}/reschedule`, 'coordinator', { starts_at: at('20:30'), changed_by_party: 'teacher', expected_updated_at: first.json.lesson.updated_at });
+    expect(again.status, JSON.stringify(again.json)).toBe(201);
+    const second = await req('POST', `/lessons/${ls[1].id}/reschedule`, 'coordinator', { starts_at: at('20:00', addDays(D1, 3)), changed_by_party: 'family', expected_updated_at: ls[1].updated_at });
+    expect(second.status, JSON.stringify(second.json)).toBe(201);
+    const stale = await req('POST', `/lessons/${ls[0].id}/reschedule`, 'coordinator', { starts_at: at('21:00'), changed_by_party: 'family', expected_updated_at: ls[0].updated_at });
+    expect(stale.status).toBe(409);
+  });
+
+  it('الحصة بتحمل اسم الطفل بس (علشان المدرس يتعرف على الطالب) ومفيش اسم أسرة ولا رقم', async () => {
+    const t = await teacher();
+    const a = await family('+12125550933');
+    const sa = await subscribed(a.childId, t, 60, [['19:00']]);
+    const l = (await lessonsOf(sa.id))[0];
+    const r = await req('GET', `/lessons?subscription_id=${sa.id}`, 'coordinator');
+    const row = (r.json.lessons as any[]).find((x) => x.id === l.id);
+    expect(row.child_name).toBe('Fake Child');
+    expect(Object.keys(row)).not.toContain('parent_name');
+  });
+
   it('التوقيت الصيفي: جدول بتوقيت نيويورك وجدول بتوقيت القاهرة مش متضاربين النهارده بس بيتضاربوا بعد تغيير التوقيت ← 409', () => {
     // نوفمبر ٢٠٢٦ (شتوي في الاتنين: القاهرة +2، نيويورك -5 ← فرق ٧ ساعات). مارس–أبريل: نيويورك صيفي ومصر لسه شتوي ← فرق ٦.
     const regimes = offsetRegimes([CAIRO_TZ, NY], new Date('2026-11-25T00:00:00Z'));

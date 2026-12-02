@@ -150,6 +150,14 @@ async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const visible = await nonAnonymizedFamilyIds(db, ids);
   const defaults = showLink ? await teacherDefaultJoinUrls(db, rows.map(r => r.teacher_id)) : new Map<string, string>();
+  // اسم الطفل بس (مش سجل الأسرة) للحصة المسموح بيها؛ المدرس بيعرف يتعرف على الطالب من غير صلاحية families.read. أسرة مخفية الهوية ← مفيش اسم.
+  const childNames = new Map<string, string>();
+  const subIds = [...new Set(rows.filter((r) => visible.has(r.family_id)).map((r) => r.subscription_id))];
+  for (let i = 0; i < subIds.length; i += 90) {
+    const part = subIds.slice(i, i + 90);
+    const res = await db.prepare(`SELECT s.id AS id, c.name AS name FROM subscriptions s JOIN children c ON c.id = s.child_id WHERE s.id IN (${part.map((_, k) => '?' + (k + 1)).join(',')})`).bind(...part).all<{ id: string; name: string }>();
+    for (const r of res.results) childNames.set(r.id, r.name);
+  }
   return rows.map((l) => {
     const link = visible.has(l.family_id) ? (l.join_url ?? defaults.get(l.teacher_id) ?? null) : null;
     const ends = new Date(Date.parse(l.starts_at) + l.duration_min * 60_000).toISOString();
@@ -160,6 +168,7 @@ async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[
       cairo: localSide(l.starts_at, ends, CAIRO_TZ), client: clientTz ? localSide(l.starts_at, ends, clientTz) : null,
       status: l.status, changed_by_party: l.changed_by_party, rescheduled_to_id: l.rescheduled_to_id, makeup_of_id: l.makeup_of_id, note: visible.has(l.family_id) ? l.note : null,
       ...(showLink ? { join_url: link, join_url_source: link === null ? null : l.join_url ? 'lesson' : 'teacher' } : {}),
+      child_name: visible.has(l.family_id) ? (childNames.get(l.subscription_id) ?? null) : null,
       updated_at: l.updated_at,
     };
   });
@@ -573,9 +582,10 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
   await assertChildFree(ctx.db, ctx.tx, sub.child_id, start, end, { source: 'lessons', id: l.id });
   const newId = ulid();
   ctx.tx.run(
-    `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, status, join_url, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'scheduled', ?9, ?7, ?8, ?7)`,
-    [newId, l.subscription_id, familyId, teacherId, start.toISOString(), l.duration_min, at, ctx.tx.actor, l.join_url ?? null],
+    // الحصة الجديدة بتتدخل مؤقتًا 'cancelled' (من غير تأثير على التريجر) وبعد ما القديمة تبقى 'rescheduled' بنفعّلها؛ غير كده الحصة المنقولة بتتضارب مع نفسها لو الميعاد الجديد متداخل معاها.
+    `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, status, changed_by_party, join_url, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'cancelled', ?10, ?9, ?7, ?8, ?7)`,
+    [newId, l.subscription_id, familyId, teacherId, start.toISOString(), l.duration_min, at, ctx.tx.actor, l.join_url ?? null, by],
     { entity: 'lessons', entityId: newId, action: 'create', after: { subscription_id: l.subscription_id, teacher_id: teacherId, starts_at: start.toISOString(), rescheduled_from: l.id } },
   );
   ctx.tx.run(
@@ -583,6 +593,7 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
     [l.id, at, exp, by, newId, n],
     { entity: 'lessons', entityId: l.id, action: 'reschedule', before: { status: l.status }, after: { status: 'rescheduled', changed_by_party: by, rescheduled_to_id: newId, note: n } },
   );
+  ctx.tx.run(`UPDATE lessons SET status = 'scheduled', changed_by_party = NULL WHERE id = ?1 AND status = 'cancelled'`, [newId], { entity: 'lessons', entityId: newId, action: 'activate', before: { status: 'cancelled' }, after: { status: 'scheduled' } });
   ctx.tx.emit('lesson.rescheduled', { lessonId: l.id, subscriptionId: l.subscription_id, rescheduledToId: newId, changedByParty: by });
   await commit(ctx.tx);
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(newId).first<LessonRow>())!]))[0] };

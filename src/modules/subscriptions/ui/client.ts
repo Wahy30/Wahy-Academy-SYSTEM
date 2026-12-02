@@ -152,6 +152,7 @@ export async function reviewLessonWrite(me:Me,row:Lesson,own:Teacher|null,a:Less
 const BUSY_SETS=['trials','lessons','schedules','trials, lessons','trials, schedules','lessons, schedules','trials, lessons, schedules'];
 /** نصوص 409 المعروفة من السيرفر للحصص (تأجيل/بديل) بالعربي؛ أي نص تاني بيفضل الرسالة العامة. */
 export const LESSON_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
+  ['المدرس مشغول في الموعد ده','المدرس مشغول في الميعاد ده (عنده حصة أو تجربة أو جدول تاني).'],
   ["outside the teacher's availability",'الميعاد برا مواعيد إتاحة المدرس. اختار ميعاد جوه الإتاحة.'],
   ['lesson already started','الحصة بدأت بالفعل.'],
   ['lesson has not started yet','الحصة لسه ما بدأتش.'],

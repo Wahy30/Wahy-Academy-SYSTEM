@@ -386,3 +386,18 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 .id-label { font-size: 0; }
 .id-label::after { content: attr(data-label); font-size: .9rem; }
 .named-id-only { font-size: .8rem; max-width: 20ch; color: inherit; }
+
+/* موبايل: أهداف لمس لا تقل عن ٤٤px للأزرار والروابط الصغيرة (مراجعة 390px) */
+@media (max-width: 640px) {
+  main button, .topbar button, .topbar .back, button.ref-link, .sales-board button, summary { min-height: 44px; }
+  button.ref-link { min-width: 64px; }
+  .invoice-choice { min-height: 44px; display: flex; align-items: center; gap: .6rem; }
+  .invoice-choice input[type="checkbox"] { width: 28px; height: 28px; flex: none; }
+  .bidi-ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .sales-board button + button, .sales-board .named-id { margin-block: .15rem; }
+}
+
+/* الـ id النصي يفضل في الـ DOM (title/aria) لكن مش ظاهر؛ القواعد دي لازم تكسب على .ref-link (font-size !important) والـ max-width */
+button.ref-link.id-label { font-size: 0 !important; max-width: none !important; overflow: visible !important; }
+button.ref-link.id-label::after { font-size: .9rem; font-family: inherit; }
+.id-label[data-label=""]::after { content: none; }

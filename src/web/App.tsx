@@ -51,7 +51,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
-    case 'reports': return <Reports me={me} initialTab={args.tab} />;
+    case 'reports': return <Reports me={me} initialTab={args.tab} initialBasis={args.basis} />;
     case 'systemHealth': return <SystemHealth me={me} />;
     case 'families': return <Families me={me} initialId={familyId} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;

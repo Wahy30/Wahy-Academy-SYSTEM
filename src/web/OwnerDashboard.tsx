@@ -92,11 +92,11 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
       {overdue && <Kpi id="overdue" label="المتأخرات" sub="فواتير عدّى ميعادها والمهلة" tone="warn" r={usd.resource} open={() => onNavigate('corrections')}
         value={d => { const u = overdueSummary(d); const e = egp.resource.status === 'ready' ? overdueSummary(egp.resource.data) : null;
           return <span className="dash-money"><span data-value={u.count}>{u.count} فاتورة · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
-      {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth} tone="warn" r={hours.resource} why={d => d.metrics.hours_churn_percent === null ? 'غير متاح: مفيش ساعات افتتاحية في الشهر ده' : null} open={() => onNavigate('reports', { tab: 'hours' })}
+      {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth + ' · من ساعات بداية الشهر بس (اشتراكات بدأت وتوقفت جواه خارج المعدل)'} tone="warn" r={hours.resource} why={d => d.metrics.hours_churn_percent === null ? 'غير متاح: مفيش ساعات افتتاحية في الشهر ده' : null} open={() => onNavigate('reports', { tab: 'hours' })}
         value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{percentText(d.metrics.hours_churn_percent)}</span>} />}
       {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} why={d => d.current.perAttended.percent === null ? 'غير متاح: ملخص الشهر لسه ما اتحسبش، أو مفيش حاضرين يتقسم عليهم' : null} open={() => onNavigate('reports', { tab: 'monthly' })}
         value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{percentText(p)}</span>; }} />}
-      {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'غير متاح: ملخص الأسبوع لسه ما اتحسبش (بيتحسب من الشغل اليومي)' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
+      {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'غير متاح: ملخص الأسبوع لسه ما اتحسبش (بيتحسب من الشغل اليومي). التجارب المحجوزة نفسها شوفها في صفحة التجارب.' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
       {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="اشتراكات سارية (بتشمل اللي بتبدأ قريب)" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
         value={d => { return <span data-value={d.rows.length}>{d.limitReached ? '+' : ''}{d.rows.length}</span>; }} />}
@@ -105,11 +105,11 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
     </section>
 
     <div className="dash-grid">
-      {revenueOk && <Panel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) · آخر ١٢ شهر بتوقيت القاهرة · كل عملة لوحدها">
+      {revenueOk && <Panel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) بتاريخ الدفع · آخر ١٢ شهر بتوقيت القاهرة · كل عملة لوحدها. تقارير الحسابات بتعرض أرقام تانية: الميزان بالمقبوض قبل العكسيات، وقائمة الدخل بتاريخ إصدار الفاتورة.">
         <State r={revenue.resource} retry={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</State>
       </Panel>}
 
-      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel' })}>التفاصيل</button>}>
+      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
         <State r={funnel.resource} retry={funnel.reload}>{f => !f.available ? <p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب؛ الأرقام غير متاحة مش صفر.</p>
           : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</State>
       </Panel>}

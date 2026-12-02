@@ -20,6 +20,13 @@ it('adds footer contact and payment text only when set, and names the file witho
   expect(m.footer.slice(-2)).toEqual(['شكرًا لثقتكم بأكاديمية وحي', '0100']);
   expect(invoiceFileName('01JABCDEFGHJKMNPQRSTVW1234')).toBe('Wahy_INV-STVW1234.png');
 });
+it('issue date comes from the stored id time in Cairo, never today, and is unavailable for a malformed id', () => {
+  // 2026-12-02T22:30:00Z = 03/12/2026 بتوقيت القاهرة (بعد منتصف الليل)
+  const B = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; let ms = Date.parse('2026-12-02T22:30:00Z'), t = ''; for (let i = 0; i < 10; i++) { t = B[ms % 32] + t; ms = Math.floor(ms / 32); }
+  expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS').issued).toBe('03/12/2026');
+  expect(buildInvoiceImageModel(facts, data, '!!').issued).toBe('غير متاح');
+  expect(buildInvoiceImageModel(facts, data, 'X').reference).toBe('INV-X');
+});
 it('refuses to build when family, currency or totals do not match', () => {
   const id = '01JABCDEFGHJKMNPQRSTVW1234';
   expect(() => buildInvoiceImageModel({ ...facts, family_id: 'OTHER' } as Facts, data, id)).toThrow('family mismatch');
@@ -27,8 +34,11 @@ it('refuses to build when family, currency or totals do not match', () => {
   expect(() => buildInvoiceImageModel({ ...facts, lines: [{ ...facts.lines[0]!, currency: 'EGP' }, facts.lines[1]!] } as Facts, data, id)).toThrow('line invalid');
   expect(() => buildInvoiceImageModel({ ...facts, lines: [{ ...facts.lines[0]!, subscription_id: 'ZZ' }, facts.lines[1]!] } as Facts, data, id)).toThrow('subscription');
   const m = buildInvoiceImageModel(facts, data, id);
-  expect(m.totals[2]!.label).toBe('قيمة الفاتورة (صافي)');
-  expect(m.footer[0]).toContain('وليست إيصال سداد');
+  expect(m.totals.map(t => t.label)).toEqual(['إجمالي البنود', 'إجمالي الخصومات', 'إجمالي الفاتورة بعد الخصم']);
+  expect(m.footer[0]).toBe('هذه فاتورة اشتراك وليست إيصال سداد');
+  expect(m.reference).toBe('INV-STVW1234');
+  expect(m.period).toBe('من 01/12/2026 إلى 31/12/2026'); // النهاية المخزنة غير شاملة ← آخر يوم خدمة
+  expect(m.due).toBe('09/12/2026');
 });
 it('shows per-line gross and discount, handles three children with a line discount and a long family name', () => {
   const f = { ...facts, subtotal: 15000, total: 13700, discount_total: 1300, invoice_discount: 1000,
@@ -36,7 +46,7 @@ it('shows per-line gross and discount, handles three children with a line discou
   const d = { ...data, family: { ...data.family, name: 'أسرة ' + 'محمد عبد الرحمن '.repeat(8) }, subscriptions: [...data.subscriptions, { id: 'S3', childName: 'عمر', packageName: 'تجويد', currency: 'USD', agreedAmount: 5000, start: '2026-12-01', end: null }] } as FamilyData;
   const m = buildInvoiceImageModel(f, d, '01JABCDEFGHJKMNPQRSTVW1234');
   expect(m.lines).toHaveLength(3);
-  expect(m.lines[0]).toMatchObject({ value: '43.67 USD', detail: 'قيمة البند 50.00 USD · خصم −6.33 USD' });
+  expect(m.lines[0]).toMatchObject({ value: '43.67 USD', price: '50.00 USD', discount: '−6.33 USD' });
   expect(m.lines.map(l => l.value).join()).toBe('43.67 USD,46.67 USD,46.66 USD');
   expect(m.totals[1]!.value).toBe('−13.00 USD');
   expect(() => buildInvoiceImageModel({ ...f, discount_total: 1200 } as Facts, d, '01JABCDEFGHJKMNPQRSTVW1234')).toThrow('totals');

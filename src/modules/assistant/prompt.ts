@@ -123,10 +123,12 @@ export function cutPreservingTokens(s: string, max: number): string {
 }
 /** تدقيق ٣٢ M8: النسخة الآمنة المخزنة لازم تدخل حد الـ SQL (٦٠٠٠ حرف بعد الـ JSON escape) — الرموز بتكبّر النص. بيقص الرد بحدود رموز (وبعده السؤال) وبيرجع null لو لسه مش داخل (null بيتسقط من مدخل الموديل). */
 export const SAFE_HISTORY_MAX = 6000;
+// علامة نسخة: بس الصفوف اللي اتكتبت بالمسار المحلي المعتمد (ستر + scrub) بتتبعت للموديل — أي JSON سليم الشكل من غير العلامة بيتتجاهل.
+export const SAFE_HISTORY_VERSION = 1;
 export function buildSafeHistory(q: string, a: string): string | null {
   let qq = q, aa = cutPreservingTokens(a, 2000);
   for (let i = 0; i < 12; i++) {
-    const j = JSON.stringify({ q: qq, a: aa });
+    const j = JSON.stringify({ v: SAFE_HISTORY_VERSION, q: qq, a: aa });
     if (j.length <= SAFE_HISTORY_MAX) return j;
     if (aa.length > 200) aa = cutPreservingTokens(aa, Math.floor(aa.length * 0.7));
     else qq = cutPreservingTokens(qq, Math.max(100, Math.floor(qq.length * 0.7)));

@@ -294,6 +294,7 @@ describe('شات المساعد العائم', () => {
     const at = new Date().toISOString();
     await env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, page, answer, status, created_at, updated_at) VALUES ('chat_legacy', 'u_teacher', 'أخبار Ghostlegacy Unrostered إيه؟', NULL, 'الأسرة تمام يا فندم.', 'ready', ?1, ?1)").bind(at).run(); // صف ما قبل 0121: باسم مش في الكشف الحالي
     await env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, page, answer, status, created_at, updated_at, safe_history) VALUES ('chat_broken', 'u_teacher', 'سؤال عن Ghostbroken Secondname', NULL, 'رد قديم.', 'ready', ?1, ?1, '{oops')").bind(at).run(); // safe_history مشوّهة
+    await env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, page, answer, status, created_at, updated_at, safe_history) VALUES ('chat_unver', 'u_teacher', 'سؤال', NULL, 'رد', 'ready', ?1, ?1, '{\"q\":\"سؤال عن Ghostunver\",\"a\":\"رد\"}')").bind(at).run(); // JSON سليم الشكل من غير علامة النسخة
     const prompts: string[] = [];
     setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? '{"tool":"none"}' : 'تمام.'; } });
     expect((await req('POST', '/assistant/chat', 'teacher', { question: 'إزاي أغير كلمة السر؟' })).status).toBe(202);
@@ -302,6 +303,7 @@ describe('شات المساعد العائم', () => {
     const all = prompts.join();
     expect(all).not.toContain('Ghostlegacy'); // الاسم القديم ميوصلش — لا من التاريخ ولا من الرد المحفوظ
     expect(all).not.toContain('Ghostbroken');
+    expect(all).not.toContain('Ghostunver'); // بدون علامة نسخة معتمدة مبيتبعتش
     expect(all).not.toContain('الأسرة تمام يا فندم.');
   });
 
@@ -590,6 +592,6 @@ describe('حدود النسخة الآمنة والقص بين الرموز (ت�
     expect(j!.length).toBeLessThanOrEqual(6000);
     const p = JSON.parse(j!) as { q: string; a: string };
     expect(p.a).not.toMatch(/\[[^\]\n]{0,24}$/);
-    expect(buildSafeHistory('سؤال', 'رد قصير')).toBe(JSON.stringify({ q: 'سؤال', a: 'رد قصير' }));
+    expect(buildSafeHistory('سؤال', 'رد قصير')).toBe(JSON.stringify({ v: 1, q: 'سؤال', a: 'رد قصير' }));
   });
 });

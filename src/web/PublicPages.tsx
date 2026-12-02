@@ -50,6 +50,11 @@ const TXT = {
 
 export function Portal() {
   const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(readLang), t = TXT[lang];
+  useEffect(() => { // the page language and direction follow the choice for screen readers and the browser; restored when leaving the portal
+    const d = document.documentElement, prev = { lang: d.getAttribute('lang'), dir: d.getAttribute('dir') };
+    d.setAttribute('lang', lang); d.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    return () => { for (const [k, v] of Object.entries(prev)) { if (v === null) d.removeAttribute(k); else d.setAttribute(k, v); } };
+  }, [lang]);
   const pick = (l: Lang) => { setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode: the choice just is not remembered */ } };
   const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState('');
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);

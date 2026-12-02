@@ -65,3 +65,12 @@ it('brand text is not white on the light public page', () => {
   const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
   expect(css).toMatch(/\.public-page \.sidebar-brand strong\s*\{\s*color:\s*var\(--brand\)/);
 });
+it('document html lang/dir follow the portal language and are restored on leaving the portal', async () => {
+  document.documentElement.setAttribute('lang', 'en'); document.documentElement.setAttribute('dir', 'ltr');
+  const a = await mount();
+  expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+  await act(async () => switchBtn(a.el).click());
+  expect(document.documentElement.getAttribute('lang')).toBe('ar'); expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+  await act(async () => a.root.unmount()); a.el.remove();
+  expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+});

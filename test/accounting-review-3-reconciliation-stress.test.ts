@@ -33,6 +33,7 @@ const views=[
   ['ledger_legacy_issues','invoice','missing'],
   ['ledger_credit_note_issues','credit_note','invalid_source'],
   ['ledger_payment_reversal_issues','payment_reversal','invalid_source'],
+  ['ledger_payment_reversal_original_issues','payment_reversal','orphan'],
   ['ledger_credit_application_issues','credit_application','invalid_source'],
   ['ledger_credit_ledger_issues','credit_ledger','invalid_source'],
   ['ledger_ad_spend_issues','ad_spend','missing'],
@@ -118,7 +119,8 @@ async function detector(v:View,data:Fixture[],extraIssue=false){
       relations=[cte('credit_notes','SELECT id,currency FROM fixture'),cte('credit_ledger',"SELECT id AS source_id,'credit_note' AS source_type,amount FROM fixture"),
         cte('credit_note_history',"SELECT id AS note_id,'confirmed' AS status,amount AS credit_amount,id AS journal_id FROM fixture WHERE bad=0"),journal('confirm')];break;
     case 'payment_reversal':
-      relations=[cte('payment_reversals',"SELECT id,id AS journal_id,currency,'cash_correction' AS mode FROM fixture"),cte('payment_reversal_receipts','SELECT id FROM fixture WHERE bad=0'),journal('cash_correction')];break;
+      relations=[cte('payment_reversals',"SELECT id,id AS payment_id,id AS journal_id,currency,'cash_correction' AS mode FROM fixture"),cte('payment_reversal_receipts','SELECT id FROM fixture WHERE bad=0'),
+        cte('journal_entries',"SELECT id,id AS source_id,'payment_reversal' AS source_type,'cash_correction' AS posting_kind,currency,'posted' AS status,'2026-01-15' AS posting_date,NULL AS reversal_of FROM fixture UNION ALL SELECT id||'_o',id,'payment','record',currency,'posted','2026-01-15',NULL FROM fixture WHERE bad=0")];break;
     case 'credit_application':
       relations=[cte('credit_applications',"SELECT id,id AS journal_id,currency,amount,'origin' AS origin_id FROM fixture"),
         cte('credit_ledger',"SELECT 'credit_application' AS source_type,id AS source_id,'origin' AS origin_id,-amount AS amount,currency FROM fixture WHERE bad=0"),journal('apply')];break;
@@ -216,7 +218,7 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
   });
 },timeout);
 
-it('R3-11A mixed all 11 sources: stable global tuple order, complete counts and live cursor restart',async()=>{
+it('R3-11A mixed all 12 sources: stable global tuple order, complete counts and live cursor restart',async()=>{
   // The actual legacy detector can return missing and invalid_source for one ID.
   // Verify the pair independently before adding it to the mixed paging manifest.
   const tie=fixtures(views[0],1)[0]!;await detector(views[0],[tie],true);
@@ -227,7 +229,7 @@ it('R3-11A mixed all 11 sources: stable global tuple order, complete counts and 
     await counts(data,'mixed');
     for(const limit of pageSizes)await sweep(expected,limit,'mixed '+limit);
     const first=await reconcileLedger(ctx(owner),{limit:100,after:null});
-    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(1112);
+    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(1213);
     // An issue in the final source is not on the first page. It independently
     // blocks close when all other output rows have been resolved.
     const last=data.find(x=>compare(project(x),expected[expected.length-1]!)===0)!;

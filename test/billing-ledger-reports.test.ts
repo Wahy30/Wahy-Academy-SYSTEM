@@ -61,7 +61,7 @@ const checklist=(limit=100,after:unknown=null)=>readPeriodCloseChecklist(ctx(adm
 const close=()=>changePeriodLock(ctx(),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
 async function expense(currency:Cur,amount=300){
   const r=await createExpense(ctx(admin),{expense:{category_code:'software',currency,amount,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:crypto.randomUUID()});
-  const c=await confirmExpense(ctx(admin),{expense_id:r.expense_id,expected_version:1,deferral_reason:null});return {id:r.expense_id,journal:c.journal_id};
+  const c=await confirmExpense(ctx(owner),{expense_id:r.expense_id,expected_version:1,deferral_reason:null});return {id:r.expense_id,journal:c.journal_id};
 }
 async function payroll(teacher_id:string,currency:Cur){
   const r=await createPayroll(ctx(admin),{payroll:{teacher_id,category_code:'teacher_pay',currency,amount:400,period_start:'2026-01-01',period_end:day},idempotency_key:crypto.randomUUID()});

@@ -52,14 +52,14 @@ let initialCatalog: Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{initialCatalog=await Promise.all(catalogTables.map(rows));});
 beforeEach(resetFamilies);
 afterEach(async()=>{
-  const db=env.DB,names=deleteOrder.map(t=>'ledger_'+t+'_no_delete');
+  const db=env.DB,names=[...deleteOrder.map(t=>'ledger_'+t+'_no_delete'),'ledger_period_actions_no_delete'];
   const guards=await Promise.all(names.map(name=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
   if(guards.some(g=>!g?.sql)||initialCatalog.length!==catalogTables.length)throw Error('missing ledger fixture baseline or delete guard');
   const restore=catalogTables.flatMap((table,i)=>initialCatalog[i]!.map(row=>{
     const keys=Object.keys(row);
     return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
-  await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql))]);
+  await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),db.prepare('DELETE FROM period_lock_actions'),...restore,...guards.map(g=>db.prepare(g!.sql))]);
 });
 
 describe('ledger core service',()=>{
@@ -136,6 +136,20 @@ describe('ledger database invariants, no trusted service bypass',()=>{
     const valid=await rawHeader();await rawLine(valid);await rawCredit(valid);
     await expect(run("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2,posting_date='2026-01-16' WHERE id=?1",valid,at)).rejects.toThrow(/ledger_finalize_conflict/);
     await rawFinalize(valid);expect(await env.DB.prepare('SELECT status FROM journal_entries WHERE id=?1').bind(valid).first()).toEqual({status:'posted'});
+  });
+  it('a later closed month blocks draft finalization, and staging into a locked month is a clean conflict (t21)',async()=>{
+    await enable();
+    // t21 finding scenario: a balanced January draft exists, then a LATER month closes behind it.
+    const id=await rawHeader();await rawLine(id);await rawCredit(id);
+    const id2=await rawHeader();await rawLine(id2);await rawCredit(id2); // both drafts exist before any later lock (insert guard 0083 blocks new ones after)
+    await lock('2026-02'); // raw legacy lock; its draft check covers 2026-02 only
+    await expect(rawFinalize(id)).rejects.toThrow(/ledger_finalize_conflict/);
+    // The versioned close already refuses while any draft exists (ledger_period_actions_reconciled), so only raw locks were exposed.
+    await expect(rawFinalize(id2)).rejects.toThrow(/ledger_finalize_conflict/);
+    // App preflight is inclusive like isPeriodLocked: staging into the locked month itself is a clean conflict, not a D1 trigger error.
+    await lock('2026-05');
+    const c=ctx();
+    await expect(stageJournal({db:c.db,tx:c.tx,now},{...body(),posting_date:'2026-05-10'})).rejects.toMatchObject({code:'conflict'});
   });
   it('rejects raw invalid amounts, mapping mismatch, missing P&L category and aggregate unsafe total',async()=>{
     await enable();const id=await rawHeader();

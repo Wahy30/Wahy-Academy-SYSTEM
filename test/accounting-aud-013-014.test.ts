@@ -27,13 +27,13 @@ beforeAll(async()=>{
     const s=await stmt('SELECT active,updated_at FROM financial_source_types WHERE code=?1',source_type).first<{active:number;updated_at:string}>();if(!s)throw Error('missing source');
     if(!s.active)await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s.updated_at});
   }
-  reasonExpense=await expense();await confirmExpense(ctx(),{expense_id:reasonExpense,expected_version:1,deferral_reason:null});
+  reasonExpense=await expense();await confirmExpense(ctx(owner),{expense_id:reasonExpense,expected_version:1,deferral_reason:null});
 },timeout);
 it('AUD-013 and AUD-014 controls: valid correction, invalid syntax, authorized details and restricted projection',async()=>{
-  const first=await expense();await confirmExpense(ctx(),{expense_id:first,expected_version:1,deferral_reason:null});
+  const first=await expense();await confirmExpense(ctx(owner),{expense_id:first,expected_version:1,deferral_reason:null});
   const good=await voidExpense(ctx(),{expense_id:first,expected_version:2,reason_code:'correction'});if(!good.journal_id)throw Error('fixture reversal missing');
   const detail=await readLedgerJournal(ctx(),good.journal_id);expect(detail.source.history).toEqual(expect.arrayContaining([expect.objectContaining({reason_code:'correction'})]));
-  const id=await expense(),c=await confirmExpense(ctx(),{expense_id:id,expected_version:1,deferral_reason:null});if(!c.journal_id)throw Error('fixture journal missing');
+  const id=await expense(),c=await confirmExpense(ctx(owner),{expense_id:id,expected_version:1,deferral_reason:null});if(!c.journal_id)throw Error('fixture journal missing');
   await expect(voidExpense(ctx(),{expense_id:id,expected_version:2,reason_code:'not a code'})).rejects.toMatchObject({code:'validation'});
   expect((await readExpense(ctx(),id)).expense.description).toBe(expenseFacts.description);
   await expect(readExpenseDraft(ctx(sales),id)).rejects.toMatchObject({code:'forbidden'});

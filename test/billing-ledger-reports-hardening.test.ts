@@ -121,7 +121,8 @@ describe('Phase H report hardening',()=>{
       for(let version=start;version<=Math.min(start+19,499);version++)batch.push(env.DB.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',100,?4,'software_provider',?5,?6,'user:u_owner')").bind(ulid(),e.expense_id,version,day,version%2===0?'hosting_service':'software_subscription',at));
       await env.DB.batch(batch);
     }
-    const c=await confirmExpense(ctx(),{expense_id:e.expense_id,expected_version:499,deferral_reason:null});
+    const adminP:Principal={kind:'user',userId:'u_admin',role:'admin'},adminCtx:Ctx={db:env.DB,now,auth:authorize(adminP,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};
+    const c=await confirmExpense(adminCtx,{expense_id:e.expense_id,expected_version:499,deferral_reason:null}); // maker/checker: owner created and edited
     const confirmedJournal=c.journal_id;if(confirmedJournal===null)throw Error('confirmed expense has no journal');
     const before=await detail(confirmedJournal);expect(before.source.history).toHaveLength(500);expect(before.source.history[499]).toMatchObject({version:500,status:'confirmed'});expect(before.source.related).toEqual([]);
     const v=await voidExpense(ctx(),{expense_id:e.expense_id,expected_version:500,reason_code:'correction'});

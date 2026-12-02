@@ -1,6 +1,6 @@
 // R2-07: DB/service parity for the established next-open-period algorithm. Fictional data only.
 import { beforeAll,it } from 'vitest';
-import { env,expect,resetFamilies,ctx,active,teacher,close,snapshot,ulid } from './support/accounting-review-2';
+import { env,expect,resetFamilies,ctx,owner,active,teacher,close,snapshot,ulid } from './support/accounting-review-2';
 import { createExpense,expenseCategory,expenseState,stageExpenseHistory } from '../src/modules/billing/expenses';
 import { createPayroll,payrollState,stagePayrollHistory } from '../src/modules/billing/payroll';
 import { createAdSpendAccount,enterManualAdSpend } from '../src/modules/billing/ad-spend';
@@ -16,7 +16,7 @@ beforeAll(async()=>{
  expect(await deferralDay(ctx(),'2026-01-15')).toBe('2026-02-01');
 },120000);
 for(const type of ['expense','payroll_accrual','ad_spend'] as const)for(const day of ['2026-03-02','2040-01-01'])it('R2-07 A08: DB rejects invalid deferral '+day+' for '+type,async()=>{
-  const c=ctx(),before=await snapshot();
+  const c=ctx(owner),before=await snapshot(); // owner confirms: admin created the expense (maker/checker)
   if(type==='expense'){
    const e=await expenseState(env.DB,expenseId);if(!e)throw Error('missing expense fixture');const category=await expenseCategory(c,e.category_code);
    const j=await stageExpenseAccrual(c,type,e.expense_id,'confirm',day,e.currency,e.amount,category);

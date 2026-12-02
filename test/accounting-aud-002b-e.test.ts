@@ -91,7 +91,7 @@ it('AUD-002b-e rejects the other offset on every correction and void, and accept
     const g=await fixture(),j=await invoice(g),payment=await paid(g,j),reversal={payment_id:payment,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()};
     await check(edge,c=>reversePayment(c,reversal));
     const e=await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:1000,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:key()});
-    await confirmExpense(ctx(),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});
+    await confirmExpense(ctx(owner),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});
     await check(edge,c=>voidExpense(c,{expense_id:e.expense_id,expected_version:2,reason_code:'correction'}),'expense_history');
     const h=await createPayroll(ctx(owner),{payroll:{teacher_id:f.t,category_code:'teacher_pay',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:day},idempotency_key:key()});
     await confirmPayroll(ctx(),{payroll_id:h.payroll_id,expected_version:1,deferral_reason:null});

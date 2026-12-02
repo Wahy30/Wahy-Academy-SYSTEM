@@ -30,11 +30,13 @@ describe('02n drafts list', () => {
     else await expectError(snapshot, () => list(role as 'admin'), 403, 'forbidden');
   });
   it('بترجّع المسودات بس (المؤكد والملغي لأ) بإسقاط آمن من غير journal ولا تاريخ', async () => {
-    const a = await draft({ amount: 1100 }), b = await draft({ amount: 1200 }), c = await draft({ amount: 1300 });
+    const a = await draft({ amount: 1100 }), b = await draft({ amount: 1200 }), c = await draft({ amount: 1300 }), k = await draft({ amount: 1400 });
+    await setSource('expense', true);
+    await ok(http('POST', e(k, 'confirm'), { role: 'owner', body: { expense_id: k, expected_version: 1, deferral_reason: null } })); // مؤكد ← مش مسودة
     await ok(http('POST', e(b, 'cancel'), { role: 'admin', body: { expense_id: b, expected_version: 1, reason_code: 'duplicate' } }));
     const r = await ok<{ rows: Record<string, unknown>[] }>(list());
     const ids = r.rows.map((x) => x.expense_id);
-    expect(ids).toContain(a); expect(ids).toContain(c); expect(ids).not.toContain(b);
+    expect(ids).toContain(a); expect(ids).toContain(c); expect(ids).not.toContain(b); expect(ids).not.toContain(k);
     for (const row of r.rows) {
       expect(Object.keys(row).sort()).toEqual(['amount', 'category_code', 'currency', 'description', 'expense_date', 'expense_id', 'payee_label', 'version']);
     }

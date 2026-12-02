@@ -50,6 +50,19 @@ export async function categories(me:Me,s:AbortSignal){if(!expenseGrant(me))throw
 export async function accounts(me:Me,s:AbortSignal){if(!adGrant(me))throw denied();const p=object(await call('GET','/billing/ad-spend/accounts',undefined,s));if(p.can_enter_manual!==true)throw denied();
  return rows<Account>(p.rows,v=>{const x=object(v);if(!validId(x.id)||!label(x.label)||!validCurrency(x.currency)||!(x.sync_start_date===null||isIsoDate(x.sync_start_date)))throw malformed();return {id:x.id,label:x.label,currency:x.currency,sync_start_date:x.sync_start_date};},v=>v.id);
 }
+export interface DraftRow{expense_id:string;version:number;category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string}
+const draftKeys=['expense_id','version','category_code','currency','amount','expense_date','payee_label','description'] as const;
+/** 02n: قائمة المسودات المحفوظة (مسودات بس، حد ١٠٠). كل صف بيتفك بشكل صارم، وأي شكل غريب = رد معطوب. */
+export async function drafts(me:Me,s:AbortSignal){
+ if(!expenseGrant(me))throw denied();
+ const p=object(await call('GET','/billing/expenses',undefined,s));
+ if(typeof p.truncated!=='boolean'||!Array.isArray(p.rows)||p.rows.length>100)throw malformed();
+ const list=p.rows.map((v):DraftRow=>{const x=object(v);
+  if(!exactKeys(x,draftKeys)||!validId(x.expense_id)||!version(x.version)||!code(x.category_code)||!validCurrency(x.currency)||!validAmount(x.amount)||!isIsoDate(x.expense_date)||!has(payees,x.payee_label)||!has(descriptions,x.description))throw malformed();
+  return {expense_id:x.expense_id,version:x.version,category_code:x.category_code,currency:x.currency,amount:x.amount,expense_date:x.expense_date,payee_label:x.payee_label,description:x.description};});
+ if(new Set(list.map(r=>r.expense_id)).size!==list.length)throw malformed();
+ return {rows:list,truncated:p.truncated};
+}
 const exactKeys=(v:unknown,keys:readonly string[])=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const factKeys=['category_code','currency','amount','expense_date','payee_label','description','receipt_ref'] as const;
 const spendKeys=['account_id','day','campaign_key','currency','amount','kind','reason_code','idempotency_key'] as const;

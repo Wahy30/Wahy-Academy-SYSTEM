@@ -49,11 +49,19 @@ describe('expense screen, proposed endpoints only',()=>{
   fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
   fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();
  });
+ it('02n: قائمة المسودات المحفوظة بتظهر وفتح مسودة بيعرضها، ورد معطوب مبيكسرش الشاشة',async()=>{
+  const draftRow={expense_id:id,version:1,category_code:'software',currency:'USD',amount:4903,expense_date:'2026-12-01',payee_label:'software_provider',description:'software_subscription'};
+  const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/expenses')?response({truncated:false,rows:[draftRow]}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  expect(host.querySelector('.expense-drafts')).not.toBeNull();expect(host.textContent).toContain('المسودات المحفوظة');
+  await click('فتح');expect(host.textContent).toContain('مسودة محفوظة');expect(host.querySelector('.expense-drafts')).toBeNull();
+  fetch.mockImplementation(async(url:string)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/expenses')?response({truncated:false,rows:[{...draftRow,amount:-1}]}):response(read()));
+  await render({...actor('owner'),user:{...actor('owner').user,id:'third-fake'}});expect(host.textContent).toContain('تعذر تحميل المسودات المحفوظة');expect(host.querySelector('.expense-drafts')).toBeNull();expect(host.querySelector('form')).not.toBeNull();
+ });
  it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
   const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):response(read()));vi.stubGlobal('fetch',fetch);await render();await fillExpense();
   const el=field('المبلغ') as HTMLInputElement;expect(el).toBeTruthy();await act(async()=>el.focus());expect(document.activeElement).toBe(el);
   for(const v of ['49','49.03']){await value('المبلغ',v);expect(el.value).toBe(v);expect(document.activeElement).toBe(el);expect(field('المبلغ')).toBe(el);}
-  await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4903,'USD'));expect(fetch.mock.calls.filter(([url])=>url.endsWith('/expenses'))).toHaveLength(0);
+  await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4903,'USD'));expect(fetch.mock.calls.filter((c)=>c[0].endsWith('/expenses')&&((c as unknown[])[1] as RequestInit|undefined)?.method!=='GET')).toHaveLength(0);
  });
  it('focuses review, return, saved record and ad entry without positive tabindex',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();

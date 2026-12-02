@@ -72,7 +72,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>response(catalog));vi.stubGlobal('fetch',fetch);
   await render(actor('admin'));await click('الصرف الإعلاني');expect(host.textContent).toContain('غير متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
   await render(actor('marketing'));expect(host.querySelector('form')).toBeNull();expect(button('الصرف الإعلاني')).toBeUndefined();
-  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories']);
+  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories','/api/billing/expenses']);
  });
  it('requires a UUIDv4 for both create and manual spend before any fetch',async()=>{
   const me=actor('owner'),fetch=vi.fn();vi.stubGlobal('fetch',fetch);

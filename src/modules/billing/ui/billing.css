@@ -263,3 +263,6 @@
 .billing-price-list li { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.5rem 0; border-block-end:1px solid var(--border); }
 .billing-price-list li:last-child { border-block-end:0; }
 .billing-screen .billing-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+.expense-draft-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.expense-draft-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--border,#e5e7eb)}
+@media (max-width:480px){.expense-draft-list li{flex-direction:column;align-items:stretch}.expense-draft-list li button{width:100%}}

@@ -36,8 +36,8 @@ export type AudienceKey = 'paid' | 'current';
 export interface FamilyCapiFacts { closed: boolean; anonymized: boolean; optOut: boolean; email: string | null; phone: string | null; fromAd: boolean; ctwaClid: string | null }
 /** اللي CAPI محتاجه عن الأسرة وقت الإرسال بس: الإيميل والرقم الأساسي (بيتشفروا فورًا) وأول لمسة إعلان. مفيش أي بيانات طفل. */
 export async function familyCapiFacts(db: D1Database, familyId: string): Promise<FamilyCapiFacts | null> {
-  const f = await db.prepare('SELECT merged_into_id, deleted_at, anonymized_at, contact_opt_out, email FROM families WHERE id = ?1').bind(familyId)
-    .first<{ merged_into_id: string | null; deleted_at: string | null; anonymized_at: string | null; contact_opt_out: number; email: string | null }>();
+  const f = await db.prepare('SELECT merged_into_id, deleted_at, anonymized_at, contact_opt_out, ads_opt_out, email FROM families WHERE id = ?1').bind(familyId)
+    .first<{ merged_into_id: string | null; deleted_at: string | null; anonymized_at: string | null; contact_opt_out: number; ads_opt_out: number; email: string | null }>();
   if (!f) return null;
   const phone = await db.prepare(
     `SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL AND phone_e164 IS NOT NULL ORDER BY is_primary DESC, created_at, id LIMIT 1`,
@@ -46,12 +46,13 @@ export async function familyCapiFacts(db: D1Database, familyId: string): Promise
     `SELECT ctwa_clid FROM ads_attribution WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND touch = 'first' AND deleted_at IS NULL ORDER BY clicked_at, id LIMIT 1`,
   ).bind(familyId).first<{ ctwa_clid: string | null }>();
   return {
-    closed: !!f.merged_into_id || !!f.deleted_at, anonymized: !!f.anonymized_at, optOut: f.contact_opt_out === 1,
+    // بند التشديد ٢: قناة الإعلانات بتتقفل بأي منع (رسايل أو إعلانات) — الأشد أمانًا.
+    closed: !!f.merged_into_id || !!f.deleted_at, anonymized: !!f.anonymized_at, optOut: f.contact_opt_out === 1 || f.ads_opt_out === 1,
     email: f.email, phone: phone?.phone_e164 ?? null, fromAd: !!touch, ctwaClid: touch?.ctwa_clid ?? null,
   };
 }
 const ROOTS = "WITH RECURSIVE family_roots(id, family_id) AS (SELECT id, id FROM families WHERE merged_into_id IS NULL UNION SELECT f.id, r.family_id FROM families f JOIN family_roots r ON f.merged_into_id = r.id)";
-const ELIGIBLE = "f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND f.contact_opt_out = 0";
+const ELIGIBLE = "f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND f.contact_opt_out = 0 AND f.ads_opt_out = 0";
 const MEMBER: Record<AudienceKey, string> = {
   // دفعت مرة على الأقل (أي كارت اتدمج فيها) — بذرة المشابه ١٪.
   paid: "EXISTS (SELECT 1 FROM payments p JOIN family_roots r ON r.id = p.family_id WHERE r.family_id = f.id AND p.kind = 'payment' AND p.deleted_at IS NULL)",

@@ -14,6 +14,7 @@ export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
 import { isUlid, ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
+import { isSuppressed, liftSuppression, suppressionIdentities, writeSuppression, type OptOutChannel } from './opt-out';
 import { getUserRef, settingNumber } from '../core/queries';
 import {
   ANONYMIZE_REASON_KEYS,
@@ -73,6 +74,7 @@ function familyView(f: FamilyRow) {
     ...f,
     out_of_market: f.out_of_market === 1,
     contact_opt_out: f.contact_opt_out === 1,
+    ads_opt_out: f.ads_opt_out === 1,
   };
 }
 
@@ -227,22 +229,36 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
   return getCard(ctx, id);
 }
 
-/** «ماتتواصلوش معايا». مبيمسحش حاجة — بيوقف المتابعة والرسايل (tasks/conversations بيقروا isOptedOut). */
+/** «ماتتواصلوش معايا». مبيمسحش حاجة — بيوقف المتابعة والرسايل (tasks/conversations بيقروا isOptedOut).
+ * بند التشديد ٢: قناة الإعلانات (channel:'ads') منفصلة عن قناة الرسايل؛ المنع بيتسجل في سجل كبت بالـ hash
+ * (بيعيش بعد إخفاء الهوية وبيخلي أي كارت جديد بنفس الرقم/الإيميل يبدأ ممنوع)، ورجوع الموافقة محتاج دليل
+ * بيتسجل في الـ audit وبيترفع الكبت المطابق. */
 export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
+  const channel: OptOutChannel = input.channel === 'ads' ? 'ads' : 'messages';
+  const flag = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
+  const flagAt = channel === 'ads' ? 'ads_opt_out_at' : 'contact_opt_out_at';
   const before = await getFamilyScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
   const optOut = bool(input.opt_out, 'opt_out');
   if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized');
-  if ((before.contact_opt_out === 1) === optOut) return getCard(ctx, id);
+  if ((before[flag] === 1) === optOut) return getCard(ctx, id);
+  // رجوع الموافقة بدليل (الافتراضي الأأمن لحد قرار المالك): الدليل إجباري ومقروء في الـ audit.
+  const evidence = optOut ? null : text(input.evidence, 'evidence', 500, true);
   const at = now.toISOString();
   tx.expect('families', id, exp);
   tx.run(
-    `UPDATE families SET contact_opt_out = ?2, contact_opt_out_at = ?3, updated_at = ?4 WHERE id = ?1 AND updated_at = ?5`,
+    `UPDATE families SET ${flag} = ?2, ${flagAt} = ?3, updated_at = ?4 WHERE id = ?1 AND updated_at = ?5`,
     [id, optOut ? 1 : 0, optOut ? at : null, at, exp],
-    { entity: 'families', entityId: id, action: optOut ? 'opt_out' : 'opt_in', before: { contact_opt_out: !optOut }, after: { contact_opt_out: optOut } },
+    { entity: 'families', entityId: id, action: `${channel === 'ads' ? 'ads_' : ''}opt_${optOut ? 'out' : 'in'}`, before: { [flag]: !optOut }, after: optOut ? { [flag]: true } : { [flag]: false, evidence } },
   );
-  tx.emit('family.updated', { familyId: id, fields: ['contact_opt_out'] });
+  const phones = (
+    await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL AND phone_e164 IS NOT NULL').bind(id).all<{ phone_e164: string }>()
+  ).results.map((r) => r.phone_e164);
+  const ids = await suppressionIdentities({ email: before.email, phones });
+  if (optOut) writeSuppression(tx, channel, ids, id, at);
+  else liftSuppression(tx, channel, ids, evidence!, at);
+  tx.emit('family.updated', { familyId: id, fields: [flag] });
   await commit(tx);
   return getCard(ctx, id);
 }
@@ -283,6 +299,13 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
       [cid, familyId, c!.phone_e164, c!.relation, c!.is_primary ? 1 : 0, c!.has_whatsapp === null ? null : c!.has_whatsapp ? 1 : 0, at, tx.actor],
       { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: familyId, ...c } },
     );
+  }
+  // بند التشديد ٢: رقم متسجل في سجل الكبت بيفرض opt-out على الكارت (الأشد أمانًا).
+  if (await isSuppressed(db, 'messages', await suppressionIdentities({ phones: [c!.phone_e164] }))) {
+    tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [familyId, at], {
+      entity: 'families', entityId: familyId, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
+    });
+    tx.emit('family.updated', { familyId, fields: ['contact_opt_out'] });
   }
   tx.emit('family.updated', { familyId, fields: ['contacts'] });
   await commit(tx);
@@ -754,6 +777,12 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   const phones = (
     await db.prepare(`SELECT phone_e164 FROM family_contacts WHERE family_id IN ${family} AND phone_e164 IS NOT NULL`).bind(id).all<{ phone_e164: string }>()
   ).results.map((r) => r.phone_e164);
+  // بند التشديد ٢: الكبت بيتسجل بالـ hash قبل المسح عشان يعيش بعد إخفاء الهوية (القناتين: رسايل وإعلانات، وكل إيميلات السلسلة).
+  const chainEmails = (
+    await db.prepare(`SELECT email FROM families WHERE id IN ${family} AND email IS NOT NULL`).bind(id).all<{ email: string }>()
+  ).results.map((r) => r.email);
+  const suppressionIds = await suppressionIdentities({ phones });
+  for (const em of chainEmails) suppressionIds.push(...(await suppressionIdentities({ email: em })));
 
   const userId = me(auth);
   // ١) قبل مسح الأرقام.
@@ -777,11 +806,14 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     tx.run(
       `UPDATE families SET parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = ?3, portal_auth_version = portal_auth_version + 1,
          priority_suggested_reason = NULL, contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2),
+         ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2),
          anonymized_at = COALESCE(anonymized_at, ?2), updated_at = ?2
        WHERE id IN ${family} AND (id <> ?1 OR updated_at = ?4 OR anonymized_at IS NOT NULL)`,
       [id, at, REDACTED, exp],
       { entity: 'families', entityId: id, action: first ? 'anonymize' : 'anonymize_again', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
     );
+    writeSuppression(tx, 'messages', suppressionIds, id, at);
+    writeSuppression(tx, 'ads', suppressionIds, id, at);
     eraseImportRows(tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,

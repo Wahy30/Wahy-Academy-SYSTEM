@@ -2,6 +2,7 @@
 import type { EventHandler } from '../../contracts/module';
 import { computeStage } from '../pipeline/queries';
 import { mergePath } from './queries';
+import { suppressionIdentities, writeSuppression } from './opt-out';
 
 /**
  * cache المرحلة (CLAUDE.md §٦: المرحلة الحالية = آخر سطر في stage_history، و families.stage_key cache جنبه).
@@ -37,7 +38,11 @@ export const onOptOutRequested: EventHandler<'family.optOutRequested'> = async (
   const f = await env.DB.prepare('SELECT contact_opt_out, deleted_at, anonymized_at FROM families WHERE id = ?1').bind(id)
     .first<{ contact_opt_out: number; deleted_at: string | null; anonymized_at: string | null }>();
   if (!f || f.deleted_at || f.contact_opt_out === 1) return;
-  tx.run('UPDATE families SET contact_opt_out = 1, updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0', [id, now.toISOString()],
+  tx.run('UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0', [id, now.toISOString()],
     { entity: 'families', entityId: id, action: 'opt_out', before: { contact_opt_out: false }, after: { contact_opt_out: true, source: event.payload.source } });
+  // بند التشديد ٢: كبت بالـ hash بيعيش بعد إخفاء الهوية.
+  const fam = await env.DB.prepare('SELECT email FROM families WHERE id = ?1').bind(id).first<{ email: string | null }>();
+  const phones = (await env.DB.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL AND phone_e164 IS NOT NULL').bind(id).all<{ phone_e164: string }>()).results.map((r) => r.phone_e164);
+  writeSuppression(tx, 'messages', await suppressionIdentities({ email: fam?.email ?? null, phones }), id, now.toISOString());
   tx.emit('family.updated', { familyId: id, fields: ['contact_opt_out'] });
 };

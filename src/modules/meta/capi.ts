@@ -585,9 +585,11 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
 export const onOptOutAudience: EventHandler<'family.optOutRequested' | 'family.updated'> = async (event, ctx) => {
   const id = event.payload.familyId;
   if (event.name === 'family.updated') {
-    if (!(event.payload as { fields?: unknown }).fields || !((event.payload as { fields: unknown[] }).fields).includes('contact_opt_out')) return;
-    const f = await ctx.env.DB.prepare('SELECT contact_opt_out FROM families WHERE id = ?1').bind(id).first<{ contact_opt_out: number }>();
-    if (f?.contact_opt_out !== 1) return;
+    const fields = ((event.payload as { fields?: unknown[] }).fields ?? []) as string[];
+    if (!fields.includes('contact_opt_out') && !fields.includes('ads_opt_out')) return;
+    const f = await ctx.env.DB.prepare('SELECT contact_opt_out, ads_opt_out FROM families WHERE id = ?1').bind(id).first<{ contact_opt_out: number; ads_opt_out: number }>();
+    const opted = (fields.includes('contact_opt_out') && f?.contact_opt_out === 1) || (fields.includes('ads_opt_out') && f?.ads_opt_out === 1);
+    if (!opted) return;
   }
   const fam = await ctx.env.DB.prepare(`SELECT f.email, (SELECT c.phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.deleted_at IS NULL AND c.phone_e164 IS NOT NULL ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1) AS phone FROM families f WHERE f.id = ?1`).bind(id)
     .first<{ email: string | null; phone: string | null }>();

@@ -573,7 +573,7 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     await settle();
     expect(await removed('700000001')).toBe(1);
     fresh = (await req('GET', `/families/${a.id}`, 'owner')).json.family;
-    await req('POST', `/families/${a.id}/opt-out`, 'owner', { opt_out: false, expected_updated_at: fresh.updated_at }); // رجّع الموافقة
+    await req('POST', `/families/${a.id}/opt-out`, 'owner', { opt_out: false, expected_updated_at: fresh.updated_at, evidence: 'fake evidence: guardian asked to resume (screenshot archived)' }); // رجّع الموافقة بدليل (بند التشديد ٢)
     calls.length = 0;
     expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
     await settle();

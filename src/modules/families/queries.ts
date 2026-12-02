@@ -29,6 +29,8 @@ export interface FamilyRow {
   out_of_market: number;
   contact_opt_out: number;
   contact_opt_out_at: string | null;
+  ads_opt_out: number;
+  ads_opt_out_at: string | null;
   notes: string | null;
   merged_into_id: string | null;
   anonymized_at: string | null;

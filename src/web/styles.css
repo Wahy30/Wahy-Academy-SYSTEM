@@ -391,6 +391,9 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 @media (max-width: 640px) {
   main button, .topbar button, .topbar .back, button.ref-link, .sales-board button, summary { min-height: 44px; }
   button.ref-link { min-width: 64px; }
+  /* one shared tap-target rule: buttons, tabs, links used as buttons, inputs and selects are at least 44px */
+  main button, main a.link, main [role="tab"], main input:not([type="checkbox"]):not([type="radio"]), main select, .tabs button { min-height: 44px; min-width: 44px; }
+  .assistant-chat { bottom: 12px; left: 12px; }
   .invoice-choice { min-height: 44px; display: flex; align-items: center; gap: .6rem; }
   .invoice-choice input[type="checkbox"] { width: 28px; height: 28px; flex: none; }
   .bidi-ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }

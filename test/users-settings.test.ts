@@ -188,9 +188,9 @@ describe('t22 audit: owner-account protections', () => {
     expect((await call(rt, 'POST', `/api/users/${owner.id}/password-reset-code`, { ...t, body: {} })).status).toBe(403);
     expect((await call(rt, 'POST', `/api/users/${owner.id}/2fa/reset`, { ...t, body: {} })).status).toBe(403);
     expect((await call(rt, 'PATCH', `/api/users/${owner.id}`, { ...t, body: { name: 'Hijacked' } })).status).toBe(403);
-    // non-owner targets keep working with a token (existing behavior)
+    // external audit #3: a token is refused for every target (the old exception for non-owner targets is closed)
     const admin = await seedUser('admin');
-    expect((await call(rt, 'POST', `/api/users/${admin.id}/2fa/reset`, { ...t, body: {} })).status).toBe(200);
+    expect((await call(rt, 'POST', `/api/users/${admin.id}/2fa/reset`, { ...t, body: {} })).status).toBe(403);
   });
 
   it('an in-flight password change cannot overwrite a concurrent reset-code redeem', async () => {

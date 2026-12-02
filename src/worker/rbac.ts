@@ -11,6 +11,7 @@ export function authorize(principal: Principal | null, permission: RoutePermissi
     if (!scope) throw new ApiError('forbidden', `role "${principal.role}" lacks "${permission}"`);
     return { principal, permission, scope };
   }
+  if (permission === 'users.manage') throw new ApiError('forbidden', 'service token cannot administer user accounts'); // حسابات المستخدمين بجلسة بشرية بس
   if (!principal.scopes.includes(permission)) throw new ApiError('forbidden', `token lacks "${permission}"`);
   return { principal, permission, scope: 'all' };
 }

@@ -24,7 +24,7 @@ describe('Trials navigation and session isolation',()=>{
       return response({error:{code:'not_found'}},404);
     });vi.stubGlobal('fetch',fetchMock);
   });
-  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const nav=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='التجارب');
   async function open(){const b=nav();expect(b).toBeDefined();await act(async()=>b!.click());}

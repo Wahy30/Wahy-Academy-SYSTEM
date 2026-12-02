@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
 import { accessKey, can, canOpenPage, type Page } from './access';
+import { parseHash, toHash, type PageArgs, type RouteState } from './hash-route';
+import { dropAllLocalDrafts } from './local-drafts';
 import { Navigation, pageGroup, pageLabel } from './Navigation';
 import { Home } from './Home';
 import { Icon } from './icons';
@@ -43,7 +45,7 @@ import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 import { Tasks } from '../modules/tasks/ui/Tasks';
 
 /** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
-export type PageArgs = { tab?: string; status?: string };
+export type { PageArgs } from './hash-route';
 function PageContent({ page, me, refresh, familyId, openFamily, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
     case 'home': return <Home me={me} onNavigate={navigate} />;
@@ -85,10 +87,19 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
-  const [page, setPage] = useState<Page>(() => (isDriveReturn() || isGmailReturn()) && canOpenPage(me, 'settings') ? 'settings' : 'home'), [familyId, setFamilyId] = useState<string | undefined>();
-  const [args, setArgs] = useState<PageArgs>({});
-  const navigate = (next: Page, nextArgs: PageArgs = {}) => { setFamilyId(undefined); setArgs(nextArgs); setPage(next); };
-  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) { setFamilyId(id); setPage('families'); } };
+  const [route, setRoute] = useState<RouteState>(() => {
+    if ((isDriveReturn() || isGmailReturn()) && canOpenPage(me, 'settings')) return { page: 'settings', args: {} }; // رجوع OAuth له أولوية
+    return parseHash(window.location.hash) ?? { page: 'home', args: {} }; // الريفرش بيرجع لنفس الشاشة
+  });
+  const { page, familyId, args } = route;
+  const push = (r: RouteState) => { setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState(null, '', h); };
+  const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
+  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
+  useEffect(() => { // Back/Forward: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
+    const onPop = () => setRoute(parseHash(window.location.hash) ?? { page: 'home', args: {} });
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const go = (next: Page, nextArgs?: PageArgs) => { setMenuOpen(false); navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
   const group = pageGroup(page);
@@ -112,20 +123,29 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   </div>;
 }
 export function App() {
-  const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
+  const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false), [logoutFailed, setLogoutFailed] = useState(false), [bootError, setBootError] = useState(false);
   const current = useRef<Me | null | undefined>(undefined), epoch = useRef(0), logoutPending = useRef(false);
   const commitSession = useCallback((next: Me | null) => {
     const old = current.current;
     if (old?.user.id !== next?.user.id || (old && next && accessKey(old) !== accessKey(next))) advanceApiSession();
+    if (old && old.user.id !== next?.user.id) window.history.replaceState(null, '', '/'); // تغيير المستخدم/الخروج بيرجع للرئيسية: مفيش بيانات شاشة المستخدم السابق (الريفرش لنفس المستخدم بيحافظ على الشاشة)
+    if (old && !next) dropAllLocalDrafts(); // الخروج/انتهاء الجلسة بيمسح المسودات المحلية (D3)
     current.current = next; setMe(next);
   }, []);
+  // القاعدة (أحمد/Gemini C5+C15): بس الـ 401 المؤكد على فحص الجلسة هو اللي بيخرج. أي خطأ تاني (500/شبكة/timeout) ميسيبش أثر على الجلسة.
   const refresh = useCallback(() => {
     if (logoutPending.current) return;
     const seq = ++epoch.current;
-    void api<Me>('GET', '/auth/me').then(next => { if (seq === epoch.current) commitSession(next); }, () => { if (seq === epoch.current) commitSession(null); });
+    void api<Me>('GET', '/auth/me').then(
+      next => { if (seq === epoch.current) { setBootError(false); commitSession(next); } },
+      (e: unknown) => {
+        if (seq !== epoch.current) return;
+        if (e instanceof HttpError && e.status === 401) commitSession(null);
+        else if (!current.current) setBootError(true); // أول تحميل وفشل غير 401 ← إعادة محاولة، مش شاشة دخول
+      });
   }, [commitSession]);
   useEffect(() => {
-    const off = onSessionExpired(() => { epoch.current++; commitSession(null); });
+    const off = onSessionExpired(() => { refresh(); }); // 401 من نداء بيانات ← إعادة فحص الجلسة، مش خروج فوري (C15)
     const focus = () => { if (current.current) refresh(); };
     window.addEventListener('focus', focus);
     if (hasLogoutPending('staff')) void logout(); else refresh(); // خروج معلّق من محاولة فاشلة ← يتعاد قبل عرض أي بيانات
@@ -148,6 +168,7 @@ export function App() {
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
     <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>
     <button type="button" onClick={() => { clearLogoutPending('staff'); setLogoutFailed(false); refresh(); }}>البقاء مسجلًا</button></main>;
+  if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><button type="button" onClick={() => { setBootError(false); refresh(); }}>إعادة المحاولة</button></main>;
   if (me === undefined) return <main role="status">جاري التحميل…</main>;
   if (me === null) return <Login onDone={refresh} />;
   return <SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} />;

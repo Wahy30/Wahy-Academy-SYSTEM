@@ -8,7 +8,7 @@ import { deferred, fakeBackend, lesson, me, response, sub, urlPath, without } fr
 describe('Subscription and lesson navigation and session isolation',()=>{
   let host:HTMLDivElement,root:Root,current:Me,delay:Promise<Response>|null,delayPath:string,fetchMock:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>;
   beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);current=me();delay=null;delayPath='/api/subscriptions';fetchMock=vi.fn(async(url:string,_init?:RequestInit):Promise<Response>=>{const p=urlPath(url);if(p==='/api/auth/me')return response(current);if(p==='/api/auth/logout')return response({});if(delay&&p===delayPath)return delay;return fakeBackend(url);});vi.stubGlobal('fetch',fetchMock);});
-  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const nav=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===label);
   // Home dashboard counters read on mount; page assertions count only the page's own requests.

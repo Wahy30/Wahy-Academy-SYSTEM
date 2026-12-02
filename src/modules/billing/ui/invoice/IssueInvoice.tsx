@@ -1,5 +1,5 @@
 import '../billing.css';
-import { useRef,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import { useFinanceHeadingFocus } from '../useFinanceHeadingFocus';
 import { accessKey,canOpenPage } from '../../../../web/access';
 import type { Me } from '../../../../web/api';
@@ -13,6 +13,7 @@ import { InvoicePreview } from './InvoicePreview';
 import { InvoiceReceipt } from './InvoiceReceipt';
 import { siblingLineDiscounts } from '../../../../shared/sibling-discount';
 import type { Discount,DraftInput,Facts,FamilyData,InvoiceSubscription,LineEdit,Policy,Reason } from './types';
+import { loadLocalDraft,storeLocalDraft,dropLocalDraft } from '../../../../web/local-drafts';
 function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير غير متاحة</h3><p>تعذر الوصول إلى البيانات المطلوبة أو الخدمة غير مفعّلة لحسابك حاليًا. لم يتم افتراض أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
 const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'تكرار',service_cancelled:'إلغاء الخدمة',other:'سبب آخر'};
 function ReadFailure({code,message,retry}:{code:ApiErrorCode;message:string;retry:()=>void}){return ['forbidden','not_found','csrf','unauthorized','internal'].includes(code)?<Unavailable retry={retry}/>:<ErrorState message={code==='conflict'?RECORD_CONFLICT:message} retry={retry}/>;}
@@ -22,10 +23,14 @@ function DiscountFields({label,mode,value,onMode,onValue,context}:{label:string;
   return <div className="invoice-line-grid"><label>{label} — النوع<select aria-label={context?label+' — النوع — '+context:undefined} value={mode} onChange={e=>onMode(e.target.value as Discount['mode'])}><option value="amount">مبلغ</option><option value="bps">نسبة مئوية</option></select></label><label>{label} — {mode==='bps'?'النسبة (%)':'المبلغ'}<input aria-label={context?label+' — '+(mode==='bps'?'النسبة (%)':'المبلغ')+' — '+context:undefined} dir="ltr" inputMode="decimal" value={value} onChange={e=>onValue(e.target.value)}/></label></div>;
 }
 export function IssueInvoice({me}:{me:Me}){if(!canOpenPage(me,'issueInvoice'))return <Unavailable/>;return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me}/>;}
+type PickDraft={v:1;at:string;family:string};
 function Screen({me}:{me:Me}){
-  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(null),picked=useRef(false);
+  const pickKey='wahy.draft.issueInvoicePick.'+me.user.id; // الأسرة المختارة بتفضل بعد الريفرش (مسودة محلية لكل مستخدم)
+  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(()=>loadLocalDraft<PickDraft>(pickKey)?.family??null),picked=useRef(false);
+  const pick=(id:string)=>{picked.current=true;storeLocalDraft(pickKey,{v:1,at:new Date().toISOString(),family:id});setFamily(id);};
+  const unpick=()=>{dropLocalDraft(pickKey);setFamily(null);};
   return <section dir="rtl" className="invoice-screen"><PageHeader title="إصدار فاتورة"><p>فاتورة مبيعات للأسرة عن اشتراكات محددة. لا يتم تسجيل دفعة من هذه الشاشة.</p></PageHeader>
-    {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family} me={me} id={family} policy={p.resource.data} back={()=>setFamily(null)}/>:<><InvoiceSteps step={1}/><FamilyPicker me={me} restoreFocus={picked.current} onPick={id=>{picked.current=true;setFamily(id);}}/></>}
+    {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family} me={me} id={family} policy={p.resource.data} back={unpick}/>:<><InvoiceSteps step={1}/><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></>}
   </section>;
 }
 function FamilyPicker({me,onPick,restoreFocus}:{me:Me;onPick:(id:string)=>void;restoreFocus:boolean}){
@@ -41,8 +46,13 @@ function FamilyScreen({me,id,policy:p,back}:{me:Me;id:string;policy:Policy;back:
 }
 type Review={input:DraftInput;facts:Facts};
 type Saved={id:string;facts:Facts};
+type LocalInvoiceDraft={v:1;at:string;period:{start:string;end:string};due:string;edits:Record<string,LineEdit>;mode:Discount['mode'];discount:string;saved:Saved|null;editing:boolean};
 function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;back:()=>void}){
-  const [period,setPeriod]=useState(()=>currentPeriod()),[due,setDue]=useState(''),[edits,setEdits]=useState<Record<string,LineEdit>>({}),[mode,setMode]=useState<Discount['mode']>('amount'),[discount,setDiscount]=useState('0'),[reason,setReason]=useState<Reason|''>(''),[review,setReview]=useState<Review|null>(null),[saved,setSaved]=useState<Saved|null>(null),[editing,setEditing]=useState(true),[receipt,setReceipt]=useState<string|null>(null),[cancelled,setCancelled]=useState(false),[message,setMessage]=useState<string|null>(null),[unavailable,setUnavailable]=useState(false);
+  const draftKey='wahy.draft.issueInvoice.'+me.user.id+'.'+data.family.id; // مسودة محلية لكل مستخدم + لكل أسرة (تسجيل = فاتورة جديدة للأسرة)
+  const boot=useRef<LocalInvoiceDraft|null|undefined>(undefined);if(boot.current===undefined)boot.current=loadLocalDraft<LocalInvoiceDraft>(draftKey);
+  const restored=boot.current;
+  const [period,setPeriod]=useState(()=>restored?.period??currentPeriod()),[due,setDue]=useState(()=>restored?.due??''),[edits,setEdits]=useState<Record<string,LineEdit>>(()=>restored?.edits??{}),[mode,setMode]=useState<Discount['mode']>(()=>restored?.mode??'amount'),[discount,setDiscount]=useState(()=>restored?.discount??'0'),[reason,setReason]=useState<Reason|''>(''),[review,setReview]=useState<Review|null>(null),[saved,setSaved]=useState<Saved|null>(()=>restored?.saved??null),[editing,setEditing]=useState(()=>restored?.editing??true),[receipt,setReceipt]=useState<string|null>(null),[cancelled,setCancelled]=useState(false),[message,setMessage]=useState<string|null>(null),[unavailable,setUnavailable]=useState(false);
+  useEffect(()=>{if(!receipt&&!cancelled)storeLocalDraft(draftKey,{v:1,at:new Date().toISOString(),period,due,edits,mode,discount,saved,editing});},[draftKey,period,due,edits,mode,discount,saved,editing,receipt,cancelled]); // شغل نص مكتوب بيبقى بعد الريفرش؛ الإصدار/الإلغاء بيمسحوا تحت
   const attempt=useRef<{key:string;review:Review}|null>(null),[createConflict,setCreateConflict]=useState(false);
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain,read=useResource(saved?.id??null,s=>readDraft(me,saved!.id,s)),remote=read.resource.status==='ready'?read.resource.data:null,matched=!!(saved&&remote&&sameFacts(saved.facts,remote)),issued=receipt??(matched&&remote?.status==='confirmed'?remote.invoice_id:null);
   const confirmProblem=remote?.status==='draft'?confirmationProblem(remote,p):null;
@@ -99,10 +109,10 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
   async function issue(){if(!saved||!matched||remote?.status!=='draft'||editing||locked||issued||confirmProblem)return;setMessage(null);
     let validationMessage:string|undefined,conflictMessage:string|undefined;
     const result=await mutation.run(async s=>{try{return await confirmDraft(me,remote,s);}catch(e){if(e instanceof InvoiceConfirmValidation)validationMessage=e.safeMessage;conflictMessage=invoiceConflictMessage(e);throw e;}});
-    if(result.status==='success')setReceipt(result.data);else outcome(result,validationMessage,conflictMessage);
+    if(result.status==='success'){dropLocalDraft(draftKey);dropLocalDraft('wahy.draft.issueInvoicePick.'+me.user.id);setReceipt(result.data);}else outcome(result,validationMessage,conflictMessage); // الإصدار الناجح بيمسح المسودة المحلية (D4) وبيرجع الفورم للبداية في الزيارة الجاية
   }
   async function cancel(){if(!saved||remote?.status!=='draft'||editing||locked||!reason)return;setMessage(null);
-    const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success')setCancelled(true);else outcome(result);
+    const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success'){dropLocalDraft(draftKey);setCancelled(true);}else outcome(result); // الإلغاء الناجح بيمسحها (D6)
   }
   if(issued&&saved)return <InvoiceReceipt id={issued} facts={saved.facts} data={data} edits={edits} headingRef={heading}/>;
   if(cancelled)return <section className="invoice-state"><h3 ref={heading} tabIndex={-1} role="status">تم إلغاء المسودة</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
@@ -110,7 +120,7 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
     <section className="invoice-panel" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'غير متاح'}</h3><p className="invoice-note">الحد الحالي للخصم: <bdi dir="ltr">{percent(p.cap_bps)}</bdi> · الحد العادي: <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>. توجد سياسة حد منفصل للمالك. خصم الأخوات يُدخل يدويًا؛ لا توجد قاعدة تلقائية حاليًا. سعر الاشتراك قد يتضمن خصمًا سابقًا فلا تكرره.</p>
       {message&&<div className="invoice-state" role="alert">{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&!saved&&attempt.current&&!createConflict&&!unavailable&&<div className="invoice-state"><p>سيُرسل الطلب نفسه بالمفتاح نفسه فقط. لا تعدّل البيانات أو تغادر الشاشة قبل استرداد النتيجة.</p><button type="button" className="invoice-secondary" disabled={mutation.pending} onClick={()=>void persist(true)}>إعادة نفس محاولة الحفظ</button></div>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من الخادم</button><p className="invoice-note">لن تُعاد أي كتابة تلقائيًا.</p></div>}
       {editing&&!review?<fieldset disabled={locked}>
-        {!saved&&<button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button>}
+        {!saved&&<button type="button" className="invoice-secondary" onClick={()=>{dropLocalDraft(draftKey);back();}}>اختيار أسرة أخرى</button>}
         <div className="invoice-grid"><label>بداية الفترة<input type="date" dir="ltr" required value={period.start} disabled={!!saved} onChange={e=>setPeriod(old=>({...old,start:e.target.value}))}/></label><label>نهاية الفترة (غير شاملة)<input type="date" dir="ltr" required value={period.end} disabled={!!saved} onChange={e=>setPeriod(old=>({...old,end:e.target.value}))}/></label><label>تاريخ الاستحقاق<input type="date" dir="ltr" required value={due} onChange={e=>setDue(e.target.value)}/></label></div>
         {data.limitReached&&<p className="invoice-warn">تم الوصول لحد ٢٠٠ اشتراك في القراءة. القائمة قد تكون غير كاملة.</p>}
         {!data.subscriptions.some(eligible)&&<EmptyState message="لا توجد اشتراكات متداخلة مع الفترة المحددة ضمن النتائج المستلمة."/>}

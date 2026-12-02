@@ -16,7 +16,7 @@ describe('Teachers navigation and session boundary',()=>{
       return response({error:{code:'not_found'}},404);
     });vi.stubGlobal('fetch',transport);
   });
-  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const nav=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='المدرسين');
   async function open(){expect(nav()).toBeDefined();await act(async()=>nav()!.click());}

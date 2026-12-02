@@ -1,0 +1,124 @@
+// طلبات أحمد (UX): الريفرش يحافظ على الشاشة، Back ميسجلش خروج أبدًا، وبس الـ 401 المؤكد على فحص الجلسة هو اللي بيخرج.
+// إصلاحات اتأكدت على الـ tip: C5 (أي خطأ في /auth/me كان بيسجل خروج)، C15 (401 واحد من نداء بيانات كان بيسجل خروج فوري)،
+// مكانش فيه أي حالة في الـ URL (الريفرش بيرجع للرئيسية وBack بيخرج من التطبيق).
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+import { type Me } from '../api';
+import { parseHash, toHash } from '../hash-route';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+const fakeMe = (): Me => ({ user: { id: 'fictional-user-a', name: 'موظف تجريبي', username: 'fictional', role: 'owner', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.owner) });
+const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+let host: HTMLDivElement, root: Root;
+const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
+const title = () => host.querySelector('.topbar-title strong')?.textContent;
+const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label);
+const click = async (label: string) => { expect(button(label), 'button ' + label).toBeDefined(); await act(async () => { button(label)!.click(); }); };
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  sessionStorage.clear(); localStorage.clear();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
+const baseMocks = (me: () => Promise<Response>) => vi.fn(async (url: string) => {
+  if (url === '/api/auth/me') return me();
+  if (url === '/api/users') return response({ users: [] });
+  if (url === '/api/settings/labels/stages') return response({ labels: [] });
+  if (url === '/api/meta/connection') return response({ configured: false, connection_status: 'not_configured', pull_status: 'not configured' });
+  return response({ error: { code: 'not_found' } }, 404);
+});
+
+describe('hash-route helpers', () => {
+  it('round-trips page/family/args and rejects unknown pages', () => {
+    expect(parseHash('#/families/abc?tab=x&status=y')).toEqual({ page: 'families', familyId: 'abc', args: { tab: 'x', status: 'y' } });
+    expect(parseHash('#/billing')).toEqual({ page: 'billing', args: {} });
+    expect(parseHash('#/nope')).toBeNull();
+    expect(parseHash('')).toBeNull();
+    expect(parseHash('#/')).toBeNull();
+    expect(toHash({ page: 'families', familyId: 'a b', args: { status: 'late' } })).toBe('#/families/a%20b?status=late');
+    expect(toHash({ page: 'home', args: {} })).toBe('#/home');
+  });
+});
+
+describe('session survival (C5/C15)', () => {
+  it('a 500 on the session check at boot shows a retry screen, not the login screen', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', baseMocks(async () => (++calls === 1 ? response({ error: { code: 'internal' } }, 500) : response(fakeMe()))));
+    await render(<App />);
+    expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي'); // مش شاشة دخول
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await click('إعادة المحاولة');
+    expect(button('خروج')).toBeDefined(); // إعادة المحاولة بتجيب الجلسة
+  });
+  it('a network failure on the session check at boot does not show the login screen', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', baseMocks(async () => { if (++calls === 1) throw new TypeError('failed to fetch'); return response(fakeMe()); }));
+    await render(<App />);
+    expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي');
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+  it('a definite 401 on the session check logs out', async () => {
+    vi.stubGlobal('fetch', baseMocks(async () => response({ error: { code: 'unauthorized' } }, 401)));
+    await render(<App />);
+    expect(host.querySelector('h1')?.textContent).toBe('سيستم وحي');
+  });
+  it('a 401 from a data call re-checks the session instead of an instant logout (C15)', async () => {
+    let meCalls = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/auth/me') { meCalls++; return response(fakeMe()); } // الجلسة سليمة عند إعادة الفحص
+      if (url === '/api/users') return response({ error: { code: 'unauthorized' } }, 401); // نداء بيانات واحد رجع 401
+      if (url === '/api/settings/labels/stages') return response({ labels: [] });
+      if (url === '/api/meta/connection') return response({ configured: false, connection_status: 'not_configured', pull_status: 'not configured' });
+      return response({ error: { code: 'not_found' } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await render(<App />);
+    await click('المستخدمين'); // شاشة بتعمل نداء البيانات اللي بيرجع 401
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(button('خروج')).toBeDefined(); // متسجلش خروج
+    expect(meCalls).toBeGreaterThanOrEqual(2); // اتعمل إعادة فحص فعلية
+  });
+  it('a successful logout wipes local drafts (D3)', async () => {
+    localStorage.setItem('wahy.draft.issueInvoice.u.f', '{}');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/auth/me') return response(fakeMe());
+      if (url === '/api/auth/logout') return response({ ok: true });
+      if (url === '/api/users') return response({ users: [] });
+      if (url === '/api/settings/labels/stages') return response({ labels: [] });
+      if (url === '/api/meta/connection') return response({ configured: false, connection_status: 'not_configured', pull_status: 'not configured' });
+      return response({ error: { code: 'not_found' } }, 404);
+    }));
+    await render(<App />);
+    await click('خروج');
+    expect(host.querySelector('h1')?.textContent).toBe('سيستم وحي');
+    expect(localStorage.getItem('wahy.draft.issueInvoice.u.f')).toBeNull();
+  });
+});
+
+describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
+  it('boot lands on the page named in the hash, not home', async () => {
+    window.history.replaceState(null, '', '/#/users');
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    expect(title()).toBe('المستخدمين');
+  });
+  it('an unknown or stale hash falls back to home without a crash', async () => {
+    window.history.replaceState(null, '', '/#/not-a-page');
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+  });
+  it('navigation writes the hash and popstate restores the previous page (Back never reaches login)', async () => {
+    window.history.replaceState(null, '', '/');
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+    await click('المستخدمين');
+    expect(title()).toBe('المستخدمين');
+    expect(window.location.hash).toBe('#/users');
+    await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 20)); });
+    expect(title()).toBe('الرئيسية'); // Back رجع للرئيسية جوه التطبيق
+    expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي');
+  });
+});

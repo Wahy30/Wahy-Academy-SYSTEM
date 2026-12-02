@@ -28,7 +28,7 @@ describe('App permission and session boundaries', () => {
       return response({ error: { code: 'not_found' } }, 404);
     }); vi.stubGlobal('fetch', fetchMock);
   });
-  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();  window.history.replaceState(null, '', '/'); });
   it('hides_navigation_without_read_permission', async () => {
     await render();
     for (const role of ['owner', 'admin', 'marketing', 'sales', 'coordinator', 'teacher'] as const) {
@@ -86,8 +86,11 @@ describe('App permission and session boundaries', () => {
     await click('خروج'); await act(async () => d.resolve(response(me)));
     expect(host.querySelector('nav')).toBeNull(); expect(host.querySelector('.login')).not.toBeNull();
   });
-  it('clears_session_on_non_auth_401', async () => {
+  it('non_auth_401_rechecks_session_and_stays_when_valid', async () => {
+    // القاعدة (أحمد/Gemini C15): 401 من نداء بيانات بيعمل إعادة فحص للجلسة؛ /auth/me سليم ← مفيش خروج. الخروج بس من 401 مؤكد على فحص الجلسة.
     await render(); fetchMock.mockImplementation(async (url: string) => url === '/api/users' ? response({ error: { code: 'unauthorized' } }, 401) : response(me));
-    await click('المستخدمين'); expect(host.querySelector('nav')).toBeNull(); expect(host.querySelector('.login')).not.toBeNull();
+    await click('المستخدمين');
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(host.querySelector('nav')).not.toBeNull(); expect(host.querySelector('.login')).toBeNull();
   });
 });

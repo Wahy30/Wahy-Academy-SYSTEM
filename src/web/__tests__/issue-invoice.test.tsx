@@ -40,7 +40,7 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
 }
 describe('sales invoice pilot',()=>{
   let host:HTMLDivElement,root:Root;
-  beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
+  beforeEach(()=>{localStorage.clear();/* المسودات المحلية الجديدة بتتعزل بين الاختبارات */vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
@@ -97,7 +97,8 @@ describe('sales invoice pilot',()=>{
   });
   it('uses a fresh UUID for a separate new draft after a successful save',async()=>{
     const fetch=await prepared();await click('حفظ كمسودة');expect(JSON.parse(String(posts(fetch)[0]?.[1]?.body)).idempotency_key).toBe(uuid1);
-    await act(async()=>root.render(null));await prepared(fetch);await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(2);expect(JSON.parse(String(posts(fetch)[1]?.[1]?.body)).idempotency_key).toBe(uuid2);expect(crypto.randomUUID).toHaveBeenCalledTimes(2);
+    await click('تأكيد وإصدار'); // إنهاء الفاتورة الأولى (بيمسح المسودة المحلية والأسرة المختارة) قبل بدء مسودة جديدة منفصلة
+    await act(async()=>root.render(null));await prepared(fetch);await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(3);expect(JSON.parse(String(posts(fetch)[2]?.[1]?.body)).idempotency_key).toBe(uuid2);expect(crypto.randomUUID).toHaveBeenCalledTimes(2); // ٣ نداءات: حفظ + تأكيد الأولى، حفظ التانية
   });
   it('maps create 409 to replay conflict without generating a replacement key or permitting another save',async()=>{
     const fetch=await prepared(fake({writeStatus:409}));await click('حفظ كمسودة');expect(host.textContent).toContain('بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي');expect(host.textContent).not.toContain('replay differs');expect(host.textContent).not.toContain('فترة متداخلة');expect(button('حفظ كمسودة').disabled).toBe(true);expect(button('رجوع للتعديل').disabled).toBe(true);expect(button('إعادة نفس محاولة الحفظ')).toBeUndefined();await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(1);expect(crypto.randomUUID).toHaveBeenCalledTimes(1);
@@ -181,4 +182,59 @@ describe('sales invoice pilot',()=>{
     expect(values()).toContain('1');expect(values()).not.toContain('5.00');
   });
   it('shows no sibling note when the policy has it off',async()=>{await start(fake());expect(host.querySelector('[data-sibling-note]')).toBeNull();});
+});
+
+describe('invoice local drafts (UX ask 2: refresh never loses half-written work)',()=>{
+  let host:HTMLDivElement,root:Root;
+  beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});localStorage.clear();host=document.createElement('div');document.body.append(host);root=createRoot(host);});
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+  const me=actor('admin');
+  const draftKey='wahy.draft.issueInvoice.'+me.user.id+'.'+family,pickKey='wahy.draft.issueInvoicePick.'+me.user.id;
+  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
+  const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
+  const input=(label:string)=>Array.from(host.querySelectorAll('label')).find(l=>l.textContent===label)?.querySelector('input') as HTMLInputElement;
+  const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
+  const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
+  const start=async(f=fake())=>{vi.stubGlobal('fetch',f);await act(async()=>root.render(<IssueInvoice me={me}/>));return f;};
+  const refresh=async()=>{ // ريفريش حقيقي: فك وإعادة تركيب كاملة على حاوية جديدة
+    await act(async()=>root.unmount());host.remove();host=document.createElement('div');document.body.append(host);root=createRoot(host);
+    await act(async()=>root.render(<IssueInvoice me={me}/>));
+  };
+  it('unsaved edits and the picked family survive a refresh, keyed per user+family',async()=>{
+    await start();await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);
+    await refresh();
+    expect(host.textContent).toContain('أسرة تجريبية'); // الأسرة المختارة رجعت
+    expect(input('تاريخ الاستحقاق').value).toBe(currentPeriod().end); // الحقول رجعت
+    expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(1);
+  });
+  it('a successful issue clears the local draft (D4)',async()=>{
+    await start();await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');await click('حفظ كمسودة');await click('تأكيد وإصدار');
+    expect(host.textContent).toContain('تم إصدار الفاتورة');
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+  it('leaving back to the family picker clears the unsaved draft (cancel rule)',async()=>{
+    await start();await click('اختيار الأسرة');await choose(0);
+    expect(localStorage.getItem(draftKey)).not.toBeNull();
+    await click('اختيار أسرة أخرى');
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect(localStorage.getItem(pickKey)).toBeNull();
+    await refresh();
+    expect(host.textContent).toContain('اختيار الأسرة'); // مفيش استرجاع بعد المسح
+  });
+  it('a draft older than 7 days is dropped (D9)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date(Date.now()-8*86400000).toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:null,editing:true}));
+    await start();await click('اختيار الأسرة');
+    expect(input('تاريخ الاستحقاق').value).not.toBe('2020-02-10'); // القيمة القديمة مترجعتش
+  });
+  it('a corrupted/schema-changed draft loads safely as no draft (D13)',async()=>{
+    localStorage.setItem(draftKey,'{"v":99,"at":"${new Date().toISOString()}"');
+    localStorage.setItem(pickKey,'not json at all');
+    await start();
+    expect(host.textContent).toContain('اختيار الأسرة'); // فورم سليم من غير شاشة بيضا
+  });
+  it('blocked storage never crashes the form (D11)',async()=>{
+    vi.stubGlobal('localStorage',{getItem:()=>{throw new Error('blocked');},setItem:()=>{throw new Error('blocked');},removeItem:()=>{},clear:()=>{},key:()=>null,length:0});
+    await start();await click('اختيار الأسرة');await choose(0);
+    expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(1);
+  });
 });

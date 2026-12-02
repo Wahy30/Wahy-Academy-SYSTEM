@@ -116,6 +116,18 @@ describe('family portal (PublicPages)', () => {
     expect(meCalls).toBeGreaterThanOrEqual(1);
     expect(host.textContent).toContain('Assalamu alaikum Amina');
   });
+  it('R4: a thrown fetch (real offline) during the pending-logout retry shows the retry screen and never calls /portal/me', async () => {
+    window.history.replaceState(null, '', '/portal');
+    sessionStorage.setItem('wahy.logoutPending.portal', '1');
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/portal/logout') throw new TypeError('offline'); // fetch بترفض مش بترجع 500
+      if (url === '/api/portal/me') { meCalls++; return response(meView); }
+      return response({ ok: true });
+    });
+    await render(<Portal />);
+    expect(host.textContent).toContain('Could not sign you out'); // شاشة إعادة المحاولة مش loading للأبد
+    expect(meCalls).toBe(0);
+  });
   it('a failed link verify never loads /portal/me (no previous family data)', async () => {
     window.history.replaceState(null, '', '/portal?t=fake-link-token');
     verifyStatus = 401;

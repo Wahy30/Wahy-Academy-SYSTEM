@@ -11,7 +11,9 @@ const asEnv = (o: Partial<Env>): Env => o as Env;
 
 describe('staging outbound guard is fail-closed', () => {
   it('allows local and production, denies staging by default', () => {
-    expect(stagingOutboundAllowed(asEnv({ APP_ENV: 'local' }))).toBe(true);
+    // local reaches nothing real unless a test injects its fake fetch
+    expect(stagingOutboundAllowed(asEnv({ APP_ENV: 'local' }))).toBe(false);
+    expect(stagingOutboundAllowed(asEnv({ APP_ENV: 'local' }), true)).toBe(true);
     expect(stagingOutboundAllowed(asEnv({ APP_ENV: 'production' }))).toBe(true);
     expect(stagingOutboundAllowed(asEnv({ APP_ENV: 'staging' }))).toBe(false);
     // a mistyped or empty opt-in still denies (fail closed)

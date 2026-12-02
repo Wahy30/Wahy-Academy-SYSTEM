@@ -186,7 +186,7 @@ async function anonymize(id: string) {
 }
 async function fillFamilyPersonal(id: string) {
   const cols = Object.keys(PRIVACY_REGISTRY.families!.personal);
-  await db().prepare(`UPDATE families SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(id, ...cols.map((c) => `Fake ${c}`)).run();
+  await db().prepare(`UPDATE families SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')}${cols.includes('email') ? ', portal_auth_version = portal_auth_version + 1' : ''} WHERE id = ?1`).bind(id, ...cols.map((c) => `Fake ${c}`)).run();
 }
 
 describe('السجل مطابق للـ DB (CI بيفشل لو عمود أو جدول جديد مش متصنف)', () => {
@@ -300,7 +300,7 @@ describe('مولّد من السجل — الـ triggers على كارت متخ�
         if (!p.guarded) continue;
         for (const id of [a.family.id, b.family.id]) {
           const where = t === 'families' ? 'id = ?1' : 'family_id = ?1';
-          const r = await db().prepare(`UPDATE ${t} SET ${col} = 'Fake again' WHERE ${where}`).bind(id).run().then(
+          const r = await db().prepare(`UPDATE ${t} SET ${col} = 'Fake again'${t === 'families' && col === 'email' ? ', portal_auth_version = portal_auth_version + 1' : ''} WHERE ${where}`).bind(id).run().then(
             (x) => (x.meta.changes ? 'written' : 'no rows'),
             (e: Error) => (/family_anonymized/.test(e.message) || (reg.appendOnly && /append-only/.test(e.message)) ? 'rejected' : `error: ${e.message}`),
           );

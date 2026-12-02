@@ -16,7 +16,7 @@ const button = (label: string) => [...host.querySelectorAll('button')].find(b =>
 const click = async (label: string) => { const b = button(label); expect(b, 'button ' + label).toBeDefined(); await act(async () => { b!.click(); }); };
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  sessionStorage.clear();
+  sessionStorage.clear(); localStorage.clear();
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
@@ -41,8 +41,8 @@ describe('staff logout (App)', () => {
     await click('خروج');
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي'); // لسه جوه، مش «اتسجل خروجك»
     expect(host.querySelector('[role="alert"]')).not.toBeNull(); // رسالة إن الخروج فشل
-    expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBe('1');
-    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull(); // علامة منفصلة لكل جلسة
+    expect(localStorage.getItem('wahy.logoutPending.staff')).not.toBeNull();
+    expect(localStorage.getItem('wahy.logoutPending.portal')).toBeNull(); // علامة منفصلة لكل جلسة
   });
   it('stay signed in after a failed retry cancels the marker and reloads the session', async () => {
     sessionStorage.setItem('wahy.logoutPending.staff', '1');
@@ -50,7 +50,7 @@ describe('staff logout (App)', () => {
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false);
     await click('البقاء مسجلًا');
-    expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // النية اتلغت
+    expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // النية اتلغت
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(true); // الجلسة اتحمّلت من الأول
     expect(button('خروج')).toBeDefined(); // رجع لشاشة السيستم
   });
@@ -90,8 +90,8 @@ describe('family portal (PublicPages)', () => {
     await click('Sign out');
     expect(host.textContent).toContain('Assalamu alaikum Amina'); // متظهرش «سجّلت خروجك»
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBe('1');
-    expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // علامة منفصلة لكل جلسة
+    expect(localStorage.getItem('wahy.logoutPending.portal')).not.toBeNull();
+    expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // علامة منفصلة لكل جلسة
   });
   it('F2: a failed pending portal logout retry blocks data (like staff) until retried or cancelled', async () => {
     window.history.replaceState(null, '', '/portal');
@@ -100,10 +100,10 @@ describe('family portal (PublicPages)', () => {
     await render(<Portal />);
     expect(host.querySelector('[role="alert"]')).not.toBeNull(); // وقف، مكملش تحميل
     expect(meCalls).toBe(0); // مفيش بيانات قبل ما الخروج يتحسم
-    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBe('1'); // العلامة فضلت
+    expect(localStorage.getItem('wahy.logoutPending.portal')).not.toBeNull(); // العلامة فضلت
     logoutStatus = 200;
     await click('Retry');
-    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
+    expect(localStorage.getItem('wahy.logoutPending.portal')).toBeNull();
     expect(meCalls).toBeGreaterThanOrEqual(1); // بعد نجاح الخروج التحميل كمل
   });
   it('F2: stay signed in cancels the pending marker and loads', async () => {
@@ -112,7 +112,7 @@ describe('family portal (PublicPages)', () => {
     logoutStatus = 500;
     await render(<Portal />);
     await click('Stay signed in');
-    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
+    expect(localStorage.getItem('wahy.logoutPending.portal')).toBeNull();
     expect(meCalls).toBeGreaterThanOrEqual(1);
     expect(host.textContent).toContain('Assalamu alaikum Amina');
   });

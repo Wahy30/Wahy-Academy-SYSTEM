@@ -52,7 +52,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   invoice_drafts: { owner: 'billing', personal: {}, other: ['id','family_id','root_id','parent_id','period_start','period_end','due_date','currency','subtotal','discount_mode','discount_value','invoice_discount','discount_total','total','cap_bps','created_at','created_by','updated_at','standard_cap_bps','owner_override'] },
   invoice_draft_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','subscription_id','currency','amount','discount_mode','discount_value','line_discount','invoice_discount','created_at','created_by'] },
   invoice_draft_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','version','status','invoice_id','reason_code','created_at','created_by','cap_bps','standard_cap_bps','actor_role','owner_override'] },
-  payment_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','amount','currency','mode','reason_code','original_journal_id','journal_id','idempotency_key_hash','created_at','created_by'] },
+  payment_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_reason','payment_id','amount','currency','mode','reason_code','original_journal_id','journal_id','idempotency_key_hash','created_at','created_by'] },
   payment_allocation_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_id','allocation_id','amount','currency','created_at','created_by'] },
   payment_reversal_receipts: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','created_at','created_by'] },
   credit_applications: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','origin_id','invoice_id','amount','currency','journal_id','idempotency_key_hash','created_at','created_by'] },
@@ -108,7 +108,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [
       ...BASE, 'country', 'timezone', 'timezone_source', 'language', 'source_key', 'stage_key', 'stage_cached_at', 'priority',
       'priority_suggested', 'priority_suggested_at', 'next_step_at', 'assignee_id', 'lost_reason_key', 'disqualify_reason_key',
-      'out_of_market', 'contact_opt_out', 'contact_opt_out_at', 'merged_into_id', 'anonymized_at',
+      'out_of_market', 'contact_opt_out', 'contact_opt_out_at', 'ads_opt_out', 'ads_opt_out_at', 'portal_auth_version', 'merged_into_id', 'anonymized_at',
     ],
   },
   family_contacts: {
@@ -131,6 +131,10 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     personal: { note: N },
     other: [...BASE, 'family_id', 'objection_key', 'at'],
   },
+  // Hashes only (no raw email or phone). Kept on erasure on purpose: the suppression list must survive so a erased contact is not messaged or targeted again. Retention is an owner decision.
+  opt_out_suppression: { owner: 'families', personal: {}, other: ['id', 'channel', 'identity_kind', 'identity_hash', 'family_id', 'evidence', 'reason', 'lifted_at', 'lifted_by', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
+  // Hashes only; privacy removals are sent to Meta by the CAPI job, rows are kept as the ledger of what was sent.
+  meta_audience_members: { owner: 'meta', personal: {}, other: ['audience_id', 'member_hash', 'audience_key', 'em_hash', 'ph_hash', 'family_id', 'first_sent_at', 'last_sent_at', 'removed_at', 'remove_error', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
   ads_attribution: {
     owner: 'families',
     personal: { ctwa_clid: N },
@@ -230,8 +234,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     personal: {},
     other: [...BASE, 'family_id', 'kind', 'template_key', 'ref_id', 'dedupe_key', 'status', 'skip_reason', 'attempts', 'next_attempt_at', 'last_error', 'external_id', 'sent_at'],
   },
-  portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error'] },
-  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at'] },
+  portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error', 'portal_auth_version'] },
+  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at', 'portal_auth_version'] },
   whatsapp_windows: {
     // cache مشتق من message_log (تواريخ بس).
     owner: 'conversations',

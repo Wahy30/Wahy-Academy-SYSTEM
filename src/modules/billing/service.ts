@@ -105,7 +105,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   checkAllocationLimit(v.allocations.length,limit);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   let pending:Awaited<ReturnType<typeof guardPossibleDuplicate>>=[];
-  const result=await planPayment(ctx,v,identity,{duplicateAck:v.duplicate_ack,beforeWrite:async()=>{pending=await guardPossibleDuplicate(ctx,v,v.duplicate_ack===true);}});
+  const result=await planPayment(ctx,v,identity,{duplicateAck:v.duplicate_ack,beforeWrite:async()=>{pending=await guardPossibleDuplicate(ctx,v,v.duplicate_ack===true,null,true);}});
   await closeSupersededRequests(ctx,pending,result.payment_id);
   try{await ctx.tx.commit();}
   catch(e){

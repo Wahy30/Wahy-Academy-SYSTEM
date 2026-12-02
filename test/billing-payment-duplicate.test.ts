@@ -100,15 +100,17 @@ it('acknowledgment cannot override invoice balance, even for a historical pendin
   expect(await receiptCount()).toEqual({n:1,amount:600});expect(await row(id)).toMatchObject({status:'pending'});
 });
 
-it('different amount or invoice is not a duplicate; a direct-first equal payment is',async()=>{
+it('different amount or invoice is not a duplicate; an equal installment toward an open invoice is allowed without ack (I13)',async()=>{
   const {body,i,j}=await fixture(),id=await create(body);
   expect((await post(direct,{...other(body),amount:200,allocations:[{invoice_id:i,amount:200}],duplicate_ack:false})).status).toBe(200);
   expect((await post(direct,{...other(body),idempotency_key:key(3),txn_ref:key(7),allocations:[{invoice_id:j,amount:300}]})).status).toBe(200);
   expect((await confirm(id)).status).toBe(200);
   const equal={...other(body),idempotency_key:key(4),txn_ref:key(6)};
-  await denied(()=>post(direct,equal),'possible duplicate');
-  expect((await post(direct,{...equal,duplicate_ack:true})).status).toBe(200);
+  expect((await post(direct,equal)).status).toBe(200); // قسط متساوٍ وفاتورة i لسه مفتوحة — مفيش ack
   expect(await receiptCount()).toEqual({n:4,amount:1100});
+  // اقفل الفاتورة: أي محاولة بعد كده مرفوضة على مستوى التخصيص (مفيش رصيد متبقي) حتى مع ack
+  expect((await post(direct,{...body,amount:200,idempotency_key:key(5),txn_ref:key(11),allocations:[{invoice_id:i,amount:200}]})).status).toBe(200); // i: 200+300+300+200 = 1000 مقفولة
+  await denied(()=>post(direct,{...equal,idempotency_key:key(12),txn_ref:key(13),duplicate_ack:true}),'invoice cannot accept allocation');
 });
 
 it('a second pending request is also a warning on confirmation',async()=>{
@@ -118,12 +120,11 @@ it('a second pending request is also a warning on confirmation',async()=>{
   await denied(()=>confirm(b),'possible duplicate');expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
 });
 
-it.each([0,1])('seven-day boundary (extra milliseconds: %i) uses injected clock, not paid_at',async extra=>{
+it.each([0,1])('installment exemption (I13) applies at the seven-day boundary (extra milliseconds: %i), injected clock',async extra=>{
+  // فاتورة مفتوحة: التكرار المتساوي قسط مشروع حتى جوه النافذة — حارس التكرار للدفعات المقفولة فواتيرها بس.
   const {body}=await fixture(),older=new Date(clock.getTime()-week-extra);
   await record(ctx(admin,older),{...body,paid_at:older.toISOString()});
-  const input=other(body),before=await snapshot();
-  if(extra===0){await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate'});expect(await snapshot()).toEqual(before);}
-  else{expect((await record(ctx(),input)).amount).toBe(300);expect(await receiptCount()).toEqual({n:2,amount:600});}
+  expect((await record(ctx(),other(body))).amount).toBe(300);expect(await receiptCount()).toEqual({n:2,amount:600});
 });
 
 it.each([0,1])('pending boundary (extra milliseconds: %i) uses injected clock',async extra=>{
@@ -157,4 +158,15 @@ it('auto-close preserves the different-human rule and active reason catalog',asy
   try{const disabled=await snapshot();await expect(record(ctx(owner),input)).rejects.toMatchObject({code:'conflict',message:'payment request rejection reason unavailable or requires a note'});expect(await snapshot()).toEqual(disabled);}
   finally{await env.DB.prepare("UPDATE payment_rejection_reasons SET active=1 WHERE code='duplicate'").run();}
   expect(await row(r.request_id)).toMatchObject({status:'pending'});
+});
+
+// I13 (QA على staging): قسطين متساويين لنفس الفاتورة اللسه مفتوحة ميحتاجوش ack — الحارس للتكرار الحقيقي بس.
+it('equal installments toward the same open invoice need no ack; a repeat after full payment still conflicts',async()=>{
+  const {body,i}=await fixture(); // فاتورة 1000 — قسط 300
+  const first=await post(direct,body);expect(first.status).toBe(200);
+  const second=await post(direct,other(body));expect(second.status).toBe(200); // قسط تاني من غير ack
+  expect(await receiptCount()).toEqual({n:2,amount:600});
+  // كمّل الفاتورة (400): أي تكرار بعد القفل مرفوض — مفيش رصيد متبقي (invoice cannot accept allocation) حتى مع ack
+  const third=await post(direct,{...body,amount:400,idempotency_key:key(3),txn_ref:key(7),allocations:[{invoice_id:i,amount:400}]});expect(third.status).toBe(200);
+  await denied(()=>post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6)}),'invoice cannot accept allocation');
 });

@@ -12,19 +12,16 @@ async function invoice(f:string,total:number){const i=ulid();await env.DB.prepar
 const pay=(f:string,i:string,n:number,k:string,ack?:true)=>call(frt,'POST','/api/billing/payments',{role:'admin',body:{family_id:f,amount:n,currency:'USD',paid_at:at,idempotency_key:'00000000-0000-4000-8000-'+k.padStart(12,'0'),txn_ref:null,allocations:[{invoice_id:i,amount:n}],...(ack?{duplicate_ack:true}:{})}});
 const list=async(role:'admin'|'owner'='admin',token?:string)=>{const r=await call(frt,'GET','/api/billing/invoices',token?{token}:{role});expect(r.status).toBe(200);return (await r.json<{rows:Record<string,unknown>[]}>()).rows;};
 
-it('QA-I13: 24000 invoice paid in two equal 12000 installments; the second needs an explicit acknowledgment',async()=>{
+it('QA-I13: 24000 invoice paid in two equal 12000 installments; the second needs NO acknowledgment (قرار أحمد 03/12)',async()=>{
   const f=(await createCard('+12125550191',{parent_name:'Fictional Parent'})).family.id,i=await invoice(f,24000);
   expect((await pay(f,i,12000,'1')).status).toBe(200);
   let [row]=await list();
   expect(row).toMatchObject({id:i,family_name:'Fictional Parent',total:24000,status:'partial',paid_amount:12000,remaining:12000});
-  const warn=await pay(f,i,12000,'2');expect(warn.status).toBe(409);expect(await warn.json()).toEqual({error:{code:'conflict',message:'possible duplicate'}});
-  const second=await pay(f,i,12000,'2',true);expect(second.status).toBe(200);
-  // Same key, body differs only by duplicate_ack: the 409 wrote nothing, so this is the first write for that key.
-  // The fingerprint excludes duplicate_ack, so a later retry of either body replays the same payment.
+  const second=await pay(f,i,12000,'2');expect(second.status).toBe(200); // قسط متساوٍ والفاتورة لسه مفتوحة — من غير ack
+  // إعادة المحاولة بنفس المفتاح بترجع نفس الدفعة
   const id=(await second.json<{payment_id:string}>()).payment_id;
   for(const ack of [true,undefined] as const){const again=await pay(f,i,12000,'2',ack);expect(again.status).toBe(200);expect((await again.json<{payment_id:string}>()).payment_id).toBe(id);}
   expect((await env.DB.prepare("SELECT COUNT(*) n FROM payments WHERE family_id=?1").bind(f).first<{n:number}>())!.n).toBe(2);
-  expect(await env.DB.prepare("SELECT 1 FROM audit_log WHERE entity='payments' AND entity_id=?1 AND after_json LIKE '%duplicate_ack%'").bind(id).first()).not.toBeNull();
   [row]=await list('owner');
   expect(row).toMatchObject({status:'paid',paid_amount:24000,remaining:0});
   expect(row).not.toHaveProperty('allocated');

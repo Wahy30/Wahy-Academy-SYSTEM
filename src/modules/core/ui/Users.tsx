@@ -6,6 +6,7 @@ interface User {
   id: string;
   name: string;
   username: string;
+  email: string | null;
   role: Role;
   active: boolean;
   totp_enabled: boolean;
@@ -14,13 +15,16 @@ interface User {
   updated_at: string;
 }
 const ROLES = Object.keys(ROLE_LABELS) as Role[];
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }) : '—');
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }) : 'لم يدخل بعد');
+const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب — ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
 
 /** شاشة المستخدمين — المالك بس (users.manage). الـ API هو اللي بيمنع، مش الواجهة. */
 export function Users({ meId }: { meId: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', username: '', role: 'sales' as Role, password: '' });
+  const [form, setForm] = useState({ name: '', username: '', email: '', role: 'sales' as Role, password: '' });
+  const [emailDraft, setEmailDraft] = useState<{ id: string; value: string } | null>(null);
+  const [roleEdit, setRoleEdit] = useState<string | null>(null);
 
   const [patching, setPatching] = useState(false), [needsReload, setNeedsReload] = useState(false);
   const patchLock = useRef(false);
@@ -51,8 +55,8 @@ export function Users({ meId }: { meId: string }) {
     createLock.current = true;
     setCreating(true);
     try {
-      await act(() => api('POST', '/users', form, undefined, { 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' }), 'اتعمل المستخدم.');
-      setForm({ name: '', username: '', role: 'sales', password: '' });
+      await act(() => api('POST', '/users', form, undefined, EMAIL_ERRORS), 'اتعمل المستخدم.');
+      setForm({ name: '', username: '', email: '', role: 'sales', password: '' });
     } finally {
       createLock.current = false;
       setCreating(false);
@@ -68,7 +72,11 @@ export function Users({ meId }: { meId: string }) {
     if (needsReload) return;
     // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا
     if (body.active === false && u.active && !window.confirm(`تعطيل حساب ${u.name} (${ROLE_LABELS[u.role]})؟ هيتقفل فورًا وكل جلساته هتتنهي.`)) return;
-    return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }), 'اتحفظ.', true));
+    return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS), 'اتحفظ.', true));
+  };
+  const saveEmail = (u: User) => {
+    if (!emailDraft || emailDraft.id !== u.id) return;
+    return withPatchLock(() => act(async () => { await api('PATCH', `/users/${u.id}`, { email: emailDraft.value, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS); setEmailDraft(null); }, 'اتحفظ الإيميل.', true));
   };
   const reloadAfterConflict = () => withPatchLock(async () => { if (await load()) setMsg(conflictMessage); });
   const [issuedCode, setIssuedCode] = useState<{ name: string; code: string; expires_at: string } | null>(null);
@@ -103,8 +111,9 @@ export function Users({ meId }: { meId: string }) {
           <tr>
             <th>الاسم</th>
             <th>اسم المستخدم</th>
+            <th>الإيميل</th>
             <th>الدور</th>
-            <th>2FA</th>
+            <th>التحقق بخطوتين</th>
             <th>آخر دخول</th>
             <th>الحالة</th>
             <th />
@@ -115,17 +124,32 @@ export function Users({ meId }: { meId: string }) {
             <tr key={u.id} className={u.active ? '' : 'muted'}>
               <td>{u.name}</td>
               <td dir="ltr">{u.username}</td>
+              <td dir="ltr">{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
+                <span>
+                  <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
+                  <button type="button" className="link" disabled={patching || needsReload} onClick={() => void saveEmail(u)}>حفظ</button>
+                  <button type="button" className="link" onClick={() => setEmailDraft(null)}>إلغاء</button>
+                </span>
+              ) : (
+                <button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل — مطلوب لاستعادة كلمة السر</button>
+              ))}</td>
               <td>
-                {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
-                <select aria-label={`دور المستخدم: ${u.name}`} value={u.role} disabled={u.id === meId || patching || needsReload} onChange={(e) => void patch(u, { role: e.target.value as Role })}>
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
+                {roleEdit === u.id && u.id !== meId ? (
+                  <select autoFocus aria-label={`دور المستخدم: ${u.name}`} value={u.role} disabled={patching || needsReload} onChange={(e) => { setRoleEdit(null); void patch(u, { role: e.target.value as Role }); }} onBlur={() => setRoleEdit(null)}>
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <>
+                    {ROLE_LABELS[u.role]}
+                    {u.id !== meId && <button type="button" className="link" disabled={patching || needsReload} onClick={() => setRoleEdit(u.id)}>تغيير</button>}
+                  </>
+                )}
               </td>
-              <td>{u.totp_enabled ? 'مفعل' : u.mfa_required ? 'مطلوب أول دخول' : '—'}</td>
+              <td>{u.totp_enabled ? 'مفعل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
               <td>{fmt(u.last_login_at)}</td>
               <td>
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} onClick={() => void patch(u, { active: !u.active })}>
@@ -133,13 +157,13 @@ export function Users({ meId }: { meId: string }) {
                 </button>
               </td>
               <td>
-                <button type="button" className="link" onClick={() => resetPw(u)}>
+                <div><button type="button" className="link" onClick={() => resetPw(u)}>
                   كود استعادة
-                </button>
+                </button></div>
                 {u.totp_enabled && (
-                  <button type="button" className="link" onClick={() => reset2fa(u)}>
-                    مسح 2FA
-                  </button>
+                  <div><button type="button" className="link" onClick={() => reset2fa(u)}>
+                    مسح التحقق بخطوتين
+                  </button></div>
                 )}
               </td>
             </tr>
@@ -152,6 +176,7 @@ export function Users({ meId }: { meId: string }) {
         {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
         <input aria-label="الاسم" placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
         <input aria-label="اسم المستخدم" placeholder="اسم المستخدم" dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+        <input type="email" aria-label="الإيميل" placeholder="الإيميل" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         <select aria-label="دور المستخدم الجديد" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
           {ROLES.map((r) => (
             <option key={r} value={r}>

@@ -1,6 +1,6 @@
 // المرحلة ٤ — بوابة ولي الأمر. مقفولة افتراضيًا لحد المراجعة القانونية (Q44). قراءة بس + جلسات خاصة بيها.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
-import { PUBLIC_GUARDED } from '../../contracts/permissions';
+import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
 import { PORTAL_SEND_JOB, branding, me, logout, previewAsFamily, previewFamilies, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, portalCleanup, portalSessionGuard, requestLogin, runSendLogin, verifyLogin } from './service';
 
 export const def: ModuleDef = {
@@ -9,7 +9,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/portal/login', handler: 'requestLogin', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     { method: 'POST', path: '/portal/verify', handler: 'verifyLogin', permission: PUBLIC_GUARDED, guard: 'signed_link', bodyMedia: 'application/json' },
     { method: 'GET', path: '/portal/me', handler: 'me', permission: PUBLIC_GUARDED, guard: 'portal_session' },
-    { method: 'GET', path: '/portal/branding', handler: 'branding', permission: PUBLIC_GUARDED },
+    { method: 'GET', path: '/portal/branding', handler: 'branding', permission: PUBLIC },
     { method: 'GET', path: '/portal/preview-families', handler: 'previewFamilies', permission: 'users.manage' },
     { method: 'POST', path: '/portal/preview', handler: 'previewAsFamily', permission: 'users.manage' },
     { method: 'POST', path: '/portal/logout', handler: 'logout', permission: PUBLIC_GUARDED, guard: 'portal_session', bodyMedia: 'application/json' },

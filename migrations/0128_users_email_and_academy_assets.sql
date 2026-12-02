@@ -14,6 +14,7 @@ CREATE TABLE academy_assets (
   byte_size   INTEGER NOT NULL CHECK (byte_size > 0),
   created_at  TEXT NOT NULL,
   created_by  TEXT,
+  updated_by  TEXT,
   updated_at  TEXT NOT NULL,
   deleted_at  TEXT
 );

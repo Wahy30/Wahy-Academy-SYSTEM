@@ -23,7 +23,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
   it('المالك بيعمل مستخدم لكل دور من الستة، وكل واحد يدخل بدوره', async () => {
     const { cookie } = await ownerCookie();
     for (const role of ROLES) {
-      const r = await send('POST', '/users', { cookie, body: { name: `Fake ${role}`, username: `fake.${role}`, role, password: PW } });
+      const r = await send('POST', '/users', { cookie, body: { name: `Fake ${role}`, username: `fake.${role}`, email: `fake.${role}@example.test`, role, password: PW } });
       expect(r.status).toBe(201);
       expect(r.json.user).toMatchObject({ role, active: true, totp_enabled: false, mfa_required: role === 'owner' || role === 'admin' });
       expect(r.json.user.password_hash).toBeUndefined();
@@ -44,7 +44,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
       const u = await seedUser(role, { totp: role === 'admin' });
       const c = await loginFull(u, `10.1.0.${ROLES.indexOf(role)}`);
       expect((await send('GET', '/users', { cookie: c })).status).toBe(403);
-      expect((await send('POST', '/users', { cookie: c, body: { name: 'x', username: 'xxx', role: 'owner', password: PW } })).status).toBe(403);
+      expect((await send('POST', '/users', { cookie: c, body: { name: 'x', username: 'xxx', email: 'x@example.test', role: 'owner', password: PW } })).status).toBe(403);
     }
   });
 
@@ -59,9 +59,9 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
 
   it('اسم مستخدم مكرر ← 409 نظيف مش 500 (نتيجة QA على 02k)', async () => {
     const { cookie } = await ownerCookie();
-    const first = await send('POST', '/users', { cookie, body: { name: 'Fake One', username: 'fake_dup', role: 'sales', password: PW } });
+    const first = await send('POST', '/users', { cookie, body: { name: 'Fake One', username: 'fake_dup', email: 'fake_dup@example.test', role: 'sales', password: PW } });
     expect(first.status).toBe(201);
-    const second = await send('POST', '/users', { cookie, body: { name: 'Fake Two', username: 'fake_dup', role: 'sales', password: PW } });
+    const second = await send('POST', '/users', { cookie, body: { name: 'Fake Two', username: 'fake_dup', email: 'fake_dup2@example.test', role: 'sales', password: PW } });
     expect(second.status).toBe(409);
   });
 
@@ -126,7 +126,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
 
   it('كل كتابة على المستخدمين متسجلة في audit', async () => {
     const { cookie } = await ownerCookie();
-    const r = await send('POST', '/users', { cookie, body: { name: 'Fake', username: 'fake.audit', role: 'sales', password: PW } });
+    const r = await send('POST', '/users', { cookie, body: { name: 'Fake', username: 'fake.audit', email: 'fake.audit@example.test', role: 'sales', password: PW } });
     await send('PATCH', `/users/${r.json.user.id}`, { cookie, body: { name: 'Fake 2' } });
     expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'users' AND entity_id = ?1 AND action IN ('create', 'update')", r.json.user.id)).toBe(2);
   });

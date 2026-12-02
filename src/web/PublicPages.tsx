@@ -14,8 +14,24 @@ function takeToken(): string | null {
   window.history.replaceState(null, '', window.location.pathname);
   return t;
 }
-const Shell = ({ children, ar = false, extra }: { children: React.ReactNode; ar?: boolean; extra?: React.ReactNode }) => <main className="public-page" dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
-  <header className="sidebar-brand"><img src="/logo.jpg" alt="" /><div><strong>Wahy Academy</strong></div>{extra}</header>{children}</main>;
+type Branding = { name: string; name_en: string; logo_url: string };
+function useBranding(): Branding { // اللوجو والاسم من بيانات الأكاديمية في الإعدادات — نفس مصدر الفاتورة (الافتراضي الشعار الشفاف /logo.png)
+  const [b, setB] = useState<Branding>({ name: '', name_en: '', logo_url: '/logo.png' });
+  useEffect(() => {
+    const ac = new AbortController();
+    fetch('/api/portal/branding', { credentials: 'same-origin', cache: 'no-store', signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j && typeof j.logo_url === 'string' && j.logo_url.startsWith('/') && !j.logo_url.startsWith('//') && !ac.signal.aborted) setB({ name: String(j.name ?? ''), name_en: String(j.name_en ?? ''), logo_url: j.logo_url }); })
+      .catch(() => { /* الفشل يسيب الافتراضي */ });
+    return () => ac.abort();
+  }, []);
+  return b;
+}
+const Shell = ({ children, ar = false, extra }: { children: React.ReactNode; ar?: boolean; extra?: React.ReactNode }) => {
+  const b = useBranding();
+  return <main className="public-page" dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
+    <header className="sidebar-brand"><img src={b.logo_url} alt="" /><div><strong>{b.name_en || b.name || 'Wahy Academy'}</strong></div>{extra}</header>{children}</main>;
+};
 
 export function Unsubscribe() {
   const [t] = useState(takeToken), [state, setState] = useState<'ready' | 'busy' | 'done' | 'bad'>(t ? 'ready' : 'bad');

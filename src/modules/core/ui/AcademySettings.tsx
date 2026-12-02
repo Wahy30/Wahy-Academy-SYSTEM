@@ -7,7 +7,7 @@ import { normalizeAcademy } from '../../billing/ui/invoice/academy';
 const FIELDS: { key: Exclude<keyof AcademyInfo, 'logo_has_name'>; label: string; hint?: string; dir?: 'ltr'; area?: boolean }[] = [
   { key: 'name', label: 'اسم الأكاديمية (عربي)' },
   { key: 'name_en', label: 'Academy name (English)', dir: 'ltr' },
-  { key: 'logo_url', label: 'مسار الشعار', hint: 'مسار داخل الموقع يبدأ بـ / (الافتراضي /logo.png). رفع صورة جديدة لسه مش متاح من الشاشة.', dir: 'ltr' },
+  { key: 'logo_url', label: 'مسار الشعار', hint: 'مسار داخل الموقع يبدأ بـ / (الافتراضي /logo.png). الأفضل تغييره بزر «رفع شعار جديد» تحت.', dir: 'ltr' },
   { key: 'whatsapp', label: 'رقم واتساب', hint: 'مثال: +20 100 000 0000', dir: 'ltr' },
   { key: 'email', label: 'البريد الإلكتروني', dir: 'ltr' },
   { key: 'website', label: 'الموقع', hint: 'من غير http، مثال: www.example.com', dir: 'ltr' },
@@ -28,6 +28,21 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
     catch { setMsg({ ok: false, text: 'لم يتم الحفظ. راجع القيم: البريد والرقم والموقع بصيغة صحيحة والمسار يبدأ بـ /.' }); }
     finally { setBusy(false); }
   }
+  const [logoBusy, setLogoBusy] = useState(false);
+  async function uploadLogo(file: File) {
+    if (!form || logoBusy || !canEdit) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setMsg({ ok: false, text: 'الشعار لازم يكون PNG أو JPG أو WebP.' }); return; }
+    if (file.size > 512 * 1024) { setMsg({ ok: false, text: 'حجم الشعار أكبر من 512 كيلوبايت. صغّر الصورة وجرّب تاني.' }); return; }
+    setLogoBusy(true); setMsg(null);
+    try {
+      const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('read')); r.readAsDataURL(file); });
+      const data_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const after = normalizeAcademy(await api<unknown>('POST', '/settings/academy/logo', { data_base64 }, undefined, { 'image must be PNG, JPG or WebP': 'الشعار لازم يكون PNG أو JPG أو WebP.', 'image too large': 'حجم الشعار أكبر من 512 كيلوبايت.', 'body too large': 'حجم الشعار أكبر من المسموح.' }));
+      setForm(after);
+      setMsg({ ok: true, text: 'اترفع الشعار الجديد وبيظهر دلوقتي في الفاتورة وصفحة دخول ولي الأمر وهيدر النظام.' });
+    } catch { setMsg({ ok: false, text: 'تعذر رفع الشعار، حاول مرة أخرى.' }); }
+    finally { setLogoBusy(false); }
+  }
   return <section className="billing-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
     <p className="invoice-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك فقط.</p>
     {form && <form onSubmit={save} className="academy-form">
@@ -35,6 +50,11 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
         ? <textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />
         : <input value={form[f.key]} dir={f.dir} maxLength={200} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />}{f.hint && <small>{f.hint}</small>}</label>)}
       <label><span><input type="checkbox" checked={form.logo_has_name} disabled={!canEdit || busy} onChange={e => setForm({ ...form, logo_has_name: e.target.checked })} /> الشعار يتضمن اسم الأكاديمية</span><small>لو مفعّلة مش بيتكرر الاسم بجانب الشعار في الفاتورة.</small></label>
+      <div className="academy-logo-upload">
+        <span>الشعار الحالي:</span> <img src={form.logo_url} alt="الشعار الحالي" style={{ maxHeight: 48, verticalAlign: 'middle' }} />
+        {canEdit && <label className="invoice-secondary" style={{ display: 'inline-block' }}>{logoBusy ? 'جارٍ الرفع…' : 'رفع شعار جديد'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={logoBusy || busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadLogo(f); }} /></label>}
+        <small>PNG أو JPG أو WebP بحد أقصى 512 كيلوبايت. PNG شفاف هو الأفضل. الافتراضي الشعار الشفاف للأكاديمية.</small>
+      </div>
       {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>}
     </form>}
     {msg && <p role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}

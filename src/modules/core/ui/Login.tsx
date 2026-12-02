@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 
-type Step = 'password' | 'totp' | 'enroll' | 'reset';
+type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };
 
 /** شاشة الدخول: كلمة السر ← كود 2FA (أو تفعيله أول مرة للمالك والإدارة). */
@@ -16,6 +16,20 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
+
+  // لينك الاستعادة من الإيميل (#reset?u=...&c=...) يعبي اسم المستخدم والكود — وبيتمسح من العنوان فورًا.
+  useEffect(() => {
+    const h = window.location.hash;
+    if (!h.startsWith('#reset')) return;
+    const q = new URLSearchParams(h.slice(h.indexOf('?') + 1));
+    const u = q.get('u') ?? '', c = q.get('c') ?? '';
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (u) setUsername(u);
+    if (c) setResetCode(c.toUpperCase());
+    setStep('reset');
+  }, []);
 
   const go = (r: Next) => {
     setCode('');
@@ -34,6 +48,9 @@ export function Login({ onDone }: { onDone: () => void }) {
         const r = await api<Next>('POST', '/auth/login', { username, password });
         setPassword('');
         go(r);
+      } else if (step === 'forgot') {
+        await api('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
+        setForgotSent(true); // رد محايد دايمًا — مفيش كشف إن الإيميل مسجل ولا لأ
       } else if (step === 'reset') {
         await api('POST', '/auth/password-reset/redeem', { username, code: resetCode, password: newPassword, ...(code ? { totp: code } : {}) });
         setNewPassword('');
@@ -81,6 +98,18 @@ export function Login({ onDone }: { onDone: () => void }) {
             )}
           </div>
         )}
+        {step === 'forgot' && (
+          <>
+            {forgotSent ? (
+              <p className="note">لو الإيميل ده مسجل لحساب عندنا، بعتناله كود استعادة صالح ٣٠ دقيقة. افتح إيميلك وارجع اكتب الكود هنا.</p>
+            ) : (
+              <label>
+                الإيميل المسجل على حسابك
+                <input type="email" autoComplete="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} required dir="ltr" />
+              </label>
+            )}
+          </>
+        )}
         {step === 'reset' && !done && (
           <>
             <label>
@@ -88,7 +117,7 @@ export function Login({ onDone }: { onDone: () => void }) {
               <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />
             </label>
             <label>
-              كود الاستعادة (من الإدارة)
+              كود الاستعادة
               <input autoComplete="off" value={resetCode} onChange={(e) => setResetCode(e.target.value.trim().toUpperCase())} required dir="ltr" />
             </label>
             <label>
@@ -109,15 +138,20 @@ export function Login({ onDone }: { onDone: () => void }) {
           </label>
         )}
         {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={busy}>
-          {step === 'password' ? 'دخول' : step === 'reset' && done ? 'رجوع للدخول' : 'تأكيد'}
+        <button type="submit" disabled={busy || (step === 'forgot' && forgotSent)}>
+          {step === 'password' ? 'دخول' : step === 'reset' && done ? 'رجوع للدخول' : step === 'forgot' ? 'ابعتلي كود استعادة' : 'تأكيد'}
         </button>
         {step === 'password' && (
-          <button type="button" className="invoice-secondary" onClick={() => { setError(null); setDone(false); setStep('reset'); }}>
-            عندي كود استعادة كلمة سر
-          </button>
+          <>
+            <button type="button" className="invoice-secondary" onClick={() => { setError(null); setForgotSent(false); setStep('forgot'); }}>
+              نسيت كلمة السر؟
+            </button>
+            <button type="button" className="invoice-secondary" onClick={() => { setError(null); setDone(false); setStep('reset'); }}>
+              عندي كود استعادة كلمة سر
+            </button>
+          </>
         )}
-        {step === 'reset' && !done && (
+        {(step === 'reset' && !done || step === 'forgot') && (
           <button type="button" className="invoice-secondary" onClick={() => { setError(null); setStep('password'); }}>
             رجوع للدخول
           </button>

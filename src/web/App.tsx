@@ -87,6 +87,8 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
+  const [logoUrl, setLogoUrl] = useState('/logo.png');
+  useEffect(() => { const ac = new AbortController(); api<{ logo_url?: unknown }>('GET', '/settings/academy', undefined, ac.signal).then((v) => { if (!ac.signal.aborted && typeof v.logo_url === 'string' && v.logo_url.startsWith('/') && !v.logo_url.startsWith('//')) setLogoUrl(v.logo_url); }, () => { /* الافتراضي الشعار الشفاف */ }); return () => ac.abort(); }, []);
   const guarded = (r: RouteState | null): RouteState => { // H1: صفحة ممنوعة على الدور في الهاش ← الرئيسية (وحارس الريندر تحت دفاع إضافي)
     if (r && !canOpenPage(me, r.page)) { window.history.replaceState(window.history.state, '', '#/'); return { page: 'home', args: {} }; }
     return r ?? { page: 'home', args: {} };
@@ -118,7 +120,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const group = pageGroup(page);
   return <div className={menuOpen ? 'shell menu-open' : 'shell'}>
     <aside className="sidebar" id="app-sidebar">
-      <div className="sidebar-brand"><img src="/logo.png" alt="" /><div><strong>أكاديمية وحي</strong><span>نظام الإدارة</span></div></div>
+      <div className="sidebar-brand"><img src={logoUrl} alt="" /><div><strong>أكاديمية وحي</strong><span>نظام الإدارة</span></div></div>
       <Navigation me={me} page={page} onNavigate={go} />
       <div className="sidebar-foot">قرآن · تجويد · دراسات إسلامية</div>
     </aside>

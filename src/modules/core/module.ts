@@ -22,7 +22,7 @@ export const def: ModuleDef = {
     { method: 'PATCH', path: '/settings/old-chats', handler: 'oldChatSettingsSet', permission: 'settings.manage' },
     { method: 'GET', path: '/settings/academy', handler: 'academyProfileGet', permission: 'account.self' },
     { method: 'POST', path: '/settings/academy/logo', handler: 'academyLogoUpload', permission: 'settings.manage', bodyMedia: 'application/json' },
-    { method: 'GET', path: '/assets/academy-logo/:id', handler: 'academyLogoServe', permission: PUBLIC_GUARDED },
+    { method: 'GET', path: '/assets/academy-logo/:id', handler: 'academyLogoServe', permission: PUBLIC },
     { method: 'PATCH', path: '/settings/academy', handler: 'academyProfileSet', permission: 'settings.manage' },
     { method: 'POST', path: '/imports', handler: 'createImport', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/rejections', handler: 'rejectImportRow', permission: 'imports.manage' },

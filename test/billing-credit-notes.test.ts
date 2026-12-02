@@ -164,6 +164,29 @@ describe('Phase D2 settlement and credit consumption',()=>{
     expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({outstanding:0});
     await rejected(()=>voidConfirmedInvoice(ctx(),correction(target.d)));expect(await issues()).toEqual([]);
   });
+  it('QA-I26: a payment recorded while the payment source was off has no journal, so its reversal is refused and nothing is written',async()=>{
+    const f=await confirmed('USD',false);await enable('payment_reversal');await enable('journal_reversal');
+    const p=await record(ctx(admin),{family_id:f.f,amount:300,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:300}]});
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment' AND source_id=?1").bind(p.payment_id).first<{n:number}>()).toEqual({n:0});
+    const before=await snapshot();
+    await expect(reversePayment(ctx(owner),reversalInput(p.payment_id,'cash_correction'))).rejects.toThrow();
+    expect(await snapshot()).toEqual(before);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='payment_reversal'").first<{n:number}>()).toEqual({n:0});
+  });
+  it('QA-I26: month-close check flags a payment reversal whose payment was never posted',async()=>{
+    const f=await confirmed();await enable('payment_reversal');await enable('journal_reversal');
+    const q=await postedPayment(f.f,f.i,200);await reversePayment(ctx(owner),reversalInput(q.payment_id,'cash_correction'));
+    const st=await env.DB.prepare("SELECT updated_at FROM financial_source_types WHERE code='payment'").first<{updated_at:string}>();
+    await setFinancialSourceActive(ctx(),{source_type:'payment',active:false,expected_updated_at:st!.updated_at});
+    const p=await record(ctx(admin),{family_id:f.f,amount:300,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:300}]});
+    expect((await issues()).filter(i=>i.source_type==='payment_reversal')).toEqual([]);
+    // The DB triggers refuse a forged reversal row, so run the view's own SQL against stand-in reversal rows: one on the posted payment, one on the unposted payment.
+    const def=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='ledger_payment_reversal_original_issues'").first<{sql:string}>())!.sql.replace(/^CREATE VIEW \w+ AS\s*/,'');
+    expect(def).toContain('FROM payment_reversals r');
+    const probe=def.replace('FROM payment_reversals r',"FROM (SELECT 'good' AS id,?1 AS payment_id UNION ALL SELECT 'bad',?2) r");
+    expect((await env.DB.prepare(probe).bind(q.payment_id,p.payment_id).all()).results).toEqual([{source_type:'payment_reversal',source_id:'bad',issue:'orphan'}]);
+    expect(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='ledger_period_payment_reversal_original'").first()).toBeTruthy();
+  });
   it('QA-I28: owner posts the missing journal of a payment recorded while the source was off; audited, replay-safe, then it can be reversed',async()=>{
     const f=await confirmed('USD',false);await enable('payment_reversal');await enable('journal_reversal');
     const p=await record(ctx(admin),{family_id:f.f,amount:100,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:100}]});

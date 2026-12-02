@@ -86,9 +86,9 @@ describe('family portal (PublicPages)', () => {
     window.history.replaceState(null, '', '/portal');
     logoutStatus = 500;
     await render(<Portal />);
-    expect(host.textContent).toContain('Assalamu alaikum Amina');
-    await click('Sign out');
-    expect(host.textContent).toContain('Assalamu alaikum Amina'); // متظهرش «سجّلت خروجك»
+    expect(host.textContent).toContain('السلام عليكم Amina');
+    await click('تسجيل الخروج');
+    expect(host.textContent).toContain('السلام عليكم Amina'); // متظهرش «سجّلت خروجك»
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(localStorage.getItem('wahy.logoutPending.portal')).not.toBeNull();
     expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // علامة منفصلة لكل جلسة
@@ -102,7 +102,7 @@ describe('family portal (PublicPages)', () => {
     expect(meCalls).toBe(0); // مفيش بيانات قبل ما الخروج يتحسم
     expect(localStorage.getItem('wahy.logoutPending.portal')).not.toBeNull(); // العلامة فضلت
     logoutStatus = 200;
-    await click('Retry');
+    await click('إعادة المحاولة');
     expect(localStorage.getItem('wahy.logoutPending.portal')).toBeNull();
     expect(meCalls).toBeGreaterThanOrEqual(1); // بعد نجاح الخروج التحميل كمل
   });
@@ -111,10 +111,10 @@ describe('family portal (PublicPages)', () => {
     localStorage.setItem('wahy.logoutPending.portal', String(Date.now()));
     logoutStatus = 500;
     await render(<Portal />);
-    await click('Stay signed in');
+    await click('ابقَ مسجّلًا');
     expect(localStorage.getItem('wahy.logoutPending.portal')).toBeNull();
     expect(meCalls).toBeGreaterThanOrEqual(1);
-    expect(host.textContent).toContain('Assalamu alaikum Amina');
+    expect(host.textContent).toContain('السلام عليكم Amina');
   });
   it('R4: a thrown fetch (real offline) during the pending-logout retry shows the retry screen and never calls /portal/me', async () => {
     window.history.replaceState(null, '', '/portal');
@@ -125,7 +125,7 @@ describe('family portal (PublicPages)', () => {
       return response({ ok: true });
     });
     await render(<Portal />);
-    expect(host.textContent).toContain('Could not sign you out'); // شاشة إعادة المحاولة مش loading للأبد
+    expect(host.textContent).toContain('تعذّر تسجيل الخروج'); // شاشة إعادة المحاولة مش loading للأبد
     expect(meCalls).toBe(0);
   });
   it('a failed link verify never loads /portal/me (no previous family data)', async () => {
@@ -134,6 +134,6 @@ describe('family portal (PublicPages)', () => {
     await render(<Portal />);
     expect(meCalls).toBe(0);
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(host.textContent).not.toContain('Assalamu alaikum');
+    expect(host.textContent).not.toContain('السلام عليكم');
   });
 });

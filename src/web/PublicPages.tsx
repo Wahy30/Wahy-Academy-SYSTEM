@@ -14,7 +14,7 @@ function takeToken(): string | null {
   window.history.replaceState(null, '', window.location.pathname);
   return t;
 }
-const Shell = ({ children }: { children: React.ReactNode }) => <main className="public-page" dir="ltr" lang="en">
+const Shell = ({ children, ar = false }: { children: React.ReactNode; ar?: boolean }) => <main className="public-page" dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
   <header className="sidebar-brand"><img src="/logo.jpg" alt="" /><div><strong>Wahy Academy</strong></div></header>{children}</main>;
 
 export function Unsubscribe() {
@@ -68,31 +68,31 @@ export function Portal() {
     setLogoutBusy(false);
   };
   const tz = view?.timezone ?? undefined;
-  const when = (iso: string) => { try { return new Date(iso).toLocaleString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
-  return <Shell>
-    {state === 'loading' && <p role="status">Loading…</p>}
-    {state === 'off' && <p>The family page is not available yet.</p>}
-    {state === 'error' && <p role="alert">Something went wrong. Please try again.</p>}
+  const when = (iso: string) => { try { return new Date(iso).toLocaleString('ar-u-nu-latn', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
+  return <Shell ar>
+    {state === 'loading' && <p role="status">جاري التحميل…</p>}
+    {state === 'off' && <p>صفحة الأسرة غير متاحة حتى الآن.</p>}
+    {state === 'error' && <p role="alert">حدث خطأ. حاول مرة أخرى.</p>}
     {state === 'logoutpending' && <>
-      <p role="alert">Could not sign you out. Check your connection and try again.</p>
-      <button type="button" onClick={() => { setState('loading'); void boot(); }}>Retry</button>
-      <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>Stay signed in</button></>}
-    {state === 'badlink' && <><p role="alert">This link is not valid or has expired. Request a new link.</p>
+      <p role="alert">تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مرة أخرى.</p>
+      <button type="button" onClick={() => { setState('loading'); void boot(); }}>إعادة المحاولة</button>
+      <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>ابقَ مسجّلًا</button></>}
+    {state === 'badlink' && <><p role="alert">الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.</p>
       <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <label>Email <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>
-      <button type="submit">Send me a link</button></form></>}
+      <label>البريد الإلكتروني <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>
+      <button type="submit">أرسل لي رابطًا</button></form></>}
     {state === 'signin' && <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <p>Enter the email you gave the academy. We will send you a sign-in link.</p>
-      <label>Email <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>
-      <button type="submit">Send me a link</button></form>}
-    {state === 'sent' && <p role="status">If this email is on file, a sign-in link is on its way. It works once, for 30 minutes.</p>}
+      <p>اكتب البريد الإلكتروني الذي سجّلته لدى الأكاديمية، وسنرسل لك رابط دخول.</p>
+      <label>البريد الإلكتروني <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>
+      <button type="submit">أرسل لي رابطًا</button></form>}
+    {state === 'sent' && <p role="status">إذا كان هذا البريد مسجّلًا لدينا فسيصلك رابط دخول. الرابط يعمل مرة واحدة لمدة ٣٠ دقيقة.</p>}
     {state === 'ready' && view && <>
-      <h1>Assalamu alaikum {view.parent_first_name}</h1>
-      <section><h2>Upcoming classes</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}>{when(l.starts_at)} · {l.child} · {l.duration_min} min{l.teacher ? ' · ' + l.teacher : ''}</li>)}</ul> : <p>No classes in the next two weeks.</p>}</section>
-      <section><h2>Invoices</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{i.period_start} to {i.period_end} · balance {money(i.balance, i.currency)}{i.due_date ? ' · due ' + i.due_date : ''}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">Pay with PayPal</a></>}</li>)}</ul> : <p>Nothing due. Thank you!</p>}</section>
-      <section><h2>Progress reports</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}>{r.month} · {r.child}{r.memorized_from ? ` · ${r.memorized_from}${r.memorized_to ? ' to ' + r.memorized_to : ''}` : ''}{r.rating ? ` · ${r.rating}/5` : ''}{r.surah_completed ? ' · completed a surah' : ''}</li>)}</ul> : <p>No reports yet.</p>}</section>
-      {logoutFailed && <p role="alert">Could not sign you out. Check your connection and try again.</p>}
-      <button type="button" disabled={logoutBusy} onClick={() => void out()}>Sign out</button>
+      <h1>السلام عليكم <bdi>{view.parent_first_name}</bdi></h1>
+      <section><h2>الحصص القادمة</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}><bdi>{when(l.starts_at)}</bdi> · <bdi>{l.child}</bdi>{l.teacher ? <> · مع <bdi>{l.teacher}</bdi></> : null} · <bdi>{l.duration_min}</bdi> دقيقة</li>)}</ul> : <p>لا توجد حصص في الأسبوعين القادمين.</p>}</section>
+      <section><h2>الفواتير</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>من <bdi dir="ltr">{i.period_start}</bdi> إلى <bdi dir="ltr">{i.period_end}</bdi> · المتبقي <bdi dir="ltr">{money(i.balance, i.currency)}</bdi>{i.due_date ? <> · الاستحقاق <bdi dir="ltr">{i.due_date}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">الدفع عبر PayPal</a></>}</li>)}</ul> : <p>لا مبالغ مستحقة. شكرًا لك!</p>}</section>
+      <section><h2>تقارير التقدّم</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi dir="ltr">{r.month}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · الحفظ من <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> إلى <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · التقييم <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ' · أتمّ سورة' : ''}</li>)}</ul> : <p>لا توجد تقارير بعد.</p>}</section>
+      {logoutFailed && <p role="alert">تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مرة أخرى.</p>}
+      <button type="button" disabled={logoutBusy} onClick={() => void out()}>تسجيل الخروج</button>
     </>}
   </Shell>;
 }

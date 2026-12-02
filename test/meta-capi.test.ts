@@ -9,6 +9,7 @@ import { b64url, sha256Hex } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { setMetaCapiFetcher } from '../src/modules/meta/capi';
 import { suppressionIdentities } from '../src/modules/families/opt-out';
+import { LEDGER_UPSERT_SQL, PENDING_IF_SUPPRESSED_SQL } from '../src/modules/meta/capi';
 import { buildCapiEvent } from '../src/integrations/meta-capi';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -58,7 +59,7 @@ const eventCalls = () => calls.filter((c) => c.url.endsWith('/events'));
 beforeAll(async () => { await resetFamilies(); });
 beforeEach(async () => {
   calls.length = 0;
-  await env.DB.batch(['meta_events', 'meta_audience_runs', 'meta_capi_credentials', 'meta_audience_members', 'jobs', 'event_handlers_done', 'events'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(['meta_events', 'meta_audience_runs', 'meta_capi_credentials', 'meta_audience_members', 'meta_pending_removals', 'jobs', 'event_handlers_done', 'events'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare("DELETE FROM tasks WHERE type_key = 'system_alert'").run();
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('network forbidden'));
   setMetaCapiFetcher(async (url, init) => { calls.push({ url, auth: new Headers(init.headers).get('authorization'), body: init.body ? JSON.parse(String(init.body)) : null }); return reply(url); });
@@ -858,6 +859,24 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(job).not.toBeNull(); // إزالة تعويضية اتجدولت (ممكن تكون خلصت في نفس الجولة)
     expect(job!.payload_json).toContain('member_hashes');
     await settle(); // الإزالة التعويضية بتكمل من غير ما تبوظ حاجة
+    // تدقيق ٣٢ H1: أول رفع للأسرة = مفيش صف سجل يتسترجع منه — الإزالة لازم توصل ميتا من سجل الإزالة المعلق الدائم
+    expect(calls.filter((c) => c.url.endsWith('/users')).length).toBeGreaterThanOrEqual(1);
+    expect(await n('SELECT COUNT(*) AS n FROM meta_pending_removals WHERE completed_at IS NULL')).toBe(0); // اتستنزف بعد تأكيد ميتا
+  });
+
+  it('تدقيق ٣٢ H2: قيد السجل بيفحص الكبت جوه نفس القيد — كبت كاسب السباق بيحافظ على الـ tombstone وبيسجّل إزالة معلقة بدليل الرفع', async () => {
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare("INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at, removed_at) VALUES ('aud1', ?1, 'paid', ?2, NULL, 'fam1', ?3, ?3, ?3, ?3, ?3)")
+      .bind(hex('a'), hex('b'), at).run(); // عضو متُومبستون
+    await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES ('supp_h2', 'ads', 'email', ?1, NULL, 'opt_out', ?2, 'user:u_owner')")
+      .bind(hex('b'), at).run(); // كبت نشط على نفس الهوية
+    await env.DB.prepare(LEDGER_UPSERT_SQL).bind('aud1', hex('a'), 'paid', hex('b'), null, 'fam1', at, JSON.stringify([hex('b')])).run();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud1' AND member_hash = ?1", hex('a'))).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud1' AND member_hash = ?1 AND removed_at IS NULL", hex('a'))).toBe(0); // ميتمسحش removed_at لمكبوت
+    await env.DB.prepare(PENDING_IF_SUPPRESSED_SQL).bind('aud1', hex('a'), 'paid', hex('b'), null, 'fam1', at, JSON.stringify([hex('b')]), 'pend_h2').run();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE id = 'pend_h2' AND completed_at IS NULL AND audience_id = 'aud1' AND em_hash = ?1", hex('b'))).toBe(1); // الدليل اتسجل
+    await env.DB.prepare(LEDGER_UPSERT_SQL).bind('aud1', hex('a'), 'paid', hex('b'), null, 'fam1', at, '[]').run(); // من غير كبت: تنشيط عادي
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud1' AND member_hash = ?1 AND removed_at IS NULL", hex('a'))).toBe(1);
   });
 
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {

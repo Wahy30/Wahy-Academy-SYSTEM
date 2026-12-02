@@ -27,7 +27,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/meta/capi/audiences/:key/sync', handler: 'audienceSync', permission: 'settings.manage' },
     { method: 'DELETE', path: '/meta/capi', handler: 'capiDisconnect', permission: 'settings.manage' },
   ],
-  tables: ['ad_spend_daily','integration_credentials','meta_capi_credentials','meta_events','meta_audience_runs','meta_audience_members'], emits: [],
+  tables: ['ad_spend_daily','integration_credentials','meta_capi_credentials','meta_events','meta_audience_runs','meta_audience_members','meta_pending_removals'], emits: [],
   handles: {
     'family.qualified': 'onQualified', 'trial.booked': 'onTrialBooked', 'trial.attended': 'onTrialAttended', 'payment.recorded': 'onPaymentRecorded',
     'family.merged': 'onFamilyMerged', 'family.anonymized': 'onFamilyAnonymized', 'family.optOutRequested': 'onOptOutAudience', 'family.updated': 'onOptOutAudience',

@@ -399,6 +399,18 @@ export async function runCapiSend(_job: JobRecord, ctx: HandlerCtx): Promise<Job
 }
 
 // ===== الجماهير =====
+// تدقيق ٣٢ H2: الكبت بيتقيّم جوه قيد السجل نفسه (نفس المعاملة) — كبت كسب السباق قبل الـ commit
+// بيحافظ على الـ tombstone (removed_at ميتمسحش أبدًا لمكبوت) وبيخلّي remove_error زي ما هو.
+const SUPPRESSED_AT_COMMIT = "EXISTS(SELECT 1 FROM opt_out_suppression s WHERE s.channel = 'ads' AND s.lifted_at IS NULL AND s.identity_hash IN (SELECT value FROM json_each(?8)))";
+export const LEDGER_UPSERT_SQL = `INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?7)
+  ON CONFLICT (audience_id, member_hash) DO UPDATE SET last_sent_at = excluded.last_sent_at,
+    removed_at = CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN meta_audience_members.removed_at ELSE NULL END,
+    remove_error = CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN meta_audience_members.remove_error ELSE NULL END,
+    em_hash = excluded.em_hash, ph_hash = excluded.ph_hash, updated_at = excluded.updated_at`;
+// ولو الكبت كسب: شغل إزالة دائم بدليل الرفع (audience_id + الهاشات المرفوعة) بيتسجل في نفس المعاملة.
+export const PENDING_IF_SUPPRESSED_SQL = `INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at)
+  SELECT ?9, ?1, ?2, ?4, ?5, 'upload_race_lost', ?7 WHERE ${SUPPRESSED_AT_COMMIT}`;
 // families_sent = العائلات المقيدة فعلًا في دفتر الجولة بعد فلترة الكبت (مش بالضرورة اللي اترفعت — صفحة مفلترة بالكامل بتقيد أقل).
 interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number; removed_count?: number; preflight_active_count?: number | null; started_at: string }
 /** دفعة: ٢٠٠ أسرة بالترتيب (cursor = آخر id + رقم الدفعة). أول دفعة بتبدأ session الاستبدال، والأخيرة بتقفله. */
@@ -536,8 +548,14 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
       for (const r of sendRows) (await adsSuppressed(after, r.email, r.phone) ? late : ledgerRows).push(r);
       if (late.length) {
         const mhs: string[] = [];
-        for (const r of late) mhs.push(await sha256Hex(r.em + ':' + r.ph));
-        tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: mhs }); // تعويض مجدول: الإزالة بتقرا السجل وتشيل من ميتا
+        for (const r of late) {
+          const mh = await sha256Hex(r.em + ':' + r.ph);
+          mhs.push(mh);
+          // تدقيق ٣٢ H1: دليل الرفع (الجمهور + الهاشات) بيتخزن دائم في نفس المعاملة — عامل الإزالة بيشتغل حتى لو مفيش صف سجل يتسترجع منه (أول رفع / tombstone)
+          tx.run("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'suppression_race', ?6)",
+            [ulid(), run.audience_id, mh, r.em || null, r.ph || null, at], { entity: 'meta_pending_removals', entityId: run.audience_id, action: 'pending_removal' });
+        }
+        tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: mhs }); // تعويض مجدول: الإزالة بتستنزف السجل المعلق والدفتر معًا
       }
     }
   } catch (e) {
@@ -548,12 +566,13 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   const sent = run.families_sent + ledgerRows.length;
   for (const r of ledgerRows) {
     const mh = await sha256Hex(r.em + ':' + r.ph);
+    const identityHashes = JSON.stringify((await suppressionMatchIdentities({ email: r.email, phones: [r.phone] })).map((i) => i.hash));
     // الـ hash المشترك بين أسرتين (نفس الإيميل+التليفون) بيفضل مملوك لأول أسرة — مبيتحولش (قرار بالأشد أمانًا، قابل للعكس بموافقة أحمد).
-    tx.run(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?7)
-      ON CONFLICT (audience_id, member_hash) DO UPDATE SET last_sent_at = excluded.last_sent_at, removed_at = NULL, remove_error = NULL, em_hash = excluded.em_hash, ph_hash = excluded.ph_hash, updated_at = excluded.updated_at`,
-      [run.audience_id, mh, run.audience_key, r.em || null, r.ph || null, r.familyId, at],
+    // H2: القيد نفسه بيفحص الكبت عند التنفيذ — مفيش مسح removed_at لمكبوت مهما كانت اللقطة قديمة.
+    tx.run(LEDGER_UPSERT_SQL, [run.audience_id, mh, run.audience_key, r.em || null, r.ph || null, r.familyId, at, identityHashes],
       { entity: 'meta_audience_members', entityId: run.audience_id + ':' + mh, action: 'sent' });
+    tx.run(PENDING_IF_SUPPRESSED_SQL, [run.audience_id, mh, run.audience_key, r.em || null, r.ph || null, r.familyId, at, identityHashes, ulid()],
+      { entity: 'meta_pending_removals', entityId: run.audience_id, action: 'pending_removal' });
   }
   if (last) {
     tx.run('UPDATE meta_audience_runs SET families_sent = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, sent, at, 'running'],
@@ -576,7 +595,13 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
   if (!familyIds.length && !memberHash && !memberHashes.length) return { cursor: 'done', done: true };
   const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE removed_at IS NULL AND (family_id IN (SELECT value FROM json_each(?1)) OR member_hash = ?2 OR member_hash IN (SELECT value FROM json_each(?3)))').bind(JSON.stringify(familyIds), memberHash ?? '', JSON.stringify(memberHashes))
     .all<{ audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>(); // المصادر المندمجة كمان (M-1)
-  const list = members.results ?? [];
+  // تدقيق ٣٢ H1: سجل الإزالات المعلقة بيتستنزف مهما كانت حالة الدفتر — الدليل محفوظ فيه (الجمهور + الهاشات المرفوعة)
+  const pendingRows = (await env.DB.prepare('SELECT id, audience_id, member_hash, em_hash, ph_hash FROM meta_pending_removals WHERE completed_at IS NULL LIMIT 500').all<{ id: string; audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>()).results;
+  const list: { audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; pendingId: string | null }[] = [
+    ...(members.results ?? []).map((m) => ({ ...m, pendingId: null as string | null })),
+    ...pendingRows.filter((p) => !(members.results ?? []).some((m) => m.audience_id === p.audience_id && m.member_hash === p.member_hash))
+      .map((p) => ({ audience_id: p.audience_id, member_hash: p.member_hash, em_hash: p.em_hash, ph_hash: p.ph_hash, pendingId: p.id })),
+  ];
   if (!list.length) return { cursor: 'done', done: true };
   const s = await readCapi(env.DB);
   const client = s ? await capiClient(env, s) : null;
@@ -598,8 +623,12 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
     } catch (e) {
       const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
       if (err.retryable && attempt < 3) { deferred.code = deferred.code || err.code; deferred.hashes.push(...list.map((m) => m.member_hash)); continue; } // إعادة مجدولة بالدليل محفوظ
-      for (const m of list) tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
-        [audId, m.member_hash, err.code, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'remove_failed' });
+      for (const m of list) {
+        tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+          [audId, m.member_hash, err.code, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'remove_failed' });
+        if (m.pendingId) tx.run('UPDATE meta_pending_removals SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1 AND completed_at IS NULL',
+          [m.pendingId, err.code], { entity: 'meta_pending_removals', entityId: m.pendingId, action: 'remove_failed' });
+      }
       const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
       infra.addInfra?.(...systemAlertStatements(env.DB, { // S8c: فشل نهائي في إزالة خصوصية = تنبيه مالك
         dedupeKey: 'meta_audience_remove_failed:' + job.id + ':' + audId,
@@ -608,8 +637,12 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
       }));
       continue;
     }
-    for (const m of list) tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
-      [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
+    for (const m of list) {
+      tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+        [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
+      if (m.pendingId) tx.run('UPDATE meta_pending_removals SET completed_at = ?2 WHERE id = ?1 AND completed_at IS NULL',
+        [m.pendingId, at], { entity: 'meta_pending_removals', entityId: m.pendingId, action: 'removed' });
+    }
   }
   if (deferred.hashes.length) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: deferred.hashes, remove_attempt: attempt + 1 }); // المسموم بس اللي بيتعاد — نجاحات الجولة دي محفوظة
   return { cursor: 'done', done: true };

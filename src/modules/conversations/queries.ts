@@ -56,9 +56,9 @@ export async function inboundCount(db: D1Database, fromIso: string, toIso: strin
 
 /** الكروت اللي عليها ولي أمر مستني رد دلوقتي. */
 export async function awaitingCount(db: D1Database, scope?: { sql: string; params: unknown[] }): Promise<number> {
-  // مع scope (نطاق صلاحية الطالب) العدد بيتحسب على كروته بس؛ من غيره العدد الكلي (للاستخدام الداخلي).
+  // scope لازم يكون على f.assignee_id (scopeWhere(auth, 'f.assignee_id')). مع scope (نطاق صلاحية الطالب) العدد بيتحسب على كروته بس؛ من غيره العدد الكلي (للاستخدام الداخلي).
   const r = scope
-    ? await db.prepare(`SELECT COUNT(*) AS n FROM whatsapp_windows w JOIN families f ON f.id = w.family_id WHERE w.awaiting_since IS NOT NULL AND f.deleted_at IS NULL AND ${scope.sql.replace(/\bassignee_id\b/g, 'f.assignee_id')}`).bind(...scope.params).first<{ n: number }>()
+    ? await db.prepare(`SELECT COUNT(*) AS n FROM whatsapp_windows w JOIN families f ON f.id = w.family_id WHERE w.awaiting_since IS NOT NULL AND f.deleted_at IS NULL AND ${scope.sql}`).bind(...scope.params).first<{ n: number }>()
     : await db.prepare('SELECT COUNT(*) AS n FROM whatsapp_windows WHERE awaiting_since IS NOT NULL').first<{ n: number }>();
   return r?.n ?? 0;
 }

@@ -87,7 +87,7 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
     }
     case 'waiting': {
       const a = auth(user.id, user.role, 'families.read'); if (!a) return DENIED;
-      return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db, scopeWhere(a))}`; // بنطاق صلاحية المستخدم (عملاؤه بس لو نطاقه own)
+      return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db, scopeWhere(a, 'f.assignee_id'))}`; // بنطاق صلاحية المستخدم (عملاؤه بس لو نطاقه own)
     }
     default: return '';
   }

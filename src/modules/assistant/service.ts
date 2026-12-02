@@ -38,15 +38,20 @@ function charge(tx: HandlerTx, now: Date, neurons: number) {
 }
 
 /** بيكلم الموديل لو فيه ميزانية. null = الحد خلص النهارده (يكمل بكرة) أو المساعد مقفول. */
+// audit-28: نداءان في نفس الـ job بيشاركوا نفس المعاملة — الشحن المرحّل (لسه مش committed) لازم يتحسب في فحص النداء التاني.
+const stagedNeurons = new WeakMap<object, number>();
 async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: string): Promise<string | null> {
   const b = await budget(ctx.env.DB, ctx.now);
   const chars = prompt.length + (system?.length ?? 0);
   const cost = estimateNeurons(chars, maxOut);
-  if (!b.enabled || b.used + cost > b.limit) return null;
+  if (!b.enabled || b.used + (stagedNeurons.get(ctx.tx) ?? 0) + cost > b.limit) return null;
   const model = assistantModel(ctx.env);
   if (!model) return null;
   const text = await model.complete(prompt, maxOut, system);
-  charge(ctx.tx, ctx.now, estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3))));
+  // الشحن بعد نجاح النداء بس (نداء فشل = مفيش شحن) وبيتكتب في نفس معاملة الـ job مع الـ finish، فمفيش شحن من غير نتيجة ولا العكس.
+  const actual = estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3)));
+  charge(ctx.tx, ctx.now, actual);
+  stagedNeurons.set(ctx.tx, (stagedNeurons.get(ctx.tx) ?? 0) + actual);
   return cutPreservingTokens(text, 2000); // تدقيق ٣١ Low 6: حد الرد ميكسرش رمز اسم — القص بيحافظ على الرموز زي باقي المسارات
 }
 
@@ -344,7 +349,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
   const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
-    ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: status });
+    ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: 'finish', after: { requested_status: status, note: 'الحالة الفعلية في الصف: بتفشل لو الحساب اتعطل قبل الكتابة' } });
     return { cursor: status, done: true };
   };
   // audit-28: الحساب لازم يكون لسه فعّال وقت التنفيذ (مش وقت السؤال) — حساب معطّل مبيستهلكش نداء ولا قراءة بدور.
@@ -388,7 +393,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       }
     }
   } catch (e) {
-    if (e instanceof AiUnavailable) throw e;
+    if (e instanceof AiUnavailable) { if (job.attempts >= 2) return finish('failed', null); throw e; } // نفس سياسة خطوة الرد: بعد المحاولات الصف بيتقفل failed
     toolResult = '';
   }
   // خطوة ٢: الرد من نتيجة الأداة بس.

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runOutbox } from '../src/worker/outbox';
 import { runJobs } from '../src/worker/jobs';
 import { b64url } from '../src/shared/crypto';
-import { setFakeAssistantModel } from '../src/integrations/workers-ai';
+import { AiUnavailable, setFakeAssistantModel } from '../src/integrations/workers-ai';
 import { frt, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
 import type { Role } from '../src/contracts/types';
@@ -67,5 +67,37 @@ describe('دورة حياة شات المساعد', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.deleted_at).not.toBeNull();
     expect(rows[0]!.answer).toBeNull();
+  });
+
+  it('فشل الموديل في خطوة التوجيه (متكرر) ← الصف بيتقفل failed بعد المحاولات، مبيفضلش pending', async () => {
+    setFakeAssistantModel({ async complete() { throw new AiUnavailable(); } });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال' })).status).toBe(202);
+    for (let i = 0; i < 8; i++) {
+      const t = new Date(Date.now() + (i + 1) * 3_600_000);
+      await runOutbox(local, frt, t); await runJobs(local, frt, t, 20);
+    }
+    const row = await env.DB.prepare('SELECT status FROM assistant_chats').first<{ status: string }>();
+    expect(row?.status).toBe('failed');
+  });
+
+  it('الحد اليومي: الشحن المرحّل من نداء التوجيه بيتحسب في فحص نداء الرد (نفس الـ job)', async () => {
+    const LIMIT = 26;
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+    await env.DB.prepare('INSERT INTO assistant_usage (day, neurons, calls, updated_at) VALUES (?1, ?2, 1, ?3)').bind(day, 8000 - LIMIT, new Date().toISOString()).run(); // الحد الافتراضي ٨٠٠٠: المتبقي = LIMIT
+    const model = vi.fn(async (p: string) => (p.endsWith('JSON:') ? '{"tool":"none"}' : 'رد'));
+    setFakeAssistantModel({ complete: model });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال' })).status).toBe(202);
+    await settle();
+    const u = await env.DB.prepare('SELECT neurons AS n FROM assistant_usage').first<{ n: number }>();
+    expect(model).toHaveBeenCalledTimes(1); // التوجيه اتشحن (ترحيل) فالرد اتمنع بدل ما الاتنين يعدّوا على نفس الرصيد
+    expect(u!.n).toBeLessThanOrEqual(8000);
+  });
+
+  it('نداء موديل فاشل مبيتشحنش على الحد اليومي', async () => {
+    setFakeAssistantModel({ async complete() { throw new AiUnavailable(); } });
+    await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال' });
+    await settle();
+    const u = await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c FROM assistant_usage').first<{ c: number }>();
+    expect(u!.c).toBe(0);
   });
 });

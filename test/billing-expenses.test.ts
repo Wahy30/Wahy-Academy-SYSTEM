@@ -132,6 +132,48 @@ it('the confirmer cannot void the expense; the creator can',async()=>{
   expect(await readExpense(ctx(),id)).toMatchObject({expense:{status:'confirmed'}});
   await expect(voidExpense(ctx(),v)).resolves.toMatchObject({expense_id:id,version:3}); // creator may void
 });
+// tip review (6:43 relay): void rule edge cases ported from external leads, verified at the tip.
+it('the void trigger aborts a raw voided row by the confirmer, and actor format and NULL guards reject variants',async()=>{
+  await enable();await enable('journal_reversal');
+  const id=await draft(); // creator: admin
+  await confirm(id); // confirmer: owner
+  // NULL actor and case/whitespace variants never reach the trigger: NOT NULL and the 0041 actor guard reject them.
+  const loose=(who:unknown)=>run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,3,'voided','software','USD',1000,?3,'x','y',NULL,'fv_software_1',?3,'correction',?4,?5)",ulid(),id,day,at,who);
+  await expect(loose(null)).rejects.toThrow();
+  await expect(loose('USER:u_owner')).rejects.toThrow();
+  await expect(loose(' user:u_owner ')).rejects.toThrow();
+  // Isolate the 0112 trigger from the earlier 0041/0042 insert guards, which fire first.
+  const guards=(await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='expense_history' AND name<>'billing_expense_void_maker_checker' AND sql LIKE '%BEFORE INSERT%'").all<{name:string;sql:string}>()).results;
+  await env.DB.batch(guards.map(g=>env.DB.prepare('DROP TRIGGER '+g.name)));
+  // A real draft journal row satisfies the journal_id foreign key; source-journal guards require an existing expense as source.
+  const spare=await draft(),j=ulid();
+  await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,'expense',?2,'confirm',?3,'USD',NULL,'draft',NULL,?4,'user:u_owner',?4)",j,spare,day,at);
+  const raw=(who:string)=>run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,3,'voided','software','USD',1000,?3,'x','y',?4,'fv_software_1',?3,'correction',?5,?6)",ulid(),id,day,j,at,who);
+  try{
+    await expect(raw('user:u_owner')).rejects.toThrow(/billing_expense_void_maker_checker/); // confirmer
+    await expect(raw('user:u_admin')).resolves.toBeTruthy(); // creator may void (6:36 ruling)
+  }finally{await env.DB.batch(guards.map(g=>env.DB.prepare(g.sql)));}
+});
+it('void replay by the confirmer after someone else voided is the read-only replay and writes nothing',async()=>{
+  await enable();await enable('journal_reversal');
+  const id=await draft();await confirm(id); // creator: admin, confirmer: owner
+  const v=voidInput(id),reversed=await voidExpense(ctx(),v),stable=await snapshot(); // creator voids
+  expect(await voidExpense(ctx(owner),v)).toEqual(reversed); // confirmer repeats: read-only replay, same as confirm replay
+  expect(await snapshot()).toEqual(stable);
+});
+it('concurrent voids leave exactly one voided row and one reversal journal; the loser receives the read-only replay',async()=>{
+  await enable();await enable('journal_reversal');
+  const id=await draft();await confirm(id); // creator: admin, confirmer: owner
+  await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES('u_admin2','Fake second admin','u_admin2','x','admin',1,?1,?1)",at);
+  const admin2:Principal={kind:'user',userId:'u_admin2',role:'admin'};
+  const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+  let winner:Awaited<ReturnType<typeof voidExpense>>|undefined,stable:Awaited<ReturnType<typeof snapshot>>|undefined;
+  proxy.batch=async stmts=>{winner=await voidExpense(ctx(),voidInput(id));stable=await snapshot();return real.batch(stmts);};
+  const loser=await voidExpense(ctx(admin2,proxy),voidInput(id));
+  expect(loser).toEqual(winner);expect(winner).toBeDefined();expect(await snapshot()).toEqual(stable);
+  expect((await rows('expense_history')).filter(h=>h.expense_id===id&&h.status==='voided')).toHaveLength(1);
+  expect((await rows('journal_entries')).filter(x=>x.source_type==='journal_reversal')).toHaveLength(1);
+});
 const payInput=(expense_id:string,amount:number,currency='USD',payment_date=day)=>({expense_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(expense_id:string,expected_version=2)=>({expense_id,expected_version,reason_code:'correction'});
 const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;

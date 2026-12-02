@@ -312,6 +312,22 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
     expect(await issues()).toEqual([]);
   });
+  it('D4: two racing approvals for one lot — exactly one commits (commit-time reservation recheck)',async()=>{
+    const f=await surplus();await enable('refund');await cap(true,REFUND_ENABLE_KEY);
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
+    const before=await balance(f.f);
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let raced=false;
+    proxy.batch=async stmts=>{
+      raced=true;
+      // The competing approval commits first and reserves the whole 300 lot.
+      await createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),300,f.lot));
+      return real.batch(stmts);
+    };
+    // The outer approval passed its read-time checks while the lot looked free; its commit-time assert sees the competitor.
+    await expect(createRefundApproval(ctx(owner,proxy),refundInput(f.p.payment_id,String(a.id),200,f.lot))).rejects.toMatchObject({code:'conflict'});
+    expect(raced).toBe(true);expect(await balance(f.f)).toEqual(before);expect(await issues()).toEqual([]);
+  });
   it('payment reversal rolls back every allocation and credit row on late failure, then exact concurrent replay succeeds',async()=>{
     const f=await confirmed(),p=await postedPayment(f.f,f.i,600);await enable('payment_reversal');
     const v=reversalInput(p.payment_id),before=await snapshot();

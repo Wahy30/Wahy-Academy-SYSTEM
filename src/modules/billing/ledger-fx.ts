@@ -27,9 +27,11 @@ const futureCheck=(ctx:Ctx,day:string)=>day>cairoToday(ctx.now)?invalid('posting
 
 /** The EGP the USD amount is worth at the reference rate (BigInt: minor units times a 1e6-scaled rate can pass 2^53), rounded half up. */
 export function expectedEgp(usdMinor:number,rateScaled:number):number{
-  const n=(BigInt(usdMinor)*BigInt(rateScaled)+BigInt(FX_RATE_SCALE/2))/BigInt(FX_RATE_SCALE);
+  // Round half up on the magnitude, then apply the sign: a conversion and its exact negation differ only in sign.
+  const neg=usdMinor<0;
+  const n=(BigInt(neg?-usdMinor:usdMinor)*BigInt(rateScaled)+BigInt(FX_RATE_SCALE/2))/BigInt(FX_RATE_SCALE);
   if(n>BigInt(Number.MAX_SAFE_INTEGER))return invalid('converted amount too large');
-  return Number(n);
+  return neg?-Number(n):Number(n);
 }
 export async function convertCurrency(ctx:Ctx,input:unknown){
   const args=await ledgerAuth(ctx);await requireSource(ctx,'fx_conversion');

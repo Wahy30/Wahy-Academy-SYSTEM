@@ -5,6 +5,7 @@ import { onFamilyMerged, onFamilyAnonymized } from './handlers';
 import { onStaffAnonymized } from './departments';
 import { onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded } from './ledger-legacy';
 import { onPaylinkPaid } from './gateway-requests';
+import { fxRatesDaily } from './fx-rates-daily';
 export const def: ModuleDef = {
   name: 'billing',
   routes: [
@@ -104,4 +105,4 @@ export const def: ModuleDef = {
   emits:['payment.recorded','invoice.issued','payment.refunded','staff.anonymized','invoice.overdue'],
   handles:{'staff.anonymized':'onStaffAnonymized','family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded','paylink.paid':'onPaylinkPaid'},
 };
-export const module:ModuleImpl={def,api,handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid}};
+export const module:ModuleImpl={def,api,handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid},daily:{fxRates:fxRatesDaily}};

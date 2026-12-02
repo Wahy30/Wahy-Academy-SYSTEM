@@ -43,7 +43,7 @@ export async function convertCurrency(ctx:Ctx,input:unknown){
   const stored=await ctx.db.prepare('SELECT reference_rate_id FROM fx_conversion_rates WHERE conversion_id=?1').bind(v.conversion_id).first<{reference_rate_id:string}>();
   const rate=stored
     ?await ctx.db.prepare('SELECT id,rate_scaled FROM exchange_rates WHERE id=?1').bind(stored.reference_rate_id).first<{id:string;rate_scaled:number}>()
-    :await ctx.db.prepare("SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<{id:string;rate_scaled:number}>();
+    :await ctx.db.prepare("SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1").bind(day).first<{id:string;rate_scaled:number}>();
   if(!rate)return conflict('no USD to EGP reference rate on or before this date; record the rate first');
   const expected=expectedEgp(usd,rate.rate_scaled),diff=expected-egp; // > 0 loss, < 0 gain
   guardActor(ctx,args);

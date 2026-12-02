@@ -88,4 +88,15 @@ describe('M43 daily FX fetch',()=>{
     await run(D('2031-04-20'));
     expect((await env.DB.prepare("SELECT status FROM exchange_rates WHERE effective_date='2031-04-20'").all()).results).toEqual([{status:'manual'}]);
   });
+  it('مراجعة جزء ٢٣ N1: الترحيل بيرجع لآخر سعر سليم جوه الحدود — صف موروث زبالة ميتنسخش في carried جديد',async()=>{
+    stub(ok('2031-03-20',48.5));await run(D('2031-03-20')); // accepted سليم
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('n1_garbage_row','USD','EGP','2031-03-21',1000000,1000000,'n1_garbage_key','2031-03-21T00:00:00Z','user:u_owner','manual_legacy','accepted')").run();
+    await env.DB.prepare(g).run();
+    stub({}); // المصادر كلها واقعة (نفس نمط اختبارات السلسلة)
+    const rr=await run(D('2031-03-22'));
+    expect(rr.failed).toEqual([]);
+    expect((await rows()).filter(x=>x.effective_date==='2031-03-22')).toEqual([{effective_date:'2031-03-22',rate_scaled:48_500_000,status:'carried',source:'carried',carried_from_date:'2031-03-20'}]); // مش ١٬٠٠٠٬٠٠٠ الزبالة
+  });
 });

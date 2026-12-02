@@ -80,6 +80,16 @@ describe('تقرير الإعلانات', () => {
     expect(toUsdMinor(500000, 'EGP', '2025-12-31', rates)).toBeNull();
     expect(toUsdMinor(123, 'USD', '2020-01-01', [])).toBe(123);
   });
+
+  it('مراجعة جزء ٢٣ N1: التقييم بيتجاهل صفوف خارج حدود الاتجاه (زبالة ما قبل الحارس) في الاتجاهين', () => {
+    const good = { from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-01-01', rate_scaled: 48000000 };
+    const garbageFwd = { from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-01-10', rate_scaled: 1000000 }; // أحدث لكن زبالة
+    const garbageRev = { from_currency: 'EGP', to_currency: 'USD', effective_date: '2026-01-11', rate_scaled: 500 }; // تحت حد الاتجاه المعكوس
+    const clean = toUsdMinor(96000000, 'EGP', '2026-01-15', [good]);
+    expect(clean).not.toBeNull();
+    expect(toUsdMinor(96000000, 'EGP', '2026-01-15', [good, garbageFwd, garbageRev])).toBe(clean);
+    expect(toUsdMinor(96000000, 'EGP', '2026-01-15', [garbageFwd, garbageRev])).toBeNull(); // مفيش سعر سليم ← unavailable مش رقم غلط
+  });
   it('الحساب المصري بـ spend_charged بسعر الصرف، ومن غير سعر ← unavailable', async () => {
     await adFamily('901', '7', 'egp');
     await spend('egp', '901', '7', 500000, 3, 1); // 5,000 جنيه شامل VAT

@@ -5,6 +5,7 @@
 // - التحويل النهائي = أول دفعة (القاعدة الذهبية). ROAS أول شهر = إيراد أول دفعة من الأسر دي ÷ الصرف.
 // - CAC = (الصرف + تكلفة المبيعات) ÷ الأسر المدفوعة. تكلفة المبيعات أوتوماتيك من مرتبات أقسام الاكتساب المؤكدة (salesCostByCurrency)،
 //   الجنيه بسعر صرف آخر يوم في الشهر. أي شهر في الفترة من غير مرتبات مؤكدة ← unavailable.
+import { DIRECTION_BOUNDS } from '../billing/exchange-rates';
 import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import { STAGE_KEYS } from '../../contracts/types';
@@ -35,7 +36,12 @@ export function toUsdMinor(minor: number, currency: string, date: string, rates:
   if (currency === 'USD') return minor;
   if (currency !== 'EGP') return null;
   let best: Rate | null = null;
-  for (const r of rates) if (r.effective_date <= date && (!best || r.effective_date > best.effective_date)) best = r;
+  // تدقيق ٣٠ M4/مراجعة جزء ٢٣ N1: صف خارج حدود اتجاهه (موروث ما قبل الحارس) ميدخلش في التقييم — مفيش سعر سليم يبقى unavailable مش رقم غلط.
+  for (const r of rates) {
+    const b = DIRECTION_BOUNDS[r.from_currency + ':' + r.to_currency];
+    if (b && (r.rate_scaled < b[0] || r.rate_scaled > b[1])) continue;
+    if (r.effective_date <= date && (!best || r.effective_date > best.effective_date)) best = r;
+  }
   if (!best) return null;
   const m = BigInt(minor), k = BigInt(best.rate_scaled), S = 1_000_000n;
   // تقريب لأقرب سنت.

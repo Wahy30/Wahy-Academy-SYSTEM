@@ -5,9 +5,11 @@ import { ulid } from '../../shared/ulid';
 import { systemAlertStatements } from '../../worker/alerts';
 import { fetchAllRates } from '../../integrations/fx-rates';
 import { FX_SOURCES,decideRate,isStale,pctDiff,AGREE_PCT } from './fx-rate-sources';
+import { DIRECTION_BOUNDS } from './exchange-rates';
 import { sha256 } from './validation';
 import { enabledFxCodes } from './fx-settings';
-const LAST="SELECT id,rate_scaled,effective_date,carried_from_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1";
+// تدقيق ٣٠ M4/N1: مرجع الترحيل/القفز آخر صف سليم جوه حدود الاتجاه — صف موروث زبالة ميتقارنش عليه ولا يتنسخ في carried (نسخه كان بيفشل أصلًا على حارس الإدراج ويعطّل الكرون).
+const LAST=`SELECT id,rate_scaled,effective_date,carried_from_date,status FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]} ORDER BY effective_date DESC,id DESC LIMIT 1`;
 interface Last{id:string;rate_scaled:number;effective_date:string;carried_from_date:string|null;status:string}
 export const fxRatesDaily:DailyHook=async ctx=>{
   if(ctx.env.APP_ENV==='local')return; // local runs and other modules' tests never reach the public rate sources

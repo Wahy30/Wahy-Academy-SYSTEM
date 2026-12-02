@@ -57,6 +57,14 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     expect((await send('PATCH', `/users/${other.id}`, { cookie, body: { active: false } })).status).toBe(200);
   });
 
+  it('اسم مستخدم مكرر ← 409 نظيف مش 500 (نتيجة QA على 02k)', async () => {
+    const { cookie } = await ownerCookie();
+    const first = await send('POST', '/users', { cookie, body: { name: 'Fake One', username: 'fake_dup', role: 'sales', password: PW } });
+    expect(first.status).toBe(201);
+    const second = await send('POST', '/users', { cookie, body: { name: 'Fake Two', username: 'fake_dup', role: 'sales', password: PW } });
+    expect(second.status).toBe(409);
+  });
+
   it('آخر مالك فعال ميتعطلش ولا يتنزل دوره (سيناريو الـ QA على أكتر من مالك)', async () => {
     // زي ستيجنج: أكتر من مالك — التنزيل مسموح لحد ما يفضل مالك واحد بس.
     const { owner, cookie } = await ownerCookie();

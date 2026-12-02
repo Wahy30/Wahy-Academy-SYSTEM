@@ -73,6 +73,7 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
   const password = checkPassword(input.password);
   const exists = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
   if (exists) throw new ApiError('conflict', 'username already taken');
+  // وسباق الإنشاء المتزامن بيترجم لـ 409 مش 500 (نتيجة QA على 02k).
   const id = ulid();
   const at = now.toISOString();
   tx.run(
@@ -81,7 +82,12 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
     [id, name, username, await hashPassword(password), role, at, tx.actor],
     { entity: 'users', entityId: id, action: 'create', after: { name, username, role, active: true } },
   );
-  await tx.commit();
+  try {
+    await tx.commit();
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) throw new ApiError('conflict', 'username already taken');
+    throw e;
+  }
   return (await getUserView(db, id))!;
 }
 

@@ -127,3 +127,28 @@ describe('تشديدات مراجعة م112 (P4/P6)', () => {
     expect(await flags(c2.family.id)).toMatchObject({ contact_opt_out: 1 });
   });
 });
+
+describe('تشديدات مراجعة م112 (P2: قواعد الرفع)', () => {
+  it('كبت ناتج عن إخفاء هوية ميترفعش من كارت تاني بنفس الرقم (S2)', async () => {
+    const x = await createCard('+12125550197', { email: 'fake.erased@example.test' });
+    expect((await req('POST', `/families/${x.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: x.family.updated_at })).status).toBe(200);
+    const y = await createCard('+12125550197', { email: 'fake.erased@example.test' });
+    expect(await flags(y.family.id)).toMatchObject({ contact_opt_out: 1, ads_opt_out: 1 }); // الكبت اشتغل
+    const lift = await req('POST', `/families/${y.family.id}/opt-out`, 'admin', { opt_out: false, expected_updated_at: await fresh(y.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب الاشتراك من جديد (مرجع محفوظ)' });
+    expect(lift.status).toBe(200); // الكارت نفسه يتفتح
+    expect((await flags(y.family.id))?.contact_opt_out).toBe(0);
+    // لكن صف إخفاء الهوية يفضل مكبوت: كارت تالت بنفس الرقم يبدأ ممنوع.
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(y.family.id).run();
+    await env.DB.prepare('DELETE FROM families WHERE id = ?1').bind(y.family.id).run();
+    const z = await createCard('+12125550197', { email: 'fake.erased@example.test' });
+    expect(await flags(z.family.id)).toMatchObject({ contact_opt_out: 1 });
+  });
+
+  it('الرفع لمالك/إدارة بس: دور المبيعات 403 (S3)', async () => {
+    const c = await createCard('+12125550198');
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    const r = await req('POST', `/families/${c.family.id}/opt-out`, 'sales', { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)' });
+    expect(r.status).toBe(403);
+    expect((await flags(c.family.id))?.contact_opt_out).toBe(1);
+  });
+});

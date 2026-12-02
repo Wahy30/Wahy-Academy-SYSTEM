@@ -245,7 +245,10 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized');
   if ((before[flag] === 1) === optOut) return getCard(ctx, id);
   // رجوع الموافقة بدليل (الافتراضي الأأمن لحد قرار المالك): الدليل إجباري ومقروء في الـ audit.
+  // رجوع الموافقة (الأشد أمانًا لحد قرار المالك): مالك/إدارة بس، ودليل بطول معقول (مرجع رسالة/لقطة مش كلمة).
+  if (!optOut && (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role))) throw new ApiError('forbidden', 'role cannot lift an opt-out');
   const evidence = optOut ? null : text(input.evidence, 'evidence', 500, true);
+  if (evidence !== null && evidence.length < 10) throw new ApiError('validation', 'evidence too short');
   const at = now.toISOString();
   tx.expect('families', id, exp);
   tx.run(
@@ -826,8 +829,8 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
       [id, at, REDACTED, exp],
       { entity: 'families', entityId: id, action: first ? 'anonymize' : 'anonymize_again', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
     );
-    writeSuppression(tx, 'messages', suppressionIds, id, at);
-    writeSuppression(tx, 'ads', suppressionIds, id, at);
+    writeSuppression(tx, 'messages', suppressionIds, id, at, 'erasure');
+    writeSuppression(tx, 'ads', suppressionIds, id, at, 'erasure');
     eraseImportRows(tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,

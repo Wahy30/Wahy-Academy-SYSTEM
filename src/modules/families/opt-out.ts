@@ -28,15 +28,15 @@ export async function suppressionIdentities(input: { email?: string | null; phon
 }
 
 /** كتابة الكبت (idempotent لكل channel+identity). مفيش قيم شخصية في الـ audit — الـ hash بس. */
-export function writeSuppression(tx: TxLike, channel: OptOutChannel, ids: readonly Identity[], familyId: string | null, at: string) {
+export function writeSuppression(tx: TxLike, channel: OptOutChannel, ids: readonly Identity[], familyId: string | null, at: string, reason: 'opt_out' | 'erasure' = 'opt_out') {
   for (const idn of ids) {
     const rowId = ulid();
     tx.run(
-      `INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, created_at, created_by)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-       ON CONFLICT (channel, identity_kind, identity_hash) DO UPDATE SET lifted_at = NULL`,
-      [rowId, channel, idn.kind, idn.hash, familyId, at, tx.actor],
-      { entity: 'opt_out_suppression', entityId: rowId, action: 'suppress', after: { channel, identity_kind: idn.kind, identity_hash: idn.hash, family_id: familyId } },
+      `INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+       ON CONFLICT (channel, identity_kind, identity_hash) DO UPDATE SET lifted_at = NULL, reason = excluded.reason`,
+      [rowId, channel, idn.kind, idn.hash, familyId, reason, at, tx.actor],
+      { entity: 'opt_out_suppression', entityId: rowId, action: 'suppress', after: { channel, identity_kind: idn.kind, identity_hash: idn.hash, family_id: familyId, reason } },
     );
   }
 }
@@ -52,12 +52,14 @@ export async function isSuppressed(db: D1Database, channel: OptOutChannel, ids: 
   return !!hit;
 }
 
-/** رفع الكبت عند رجوع الموافقة بدليل — بيتسجل الرفع بنفس الدليل. */
+/** رفع الكبت عند رجوع الموافقة بدليل — بيتسجل الرفع بنفس الدليل ومين رفع.
+ * الافتراضي الأأمن لحد قرار المالك: صف سببه إخفاء هوية (erasure) ميترفعش إلا من كارت الشخص نفسه
+ * (نفس family_id المسجل وقت الإخفاء ميتغيرش، فالرفع من كارت جديد مبيأثرش عليه). */
 export function liftSuppression(tx: TxLike, channel: OptOutChannel, ids: readonly Identity[], evidence: string, at: string) {
   if (!ids.length) return;
   tx.run(
-    `UPDATE opt_out_suppression SET lifted_at = ?2, evidence = ?3 WHERE channel = ?1 AND lifted_at IS NULL AND identity_hash IN (SELECT value FROM json_each(?4))`,
-    [channel, at, evidence, JSON.stringify(ids.map((i) => i.hash))],
+    `UPDATE opt_out_suppression SET lifted_at = ?2, evidence = ?3, lifted_by = ?5 WHERE channel = ?1 AND lifted_at IS NULL AND reason <> 'erasure' AND identity_hash IN (SELECT value FROM json_each(?4))`,
+    [channel, at, evidence, JSON.stringify(ids.map((i) => i.hash)), tx.actor],
     { entity: 'opt_out_suppression', entityId: ids[0]!.hash, action: 'lift', after: { channel, count: ids.length, evidence } },
   );
 }

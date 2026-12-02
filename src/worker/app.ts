@@ -147,6 +147,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         if(media==='application/json'&&req.body&&!emptyLogout){
           if(route.path==='/billing/exchange-rates/manual')await readJson(req); // a rate has decimals; the handler checks scale and range
           else if(route.path.startsWith('/billing/'))await readJson(req,'payment');
+          else if(route.path==='/meta/spend')await readJson(req,'meta'); // الهاندلر بيتحقق من الشكل برسائله هو
           else await readJsonObject(req,bodyKind);
         }
       }

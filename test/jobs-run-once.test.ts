@@ -20,5 +20,15 @@ it('on staging: unauthenticated 401, non-owner roles 403, owner drains one tick'
   const cookie = await loginFull(await seedUser('owner', { totp: true }));
   const r = await send('POST', '/system/jobs/run-once', { cookie, envOverride: staging });
   expect(r.status).toBe(200);
-  expect(r.json).toEqual({ ok: true, env: 'staging', jobs: { advanced: 0, done: 0, error: 0, failed: 0, skipped: 0 } });
+  expect(r.json).toEqual({ ok: true, env: 'staging', batches: 5, jobs: { advanced: 0, done: 0, error: 0, failed: 0, skipped: 0 } });
+}, 120000);
+
+it('accepts an optional batches cap (1..100) for draining long backfills, default and bad input safe', async () => {
+  const cookie = await loginFull(await seedUser('owner', { totp: true }));
+  for (const q of ['batches=0', 'batches=101', 'batches=abc', 'batches=1.5']) {
+    expect((await send('POST', '/system/jobs/run-once?' + q, { cookie, envOverride: staging })).status).toBe(400);
+  }
+  const r = await send('POST', '/system/jobs/run-once?batches=100', { cookie, envOverride: staging });
+  expect(r.status).toBe(200);
+  expect(r.json).toEqual({ ok: true, env: 'staging', batches: 100, jobs: { advanced: 0, done: 0, error: 0, failed: 0, skipped: 0 } });
 }, 120000);

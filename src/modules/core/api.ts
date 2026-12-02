@@ -34,9 +34,14 @@ export const jobsRunOnce: RouteHandler = async (c) => {
   if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'غير موجود');
   const p = c.var.principal;
   if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
+  // QA-I38: long report backfills advance one batch per job per tick; let QA drain them faster, bounded.
+  const raw = c.req.query('batches');
+  const batches = raw === undefined ? undefined : Number(raw);
+  if (batches !== undefined && (!Number.isInteger(batches) || batches < 1 || batches > 100)) throw new ApiError('validation', 'عدد الدفعات من 1 لـ 100');
   const rt = c.var.runtime as import('../../worker/registry').Runtime;
-  const { runJobs } = await import('../../worker/jobs');
-  return c.json({ ok: true, env: c.env.APP_ENV, jobs: await runJobs(c.env, rt, new Date()) });
+  const { runJobs, JOBS_PER_TICK } = await import('../../worker/jobs');
+  const n = batches ?? JOBS_PER_TICK;
+  return c.json({ ok: true, env: c.env.APP_ENV, batches: n, jobs: await runJobs(c.env, rt, new Date(), n) });
 };
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

@@ -44,6 +44,7 @@ describe('config API', () => {
     expect((await set('admin', A, { value: 3500, expected_value: 2000, reason: 'Admin above owner' })).status).toBe(400);
     expect((await set('owner', O, { value: 1000, expected_value: 3000, reason: 'Owner below admin' })).status).toBe(400);
     await ok(set('admin', A, { value: 3000, expected_value: 2000, reason: 'Equal caps are fine' }));
+  });
   it('Claude Q7: owner cap cannot be saved below the admin cap, whichever setting changes', async () => {
     const msg = 'حد المالك لازم يكون أكبر من أو يساوي حد الإدارة';
     const a = await set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 1500, expected_value: 10000, reason: 'Owner cap below admin cap' });

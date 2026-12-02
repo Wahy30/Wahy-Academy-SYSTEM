@@ -122,6 +122,16 @@ it('the last editor cannot confirm even when someone else created the draft, and
     await expect(run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,created_at,created_by) VALUES(?1,?2,3,'confirmed','software','USD',100,?3,'x','y',?5,'fv_software_1',?3,?4,'user:u_owner')",ulid(),other,day,at,j2)).rejects.toThrow(/billing_expense_confirm_maker_checker/); // last editor
   }finally{await env.DB.batch(guards.map(g=>env.DB.prepare(g.sql)));}
 });
+// tip review (6:18 relay; ruling 6:36): the confirmer cannot void the expense; the creator may (sole-owner exception constant is OFF).
+it('the confirmer cannot void the expense; the creator can',async()=>{
+  await enable();await enable('journal_reversal');
+  const id=await draft(); // creator: admin
+  await confirm(id); // confirmer: owner
+  const v=voidInput(id);
+  await expect(voidExpense(ctx(owner),v)).rejects.toMatchObject({code:'forbidden'}); // confirmer
+  expect(await readExpense(ctx(),id)).toMatchObject({expense:{status:'confirmed'}});
+  await expect(voidExpense(ctx(),v)).resolves.toMatchObject({expense_id:id,version:3}); // creator may void
+});
 const payInput=(expense_id:string,amount:number,currency='USD',payment_date=day)=>({expense_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(expense_id:string,expected_version=2)=>({expense_id,expected_version,reason_code:'correction'});
 const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;

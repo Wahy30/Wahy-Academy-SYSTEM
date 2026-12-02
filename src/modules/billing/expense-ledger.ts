@@ -94,6 +94,14 @@ export async function voidExpense(ctx:Ctx,input:unknown){
   const day=cairoToday(ctx.now);if(day<e.posting_date||await isPeriodLocked(ctx.db,day))return conflict('expense void period locked or unavailable');
   const originals=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(e.journal_id).all<OriginalLine>()).results;
   if(originals.length!==2)return conflict('expense journal shape unavailable');
+  // tip review (6:18 relay; ruling 6:36): the confirmer cannot void the expense; the creator may. Sole-owner exception stays OFF.
+  const confirmer=await ctx.db.prepare("SELECT created_by FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed'").bind(id,version).first<{created_by:string}>();
+  if(!confirmer)return conflict('expense confirmation changed');
+  if(confirmer.created_by===ctx.tx.actor){
+    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المعتمد لا يلغي اعتماده بنفسه');
+    await guardDistinctConfirmer(ctx,confirmer.created_by,confirmer.created_by);
+  }
+  ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed' AND created_by=?3",[id,version,confirmer.created_by]);
   guardActor(ctx,actor);guardExpense(ctx,e);guardExpensePaid(ctx,id,0);
   const j=await stageJournal(ctx,{source_type:'journal_reversal',source_id:e.journal_id,posting_kind:'reverse',posting_date:day,currency:e.currency,reversal_of:e.journal_id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   stageExpenseHistory(ctx,id,version+1,'voided',e,j.journal_id,e.category_version_id,day,reason);

@@ -121,7 +121,7 @@ describe('billing privacy and reads',()=>{
         raced=true;
         // Simulate the valid family-row anonymization state, not just the timestamp.
         // Otherwise families_anonymized_guard rejects the next resetFamilies() UPDATE.
-        await real.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?2),updated_at=?2 WHERE id=?1").bind(f,at).run();
+        await real.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?2),portal_auth_version=portal_auth_version+1,updated_at=?2 WHERE id=?1").bind(f,at).run();
       }
       return real.batch(stmts);
     };

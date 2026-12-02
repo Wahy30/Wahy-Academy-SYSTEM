@@ -241,6 +241,19 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await enable('payment_reversal');await rejected(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)));
     expect(await issues()).toEqual([]);expect(await close()).toMatchObject({locked:true});
   });
+  it('t21: a credit-note refund credits the account that received the payment, not the default cash',async()=>{
+    const f=await confirmed();await enable('refund');await cap(true,REFUND_ENABLE_KEY);
+    const p=await record(ctx(admin),{family_id:f.f,amount:856,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:856}],account_id:'la_bank'});
+    await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
+    const id=await note(f.i,300);await confirmCreditNote(ctx(),id);const lot=(await balance(f.f)).lots[0]!.id;
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===p.payment_id)!;
+    const v=refundInput(p.payment_id,String(a.id),300,lot),approval=await createRefundApproval(ctx(owner),v);
+    const r=await recordRefund(ctx(admin),{approval_id:approval.approval_id,idempotency_key:v.idempotency_key});
+    const j=(await rows('journal_entries')).find(x=>x.source_type==='refund'&&x.source_id===r.refund_id)!;
+    const lines=(await rows('journal_lines')).filter(l=>l.entry_id===j.id);
+    expect(lines).toHaveLength(2);
+    expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_family_credit',debit:300,credit:0}),expect.objectContaining({account_id:'la_bank',debit:0,credit:300})]));
+  });
   it('QA-I32: a pending refund approval reserves its credit lot; later approvals see only the remainder',async()=>{
     const f=await surplus();await enable('refund');await cap(true,REFUND_ENABLE_KEY);
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;

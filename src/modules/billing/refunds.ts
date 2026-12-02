@@ -14,13 +14,13 @@ interface Allocation{allocation_id:string;amount:number}
 interface ApprovalFacts{payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;requester_actor:string;credit_lot_id:string|null}
 interface Approval extends ApprovalFacts{id:string;created_by:string;created_at:string}
 interface RefundRow{id:string;approval_id:string;payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;created_by:string;credit_lot_id:string|null}
-interface Payment{id:string;family_id:string;currency:Currency;amount:number}
+interface Payment{id:string;family_id:string;currency:Currency;amount:number;account_id:string|null}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GATE="SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL AND value_json='true'";
 const ACTOR="SELECT 1 FROM users WHERE 'user:'||id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
 const EXACT_ACTOR=ACTOR+" AND role=?2";
-const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount FROM payments p JOIN families f ON f.id=p.family_id WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL";
-const PAYMENT_GUARD=PAYMENT+" AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4";
+const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount,p.account_id FROM payments p JOIN families f ON f.id=p.family_id WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL";
+const PAYMENT_GUARD=PAYMENT+" AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4 AND p.account_id IS ?5";
 const knownConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||correctionConflict(e)||/billing_refund_conflict|UNIQUE constraint failed: (refunds|refund_approvals)\./i.test(String(e));
 function obj(input:unknown,keys:readonly string[]):Record<string,unknown>{
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k))||keys.some(k=>!Object.prototype.hasOwnProperty.call(input,k)))return invalid('invalid refund fields');
@@ -70,7 +70,7 @@ function sameApproval(a:Approval,v:ApprovalFacts,actor:string){
 }
 function guard(ctx:Ctx,role:string,p:Payment,otherActor:string){
   ctx.tx.assert(GATE,[REFUND_ENABLE_KEY]);ctx.tx.assert(EXACT_ACTOR,[ctx.tx.actor,role]);ctx.tx.assert(ACTOR,[otherActor]);
-  ctx.tx.assert(PAYMENT_GUARD,[p.id,p.family_id,p.currency,p.amount]);
+  ctx.tx.assert(PAYMENT_GUARD,[p.id,p.family_id,p.currency,p.amount,p.account_id]);
 }
 async function requireOther(ctx:Ctx,actor:string){
   if(actor===ctx.tx.actor||!await ctx.db.prepare(ACTOR).bind(actor).first())throw new ApiError('forbidden','distinct active owner/admin required');
@@ -150,7 +150,7 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   await checkCreditRefund(ctx,a,p,a.id);guard(ctx,role,p,a.created_by);
   const refundId=ulid(),at=ctx.now.toISOString(),active=await sourceEnabled(ctx.db,'refund');
   ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0]);
-  if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}
+  if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount,...(p.account_id?{account_id:p.account_id}:{})}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}
   else if(active)await stageNewRefundLedger(ctx,refundId,a);
   ctx.tx.run('INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
     [refundId,a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.allocations_json,key,at,ctx.tx.actor,a.credit_lot_id],{entity:'refunds',entityId:refundId,action:'create',after:{approval_id:a.id,...auditFacts(a)}});

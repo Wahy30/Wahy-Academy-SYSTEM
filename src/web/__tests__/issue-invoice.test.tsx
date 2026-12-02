@@ -334,4 +334,17 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await start();await click('اختيار الأسرة');await choose(0);
     expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(1);
   });
+  it('QA-I40: a failed confirm shows the reason, keeps the wizard open, and the draft resumes after a refresh',async()=>{
+    const fetch=fake({confirmStatus:409,confirmMessage:'invoice period already issued'}); // نفس فشل الـ QA: حارس التداخل 409
+    await start(fetch);await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');await click('حفظ كمسودة');await click('تأكيد وإصدار');
+    expect(host.textContent).toContain('فترة متداخلة'); // السبب ظاهر — مفيش قفل صامت
+    expect(button('تأكيد وإصدار')).toBeTruthy(); // الويزارد فاضل مفتوح على المسودة المحفوظة
+    expect(localStorage.getItem(draftKey)).not.toBeNull(); // المسودة المحلية متمسحتش
+    await refresh(); // إعادة فتح الويزارد بعد الفشل = مسار استكمال
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    expect(button('تأكيد وإصدار')).toBeTruthy(); // نفس المسودة رجعت (من الجهاز + قراءة الخادم)
+    expect(host.textContent).toContain('اتفتحت مسودة محفوظة'); // بانر الاستعادة موضّح
+    const stored=JSON.parse(localStorage.getItem(draftKey)??'null');expect(stored?.saved?.id).toBe(draft);
+    expect(fetch.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(2); // حفظ + تأكيد بس — مفيش مسودة تانية اتخلقت بعد الريفريش
+  });
 });

@@ -1,6 +1,9 @@
-import type { Ref } from 'react';
+import { useRef, useState, type Ref } from 'react';
+import { buildInvoiceImageModel, invoiceFileName, renderInvoicePng, shareOrDownload } from './invoice-image';
 import { InvoicePreview } from './InvoicePreview';
 import type { Facts,FamilyData,LineEdit } from './types';
 export function InvoiceReceipt({id,facts,data,edits,headingRef}:{id:string;facts:Facts;data:FamilyData;edits:Record<string,LineEdit>;headingRef?:Ref<HTMLHeadingElement>}){
-  return <section className="invoice-panel invoice-receipt"><h3 ref={headingRef} tabIndex={-1} role="status">تم إصدار الفاتورة</h3><p className="invoice-note">تم تسجيل الفاتورة؛ هذا ليس إيصال سداد. لا يمكن تعديلها بعد الإصدار. التصحيح بقيد عكسي أو إشعار دائن حسب الحالة.</p><InvoicePreview facts={facts} data={data} edits={edits}/><details><summary>مرجع الفاتورة</summary><bdi className="invoice-id" dir="ltr">{id}</bdi></details></section>;
+  const busy=useRef(false),[note,setNote]=useState('');
+  const saveShare=async()=>{if(busy.current)return;busy.current=true;setNote('جارٍ تجهيز الفاتورة…');try{const logo=await new Promise<HTMLImageElement|null>(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='/logo.jpg';});const blob=await renderInvoicePng(buildInvoiceImageModel(facts,data,id),logo);const out=await shareOrDownload(blob,invoiceFileName(id));setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'اتحفظت الصورة على الجهاز. ابعتها يدويًا للعميل.':'');}catch{setNote('تعذر تجهيز الفاتورة، حاول مرة أخرى.');}finally{busy.current=false;}};
+  return <section className="invoice-panel invoice-receipt"><h3 ref={headingRef} tabIndex={-1} role="status">تم إصدار الفاتورة</h3><p className="invoice-note">تم تسجيل الفاتورة؛ هذا ليس إيصال سداد. لا يمكن تعديلها بعد الإصدار. التصحيح بقيد عكسي أو إشعار دائن حسب الحالة.</p><InvoicePreview facts={facts} data={data} edits={edits}/><button type="button" className="invoice-secondary" onClick={saveShare}>حفظ ومشاركة</button>{note&&<p className="invoice-note" role="status">{note}</p>}<p className="invoice-note">الصورة فيها بيانات خاصة بالأسرة؛ الملف المحفوظ أو المبعوت خارج تحكم النظام.</p><details><summary>مرجع الفاتورة</summary><bdi className="invoice-id" dir="ltr">{id}</bdi></details></section>;
 }

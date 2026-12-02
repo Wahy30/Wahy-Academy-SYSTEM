@@ -63,3 +63,21 @@ it('staff logout ends the preview session and clears the portal cookie; a second
   expect(cookies.some((x) => /^__Host-wahy_portal=; .*Max-Age=0/.test(x))).toBe(true);
   expect((await portal('GET', '/portal/me', staging, second)).status).toBe(404); // server side session is revoked too
 });
+it('audit names the revoked session (not the new one) and the logout revoke writes an audit row', async () => {
+  await env.DB.prepare('DELETE FROM portal_sessions').run();
+  const c = await createCard('+12125550995', { email: 'audit.parent@example.test', parent_name: 'Audit Fake' });
+  const open = async () => {
+    const r = await call(frt, 'POST', '/api/portal/preview', { role: 'owner', body: { family_id: c.family.id }, envOverride: staging });
+    return /^(__Host-wahy_portal=[^;]+);/.exec(r.headers.get('set-cookie') ?? '')![1]!;
+  };
+  await open();
+  const firstId = (await env.DB.prepare('SELECT id FROM portal_sessions').first<{ id: string }>())!.id;
+  const second = await open();
+  const secondId = (await env.DB.prepare('SELECT id FROM portal_sessions WHERE revoked_at IS NULL').first<{ id: string }>())!.id;
+  const rev = await env.DB.prepare("SELECT entity_id FROM audit_log WHERE entity = 'portal_sessions' AND action = 'revoke' AND after_json LIKE '%new_preview%' AND entity_id IN (?1, ?2)").bind(firstId, secondId).all<{ entity_id: string }>();
+  expect(rev.results.map((r) => r.entity_id)).toEqual([firstId]);
+  await call(frt, 'POST', '/api/auth/logout', { role: 'owner', body: {}, envOverride: staging, headers: { cookie: second } });
+  const lg = await env.DB.prepare("SELECT entity_id, after_json FROM audit_log WHERE entity = 'portal_sessions' AND action = 'revoke' AND entity_id = ?1").bind(secondId).all<{ entity_id: string; after_json: string }>();
+  expect(lg.results.length).toBe(1);
+  expect(lg.results[0]!.after_json).toContain('staff_logout');
+});

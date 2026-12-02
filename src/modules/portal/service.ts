@@ -9,6 +9,7 @@ import { readConfig } from '../../config/read';
 import { readJsonObject } from '../../shared/body';
 import { randomToken, sha256Hex } from '../../shared/crypto';
 import { ulid } from '../../shared/ulid';
+import { auditStatement } from '../../worker/tx';
 import { EMAIL_RE, GmailError } from '../../integrations/gmail';
 import { signLink, verifyLink } from '../../worker/signed-links';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
@@ -71,8 +72,14 @@ export async function endPreviewSessionOnStaffLogout(c: C): Promise<string | nul
   const token = readCookie(c.req.raw);
   if (!token) return null; // no portal cookie in this browser: nothing to clear
   if (token.length <= 100) {
-    const row = await c.env.DB.prepare("SELECT id FROM portal_sessions WHERE token_hash = ?1 AND revoked_at IS NULL AND created_by LIKE 'user:%' || ?2").bind(await sha256Hex('portal:' + token), PREVIEW_SUFFIX).first<{ id: string }>();
-    if (row) { const at = new Date().toISOString(); await c.env.DB.prepare('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE id = ?1 AND revoked_at IS NULL').bind(row.id, at).run(); }
+    const row = await c.env.DB.prepare("SELECT id, created_by FROM portal_sessions WHERE token_hash = ?1 AND revoked_at IS NULL AND created_by LIKE 'user:%' || ?2").bind(await sha256Hex('portal:' + token), PREVIEW_SUFFIX).first<{ id: string; created_by: string }>();
+    if (row) {
+      const at = new Date().toISOString(), actor = row.created_by.slice(0, -PREVIEW_SUFFIX.length);
+      await c.env.DB.batch([
+        c.env.DB.prepare('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE id = ?1 AND revoked_at IS NULL').bind(row.id, at),
+        auditStatement(c.env.DB, { actor, userId: actor.startsWith('user:') ? actor.slice(5) : null, requestId: null, at, entity: 'portal_sessions', entityId: row.id, action: 'revoke', after: { reason: 'staff_logout' } } as never),
+      ]);
+    }
   }
   return clearCookie();
 }
@@ -90,7 +97,8 @@ export const previewAsFamily: RouteHandler = async (c) => {
   if (!fam) throw new ApiError('not_found', 'no fake staging family (example.com / example.test) found');
   const token = randomToken(), sid = ulid(), tx = c.var.tx;
   // one preview at a time per owner: end any earlier preview session of this user
-  tx.run('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE created_by = ?1 AND revoked_at IS NULL', [tx.actor + PREVIEW_SUFFIX, at], { entity: 'portal_sessions', entityId: sid, action: 'revoke', after: { reason: 'new_preview' } });
+  const earlier = await db.prepare('SELECT id FROM portal_sessions WHERE created_by = ?1 AND revoked_at IS NULL').bind(tx.actor + PREVIEW_SUFFIX).all<{ id: string }>();
+  for (const e of earlier.results) tx.run('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE id = ?1 AND revoked_at IS NULL', [e.id, at], { entity: 'portal_sessions', entityId: e.id, action: 'revoke', after: { reason: 'new_preview' } });
   tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
     [sid, fam.id, await sha256Hex('portal:' + token), new Date(now.getTime() + PREVIEW_TTL_MS).toISOString(), at, tx.actor + PREVIEW_SUFFIX, fam.portal_auth_version],
     { entity: 'portal_sessions', entityId: sid, action: 'preview', after: { family_id: fam.id, preview: true } });

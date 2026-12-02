@@ -44,4 +44,12 @@ describe('M45 manual exchange rate',()=>{
     expect(await readManualRateDays(ctx(),{period:'2031-05'})).toMatchObject({manual_days:0});
     await expect(readManualRateDays(ctx(),{period:'2031-13'})).rejects.toMatchObject({code:'validation'});
   });
+  it('تدقيق ٣٠ M5: عد الأيام COUNT(DISTINCT) منفصل عن حد الـ ١٠٠ صف — يوم ورا الحد مبيضيعش من العدد',async()=>{
+    const stmt=(day:string,key:string)=>env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES(?1,'USD','EGP',?2,48000000,1000000,?3,'2031-05-01T00:00:00Z','user:u_owner','manual_cbe','manual','اختبار M5')").bind(uuid(),day,key);
+    const batch=[];for(let i=0;i<100;i++)batch.push(stmt('2031-05-01','m5a_'+i));
+    batch.push(stmt('2031-05-02','m5b')); // الصف ١٠١ على يوم جديد — برا حد التفاصيل
+    await env.DB.batch(batch);
+    const r=await readManualRateDays(ctx(),{period:'2031-05'});
+    expect(r.rates.length).toBe(100);expect(r.manual_days).toBe(2); // كان بيرجع 1 قبل الإصلاح
+  });
 });

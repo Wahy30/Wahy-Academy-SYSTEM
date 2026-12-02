@@ -39,6 +39,8 @@ export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate
 export async function readManualRateDays(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['period']);
   if(typeof v.period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.period))return invalid('period must be YYYY-MM');
+  // تدقيق ٣٠ M5: عد الأيام استعلام مستقل — لو عدّينا على صفوف التفاصيل المحدودة بـ ١٠٠، يوم ورا الحد كان بيضيع من العدد.
+  const days=await ctx.db.prepare("SELECT COUNT(DISTINCT effective_date) AS n FROM exchange_rates WHERE status='manual' AND substr(effective_date,1,7)=?1").bind(v.period).first<{n:number}>();
   const rows=(await ctx.db.prepare("SELECT effective_date,rate_scaled,source,reference FROM exchange_rates WHERE status='manual' AND substr(effective_date,1,7)=?1 ORDER BY effective_date,id LIMIT 100").bind(v.period).all<{effective_date:string;rate_scaled:number;source:string;reference:string}>()).results;
-  return {period:v.period,manual_days:new Set(rows.map(r=>r.effective_date)).size,rates:rows};
+  return {period:v.period,manual_days:days?.n??0,rates:rows};
 }

@@ -216,11 +216,14 @@ describe('موافقات الآراء واقتراح الأولوية', () => {
     const c = await createCard('+12125550308', { parent_name: 'Prioritydad Sample' });
     expect((await req('POST', `/assistant/families/${c.family.id}/priority`, 'sales')).status).toBe(409);
     await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
-    const prompts: string[] = [];
-    setFakeAssistantModel({ async complete(p) { prompts.push(p); return '{"priority":"hot","reason":"asked_price"}'; } });
+    const prompts: string[] = [], systems: (string | undefined)[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push(p); systems.push(sys); return '{"priority":"hot","reason":"asked_price"}'; } });
     await webhook(incoming('+12125550308', 'أنا Prioritydad Sample: How much? call me at +1 212 555 0399 or fake@example.test'));
     await settle();
     expect(prompts.length).toBeGreaterThan(0);
+    expect(systems[0]).toContain('صنّف'); // audit-28: تعليمات التصنيف في الـ system الثابت، والـ user فيه البيانات بس
+    expect(prompts[0]).not.toContain('صنّف');
+    expect(prompts[0]).not.toContain('"priority"');
     expect(prompts.join('\n')).not.toContain('555 0399');
     expect(prompts.join('\n')).not.toContain('fake@example.test');
     expect(prompts.join('\n')).not.toContain('Prioritydad'); // R2-07: تصنيف الأولوية كمان مبيوصلوش الاسم

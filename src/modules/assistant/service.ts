@@ -255,14 +255,16 @@ export async function runPriority(job: JobRecord, ctx: HandlerCtx): Promise<JobB
   if (typeof familyId !== 'string') return { cursor: 'invalid', done: true };
   const c = await familyContext(ctx.env.DB, familyId);
   if (!c || c.msgCount === 0) return { cursor: 'no_signal', done: true };
-  const prompt = [
+  const system = [
     'صنّف اهتمام ولي الأمر ده بحصص القرآن من إشارات المحادثة: hot (سأل عن السعر أو حدد مواعيد أو بيرد بسرعة) أو warm (مهتم بس متردد) أو cold (سكت أو مش مهتم).',
     `رد بسطر JSON بس بالشكل ده: {"priority":"hot|warm|cold","reason":"<واحد من: ${PRIORITY_REASON_KEYS.join(', ')}>"}`,
+  ].join('\n'); // التعليمات في الـ system الثابت؛ محتوى المحادثة (غير موثوق) في رسالة الـ user كبيانات بس
+  const prompt = [
     'المرحلة والمحادثة:',
     buildDataBlock('sales', [{ key: 'family.stage', value: c.stage }, { key: 'family.conversation', value: c.convo, cap: 3000 }], { redactNames: c.names }),
   ].join('\n');
   let text: string | null;
-  try { text = await ask(ctx, prompt, MAX_OUT.priority); } catch (e) {
+  try { text = await ask(ctx, prompt, MAX_OUT.priority, system); } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 4) return { cursor: 'unavailable', done: true };
     throw e;
   }

@@ -34,7 +34,7 @@ describe('M44 fx source settings',()=>{
     await expect(setFxSourceEnabled(ctx(),{code:'open_er_api',enabled:false,expected_updated_at:'2020-01-01T00:00:00.000Z'})).rejects.toMatchObject({code:'conflict'});
   });
   it('test connection fetches one fixed source and writes nothing; owner only',async()=>{
-    vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({result:'success',rates:{EGP:48.5}})));
+    vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({result:'success',time_last_update_unix:1936137600,rates:{EGP:48.5}})));
     const before=(await rows('exchange_rates')).length;
     expect(await testFxSource(ctx(),{code:'open_er_api'})).toEqual({code:'open_er_api',ok:true,rate_scaled:48_500_000,error:null});
     expect((await rows('exchange_rates')).length).toBe(before);

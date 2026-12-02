@@ -5,14 +5,14 @@
 const PREFIX = 'wahy.draft.';
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export function loadLocalDraft<T extends { v: number; at: string }>(key: string, valid?: (x: unknown) => boolean): T | null {
+export function loadLocalDraft<T extends { v: number; at: string }>(key: string, valid?: (x: unknown) => boolean, ttlMs: number = DRAFT_TTL_MS): T | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as T;
     if (!parsed || parsed.v !== 1 || typeof parsed.at !== 'string') { localStorage.removeItem(key); return null; }
     const at = Date.parse(parsed.at);
-    if (!Number.isFinite(at) || Date.now() - at > DRAFT_TTL_MS) { localStorage.removeItem(key); return null; }
+    if (!Number.isFinite(at) || Date.now() - at > ttlMs || at > Date.now() + 5 * 60 * 1000) { localStorage.removeItem(key); return null; } // تاريخ في المستقبل (ساعة الجهاز اتظبطت غلط) بيتساقط برضه
     if (valid && !valid(parsed)) { localStorage.removeItem(key); return null; } // شكل الحقول اتغير بعد ديبلوي (طراز قديم) ← بتتساقط بأمان مش بتكسر الفورم (مراجعة UX: M9/D13)
     return parsed;
   } catch { return null; }
@@ -23,7 +23,7 @@ export function storeLocalDraft(key: string, value: Record<string, unknown> & { 
 export function dropLocalDraft(key: string): void {
   try { localStorage.removeItem(key); } catch { /* التخزين مش متاح */ }
 }
-/** الخروج الصريح بيمسح كل المسودات: مستخدم تاني على نفس الجهاز ميشوفش مسودة غيره أبدًا (D3). انتهاء الجلسة مش بيمسح (قرار أحمد M3) — المفتاح لكل مستخدم. */
+/** أي خروج — صريح أو انتهاء جلسة — يمسح كل المسودات المحلية (الافتراضي الأأمن لحد قرار المالك): المسودة فيها بيانات أسر ومبالغ، ومستخدم تاني على نفس الجهاز ميلاقيش حاجة (D3). */
 export function dropAllLocalDrafts(): void {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k); } catch { /* التخزين مش متاح */ }
 }

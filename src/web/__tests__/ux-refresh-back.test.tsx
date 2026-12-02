@@ -84,12 +84,12 @@ describe('session survival (C5/C15)', () => {
     expect(button('خروج')).toBeDefined(); // متسجلش خروج
     expect(meCalls).toBeGreaterThanOrEqual(2); // اتعمل إعادة فحص فعلية
   });
-  it('session expiry (401 on the session check) logs out but KEEPS local drafts for the same user (M3: explicit logout only wipes)', async () => {
+  it('session expiry (401 on the session check) logs out AND wipes local drafts (stricter default until the owner decides)', async () => {
     localStorage.setItem('wahy.draft.issueInvoice.u.f', '{}');
     vi.stubGlobal('fetch', baseMocks(async () => response({ error: { code: 'unauthorized' } }, 401)));
     await render(<App />);
     expect(host.querySelector('h1')?.textContent).toBe('سيستم وحي');
-    expect(localStorage.getItem('wahy.draft.issueInvoice.u.f')).not.toBeNull(); // انتهاء الجلسة مش بيمسح — الخروج الصريح بس (الاختبار اللي تحته)
+    expect(localStorage.getItem('wahy.draft.issueInvoice.u.f')).toBeNull(); // مسودة فيها أسر ومبالغ متفضلش على جهاز مشترك بعد انتهاء الجلسة
   });
   it('a successful logout wipes local drafts (D3)', async () => {
     localStorage.setItem('wahy.draft.issueInvoice.u.f', '{}');
@@ -135,6 +135,23 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(title()).not.toBe('المستخدمين');
     expect(window.location.hash).toBe('#/');
+  });
+  it('popstate to an UNTAGGED entry (no owner, from before tagging) goes home (C1)', async () => {
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    await click('المستخدمين');
+    expect(title()).toBe('المستخدمين');
+    window.history.replaceState(null, '', '#/users'); // مدخل قديم بلا صاحب
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(title()).not.toBe('المستخدمين');
+    expect(window.location.hash).toBe('#/');
+  });
+  it('boot tags the current entry with the signed-in user without changing the URL (C1)', async () => {
+    window.history.replaceState(null, '', '/#/users');
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    expect(title()).toBe('المستخدمين'); // الرابط اتحافظ عليه
+    expect((window.history.state as { who?: string } | null)?.who).toBe('fictional-user-a');
   });
   it('a malformed hash on boot shows home, not a white screen (H2)', async () => {
     window.history.replaceState(null, '', '/#/families/%E0%A4%A');

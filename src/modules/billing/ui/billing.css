@@ -116,8 +116,8 @@
 .billing-money,.billing-unavailable-inline { white-space:normal; overflow-wrap:anywhere; }
 /* مراجعة QA موبايل (D-V1): جوه الجداول المبلغ بالعملة يفضل سطر واحد — اللف كان بيكسر «40.00 USD» على 4 سطور؛ الزيادة في العرض بتتحول لسكرول أفقي جوه الكارت */
 .billing-scroll .billing-money { white-space:nowrap; overflow-wrap:normal; }
-/* وكمان رؤوس الأعمدة — قاعدة السطر 113 فوق (white-space:normal+overflow-wrap:anywhere) كانت بتكسر «الإجمالي» نصّين */
-.billing-scroll thead th { white-space:nowrap; overflow-wrap:normal; }
+/* وكمان رؤوس الأعمدة — قاعدة السطر 113 فوق (white-space:normal+overflow-wrap:anywhere) كانت بتكسر «الإجمالي» نصّين. اللف على حدود الكلمات بس في كل العروض (D1: nowrap الكامل كان بيوسّع الجدول ويطلّع سكرول على لابتوب 1024-1280) — كلمة واحدة طويلة بتوسّع العمود والكارت بيسكرول أفقيًا */
+.billing-scroll thead th { white-space:normal; overflow-wrap:normal; }
 .billing-row-card dd,.reports-reason-card dd,.followup-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 .billing-row-card dl>div,.reports-reason-card dl>div,.followup-card dl>div { align-items:baseline; }
 @media(max-width:640px){

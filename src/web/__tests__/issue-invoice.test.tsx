@@ -18,8 +18,8 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy}={}){
-  let facts:Facts|null=null,confirmed=false,policyCalls=0,saveCalls=0;
+function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean}={}){
+  let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
@@ -31,7 +31,11 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
       const {idempotency_key,...input}=JSON.parse(String(init?.body));if(typeof idempotency_key!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotency_key))return response({error:{code:'validation'}},400);
       const p=preview(input as DraftInput,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);facts=p.facts;if(options.uncertainSave&&++saveCalls===1)throw new Error('FICTIONAL_PRIVATE');return response({draft_id:draft});
     }
-    if(u.pathname==='/api/billing/invoice-drafts/'+draft&&method==='GET')return response(facts?{...facts,...(options.badDraft?{total:facts.total+1}:{}),id:draft,status:confirmed?'confirmed':'draft',version:confirmed?2:1,invoice_id:confirmed?invoice:null,standard_cap_bps:1250,owner_override:options.ownerOverride?1:0}:null);
+    if(options.forbiddenDraftId&&u.pathname==='/api/billing/invoice-drafts/'+options.forbiddenDraftId&&method==='GET')return response({error:{code:'forbidden',message:'صلاحيتك مش بتكفي'}},403);
+    if(u.pathname==='/api/billing/invoice-drafts/'+draft&&method==='GET'){
+      if(!facts&&options.confirmedInitially){const canned=preview({family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]},capPolicy);if(canned.ok)facts=canned.facts;} // فاتورة «اتأكدت من مكان تاني»: الخادم عنده بياناتها حتى لو الجهاز ده معملش حفظ
+      return response(facts?{...facts,...(options.badDraft?{total:facts.total+1}:{}),id:draft,status:confirmed?'confirmed':'draft',version:confirmed?2:1,invoice_id:confirmed?invoice:null,standard_cap_bps:1250,owner_override:options.ownerOverride?1:0}:null);
+    }
     if(u.pathname==='/api/billing/invoice-drafts/'+draft+'/confirm'&&method==='POST'){
       if(options.confirmStatus)return response({error:{code:options.confirmCode??(options.confirmStatus===400?'validation':'conflict'),message:options.confirmMessage??'FICTIONAL_PRIVATE'}},options.confirmStatus);confirmed=true;if(options.uncertainConfirm)throw new Error('FICTIONAL_PRIVATE');return response({invoice_id:invoice});
     }
@@ -221,10 +225,26 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await refresh();
     expect(host.textContent).toContain('اختيار الأسرة'); // مفيش استرجاع بعد المسح
   });
-  it('a draft older than 7 days is dropped (D9)',async()=>{
-    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date(Date.now()-8*86400000).toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:null,editing:true}));
+  it('a money draft older than 24 hours is dropped (A3: prices move; the stricter TTL until the owner decides)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date(Date.now()-25*3600000).toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:null,editing:true}));
     await start();await click('اختيار الأسرة');
     expect(input('تاريخ الاستحقاق').value).not.toBe('2020-02-10'); // القيمة القديمة مترجعتش
+  });
+  it('a draft with a FUTURE timestamp is dropped (A5: a mis-set device clock must not pin a draft forever)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date(Date.now()+3600000).toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:null,editing:true}));
+    await start();await click('اختيار الأسرة');
+    expect(input('تاريخ الاستحقاق').value).not.toBe('2020-02-10');
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+  it('a restored line whose live subscription price moved shows a drift warning (A3)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{[first]:{amount:'40.00',source:'subscription',discountMode:'amount',discountValue:'0',auto:true}},mode:'amount',discount:'0',saved:null,editing:true})); // السعر الحي 48.00
+    await start();await click('اختيار الأسرة');
+    expect(host.textContent).toContain('اتغير من وقت ما اتخزنت المسودة');
+  });
+  it('a restored line whose price is UNCHANGED shows no drift warning (A3 control)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{[first]:{amount:'48.00',source:'subscription',discountMode:'amount',discountValue:'0',auto:true}},mode:'amount',discount:'0',saved:null,editing:true}));
+    await start();await click('اختيار الأسرة');
+    expect(host.textContent).not.toContain('اتغير من وقت ما اتخزنت المسودة');
   });
   it('a corrupted/schema-changed draft loads safely as no draft (D13/M9)',async()=>{
     localStorage.setItem(draftKey,JSON.stringify({v:99,at:new Date().toISOString()})); // إصدار أقدم/أحدث
@@ -264,6 +284,31 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     expect(host.textContent).toContain('لم تعد متاحة');
     expect(localStorage.getItem(draftKey)).toBeNull();
     expect(button('معاينة الفاتورة')).toBeTruthy(); // فورم نضيف مش شاشة عالقة
+  });
+  it('a restored draft whose read is FORBIDDEN is kept and shows the read error, never wiped (A1d: a permission change must not delete work)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:{id:'01ARZ3NDEKTSV4RRFFQ69G5FZZ',facts:{}},editing:false}));
+    await start(fake({forbiddenDraftId:'01ARZ3NDEKTSV4RRFFQ69G5FZZ'}));await click('اختيار الأسرة');
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    expect(localStorage.getItem(draftKey)).not.toBeNull(); // المسودة بتفضل
+    expect(host.textContent).not.toContain('لم تعد متاحة'); // مفيش مسح ولا فورم فاضي
+    expect(host.querySelector('[role=alert]')).toBeTruthy(); // خطأ القراءة ظاهر
+  });
+  it('a draft confirmed elsewhere ends on an already-issued screen, never a blank form (A1a: duplicate-invoice guard)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:{id:draft,facts:{}},editing:false}));
+    await start(fake({confirmedInitially:true}));await click('اختيار الأسرة');
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    expect(host.textContent).toContain('اتصدرت من مكان آخر');
+    expect(host.textContent).toContain(invoice); // رقم الفاتورة الجاهزة
+    expect(button('معاينة الفاتورة')).toBeUndefined(); // ممنوع فورم فاضي لنفس الأسرة
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+  it('restore then save a server draft WITHOUT new edits persists the saved id locally (A2: no second draft after refresh)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{[first]:{amount:'40.00',source:'manual',discountMode:'amount',discountValue:'0'}},mode:'amount',discount:'0',saved:null,editing:true}));
+    await start();await click('اختيار الأسرة');
+    await click('معاينة الفاتورة'); // من غير أي تعديل جديد — dirty لسه false
+    await click('حفظ كمسودة');
+    const stored=JSON.parse(localStorage.getItem(draftKey)??'null');
+    expect(stored?.saved?.id).toBe(draft); // قبل الإصلاح كان بيفضل saved:null ويخلق مسودة تانية بعد التحديث
   });
   it('blocked storage never crashes the form (D11)',async()=>{
     vi.stubGlobal('localStorage',{getItem:()=>{throw new Error('blocked');},setItem:()=>{throw new Error('blocked');},removeItem:()=>{},clear:()=>{},key:()=>null,length:0});

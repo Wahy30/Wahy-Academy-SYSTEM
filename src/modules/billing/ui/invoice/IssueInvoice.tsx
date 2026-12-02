@@ -57,23 +57,29 @@ const validInvoiceDraft=(x:unknown):boolean=>{const d=x as LocalInvoiceDraft;ret
   &&typeof d.editing==='boolean';};
 function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;back:()=>void}){
   const draftKey='wahy.draft.issueInvoice.'+me.user.id+'.'+data.family.id; // مسودة محلية لكل مستخدم + لكل أسرة (تسجيل = فاتورة جديدة للأسرة)
-  const boot=useRef<LocalInvoiceDraft|null|undefined>(undefined);if(boot.current===undefined)boot.current=loadLocalDraft<LocalInvoiceDraft>(draftKey,validInvoiceDraft);
+  const boot=useRef<LocalInvoiceDraft|null|undefined>(undefined);if(boot.current===undefined)boot.current=loadLocalDraft<LocalInvoiceDraft>(draftKey,validInvoiceDraft,24*60*60*1000); // مسودة فلوس: ٢٤ ساعة بس (الافتراضي الأأمن لحد قرار المالك — سعر الاشتراك ممكن يتغير والمسودة القديمة بتغطي عليه)
   const restored=boot.current;
   const [period,setPeriod]=useState(()=>restored?.period??currentPeriod()),[due,setDue]=useState(()=>restored?.due??''),[edits,setEdits]=useState<Record<string,LineEdit>>(()=>restored?.edits??{}),[mode,setMode]=useState<Discount['mode']>(()=>restored?.mode??'amount'),[discount,setDiscount]=useState(()=>restored?.discount??'0'),[reason,setReason]=useState<Reason|''>(''),[review,setReview]=useState<Review|null>(null),[saved,setSaved]=useState<Saved|null>(()=>restored?.saved??null),[editing,setEditing]=useState(()=>restored?.editing??true),[receipt,setReceipt]=useState<string|null>(null),[cancelled,setCancelled]=useState(false),[message,setMessage]=useState<string|null>(null),[unavailable,setUnavailable]=useState(false);
-  const [dirty,setDirty]=useState(false),[restoredAt,setRestoredAt]=useState<string|null>(()=>restored?.at??null);
-  useEffect(()=>{if(dirty&&!receipt&&!cancelled)storeLocalDraft(draftKey,{v:1,at:new Date().toISOString(),period,due,edits,mode,discount,saved,editing});},[dirty,draftKey,period,due,edits,mode,discount,saved,editing,receipt,cancelled]); // M1: المسودة بتتكتب بعد أول تعديل حقيقي بس — مجرد فتح الفورم مبيخزنش الفترة الافتراضية فترجع قديمة بعد يومين
+  const [dirty,setDirty]=useState(false),[restoredAt,setRestoredAt]=useState<string|null>(()=>restored?.at??null),[issuedElsewhere,setIssuedElsewhere]=useState<string|null>(null);
+  useEffect(()=>{if((dirty||restoredAt!==null)&&!receipt&&!cancelled&&!issuedElsewhere)storeLocalDraft(draftKey,{v:1,at:new Date().toISOString(),period,due,edits,mode,discount,saved,editing});},[dirty,restoredAt,issuedElsewhere,draftKey,period,due,edits,mode,discount,saved,editing,receipt,cancelled]); // M1: فتح فورم جديد مبيخزنش قبل أول تعديل (الفترة الافتراضية مترجعش قديمة)؛ لكن مسودة مستعادة بتتكتب مع كل تغيير حالة — وإلا حفظ مسودة على الخادم بعد استعادة مكانش بيتسجل محليًا وبيخلق مسودة تانية بعد التحديث (A2)
   function discardRestored(){dropLocalDraft(draftKey);setPeriod(currentPeriod());setDue('');setEdits({});setMode('amount');setDiscount('0');setSaved(null);setEditing(true);setReview(null);setReason('');setDirty(false);setRestoredAt(null);}
   const attempt=useRef<{key:string;review:Review}|null>(null),[createConflict,setCreateConflict]=useState(false);
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain,read=useResource(saved?.id??null,s=>readDraft(me,saved!.id,s)),remote=read.resource.status==='ready'?read.resource.data:null,matched=!!(saved&&remote&&sameFacts(saved.facts,remote)),issued=receipt??(matched&&remote?.status==='confirmed'?remote.invoice_id:null);
   useEffect(()=>{ // M2: مسودة الخادم اتلغت/اتأكدت/اتحذفت من مكان تاني ← رجوع لفورم نضيف مع إعلام، مش شاشة عالقة على مُعرّف ميت
-    if(!saved)return;const st=read.resource;
-    const dead=(st.status==='error'&&(st.code==='not_found'||st.code==='forbidden'||st.code==='validation'))||(st.status==='ready'&&remote&&remote.status!=='draft'&&!(remote.status==='confirmed'&&matched)); // validation: المُعرّف نفسه ميت (مش حتى طلب صحيح)
+    if(!saved||receipt)return;const st=read.resource; // receipt: تأكيدنا إحنا — الشاشة بتعرض الإيصال، ممنوع نلمس الحالة (A1c)
+    if(st.status==='ready'&&remote&&remote.status==='confirmed'&&!matched){ // اتأكدت من مكان/شخص تاني: ممنوع فورم فاضي لنفس الأسرة (خطر فاتورة مكررة) — شاشة نهائية بتقول إنها اتصدرت (A1a)
+      dropLocalDraft(draftKey);setIssuedElsewhere(remote.invoice_id);setDirty(false);setRestoredAt(null);return;
+    }
+    const dead=(st.status==='error'&&(st.code==='not_found'||st.code==='validation'))||(st.status==='ready'&&remote&&remote.status!=='draft'&&remote.status!=='confirmed'); // validation: المُعرّف نفسه ميت. forbidden مش موت: تغيير صلاحية ميمسحش شغل المستخدم — بيظهر خطأ القراءة والمسودة بتفضل (A1d)
     if(!dead)return;
-    dropLocalDraft(draftKey);setSaved(null);setEditing(true);setReview(null);setReason('');setMessage('المسودة المحفوظة لم تعد متاحة (أُلغيت أو أُكدت من مكان آخر). بدأنا لك فورم جديد.');setDirty(false);setRestoredAt(null);
-  },[read.resource,remote,matched,saved,draftKey]);
+    dropLocalDraft(draftKey);setSaved(null);setEditing(true);setReview(null);setReason('');setMessage('المسودة المحفوظة لم تعد متاحة (أُلغيت من مكان آخر). بدأنا لك فورم جديد.');setDirty(false);setRestoredAt(null);
+  },[read.resource,remote,matched,saved,draftKey,receipt]);
   const confirmProblem=remote?.status==='draft'?confirmationProblem(remote,p):null;
   const heading=useFinanceHeadingFocus(issued?'issued':cancelled?'cancelled':editing?review?'preview':'edit':'saved',true);
   const chosen=data.subscriptions.filter(s=>Object.hasOwn(edits,s.id)),currency=chosen[0]?.currency??null,eligible=(s:InvoiceSubscription)=>overlaps(s.start,s.end,period.start,period.end),locked=busy||unavailable||createConflict;
+  const siblingRecomputed=useRef(false); // A3: خصم الأخوات التلقائي بيتعاد حسابه بعد الاستعادة أول ما السياسة والبيانات توصل (القيمة المحفوظة ممكن تكون قديمة)
+  useEffect(()=>{if(restoredAt!==null&&!siblingRecomputed.current){siblingRecomputed.current=true;setEdits(old=>withSibling(old));}},[restoredAt]); // eslint-disable-line react-hooks/exhaustive-deps — الشاشة الداخلية بتترندر بس لما السياسة والبيانات يكونوا جاهزين
+  const drifted=restoredAt!==null?chosen.filter(s=>{const e=edits[s.id];if(!e||e.source!=='subscription'||s.agreedAmount===null)return false;const stored=decimalMinor(e.amount);return stored!==null&&stored!==s.agreedAmount;}):[]; // A3: سعر بند من الاشتراك اتغير من وقت حفظ المسودة
   function toggle(s:InvoiceSubscription){
     if(locked)return;setMessage(null);setDirty(true);
     if(Object.hasOwn(edits,s.id)){setEdits(old=>{const next={...old};delete next[s.id];return withSibling(next);});return;}
@@ -131,10 +137,12 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
     const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success'){dropLocalDraft(draftKey);setCancelled(true);}else outcome(result); // الإلغاء الناجح بيمسحها (D6)
   }
   if(issued&&saved)return <InvoiceReceipt id={issued} facts={saved.facts} data={data} edits={edits} headingRef={heading}/>;
+  if(issuedElsewhere)return <section className="invoice-state" role="alert"><h4>الفاتورة اتصدرت من مكان آخر</h4><p>اتأكدت واتصدرت فاتورة لهذه الأسرة والفترة من جهاز أو مستخدم آخر. ممنوع إصدار فاتورة تانية لنفس الفترة من هنا.</p><p>رقم الفاتورة: <bdi className="invoice-id" dir="ltr">{issuedElsewhere}</bdi></p><button type="button" className="invoice-secondary" onClick={()=>{setIssuedElsewhere(null);back();}}>العودة لاختيار أسرة</button></section>;
   if(cancelled)return <section className="invoice-state"><h3 ref={heading} tabIndex={-1} role="status">تم إلغاء المسودة</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
   return <><InvoiceSteps step={editing?2:3}/>
     <section className="invoice-panel" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'غير متاح'}</h3><p className="invoice-note">الحد الحالي للخصم: <bdi dir="ltr">{percent(p.cap_bps)}</bdi> · الحد العادي: <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>. توجد سياسة حد منفصل للمالك. خصم الأخوات يُدخل يدويًا؛ لا توجد قاعدة تلقائية حاليًا. سعر الاشتراك قد يتضمن خصمًا سابقًا فلا تكرره.</p>
       {restoredAt&&!receipt&&!cancelled&&<div className="invoice-state" role="status">اتفتحت مسودة محفوظة على الجهاز ده من {new Date(restoredAt).toLocaleString('ar-EG')}. راجعها كويس قبل ما تكمل. <button type="button" className="invoice-secondary" onClick={discardRestored}>تجاهلها وابدأ من جديد</button></div>}
+      {drifted.length>0&&<div className="invoice-warn" role="alert">سعر {drifted.length===1?'بند':'بنود ('+drifted.length+')'} اتغير من وقت ما اتخزنت المسودة — القيمة المعروضة هي القديمة، راجعها قبل الإصدار.</div>}
       {message&&<div className="invoice-state" role="alert">{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&!saved&&attempt.current&&!createConflict&&!unavailable&&<div className="invoice-state"><p>سيُرسل الطلب نفسه بالمفتاح نفسه فقط. لا تعدّل البيانات أو تغادر الشاشة قبل استرداد النتيجة.</p><button type="button" className="invoice-secondary" disabled={mutation.pending} onClick={()=>void persist(true)}>إعادة نفس محاولة الحفظ</button></div>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من الخادم</button><p className="invoice-note">لن تُعاد أي كتابة تلقائيًا.</p></div>}
       {editing&&!review?<fieldset disabled={locked}>
         {!saved&&<button type="button" className="invoice-secondary" onClick={()=>{dropLocalDraft(draftKey);back();}}>اختيار أسرة أخرى</button>}

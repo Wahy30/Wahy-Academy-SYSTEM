@@ -48,6 +48,7 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<>
+      {resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} مهمة.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       <div className="screen-actions task-pagination">
         <button type="button" className="link" disabled={!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الصفحة السابقة</button>

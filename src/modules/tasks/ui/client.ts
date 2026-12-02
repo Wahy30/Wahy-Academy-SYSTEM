@@ -10,7 +10,7 @@ export interface TaskView {
   id:string; scope:TaskScope; family_id:string|null; teacher_id:string|null; subscription_id:string|null;
   type_key:TaskTypeKey|null; due_at:string; assignee_id:string|null; status:TaskStatus; version:number;
 }
-export interface TaskPage {rows:TaskView[];next_cursor:string|null}
+export interface TaskPage {rows:TaskView[];next_cursor:string|null;total?:number}
 export type TaskFilters={status:TaskStatus|'all';scope:TaskScope|'';cursor?:string};
 export type TaskChange={kind:'complete'}|{kind:'assign';assignee_id:string}|{kind:'reschedule';due_at:string};
 export interface TaskCreate {
@@ -69,7 +69,7 @@ export async function listTasks(me:Me,filters:TaskFilters,signal:AbortSignal):Pr
   }
   const rows=data.rows.map(parseTask);
   if(new Set(rows.map(r=>r.id)).size!==rows.length)throw malformed();
-  return {rows:rows.filter(r=>visible(me,r)),next_cursor:data.next_cursor};
+  return {rows:rows.filter(r=>visible(me,r)),next_cursor:data.next_cursor,total:Number.isSafeInteger(data.total)&&(data.total as number)>=rows.length?data.total as number:undefined};
 }
 export async function getTask(me:Me,id:string,signal:AbortSignal):Promise<TaskView>{
   if(!canReadTasks(me))throw denied();

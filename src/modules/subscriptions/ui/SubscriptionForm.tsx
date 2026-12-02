@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { CURRENCIES } from '../../../contracts/types';
 import { ErrorState, LoadingState } from '../../../web/components';
@@ -23,6 +23,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
   const capacity=useResource(allowed&&teacher?teacher.id:null,s=>getBookingCapacity(me,teacher!.id,s));
   const mutation=useBookingMutation(me);
   function update<K extends keyof BookingDraft>(key:K,value:BookingDraft[K]){setDraft(d=>({...d,[key]:value}));}
+  // توقيت الأسرة هو الافتراضي لما التوقيت يكون فاضي (الزرار القديم لسه موجود للتغيير)
+  useEffect(()=>{if(!old&&family?.timezone&&draft.tz==='')setDraft(d=>d.tz===''?{...d,tz:family.timezone!}:d);},[old,family?.timezone,draft.tz]);
   const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old):null;
   async function submit(e:FormEvent){e.preventDefault();if(!allowed||!plan||!family||!teacher||!pkg||capacity.resource.status!=='ready'){setInvalid(true);return;}setInvalid(false);const result=await mutation.run(draft,family,teacher,pkg,old);if(result)onSaved(result.subscription,result.capacity);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}

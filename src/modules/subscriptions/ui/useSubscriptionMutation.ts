@@ -22,7 +22,7 @@ export function useSubscriptionMutation(me:Me,own:Teacher|null){
       consumed.current.set(row.id,row.updated_at);transition('idle');return result;
     }catch(e){
       if(!mounted.current||controller.current!==abort)return null;
-      if(e instanceof HttpError&&e.status>=400&&e.status<500&&e.status!==409){transition('idle');setMessage(errorText(e));return null;}
+      if(e instanceof HttpError&&e.status>=400&&e.status<500&&(e.status!==409||!!e.safeConflictMessage)){transition('idle');setMessage(errorText(e));return null;}
       const next=e instanceof HttpError&&e.status===409?'conflict':'uncertain';
       block.current={phase:next,row,intent:lessonIntent(action),replacementId:e instanceof UnverifiedLessonWrite?e.replacementId:undefined};
       transition(next);setMessage(next==='conflict'?CONFLICT:UNCERTAIN);return null;

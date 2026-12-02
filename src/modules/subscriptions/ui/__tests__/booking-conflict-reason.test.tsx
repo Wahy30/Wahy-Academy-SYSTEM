@@ -14,3 +14,11 @@ it('keeps the generic text for an unlisted conflict message', async () => {
   catch (e) { expect(errorText(e)).toContain('البيانات اتغيرت'); }
   vi.unstubAllGlobals();
 });
+import { LESSON_CONFLICTS } from '../client';
+it('maps known lesson reschedule conflicts to a specific Arabic reason', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'conflict', message: "outside the teacher's availability" } }), { status: 409 })));
+  try { await api('POST', '/lessons/x/reschedule', {}, undefined, LESSON_CONFLICTS); expect.unreachable(); }
+  catch (e) { expect(errorText(e)).toContain('إتاحة المدرس'); }
+  expect(LESSON_CONFLICTS['teacher is busy in this period (trials, lessons)']).toContain('مشغول');
+  vi.unstubAllGlobals();
+});

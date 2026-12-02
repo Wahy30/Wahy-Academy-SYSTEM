@@ -117,6 +117,16 @@ describe('tasks.read contract and row-level access',()=>{
 });
 
 describe('tasks read HTTP contract',()=>{
+  it('returns the real total regardless of limit and page, and never counts rows outside the caller scope',async()=>{
+    await setup();
+    const all=await (await read('?limit=1','admin')).json() as {rows:unknown[];total:number;next_cursor:string|null};
+    expect(all.rows).toHaveLength(1);expect(all.next_cursor).not.toBeNull();
+    const full=await (await read('?limit=100','admin')).json() as {rows:unknown[];total:number};
+    expect(all.total).toBe(full.rows.length);expect(full.total).toBe(full.rows.length);
+    const sales=await (await read('?limit=1','sales')).json() as {total:number};
+    const salesFull=await (await read('?limit=100','sales')).json() as {rows:unknown[]};
+    expect(sales.total).toBe(salesFull.rows.length);expect(sales.total).toBeLessThan(full.total);
+  });
   it('uses a safe explicit projection, no-store, and performs no writes',async()=>{
     const f=await setup(), legacy=await task({scope:'system',type:'FAKE_UNKNOWN_TYPE',assignee:'FAKE_PRIVATE_ASSIGNEE'});
     const tables=['tasks','families','users','events','audit_log','notification_queue','task_write_requests'];

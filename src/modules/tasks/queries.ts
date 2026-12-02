@@ -98,6 +98,10 @@ export async function listTaskRows(db:D1Database,auth:Authorization,filters:Task
   const w=readWhere(auth,filters);
   return (await db.prepare(`SELECT ${READ_COLUMNS} ${READ_FROM} WHERE ${w.sql} ORDER BY t.due_at,t.id LIMIT ?`).bind(...w.params,limit).all<TaskReadRow>()).results;
 }
+export async function countTaskRows(db:D1Database,auth:Authorization,filters:TaskReadFilters):Promise<number>{
+  const w=readWhere(auth,{...filters,cursor:undefined});
+  return (await db.prepare(`SELECT COUNT(*) AS n ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<{n:number}>())!.n;
+}
 export async function getTaskRow(db:D1Database,auth:Authorization,id:string):Promise<TaskReadRow|null>{
   const w=readWhere(auth,{},id);
   return db.prepare(`SELECT ${READ_COLUMNS} ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<TaskReadRow>();

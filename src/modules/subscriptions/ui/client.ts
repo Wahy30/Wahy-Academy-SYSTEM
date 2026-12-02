@@ -149,11 +149,22 @@ export async function reviewLessonWrite(me:Me,row:Lesson,own:Teacher|null,a:Less
   assertReplacement(row,replacement,a);
   return {lesson:old,replacement};
 }
+const BUSY_SETS=['trials','lessons','schedules','trials, lessons','trials, schedules','lessons, schedules','trials, lessons, schedules'];
+/** نصوص 409 المعروفة من السيرفر للحصص (تأجيل/بديل) بالعربي؛ أي نص تاني بيفضل الرسالة العامة. */
+export const LESSON_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
+  ["outside the teacher's availability",'الميعاد برا مواعيد إتاحة المدرس. اختار ميعاد جوه الإتاحة.'],
+  ['lesson already started','الحصة بدأت بالفعل.'],
+  ['lesson has not started yet','الحصة لسه ما بدأتش.'],
+  ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
+  ['subscription is stopped','الاشتراك متوقف.'],
+  ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
+  ...['teacher','child'].flatMap(w=>BUSY_SETS.map(s=>[w+' is busy in this period ('+s+')',(w==='teacher'?'المدرس':'الطفل')+' مشغول في الميعاد ده (عنده حصة أو تجربة أو جدول تاني).'])),
+]);
 export async function writeLesson(me:Me,row:Lesson,own:Teacher|null,a:LessonAction,signal:AbortSignal,now=new Date()):Promise<LessonWriteResult>{
   if(!canLessonAction(me,row,own,a.kind,now))throw denied();
   const body=lessonActionBody(row,a,now);
   if(!body)throw invalid();
-  const ack=ackLesson(await api<unknown>('POST','/lessons/'+encodeURIComponent(row.id)+'/'+a.kind,body,signal)),intent=lessonIntent(a);
+  const ack=ackLesson(await api<unknown>('POST','/lessons/'+encodeURIComponent(row.id)+'/'+a.kind,body,signal,LESSON_CONFLICTS)),intent=lessonIntent(a);
   if(intent.kind!=='reschedule'){verifyLessonChange(row,ack,intent);return {lesson:ack};}
   assertReplacement(row,ack,intent);
   // POST succeeded; a failed or incomplete verification (even HTTP 4xx) is uncertain, never a retryable write.

@@ -11,6 +11,7 @@ import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { convertCurrency,recordOwnerDrawing,recordOwnerContribution,expectedEgp } from '../src/modules/billing/ledger-fx';
+import { egpToUsd,ratioUsd,effectiveRate } from '../src/modules/billing/ratio-currency';
 import { previewCsv,applyCsvRow,parseCsv,minor } from '../src/modules/billing/ledger-csv-import';
 import { createExchangeRate } from '../src/modules/billing/exchange-rates';
 import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee,reconcileAccount,listReconciliations } from '../src/modules/billing/ledger-treasury';
@@ -708,5 +709,33 @@ describe('M47 CSV import (template format)',()=>{
     await applyCsvRow(ctx(owner),{csv:good,line:2});expect(await n()).toBe(2);
     const e=await env.DB.prepare("SELECT j.currency,SUM(l.debit)-SUM(l.credit) AS d FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id WHERE j.source_type='fx_conversion' GROUP BY j.currency").all<{d:number}>();
     expect(e.results.map(x=>x.d)).toEqual([0,0]);
+  });
+});
+
+describe('M38 ratio metrics in USD at the effective rate',()=>{
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  it('converts EGP minor units to USD half up and survives huge amounts',()=>{
+    expect(egpToUsd(485000,48_500_000)).toBe(10000);expect(egpToUsd(24,48_000_000)).toBe(1);expect(egpToUsd(23,48_000_000)).toBe(0);
+    expect(egpToUsd(48_000_000_000_000,48_000_000)).toBe(1_000_000_000_000);
+    expect(()=>egpToUsd(-1,48_000_000)).toThrow();expect(()=>egpToUsd(1,0)).toThrow();
+  });
+  it('uses the latest non-held rate on or before the day and returns it with the number; USD-only needs no rate',async()=>{
+    expect(await ratioUsd(env.DB,{USD:500,EGP:0},'2030-01-15')).toMatchObject({usd_minor:500,rate:null});
+    await expect(ratioUsd(env.DB,{USD:500,EGP:4850},'2000-01-01')).rejects.toMatchObject({code:'conflict'});
+    await rate('2030-01-01',48_000_000);await rate('2030-01-10',50_000_000);
+    const a=await ratioUsd(env.DB,{USD:500,EGP:100_000},'2030-01-15');
+    expect(a).toMatchObject({usd_minor:2500,usd_part:500,egp_part:100000,egp_as_usd:2000,rate:{rate_scaled:50_000_000,effective_date:'2030-01-10'}});
+    expect((await ratioUsd(env.DB,{USD:0,EGP:96_000},'2030-01-05')).rate).toMatchObject({effective_date:'2030-01-01'});
+    expect(await effectiveRate(env.DB,'2000-01-01')).toBeNull();
+  });
+  it('rejects a converted amount above the safe integer range instead of losing minor units (Codex P2 #31)',()=>{
+    expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,3)).toThrow(/too large/);
+    expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,1)).toThrow(/too large/);
+  });
+  it('rejects a combined USD total above the safe integer range (Codex P2 #31)',async()=>{
+    await rate('2031-01-01',48_000_000);
+    await expect(ratioUsd(env.DB,{USD:Number.MAX_SAFE_INTEGER,EGP:96_000},'2031-01-02')).rejects.toMatchObject({code:'validation'});
+    expect(await ratioUsd(env.DB,{USD:Number.MAX_SAFE_INTEGER-2000,EGP:96_000},'2031-01-02')).toMatchObject({usd_minor:Number.MAX_SAFE_INTEGER});
+    await expect(ratioUsd(env.DB,{USD:1,EGP:0},'bad')).rejects.toMatchObject({code:'validation'});
   });
 });

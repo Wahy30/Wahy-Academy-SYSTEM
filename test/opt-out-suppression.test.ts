@@ -1,7 +1,9 @@
 // بند التشديد ٢: سجل كبت الـ opt-out (hash فقط، بيعيش بعد الإخفاء) + قناة الإعلانات المنفصلة + رجوع الموافقة بدليل.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createCard, req, resetFamilies } from './support/families-harness';
+import { createCard, frt, req, resetFamilies } from './support/families-harness';
+import { call } from './support/harness';
+import { suppressionIdentities } from '../src/modules/families/opt-out';
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM opt_out_suppression').run();
@@ -12,7 +14,7 @@ const fresh = async (id: string) => (await env.DB.prepare('SELECT updated_at FRO
 const optOut = (id: string, at: string, over: Record<string, unknown> = {}) =>
   req('POST', `/families/${id}/opt-out`, 'admin', { opt_out: true, expected_updated_at: at, ...over });
 const flags = (id: string) => env.DB.prepare('SELECT contact_opt_out, ads_opt_out FROM families WHERE id = ?1').bind(id).first<{ contact_opt_out: number; ads_opt_out: number }>();
-const supRows = () => env.DB.prepare('SELECT channel, identity_kind, identity_hash, evidence, lifted_at FROM opt_out_suppression').all<Record<string, unknown>>();
+const supRows = () => env.DB.prepare('SELECT channel, identity_kind, identity_hash, evidence, reason, lifted_at, lifted_by FROM opt_out_suppression').all<Record<string, unknown>>();
 
 describe('سجل كبت الـ opt-out (بند التشديد ٢)', () => {
   it('المنع بيكتب كبت بالـ hash بس — مفيش رقم أو إيميل مقروء في السجل', async () => {
@@ -135,6 +137,7 @@ describe('تشديدات مراجعة م112 (P2: قواعد الرفع)', () => 
   it('كبت ناتج عن إخفاء هوية ميترفعش من كارت تاني بنفس الرقم (S2)', async () => {
     const x = await createCard('+12125550197', { email: 'fake.erased@example.test' });
     expect((await req('POST', `/families/${x.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: x.family.updated_at })).status).toBe(200);
+    for (const row of (await supRows()).results) expect(row.reason).toBe('erasure'); // تأكيد خام على العمود الجديد (F6)
     const y = await createCard('+12125550197', { email: 'fake.erased@example.test' });
     expect(await flags(y.family.id)).toMatchObject({ contact_opt_out: 1, ads_opt_out: 1 }); // الكبت اشتغل
     const lift = await req('POST', `/families/${y.family.id}/opt-out`, 'admin', { opt_out: false, expected_updated_at: await fresh(y.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب الاشتراك من جديد (مرجع محفوظ)' });
@@ -144,7 +147,7 @@ describe('تشديدات مراجعة م112 (P2: قواعد الرفع)', () => 
     await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(y.family.id).run();
     await env.DB.prepare('DELETE FROM families WHERE id = ?1').bind(y.family.id).run();
     const z = await createCard('+12125550197', { email: 'fake.erased@example.test' });
-    expect(await flags(z.family.id)).toMatchObject({ contact_opt_out: 1 });
+    expect(await flags(z.family.id)).toMatchObject({ contact_opt_out: 1, ads_opt_out: 1 }); // الإخفاء بيكتب القناتين (F6)
   });
 
   it('إعادة الكبت بعد رفع مبتنزّلش سبب الإخفاء لـ opt_out (F1)', async () => {
@@ -171,6 +174,39 @@ describe('تشديدات مراجعة م112 (P2: قواعد الرفع)', () => 
     const r = await req('POST', `/families/${c.family.id}/opt-out`, 'sales', { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)' });
     expect(r.status).toBe(403);
     expect((await flags(c.family.id))?.contact_opt_out).toBe(1);
+  });
+
+  it('الرفع لمالك/إدارة بس: المدرس 403 ومفتاح API 403 (F6)', async () => {
+    const c = await createCard('+12125550230');
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    const evidence = 'رسالة واتساب من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)';
+    const rt = await req('POST', `/families/${c.family.id}/opt-out`, 'teacher', { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence });
+    expect(rt.status).toBe(403);
+    const rs = await call(frt, 'POST', `/api/families/${c.family.id}/opt-out`, { token: 'families.write', body: { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence } });
+    expect(rs.status).toBe(403);
+    expect((await flags(c.family.id))?.contact_opt_out).toBe(1);
+  });
+
+  it('دليل أقل من 10 أحرف ← 400 والكارت يفضل ممنوع (F6)', async () => {
+    const c = await createCard('+12125550231');
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    const r = await req('POST', `/families/${c.family.id}/opt-out`, 'admin', { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence: 'قصير' });
+    expect(r.status).toBe(400);
+    expect((await flags(c.family.id))?.contact_opt_out).toBe(1);
+  });
+
+  it('المالك بدليل طويل يرفع بنجاح ومين رفع بيتسجل خامًا (F6)', async () => {
+    const c = await createCard('+12125550232');
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    const r = await req('POST', `/families/${c.family.id}/opt-out`, 'owner', { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)' });
+    expect(r.status).toBe(200);
+    expect((await flags(c.family.id))?.contact_opt_out).toBe(0);
+    const rows = (await supRows()).results;
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    for (const row of rows) {
+      expect(row.lifted_at).toBeTruthy();
+      expect(row.lifted_by).toBe('user:u_owner');
+    }
   });
 });
 
@@ -218,6 +254,19 @@ describe('تشديدات مراجعة م112 (P1: الملء الرجعي)', () =
     expect(r.status).toBe(403);
   });
 
+  it('كارتان ممنوعان بنفس الإيميل في نفس التشغيلة ← الهوية المشتركة بتتعدّ مرة واحدة (N1)', async () => {
+    const a = await createCard('+12125550240', { email: 'fake.shared@example.test' });
+    const b = await createCard('+12125550241', { email: 'fake.shared@example.test' });
+    expect((await optOut(a.family.id, a.family.updated_at)).status).toBe(200);
+    expect((await optOut(b.family.id, b.family.updated_at)).status).toBe(200);
+    // شيل الكبت عشان الملء يعيد كتابته (محاكاة كروت اتمنعت قبل السجل).
+    await env.DB.prepare('DELETE FROM opt_out_suppression').run();
+    const r = await req('POST', '/families/backfill-opt-out-suppression', 'admin', {});
+    expect(r.status).toBe(200);
+    // هويات جديدة: رقم أ + إيميل + رقم ب = 3؛ الإيميل المشترك في الكارت التاني skipped.
+    expect(r.json).toMatchObject({ rows: 3, skipped: 1 });
+  });
+
   it('كارت مخفي متعلّم عليه المنع قبل التشديد بيتعدّ كغير قابل للاسترجاع', async () => {
     const x = await createCard('+12125550211', { email: 'fake.gone@example.test' });
     await env.DB.prepare("UPDATE families SET contact_opt_out = 1, anonymized_at = ?2, parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = '[REDACTED]', priority_suggested_reason = NULL, portal_auth_version = portal_auth_version + 1 WHERE id = ?1").bind(x.family.id, new Date().toISOString()).run();
@@ -234,10 +283,13 @@ describe('تشديدات مراجعة م112 (F3a: تناظر الإعلانات)
     const c = await createCard('+12125550220', { email: 'fake.adsflag@example.test' });
     expect((await optOut(c.family.id, c.family.updated_at, { channel: 'ads' })).status).toBe(200);
     const before = (await supRows()).results.length;
+    const adsBefore = (await supRows()).results.filter((r) => r.channel === 'ads').length;
     expect((await req('POST', `/families/${c.family.id}/contacts`, 'admin', { phone: '+12125550221', relation: 'father' })).status).toBe(201);
     const rows = (await supRows()).results;
     expect(rows.length).toBe(before + 1);
-    expect(rows.filter((r) => r.channel === 'ads').length).toBeGreaterThanOrEqual(before); // كل الصفوف إعلانات
+    expect(rows.filter((r) => r.channel === 'ads').length).toBe(adsBefore + 1); // الصف الجديد في قناة الإعلانات فعلًا (N3)
+    const [newId] = await suppressionIdentities({ phones: ['+12125550221'] });
+    expect(rows.find((r) => r.identity_hash === newId!.hash)?.channel).toBe('ads');
     await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1 AND phone_e164 = ?2').bind(c.family.id, '+12125550221').run();
     const c2 = await createCard('+12125550221', { email: 'fake.other2@example.test' });
     expect(await flags(c2.family.id)).toMatchObject({ contact_opt_out: 0, ads_opt_out: 1 });

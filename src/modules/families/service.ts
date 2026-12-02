@@ -299,6 +299,9 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
       .all<{ id: string; contact_opt_out: number; ads_opt_out: number; email: string | null }>()
   ).results;
   let rows = 0, skipped = 0;
+  // العدّ الحقيقي مش بيشوف كتابة الـ tx: هوية مشتركة بين كارتين في نفس التشغيلة كانت بتتعدّ جديدة مرتين.
+  // Set في الذاكرة للي اتكتب خلال التشغيلة + عدّ قاعدة البيانات للباقي.
+  const written = new Set<string>();
   for (const f of flagged) {
     const phones = (
       await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL').bind(f.id).all<{ phone_e164: string }>()
@@ -307,10 +310,13 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
     for (const channel of ['messages', 'ads'] as const) {
       if ((channel === 'messages' ? f.contact_opt_out : f.ads_opt_out) !== 1) continue;
       // العدّ حقيقي: الصف الموجود أصلًا (حتى لو مرفوع) بيتحدث مش بيتكتب من جديد.
-      const existing = ids.length
-        ? (await db.prepare(`SELECT COUNT(*) AS n FROM opt_out_suppression WHERE channel = ?1 AND identity_hash IN (SELECT value FROM json_each(?2))`).bind(channel, JSON.stringify(ids.map((i) => i.hash))).first<{ n: number }>())!.n
+      const freshIds = ids.filter((i) => !written.has(`${channel}:${i.hash}`));
+      const existingDb = freshIds.length
+        ? (await db.prepare(`SELECT COUNT(*) AS n FROM opt_out_suppression WHERE channel = ?1 AND identity_hash IN (SELECT value FROM json_each(?2))`).bind(channel, JSON.stringify(freshIds.map((i) => i.hash))).first<{ n: number }>())!.n
         : 0;
+      const existing = ids.length - freshIds.length + existingDb;
       writeSuppression(tx, channel, ids, f.id, at);
+      for (const i of ids) written.add(`${channel}:${i.hash}`);
       rows += ids.length - existing;
       skipped += existing;
     }

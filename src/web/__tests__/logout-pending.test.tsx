@@ -42,4 +42,9 @@ describe('logout-pending scopes', () => {
     localStorage.setItem('wahy.logoutPending.staff', String(Date.now() - 24 * 60 * 60 * 1000));
     expect(hasLogoutPending('staff')).toBe(true);
   });
+  it('Gemini ٤٠ N4: علامة قديمة بقيمة 1 من غير تاريخ بتتعامل كمنتهية', () => {
+    localStorage.setItem('wahy.logoutPending.staff', '1');
+    expect(hasLogoutPending('staff')).toBe(false);
+    expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull();
+  });
 });

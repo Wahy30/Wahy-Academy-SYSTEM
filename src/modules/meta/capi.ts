@@ -552,11 +552,12 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   }
   if (!finalBatch && sendRows.length) {
     let cur = batch[batch.length - 1]!.family_id, more = false;
+    const lookSup = await readSuppressedAds(); // سجل الكبت بيتقري من جديد (مش لقطة بداية الجولة) عشان كبت اتسجل أثناء الصفحة ميطلعش last غلط
     for (let guard = 0; !more && guard < 5000; guard++) {
       const p = await audienceFamiliesPage(env.DB, run.audience_key, cur, AUDIENCE_BATCH + 1);
       const b = p.slice(0, AUDIENCE_BATCH);
       for (const f of b) {
-        if (await adsSuppressed(suppressedAdsHashes, f.email, f.phone)) continue;
+        if (await adsSuppressed(lookSup, f.email, f.phone)) continue;
         const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
         if (h.em || h.ph) { more = true; break; }
       }

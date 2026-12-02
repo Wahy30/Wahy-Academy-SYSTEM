@@ -21,7 +21,7 @@ export const clearLogoutPending = (scope: LogoutScope) => { try { localStorage.r
 const fresh = (raw: string | null): boolean => {
   if (raw === null) return false;
   const t = Number(raw);
-  return raw === '1' || (Number.isFinite(t) && Date.now() - t < LOGOUT_PENDING_TTL_MS && t <= Date.now() + 60_000);
+  return raw !== '1' && (Number.isFinite(t) && Date.now() - t < LOGOUT_PENDING_TTL_MS && t <= Date.now() + 60_000);
 };
 export const hasLogoutPending = (scope: LogoutScope) => {
   migrateLegacy();

@@ -60,3 +60,15 @@ it('N1 (Gemini ٣٩): كارتين ممنوعين بنفس الإيميل — ر
   expect(await sup('ads', { phone: '+12125550309' })).toBe(false); // رقم الأول اترفع
   expect(await sup('ads', { phone: '+12125550310' })).toBe(true);
 });
+
+it('N3 (Gemini ٤٠): كارت ممنوع اندمج فيه كارت بإيميل C — رفع كارت تالت بنفس إيميل C مبيرفعش حماية الناتج', async () => {
+  const a = await createCard('+12125550311', { email: 'fake.inh6shared@example.test' }); // المصدر
+  expect((await req('POST', `/families/${a.family.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: a.family.updated_at })).status).toBe(200);
+  const b = await createCard('+12125550312', { email: 'fake.inh6b@example.test' }); // الهدف (إيميل مختلف)
+  expect((await req('POST', `/families/${b.family.id}/merge`, 'admin', { source_family_id: a.family.id, expected_updated_at: await fresh(b.family.id), source_expected_updated_at: await fresh(a.family.id) })).status).toBe(200);
+  const c = await createCard('+12125550313', { email: 'fake.inh6shared@example.test' }); // بيورّث الكبت من الإيميل
+  expect((await req('POST', `/families/${c.family.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: await fresh(c.family.id) })).status).toBe(200);
+  expect((await req('POST', `/families/${c.family.id}/opt-out`, 'admin', { opt_out: false, channel: 'ads', evidence: 'written consent', expected_updated_at: await fresh(c.family.id) })).status).toBe(200);
+  expect(await sup('ads', { email: 'fake.inh6shared@example.test' })).toBe(true); // الناتج (b) لسه ممنوع ويحتاج الـ hash ده
+  expect(await sup('ads', { phone: '+12125550313' })).toBe(false);
+});

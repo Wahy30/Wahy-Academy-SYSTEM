@@ -7,6 +7,7 @@ import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decisionMetrics';
 import type { SpendDayCoverage } from '../../../contracts/report-coverage';
+import { ChartFrame, CompareBars, ProgressBar } from './Charts';
 import './decisionMetrics.css';
 
 const keys = Object.keys(METRICS) as DecisionMetricKey[];
@@ -32,7 +33,20 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
 function SpendCoverage({coverage:c}:{coverage?:SpendDayCoverage|null}) {
   if(!c||c.basis!=='day_coverage_assumed_complete'||!Number.isSafeInteger(c.observed_days)||!Number.isSafeInteger(c.expected_days)||c.expected_days<28||c.expected_days>31||c.observed_days<0||c.observed_days>c.expected_days||c.day_coverage_complete!==(c.observed_days===c.expected_days)||c.reason_code!==(c.day_coverage_complete?null:c.observed_days===0?'missing_source':'incomplete_period'))
     return <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: غير متاحة</p>;
-  return <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: <bdi dir="ltr">{c.observed_days}/{c.expected_days}</bdi> · {c.day_coverage_complete?'كل الأيام مرصودة (اكتمال مفترض)':c.observed_days===0?'لا توجد أيام مرصودة':'أيام ناقصة'}</p>;
+  return <><ProgressBar label="أيام مسجلة" value={c.observed_days} max={c.expected_days} text={`${c.observed_days}/${c.expected_days}`} /><p className="chart-note">أيام مسجلة، مش دليل على دقة بيانات ميتا.</p>
+    <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: <bdi dir="ltr">{c.observed_days}/{c.expected_days}</bdi> · {c.day_coverage_complete?'كل الأيام مرصودة (اكتمال مفترض)':c.observed_days===0?'لا توجد أيام مرصودة':'أيام ناقصة'}</p></>;
+}
+function CacLtvChart({ currency, metrics }: { currency: DecisionCurrency; metrics: DecisionMetric[] }) {
+  const parts = (['cac_full', 'ltv_cash'] as const).map(key => ({ key, m: metrics.find(x => x.key === key) }));
+  const reason = (m?: DecisionMetric) => !m ? reasonLabel('missing_input') : suppressSample(m) ? reasonLabel('privacy_suppressed') : reasonLabel(m.reason_code);
+  const ready = parts.every(p => p.m && metricAvailable(p.m));
+  const rows = ready ? parts.map(p => ({ label: METRICS[p.key].label, value: p.m!.value!, text: formatMetric(p.m!.value!, p.m!.unit, currency) })) : [];
+  const table = <table aria-label="تكلفة الاكتساب مقابل قيمة العميل"><thead><tr><th>المؤشر</th><th>القيمة</th></tr></thead><tbody>{rows.map(r => <tr key={r.label}><td>{r.label}</td><td><bdi dir="ltr">{r.text}</bdi></td></tr>)}</tbody></table>;
+  return <section className="decision-chart" aria-label="تكلفة الاكتساب مقابل قيمة العميل" data-chart="cac-ltv">
+    <h4>تكلفة الاكتساب مقابل قيمة العميل</h4>
+    {ready ? <ChartFrame id={'cac-ltv-' + currency} table={table}><CompareBars ariaLabel={'تكلفة الاكتساب مقابل قيمة العميل ' + currency} items={rows} /></ChartFrame>
+      : <div data-unavailable><p className="decision-value">غير متاح</p>{parts.filter(p => !p.m || !metricAvailable(p.m)).map(p => <p className="hint" key={p.key}>{METRICS[p.key].label}: {reason(p.m)}</p>)}</div>}
+  </section>;
 }
 function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCurrency; metrics: DecisionMetric[]; coverage?:SpendDayCoverage|null }) {
   const normalized = keys.map((key): DecisionMetric => {
@@ -42,6 +56,7 @@ function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCu
   const available = normalized.filter(metricAvailable), unavailable = normalized.filter(m => !metricAvailable(m));
   return <section className="decision-currency" aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3>
     <SpendCoverage coverage={coverage} />
+    <CacLtvChart currency={currency} metrics={normalized} />
     <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">لا توجد مؤشرات متاحة حاليًا.</p>}</section>
     {unavailable.length > 0 && <details className="decision-unavailable"><summary>غير متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
   </section>;

@@ -135,3 +135,23 @@
 /* المرحلة ٣: فلتر تقرير الإعلانات */
 .reports-filter{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;margin:.75rem 0}
 .reports-filter label{display:flex;flex-direction:column;gap:.25rem;font-size:.9rem}
+
+/* part 74: owner charts */
+.chart-frame { display: grid; gap: .5rem; }
+.chart-frame-head { display: flex; justify-content: flex-end; }
+.chart-line { width: 100%; overflow: hidden; }
+.chart-line svg { width: 100%; height: auto; display: block; max-height: 260px; }
+.chart-axis { stroke: #cdbf9f; stroke-width: 1; }
+.chart-path { stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-dot { fill: var(--gold); stroke: #fff; stroke-width: 1.5; }
+.chart-dot:focus { outline: 2px solid var(--brand); }
+.chart-tick { font-size: 11px; fill: #6d6455; }
+.chart-value { font-size: 12px; font-weight: 700; fill: var(--brand); }
+.chart-unavailable { color: #6d6455; margin: .5rem 0; }
+.chart-progress, .chart-compare-row { display: grid; gap: .3rem; }
+.chart-compare { display: grid; gap: .8rem; }
+.chart-progress-head { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.chart-progress-track { height: .8rem; border-radius: 6px; overflow: hidden; background: #f1e8d7; }
+.chart-progress-track > span { display: block; height: 100%; background: var(--brand); border-radius: 6px; }
+.chart-note { font-size: .85rem; color: #6d6455; margin: .25rem 0; }
+@media (max-width: 480px) { .chart-tick { font-size: 13px; } .chart-value { font-size: 14px; } }

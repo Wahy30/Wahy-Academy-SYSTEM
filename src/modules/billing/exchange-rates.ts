@@ -46,8 +46,8 @@ export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<Exchange
   let last:{id:string;rate_scaled:number}|null=null;
   const usdEgp=f.from_currency==='USD'&&f.to_currency==='EGP',LAST=lastSql(f.from_currency,f.to_currency);
   if(usdEgp){
-    if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN 5000000 AND 500000000").bind(f.effective_date).first())return conflict('an automatic rate is available for that day');
-    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN 5000000 AND 500000000)",[f.effective_date]);
+    if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+"").bind(f.effective_date).first())return conflict('an automatic rate is available for that day');
+    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[f.effective_date]);
   }
   // مقارنة الـ ٣٪ على الزوج بالظبط في الاتجاهين (M7) — الاتجاه العكسي كان بيعدّي من غير تأكيد؛ الافتراضي الأشد وقابل للعكس بقرار المالك.
   if(DIRECTION_BOUNDS[f.from_currency+':'+f.to_currency]){

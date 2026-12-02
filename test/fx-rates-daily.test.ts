@@ -119,4 +119,34 @@ describe('M43 daily FX fetch',()=>{
     expect((await run(D('2031-05-02'))).failed).toEqual([]);
     expect((await rows()).filter(x=>x.effective_date==='2031-05-02')).toEqual([{effective_date:'2031-05-02',rate_scaled:prev,status:'accepted',source:'open_er_api+fawaz_jsdelivr',carried_from_date:null}]);
   });
+  it('تدقيق ٣٤ N3: صف manual موروث خارج الحدود لليوم مبيمنعش الكرون من تسجيل سعر سليم',async()=>{
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES('n3_daily_garbage','USD','EGP','2031-06-02',1000000,1000000,'n3_daily_key','2031-06-02T00:00:00Z','user:u_owner','manual_other','manual','legacy')").run();
+    await env.DB.prepare(g).run();
+    const prev=(await env.DB.prepare("SELECT rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<'2031-06-02' AND rate_scaled BETWEEN 5000000 AND 500000000 ORDER BY effective_date DESC,id DESC LIMIT 1").first<{rate_scaled:number}>())?.rate_scaled??48_500_000;
+    stub(ok('2031-06-02',prev/1e6));
+    expect((await run(D('2031-06-02'))).failed).toEqual([]);
+    expect((await rows()).filter(x=>x.effective_date==='2031-06-02')).toEqual([{effective_date:'2031-06-02',rate_scaled:prev,status:'accepted',source:'open_er_api+fawaz_jsdelivr',carried_from_date:null}]);
+  });
+  it('تدقيق ٣٤ F1: صف accepted موروث بنفس مفتاح الـ idempotency الآلي مبيمنعش البديل السليم',async()=>{
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fx_auto:2031-06-03:accepted')))).map(b=>b.toString(16).padStart(2,'0')).join('');
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('f1k_garbage','USD','EGP','2031-06-03',1000000,1000000,?1,'2031-06-03T00:00:00Z','cron:daily','open_er_api','accepted')").bind(key).run();
+    await env.DB.prepare(g).run();
+    const prev=(await env.DB.prepare("SELECT rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<'2031-06-03' AND rate_scaled BETWEEN 5000000 AND 500000000 ORDER BY effective_date DESC,id DESC LIMIT 1").first<{rate_scaled:number}>())?.rate_scaled??48_500_000;
+    stub(ok('2031-06-03',prev/1e6));
+    expect((await run(D('2031-06-03'))).failed).toEqual([]);
+    expect((await rows()).filter(x=>x.effective_date==='2031-06-03'&&x.rate_scaled===prev)).toHaveLength(1);
+  });
+  it('تدقيق ٣٤ N4: سعر مقبول اتسجل لنفس اليوم أثناء جلب المصادر ← الكرون مبيضيفش صف carried فوقه',async()=>{
+    stub(ok('2031-06-04',48.5));await run(D('2031-06-03')); // موجود سعر سابق
+    let done=false;
+    vi.spyOn(globalThis,'fetch').mockImplementation(async()=>{
+      if(!done){done=true;await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('n4_race','USD','EGP','2031-06-04',48500000,1000000,'n4_race_key','2031-06-04T09:00:00Z','user:u_owner','open_er_api','accepted')").run();}
+      throw new Error('down');});
+    await run(D('2031-06-04'));
+    expect((await rows()).filter(x=>x.effective_date==='2031-06-04'&&x.status==='carried')).toEqual([]);
+  });
 });

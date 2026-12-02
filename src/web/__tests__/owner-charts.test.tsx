@@ -1,0 +1,89 @@
+// Chart parts: numbers are fictional. Toggle shows the table from the same data; missing is «غير متاح», never zero.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChartFrame, LineChart, ProgressBar } from '../../modules/reports/ui/Charts';
+import { RevenueSeriesChart, FunnelChart } from '../../modules/reports/ui/OwnerCharts';
+import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
+import { paidOverNew, type RevenueSeries } from '../../modules/reports/ui/client';
+import { response } from '../../modules/subscriptions/ui/__tests__/fixtures';
+import { decisionFixture } from './decision-metrics.fixture';
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+const render = async (n: React.ReactNode) => { await act(async () => root.render(n)); await act(async () => {}); };
+const toggle = async () => { await act(async () => (host.querySelector('[data-chart-toggle]') as HTMLButtonElement).click()); };
+
+const months = Array.from({ length: 12 }, (_, i) => '2026-' + String(i + 1).padStart(2, '0'));
+const series: RevenueSeries = { to_month: '2026-12', current_month_partial: true, months: months.map((month, i) => i < 4 ? { month, recorded: false, currencies: null } : { month, recorded: true, currencies: [{ currency: 'USD' as const, gross_received: 1000 * i, refunded: 0, net: 1000 * i }, { currency: 'EGP' as const, gross_received: 50000 * i, refunded: 100, net: 50000 * i - 100 }] }) };
+
+describe('ChartFrame / LineChart / ProgressBar', () => {
+  it('toggles between chart and table', async () => {
+    await render(<ChartFrame id="t" table={<table id="tb" />}><p id="ch" /></ChartFrame>);
+    expect(host.querySelector('#ch')).not.toBeNull(); expect(host.querySelector('#tb')).toBeNull();
+    await toggle(); expect(host.querySelector('#tb')).not.toBeNull(); expect(host.querySelector('#ch')).toBeNull();
+    expect(host.querySelector('[data-chart-frame]')!.getAttribute('data-chart-view')).toBe('table');
+    await toggle(); expect(host.querySelector('#ch')).not.toBeNull();
+  });
+  it('null points break the line and are never drawn as zero', async () => {
+    await render(<LineChart ariaLabel="x" format={v => String(v)} points={[{ label: 'a', value: 5 }, { label: 'b', value: null }, { label: 'c', value: 7 }, { label: 'd', value: 9 }]} />);
+    expect(host.querySelectorAll('polyline')).toHaveLength(2); expect(host.querySelectorAll('circle')).toHaveLength(3);
+    expect(host.querySelector('.chart-line')!.getAttribute('dir')).toBe('ltr');
+  });
+  it('all-null series says غير متاح', async () => {
+    await render(<LineChart ariaLabel="x" format={String} points={[{ label: 'a', value: null }]} />);
+    expect(host.textContent).toContain('غير متاح'); expect(host.querySelector('svg')).toBeNull();
+  });
+  it('progress bar exposes the numbers', async () => {
+    await render(<ProgressBar label="أيام مسجلة" value={20} max={30} text="20/30" />);
+    const p = host.querySelector('[role=progressbar]')!;
+    expect([p.getAttribute('aria-valuenow'), p.getAttribute('aria-valuemax')]).toEqual(['20', '30']); expect(host.textContent).toContain('20/30');
+  });
+});
+
+describe('revenue series chart', () => {
+  it('one line chart per currency, table matches, unrecorded months غير متاح', async () => {
+    await render(<RevenueSeriesChart series={series} />);
+    expect(host.querySelectorAll('[data-currency]')).toHaveLength(2); expect(host.querySelectorAll('svg')).toHaveLength(2);
+    expect(host.querySelectorAll('polyline')).toHaveLength(2);
+    expect(host.textContent).toContain('لسه مش كامل');
+    await toggle();
+    const rows = [...host.querySelectorAll('tbody tr')]; expect(rows).toHaveLength(12);
+    expect(rows[0]!.textContent).toContain('غير متاح'); expect(rows[0]!.textContent).not.toMatch(/0\.00/);
+    expect(rows[5]!.textContent).toContain('50.00'); // USD net 5000 minor
+  });
+});
+
+const stages = { new_conversation: 20, qualified: 10, trial_booked: 8, trial_attended: 6, offer_sent: 5, subscribed_unpaid: 3, paid: 4, active: null, lost: null, disqualified: null } as never;
+const funnel = (basis: string, over: object = {}) => ({ from: '2026-11-01', to: '2026-12-01', basis, available: true, entered: stages, converted: 4, stageSamples: {}, convertedSample: null, cohortSize: 20, conversionPercent: 20, cohortSample: null, ...over }) as never;
+describe('funnel conversion', () => {
+  it('paid ÷ new only on the cohort basis', () => {
+    expect(paidOverNew(funnel('first_conversation')).percent).toBe(20);
+    expect(paidOverNew(funnel('event_date')).percent).toBeNull();
+    expect(paidOverNew(funnel('first_conversation', { entered: { ...(stages as object), new_conversation: 0 } })).percent).toBeNull();
+    expect(paidOverNew(funnel('first_conversation', { available: false })).percent).toBeNull();
+  });
+  it('renders 7 stages, labeled definition and the same percent', async () => {
+    await render(<FunnelChart funnel={funnel('first_conversation')} stageName={k => k} />);
+    const c = host.querySelector('[data-conversion]')!; expect(c.textContent).toContain('المدفوع ÷ الأسر الجديدة'); expect(c.querySelector('[data-value]')!.getAttribute('data-value')).toBe('20');
+    await toggle(); expect(host.querySelectorAll('tbody tr')).toHaveLength(7);
+  });
+  it('unavailable conversion shows غير متاح', async () => {
+    await render(<FunnelChart funnel={funnel('first_conversion' as never, { available: false })} stageName={k => k} />);
+    expect(host.querySelector('[data-conversion]')!.textContent).toContain('غير متاح');
+  });
+});
+
+describe('decision board charts', () => {
+  const withCov = { ...decisionFixture, spend_coverage: { USD: { day_coverage_complete: false, observed_days: 20, expected_days: 30, basis: 'day_coverage_assumed_complete', reason_code: 'incomplete_period' }, EGP: null } };
+  it('CAC vs LTV bars only when both exist; otherwise غير متاح with the reason; coverage bar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(withCov))); await render(<DecisionMetrics />);
+    const usd = host.querySelector('[data-currency="USD"] [data-chart="cac-ltv"]')!, egp = host.querySelector('[data-currency="EGP"] [data-chart="cac-ltv"]')!;
+    expect(usd.querySelector('.chart-compare')).not.toBeNull(); expect(usd.textContent).toContain('30.00');
+    expect(egp.querySelector('.chart-compare')).toBeNull(); expect(egp.textContent).toContain('غير متاح');
+    const bar = host.querySelector('[data-currency="USD"] [role=progressbar]')!; expect(bar.getAttribute('aria-valuetext')).toBe('20/30');
+    expect(host.querySelector('[data-currency="USD"]')!.textContent).toContain('أيام مسجلة');
+    expect(host.querySelector('[data-currency="EGP"] [role=progressbar]')).toBeNull();
+  });
+});

@@ -10,6 +10,7 @@ import { ulid } from '../src/shared/ulid';
 import { setMetaCapiFetcher } from '../src/modules/meta/capi';
 import { suppressionIdentities } from '../src/modules/families/opt-out';
 import { LEDGER_UPSERT_SQL, PENDING_IF_SUPPRESSED_SQL } from '../src/modules/meta/capi';
+import migration0126 from '../migrations/0126_meta_pending_removals_status_reconcile.sql?raw';
 import migration0124 from '../migrations/0124_meta_pending_removals_status.sql?raw';
 import migration0123 from '../migrations/0123_meta_pending_removals_unique.sql?raw';
 import { buildCapiEvent } from '../src/integrations/meta-capi';
@@ -1021,6 +1022,35 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await st('f6_old_exh')).toMatchObject({ status: 'retry_exhausted' }); // متفتحش: فيه صف مفتوح لنفس العضو
     expect((await st('f6_old_exh')).completed_at).not.toBeNull();
     expect((await st('f6_old_exh')).em_hash).toBe(hx); // الدليل محفوظ
+  });
+
+  it('تدقيق ٣٤ N2: التزام إزالة جديد لعضو صفه استنفد محاولاته بيعيد التفعيل (pending) ويحتفظ بالدليل، مش بيتجاهل', async () => {
+    const mh = 'b'.repeat(64), idh = 'c'.repeat(64), em = 'd'.repeat(64);
+    await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES (?1, 'ads', 'email', ?2, NULL, 'opt_out', ?3, 'test')").bind(ulid(), idh, new Date().toISOString()).run();
+    await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at, attempts, status, last_error) VALUES ('n2_exh', '700000009', ?1, ?2, NULL, 'suppression_race', '2026-11-01T09:00:00.000Z', 3, 'retry_exhausted', 'invalid_response')").bind(mh, em).run();
+    await env.DB.prepare(PENDING_IF_SUPPRESSED_SQL).bind('700000009', mh, 'paid', em, null, 'fam', new Date().toISOString(), JSON.stringify([idh]), ulid()).run();
+    const row = await env.DB.prepare("SELECT status, attempts, last_error, em_hash, completed_at FROM meta_pending_removals WHERE id = 'n2_exh'").first<Record<string, unknown>>();
+    expect(row).toMatchObject({ status: 'pending', attempts: 0, em_hash: em, completed_at: null });
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE audience_id = '700000009'")).toBe(1);
+    await env.DB.prepare('DELETE FROM opt_out_suppression').run();
+  });
+
+  it('تدقيق ٣٤ N6: ترحيل 0126 بيوصّل قاعدة طبّقت 0124 القديمة لنفس الحالة، ومتكرر بأمان، ومبيفتحش صف ولا بيمسح هاشات', async () => {
+    const hx = 'e'.repeat(64);
+    const ins = (id: string, mh: string, done: string | null, st: string, em: string | null) => env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at, completed_at, status) VALUES (?1, '700000008', ?2, ?3, NULL, 'suppression_race', '2026-11-01T09:00:00.000Z', ?4, ?5)").bind(id, mh, em, done, st);
+    await env.DB.batch([ins('n6_closed_pending', 'f1'.repeat(32), '2026-11-01T09:05:00.000Z', 'pending', null), ins('n6_open_confirmed', 'f2'.repeat(32), null, 'confirmed_removed', hx), ins('n6_closed_exh', 'f3'.repeat(32), '2026-11-01T09:05:00.000Z', 'retry_exhausted', hx)]);
+    const snap = async () => (await env.DB.prepare("SELECT id, status, completed_at, em_hash FROM meta_pending_removals WHERE id LIKE 'n6_%' ORDER BY id").all()).results;
+    const stmts = migration0126.split(/;\s*\n/).map((x) => x.replace(/^--.*$/gm, '').trim()).filter((x) => /^UPDATE/i.test(x));
+    expect(stmts).toHaveLength(2);
+    for (const st of stmts) await env.DB.prepare(st).run();
+    const once = await snap();
+    expect(once).toEqual([
+      { id: 'n6_closed_exh', status: 'retry_exhausted', completed_at: '2026-11-01T09:05:00.000Z', em_hash: hx },
+      { id: 'n6_closed_pending', status: 'confirmed_removed', completed_at: '2026-11-01T09:05:00.000Z', em_hash: null },
+      { id: 'n6_open_confirmed', status: 'pending', completed_at: null, em_hash: hx },
+    ]);
+    for (const st of stmts) await env.DB.prepare(st).run();
+    expect(await snap()).toEqual(once);
   });
 
   it('تدقيق ٣٣ (b): أكتر من ٥٠٠ إزالة معلقة ← استنزاف بترتيب ثابت وتكملة بجوب تاني لحد ما الكل يتقفل', async () => {

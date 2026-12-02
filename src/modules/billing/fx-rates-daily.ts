@@ -24,9 +24,12 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   const valid=results.filter(r=>r.ok).map(r=>({code:r.code,rate_scaled:r.rate_scaled!})),d=decideRate(valid,last?.rate_scaled??null);
   const raw=JSON.stringify({results:results.map(r=>({code:r.code,rate_scaled:r.rate_scaled,error:r.error??null})),decision:d.status==='accepted'?'accepted':d.reason});
   const insert=async(status:'accepted'|'held'|'carried',rate:number,source:string,carried:string|null)=>{
-    const key=await sha256(`fx_auto:${today}:${status}`);
+    let key=await sha256(`fx_auto:${today}:${status}`);
+    // A legacy out-of-bounds row that already owns the automatic key must not block a valid replacement: use a distinct key derived from that row's id (append-only, deterministic, no row edited).
+    const keyed=await db.prepare(`SELECT id,rate_scaled FROM exchange_rates WHERE idempotency_key_hash=?1`).bind(key).first<{id:string;rate_scaled:number}>();
+    if(keyed&&(keyed.rate_scaled<DIRECTION_BOUNDS['USD:EGP']![0]||keyed.rate_scaled>DIRECTION_BOUNDS['USD:EGP']![1]))key=await sha256(`fx_auto:${today}:${status}:replaces:${keyed.id}`);
     // A manual rate recorded while the fetch was in flight must win: recheck at commit, never supersede it.
-    if(status!=='held')ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='manual')",[today]);
+    if(status!=='held')ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='manual' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[today]);
     // تدقيق ٣٢ M5: أساس المقارنة (آخر صف سليم) لازم يفضل نفسه وقت الـ commit — سعر يدوي بتاريخ رجعي ظهر أثناء الجلب يبطل القرار (الكرون بيفشل مغلق ويتعاد في الدورة الجاية).
     if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[today,last.id]);
     else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[today]);

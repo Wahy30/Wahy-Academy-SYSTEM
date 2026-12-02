@@ -105,6 +105,10 @@ describe('تدقيق ٣٣ F1/F3 manual writer',()=>{
     await legacy('f1garbage','2031-04-09',1_000_000);
     expect(await recordManualRate(ctx(),v({rate:48.5}))).toMatchObject({status:'manual',rate_scaled:48_500_000});
   });
+  it('تدقيق ٣٤ N3: صف manual موروث خارج الحدود لنفس اليوم والمصدر مبيمنعش سعر يدوي سليم',async()=>{
+    await legacy('n3garbage','2031-04-09',1_000_000,'manual_bank','manual');
+    expect(await recordManualRate(ctx(),v({rate:48.5,source:'bank'}))).toMatchObject({status:'manual',rate_scaled:48_500_000});
+  });
   it('F1: an in-range accepted automatic row still blocks the manual rate (old behaviour unchanged)',async()=>{
     await auto('2031-04-09',48_500_000);await rejected(()=>recordManualRate(ctx(),v()),'conflict');
   });

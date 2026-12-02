@@ -11,7 +11,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import { STAGE_KEYS } from '../../contracts/types';
 import { getUserRef } from '../core/queries';
-import { addDays, CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
+import { addDays, CAIRO_TZ, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 import { salesCostByCurrency } from './decision-route';
 
 export type AdsLevel = 'campaign' | 'adset' | 'ad';
@@ -29,9 +29,16 @@ export interface AdsRow {
   reconciliation: { conversations_gap: number; leads_vs_qualified_gap: number };
 }
 
-/** All usable rows, not cut at the report end: a first payment or a month-end sales cost dated after the window still needs the rate in force on its own date (toUsdMinor picks the latest row at or before each date). */
-export async function loadAdsRates(db: D1Database): Promise<Rate[]> {
-  return (await db.prepare("SELECT id, from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE status <> 'held'").all<Rate>()).results;
+/** Usable rows for the two supported directions, up to the latest date any conversion in the report needs (maxDate, inclusive). toUsdMinor still picks the latest row at or before each transaction date, so nothing after maxDate can change a result. */
+export async function loadAdsRates(db: D1Database, maxDate?: string): Promise<Rate[]> {
+  const pairs = Object.keys(DIRECTION_BOUNDS);
+  const sql = `SELECT id, from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE status <> 'held' AND (from_currency || ':' || to_currency) IN (${pairs.map(() => '?').join(',')})${maxDate ? ` AND effective_date <= ?${pairs.length + 1}` : ''}`;
+  return (await db.prepare(sql).bind(...pairs, ...(maxDate ? [maxDate] : [])).all<Rate>()).results;
+}
+/** Cairo accounting date of a stored UTC payment timestamp (not its first 10 characters). null when unparseable. */
+export function paymentCairoDate(paidAt: string): string | null {
+  const t = new Date(paidAt);
+  return Number.isNaN(t.getTime()) ? null : localDate(t, CAIRO_TZ);
 }
 const fail = (m: string): never => { throw new ApiError('validation', m); };
 type Rate = { id?: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number };
@@ -112,7 +119,7 @@ export async function adsReportData(db: D1Database, from: string, to: string, le
          EXISTS (SELECT 1 FROM stage_history h JOIN family_roots r ON r.id = h.family_id WHERE r.family_id = c.family_id AND h.to_stage_key IN (SELECT value FROM json_each(?3))) AS qualified,
          EXISTS (SELECT 1 FROM trials t JOIN family_roots r ON r.id = t.family_id WHERE r.family_id = c.family_id AND t.deleted_at IS NULL) AS booked,
          EXISTS (SELECT 1 FROM trials t JOIN family_roots r ON r.id = t.family_id WHERE r.family_id = c.family_id AND t.deleted_at IS NULL AND t.status = 'attended') AS attended,
-         (SELECT p.amount || ':' || p.currency || ':' || substr(p.paid_at, 1, 10) FROM payments p JOIN family_roots r ON r.id = p.family_id
+         (SELECT p.amount || '|' || p.currency || '|' || p.paid_at FROM payments p JOIN family_roots r ON r.id = p.family_id
             WHERE r.family_id = c.family_id AND p.kind = 'payment' AND p.deleted_at IS NULL AND NOT ${cashCorrectedExists(POSTED_NOW)} ORDER BY p.paid_at, p.id LIMIT 1) AS first_payment
        FROM cohort c)
      SELECT ${cols.map((_, i) => `k${i + 1}`).join(', ')}, k0, MAX(name) AS name, COUNT(*) AS conversations, SUM(qualified) AS qualified, SUM(booked) AS booked, SUM(attended) AS attended,
@@ -128,7 +135,11 @@ export async function adsReportData(db: D1Database, from: string, to: string, le
      GROUP BY account, ${cols.map((_, i) => `k${i + 1}`).join(', ')}, date, currency`,
   ).bind(from, to).all<Record<string, unknown>>()).results;
   // Codex re-review on PR #25: held rates (jump over 3%, awaiting owner) are never usable, same as ledger conversions.
-  const rates = await loadAdsRates(ctx.db);
+  // Bound the rate load by the latest date any conversion below needs: spend dates, first-payment (Cairo) dates, and the month-end sales-cost date of the last report month.
+  let maxDate = addDays(addDays(to!, -1).slice(0, 7) + '-01', 40).slice(0, 7) + '-01'; maxDate = addDays(maxDate, -1);
+  for (const s of spend) if (String(s.date) > maxDate) maxDate = String(s.date);
+  for (const s of system) for (const p of JSON.parse(String(s.payments)) as (string | null)[]) { const d = p ? paymentCairoDate(p.split('|')[2] ?? '') : null; if (d && d > maxDate) maxDate = d; }
+  const rates = await loadAdsRates(ctx.db, maxDate);
 
   const key = (r: Record<string, unknown>) => JSON.stringify([r.k0 ?? null, ...cols.map((_, i) => r['k' + (i + 1)] ?? null)]);
   const rows = new Map<string, AdsRow & { _usd: number | null; _rev: number | null }>();
@@ -153,8 +164,9 @@ export async function adsReportData(db: D1Database, from: string, to: string, le
     row.system.trials_attended = Number(s.attended); row.system.paid_families = Number(s.paid);
     for (const p of JSON.parse(String(s.payments)) as (string | null)[]) {
       if (!p) continue;
-      const [amount, currency, date] = p.split(':') as [string, string, string];
-      const usd = toUsdMinor(Number(amount), currency, date, rates);
+      const [amount, currency, paidAt] = p.split('|') as [string, string, string];
+      const date = paymentCairoDate(paidAt);
+      const usd = date === null ? null : toUsdMinor(Number(amount), currency, date, rates);
       row._rev = row._rev === null || usd === null ? null : row._rev + usd;
     }
   }

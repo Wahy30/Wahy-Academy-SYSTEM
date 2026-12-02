@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { sha256Hex } from '../src/shared/crypto';
 import { computeStage } from '../src/modules/pipeline/queries';
-import { toUsdMinor, loadAdsRates } from '../src/modules/reports/ads';
+import { toUsdMinor, loadAdsRates, paymentCairoDate } from '../src/modules/reports/ads';
 import { createCard, req, resetFamilies } from './support/families-harness';
 
 let seq = 600;
@@ -145,4 +145,20 @@ it('تدقيق ٣٣ F5: تحميل الأسعار مش مقيد بآخر الف�
   const mine = rates.filter((r) => r.id?.startsWith('f5_'));
   expect(mine.map((r) => r.id)).toEqual(expect.arrayContaining(['f5_nov', 'f5_dec']));
   expect(toUsdMinor(5_000_000, 'EGP', '2031-12-15', rates)).toBe(100000); // سعر ديسمبر ٥٠ مش نوفمبر ٤٨
+});
+
+it('تدقيق ٣٤ N5/Gemini 2: تحميل الأسعار متقيد بأحدث تاريخ مطلوب وباتجاهي USD/EGP بس، وأحدث سعر قبل كل تاريخ لسه بيتختار', async () => {
+  await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('n5_a','USD','EGP','2032-01-10',48000000,1000000,'n5_ka','2032-01-10T00:00:00Z','cron:daily','open_er_api','accepted'),('n5_b','USD','EGP','2032-02-20',50000000,1000000,'n5_kb','2032-02-20T00:00:00Z','cron:daily','open_er_api','accepted')").run();
+  const rates = await loadAdsRates(env.DB, '2032-01-31');
+  const ids = rates.map((r) => r.id);
+  expect(ids).toContain('n5_a'); expect(ids).not.toContain('n5_b'); // بعد الحد
+  expect(rates.every((r) => r.effective_date <= '2032-01-31')).toBe(true);
+  expect(rates.every((r) => (r.from_currency === 'USD' && r.to_currency === 'EGP') || (r.from_currency === 'EGP' && r.to_currency === 'USD'))).toBe(true);
+  expect(toUsdMinor(4_800_000, 'EGP', '2032-01-31', rates)).toBe(100000);
+});
+
+it('تدقيق ٣٤ N7: دفعة بعد منتصف الليل بتوقيت القاهرة بتاخد تاريخ القاهرة (مش أول ١٠ حروف من UTC)', () => {
+  expect(paymentCairoDate('2031-06-10T22:30:00.000Z')).toBe('2031-06-11'); // ٠١:٣٠ صباحًا بالقاهرة (توقيت صيفي)
+  expect(paymentCairoDate('2031-01-10T21:30:00.000Z')).toBe('2031-01-10'); // ٢٣:٣٠ شتاءً: نفس اليوم
+  expect(paymentCairoDate('garbage')).toBeNull();
 });

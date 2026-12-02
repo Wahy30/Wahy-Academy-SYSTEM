@@ -107,3 +107,29 @@ export async function loadSystemHealth(me:Me,signal:AbortSignal):Promise<SystemH
     jobs:{status:status(j.status),queued:value(j.queued_count,false,true),running:value(j.running_count,false,true),failed:value(j.failed_count,false,true)},
     dailyStats:{status:status(d.status),stale:metrics.filter(m=>m?.status!=='ok').length,total:metrics.length},alerts:{status:status(a.status),open:value(a.open_count,false,true)}};
 }
+
+// ===== part 74: owner charts =====
+export const canReadRevenueSeries=(me:Me)=>canReadReports(me)&&permissionScope(me,'billing.revenueAggregate')==='all'&&permissionScope(me,'billing.read')==='all';
+export type RevenueCell={currency:'USD'|'EGP';gross_received:number;refunded:number;net:number};
+export type RevenueMonth={month:string;recorded:boolean;currencies:RevenueCell[]|null};
+export type RevenueSeries={to_month:string;current_month_partial:boolean;months:RevenueMonth[]};
+const safeInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<RevenueSeries>{
+  if(!canReadRevenueSeries(me))throw new HttpError(403,'forbidden');
+  const r=object(await api<unknown>('GET','/reports/revenue-series',undefined,signal));
+  if(!r||r.timezone!=='Africa/Cairo'||typeof r.to_month!=='string'||!Array.isArray(r.months)||r.months.length!==12||typeof r.current_month_partial!=='boolean')throw malformed();
+  const months=r.months.map((raw):RevenueMonth=>{
+    const m=object(raw);if(!m||typeof m.month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m.month)||typeof m.recorded!=='boolean')throw malformed();
+    if(!m.recorded)return {month:m.month,recorded:false,currencies:null};
+    if(!Array.isArray(m.currencies))throw malformed();
+    const cells=m.currencies.map((c):RevenueCell=>{const o=object(c);if(!o||(o.currency!=='USD'&&o.currency!=='EGP')||!safeInt(o.gross_received)||!safeInt(o.refunded)||!safeInt(o.net))throw malformed();return {currency:o.currency,gross_received:o.gross_received,refunded:o.refunded,net:o.net};});
+    return {month:m.month,recorded:true,currencies:cells};
+  });
+  return {to_month:r.to_month,current_month_partial:r.current_month_partial,months};
+}
+/** One conversion definition for the owner screens: paid ÷ new families, both from the same cohort funnel response (families whose first conversation is in the period). */
+export function paidOverNew(f:Pick<Funnel,'available'|'entered'|'basis'>):{percent:number|null;paid:Measure;newFamilies:Measure}{
+  const paid=f.entered.paid,newFamilies=f.entered.new_conversation;
+  if(f.basis!=='first_conversation'||!f.available||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
+  return {percent:Math.round((paid*10000)/newFamilies)/100,paid,newFamilies};
+}

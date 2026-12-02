@@ -11,8 +11,9 @@ import { useResource, type Resource } from './useResource';
 import { formatDate, formatInstant, todayInCairo } from './format';
 import { useDirectory } from './directory';
 import { EmptyState, ErrorState, LoadingState } from './components';
-import { canReadPeriodReports, canReadReports, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, previousMonth, type HealthStatus } from '../modules/reports/ui/client';
-import { Bars, defaultRange, numberText } from '../modules/reports/ui/ReportComponents';
+import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, previousMonth, type HealthStatus } from '../modules/reports/ui/client';
+import { defaultRange, numberText } from '../modules/reports/ui/ReportComponents';
+import { FunnelChart, RevenueSeriesChart } from '../modules/reports/ui/OwnerCharts';
 import { STAGE_DEFAULT_LABELS } from '../modules/reports/ui/FunnelReport';
 import { canReadOverdue, loadOverdue, overdueSummary } from '../modules/billing/ui/overdue-client';
 import { Money } from '../modules/billing/ui/parts';
@@ -60,7 +61,6 @@ function Panel({ title, hint, action, children, id }: { title: string; hint?: st
   return <section className="dash-panel" aria-labelledby={id}><header><div><h3 id={id}>{title}</h3>{hint && <p className="hint">{hint}</p>}</div>{action}</header>{children}</section>;
 }
 const HEALTH: Record<HealthStatus, string> = { ok: 'سليم', stale: 'متأخر', failed: 'فيه فشل', unknown: 'غير معروف' };
-const FUNNEL_STAGES: StageKey[] = ['new_conversation', 'qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid', 'paid'];
 
 export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) {
   const reports = canReadReports(me), period = canReadPeriodReports(me), overdue = canReadOverdue(me), subs = readSubscriptions(me) && canOpenPage(me, 'subscriptions'), tasks = canReadTasks(me), health = canReadSystemHealth(me);
@@ -68,7 +68,9 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
   const hours = useSource(reports, 'dash-hours:' + hoursMonth, s => loadHours(me, hoursMonth, s));
   const monthly = useSource(period, 'dash-monthly:' + monthlyMonth, s => loadMonthly(me, monthlyMonth, s));
   const weekly = useSource(period, 'dash-weekly', s => loadWeekly(me, s));
-  const funnel = useSource(reports, 'dash-funnel:' + range.from + range.to, s => loadFunnel(me, range.from, range.to, s));
+  const funnel = useSource(reports, 'dash-funnel-cohort:' + range.from + range.to, s => loadFunnel(me, range.from, range.to, s, 'first_conversation'));
+  const revenueOk = canReadRevenueSeries(me);
+  const revenue = useSource(revenueOk, 'dash-revenue-series', s => loadRevenueSeries(me, s));
   const usd = useSource(overdue, 'dash-overdue-usd', s => loadOverdue(me, 'USD', s));
   const egp = useSource(overdue, 'dash-overdue-egp', s => loadOverdue(me, 'EGP', s));
   const active = useSource(subs, 'dash-subs-active', s => listSubscriptions(me, DASHBOARD_SOURCES.subscriptions('active'), s));
@@ -102,9 +104,13 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
     </section>
 
     <div className="dash-grid">
-      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`الأسر اللي دخلت كل مرحلة · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel' })}>التفاصيل</button>}>
+      {revenueOk && <Panel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) · آخر ١٢ شهر بتوقيت القاهرة · كل عملة لوحدها">
+        <State r={revenue.resource} retry={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</State>
+      </Panel>}
+
+      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel' })}>التفاصيل</button>}>
         <State r={funnel.resource} retry={funnel.reload}>{f => !f.available ? <p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب؛ الأرقام غير متاحة مش صفر.</p>
-          : <Bars label="قمع التحويل" items={FUNNEL_STAGES.map(k => ({ label: STAGE_DEFAULT_LABELS[k], value: f.entered[k], sample: f.stageSamples[k] }))} />}</State>
+          : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</State>
       </Panel>}
 
       {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<button type="button" className="link" onClick={() => onNavigate('tasks')}>كل المهام</button>}>

@@ -5,6 +5,7 @@ import { STAGE_KEYS, type StageKey } from '../../../contracts/types';
 import { loadLabels } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
 import { loadFunnel, reportGaps, type FunnelBasis } from './client';
+import { FunnelChart } from './OwnerCharts';
 import { Bars, defaultRange, GapPanel, Metric, Period, RangeFilter, ReportEmpty, ReportResult } from './ReportComponents';
 // Match Core's STAGE_DEFAULT_LABELS (core/labels.ts) without importing its worker dependencies.
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
@@ -27,7 +28,7 @@ export function FunnelReport({me}:{me:Me}){
     <RangeFilter range={range} onApply={setRange} onRefresh={()=>{data.reload();labels.reload();}}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period from={r.from} to={r.to}/>{!r.available&&<p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب (daily_stats). جرّب تاني بعد شوية؛ الأرقام مش صفر، هي غير متاحة.</p>}<div className="reports-metric-grid"><Metric label="أسر دخلت مدفوع أو نشط" value={r.converted} unit="أسرة" sample={r.convertedSample} tone="positive"/>{r.basis==='first_conversation'&&<><Metric label="أسر أول محادثة في الفترة" value={r.cohortSize} unit="أسرة" sample={r.cohortSample}/><Metric label="نسبة اللي دفعوا من الفوج" value={r.conversionPercent} unit="٪" sample={r.cohortSample} tone="positive"/></>}</div><p className="reports-notice">الرقم مش عدد أول دفعة فعلية: الأسرة ممكن تتكرر في فترة تانية، وإنشاء كارت بدون انتقال لا يدخل في الحساب. الأعداد ليست فوجًا واحدًا ولا نسب تحويل.</p>
       {r.available&&STAGE_KEYS.every(k=>r.entered[k]===0)&&r.converted===0&&<ReportEmpty message="مفيش انتقالات مراحل مسجلة خلال الفترة."/>}
-      <section className="reports-subsection"><h3>الأسر الداخلة في كل مرحلة</h3><Bars label="عدد الأسر في كل مرحلة" items={STAGE_KEYS.map(k=>({label:stageName(k),value:r.entered[k],sample:r.stageSamples[k]}))}/></section></>}</ReportResult>
+      <section className="reports-subsection"><h3>الأسر الداخلة في كل مرحلة</h3>{r.basis==='first_conversation'?<FunnelChart funnel={r} stageName={stageName}/>:<Bars label="عدد الأسر في كل مرحلة" items={STAGE_KEYS.map(k=>({label:stageName(k),value:r.entered[k],sample:r.stageSamples[k]}))}/>}</section></>}</ReportResult>
     <GapPanel items={[{label:'التحويل لأول دفعة فعلية',value:reportGaps.firstPayment,why:'التمييز بين أول دفعة والتجديد غير متوفر.'},{label:'نسب التحويل بتاريخ الحدث',value:reportGaps.conversionRate,why:'مفيش مقام فوج بتاريخ الحدث؛ النسبة متاحة بطريقة أول محادثة بس.'}]}/>
   </>;
 }

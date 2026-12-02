@@ -1,0 +1,34 @@
+// Owner charts built only from the same responses as their tables. USD and EGP are always separate; unavailable stays «غير متاح».
+import { STAGE_KEYS, type StageKey } from '../../../contracts/types';
+import { Bars, numberText } from './ReportComponents';
+import { ChartFrame, LineChart } from './Charts';
+import { formatMetric } from './decisionMetrics';
+import { paidOverNew, type Funnel, type RevenueSeries } from './client';
+
+const monthLabel = (m: string) => m.slice(5) + '/' + m.slice(2, 4);
+const CURRENCIES = ['USD', 'EGP'] as const;
+const net = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency)?.net ?? null;
+
+export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
+  const partial = series.current_month_partial ? series.to_month : null;
+  const table = <table aria-label="الإيراد الشهري"><thead><tr><th>الشهر</th>{CURRENCIES.map(c => <th key={c}>صافي <bdi dir="ltr">{c}</bdi></th>)}</tr></thead>
+    <tbody>{series.months.map(m => <tr key={m.month}><td><bdi dir="ltr">{m.month}</bdi>{m.month === partial ? ' (لسه مش كامل)' : ''}</td>
+      {CURRENCIES.map(c => { const v = net(series, m.month, c); return <td key={c}>{!m.recorded || v === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
+  return <ChartFrame id="revenue-series" table={table}>
+    {CURRENCIES.map(c => <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
+      <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
+        points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>)}
+    <p className="chart-note">كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
+  </ChartFrame>;
+}
+
+export function FunnelChart({ funnel: f, stageName }: { funnel: Funnel; stageName: (k: StageKey) => string }) {
+  const conv = paidOverNew(f);
+  const keys = STAGE_KEYS.filter(k => k !== 'active' && k !== 'lost' && k !== 'disqualified');
+  const table = <table aria-label="قمع التحويل"><thead><tr><th>المرحلة</th><th>عدد الأسر</th><th>العينة</th></tr></thead>
+    <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{f.stageSamples[k] ? numberText(f.stageSamples[k]!.count) : 'غير متاح'}</td></tr>)}</tbody></table>;
+  return <>
+    <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" items={keys.map(k => ({ label: stageName(k), value: f.entered[k], sample: f.stageSamples[k] }))} /></ChartFrame>
+    <p className="chart-note" data-conversion>التحويل = المدفوع ÷ الأسر الجديدة: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}٪ ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
+  </>;
+}

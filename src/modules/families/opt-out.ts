@@ -5,6 +5,7 @@ import type { Tx } from '../../contracts/module';
 // handlers بتوصل HandlerTx (من غير commit) — الاكتفاء بالجزء المشترك.
 type TxLike = Pick<Tx, 'run' | 'actor'>;
 import { normalizeEmail, normalizePhoneForMeta } from '../../integrations/meta-capi';
+import { normalizePhone } from '../../shared/phone';
 import { sha256Hex } from '../../shared/crypto';
 import { ulid } from '../../shared/ulid';
 
@@ -32,18 +33,44 @@ function canonicalEmailForSuppression(email: string | null | undefined): string 
   if (!e) return null;
   const at = e.lastIndexOf('@');
   let local = e.slice(0, at);
-  const domain = e.slice(at + 1);
+  const domain = e.slice(at + 1).replace(/\.+$/, '');
   local = local.split('+')[0]!;
   if (domain === 'gmail.com' || domain === 'googlemail.com') { local = local.replace(/\./g, ''); return local ? `${local}@gmail.com` : null; }
   return local ? `${local}@${domain}` : null;
 }
 
-/** تطبيع رقم سجل الكبت: طيّ الأرقام + البادئة الدولية 00 زي +. */
+/** تطبيع رقم سجل الكبت: نفس مُطبّع مسار الإنشاء المشترك (normalizePhone — E.164 بلا +) عشان
+ * الاتفاق بين المسارين بالبناء (مصر المحلي 01x وصفر الـ trunk وطيّ الأرقام كلها جواه).
+ * رقم مرفوض من المُطبّع = غير قابل للتجزئة (بيتعدّ في عداد unhashable بتاع الملء). */
 function canonicalPhoneForSuppression(raw: string | null | undefined): string | null {
-  let v = foldDigits(raw ?? '').trim();
-  if (v.startsWith('+')) v = v.slice(1);
-  else if (v.startsWith('00')) v = v.slice(2);
-  return normalizePhoneForMeta(v);
+  const v = foldDigits(raw ?? '').trim();
+  if (!v) return null;
+  try {
+    return normalizePhone(v).slice(1);
+  } catch {
+    return null;
+  }
+}
+
+/** بحث مزدوج (الافتراضي الأشد — قرار تصميم قابل للعكس لحد قرار المالك): التطبيع اتشدد في جزء ٨،
+ * وصفوف اتكتبت بكود أقدم (خصوصًا كبت إخفاء الهوية اللي ميتعادش حسابه من كارت مخفي) لازم تفضل مطابقة.
+ * البحث والرفع بيغطوا الهاش القديم والجديد؛ الكتابة بالتطبيع الجديد بس. */
+export async function suppressionMatchIdentities(input: { email?: string | null; phones?: readonly (string | null)[] }): Promise<Identity[]> {
+  const out = await suppressionIdentities(input);
+  const seen = new Set(out.map((i) => `${i.kind}:${i.hash}`));
+  const legacyEmail = normalizeEmail(foldDigits(input.email ?? '').normalize('NFKC').replace(/[​‌‍﻿]/g, '') || null);
+  if (legacyEmail) {
+    const hash = await sha256Hex(legacyEmail);
+    if (!seen.has(`email:${hash}`)) { out.push({ kind: 'email', hash }); seen.add(`email:${hash}`); }
+  }
+  for (const raw of input.phones ?? []) {
+    const lp = normalizePhoneForMeta(foldDigits(raw ?? ''));
+    if (lp) {
+      const hash = await sha256Hex(lp);
+      if (!seen.has(`phone:${hash}`)) { out.push({ kind: 'phone', hash }); seen.add(`phone:${hash}`); }
+    }
+  }
+  return out;
 }
 
 /** هويات الأسرة بصيغة الـ hash (رقم → phone، إيميل → email). المدخل الخام مبيتحفظش. */

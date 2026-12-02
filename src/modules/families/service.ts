@@ -14,7 +14,7 @@ export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
 import { isUlid, ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
-import { isSuppressed, liftSuppression, suppressionIdentities, writeSuppression, type OptOutChannel } from './opt-out';
+import { isSuppressed, liftSuppression, suppressionIdentities, suppressionMatchIdentities, writeSuppression, type OptOutChannel } from './opt-out';
 import { getUserRef, settingNumber } from '../core/queries';
 import {
   ANONYMIZE_REASON_KEYS,
@@ -227,15 +227,16 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
   // بند التشديد ٢ (S7): تعديل الإيميل بيتعامل زي إضافة رقم — الاتجاهين.
   if (emailChanged) {
     const mailIds = await suppressionIdentities({ email: set.email as string | null });
+    const mailMatch = await suppressionMatchIdentities({ email: set.email as string | null });
     if (mailIds.length) {
       if (before.contact_opt_out === 1) writeSuppression(tx, 'messages', mailIds, id, at);
       if (before.ads_opt_out === 1) writeSuppression(tx, 'ads', mailIds, id, at);
-      if (before.contact_opt_out !== 1 && (await isSuppressed(db, 'messages', mailIds))) {
+      if (before.contact_opt_out !== 1 && (await isSuppressed(db, 'messages', mailMatch))) {
         tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [id, at], {
           entity: 'families', entityId: id, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
         });
       }
-      if (before.ads_opt_out !== 1 && (await isSuppressed(db, 'ads', mailIds))) {
+      if (before.ads_opt_out !== 1 && (await isSuppressed(db, 'ads', mailMatch))) {
         tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [id, at], {
           entity: 'families', entityId: id, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
         });
@@ -279,7 +280,7 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   ).results.map((r) => r.phone_e164);
   const ids = await suppressionIdentities({ email: before.email, phones });
   if (optOut) writeSuppression(tx, channel, ids, id, at);
-  else await liftSuppression(db, tx, channel, ids, evidence!, at);
+  else await liftSuppression(db, tx, channel, await suppressionMatchIdentities({ email: before.email, phones }), evidence!, at);
   tx.emit('family.updated', { familyId: id, fields: [flag] });
   await commit(tx);
   return getCard(ctx, id);
@@ -298,7 +299,7 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
       .prepare(`SELECT id, contact_opt_out, ads_opt_out, email FROM families WHERE (contact_opt_out = 1 OR ads_opt_out = 1) AND anonymized_at IS NULL AND deleted_at IS NULL`)
       .all<{ id: string; contact_opt_out: number; ads_opt_out: number; email: string | null }>()
   ).results;
-  let rows = 0, skipped = 0;
+  let rows = 0, skipped = 0, unhashable = 0;
   // العدّ الحقيقي مش بيشوف كتابة الـ tx: هوية مشتركة بين كارتين في نفس التشغيلة كانت بتتعدّ جديدة مرتين.
   // Set في الذاكرة للي اتكتب خلال التشغيلة + عدّ قاعدة البيانات للباقي.
   const written = new Set<string>();
@@ -306,7 +307,11 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
     const phones = (
       await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL').bind(f.id).all<{ phone_e164: string }>()
     ).results.map((r) => r.phone_e164);
-    const ids = await suppressionIdentities({ email: f.email, phones });
+    const rawIds = await suppressionIdentities({ email: f.email, phones });
+    // هوية مكررة جوه نفس الكارت (رقم متسجل مرتين مثلًا) بتضلل العدّ — إزالة تكرار لكل كارت.
+    const seenIds = new Set<string>();
+    const ids = rawIds.filter((i) => (seenIds.has(i.hash) ? false : (seenIds.add(i.hash), true)));
+    if (!ids.length) unhashable++; // كارت ممنوع بلا هوية قابلة للتجزئة — يتراجع بشريًا قبل الإطلاق (G-OPS)
     for (const channel of ['messages', 'ads'] as const) {
       if ((channel === 'messages' ? f.contact_opt_out : f.ads_opt_out) !== 1) continue;
       // العدّ حقيقي: الصف الموجود أصلًا (حتى لو مرفوع) بيتحدث مش بيتكتب من جديد.
@@ -327,9 +332,9 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
       .first<{ n: number }>()
   )!.n;
   // تسجيل التشغيل كحدث (جدول settings ملك موديول core — الحارس بيمنع الكتابة فيه من هنا).
-  tx.emit('families.optOutSuppressionBackfilled', { at, families: flagged.length, rows, skipped, unrecoverableAnonymized: unrecoverable });
+  tx.emit('families.optOutSuppressionBackfilled', { at, families: flagged.length, rows, skipped, unrecoverableAnonymized: unrecoverable, unhashable });
   await commit(tx);
-  return { families: flagged.length, rows, skipped, unrecoverable_anonymized: unrecoverable };
+  return { families: flagged.length, rows, skipped, unrecoverable_anonymized: unrecoverable, unhashable };
 }
 
 // ---------- الأرقام ----------
@@ -371,13 +376,14 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   }
   // بند التشديد ٢: رقم متسجل في سجل الكبت بيفرض opt-out على الكارت (الأشد أمانًا) — القناتين.
   const supNew = await suppressionIdentities({ phones: [c!.phone_e164] });
-  if (await isSuppressed(db, 'messages', supNew)) {
+  const supNewMatch = await suppressionMatchIdentities({ phones: [c!.phone_e164] });
+  if (await isSuppressed(db, 'messages', supNewMatch)) {
     tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [familyId, at], {
       entity: 'families', entityId: familyId, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
     });
     tx.emit('family.updated', { familyId, fields: ['contact_opt_out'] });
   }
-  if (await isSuppressed(db, 'ads', supNew)) {
+  if (await isSuppressed(db, 'ads', supNewMatch)) {
     tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [familyId, at], {
       entity: 'families', entityId: familyId, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
     });

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
 import { suppressionIdentities } from '../src/modules/families/opt-out';
+import { normalizeEmail } from '../src/integrations/meta-capi';
+import { sha256Hex } from '../src/shared/crypto';
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM opt_out_suppression').run();
@@ -267,6 +269,18 @@ describe('تشديدات مراجعة م112 (P1: الملء الرجعي)', () =
     expect(r.json).toMatchObject({ rows: 3, skipped: 1 });
   });
 
+  it('كارت ممنوع بلا هوية قابلة للتجزئة بيتعدّ unhashable في ناتج الملء (N4)', async () => {
+    const c = await createCard('+12125550260', { email: 'fake.unhash@example.test' });
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    await env.DB.prepare('DELETE FROM opt_out_suppression').run();
+    // شيل كل هوياته: بلا أرقام وبلا إيميل — والعلم مفروض يدويًا.
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(c.family.id).run();
+    await env.DB.prepare('UPDATE families SET email = NULL, contact_opt_out = 1, portal_auth_version = portal_auth_version + 1 WHERE id = ?1').bind(c.family.id).run();
+    const r = await req('POST', '/families/backfill-opt-out-suppression', 'admin', {});
+    expect(r.status).toBe(200);
+    expect((r.json as { unhashable: number }).unhashable).toBe(1);
+  });
+
   it('كارت مخفي متعلّم عليه المنع قبل التشديد بيتعدّ كغير قابل للاسترجاع', async () => {
     const x = await createCard('+12125550211', { email: 'fake.gone@example.test' });
     await env.DB.prepare("UPDATE families SET contact_opt_out = 1, anonymized_at = ?2, parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = '[REDACTED]', priority_suggested_reason = NULL, portal_auth_version = portal_auth_version + 1 WHERE id = ?1").bind(x.family.id, new Date().toISOString()).run();
@@ -275,6 +289,32 @@ describe('تشديدات مراجعة م112 (P1: الملء الرجعي)', () =
     expect(r.status).toBe(200);
     expect((r.json as { unrecoverable_anonymized: number }).unrecoverable_anonymized).toBe(1);
     expect((r.json as { rows: number }).rows).toBe(0);
+  });
+});
+
+describe('تشديدات مراجعة م112 (بحث مزدوج عن صفوف التطبيع القديم)', () => {
+  it('صف اتكتب بالتطبيع القديم (جيميل بالنقط) بيمسك كارت جديد بنفس الصيغة المنقطة (N1 جزء ٨)', async () => {
+    // محاكاة صف pre-جزء-٨: hash الإيميل زي ما اتكتب (بالنقط) من غير تكنية.
+    // الاتجاه المحسوس: الشخص بيرجع يكتب نفس إيميله المنقط — البحث المزدوج بيمسكه.
+    const legacy = await sha256Hex(normalizeEmail('fake.legacy.dotted@gmail.com')!);
+    await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES (?1, 'messages', 'email', ?2, NULL, 'opt_out', ?3, 'user:u_admin')")
+      .bind(crypto.randomUUID(), legacy, new Date().toISOString()).run();
+    const c = await createCard('+12125550250', { email: 'fake.legacy.dotted@gmail.com' }); // نفس الصيغة المنقطة
+    expect(await flags(c.family.id)).toMatchObject({ contact_opt_out: 1, ads_opt_out: 0 });
+  });
+
+  it('الرفع بيغطي صف التطبيع القديم كمان (بحث مزدوج في الرفع)', async () => {
+    const legacy = await sha256Hex(normalizeEmail('fake.legacy.lift@gmail.com')!);
+    await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES (?1, 'messages', 'email', ?2, NULL, 'opt_out', ?3, 'user:u_admin')")
+      .bind(crypto.randomUUID(), legacy, new Date().toISOString()).run();
+    const c = await createCard('+12125550251', { email: 'fake.legacy.lift@gmail.com' }); // نفس الصيغة المنقطة بتمسك بالبحث المزدوج
+    expect((await flags(c.family.id))?.contact_opt_out).toBe(1);
+    const r = await req('POST', `/families/${c.family.id}/opt-out`, 'admin', { opt_out: false, expected_updated_at: await fresh(c.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)' });
+    expect(r.status).toBe(200);
+    const row = await env.DB.prepare('SELECT lifted_at FROM opt_out_suppression WHERE identity_hash = ?1').bind(legacy).first<{ lifted_at: string | null }>();
+    expect(row?.lifted_at).toBeTruthy();
+    const c2 = await createCard('+12125550252', { email: 'fake.legacy.lift@gmail.com' }); // الصيغة المنقطة نفسها بقت مفتوحة
+    expect((await flags(c2.family.id))?.contact_opt_out).toBe(0);
   });
 });
 

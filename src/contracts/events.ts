@@ -87,7 +87,7 @@ export interface EventPayloads {
   'family.prioritySuggested': { familyId: Ulid; priority: 'hot' | 'warm' | 'cold'; /** مفتاح من PRIORITY_REASON_KEYS (مفيش نص حر في الأحداث). */ reason: string };
   'family.merged': { targetFamilyId: Ulid; sourceFamilyId: Ulid };
   'family.anonymized': { familyId: Ulid };
-  'families.optOutSuppressionBackfilled': { at: IsoDateTime; families: number; rows: number; skipped: number; unrecoverableAnonymized: number };
+  'families.optOutSuppressionBackfilled': { at: IsoDateTime; families: number; rows: number; skipped: number; unrecoverableAnonymized: number; unhashable: number };
   'family.mergeAuditRedaction': { familyId: Ulid; unit: 'subscriptions' | 'pipeline' | 'trials' };
   'trial.booked': { trialId: Ulid; familyId: Ulid; childId: Ulid; teacherId: Ulid; startsAt: IsoDateTime };
   'trial.rescheduled': { trialId: Ulid; familyId: Ulid; newTrialId: Ulid };

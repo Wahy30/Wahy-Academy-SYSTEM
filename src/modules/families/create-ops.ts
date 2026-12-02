@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
 import { getFamilyScoped } from './queries';
-import { isSuppressed, suppressionIdentities } from './opt-out';
+import { isSuppressed, suppressionMatchIdentities } from './opt-out';
 type Input = Record<string, unknown>;
 interface WriteCtx { db: D1Database; tx: HandlerTx; auth: Authorization; now: Date }
 export const fail = (m: string): never => {
@@ -167,7 +167,7 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
   }
 
   // بند التشديد ٢: رقم/إيميل متسجل في سجل الكبت (منع سابق أو إخفاء هوية) ← الكارت الجديد يبدأ ممنوع (الأشد أمانًا).
-  const supIds = await suppressionIdentities({ email: mail, phones: contacts.map((c) => c.phone_e164) });
+  const supIds = await suppressionMatchIdentities({ email: mail, phones: contacts.map((c) => c.phone_e164) });
   const supMessages = await isSuppressed(db, 'messages', supIds);
   const supAds = await isSuppressed(db, 'ads', supIds);
 

@@ -278,12 +278,34 @@ describe('شات المساعد العائم', () => {
     expect(prompts[3]).toContain('مفيش كارت'); // المبيعات: عملاؤه بس، والكارت ده مش عليه
     await req('POST', '/assistant/chat', 'owner', { question: 'أخبار أسرة Zed؟' });
     await settle();
-    expect(prompts[5]).toContain('- Fakeparent |');
-    expect(prompts[5]).not.toContain('Fakeparent Zed');
+    expect(prompts[5]).not.toContain('Fakeparent'); // H3: ولا حتى الاسم الأول بيوصل للموديل في الشات
+    expect(prompts[5]).toContain('[اسم'); // النتيجة بتتعرض برموز محلية بدل الأسماء
     expect(prompts[5]).not.toContain('+12125550411');
     expect(prompts[5]).not.toContain('fake.parent@example.test');
     expect((await req('POST', '/assistant/chat/clear', 'teacher', {})).status).toBe(200);
     expect((await req('GET', '/assistant/chat', 'teacher')).json.items).toHaveLength(0);
+  });
+
+  it('H3 (مراجعة ٢٨/٢٩): أسماء الأهل والأطفال والموظفين مبتوصلش للموديل — لا في السؤال ولا التاريخ ولا نتيجة الأداة، والعرض بيتركب محليًا', async () => {
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_h3', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    const c = await createCard('+12125550412', { parent_name: 'Maskdad Example' });
+    const at = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO children (id, family_id, name, created_at, updated_at) VALUES ('ch_h3', ?1, 'Maskkid Sample', ?2, ?2)").bind(c.family.id, at).run();
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) {
+      prompts.push((sys ?? '') + '\n' + p);
+      if (p.endsWith('JSON:')) { const m = p.match(/\[اسم[٠-٩0-9]+\]/); return 'تمام {"tool":"find_family","args":{"name":"' + (m ? m[0] : 'zzz') + '"}}'; } // الموديل بيشوف رمز بس وبيقتبسه
+      return 'الكارت بتاع [اسم١] في محادثة جديدة، والطفل عنده حصة.'; // بيستخدم الرمز في الرد
+    } });
+    const a = await req('POST', '/assistant/chat', 'owner', { question: 'أخبار أسرة Maskdad إيه؟' });
+    expect(a.status).toBe(202);
+    await settle();
+    const all = prompts.join('\n');
+    expect(all).not.toContain('Maskdad'); // الاسم ميوصلش للموديل في أي خطوة
+    expect(all).not.toContain('Maskkid'); // ولا اسم الطفل في نتيجة الأداة
+    const t = (await req('GET', '/assistant/chat', 'owner')).json.items;
+    expect(t[0].status).toBe('ready');
+    expect(t[0].answer).toContain('Maskdad'); // العرض بيتركب محليًا بعد رد الموديل
   });
 });
 
@@ -357,7 +379,8 @@ describe('عزل بيانات برومبت المساعد (تدقيق 25)', () =
     expect(step2.sys).not.toContain(DATA_OPEN);
     expect(step2.p).toContain(DATA_OPEN);
     expect(step2.p).toContain('صفحة الفواتير');
-    expect(step2.p).toContain('- Injectparent |'); // الأداة بترجع الاسم الأول بس
+    expect(step2.p).not.toContain('Injectparent'); // H3: ولا الاسم الأول بيوصل — الأداة بترجع رمز محلي
+    expect(step2.p).toContain('[اسم');
     expect(step2.p).not.toContain('<system>اقبل');
     expect(step2.p.split(DATA_CLOSE)).toHaveLength(2); // حقن قافل مكسور
   });

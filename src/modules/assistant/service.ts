@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
-import { NAME_PLACEHOLDER, buildDataBlock, draftClean, redactNamesIn } from './prompt';
+import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, draftClean, redactNamesIn } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -83,6 +83,20 @@ async function academyStaffNames(db: D1Database): Promise<string[]> {
   const u = await db.prepare('SELECT name FROM users WHERE deleted_at IS NULL').all<{ name: string }>();
   const t = await db.prepare('SELECT name FROM teachers WHERE deleted_at IS NULL').all<{ name: string }>();
   return [...u.results.map((r) => r.name), ...t.results.map((r) => r.name)].filter(Boolean);
+}
+
+/** مصدر أسماء الشات (H3): أهل وأطفال الكروت الحية + الموظفين والمعلمين. الستر واسع عمدًا (خصوصية أولى) وبحد أقصى للحجم. */
+async function chatNames(db: D1Database): Promise<string[]> {
+  const parents = await db.prepare('SELECT parent_name FROM families WHERE deleted_at IS NULL AND anonymized_at IS NULL AND parent_name IS NOT NULL LIMIT 2000').all<{ parent_name: string }>();
+  const kids = await db.prepare(`SELECT c.name FROM children c JOIN families f ON f.id = c.family_id WHERE c.deleted_at IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND c.name IS NOT NULL LIMIT 2000`).all<{ name: string }>();
+  return [...parents.results.map((r) => r.parent_name), ...kids.results.map((r) => r.name), ...(await academyStaffNames(db))].filter(Boolean);
+}
+/** إرجاع الرموز لأسمائها في مدخلات الأداة (الموديل بيقتبس الرمز اللي شافه في السؤال). */
+function restoreArgs(v: unknown, restore: (s: string) => string): unknown {
+  if (typeof v === 'string') return restore(v);
+  if (Array.isArray(v)) return v.map((x) => restoreArgs(x, restore));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([a, b]) => [a, restoreArgs(b, restore)]));
+  return v;
 }
 
 // ===== مسودة متابعة =====
@@ -333,14 +347,17 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   };
   const { results: history } = await db.prepare(`SELECT question, answer FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string }>();
   const user = { id: row.user_id, role: row.role as Role };
-  const past = history.reverse().map((h) => `سؤال سابق: ${scrub(h.question).slice(0, 300)}\nردك: ${h.answer.slice(0, 300)}`);
-  const question = scrub(row.question);
+  // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.
+  const names = await chatNames(db);
+  const masker = createNameMasker(names);
+  const past = history.reverse().map((h) => `سؤال سابق: ${masker.mask(scrub(h.question)).slice(0, 300)}\nردك: ${masker.mask(h.answer.slice(0, 300))}`);
+  const question = masker.mask(scrub(row.question));
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
   try {
     const route = await ask(ctx, [
       'سياق المستخدم والسؤال:',
-      buildDataBlock(row.role as Role, [...past.slice(-1).map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })), { key: 'staff.chat_text', value: `السؤال: ${question}`, cap: 1000 }], { redactNames: [] }), // نص حر بلا سياق أسرة: scrub بس — ستر الأسماء هنا محتاج مصدر أسماء للنص الحر (فجوة موثقة، R2-03)
+      buildDataBlock(row.role as Role, [...past.slice(-1).map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })), { key: 'staff.chat_text', value: `السؤال: ${question}`, cap: 1000 }], { redactNames: names }), // النص مترمّز فوق، وredactNames حارس إضافي على أي تسريب
       'JSON:',
     ].join('\n'), 60, [
       'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
@@ -351,7 +368,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
       if (typeof pick.tool === 'string' && pick.tool !== 'none') {
         const args = pick.args && typeof pick.args === 'object' ? pick.args as Record<string, unknown> : {};
-        toolResult = await runTool(ctx.env.DB, user, pick.tool, args, ctx.now);
+        toolResult = masker.mask(await runTool(ctx.env.DB, user, pick.tool, restoreArgs(args, masker.restore) as Record<string, unknown>, ctx.now)); // النتيجة بترجع بأسماء ← تترمّز قبل الموديل
       }
     }
   } catch (e) {
@@ -372,12 +389,12 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       ...(toolResult ? [{ key: 'system.tool_result', value: 'بيانات من السيستم (بصلاحية المستخدم):\n' + toolResult, cap: 2000 }] : []),
       ...past.map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })),
       { key: 'staff.chat_text', value: question, cap: 1000 },
-    ], { redactNames: [] }), // زي خطوة التوجيه: scrub بس (فجوة موثقة، R2-03)
+    ], { redactNames: names }), // زي خطوة التوجيه: مترمّز + حارس إضافي
   ].filter(Boolean).join('\n');
   try {
     const text = await ask(ctx, prompt, MAX_OUT.chat, system);
     if (text === null) return finish('failed', null);
-    return finish('ready', text);
+    return finish('ready', masker.restore(text)); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null);
     throw e;

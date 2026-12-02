@@ -50,12 +50,8 @@ function namePatterns(names: readonly string[]): string[] {
   }
   return [...pats].sort((a, b) => b.length - a.length);
 }
-/** الأسماء المعروفة من سياق التشغيل (ولي الأمر + الأطفال) بتتستر من الحقول الـ redacted قبل الموديل (R2). الستر متعمد واسع: الاسم بيتبدل بـ [اسم] في أي موضع ككلمة كاملة، بما فيه لو الكلمة ليها معنى عادي (خصوصية أولى). */
-export function redactNamesIn(value: string, names?: readonly string[]): string {
-  const pats = namePatterns(names ?? []);
-  if (!pats.length) return value;
-  const chars = [...value];
-  const { n, idx } = normWithMap(value, chars);
+/** مواضع مطابقات الأسماء في نص (مشترك بين الستر والترميز): نفس قواعد الجدول المعتمدة — بلا تغيير سلوك. */
+function findNameSpans(chars: string[], n: string, idx: number[], pats: readonly string[]): [number, number][] {
   const rx = new RegExp('(?<!\\p{L})(?<pre>(?:[وف])?(?:(?:[بلك])?(?:ال)?|لل))(?<nm>' + pats.join('|') + ')(?!\\p{L})', 'gu'); // الحدود: مش حرف على الجنبين (الأرقام مش حروف)
   const spans: [number, number][] = [];
   for (const m of n.matchAll(rx)) {
@@ -67,9 +63,46 @@ export function redactNamesIn(value: string, names?: readonly string[]): string 
     if (NAME_GUARD.has(chars.slice(so, eo).filter((c) => !NAME_MARK.has(c.codePointAt(0)!)).join(''))) continue;
     spans.push([so, eo]);
   }
+  return spans;
+}
+/** الأسماء المعروفة من سياق التشغيل (ولي الأمر + الأطفال) بتتستر من الحقول الـ redacted قبل الموديل (R2). الستر متعمد واسع: الاسم بيتبدل بـ [اسم] في أي موضع ككلمة كاملة، بما فيه لو الكلمة ليها معنى عادي (خصوصية أولى). */
+export function redactNamesIn(value: string, names?: readonly string[]): string {
+  const pats = namePatterns(names ?? []);
+  if (!pats.length) return value;
+  const chars = [...value];
+  const { n, idx } = normWithMap(value, chars);
+  const spans = findNameSpans(chars, n, idx, pats);
   let out = chars;
   for (const [so, eo] of spans.sort((a, b) => b[0] - a[0])) out = [...out.slice(0, so), '[اسم]', ...out.slice(eo)];
   return out.join('');
+}
+/** ترميز قابل للعكس محليًا (H3، مراجعة ٢٨/٢٩): كل مطابقة اسم بتتبدل برمز فريد [اسم١] [اسم٢]… والخريطة بتفضل عندنا — الموديل مبيشوفش اسم أبدًا، والعرض بيتركب بعد رده. نفس قواعد المطابقة بتاعة الستر. */
+export interface NameMasker { mask(value: string): string; restore(text: string): string }
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+export function createNameMasker(names: readonly string[]): NameMasker {
+  const pats = namePatterns(names);
+  const map = new Map<string, string>();
+  let k = 0;
+  return {
+    mask(value) {
+      if (!pats.length || !value) return value;
+      const chars = [...value];
+      const { n, idx } = normWithMap(value, chars);
+      const spans = findNameSpans(chars, n, idx, pats).sort((a, b) => b[0] - a[0]);
+      let out = chars;
+      for (const [so, eo] of spans) {
+        const token = `[اسم${String(++k).replace(/\d/g, (d) => AR_DIGITS[+d]!)}]`;
+        map.set(token, chars.slice(so, eo).join(''));
+        out = [...out.slice(0, so), token, ...out.slice(eo)];
+      }
+      return out.join('');
+    },
+    restore(text) {
+      let out = text;
+      for (const [token, original] of map) out = out.split(token).join(original);
+      return out;
+    },
+  };
 }
 export const NAME_PLACEHOLDER = '[الاسم]'; // R2-01: مكان الاسم الأول في المدخلات الذكية — الاسم الحقيقي بيتركب محليًا بعد رد الموديل (قرار بالأشد أمانًا، قابل للعكس بموافقة أحمد)
 export interface BuildDataOptions { redactNames: readonly string[] } // R2-03: سياق الستر إجباري — كل موضع بيختار صراحة (فاضي [] = scrub بس، موثق)

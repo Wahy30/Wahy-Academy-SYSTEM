@@ -750,6 +750,25 @@ describe('Codex PR #24 review fixes',()=>{
     expect(second.egp_journal_id).toBe(first.egp_journal_id);
   });
 });
+describe('month-close treasury allowlist regression (0104 covers Codex PR #24 re-review)',()=>{
+  const rate2=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:key()});
+  beforeEach(async()=>{for(const t of ['fx_conversion','owner_drawing','owner_contribution'] as const)await enable(t);});
+  it('closes a month with posted fx conversion, owner drawing and contribution present',async()=>{
+    await rate2('2026-01-01',48_500_000);
+    await recordOwnerContribution(ctx(owner),{transaction_id:ulid(),account_id:'la_cash',currency:'EGP',amount:1000,posting_date:'2026-01-10'});
+    await recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:'la_cash',currency:'EGP',amount:300,posting_date:'2026-01-10'});
+    await convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:'la_cash',egp_account_id:'la_bank',usd_amount:10000,egp_amount:485000,posting_date:'2026-01-10'});
+    const st=await readPeriodState(ctx(owner),'2026-01');
+    const closed=await changePeriodLock(ctx(owner),{period:'2026-01',action:'close',expected_version:st.version,expected_locked:false});
+    expect(closed.locked).toBe(true);
+    await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:closed.version,expected_locked:true,reason:'regression test cleanup'});
+  });
+  it('lint: every registered financial_source_types code is in the unsupported_source allowlist',async()=>{
+    const allowed=new Set(['invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','fx_conversion','owner_drawing','owner_contribution','journal_reversal']);
+    const registered=(await env.DB.prepare('SELECT code FROM financial_source_types').all<{code:string}>()).results.map(r=>r.code);
+    expect(registered.filter(c=>!allowed.has(c))).toEqual([]);
+  });
+});
 describe('M47 CSV import (template format)',()=>{
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
   const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});

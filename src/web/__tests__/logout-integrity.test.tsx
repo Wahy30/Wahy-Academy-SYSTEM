@@ -1,0 +1,91 @@
+// Audit 25 High 2 / Medium 3 (verified at tip): a failed logout must never LOOK signed out (staff + family),
+// and a portal link must never show the previous session's family when verify fails.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+import { Portal } from '../PublicPages';
+import { type Me } from '../api';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+const fakeMe = (): Me => ({ user: { id: 'fictional-user-a', name: 'موظف تجريبي', username: 'fictional', role: 'owner', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.owner) });
+const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const meView = { parent_first_name: 'Amina', timezone: 'America/New_York', children: [], lessons: [], invoices: [], reports: [] };
+let host: HTMLDivElement, root: Root;
+const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
+const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label);
+const click = async (label: string) => { const b = button(label); expect(b, 'button ' + label).toBeDefined(); await act(async () => { b!.click(); }); };
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  sessionStorage.clear();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
+
+describe('staff logout (App)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>, logouts: number;
+  beforeEach(() => {
+    logouts = 0;
+    fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/auth/me') return response(fakeMe());
+      if (url === '/api/auth/logout') { logouts++; return response({ error: { code: 'internal' } }, 500); }
+      if (url === '/api/users') return response({ users: [] });
+      if (url === '/api/settings/labels/stages') return response({ labels: [] });
+      if (url === '/api/meta/connection') return response({ configured: false, connection_status: 'not_configured', pull_status: 'not configured' });
+      return response({ error: { code: 'not_found' } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  it('failed logout keeps the session on screen and marks it pending', async () => {
+    await render(<App />);
+    expect(button('خروج')).toBeDefined();
+    await click('خروج');
+    expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي'); // لسه جوه، مش «اتسجل خروجك»
+    expect(host.querySelector('[role="alert"]')).not.toBeNull(); // رسالة إن الخروج فشل
+    expect(sessionStorage.getItem('wahy.logoutPending')).toBe('1');
+  });
+  it('double click sends one logout request', async () => {
+    await render(<App />);
+    const b = button('خروج')!;
+    await act(async () => { b.click(); b.click(); });
+    expect(logouts).toBe(1);
+  });
+  it('a pending logout is retried before showing data on next load', async () => {
+    sessionStorage.setItem('wahy.logoutPending', '1');
+    await render(<App />);
+    expect(logouts).toBeGreaterThanOrEqual(1);
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false); // متجيبش بيانات قبل ما الخروج ينجح
+  });
+});
+
+describe('family portal (PublicPages)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>, meCalls: number, verifyStatus: number, logoutStatus: number;
+  beforeEach(() => {
+    meCalls = 0; verifyStatus = 200; logoutStatus = 200;
+    fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/portal/verify') return response(verifyStatus === 200 ? { ok: true } : { error: { code: 'unauthorized' } }, verifyStatus);
+      if (url === '/api/portal/logout') return response({ ok: true }, logoutStatus);
+      if (url === '/api/portal/me') { meCalls++; return response(meView); }
+      if (url === '/api/portal/login') return response({ ok: true });
+      return response({ error: { code: 'not_found' } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  it('failed portal logout keeps the family data with an error, not the sign-in form', async () => {
+    window.history.replaceState(null, '', '/portal');
+    logoutStatus = 500;
+    await render(<Portal />);
+    expect(host.textContent).toContain('Assalamu alaikum Amina');
+    await click('Sign out');
+    expect(host.textContent).toContain('Assalamu alaikum Amina'); // متظهرش «سجّلت خروجك»
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(sessionStorage.getItem('wahy.logoutPending')).toBe('1');
+  });
+  it('a failed link verify never loads /portal/me (no previous family data)', async () => {
+    window.history.replaceState(null, '', '/portal?t=fake-link-token');
+    verifyStatus = 401;
+    await render(<Portal />);
+    expect(meCalls).toBe(0);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('Assalamu alaikum');
+  });
+});

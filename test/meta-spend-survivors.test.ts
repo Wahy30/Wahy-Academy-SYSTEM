@@ -20,11 +20,11 @@ const header='date,account,campaign_id,adset_id,ad_id,spend,spend_charged,curren
 const line=(day='01',spend='10000',campaign='',adset='',ad='')=>['2026-01-'+day,'egp',campaign,adset,ad,spend,11700,'EGP','50.1200',20,3,1].join(',');
 const usdLine='2026-01-01,usd,,,,99,,USD,,0,0,0';
 const csv=(...rows:string[])=>[header,...rows].join('\n');
-const manual=(body:unknown)=>call(frt,'POST',path,{role:'marketing',body});
+const manual=(body:unknown)=>call(frt,'POST',path,{role:'owner',body});
 const list=(q=range)=>call(frt,'GET',path+q,{role:'marketing'});
 async function raw(body:BodyInit|null, options:{url?:string; media?:string; length?:string; db?:D1Database}={}) {
   const app=createApp(frt,{resolvePrincipal:fakeResolver}),ctx=createExecutionContext();
-  const request=new Request(ORIGIN+(options.url??path+'/import'),{method:'POST',headers:{'content-type':options.media??'text/csv','x-test-role':'marketing',origin:ORIGIN},body});
+  const request=new Request(ORIGIN+(options.url??path+'/import'),{method:'POST',headers:{'content-type':options.media??'text/csv','x-test-role':'owner',origin:ORIGIN},body});
   if(options.length!==undefined) request.headers.set('content-length',options.length);
   const result=await app.fetch(request,{...env,DB:options.db??env.DB},ctx);
   await waitOnExecutionContext(ctx);return result;

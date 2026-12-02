@@ -12,9 +12,9 @@ const usd={date:'2026-01-01',account:'usd',currency:'USD',spend:99,impressions:0
 const header='date,account,campaign_id,adset_id,ad_id,spend,spend_charged,currency,egp_per_usd,impressions,conversations,leads';
 const line=(day='01',spend=10000,campaign='',adset='',ad='')=>['2026-01-'+day,'egp',campaign,adset,ad,spend,11700,'EGP','50.1200',20,3,1].join(',');
 const csv=(...rows:string[])=>[header,...rows].join('\r\n');
-const manual=(body:unknown,role:Role='marketing',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
+const manual=(body:unknown,role:Role='owner',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
 const list=(query=range,role:Role='marketing')=>call(frt,'GET',path+query,{role});
-async function upload(body:string|Uint8Array,role:Role='marketing',db=env.DB) {
+async function upload(body:string|Uint8Array,role:Role='owner',db=env.DB) {
   const app=createApp(frt,{resolvePrincipal:fakeResolver}), ctx=createExecutionContext();
   const res=await app.fetch(new Request(ORIGIN+path+'/import',{method:'POST',headers:{'content-type':'text/csv; charset=utf-8','x-test-role':role,origin:ORIGIN},body:typeof body==='string'?body:body.buffer as ArrayBuffer}),{...env,DB:db},ctx);
   await waitOnExecutionContext(ctx); return res;
@@ -25,7 +25,7 @@ beforeEach(async()=>{await env.DB.prepare('DELETE FROM ad_spend_daily').run();})
 
 describe('meta permission and data contract',()=>{
   it.each(['owner','admin','marketing','sales','coordinator','teacher'] as const)('%s read/manage matrix',async role=>{
-    const read=['owner','admin','marketing','sales'].includes(role),write=['owner','marketing'].includes(role);
+    const read=['owner','admin','marketing','sales'].includes(role),write=['owner'].includes(role);
     expect((await list(range,role)).status).toBe(read?200:403);
     expect((await manual(base,role)).status).toBe(write?200:403);
     expect((await upload(csv(line('02')),role)).status).toBe(write?200:403);
@@ -120,7 +120,7 @@ describe('meta CSV atomicity and idempotency',()=>{
       if(!raced){raced=true;expect((await manual({...base,spend:changed?10001:10000})).status).toBe(200);}
       return real.batch(stmts);
     };
-    const result=await manual(base,'marketing',proxy);
+    const result=await manual(base,'owner',proxy);
     expect(result.status).toBe(changed?409:200);
     if(!changed)expect(await result.json()).toEqual({inserted:0,skipped:1});
     else expect(await result.json()).toMatchObject({error:{message:'conflicting rows: 1'}});
@@ -131,7 +131,7 @@ describe('meta CSV atomicity and idempotency',()=>{
     proxy.prepare=real.prepare.bind(real);
     let raced=false;
     proxy.batch=async stmts=>{if(!raced){raced=true;expect((await manual(base)).status).toBe(200);}return real.batch(stmts);};
-    const r=await upload(csv(line('02'),line()),'marketing',proxy);
+    const r=await upload(csv(line('02'),line()),'owner',proxy);
     expect(r.status).toBe(409);expect(await rows()).toBe(1);expect(await audits()-before).toBe(1);
     expect(await (await upload(csv(line('02'),line()))).json()).toEqual({inserted:1,skipped:1});
     expect(await rows()).toBe(2);expect(await audits()-before).toBe(2);

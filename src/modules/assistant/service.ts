@@ -407,7 +407,9 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     const text = await ask(ctx, prompt, MAX_OUT.chat, system);
     if (text === null) return finish('failed', null);
     // النسخة الآمنة بتتخزن مترمّزة ومغسولة بقاموس اللحظة (حتى لو الموديل لفظ اسمًا من عنده) — العرض بيتركب من الأصل.
-    return finish('ready', masker.restore(text), JSON.stringify({ q: question, a: masker.mask(scrub(text)) })); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
+    // مراجعة جزء ٢٠ N1: رمز مقتبس من التاريخ أو حرفي مش في خريطة الطلب ده مبيطلعش خام — بيتحول لـ [اسم] في العرض.
+    const display = masker.restore(text).replace(/\[(?:[0-9A-Z]{6})?اسم[٠-٩0-9]+\]/g, '[اسم]');
+    return finish('ready', display, JSON.stringify({ q: question, a: masker.mask(scrub(text)) })); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null);
     throw e;

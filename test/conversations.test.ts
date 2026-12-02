@@ -334,6 +334,17 @@ describe('شات المساعد العائم', () => {
     await env.DB.prepare("UPDATE teachers SET deleted_at = NULL WHERE id = 'tch_h1'").run();
   });
 
+  it('مراجعة جزء ٢٠ N1: الموديل لو اقتبس رمز قديم من التاريخ ← العرض بيحط [اسم] مكانه، مبيطلعش خام', async () => {
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_n1', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    setFakeAssistantModel({ async complete(p) { return p.endsWith('JSON:') ? '{"tool":"none"}' : 'زي ما قلت قبل كده لـ [0QW7K2اسم٣] واللي هو [اسم٢] كمان: تمام.'; } }); // رموز من طلبات قديمة/حرفية — مش في خريطة الطلب ده
+    await req('POST', '/assistant/chat', 'owner', { question: 'سؤال عام' });
+    await settle();
+    const t = (await req('GET', '/assistant/chat', 'owner')).json.items[0];
+    expect(t.answer).not.toMatch(/\[[0-9A-Z]{6}اسم/); // ولا رمز مملح خام
+    expect(t.answer).not.toContain('[اسم٢]'); // ولا رمز حرفي مرقم
+    expect(t.answer).toContain('[اسم]'); // مكانهم placeholder عام
+  });
+
   it('تدقيق ٣١ Medium 4: رمز حرفي في السؤال مبيتفسرش كاسم — البادئة العشوائية لكل طلب بتعزل الرموز', async () => {
     await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_m4', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
     await createCard('+12125550417', { parent_name: 'Literaldad Sample' });
@@ -344,7 +355,8 @@ describe('شات المساعد العائم', () => {
     const all = prompts.join('\n');
     expect(all).not.toContain('Literaldad');
     const t = (await req('GET', '/assistant/chat', 'owner')).json.items[0];
-    expect(t.answer).toContain('[اسم١]'); // الرمز الحرفي يفضل زي ما هو في العرض — مبيتسترجعش لاسم غلط
+    expect(t.answer).not.toContain('[اسم١]'); // الرمز الحرفي مبيتسترجعش لاسم غلط — بيتحول لـ [اسم] عام في العرض (مراجعة جزء ٢٠ N1)
+    expect(t.answer).toContain('[اسم]');
     expect(t.answer).toContain('Literaldad'); // الاسم الحقيقي بيتركب من رمزه المملح بس
   });
 

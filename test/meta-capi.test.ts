@@ -8,6 +8,7 @@ import { runEvery5m, runDaily } from '../src/worker/cron';
 import { b64url, sha256Hex } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { setMetaCapiFetcher } from '../src/modules/meta/capi';
+import { suppressionIdentities } from '../src/modules/families/opt-out';
 import { buildCapiEvent } from '../src/integrations/meta-capi';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -26,7 +27,7 @@ const defaultReply = () => (url: string) => {
     : url.includes('usersreplace') || url.endsWith('/users') ? { num_received: rows }
     : { id: '987654321' }), { status: 200 });
 };
-let reply: (url: string) => Response = defaultReply();
+let reply: (url: string) => Response | Promise<Response> = defaultReply();
 let phoneSeq = 400;
 
 const settle = async () => { for (let i = 0; i < 16; i++) { await runOutbox(local, frt, new Date()); await runJobs(local, frt, new Date(), 20); } };
@@ -830,6 +831,33 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(row!.em_hash).toBe(em); // الدليل محفوظ للتدخل اليدوي
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND dedupe_key LIKE 'meta_audience_remove_failed:%'")).toBe(1); // تنبيه مالك
     expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove' AND status IN ('queued','running')")).toBe(0); // مفيش إعادة بعد الحد
+  });
+
+  it('تدقيق ٣١ High LIKELY: كبت إعلاني اتسجل أثناء رفع الدفعة ← العضو ميتسجلش نشط وإزالة تعويضية بتتجدول بالدليل', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    await payment(a.id);
+    const ids = await suppressionIdentities({ email: a.email, phones: [a.phone] });
+    const at = new Date().toISOString();
+    const okReply = reply;
+    reply = async (url) => { // الكبت بييجي في نافذة الشبكة: بعد فحص ما قبل الإرسال وقبل قيود السجل
+      if (url.includes('usersreplace')) {
+        for (const [i, idn] of ids.entries()) await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES (?1, 'ads', ?2, ?3, NULL, 'opt_out', ?4, 'user:u_owner')")
+          .bind('supp_race_' + i, idn.kind, idn.hash, at).run();
+        return new Response('{"num_received":1}', { status: 200 });
+      }
+      return okReply(url);
+    };
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await runJobs(local, frt, new Date(), 20);
+    reply = okReply;
+    expect(calls.filter((c) => c.url.includes('usersreplace'))).toHaveLength(1); // الدفعة اترفعت فعلًا (الكبت جه متأخر)
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE family_id = ?1 AND removed_at IS NULL", a.id)).toBe(0); // ميتسجلش نشط — ممنوع مسح removed_at لمكبوت
+    const job = await env.DB.prepare("SELECT payload_json FROM jobs WHERE type = 'meta.audienceRemove' ORDER BY created_at DESC LIMIT 1").first<{ payload_json: string }>();
+    expect(job).not.toBeNull(); // إزالة تعويضية اتجدولت (ممكن تكون خلصت في نفس الجولة)
+    expect(job!.payload_json).toContain('member_hashes');
+    await settle(); // الإزالة التعويضية بتكمل من غير ما تبوظ حاجة
   });
 
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {

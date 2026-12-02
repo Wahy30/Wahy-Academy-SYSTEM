@@ -421,14 +421,15 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   const cursor0 = job.cursor ?? '1:';
   // فحص وقت الإرسال (مراجعة 28 H1): كارتان غير مدمجين بيشاركوا هوية — أعلام الكارت لوحدها مبتمنعش إعادة رفع
   // شخص اتمنع إعلانيًا من كارت تاني. سجل الكبت (ببحثه المزدوج: تطبيع قديم + جديد) هو المرجع.
-  const suppressedAdsHashes = new Set(
+  const readSuppressedAds = async () => new Set(
     (await env.DB.prepare("SELECT identity_hash FROM opt_out_suppression WHERE channel = 'ads' AND lifted_at IS NULL").all<{ identity_hash: string }>()).results.map((r) => r.identity_hash),
   );
-  const adsSuppressed = async (email: string | null, phone: string | null): Promise<boolean> => {
-    if (!suppressedAdsHashes.size) return false;
+  const adsSuppressed = async (set: Set<string>, email: string | null, phone: string | null): Promise<boolean> => {
+    if (!set.size) return false;
     const ids = await suppressionMatchIdentities({ email, phones: [phone] });
-    return ids.some((i) => suppressedAdsHashes.has(i.hash));
+    return ids.some((i) => set.has(i.hash));
   };
+  const suppressedAdsHashes = await readSuppressedAds();
   // مرحلة الإزالة: بعد آخر صفحة استحقاق، أي عضو في السجل last_sent_at أقدم من بداية التشغيل ده بيتشال من ميتا (opt-out/تخفي/قفل بيفضلوا مستهدَفين لولاه).
   if (cursor0.startsWith('rem:')) {
     const afterHash = cursor0.slice(4);
@@ -482,7 +483,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
         const p = await audienceFamiliesPage(env.DB, run.audience_key, cur, AUDIENCE_BATCH + 1);
         const b = p.slice(0, AUDIENCE_BATCH);
         for (const f of b) {
-          if (await adsSuppressed(f.email, f.phone)) continue; // نفس شرط الإرسال: هوية مكبوتة مش مستحقة
+          if (await adsSuppressed(suppressedAdsHashes, f.email, f.phone)) continue; // نفس شرط الإرسال: هوية مكبوتة مش مستحقة (اللقطة بتتقري من جديد مع كل استدعاء جوب)
           const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
           if (h.em || h.ph) eligibleHashes.add(await sha256Hex((h.em ?? '') + ':' + (h.ph ?? ''))); // نفس صيغة سطر السجل بالظبط
         }
@@ -505,29 +506,46 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   }
   const page = await audienceFamiliesPage(env.DB, run.audience_key, after ?? '', AUDIENCE_BATCH + 1);
   const batch = page.slice(0, AUDIENCE_BATCH), last = page.length <= AUDIENCE_BATCH;
-  const rows: { em: string; ph: string; familyId: string }[] = [];
+  const rows: { em: string; ph: string; familyId: string; email: string | null; phone: string | null }[] = [];
   for (const f of batch) {
-    if (await adsSuppressed(f.email, f.phone)) continue; // هوية مكبوتة إعلانيًا (من كارت تاني مشارك) مبتترفعش مهما كانت أعلام الكارت ده
+    if (await adsSuppressed(suppressedAdsHashes, f.email, f.phone)) continue; // هوية مكبوتة إعلانيًا (من كارت تاني مشارك) مبتترفعش مهما كانت أعلام الكارت ده
     const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
-    if (h.em || h.ph) rows.push({ em: h.em ?? '', ph: h.ph ?? '', familyId: f.family_id }); // الأسرة من غير أي قناة اتصال مبتبوصش محاذاة السجل (H1)
+    if (h.em || h.ph) rows.push({ em: h.em ?? '', ph: h.ph ?? '', familyId: f.family_id, email: f.email, phone: f.phone }); // الأسرة من غير أي قناة اتصال مبتبوصش محاذاة السجل (H1)
   }
   if (seq === 1 && rows.length === 0 && last) { // ميتا مبتقبلش استبدال بقائمة فاضية: منعملش usersreplace، وبنكمل لمرحلة الإزالة عشان اللي بقاش مستحق يتشال.
     const pending = (await env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2 LIMIT 1').bind(run.audience_id, run.started_at).first());
     if (!pending) return finish('empty', 0, null, 0);
     return { cursor: 'rem:', done: false, processed: 0 };
   }
+  // تدقيق ٣١ (High LIKELY): سجل الكبت بيتقري تاني قبل الإرسال مباشرة — لقطة بداية الجولة ممكن تفوتها إزالة اتسجلت أثناء الصفحات
+  const sendRows: typeof rows = [];
+  if (rows.length) {
+    const fresh = await readSuppressedAds();
+    for (const r of rows) if (!(await adsSuppressed(fresh, r.email, r.phone))) sendRows.push(r);
+  }
+  let ledgerRows = sendRows;
   try {
-    if (rows.length) { // usersreplace بصفوف فاضية ممنوع حتى في آخر صفحة (ذيل من غير قنوات اتصال) — جلسة ميتا بتنقضي والسجل هو المرجع
-      const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + rows.length;
-      await client.replaceAudienceBatch(run.audience_id, rows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) }); // exactAck بيضمن التطابق أو يرمي — مفيش تسجيل جزئي
+    if (sendRows.length) { // usersreplace بصفوف فاضية ممنوع حتى في آخر صفحة (ذيل من غير قنوات اتصال) — جلسة ميتا بتنقضي والسجل هو المرجع
+      const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + sendRows.length;
+      await client.replaceAudienceBatch(run.audience_id, sendRows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) }); // exactAck بيضمن التطابق أو يرمي — مفيش تسجيل جزئي
+      // ونافذة الشبكة نفسها بتتقفل: كبت اتسجل أثناء الرفع ← العضو ميتسجلش نشط (removed_at ميتمسحش) وإزالة تعويضية بتتجدول بالدليل
+      const after = await readSuppressedAds();
+      const late: typeof sendRows = [];
+      ledgerRows = [];
+      for (const r of sendRows) (await adsSuppressed(after, r.email, r.phone) ? late : ledgerRows).push(r);
+      if (late.length) {
+        const mhs: string[] = [];
+        for (const r of late) mhs.push(await sha256Hex(r.em + ':' + r.ph));
+        tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: mhs }); // تعويض مجدول: الإزالة بتقرا السجل وتشيل من ميتا
+      }
     }
   } catch (e) {
     const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
     if (err.retryable && job.attempts < 3) throw new Error('meta audience sync failed: ' + err.code);
     return finish('failed', run.families_sent, err.code);
   }
-  const sent = run.families_sent + rows.length;
-  for (const r of rows) {
+  const sent = run.families_sent + ledgerRows.length;
+  for (const r of ledgerRows) {
     const mh = await sha256Hex(r.em + ':' + r.ph);
     // الـ hash المشترك بين أسرتين (نفس الإيميل+التليفون) بيفضل مملوك لأول أسرة — مبيتحولش (قرار بالأشد أمانًا، قابل للعكس بموافقة أحمد).
     tx.run(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)

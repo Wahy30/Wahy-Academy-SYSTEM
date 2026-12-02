@@ -56,7 +56,6 @@ function findNameSpans(chars: string[], n: string, idx: number[], pats: readonly
   const spans: [number, number][] = [];
   for (const m of n.matchAll(rx)) {
     const pre = m.groups!.pre!, nm = m.groups!.nm!;
-    if (pre && nm.length <= 2) continue; // اسم من حرفين: كلمة كاملة بلا وصلات
     const s = m.index! + pre.length, e = s + nm.length;
     const so = idx[s]!; let eo = idx[e - 1]! + 1;
     while (eo < chars.length && NAME_MARK.has(chars[eo]!.codePointAt(0)!)) eo++; // التشكيل التالي جزء من المطابقة

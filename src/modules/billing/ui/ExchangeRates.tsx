@@ -1,7 +1,7 @@
 // Monthly exchange rate screen (master plan M5). Reference only: nothing here converts or sums USD and EGP. Owner writes, owner/admin reads.
 import './billing.css';
 import { useState } from 'react';
-import { api, errorText, type Me } from '../../../web/api';
+import { api, errorText, HttpError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
@@ -17,8 +17,9 @@ export function scaleRate(text: string): number | null {
 export const showRate = (scaled: number, scale: number) => { const s = String(scaled).padStart(7, '0'), cut = s.length - Math.log10(scale); return (s.slice(0, cut) + '.' + s.slice(cut)).replace(/0+$/, '').replace(/\.$/, '.0'); };
 const today = () => new Date().toISOString().slice(0, 10);
 // رسائل التعارض المسموح عرضها من الخادم (قائمة بيضاء — نص الخادم الخام ميتعرضش أبدًا)
+const JUMP_CONFLICT = 'rate differs from the last rate by more than 3%: explicit confirmation required';
 const FX_CONFLICTS: Record<string, string> = {
-  'rate differs from the last rate by more than 3%: explicit confirmation required': 'السعر مختلف عن آخر سعر بأكتر من ٣٪ — لو متأكد إنه صح، فعّل خانة التأكيد وسجّل تاني.',
+  [JUMP_CONFLICT]: 'السعر مختلف عن آخر سعر بأكتر من ٣٪ — لو متأكد إنه صح، فعّل خانة التأكيد وسجّل تاني.',
   'an automatic rate is available for that day': 'فيه سعر تلقائي معتمد لليوم ده — ميصحش تسجيل سعر يدوي.',
 };
 
@@ -32,7 +33,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     if (scaled === null || !dateOk) return;
     setBusy(true); setNotice(null); setAskConfirm(false);
     try { await api('POST', '/billing/exchange-rates', { from_currency: from, to_currency: to, effective_date: date, rate_scaled: scaled, source: 'manual_' + src, reference: reference.trim(), confirm_large_change: confirmLarge, idempotency_key: key }, undefined, FX_CONFLICTS); setNotice({ ok: true, text: 'السعر اتسجل.' }); setRate(''); setReference(''); setConfirmLarge(false); setKey(crypto.randomUUID()); }
-    catch (e) { const text = errorText(e); setNotice({ ok: false, text }); if (text === FX_CONFLICTS['rate differs from the last rate by more than 3%: explicit confirmation required']) setAskConfirm(true); } // قفزة فوق ٣٪ محتاجة تأكيد صريح من المالك
+    catch (e) { const text = errorText(e); setNotice({ ok: false, text }); if (e instanceof HttpError && e.safeConflictMessage === FX_CONFLICTS[JUMP_CONFLICT]) setAskConfirm(true); } // قفزة فوق ٣٪ بتتعرف برسالة التعارض المخطط لها نفسها، مش بالنص المعروض (مراجعة جزء ١٨)
     finally { setBusy(false); reload(); }
   }
   return <section className="billing-screen">

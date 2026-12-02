@@ -38,9 +38,9 @@ export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<Exchange
   const actor=await ledgerAuth(ctx,true),v=fields(input,[...PAIR,'rate_scaled','source','reference','confirm_large_change','idempotency_key']),f=facts(v,cairoToday(ctx.now)),key=await correctionKey('exchange_rate',v.idempotency_key),old=await byKey(ctx.db,key);
   if(old){if(old.created_by!==ctx.tx.actor||old.rate_scale!==FX_RATE_SCALE||old.rate_scaled!==f.rate_scaled||old.source!==f.source||old.status!==f.status||old.reference!==f.reference||PAIR.some(k=>old[k]!==f[k]))return conflict('exchange rate replay differs');return old;}
   // تدقيق ٣٠ M1+M3: نفس سياسة recordManualRate على USD→EGP — ممنوع مع سعر آلي مقبول لنفس اليوم، وقفزة فوق ٣٪ عن آخر سعر محتاجة تأكيد صريح، مع إعادة فحص الاتنين عند الـ commit.
+  if(typeof v.confirm_large_change!=='boolean')return invalid('confirm_large_change must be boolean'); // إجباري على الاتجاهين (مراجعة جزء ١٨)
   let last:{id:string;rate_scaled:number}|null=null;
   if(f.from_currency==='USD'&&f.to_currency==='EGP'){
-    if(typeof v.confirm_large_change!=='boolean')return invalid('confirm_large_change must be boolean');
     if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%'").bind(f.effective_date).first())return conflict('an automatic rate is available for that day');
     last=await ctx.db.prepare(LAST_USD_EGP).bind(f.effective_date).first<{id:string;rate_scaled:number}>();
     if(last&&Math.abs(f.rate_scaled-last.rate_scaled)*100/last.rate_scaled>JUMP_PCT&&v.confirm_large_change!==true)return conflict('rate differs from the last rate by more than 3%: explicit confirmation required');

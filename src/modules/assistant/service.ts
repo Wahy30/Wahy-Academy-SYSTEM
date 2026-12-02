@@ -56,7 +56,7 @@ export async function status(ctx: Omit<Ctx, 'tx'>, env: { AI?: unknown; APP_ENV:
 }
 
 // ===== بيانات الـ prompt (أقل بيانات شخصية) =====
-const firstName = (n: string | null) => (n && n !== REDACTED ? n.trim().split(/\s+/)[0]!.slice(0, 30) : '');
+const firstName = (n: string | null) => (n && n !== REDACTED ? n.trim().split(/\s+/)[0]! : ''); // تدقيق ٣١ High 2: قاموس الستر بياخد الاسم الأول كاملًا — القص عند ٣٠ حرف كان بيسيب الاسم الطويل من غير مطابقة
 async function familyContext(db: D1Database, familyId: string) {
   const f = await getFamily(db, familyId);
   if (!f || f.anonymized_at || f.deleted_at) return null;

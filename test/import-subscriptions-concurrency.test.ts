@@ -81,7 +81,7 @@ it('later-starting stopped subscription inserted at commit blocks the open-ended
 });
 it('job commit checks family liveness before the redundant database insertion trigger',async()=>{
   const {cells,family}=await setup(),s=await stage(cells);
-  const proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();});
+  const proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();});
   expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
   // The Tx guard must abort before the SQL family_closed trigger; merely seeing an error is insufficient.
   expect(await env.DB.prepare('SELECT error,attempts FROM jobs WHERE id=?1').bind(s.job_id).first()).toEqual({error:'record changed since you loaded it; reload',attempts:1});
@@ -101,7 +101,7 @@ it.each(['package','family'] as const)('staging commit checks %s snapshot before
   proxy.batch=async stmts=>{
     if(writing&&!raced){raced=true;
       if(kind==='package')await real.prepare('UPDATE packages SET active=0 WHERE id=?1').bind(cells.package_id).run();
-      else await real.prepare('UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();
+      else await real.prepare('UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();
     }
     try{return await real.batch(stmts);}catch(e){rawError=String(e);throw e;}
   };

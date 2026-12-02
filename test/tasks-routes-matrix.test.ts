@@ -106,7 +106,7 @@ describe('tasks.read contract and row-level access',()=>{
     const erasedTask=await task({family:erasedFamily,assignee:'u_sales2'});
     expect((await read('/'+erasedTask,'owner')).status).toBe(200);
     expect((await read('/'+erasedTask,'coordinator')).status).toBe(200);
-    await env.DB.prepare("UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?1),anonymized_at=?1,updated_at=?1 WHERE id=?2").bind(at,erasedFamily).run();
+    await env.DB.prepare("UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?1),anonymized_at=?1,updated_at=?1 WHERE id=?2").bind(at,erasedFamily).run();
     // Only reads after erasure: the task is still open until the outbox handler executes.
     expect(await count("SELECT COUNT(*) AS n FROM tasks WHERE id=? AND status='open'",erasedTask)).toBe(1);
     expect((await read('/'+erasedTask,'owner')).status).toBe(404);

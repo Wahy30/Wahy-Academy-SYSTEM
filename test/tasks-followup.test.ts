@@ -60,7 +60,7 @@ describe('T11-03 proposed daily follow-up cadence',()=>{
   it('excludes opt-out, lost, disqualified, paid, active, erased, deleted and recorded-but-not-dispatched payments',async()=>{
     const opt=await family(1);await env.DB.prepare('UPDATE families SET contact_opt_out=1 WHERE id=?1').bind(opt).run();
     for(const s of ['lost','disqualified','paid','active'] as const)await stage(await family(1),s);
-    const erased=await family(1),deleted=await family(1);await env.DB.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL WHERE id=?1").bind(erased,at).run();await env.DB.prepare('UPDATE families SET deleted_at=?2 WHERE id=?1').bind(deleted,at).run();
+    const erased=await family(1),deleted=await family(1);await env.DB.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL WHERE id=?1").bind(erased,at).run();await env.DB.prepare('UPDATE families SET deleted_at=?2 WHERE id=?1').bind(deleted,at).run();
     await payment(await family(1));const historical=await family(1);await stage(historical,'paid');await stage(historical,'lost');await stage(historical,'trial_booked');
     await daily();await drain();expect(await rows()).toEqual([]);
   });

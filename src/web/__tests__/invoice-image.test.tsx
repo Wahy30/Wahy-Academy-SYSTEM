@@ -1,30 +1,50 @@
 import { expect, it } from 'vitest';
-import { INVOICE_FOOTER, buildInvoiceImageModel, invoiceFileName } from '../../modules/billing/ui/invoice/invoice-image';
+import { buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
 import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
   lines: [{ subscription_id: 'S1', currency: 'USD', amount: 5000, discount_mode: 'amount', discount_value: 0, line_discount: 0, invoice_discount: 500 }, { subscription_id: 'S2', currency: 'USD', amount: 5000, discount_mode: 'amount', discount_value: 0, line_discount: 0, invoice_discount: 500 }] } as unknown as Facts;
+const academy: AcademyInfo = { name: 'أكاديمية تجريبية', name_en: 'Test Academy', logo_url: '/logo.png', whatsapp: '+20 100 000 0000', email: 'a@test.example', website: 'www.test.example', address: '', payment_details: '', invoice_notes: '' };
 const data: FamilyData = { family: { id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', name: 'أسرة محمد' }, limitReached: false, subscriptions: [
   { id: 'S1', childName: 'يوسف', packageName: 'قرآن', currency: 'USD', agreedAmount: 5000, start: '2026-12-01', end: null }, { id: 'S2', childName: 'مريم', packageName: 'عربي', currency: 'USD', agreedAmount: 5000, start: '2026-12-01', end: null }] };
 
 it('builds the image model from stored facts only, with names and no full ids', () => {
-  const m = buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234');
+  const m = buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234', { lang: 'ar' });
   expect(m.totals.map(t => t.value)).toEqual(['100.00 USD', '−10.00 USD', '90.00 USD']);
   expect(m.lines.map(l => l.value)).toEqual(['45.00 USD', '45.00 USD']);
   expect(m.lines[0]).toMatchObject({ label: 'يوسف', sub: 'قرآن' });
   expect(JSON.stringify(m)).not.toContain('01JABCDEFGHJKMNPQRSTVW1234');
-  expect(m.footer).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', 'واتساب: \u2066+20 104 3183391\u2069', 'admin@wahyacademy.online · www.wahyacademy.online']);expect(INVOICE_FOOTER.payment).toBeNull();
+  expect(m.footer.map(f => f.text)).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم']);
 });
-it('adds footer contact and payment text only when set, and names the file without names or amounts', () => {
-  const m = buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234', { contact: ' 0100 ', payment: '' });
-  expect(m.footer.slice(-2)).toEqual(['شكرًا لثقتكم بأكاديمية وحي', '0100']);
-  expect(invoiceFileName('01JABCDEFGHJKMNPQRSTVW1234')).toBe('Wahy_INV-STVW1234.png');
+it('English is the default language; Arabic is the second copy with the same numbers', () => {
+  const id = '01JABCDEFGHJKMNPQRSTVW1234', en = buildInvoiceImageModel(facts, data, id, { academy }), ar = buildInvoiceImageModel(facts, data, id, { lang: 'ar', academy });
+  expect(en.lang).toBe('en'); expect(en.title).toBe('Subscription Invoice'); expect(en.academy).toBe('Test Academy'); expect(en.period).toBe('01/12/2026 – 31/12/2026');
+  expect(ar.title).toBe('فاتورة اشتراك'); expect(ar.academy).toBe('أكاديمية تجريبية'); expect(ar.period).toBe('من 01/12/2026 إلى 31/12/2026');
+  expect(en.totals.map(t => t.value)).toEqual(ar.totals.map(t => t.value)); expect(en.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
+  expect(packageLabel('m30_w2', 'en', {})).toBe('30 min × 2 per week'); expect(packageLabel('x', 'en', {})).toBeUndefined();
+  expect(invoiceFileName(id)).toBe('Wahy_INV-STVW1234-EN.png'); expect(invoiceFileName(id, 'pdf', 'ar')).toBe('Wahy_INV-STVW1234-AR.pdf');
+});
+it('footer rows come only from academy settings; empty fields never appear and nothing is hardcoded', () => {
+  const rows = buildFooter(academy, 'en');
+  expect(rows.filter(r => r.icon).map(r => r.icon)).toEqual(['whatsapp', 'email', 'web']);
+  expect(rows.some(r => r.text.includes('+20 100 000 0000'))).toBe(true);
+  const bare = buildFooter({ ...academy, whatsapp: '', email: '  ', website: '' }, 'ar');
+  expect(bare.filter(r => r.icon)).toEqual([]); expect(bare.map(r => r.text)).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية تجريبية']);
+  const full = buildFooter({ ...academy, address: 'Cairo', payment_details: 'Bank X\n\n IBAN 1 ', invoice_notes: 'Pay on time' }, 'en').map(r => r.text);
+  expect(full).toEqual(expect.arrayContaining(['Pay on time', 'Payment details', 'Bank X', 'IBAN 1', 'Cairo']));
+  expect(buildFooter({ ...academy, payment_details: '' }, 'en').some(r => r.text === 'Payment details')).toBe(false);
+  expect(JSON.stringify(buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234').footer)).not.toMatch(/wahy|@|\+20/i);
+});
+it('hides the discount parts when there is no discount', () => {
+  const f = { ...facts, subtotal: 10000, total: 10000, discount_total: 0, invoice_discount: 0, lines: facts.lines.map(l => ({ ...l, invoice_discount: 0 })) } as unknown as Facts;
+  const m = buildInvoiceImageModel(f, data, '01JABCDEFGHJKMNPQRSTVW1234');
+  expect(m.totals.map(t => t.label)).toEqual(['Invoice total']); expect(m.lines.every(l => l.discount === undefined)).toBe(true);
 });
 it('issue date comes from the stored id time in Cairo, never today, and is unavailable for a malformed id', () => {
   // 2026-12-02T22:30:00Z = 03/12/2026 بتوقيت القاهرة (بعد منتصف الليل)
   const B = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; let ms = Date.parse('2026-12-02T22:30:00Z'), t = ''; for (let i = 0; i < 10; i++) { t = B[ms % 32] + t; ms = Math.floor(ms / 32); }
   expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS').issued).toBe('03/12/2026');
-  expect(buildInvoiceImageModel(facts, data, '!!').issued).toBe('غير متاح');
+  expect(buildInvoiceImageModel(facts, data, '!!').issued).toBe('N/A');
   expect(buildInvoiceImageModel(facts, data, 'X').reference).toBe('INV-X');
 });
 it('refuses to build when family, currency or totals do not match', () => {
@@ -34,10 +54,10 @@ it('refuses to build when family, currency or totals do not match', () => {
   expect(() => buildInvoiceImageModel({ ...facts, lines: [{ ...facts.lines[0]!, currency: 'EGP' }, facts.lines[1]!] } as Facts, data, id)).toThrow('line invalid');
   expect(() => buildInvoiceImageModel({ ...facts, lines: [{ ...facts.lines[0]!, subscription_id: 'ZZ' }, facts.lines[1]!] } as Facts, data, id)).toThrow('subscription');
   const m = buildInvoiceImageModel(facts, data, id);
-  expect(m.totals.map(t => t.label)).toEqual(['إجمالي البنود', 'إجمالي الخصومات', 'إجمالي الفاتورة بعد الخصم']);
-  expect(m.footer[0]).toBe('هذه فاتورة اشتراك وليست إيصال سداد');
+  expect(m.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
+  expect(m.footer[0]!.text).toBe('This is a subscription invoice, not a payment receipt');
   expect(m.reference).toBe('INV-STVW1234');
-  expect(m.period).toBe('من 01/12/2026 إلى 31/12/2026'); // النهاية المخزنة غير شاملة ← آخر يوم خدمة
+  expect(m.period).toBe('01/12/2026 – 31/12/2026'); // النهاية المخزنة غير شاملة ← آخر يوم خدمة
   expect(m.due).toBe('09/12/2026');
 });
 it('shows per-line gross and discount, handles three children with a line discount and a long family name', () => {

@@ -7,6 +7,7 @@ import * as api from './api';
 import { createImport, rejectImportRow, sealImport, completeImport, importReport } from './import-api';
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
+import { academyProfileGet, academyProfileSet } from './academy-profile';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
 import { backupStatusGet, backupRunNow } from './backup-api';
@@ -18,6 +19,8 @@ export const def: ModuleDef = {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/settings/old-chats', handler: 'oldChatSettingsGet', permission: 'settings.manage' },
     { method: 'PATCH', path: '/settings/old-chats', handler: 'oldChatSettingsSet', permission: 'settings.manage' },
+    { method: 'GET', path: '/settings/academy', handler: 'academyProfileGet', permission: 'account.self' },
+    { method: 'PATCH', path: '/settings/academy', handler: 'academyProfileSet', permission: 'settings.manage' },
     { method: 'POST', path: '/imports', handler: 'createImport', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/rejections', handler: 'rejectImportRow', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/seal', handler: 'sealImport', permission: 'imports.manage' },
@@ -77,6 +80,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink } };

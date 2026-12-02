@@ -39,7 +39,7 @@ export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<Fam
   const subscriptions:InvoiceSubscription[]=[],seen=new Set<string>();
   for(const value of r.subscriptions){const s=object(value);if(!s||s.family_id!==id||!validId(s.id)||seen.has(s.id)||!isIsoDate(s.start_date)||(s.end_date!==null&&!isIsoDate(s.end_date)))throw bad();
     seen.add(s.id);const child=card.children.find(c=>c.id===s.child_id),pkg=object(s.package),key=text(pkg?.key);
-    if(!child)throw bad();subscriptions.push({id:s.id,childName:text(child.name),packageName:key&&Object.hasOwn(PACKAGE_LABELS,key)?PACKAGE_LABELS[key]??null:null,currency:validCurrency(s.currency)?s.currency:null,agreedAmount:minor(s.agreed_amount,1)?s.agreed_amount:null,start:s.start_date,end:s.end_date});
+    if(!child)throw bad();subscriptions.push({id:s.id,childName:text(child.name),packageKey:key&&Object.hasOwn(PACKAGE_LABELS,key)?key:null,packageName:key&&Object.hasOwn(PACKAGE_LABELS,key)?PACKAGE_LABELS[key]??null:null,currency:validCurrency(s.currency)?s.currency:null,agreedAmount:minor(s.agreed_amount,1)?s.agreed_amount:null,start:s.start_date,end:s.end_date});
   }
   return {family:{id,name:text(card.family.parent_name)},subscriptions,limitReached:r.subscriptions.length===LIST_LIMIT_MAX};
 }

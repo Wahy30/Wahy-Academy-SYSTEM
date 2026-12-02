@@ -22,13 +22,13 @@ describe('tabs follow the role', () => {
   it('pure rule', () => {
     expect(settingsTabs({ admin: false, owner: false, oldChats: false })).toEqual(['stages']);
     expect(settingsTabs({ admin: true, owner: false, oldChats: false })).toEqual(['stages', 'operations', 'templates', 'backup']);
-    expect(settingsTabs({ admin: true, owner: true, oldChats: true })).toEqual(['stages', 'operations', 'templates', 'integrations', 'backup', 'oldChats']);
+    expect(settingsTabs({ admin: true, owner: true, oldChats: true })).toEqual(['stages', 'academy', 'operations', 'templates', 'integrations', 'backup', 'oldChats']);
   });
   it('in the app: owner sees all, admin no integrations, teacher one section without a tab bar', async () => {
     let actor = me('owner');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me' ? response(actor) : url === '/api/settings/labels/stages' ? response(stages) : response({ items: [], settings: [] })));
     await act(async () => root.render(<App />)); await click('الإعدادات');
-    expect(tabs()).toEqual(['أسماء المراحل', 'التشغيل والمتابعة', 'قوالب الرسايل', 'الربط والتكاملات', 'النسخ الاحتياطي', 'استيراد المحادثات القديمة']);
+    expect(tabs()).toEqual(['أسماء المراحل', 'بيانات الأكاديمية', 'التشغيل والمتابعة', 'قوالب الرسايل', 'الربط والتكاملات', 'النسخ الاحتياطي', 'استيراد المحادثات القديمة']);
     expect(button('المستخدمين والصلاحيات')).toBeDefined();
     actor = me('admin'); await act(async () => window.dispatchEvent(new Event('focus')));
     expect(tabs()).toEqual(['أسماء المراحل', 'التشغيل والمتابعة', 'قوالب الرسايل', 'النسخ الاحتياطي']);

@@ -9,6 +9,6 @@ export type LineFacts={subscription_id:string;currency:Currency;amount:number;di
 export type Facts=Omit<DraftInput,'lines'|'discount'>&{subtotal:number;discount_mode:Discount['mode'];discount_value:number;invoice_discount:number;discount_total:number;total:number;cap_bps:number;lines:LineFacts[]};
 export type DraftView=Facts&{id:string;status:'draft'|'superseded'|'cancelled'|'confirmed'|'voided'|'returned';version:number;invoice_id:string|null;standard_cap_bps:number|null;owner_override:0|1|null};
 export type FamilyChoice={id:string;name:string|null};
-export type InvoiceSubscription={id:string;childName:string|null;packageName:string|null;currency:Currency|null;agreedAmount:number|null;start:string;end:string|null};
+export type InvoiceSubscription={id:string;childName:string|null;packageName:string|null;packageKey?:string|null;currency:Currency|null;agreedAmount:number|null;start:string;end:string|null};
 export type FamilyData={family:FamilyChoice;subscriptions:InvoiceSubscription[];limitReached:boolean};
 export type LineEdit={amount:string;source:'subscription'|'manual';discountMode:Discount['mode'];discountValue:string;auto?:boolean};

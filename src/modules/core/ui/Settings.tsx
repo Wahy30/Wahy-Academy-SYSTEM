@@ -27,7 +27,8 @@ interface Label {
   customized: boolean;
 }
 
-export type SettingsTab = 'stages' | 'operations' | 'templates' | 'integrations' | 'backup' | 'oldChats';
+import { AcademySettings } from './AcademySettings';
+export type SettingsTab = 'stages' | 'operations' | 'templates' | 'integrations' | 'backup' | 'oldChats' | 'academy';
 const TAB_LABELS: Record<SettingsTab, string> = {
   stages: 'أسماء المراحل',
   operations: 'التشغيل والمتابعة',
@@ -35,12 +36,14 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   integrations: 'الربط والتكاملات',
   backup: 'النسخ الاحتياطي',
   oldChats: 'استيراد المحادثات القديمة',
+  academy: 'بيانات الأكاديمية',
 };
 
 /** التابات المتاحة للحساب ده بالترتيب. نفس شروط الظهور اللي كانت على كل جزء قبل التقسيم. */
 export function settingsTabs(p: { admin: boolean; owner: boolean; oldChats: boolean }): SettingsTab[] {
   return [
     'stages',
+    ...(p.owner ? (['academy'] as const) : []),
     ...(p.admin ? (['operations', 'templates'] as const) : []),
     ...(p.owner ? (['integrations'] as const) : []),
     ...(p.admin ? (['backup'] as const) : []),
@@ -73,6 +76,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
+        {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
           <section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
           <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>

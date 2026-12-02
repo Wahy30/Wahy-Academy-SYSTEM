@@ -5,6 +5,7 @@ import { onFamilyMerged, onFamilyAnonymized } from './handlers';
 import { onStaffAnonymized } from './departments';
 import { onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded } from './ledger-legacy';
 import { onPaylinkPaid } from './gateway-requests';
+import { fxRatesDaily } from './fx-rates-daily';
 export const def: ModuleDef = {
   name: 'billing',
   routes: [
@@ -42,6 +43,13 @@ export const def: ModuleDef = {
     // M2-M4: ledger reports, journal drill-down, period state, close checklist and lock (reopen is owner only with a reason).
     // M5: monthly exchange rate table (owner writes, owner/admin reads).
     { method:'GET', path:'/billing/exchange-rates', handler:'exchangeRatesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/csv-import/preview', handler:'ledgerCsvPreviewRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/csv-import/apply', handler:'ledgerCsvApplyRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/fx-sources', handler:'fxSourcesRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/fx-sources/enable', handler:'fxSourceEnableRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/fx-sources/test', handler:'fxSourceTestRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/exchange-rates/manual', handler:'manualRateRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/exchange-rates/manual-days', handler:'manualRateDaysRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/exchange-rates', handler:'createExchangeRateRoute', permission:'billing.recordPayment' },
     // M25: audit view (owner only).
     { method:'GET', path:'/billing/ledger/audit', handler:'ledgerAuditRoute', permission:'billing.recordPayment' },
@@ -51,6 +59,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/ledger/opening-balances', handler:'setOpeningBalanceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reconciliations', handler:'accountReconciliationsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/reconciliations', handler:'reconcileAccountRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/ledger/post-missing-journal', handler:'postMissingJournalRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/fx-conversions', handler:'fxConversionRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/owner-drawings', handler:'ownerDrawingRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/owner-contributions', handler:'ownerContributionRoute', permission:'billing.recordPayment' },
@@ -99,9 +108,9 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/payroll/:id/payments', handler:'payPayrollRoute', permission:'payroll.manage' },
   ],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','price_list','invoices','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_drafts','invoice_draft_lines','invoice_draft_history','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates'],
+  tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','price_list','invoices','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_drafts','invoice_draft_lines','invoice_draft_history','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates','fx_source_settings'],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   emits:['payment.recorded','invoice.issued','payment.refunded','staff.anonymized','invoice.overdue'],
   handles:{'staff.anonymized':'onStaffAnonymized','family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded','paylink.paid':'onPaylinkPaid'},
 };
-export const module:ModuleImpl={def,api,handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid}};
+export const module:ModuleImpl={def,api,handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid},daily:{fxRates:fxRatesDaily}};

@@ -20,6 +20,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7)), [rAcc, setRAcc] = useState(''), [rCur, setRCur] = useState<string>('EGP'), [rAmt, setRAmt] = useState('');
   const [cU, setCU] = useState(''), [cE, setCE] = useState(''), [cUa, setCUa] = useState(''), [cEa, setCEa] = useState(''), [cDay, setCDay] = useState('');
   const [wAcc, setWAcc] = useState(''), [wCur, setWCur] = useState<string>('EGP'), [wAmt, setWAmt] = useState(''), [wDay, setWDay] = useState(''), [wKind, setWKind] = useState<'owner-drawings' | 'owner-contributions'>('owner-drawings');
+  const [mPay, setMPay] = useState(''), [mWhy, setMWhy] = useState('');
+  const [csv, setCsv] = useState(''), [csvPre, setCsvPre] = useState<{ rows: { line: number; reference: string; kind: string; problems: string[] }[]; valid: number; invalid: number } | null>(null);
   const accounts = useResource('cash-accounts:' + me.user.id, (s) => api<{ accounts: Cash[] }>('GET', '/billing/ledger/cash-accounts', undefined, s));
   const openings = useResource('opening-balances:' + me.user.id, (s) => api<{ opening_date: string; balances: Opening[] }>('GET', '/billing/ledger/opening-balances', undefined, s));
   const recon = useResource('reconciliations:' + me.user.id + ':' + period, (s) => api<{ period: string; accounts: Recon[] }>('GET', '/billing/ledger/reconciliations?period=' + period, undefined, s));
@@ -83,6 +85,15 @@ export function LedgerTreasury({ me }: { me: Me }) {
         </div>
         <button type="button" disabled={busy || !wAcc || w === null || w <= 0 || !wDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/' + wKind, { transaction_id: ulidLike(), account_id: wAcc, currency: wCur, amount: w, posting_date: wDay }); setWAmt(''); }, 'اتسجّلت الحركة على الحساب الجاري.')}>تسجيل</button>
       </section>
+      <section className="billing-panel" aria-label="ترحيل قيد ناقص">
+        <h3>ترحيل قيد ناقص لدفعة</h3>
+        <p className="hint">لدفعة اتسجلت والمصدر مقفول فملهاش قيد في دفتر الحسابات (بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر). المصدر «الدفعات» لازم يكون مفتوح. العملية بتتسجل بالسبب.</p>
+        <div className="billing-fields">
+          <label>رقم الدفعة<input dir="ltr" value={mPay} onChange={(e) => setMPay(e.target.value.trim())} /></label>
+          <label>السبب<input value={mWhy} onChange={(e) => setMWhy(e.target.value)} /></label>
+        </div>
+        <button type="button" disabled={busy || !mPay || mWhy.trim().length < 3} onClick={() => void run(async () => { await api('POST', '/billing/ledger/post-missing-journal', { source_type: 'payment', source_id: mPay, reason: mWhy.trim() }); setMPay(''); setMWhy(''); }, 'اترحّل القيد الناقص للدفعة.')}>ترحيل القيد</button>
+      </section>
       <section className="billing-panel" aria-label="رسوم البوابة">
         <h3>رسوم البوابة أو البنك على دفعة</h3>
         <div className="billing-fields">
@@ -104,6 +115,17 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>رصيد الكشف في آخر الشهر<input dir="ltr" inputMode="decimal" value={rAmt} onChange={(e) => setRAmt(e.target.value)} /></label>
         </div>
         <button type="button" disabled={busy || !validPeriod || !rAcc || r === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/reconciliations', { account_id: rAcc, currency: rCur, period, statement_balance: r }); setRAmt(''); }, 'اتسجّلت المطابقة.')}>سجّل المطابقة</button>
+      </section>
+      <section className="billing-panel" aria-label="استيراد ملف">
+        <h3>استيراد تحويلات ورسوم من ملف CSV</h3>
+        <p className="hint">الأعمدة بالترتيب: kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount. المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
+        <label>محتوى الملف<textarea dir="ltr" rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setCsvPre(null); }} /></label>
+        <button type="button" disabled={busy || csv.trim() === ''} onClick={() => void run(async () => { setCsvPre(await api('POST', '/billing/ledger/csv-import/preview', { csv })); }, 'المعاينة جاهزة.')}>معاينة</button>
+        {csvPre && <>
+          <p role="status">{csvPre.valid} صف سليم و{csvPre.invalid} فيه مشكلة.</p>
+          {csvPre.rows.filter((x) => x.problems.length > 0).map((x) => <p key={x.line} role="alert">سطر {x.line} ({x.reference}): {x.problems.join('، ')}</p>)}
+          <button type="button" disabled={busy || csvPre.invalid > 0 || csvPre.valid === 0} onClick={() => void run(async () => { for (const x of csvPre.rows) await api('POST', '/billing/ledger/csv-import/apply', { csv, line: x.line }); setCsv(''); setCsvPre(null); }, 'اتسجّلت الصفوف.')}>تسجيل كل الصفوف</button>
+        </>}
       </section>
     </>}</Result>
   </section>;

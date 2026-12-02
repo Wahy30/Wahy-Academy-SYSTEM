@@ -92,6 +92,12 @@ describe('تقرير الإعلانات', () => {
     row = r.json.rows.find((x: any) => x.campaign_id === '901');
     expect(row.meta.spend_usd_minor).toBe(10000); // 5,000 ÷ 50 = 100 دولار
     expect(row.metrics.cost_per_conversation.value).toBe(10000);
+    // Codex re-review on PR #25: a held rate (jump over 3%, awaiting owner) is never used by the ads report.
+    await env.DB.prepare(`INSERT INTO exchange_rates (id, from_currency, to_currency, effective_date, rate_scaled, rate_scale, idempotency_key_hash, created_at, created_by, status) VALUES (?1, 'USD', 'EGP', '2026-10-05', 70000000, 1000000, ?2, ?3, 'u_admin', 'held')`)
+      .bind(ulid(), await sha256Hex('rate-held'), new Date().toISOString()).run();
+    r = await report('from=2026-10-01&to=2026-11-01');
+    row = r.json.rows.find((x: any) => x.campaign_id === '901');
+    expect(row.meta.spend_usd_minor).toBe(10000);
   });
 
 });

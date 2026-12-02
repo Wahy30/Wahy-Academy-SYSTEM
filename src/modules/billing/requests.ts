@@ -25,7 +25,7 @@ interface RequestRow {
   id:string;family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key_hash:string;request_hash:string;txn_ref_hash:string|null;
   status:Status;created_by:string;decided_by:string|null;decided_at:string|null;reason_code:string|null;confirmed_payment_id:string|null;
 }
-interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null}
+interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null;ledger_warning?:string}
 const view=(r:RequestRow):RequestView=>({request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id});
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 function requireRequestScope(ctx:Ctx){
@@ -104,6 +104,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   if(r.status!=='pending')return conflict('payment request already decided');
   if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request');
   ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
+  let ledgerWarning:string|undefined;
   let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as string:null,at=ctx.now.toISOString();
   if(decision==='confirm'){
     const allocations=(await ctx.db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 ORDER BY invoice_id').bind(id).all<AllocationInput>()).results;
@@ -113,14 +114,15 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     // Confirm only this request's identity; never adopt a historical payment or another reservation.
     await guardRequestIdentity(ctx,r.idempotency_key_hash,r.txn_ref_hash,id);
     await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);
-    paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash},{duplicateAck:ack,beforeWrite:async()=>{await guardPossibleDuplicate(ctx,{...r,allocations},ack,id);}})).payment_id;
+    const planned=await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash},{duplicateAck:ack,beforeWrite:async()=>{await guardPossibleDuplicate(ctx,{...r,allocations},ack,id);}});
+    paymentId=planned.payment_id;ledgerWarning=planned.ledger_warning;
   }else{
     await guardRejectionReason(ctx,reason,note);
   }
   ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,reason_note=?7,updated_at=?4 WHERE id=?1 AND status='pending'",
     [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId,...(decision==='reject'?{has_reason_note:note!==null}:{})}});
   try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict(REJECTION_CONFLICT);if(note!==null&&/family_anonymized/i.test(String(e)))return conflict('payment request conflicts with existing records');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
-  return {request_id:id,status,confirmed_payment_id:paymentId};
+  return {request_id:id,status,confirmed_payment_id:paymentId,...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
 }
 
 // Financial list is for human administrators only. Explicit projection never exposes internal hashes.

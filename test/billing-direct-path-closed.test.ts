@@ -43,6 +43,7 @@ describe('E4 direct payment is human administration only',()=>{
     const mine=await call(frt,'GET',requests+'/mine',{role:'sales'});expect(mine.status).toBe(200);
     expect(await mine.json()).toMatchObject({rows:[{id:v.request_id,status:'pending'}],next_cursor:null});
     const confirm=await call(frt,'POST',requests+'/'+v.request_id+'/confirm',{role:'admin',body:{}});expect(confirm.status).toBe(200);
+    expect(await confirm.json()).toMatchObject({status:'confirmed',ledger_warning:expect.any(String)}); // audit #7: approval shows the no-journal warning at once
     expect(await rows('payments')).toMatchObject([{family_id:f,amount:100,created_by:'user:u_admin'}]);
     expect(await rows('payment_allocations')).toMatchObject([{invoice_id:i,amount:100}]);
     await denied(()=>call(frt,'POST',direct,{role:'sales',body}));

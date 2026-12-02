@@ -90,6 +90,33 @@ it('T1.1/T1.2: changing the login email kills unredeemed links and live sessions
   const t3 = await requestLink('new.parent@example.test');
   expect((await portal('POST', '/portal/verify', { t: t3 })).status).toBe(200);
 });
+it('PR39-b: a delayed/duplicate email-change event after a fresh link must not kill the new-version credentials', async () => {
+  await enable(true); await linkGmail();
+  const c = await createCard('+1212590' + String(++seq).padStart(4, '0'), { email: 'delay.parent@example.test', parent_name: 'Delay Fake' });
+  const t1 = await requestLink('delay.parent@example.test');
+  const v1 = await portal('POST', '/portal/verify', { t: t1 });
+  expect(v1.status).toBe(200);
+  const oldSession = v1.setCookie!.split(';')[0]!;
+  await patchEmail(c.family.id, 'delay.new@example.test');
+  await settle();
+  expect((await portal('GET', '/portal/me', undefined, oldSession)).status).toBe(401); // الإصدار القديم مات
+  await ageLogins();
+  const t2 = await requestLink('delay.new@example.test'); // لينك جديد على الإصدار الجديد (لسه متفتحش)
+  // حدث قديم متأخر/مكرر من الـ outbox بيوصل دلوقتي (بعد ما اللينك الجديد اتعمل)
+  const at = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO events (id, name, payload_json, emitted_by, at, status, attempts, updated_at) VALUES (?1, 'family.updated', ?2, 'test', ?3, 'pending', 0, ?3)")
+    .bind(ulid(), JSON.stringify({ familyId: c.family.id, fields: ['email'] }), at).run();
+  await settle();
+  const v2 = await portal('POST', '/portal/verify', { t: t2 }); // اللينك الجديد عايش
+  expect(v2.status).toBe(200);
+  const newSession = v2.setCookie!.split(';')[0]!;
+  // وجلسة جديدة بتتعمل بعد الحدث المتأخر كمان مبتتقفلش
+  const at2 = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO events (id, name, payload_json, emitted_by, at, status, attempts, updated_at) VALUES (?1, 'family.updated', ?2, 'test', ?3, 'pending', 0, ?3)")
+    .bind(ulid(), JSON.stringify({ familyId: c.family.id, fields: ['email'] }), at2).run();
+  await settle();
+  expect((await portal('GET', '/portal/me', undefined, newSession)).status).toBe(200);
+});
 it('T1.3: a case-only email change keeps links and sessions alive', async () => {
   await enable(true); await linkGmail();
   const c = await createCard('+1212580' + String(++seq).padStart(4, '0'), { email: 'case.parent@example.test', parent_name: 'Case Fake' });

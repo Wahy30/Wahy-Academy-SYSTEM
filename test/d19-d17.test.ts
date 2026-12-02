@@ -48,6 +48,20 @@ it('D19 refuses an already anonymized target without touching source audit',asyn
   expect(await audits()).toEqual(before);
   expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id=?1 AND after_json LIKE '%Fake source audit marker%'",s.f)).toBeGreaterThan(0);
 });
+it('PR39-a: merge with a NULL-email target inheriting the source email succeeds and bumps portal_auth_version',async()=>{
+  const sc=await createCard('+12025550164',{email:'src.fake@example.test'}),tc=await createCard('+12025550165',{email:null});
+  const s=sc.family.id,t=tc.family.id;
+  expect((await env.DB.prepare('SELECT email, portal_auth_version FROM families WHERE id = ?1').bind(t).first<any>())).toMatchObject({email:null,portal_auth_version:0});
+  const body=await mergeBody(s,t);
+  const r=await req('POST','/families/'+t+'/merge','admin',body);
+  expect(r.status).toBe(200);
+  expect((await env.DB.prepare('SELECT email, portal_auth_version FROM families WHERE id = ?1').bind(t).first<any>())).toMatchObject({email:'src.fake@example.test',portal_auth_version:1});
+  // same-email merge (no identity change) does not bump again
+  const s2c=await createCard('+12025550166',{email:'SRC.FAKE@example.test'});
+  const body2=await mergeBody(s2c.family.id,t);
+  expect((await req('POST','/families/'+t+'/merge','admin',body2)).status).toBe(200);
+  expect((await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(t).first<any>())!.portal_auth_version).toBe(1);
+});
 it('D19 a forced merge batch failure rolls back all audit and child movement',async()=>{
   const s=await family('+12025550162'),t=await family('+12025550163'),body=await mergeBody(s.f,t.f),before=await audits();
   const {db,didFire}=failBatchOn('UPDATE children SET family_id');

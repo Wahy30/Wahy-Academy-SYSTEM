@@ -45,7 +45,7 @@ export function Portal() {
     } catch { setState('error'); }
   };
   useEffect(() => { void (async () => {
-    if (hasLogoutPending()) { const p = await post('/portal/logout', {}); if (p.ok || p.status === 401) clearLogoutPending(); } // خروج معلّق ← يتعاد الأول
+    if (hasLogoutPending('portal')) { const p = await post('/portal/logout', {}); if (p.ok || p.status === 401) clearLogoutPending('portal'); } // خروج معلّق ← يتعاد الأول
     if (token) {
       const r = await post('/portal/verify', { t: token });
       if (r.status === 404) return setState('off');
@@ -56,9 +56,9 @@ export function Portal() {
   const ask = async () => { const r = await post('/portal/login', { email: email.trim() }); setState(r.status === 404 ? 'off' : r.ok ? 'sent' : 'error'); };
   const out = async () => {
     if (logoutBusy) return;
-    setLogoutBusy(true); setLogoutFailed(false); markLogoutPending();
+    setLogoutBusy(true); setLogoutFailed(false); markLogoutPending('portal');
     const r = await post('/portal/logout', {});
-    if (r.ok || r.status === 401) { clearLogoutPending(); setView(null); setState('signin'); } // 401 = الجلسة أصلًا منتهية
+    if (r.ok || r.status === 401) { clearLogoutPending('portal'); setView(null); setState('signin'); } // 401 = الجلسة أصلًا منتهية
     else setLogoutFailed(true); // الطلب فشل ← البيانات تفضل ظاهرة مع تنبيه، مش «سجّلت خروجك»
     setLogoutBusy(false);
   };

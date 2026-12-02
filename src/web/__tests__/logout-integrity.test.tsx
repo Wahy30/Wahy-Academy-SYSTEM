@@ -41,7 +41,18 @@ describe('staff logout (App)', () => {
     await click('خروج');
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي'); // لسه جوه، مش «اتسجل خروجك»
     expect(host.querySelector('[role="alert"]')).not.toBeNull(); // رسالة إن الخروج فشل
-    expect(sessionStorage.getItem('wahy.logoutPending')).toBe('1');
+    expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBe('1');
+    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull(); // علامة منفصلة لكل جلسة
+  });
+  it('stay signed in after a failed retry cancels the marker and reloads the session', async () => {
+    sessionStorage.setItem('wahy.logoutPending.staff', '1');
+    await render(<App />); // الـ retry بيفشل (٥٠٠)
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false);
+    await click('البقاء مسجلًا');
+    expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // النية اتلغت
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(true); // الجلسة اتحمّلت من الأول
+    expect(button('خروج')).toBeDefined(); // رجع لشاشة السيستم
   });
   it('double click sends one logout request', async () => {
     await render(<App />);
@@ -50,7 +61,8 @@ describe('staff logout (App)', () => {
     expect(logouts).toBe(1);
   });
   it('a pending logout is retried before showing data on next load', async () => {
-    sessionStorage.setItem('wahy.logoutPending', '1');
+    sessionStorage.setItem('wahy.logoutPending.staff', '1');
+    sessionStorage.setItem('wahy.logoutPending.portal', '1'); // علامة بوابة معلّقة مبتعملش retry لخروج الموظف
     await render(<App />);
     expect(logouts).toBeGreaterThanOrEqual(1);
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false); // متجيبش بيانات قبل ما الخروج ينجح
@@ -78,7 +90,8 @@ describe('family portal (PublicPages)', () => {
     await click('Sign out');
     expect(host.textContent).toContain('Assalamu alaikum Amina'); // متظهرش «سجّلت خروجك»
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(sessionStorage.getItem('wahy.logoutPending')).toBe('1');
+    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBe('1');
+    expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // علامة منفصلة لكل جلسة
   });
   it('a failed link verify never loads /portal/me (no previous family data)', async () => {
     window.history.replaceState(null, '', '/portal?t=fake-link-token');

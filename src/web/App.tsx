@@ -128,18 +128,18 @@ export function App() {
     const off = onSessionExpired(() => { epoch.current++; commitSession(null); });
     const focus = () => { if (current.current) refresh(); };
     window.addEventListener('focus', focus);
-    if (hasLogoutPending()) void logout(); else refresh(); // خروج معلّق من محاولة فاشلة ← يتعاد قبل عرض أي بيانات
+    if (hasLogoutPending('staff')) void logout(); else refresh(); // خروج معلّق من محاولة فاشلة ← يتعاد قبل عرض أي بيانات
     return () => { epoch.current++; off(); window.removeEventListener('focus', focus); };
   }, [refresh, commitSession]);
   const logout = async () => {
     if (logoutPending.current) return;
     logoutPending.current = true; epoch.current++; advanceApiSession(); setLoggingOut(true); setLogoutFailed(false);
-    markLogoutPending();
+    markLogoutPending('staff');
     try {
       await api('POST', '/auth/logout');
-      clearLogoutPending(); commitSession(null);
+      clearLogoutPending('staff'); commitSession(null);
     } catch (e) {
-      if (e instanceof HttpError && e.status === 401) { clearLogoutPending(); commitSession(null); } // الجلسة أصلًا منتهية
+      if (e instanceof HttpError && e.status === 401) { clearLogoutPending('staff'); commitSession(null); } // الجلسة أصلًا منتهية
       else setLogoutFailed(true); // الطلب فشل ← الجلسة لسه شغالة: منعرضش «اتسجل خروجك» أبدًا
     }
     logoutPending.current = false; setLoggingOut(false);
@@ -147,7 +147,7 @@ export function App() {
   if (loggingOut) return <main role="status">جاري تسجيل الخروج…</main>;
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
     <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>
-    <button type="button" onClick={() => setLogoutFailed(false)}>البقاء مسجلًا</button></main>;
+    <button type="button" onClick={() => { clearLogoutPending('staff'); setLogoutFailed(false); refresh(); }}>البقاء مسجلًا</button></main>;
   if (me === undefined) return <main role="status">جاري التحميل…</main>;
   if (me === null) return <Login onDone={refresh} />;
   return <SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} />;

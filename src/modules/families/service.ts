@@ -663,6 +663,7 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
        notes = CASE WHEN (SELECT notes FROM families WHERE id = ?2) IS NULL THEN notes
                     WHEN notes IS NULL THEN (SELECT notes FROM families WHERE id = ?2)
                     ELSE notes || char(10) || (SELECT notes FROM families WHERE id = ?2) END,
+       portal_auth_version = portal_auth_version + CASE WHEN lower(trim(COALESCE(COALESCE(email, (SELECT email FROM families WHERE id = ?2)), ''))) IS NOT lower(trim(COALESCE(email, ''))) THEN 1 ELSE 0 END,
        contact_opt_out = MAX(contact_opt_out, (SELECT contact_opt_out FROM families WHERE id = ?2)),
        contact_opt_out_at = COALESCE(contact_opt_out_at, (SELECT contact_opt_out_at FROM families WHERE id = ?2)),
        updated_at = ?3

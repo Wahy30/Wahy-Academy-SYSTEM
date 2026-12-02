@@ -205,14 +205,18 @@ export const portalCleanup: PeriodicHook = async ({ env, tx, now }) => {
 };
 
 /** دمج/إخفاء: كل الجلسات واللينكات المفتوحة للكروت دي بتتقفل (ولي الأمر يطلب لينك جديد على الكارت النهائي). */
-async function closeFor(env: HandlerCtx['env'], tx: HandlerCtx['tx'], now: Date, familyId: string, reason: string) {
+async function closeFor(env: HandlerCtx['env'], tx: HandlerCtx['tx'], now: Date, familyId: string, reason: string, obsoleteVersionsOnly = false) {
   const at = now.toISOString(), fams = `(SELECT value FROM json_each(?1))`;
   const list = JSON.stringify(await familyAndMerged(env.DB, familyId));
-  const s = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_sessions WHERE revoked_at IS NULL AND family_id IN ${fams}`).bind(list).first<{ n: number }>();
-  if (s?.n) tx.run(`UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE revoked_at IS NULL AND family_id IN ${fams}`, [list, at],
+  // تغيير الإيميل: حدث الـ outbox ممكن يتأخر أو يتعاد بعد ما ولي الأمر خد لينك/جلسة جديدة على الإصدار الجديد —
+  // التنضيف هنا بيقفل بس الاعتمادات اللي إصدارها مختلف عن إصدار الكارت الحالي. الدمج/الإخفاء بيقفلوا كل حاجة.
+  const ver = obsoleteVersionsOnly ? ` AND portal_auth_version IS NOT (SELECT portal_auth_version FROM families WHERE id = ?3)` : '';
+  const bind = obsoleteVersionsOnly ? [list, at, familyId] : [list, at];
+  const s = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_sessions WHERE revoked_at IS NULL AND family_id IN ${fams}${ver}`).bind(...(obsoleteVersionsOnly ? [list, familyId] : [list])).first<{ n: number }>();
+  if (s?.n) tx.run(`UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE revoked_at IS NULL AND family_id IN ${fams}${ver}`, bind,
     { entity: 'portal_sessions', entityId: familyId, action: 'revoke', after: { reason, rows: s.n } });
-  const l = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_logins WHERE status IN ('queued','sent') AND family_id IN ${fams}`).bind(list).first<{ n: number }>();
-  if (l?.n) tx.run(`UPDATE portal_logins SET status = 'expired', updated_at = ?2 WHERE status IN ('queued','sent') AND family_id IN ${fams}`, [list, at],
+  const l = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_logins WHERE status IN ('queued','sent') AND family_id IN ${fams}${ver}`).bind(...(obsoleteVersionsOnly ? [list, familyId] : [list])).first<{ n: number }>();
+  if (l?.n) tx.run(`UPDATE portal_logins SET status = 'expired', updated_at = ?2 WHERE status IN ('queued','sent') AND family_id IN ${fams}${ver}`, bind,
     { entity: 'portal_logins', entityId: familyId, action: 'expire', after: { reason, rows: l.n } });
 }
 async function familyAndMerged(db: D1Database, familyId: string): Promise<string[]> {
@@ -222,5 +226,5 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (e, { env, tx
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, { env, tx, now }) => closeFor(env, tx, now, e.payload.familyId, 'anonymized');
 /** تغيير إيميل الدخول: كل لينكات وجلسات الإيميل القديم بتتقفل (الإصدار الجديد بس هو اللي يشتغل). */
 export const onFamilyUpdated: EventHandler<'family.updated'> = async (e, { env, tx, now }) => {
-  if ((e.payload.fields as string[]).includes('email')) await closeFor(env, tx, now, e.payload.familyId, 'email_changed');
+  if ((e.payload.fields as string[]).includes('email')) await closeFor(env, tx, now, e.payload.familyId, 'email_changed', true);
 };

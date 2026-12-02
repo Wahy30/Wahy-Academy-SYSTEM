@@ -198,6 +198,13 @@ export async function runGmailLink(job: JobRecord, ctx: HandlerCtx): Promise<Job
   const r = await readGmail(env.DB);
   if (!r || r.revision !== p?.revision || r.link_job_id !== job.id || !r.code_ciphertext || !r.redirect_uri) return { cursor: 'superseded', done: true };
   const at = ctx.now.toISOString();
+  // #38/t24: the staging outbound guard applies to the OAuth exchange too — never send the client secret or code to Google on staging.
+  if (!stagingOutboundAllowed(env)) {
+    ctx.tx.assert(SAME, same(r));
+    ctx.tx.run('UPDATE gmail_credentials SET code_ciphertext=NULL, last_error=?2, updated_at=?3 WHERE id=?1',
+      [ID, 'الاتصال الخارجي مقفول على staging (STAGING_OUTBOUND_ENABLED مش متظبطة قصدًا).', at], { entity: 'gmail_credentials', entityId: ID, action: 'link_failed', after: { error: 'staging_outbound_blocked' } });
+    return { cursor: 'failed', done: true };
+  }
   try {
     if (env.APP_ENV === 'local' && !injected) throw new GmailError('network', false);
     const secret = await openIntegrationValue(env, P, 'client_secret:' + r.revision, r.client_secret_ciphertext);

@@ -119,11 +119,12 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
 }
 export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
-  if(Object.keys(q).some(k=>!['family_id','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
-  const family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
+  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
+  const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
+  if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('invalid status');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
-  const rows=await listRows(ctx.db,kind,family,cursor,limit+1),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
+  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names only for a human owner/admin (billing.read is granted to those two roles today; checked explicitly so a
   // later grant to another role does not leak names). Service tokens and other roles get null. Anonymized cards give null.
   const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,page.map(r=>r.family_id)):new Map<string,string|null>();
@@ -159,5 +160,6 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const st=await invoiceSettlement(ctx.db,id),settled=st&&st.allocated>=0&&st.allocated<=inv.total?st.allocated:null;
   // اسم الطفل نفس قاعدة اسم الأسرة: لمستخدم بشري owner/admin بس (رموز الخدمة والأدوار التانية ترجع null).
   const human=p.kind==='user'&&(p.role==='owner'||p.role==='admin'),shown=human?lines:lines.map(l=>({...l,child_name:null}));
-  return {invoice:inv,lines:shown,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
+  const voidReason=inv.status==='void'?(await ctx.db.prepare("SELECT v.reason_code AS r FROM invoice_draft_history c JOIN invoice_draft_history v ON v.draft_id=c.draft_id AND v.status IN ('voided','returned') WHERE c.invoice_id=?1 AND c.status='confirmed' ORDER BY v.version DESC LIMIT 1").bind(id).first<{r:string|null}>())?.r??null:null;
+  return {invoice:inv,void_reason:voidReason,lines:shown,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

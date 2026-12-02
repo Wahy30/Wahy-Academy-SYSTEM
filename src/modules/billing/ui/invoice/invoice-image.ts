@@ -124,8 +124,9 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 }
 
 /** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
-export interface StoredInvoice { id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
+export interface StoredInvoice { void_reason?: string | null; id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
   family_name: string | null; status?: string; paid_amount?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
+const VOID_WHY: Record<string, Record<InvoiceLang, string>> = { correction: { ar: 'السبب: تصحيح.', en: 'Reason: correction.' }, duplicate: { ar: 'السبب: فاتورة مكررة.', en: 'Reason: duplicate invoice.' }, service_cancelled: { ar: 'السبب: الخدمة اتلغت.', en: 'Reason: service cancelled.' }, other: { ar: 'السبب: سبب آخر.', en: 'Reason: other.' } };
 export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, opt: BuildOptions = {}): InvoiceImageModel {
   const ok = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n);
   if (!inv.lines.length || inv.lines.length > MAX_IMAGE_LINES) throw new Error('line count');
@@ -137,7 +138,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
   let balance: InvoiceImageModel['balance'], asOf: string | undefined; const extra: InvoiceImageRow[] = [];
   if (inv.status !== undefined) {
     const { date, time } = cairoParts(opt.now ?? new Date()), rem = inv.remaining, paid = inv.paid_amount;
-    if (inv.status === 'void') balance = { kind: 'void', pill: T.voided, amountLabel: T.amountDue, amount: '', dueLabel: T.due, due: '', voidNotice: T.voidNotice };
+    if (inv.status === 'void') balance = { kind: 'void', pill: T.voided, amountLabel: T.amountDue, amount: '', dueLabel: T.due, due: '', voidNotice: T.voidNotice + (VOID_WHY[inv.void_reason ?? ''] ? ' ' + VOID_WHY[inv.void_reason ?? ''][lang] : '') };
     else {
       if (typeof rem !== 'number' || !Number.isSafeInteger(rem) || rem < 0 || rem > inv.total) throw new Error('balance unavailable');
       const kind = rem === 0 ? 'paid' : rem < inv.total ? 'partial' : 'unpaid', late = rem > 0 && /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date < date;

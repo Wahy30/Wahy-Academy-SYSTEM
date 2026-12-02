@@ -96,6 +96,8 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(unpaid.asOf).toBe('Payment status as of 20/02/2027 12:30 Cairo time');
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).asOf).toBeUndefined(); // paid: no as-of line
   expect(b({ status: 'void' }).asOf).toBeUndefined();
+  expect(b({ status: 'void', void_reason: 'duplicate' }).balance?.voidNotice).toContain('Reason: duplicate invoice.');
+  expect(b({ status: 'void', void_reason: 'duplicate' }, 'ar').balance?.voidNotice).toContain('فاتورة مكررة');
   expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }).balance).toMatchObject({ kind: 'partial', pill: 'Partially paid' });
   expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }).balance?.overdue).toBeUndefined();
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).balance).toMatchObject({ kind: 'paid', pill: 'Paid' });

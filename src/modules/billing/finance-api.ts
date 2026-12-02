@@ -17,7 +17,14 @@ export const listInvoiceDraftsRoute: RouteHandler = async (c) => { const ctx = a
 export const readInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.readDraftView(ctx, pathId(c))); };
 export const reviseInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.reviseDraft(ctx, id, await readJson(c.req.raw))); };
 export const cancelInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.cancelDraft(ctx, id, await readJson(c.req.raw))); };
-export const voidInvoiceRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.voidInvoice(ctx, id, await readJson(c.req.raw))); };
+export const voidInvoiceRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  const p = ctx.auth.principal, { def } = await import('./module'), { TxImpl } = await import('../../worker/tx');
+  let first = true;
+  // each money step commits in its own transaction: the request transaction serves the first step, a fresh one (same actor, same module) every later step
+  const next = () => { if (first) { first = false; return ctx; } return { ...ctx, now: new Date(), tx: new TxImpl({ db: c.env.DB, module: def, actor: ctx.tx.actor, userId: p.kind === 'user' ? p.userId : null, requestId: c.var.requestId, now: () => new Date() }) }; };
+  return c.json(await inv.voidInvoice(ctx, id, payload, next));
+};
 export const confirmInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.confirmDraft(ctx, id, await readJson(c.req.raw))); };
 
 // ── General expense (gate E; addendum: route key billing.recordPayment) ──

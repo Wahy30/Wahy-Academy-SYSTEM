@@ -53,7 +53,8 @@ const voidBtn = () => [...host.querySelectorAll('button')].find(b => b.textConte
 const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, paid_amount: paid, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
 it('void button: shown to an owner on an open invoice with no payment', { timeout: 30000 }, async () => { await open(docWith('open', 0), true); expect(voidBtn()).toBeDefined(); });
 it('void button: hidden for a non-owner', { timeout: 30000 }, async () => { await open(docWith('open', 0), false); expect(voidBtn()).toBeUndefined(); });
-it('void button: hidden once a payment exists', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeUndefined(); });
+it('void button: shown with payments too (they are reversed first), hidden on a void invoice', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeDefined(); });
+it('void button: hidden on an already void invoice', { timeout: 30000 }, async () => { await open({ ...docWith('void', 0), remaining: 0 }, true); expect(voidBtn()).toBeUndefined(); });
 it('draft: says it is a draft, no image and no share button', async () => {
   await open({ draft: { status: 'draft', invoice_id: null } });
   expect(host.textContent).toContain('لسه مسودة ومتصدرتش');

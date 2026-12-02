@@ -9,6 +9,7 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { list as listBilling } from '../src/modules/billing/service';
 import { voidInvoice } from '../src/modules/billing/finance-invoice';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
@@ -27,8 +28,8 @@ const run=(sql:string,...params:unknown[])=>env.DB.prepare(sql).bind(...params).
 const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results;
 const snapshot=()=>Promise.all(['invoice_drafts','invoice_draft_lines','invoice_draft_history','invoices','invoice_lines','invoice_issuances','payments','payment_allocations','journal_entries','journal_lines','period_lock_actions','audit_log','events'].map(rows));
 async function rejected(f:()=>Promise<unknown>,code='conflict'){const before=await snapshot();await expect(f()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
-const deleteOrder=['journal_lines','journal_entries','period_lock_actions','period_locks','invoice_draft_history','invoice_draft_lines','invoice_drafts','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'];
-const guards=['ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','billing_draft_history_no_delete','billing_draft_lines_no_delete','billing_draft_no_delete','billing_issuance_no_delete'];
+const deleteOrder=['payment_reversal_receipts','payment_allocation_reversals','payment_reversals','credit_ledger','journal_lines','journal_entries','period_lock_actions','period_locks','invoice_draft_history','invoice_draft_lines','invoice_drafts','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'];
+const guards=['billing_payment_reversal_receipts_no_delete','billing_payment_allocation_reversals_no_delete','billing_payment_reversals_no_delete','billing_credit_ledger_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','billing_draft_history_no_delete','billing_draft_lines_no_delete','billing_draft_no_delete','billing_issuance_no_delete'];
 async function cleanup(){
   const db=env.DB,defs=await Promise.all(guards.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
   if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
@@ -129,19 +130,21 @@ describe('atomic confirmation and corrections',()=>{
     expect((await rows('invoices')).find(i=>i.id===r.invoice_id)?.status).toBe('void');expect(await rows('invoice_lines')).toEqual(oldLines);
     const reversal=(await rows('journal_entries')).find(j=>j.reversal_of===oldJournal.id)!;expect(reversal).toMatchObject({source_type:'journal_reversal',source_id:oldJournal.id,status:'posted'});
     const all=await rows('journal_lines');for(const l of all.filter(x=>x.entry_id===oldJournal.id))expect(all).toContainEqual(expect.objectContaining({entry_id:reversal.id,reverses_line_id:l.id,account_id:l.account_id,category_version_id:l.category_version_id,debit:l.credit,credit:l.debit}));
-    expect(await issues()).toEqual([]);const unrelated=await draft(body);await rejected(()=>confirm(unrelated));await rejected(()=>confirm(id));
+    expect(await issues()).toEqual([]);await rejected(()=>confirm(id));
     const replacement=await confirm(returned.draft_id!);expect(replacement.invoice_id).not.toBe(r.invoice_id);expect(await issues()).toEqual([]);
     const second=await reissueInvoice(ctx(),correction(returned.draft_id!));await confirm(second.draft_id!);expect(await issues()).toEqual([]);
     expect(await close()).toMatchObject({locked:true});
   });
-  it('void without replacement, no direct payment allocation or raw rewrite afterward; unrelated overlap still rejected',async()=>{
+  it('void without replacement, no direct payment allocation or raw rewrite afterward; the voided period can be issued again, a second live overlap is rejected',async()=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
     expect(await voidConfirmedInvoice(ctx(),correction(id))).toEqual({invoice_id:r.invoice_id,draft_id:null});
     expect(await readInvoiceDraft(ctx(),id)).toMatchObject({status:'voided'});expect(await issues()).toEqual([]);
     await rejected(()=>pay(f,r.invoice_id,1));await rejected(()=>returnInvoiceToDraft(ctx(),correction(id)));
     await expect(run("UPDATE invoices SET status='open' WHERE id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
     await expect(run("UPDATE invoice_lines SET amount=amount+1 WHERE invoice_id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
-    const unrelated=await draft(body);await rejected(()=>confirm(unrelated));
+    // a voided period can be issued again; a second non-void invoice for the same period is still refused
+    const again=await draft(body),second=await confirm(again);expect(second.invoice_id).not.toBe(r.invoice_id);expect(await issues()).toEqual([]);
+    const dup=await draft(body);await rejected(()=>confirm(dup));
   });
   it('owner-only void by invoice id: admin refused, unknown reason refused, audit row written, paid blocked',async()=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
@@ -154,9 +157,35 @@ describe('atomic confirmation and corrections',()=>{
     expect(await issues()).toEqual([]);
     await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'}));
   });
-  it('void by invoice id is refused when a payment is linked (payments are not reversed here)',async()=>{
-    const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);await pay(f,r.invoice_id,1);
-    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'}));
+  const net=async()=>(await env.DB.prepare("SELECT account_id,currency,SUM(debit)-SUM(credit) AS n FROM journal_lines GROUP BY account_id,currency HAVING n<>0 ORDER BY account_id").all()).results;
+  it('invoice list filters by status on the server, void invoices stay listed, bad status refused',async()=>{
+    const {body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
+    const rd=()=>({...ctx(),auth:authorize(owner,'billing.read')!}) as Ctx;
+    const ids=async(st:string)=>((await listBilling(rd(),'invoices',{status:[st]})) as {rows:{id:string}[]}).rows.map(x=>x.id);
+    expect(await ids('open')).toEqual([r.invoice_id]);expect(await ids('void')).toEqual([]);
+    await voidInvoice(ctx(),r.invoice_id,{reason_code:'duplicate'});
+    expect(await ids('void')).toEqual([r.invoice_id]);expect(await ids('open')).toEqual([]);
+    await expect(listBilling(rd(),'invoices',{status:['nope']})).rejects.toMatchObject({code:'validation'});
+    await expect(listBilling(rd(),'payments',{status:['open']})).rejects.toMatchObject({code:'validation'});
+  });
+  it('void with no payment: every account returns to its pre-invoice balance',async()=>{
+    const {body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
+    expect((await net()).length).toBeGreaterThan(0);
+    await voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'});
+    expect(await net()).toEqual([]);expect(await issues()).toEqual([]);
+  });
+  it.each([1,856])('void with a payment %i: payment reversed to family credit first, receivable and revenue back to zero, reconciled',async amount=>{
+    const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');await enable('payment');await enable('payment_reversal');const r=await confirm(id),p=await pay(f,r.invoice_id,amount);
+    const o=()=>ctx();
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'},o),'validation'); // reversal reason is required when payments exist
+    await voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'},o);
+    expect((await rows('invoices')).find(i=>i.id===r.invoice_id)?.status).toBe('void');
+    const rev=(await rows('payment_reversals')).filter(x=>x.payment_id===p.payment_id);expect(rev).toHaveLength(1);expect(rev[0]).toMatchObject({mode:'to_credit',amount});
+    expect((await rows('audit_log')).filter(a=>a.entity==='payment_reversals'||(a.entity==='invoices'&&a.action==='void')).length).toBeGreaterThanOrEqual(2);
+    // the invoice's own accounting is gone: the only non-zero balances left are the cash received and the family credit holding it
+    const left=await net();expect(left.reduce((s,x)=>s+Number(x.n),0)).toBe(0);expect(left).toHaveLength(2);expect(left.map(x=>Math.abs(Number(x.n)))).toEqual([amount,amount]);
+    expect(await issues()).toEqual([]);
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'},o));
   });
   it.each([1,856])('confirmed invoice with linked payment %i cannot be voided or returned; linked payment is readable',async amount=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id),p=await pay(f,r.invoice_id,amount);

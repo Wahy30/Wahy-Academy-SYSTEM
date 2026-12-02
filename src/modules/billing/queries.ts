@@ -25,11 +25,11 @@ export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentVie
   const posted=await db.prepare("SELECT 1 FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted' LIMIT 1").bind(p.id).first();
   return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations,...(posted?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number){
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   const cols=kind==='invoices'?`i.id,i.family_id,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${ALLOCATED} AS allocated`:'i.id,i.family_id,i.kind,i.amount,i.currency,i.paid_at';
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND i.id>?1'+(family===null?'':' AND i.family_id=?3')+' ORDER BY i.id LIMIT ?2';
-  return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family])).all<{id:string}>()).results;
+  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND i.id>?1'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+' ORDER BY i.id LIMIT ?2';
+  return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family]),...(status===null?[]:[status])).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Until the integrator approves the historical cutover, do not introduce API spend into the legacy store for a currency already represented in Billing.

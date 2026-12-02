@@ -41,7 +41,7 @@ export interface BillingGaps {
 // remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
 const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
 export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
-function query(cursor?:string,family?:string,status?:RequestStatus){
+function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus){
   const q=new URLSearchParams({limit:'25'});if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
@@ -49,11 +49,11 @@ async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Pr
   if(!p||!Array.isArray(p.rows)||p.rows.some(r=>!r||!check(r))||(p.next_cursor!==null&&!validId(p.next_cursor)))throw malformed();return p;
 }
 const facts=(r:{id:string;family_id:string;currency:Currency})=>validId(r.id)&&validId(r.family_id)&&validCurrency(r.currency);
-export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string){
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus){
   if(!readBilling(me))throw denied();
-  return page<Invoice>('/billing/invoices'+query(cursor,family),signal,r=>facts(r)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
-export type InvoiceDocument={invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null}};
+export type InvoiceDocument={void_reason?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */
 export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promise<InvoiceDocument>{
   if(!readBilling(me))throw denied();if(!validId(id))throw malformed();
@@ -118,8 +118,8 @@ export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]
 
 export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','الخدمة اتلغت'],['other','سبب تاني']] as const;
 export const canVoid=(me:Me)=>me?.user?.role==='owner'&&writeBilling(me);
-/** إلغاء فاتورة صادرة (للمالك فقط). السيرفر بيرفض لو عليها دفعة. */
-export async function voidInvoice(me:Me,id:string,reason:string):Promise<void>{
+/** إلغاء فاتورة صادرة (للمالك فقط). لو عليها دفعات السيرفر بيعكسها الأول لرصيد للأسرة (to_credit) ويحتاج سبب مكتوب. */
+export async function voidInvoice(me:Me,id:string,reason:string,reversalReason?:string):Promise<void>{
   if(!canVoid(me)||!validId(id)||!VOID_REASONS.some(r=>r[0]===reason))throw denied();
-  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة عليها دفعة أو اتغيرت، مينفعش تتلغي.'});
+  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason,...(reversalReason?{reversal_reason:reversalReason.trim()}:{})},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة اتغيرت أو مش متاحة للإلغاء. حدّث وجرّب تاني.','a payment on this invoice also covers another invoice':'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من شاشة التصحيحات الأول.','payment must reconcile before reversal':'الدفعة محتاجة مطابقة محاسبية قبل العكس.'});
 }

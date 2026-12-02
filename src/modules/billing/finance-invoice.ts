@@ -9,6 +9,7 @@ import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
 import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
 import { confirmInvoiceDraft, voidConfirmedInvoice } from './invoice-lifecycle';
+import { reversePayment } from './payment-reversals';
 import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
 import { siblingPolicyFrom } from '../../shared/sibling-discount';
@@ -87,11 +88,28 @@ export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
   return { invoice_id: (await confirmInvoiceDraft(ctx, v)).invoice_id };
 }
 
-/** Owner-only void of a confirmed invoice with no linked payment (a paid or partly paid invoice is refused with a 409 by the lifecycle check, payments are never reversed here). The reason is required; the journal entry is reversed and the audit row is written by the lifecycle batch. */
-export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
+/**
+ * Owner-only void of a confirmed invoice. Money handling (owner-visible decision, stricter default):
+ *  - an invoice with no payment: the issue journal entry is reversed, the invoice becomes 'void' (lifecycle batch, audited);
+ *  - an invoice with payments: every linked payment is first reversed with the existing payment-reversal path, mode 'to_credit'
+ *    (the cash stays with the family as credit, nothing is paid out), each with its own journal reversal and audit rows; then the invoice is voided.
+ *    A payment that also covers another invoice is refused (409) because reversing it would change that invoice too.
+ *    The steps are separate transactions: if a later step fails, payments already reversed stay reversed (a consistent state) and the invoice stays open.
+ * Needs reversal_reason (8+ chars) only when payments exist. The payment recorder cannot reverse their own payment (existing control), the call then fails with 403 before anything changes for that payment.
+ */
+export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown, next: () => Ctx | Promise<Ctx> = () => ctx) {
   if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
   const v = body(input);
   const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
   if (!h) return notFound('invoice unavailable');
-  return voidConfirmedInvoice(ctx, { draft_id: h.draft_id, reason_code: v.reason_code });
+  const live = (await ctx.db.prepare("SELECT p.id AS payment_id, p.currency, (SELECT COUNT(DISTINCT a2.invoice_id) FROM payment_allocations a2 WHERE a2.payment_id=p.id AND a2.deleted_at IS NULL) AS invoices FROM payments p WHERE p.kind='payment' AND EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=p.id AND a.invoice_id=?1 AND a.deleted_at IS NULL) AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) ORDER BY p.id").bind(invoiceId).all<{ payment_id: string; currency: string; invoices: number }>()).results;
+  if (live.length) {
+    if (live.some(p => p.invoices !== 1)) return conflict('a payment on this invoice also covers another invoice');
+    const why = v.reversal_reason;
+    if (typeof why !== 'string' || why.trim().length < 8) throw new ApiError('validation', 'written reversal reason required');
+    for (const p of live) {
+      await reversePayment(await next(), { payment_id: p.payment_id, currency: p.currency, mode: 'to_credit', reason_code: 'other', reversal_reason: 'إلغاء الفاتورة: ' + why.trim(), idempotency_key: crypto.randomUUID() });
+    }
+  }
+  return voidConfirmedInvoice(await next(), { draft_id: h.draft_id, reason_code: v.reason_code });
 }

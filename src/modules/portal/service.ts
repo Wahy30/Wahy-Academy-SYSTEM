@@ -53,12 +53,14 @@ async function currentSession(c: C, now: Date): Promise<SessionRow | null> {
 }
 
 /** guard `portal_session`: البوابة متفعلة + جلسة سارية. */
+const PREVIEW_SUFFIX = ':preview';
+const isPreviewSession = (s: SessionRow | null) => !!s && /^user:.+:preview$/.test(s.created_by);
 export const portalSessionGuard: RouteGuard = async (c) => {
   // طلب كتابة فيه body ← يتفحص بنفس الـ parser المشترك الأول (JSON/media غلط = validation).
   if (c.req.method !== 'GET' && c.req.raw.body !== null && c.req.header('content-length') !== '0') await readJsonObject(c.req.raw);
   const s = await currentSession(c, new Date());
-  // A staging owner preview session (created_by 'user:...', APP_ENV=staging only) works while the portal switch stays OFF; real parent sessions never do.
-  if (!(await enabled(c.env.DB)) && !(c.env.APP_ENV === 'staging' && s?.created_by.startsWith('user:'))) throw new ApiError('not_found', 'not found');
+  // A staging owner preview session (created_by 'user:<id>:preview', APP_ENV=staging only) works while the portal switch stays OFF; real parent sessions never do.
+  if (!(await enabled(c.env.DB)) && !(c.env.APP_ENV === 'staging' && isPreviewSession(s))) throw new ApiError('not_found', 'not found');
   if (!s) throw new ApiError('unauthorized', 'sign in again');
 };
 
@@ -78,7 +80,7 @@ export const previewAsFamily: RouteHandler = async (c) => {
   if (!fam) throw new ApiError('not_found', 'no fake staging family (example.com / example.test) found');
   const token = randomToken(), sid = ulid(), tx = c.var.tx;
   tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
-    [sid, fam.id, await sha256Hex('portal:' + token), new Date(now.getTime() + PREVIEW_TTL_MS).toISOString(), at, tx.actor, fam.portal_auth_version],
+    [sid, fam.id, await sha256Hex('portal:' + token), new Date(now.getTime() + PREVIEW_TTL_MS).toISOString(), at, tx.actor + PREVIEW_SUFFIX, fam.portal_auth_version],
     { entity: 'portal_sessions', entityId: sid, action: 'preview', after: { family_id: fam.id, preview: true } });
   await tx.commit();
   c.header('Set-Cookie', cookie(token, PREVIEW_TTL_MS));

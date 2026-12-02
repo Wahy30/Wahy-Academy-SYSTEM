@@ -32,7 +32,9 @@ it('owner on staging gets a portal session for a fake family while the portal sw
   expect(me.json.parent_first_name).toBe('Amina');
   // the same cookie in production is refused (switch OFF there, no preview exemption)
   expect((await portal('GET', '/portal/me', prod, cookie)).status).toBe(404);
-  // a real (non-preview) session row is refused while the switch is OFF, even on staging
+  // a user-created session that is NOT marked preview is refused while the switch is OFF, even on staging
+  await env.DB.prepare("UPDATE portal_sessions SET created_by = 'user:someone'").run();
+  expect((await portal('GET', '/portal/me', staging, cookie)).status).toBe(404);
   await env.DB.prepare("UPDATE portal_sessions SET created_by = 'system:portal'").run();
   expect((await portal('GET', '/portal/me', staging, cookie)).status).toBe(404);
   // the audit trail records the preview

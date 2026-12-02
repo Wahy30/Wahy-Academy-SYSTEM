@@ -287,14 +287,11 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
     const own = (await db.prepare(`SELECT identity_kind AS kind, identity_hash AS hash FROM opt_out_suppression WHERE family_id IN (SELECT ?1 UNION SELECT id FROM families WHERE merged_into_id = ?1) AND channel = ?2 AND lifted_at IS NULL AND reason <> 'erasure'`).bind(id, channel).all<{ kind: 'email' | 'phone'; hash: string }>()).results;
     // كارت تاني لسه ممنوع على نفس القناة وبيشارك نفس الرقم/الإيميل ← الـ hash ده بيفضل مكبوت (مراجعة Gemini N1 على جزء ٣٩).
     const flagCol = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
+    // الحماية بالهاش القانوني: كل كارت تاني لسه ممنوع على القناة (حي، مش مندمج) هوياته (وهويات الكروت المندمجة فيه) كلها بتفضل مكبوتة،
+    // من غير مطابقة إيميل/رقم بـ SQL (lower/trim مش هو المُطبّع القانوني).
     const others = (await db.prepare(
-      `WITH RECURSIVE chain(fid, root) AS (
-         SELECT id, id FROM families WHERE ${flagCol} = 1 AND id <> ?1 AND deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL
-         UNION SELECT f.id, c.root FROM families f JOIN chain c ON f.merged_into_id = c.fid)
-       SELECT DISTINCT chain.root AS id FROM chain JOIN families g ON g.id = chain.fid
-        WHERE ((?2 IS NOT NULL AND g.email IS NOT NULL AND lower(trim(g.email)) = lower(trim(?2)))
-           OR EXISTS (SELECT 1 FROM family_contacts c WHERE c.family_id = g.id AND c.phone_e164 IN (SELECT value FROM json_each(?3))))`,
-    ).bind(id, before.email, JSON.stringify(phones)).all<{ id: string }>()).results;
+      `SELECT id FROM families WHERE ${flagCol} = 1 AND id <> ?1 AND deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL`,
+    ).bind(id).all<{ id: string }>()).results;
     const keep = new Set<string>();
     for (const o of others) {
       for (const i of await cardSuppressionIdentities(db, [o.id])) keep.add(i.kind + ':' + i.hash);

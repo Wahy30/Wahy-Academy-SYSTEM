@@ -87,3 +87,12 @@ it('N3 سلسلة ٣ مستويات (Gemini ٤١): A→B→C — رفع كارت
   expect(await sup('ads', { email: 'fake.inh7b@example.test' })).toBe(true);
   expect(await sup('ads', { phone: '+12125550317' })).toBe(false);
 });
+
+it('audit-26-45 (3): حماية الكارت التاني بتتحدد بالهاش القانوني مش lower(trim(email)) — إيميل بحرف غير مرئي', async () => {
+  const a = await createCard('+12125550311', { email: 'fake.inh6@example.test' });
+  const b = await createCard('+12125550312', { email: 'fake.inh6x@example.test' });
+  await env.DB.prepare('UPDATE families SET email = ?2, portal_auth_version = portal_auth_version + 1 WHERE id = ?1').bind(b.family.id, 'fake.inh6\u200b@example.test').run(); // نفس الإيميل القانوني بشكل كتابة مختلف
+  for (const c of [a, b]) expect((await req('POST', `/families/${c.family.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: await fresh(c.family.id) })).status).toBe(200);
+  expect((await req('POST', `/families/${a.family.id}/opt-out`, 'admin', { opt_out: false, channel: 'ads', evidence: 'written consent', expected_updated_at: await fresh(a.family.id) })).status).toBe(200);
+  expect(await sup('ads', { email: 'fake.inh6@example.test' })).toBe(true); // التاني لسه ممنوع بنفس الهوية القانونية
+});

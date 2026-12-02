@@ -307,6 +307,44 @@ describe('شات المساعد العائم', () => {
     expect(t[0].status).toBe('ready');
     expect(t[0].answer).toContain('Maskdad'); // العرض بيتركب محليًا بعد رد الموديل
   });
+
+  it('H3-حمايات: امتلاء قائمة الأسماء ← فشل مغلق بلا استدعاء؛ خطأ الأداة مبيوصلش للموديل؛ القص ميكسرش رمز ولا اسم', async () => {
+    const at = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_h3b', 'integrations.ai_enabled', '1', ?1, ?1)").bind(at).run();
+    // (أ) امتلاء الحد ← فشل مغلق من غير أي استدعاء للموديل
+    await env.DB.prepare(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 2000)
+      INSERT INTO families (id, parent_name, source_key, next_step, next_step_at, assignee_id, created_at, updated_at)
+      SELECT 'h3bulk_' || i, 'H3bulk Dad', 'bulk', 'x', ?1, (SELECT id FROM users LIMIT 1), ?1, ?1 FROM seq`).bind(at).run();
+    const blocked = vi.fn(async () => '{"tool":"none"}');
+    setFakeAssistantModel({ complete: blocked });
+    expect((await req('POST', '/assistant/chat', 'owner', { question: 'سؤال عام عن السيستم' })).status).toBe(202);
+    await settle();
+    expect(blocked).not.toHaveBeenCalled();
+    expect((await req('GET', '/assistant/chat', 'owner')).json.items[0].status).toBe('failed');
+    await env.DB.prepare("UPDATE families SET deleted_at = ?1 WHERE id LIKE 'h3bulk_%'").bind(at).run();
+    // (ب) خطأ جوه الأداة (labels بايظة) ← الموديل بياخد «مفيش بيانات»، مفيش نص خطأ
+    await createCard('+12125550414', { parent_name: 'Cutparent Sample' });
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_lbl_bad', 'labels.stages.new_conversation', '{broken', ?1, ?1)").bind(at).run();
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? '{"tool":"find_family","args":{"name":"Cutparent"}}' : 'مفيش بيانات كفاية.'; } });
+    expect((await req('POST', '/assistant/chat', 'owner', { question: 'أخبار Cutparent؟' })).status).toBe(202);
+    await settle();
+    await env.DB.prepare("DELETE FROM settings WHERE id = 'st_lbl_bad'").run();
+    const step2 = prompts.find((p) => !p.endsWith('JSON:'))!;
+    expect(step2).toContain('مفيش بيانات اتجابت'); // خطأ الأداة اتبلع
+    expect(step2).not.toContain('broken');
+    expect(step2).not.toContain('Cutparent');
+    // (ج) اسم بيقع على حد القص في التاريخ ← مفيش نص اسم مقصوص ولا رمز مكسور
+    const tail: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { tail.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? '{"tool":"none"}' : 'ا'.repeat(296) + 'Cutparent'; } });
+    await req('POST', '/assistant/chat', 'owner', { question: 'سؤال أول' });
+    await settle();
+    await req('POST', '/assistant/chat', 'owner', { question: 'سؤال تاني' });
+    await settle();
+    const hist = tail.filter((p) => p.includes('سؤال سابق')).join('\n');
+    expect(hist).not.toContain('Cutp'); // ولا حتى جزء من الاسم
+    expect(hist).not.toMatch(/\[اسم(?![٠-٩0-9]*\])/); // ولا رمز مكسور
+  });
 });
 
 describe('تقرير التقدم الشهري', () => {

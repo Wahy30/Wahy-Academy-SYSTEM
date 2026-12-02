@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
-import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, draftClean, redactNamesIn } from './prompt';
+import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, cutPreservingTokens, draftClean, redactNamesIn } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -85,11 +85,13 @@ async function academyStaffNames(db: D1Database): Promise<string[]> {
   return [...u.results.map((r) => r.name), ...t.results.map((r) => r.name)].filter(Boolean);
 }
 
-/** مصدر أسماء الشات (H3): أهل وأطفال الكروت الحية + الموظفين والمعلمين. الستر واسع عمدًا (خصوصية أولى) وبحد أقصى للحجم. */
-async function chatNames(db: D1Database): Promise<string[]> {
-  const parents = await db.prepare('SELECT parent_name FROM families WHERE deleted_at IS NULL AND anonymized_at IS NULL AND parent_name IS NOT NULL LIMIT 2000').all<{ parent_name: string }>();
-  const kids = await db.prepare(`SELECT c.name FROM children c JOIN families f ON f.id = c.family_id WHERE c.deleted_at IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND c.name IS NOT NULL LIMIT 2000`).all<{ name: string }>();
-  return [...parents.results.map((r) => r.parent_name), ...kids.results.map((r) => r.name), ...(await academyStaffNames(db))].filter(Boolean);
+/** مصدر أسماء الشات (H3): أهل وأطفال الكروت الحية + الموظفين والمعلمين. الستر واسع عمدًا (خصوصية أولى) وبحد أقصى بترتيب ثابت؛ امتلاء الحد = overflow ← الشات بيفشل مغلق بدل ما يبعت أسماء بلا ستر. */
+export const CHAT_NAME_CAP = 2000;
+async function chatNames(db: D1Database): Promise<{ names: string[]; overflow: boolean }> {
+  const parents = await db.prepare(`SELECT parent_name FROM families WHERE deleted_at IS NULL AND anonymized_at IS NULL AND parent_name IS NOT NULL ORDER BY id LIMIT ${CHAT_NAME_CAP}`).all<{ parent_name: string }>();
+  const kids = await db.prepare(`SELECT c.name FROM children c JOIN families f ON f.id = c.family_id WHERE c.deleted_at IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND c.name IS NOT NULL ORDER BY c.id LIMIT ${CHAT_NAME_CAP}`).all<{ name: string }>();
+  const overflow = parents.results.length >= CHAT_NAME_CAP || kids.results.length >= CHAT_NAME_CAP;
+  return { names: [...parents.results.map((r) => r.parent_name), ...kids.results.map((r) => r.name), ...(await academyStaffNames(db))].filter(Boolean), overflow };
 }
 /** إرجاع الرموز لأسمائها في مدخلات الأداة (الموديل بيقتبس الرمز اللي شافه في السؤال). */
 function restoreArgs(v: unknown, restore: (s: string) => string): unknown {
@@ -348,10 +350,11 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   const { results: history } = await db.prepare(`SELECT question, answer FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string }>();
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.
-  const names = await chatNames(db);
+  const { names, overflow } = await chatNames(db);
+  if (overflow) return finish('failed', null); // قائمة الأسماء مكتظة: فشل مغلق من غير أي استدعاء للموديل (الافتراضي الأأمن لحد قرار المالك)
   const masker = createNameMasker(names);
-  const past = history.reverse().map((h) => `سؤال سابق: ${masker.mask(scrub(h.question)).slice(0, 300)}\nردك: ${masker.mask(h.answer.slice(0, 300))}`);
-  const question = masker.mask(scrub(row.question));
+  const past = history.reverse().map((h) => `سؤال سابق: ${cutPreservingTokens(masker.mask(scrub(h.question)), 280)}\nردك: ${cutPreservingTokens(masker.mask(h.answer), 280)}`);
+  const question = cutPreservingTokens(masker.mask(scrub(row.question)), 950);
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
   try {
@@ -368,7 +371,9 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
       if (typeof pick.tool === 'string' && pick.tool !== 'none') {
         const args = pick.args && typeof pick.args === 'object' ? pick.args as Record<string, unknown> : {};
-        toolResult = masker.mask(await runTool(ctx.env.DB, user, pick.tool, restoreArgs(args, masker.restore) as Record<string, unknown>, ctx.now)); // النتيجة بترجع بأسماء ← تترمّز قبل الموديل
+        try { // خطأ الأداة مبيوصلش للموديل أبدًا — بيتحول ل«مفيش بيانات» من غير نص الخطأ
+          toolResult = cutPreservingTokens(masker.mask(await runTool(ctx.env.DB, user, pick.tool, restoreArgs(args, masker.restore) as Record<string, unknown>, ctx.now)), 1900); // النتيجة بترجع بأسماء ← تترمّز قبل الموديل
+        } catch { toolResult = ''; }
       }
     }
   } catch (e) {

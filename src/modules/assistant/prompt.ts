@@ -105,6 +105,13 @@ export function createNameMasker(names: readonly string[]): NameMasker {
   };
 }
 export const NAME_PLACEHOLDER = '[الاسم]'; // R2-01: مكان الاسم الأول في المدخلات الذكية — الاسم الحقيقي بيتركب محليًا بعد رد الموديل (قرار بالأشد أمانًا، قابل للعكس بموافقة أحمد)
+/** قص بلا كسر رموز الأسماء (H3/N4): لو الحد بيقع جوه رمز [اسم…] بيتقص قبله — مفيش رمز مكسور يوصل للموديل أو يفضل في العرض. */
+export function cutPreservingTokens(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const m = /\[اسم[٠-٩0-9]*$/.exec(cut);
+  return m ? cut.slice(0, m.index) : cut;
+}
 export interface BuildDataOptions { redactNames: readonly string[] } // R2-03: سياق الستر إجباري — كل موضع بيختار صراحة (فاضي [] = scrub بس، موثق)
 /** بيبطل أي وسوم بتحاول تكسر البلوك أو تقلد دور، وبعدين بيقص للحد الأقصى للحقل. */
 export function sealData(value: string, cap = 300): string {

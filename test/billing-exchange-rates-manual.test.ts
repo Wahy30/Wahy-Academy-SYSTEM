@@ -46,6 +46,12 @@ describe('M45 manual exchange rate',()=>{
     await rejected(()=>recordManualRate(ctx(),v()),'conflict');
     expect(await recordManualRate(ctx(),v({source:'bank'}))).toMatchObject({source:'manual_bank'});
   });
+  it('QA2 race: a duplicate that appears after the read is still refused at commit (atomic, not only SELECT-then-INSERT)',async()=>{
+    await recordManualRate(ctx(),v());
+    const c=ctx(),real=c.db,blind={prepare:(sql:string)=>{const st=real.prepare(sql);return /rate_scaled=\?2 AND source=\?3 AND status='manual'/.test(sql)?{bind:(...a:unknown[])=>({first:async()=>null,...({} as object)}),...({} as object)}:st;}} as unknown as typeof c.db;
+    c.db=blind;
+    const b=await snapshot();await expect(recordManualRate(c,v())).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(b);
+  });
   it('QA3: more than 6 decimals is refused with a clear message instead of being rounded',async()=>{
     await expect(recordManualRate(ctx(),v({rate:54.1234567}))).rejects.toMatchObject({code:'validation',message:expect.stringMatching(/6 decimal/)});
     expect(await recordManualRate(ctx(),v({rate:54.123456}))).toMatchObject({rate_scaled:54_123_456});

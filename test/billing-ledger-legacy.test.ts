@@ -11,6 +11,8 @@ import { def,module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { convertCurrency,recordOwnerDrawing,recordOwnerContribution,expectedEgp } from '../src/modules/billing/ledger-fx';
+import { egpToUsd,ratioUsd,effectiveRate } from '../src/modules/billing/ratio-currency';
+import { previewCsv,applyCsvRow,parseCsv,minor } from '../src/modules/billing/ledger-csv-import';
 import { createExchangeRate } from '../src/modules/billing/exchange-rates';
 import { setOpeningBalance,listOpeningBalances,transferBetweenAccounts,recordGatewayFee,reconcileAccount,listReconciliations } from '../src/modules/billing/ledger-treasury';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
@@ -677,5 +679,63 @@ describe('Codex PR #24 review fixes',()=>{
     const second=await conv(cid,480000);
     expect(second.usd_journal_id).toBe(first.usd_journal_id);
     expect(second.egp_journal_id).toBe(first.egp_journal_id);
+  });
+});
+describe('M47 CSV import (template format)',()=>{
+  const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  const H='kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount';
+  const n=async()=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='fx_conversion'").first<{n:number}>())!.n;
+  beforeEach(async()=>{await enable('fx_conversion');await rate('2026-01-01',48_500_000);});
+  it('parses quoted cells and strict decimal amounts',()=>{
+    expect(parseCsv('a,"b,c",d\n1,2,3')).toEqual([['a','b,c','d'],['1','2','3']]);
+    expect(minor('100')).toBe(10000);expect(minor('100.5')).toBe(10050);expect(minor('1.234')).toBeNull();expect(minor('-1')).toBeNull();expect(minor('0')).toBeNull();
+  });
+  it('preview is owner only, writes nothing, and lists every problem per row',async()=>{
+    const csv=[H,'conversion,2026-01-10,BANK-001,bank,cash,100.00,4800.00,,','conversion,2026-02-30,BANK-001,bank,cash,100,4800,,','conversion,2026-01-10,BANK-003,nope,cash,100,4800,,','gateway_fee,2026-01-10,F1,,,,,notanid,1'].join('\n'),before=await n();
+    await expect(previewCsv(ctx(admin),{csv})).rejects.toMatchObject({code:'forbidden'});
+    const r=await previewCsv(ctx(owner),{csv});
+    expect(r).toMatchObject({valid:1,invalid:3});expect(r.rows[1]!.problems).toEqual(['date must be YYYY-MM-DD','duplicate reference in file']);expect(r.rows[2]!.problems).toEqual(['unknown usd_account code']);
+    expect(r.rows[3]!.problems).toContain('payment_id must be a ULID');expect(await n()).toBe(before);
+    await expect(previewCsv(ctx(owner),{csv:'wrong,header\n1,2'})).rejects.toMatchObject({code:'validation'});
+  });
+  it('applies one row at a time, refuses a file with any invalid row, and a repeated row never posts twice',async()=>{
+    const good=[H,'conversion,2026-01-10,BANK-001,bank,cash,100.00,4800.00,,'].join('\n'),bad=good+'\nconversion,2026-01-10,BANK-002,nope,cash,1,1,,';
+    await expect(applyCsvRow(ctx(owner),{csv:bad,line:2})).rejects.toMatchObject({code:'validation'});expect(await n()).toBe(0);
+    await expect(applyCsvRow(ctx(admin),{csv:good,line:2})).rejects.toMatchObject({code:'forbidden'});
+    await expect(applyCsvRow(ctx(owner),{csv:good,line:9})).rejects.toMatchObject({code:'validation'});
+    expect(await applyCsvRow(ctx(owner),{csv:good,line:2})).toEqual({line:2,reference:'BANK-001',status:'posted'});
+    expect(await n()).toBe(2);// one journal per currency
+    await applyCsvRow(ctx(owner),{csv:good,line:2});expect(await n()).toBe(2);
+    const e=await env.DB.prepare("SELECT j.currency,SUM(l.debit)-SUM(l.credit) AS d FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id WHERE j.source_type='fx_conversion' GROUP BY j.currency").all<{d:number}>();
+    expect(e.results.map(x=>x.d)).toEqual([0,0]);
+  });
+});
+
+describe('M38 ratio metrics in USD at the effective rate',()=>{
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  it('converts EGP minor units to USD half up and survives huge amounts',()=>{
+    expect(egpToUsd(485000,48_500_000)).toBe(10000);expect(egpToUsd(24,48_000_000)).toBe(1);expect(egpToUsd(23,48_000_000)).toBe(0);
+    expect(egpToUsd(48_000_000_000_000,48_000_000)).toBe(1_000_000_000_000);
+    expect(()=>egpToUsd(-1,48_000_000)).toThrow();expect(()=>egpToUsd(1,0)).toThrow();
+  });
+  it('uses the latest non-held rate on or before the day and returns it with the number; USD-only needs no rate',async()=>{
+    expect(await ratioUsd(env.DB,{USD:500,EGP:0},'2030-01-15')).toMatchObject({usd_minor:500,rate:null});
+    await expect(ratioUsd(env.DB,{USD:500,EGP:4850},'2000-01-01')).rejects.toMatchObject({code:'conflict'});
+    await rate('2030-01-01',48_000_000);await rate('2030-01-10',50_000_000);
+    const a=await ratioUsd(env.DB,{USD:500,EGP:100_000},'2030-01-15');
+    expect(a).toMatchObject({usd_minor:2500,usd_part:500,egp_part:100000,egp_as_usd:2000,rate:{rate_scaled:50_000_000,effective_date:'2030-01-10'}});
+    expect((await ratioUsd(env.DB,{USD:0,EGP:96_000},'2030-01-05')).rate).toMatchObject({effective_date:'2030-01-01'});
+    expect(await effectiveRate(env.DB,'2000-01-01')).toBeNull();
+  });
+  it('rejects a converted amount above the safe integer range instead of losing minor units (Codex P2 #31)',()=>{
+    expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,3)).toThrow(/too large/);
+    expect(()=>egpToUsd(Number.MAX_SAFE_INTEGER,1)).toThrow(/too large/);
+  });
+  it('rejects a combined USD total above the safe integer range (Codex P2 #31)',async()=>{
+    await rate('2031-01-01',48_000_000);
+    await expect(ratioUsd(env.DB,{USD:Number.MAX_SAFE_INTEGER,EGP:96_000},'2031-01-02')).rejects.toMatchObject({code:'validation'});
+    expect(await ratioUsd(env.DB,{USD:Number.MAX_SAFE_INTEGER-2000,EGP:96_000},'2031-01-02')).toMatchObject({usd_minor:Number.MAX_SAFE_INTEGER});
+    await expect(ratioUsd(env.DB,{USD:1,EGP:0},'bad')).rejects.toMatchObject({code:'validation'});
   });
 });

@@ -108,7 +108,8 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
      FROM ad_spend_daily WHERE deleted_at IS NULL AND date >= ?1 AND date < ?2
      GROUP BY account, ${cols.map((_, i) => `k${i + 1}`).join(', ')}, date, currency`,
   ).bind(from, to).all<Record<string, unknown>>()).results;
-  const rates = (await ctx.db.prepare("SELECT from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE effective_date < ?1").bind(to).all<Rate>()).results;
+  // Codex re-review on PR #25: held rates (jump over 3%, awaiting owner) are never usable, same as ledger conversions.
+  const rates = (await ctx.db.prepare("SELECT from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE effective_date < ?1 AND status <> 'held'").bind(to).all<Rate>()).results;
 
   const key = (r: Record<string, unknown>) => JSON.stringify([r.k0 ?? null, ...cols.map((_, i) => r['k' + (i + 1)] ?? null)]);
   const rows = new Map<string, AdsRow & { _usd: number | null; _rev: number | null }>();

@@ -20,11 +20,11 @@ export function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid 
 export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid('invalid catalog label');return v;}
 export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid('explicit active flag required');return v?1:0;}
 const ACTOR="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
-export async function ledgerAuth(ctx:Ctx,ownerOnly=false){
+export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false){
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required');
-  if(ctx.tx.pending!==0)return conflict('fresh ledger transaction required');
+  if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required');
   const args=[p.userId,p.role];
   if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable');
   return args;

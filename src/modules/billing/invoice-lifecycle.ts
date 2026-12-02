@@ -31,10 +31,17 @@ export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
 }
 interface PostedLine{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}
 const UNPAID="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status='open' AND i.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))";
-async function correct(ctx:Ctx,input:unknown,copy:boolean){
-  const actor=await ledgerAuth(ctx),v=fields(input,['draft_id','reason_code']),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
+const OPEN_STATES="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status IN ('open','partial','paid') AND i.deleted_at IS NULL";
+/** after: payment ids reversed in this same transaction; any other live allocation still blocks the void. */
+function unpaidGuard(inv:string,fam:string,after?:string[]):{sql:string;args:string[]}{
+  if(!after)return {sql:UNPAID,args:[inv,fam]};
+  const ph=after.map((_,i)=>'?'+(i+3)).join(',')||"''";
+  return {sql:OPEN_STATES+" AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND a.payment_id NOT IN ("+ph+") AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))",args:[inv,fam,...after]};
+}
+async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[]){
+  const actor=await ledgerAuth(ctx,false,!!after),v=fields(input,['draft_id','reason_code']),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable');
-  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(UNPAID).bind(d.invoice_id,d.family_id).first())return conflict('invoice has a linked payment or is unavailable');
+  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(unpaidGuard(d.invoice_id,d.family_id,after).sql).bind(...unpaidGuard(d.invoice_id,d.family_id,after).args).first())return conflict('invoice has a linked payment or is unavailable');
   await guardReconciledInvoice(ctx,d.invoice_id,true);
   const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing');
@@ -42,16 +49,16 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean){
   const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
   const policy=copy?await discountPolicy(ctx,actor):null;
   const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps):null;
-  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);ctx.tx.assert(UNPAID,[d.invoice_id,d.family_id]);
+  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
-  ctx.tx.run("UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:'void',before:{status:'open'},after:{status:'void',reason_code:why}});
+  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:'void',before:{status:'open'},after:{status:'void',reason_code:why}});
   const replacement=next&&policy?await stageDraft(ctx,next,policy,d):null;
   await commitDraft(ctx);
   return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};
 }
-export const voidConfirmedInvoice=(ctx:Ctx,input:unknown)=>correct(ctx,input,false);
+export const voidConfirmedInvoice=(ctx:Ctx,input:unknown,after?:string[])=>correct(ctx,input,false,after);
 export const returnInvoiceToDraft=(ctx:Ctx,input:unknown)=>correct(ctx,input,true);
 export const reissueInvoice=returnInvoiceToDraft; // reissue creates a replacement draft; confirmation is separate explicit action.
 export async function readConfirmedInvoicePayments(ctx:Ctx,input:unknown){

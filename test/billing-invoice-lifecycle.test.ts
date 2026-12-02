@@ -176,16 +176,26 @@ describe('atomic confirmation and corrections',()=>{
   });
   it.each([1,856])('void with a payment %i: payment reversed to family credit first, receivable and revenue back to zero, reconciled',async amount=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');await enable('payment');await enable('payment_reversal');const r=await confirm(id),p=await pay(f,r.invoice_id,amount);
-    const o=()=>ctx();
-    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'},o),'validation'); // reversal reason is required when payments exist
-    await voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'},o);
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'}),'validation'); // reversal reason is required when payments exist
+    await voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'});
     expect((await rows('invoices')).find(i=>i.id===r.invoice_id)?.status).toBe('void');
     const rev=(await rows('payment_reversals')).filter(x=>x.payment_id===p.payment_id);expect(rev).toHaveLength(1);expect(rev[0]).toMatchObject({mode:'to_credit',amount});
     expect((await rows('audit_log')).filter(a=>a.entity==='payment_reversals'||(a.entity==='invoices'&&a.action==='void')).length).toBeGreaterThanOrEqual(2);
     // the invoice's own accounting is gone: the only non-zero balances left are the cash received and the family credit holding it
     const left=await net();expect(left.reduce((s,x)=>s+Number(x.n),0)).toBe(0);expect(left).toHaveLength(2);expect(left.map(x=>Math.abs(Number(x.n)))).toEqual([amount,amount]);
     expect(await issues()).toEqual([]);
-    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'},o));
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'}));
+  });
+  it('void with a payment and a rejected void step writes nothing: no reversal, no family credit, invoice and ledger unchanged',async()=>{
+    const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');await enable('payment');await enable('payment_reversal');const r=await confirm(id);await pay(f,r.invoice_id,856);
+    const before=await snapshot();
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'not_a_reason',reversal_reason:'فاتورة اتلغت بالغلط'}),'validation');
+    expect(await snapshot()).toEqual(before);
+    expect((await rows('payment_reversals')).length).toBe(0);
+    expect((await rows('invoices')).find(i=>i.id===r.invoice_id)?.status).toBe('paid');
+    await run("CREATE TRIGGER test_void_late_failure BEFORE UPDATE ON invoices WHEN NEW.status='void' BEGIN SELECT RAISE(ABORT,'test void late failure'); END");
+    try{await expect(voidInvoice(ctx(),r.invoice_id,{reason_code:'correction',reversal_reason:'فاتورة اتلغت بالغلط'})).rejects.toThrow(/test void late failure/);
+    expect(await snapshot()).toEqual(before);expect((await rows('payment_reversals')).length).toBe(0);}finally{await run("DROP TRIGGER test_void_late_failure");}
   });
   it.each([1,856])('confirmed invoice with linked payment %i cannot be voided or returned; linked payment is readable',async amount=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id),p=await pay(f,r.invoice_id,amount);

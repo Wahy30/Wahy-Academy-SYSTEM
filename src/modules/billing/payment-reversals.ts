@@ -33,8 +33,9 @@ function same(r:Reversal,id:string,cur:Currency,mode:Mode,why:string,written:str
 }
 // t21: the recorder cannot reverse their own payment. Sole-owner exception constant lives in ledger-common (OFF).
 export { SOLE_OWNER_SELF_APPROVAL };
-export async function reversePayment(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['payment_id','currency','mode','reason_code','reversal_reason','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
+/** defer=true: stage only, the caller commits (void-with-payments uses one transaction for every reversal and the void). */
+export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
+  const actor=await ledgerAuth(ctx,false,defer),v=fields(input,['payment_id','currency','mode','reason_code','reversal_reason','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
   const mode=v.mode,why=v.reason_code,written=v.reversal_reason;
   if((mode!=='cash_correction'&&mode!=='to_credit')||typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('explicit reversal mode and reason required');
   if(typeof written!=='string'||written.trim().length<8)return invalid('written reversal reason required');
@@ -75,7 +76,8 @@ export async function reversePayment(ctx:Ctx,input:unknown){
   for(const a of allocations){const aid=ulid();ctx.tx.run('INSERT INTO payment_allocation_reversals(id,reversal_id,allocation_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[aid,rid,a.id,a.amount,cur,at,ctx.tx.actor],{entity:'payment_allocation_reversals',entityId:aid,action:'reverse',after:{reversal_id:rid,allocation_id:a.id,amount:a.amount,currency:cur}});}
   const lot=mode==='to_credit'?stageCreditEntry(ctx,'payment_reversal',rid,null,cur,p.amount):null;
   ctx.tx.run('INSERT INTO payment_reversal_receipts(id,created_at,created_by) VALUES(?1,?2,?3)',[rid,at,ctx.tx.actor],{entity:'payment_reversal_receipts',entityId:rid,action:'confirm',after:{payment_id:id}});
-  for(const a of allocations){const i=invoices.get(a.invoice_id)!,settled=i.allocated-a.amount,status=settled===0?'open':'partial';if(i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
+  for(const a of allocations){const i=invoices.get(a.invoice_id)!,settled=i.allocated-a.amount,status=settled===0?'open':'partial';if(!defer&&i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
+  if(defer)return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
   try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key)??await byPayment(ctx.db,id);if(winner){await ledgerAuth(ctx);await livePayment(ctx,id,cur);same(winner,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,winner);}return conflict('payment reversal changed');}
   return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
 }

@@ -94,10 +94,10 @@ export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
  *  - an invoice with payments: every linked payment is first reversed with the existing payment-reversal path, mode 'to_credit'
  *    (the cash stays with the family as credit, nothing is paid out), each with its own journal reversal and audit rows; then the invoice is voided.
  *    A payment that also covers another invoice is refused (409) because reversing it would change that invoice too.
- *    The steps are separate transactions: if a later step fails, payments already reversed stay reversed (a consistent state) and the invoice stays open.
+ *    All reversals and the void are staged in ONE transaction (one batch): if any step is rejected, nothing is written.
  * Needs reversal_reason (8+ chars) only when payments exist. The payment recorder cannot reverse their own payment (existing control), the call then fails with 403 before anything changes for that payment.
  */
-export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown, next: () => Ctx | Promise<Ctx> = () => ctx) {
+export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
   const v = body(input);
   const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
@@ -107,9 +107,11 @@ export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown, n
     if (live.some(p => p.invoices !== 1)) return conflict('a payment on this invoice also covers another invoice');
     const why = v.reversal_reason;
     if (typeof why !== 'string' || why.trim().length < 8) throw new ApiError('validation', 'written reversal reason required');
-    for (const p of live) {
-      await reversePayment(await next(), { payment_id: p.payment_id, currency: p.currency, mode: 'to_credit', reason_code: 'other', reversal_reason: 'إلغاء الفاتورة: ' + why.trim(), idempotency_key: crypto.randomUUID() });
-    }
+    if (live.length > 20) return conflict('too many payments on this invoice to void in one step');
+    for (const p of live) await reversePayment(ctx, { payment_id: p.payment_id, currency: p.currency, mode: 'to_credit', reason_code: 'other', reversal_reason: 'إلغاء الفاتورة: ' + why.trim(), idempotency_key: crypto.randomUUID() }, true);
+    // every payment on the invoice is reversed in this batch, so the invoice goes back to open before it is voided (the void guards require it)
+    const cur = await ctx.db.prepare('SELECT status FROM invoices WHERE id=?1').bind(invoiceId).first<{ status: string }>();
+    if (cur && cur.status !== 'open') ctx.tx.run("UPDATE invoices SET status='open',updated_at=?2 WHERE id=?1 AND status=?3", [invoiceId, ctx.now.toISOString(), cur.status], { entity: 'invoices', entityId: invoiceId, action: 'payment_reversal', before: { status: cur.status }, after: { status: 'open' } });
   }
-  return voidConfirmedInvoice(await next(), { draft_id: h.draft_id, reason_code: v.reason_code });
+  return voidConfirmedInvoice(ctx, { draft_id: h.draft_id, reason_code: v.reason_code }, live.map(p => p.payment_id));
 }

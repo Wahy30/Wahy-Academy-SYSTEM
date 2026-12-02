@@ -139,8 +139,8 @@
 /* part 74: owner charts */
 .chart-frame { display: grid; gap: .5rem; }
 .chart-frame-head { display: flex; justify-content: flex-end; }
-.chart-line { width: 100%; overflow: hidden; }
-.chart-line svg { width: 100%; height: auto; display: block; max-height: 260px; }
+.chart-line { width: 100%; overflow-x: auto; overflow-y: hidden; }
+.chart-line svg { width: 100%; min-width: 560px; height: auto; display: block; max-height: 260px; }
 .chart-axis { stroke: #cdbf9f; stroke-width: 1; }
 .chart-path { stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .chart-dot { fill: var(--gold); stroke: #fff; stroke-width: 1.5; }

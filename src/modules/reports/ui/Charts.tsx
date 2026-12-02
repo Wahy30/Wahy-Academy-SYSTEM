@@ -12,24 +12,25 @@ export function ChartFrame({ id, table, children }: { id: string; table: ReactNo
 }
 
 export type Point = { label: string; value: number | null };
-const W = 600, H = 220, PX = 44, PT = 20, PB = 34;
+const W = 600, H = 220, PT = 20, PB = 34, PR = 30;
 export function LineChart({ points, ariaLabel, format }: { points: readonly Point[]; ariaLabel: string; format: (v: number) => string }) {
   const nums = points.flatMap(p => p.value === null ? [] : [p.value]);
   if (nums.length === 0) return <p className="chart-unavailable" role="status">غير متاح</p>;
+  const longest = Math.max(...nums.map(v => format(v).length), format(Math.max(1, ...nums)).length, 1), PX = Math.max(44, Math.ceil(longest * 7.5) + 14);
   const max = Math.max(1, ...nums), min = Math.min(0, ...nums), n = points.length, span = max - min;
-  const x = (i: number) => n === 1 ? W / 2 : PX + (i * (W - PX - 12)) / (n - 1), y = (v: number) => PT + (1 - (v - min) / span) * (H - PT - PB), zeroY = y(0);
+  const x = (i: number) => n === 1 ? W / 2 : PX + (i * (W - PX - PR)) / (n - 1), y = (v: number) => PT + (1 - (v - min) / span) * (H - PT - PB), zeroY = y(0);
   const segments: string[] = []; let cur: string[] = [];
   points.forEach((p, i) => { if (p.value === null) { if (cur.length) segments.push(cur.join(' ')); cur = []; } else cur.push(`${x(i).toFixed(1)},${y(p.value).toFixed(1)}`); });
   if (cur.length) segments.push(cur.join(' '));
   const lastIdx = (() => { for (let i = n - 1; i >= 0; i--) if (points[i]!.value !== null) return i; return -1; })();
   return <div className="chart-line" dir="ltr">
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} preserveAspectRatio="xMidYMid meet">
-      <line className="chart-axis" x1={PX} y1={zeroY} x2={W - 8} y2={zeroY} /><line className="chart-axis" x1={PX} y1={PT} x2={PX} y2={H - PB} />
+      <line className="chart-axis" x1={PX} y1={zeroY} x2={W - PR + 8} y2={zeroY} /><line className="chart-axis" x1={PX} y1={PT} x2={PX} y2={H - PB} />
       <text className="chart-tick" x={PX - 6} y={PT + 4} textAnchor="end">{format(max)}</text><text className="chart-tick" x={PX - 6} y={H - PB + 4} textAnchor="end">{min < 0 ? format(min) : 0}</text>{min < 0 && <text className="chart-tick" x={PX - 6} y={zeroY + 4} textAnchor="end">0</text>}
       {segments.map((s, i) => <polyline key={i} className="chart-path" points={s} fill="none" />)}
       {points.map((p, i) => p.value === null ? null : <circle key={i} className="chart-dot" cx={x(i)} cy={y(p.value)} r={4} tabIndex={0} aria-label={`${p.label}: ${format(p.value)}`}><title>{`${p.label}: ${format(p.value)}`}</title></circle>)}
       {lastIdx >= 0 && <text className="chart-value" x={x(lastIdx)} y={y(points[lastIdx]!.value!) - 9} textAnchor="end">{format(points[lastIdx]!.value!)}</text>}
-      {points.map((p, i) => i % 2 === 0 || i === n - 1 ? <text key={i} className="chart-tick" x={x(i)} y={H - 12} textAnchor="middle">{p.label}</text> : null)}
+      {points.map((p, i) => i % 2 === 0 || i === n - 1 ? <text key={i} className="chart-tick" x={x(i)} y={H - 12} textAnchor={i === n - 1 && n > 1 ? 'end' : i === 0 && n > 1 ? 'start' : 'middle'}>{p.label}</text> : null)}
     </svg>
   </div>;
 }

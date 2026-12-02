@@ -138,3 +138,13 @@ describe('revenue series unsupported month', () => {
     expect(host.querySelector('[role="status"]')!.textContent).toContain('مردودات قديمة');
   });
 });
+
+describe('LineChart axis margin', () => {
+  it('keeps the left margin wide enough for the longest label', async () => {
+    await render(<LineChart ariaLabel="m" format={v => `${v.toFixed(2)} USD`} points={[{ label: '11/2026', value: 3980.68 }, { label: '12/2026', value: 10 }]} />);
+    const axis = document.querySelector('line.chart-axis:last-of-type') as SVGLineElement | null;
+    const x = Number(document.querySelectorAll('line.chart-axis')[1]!.getAttribute('x1'));
+    expect(x).toBeGreaterThanOrEqual(7.5 * '3980.68 USD'.length);
+    expect(axis).not.toBeNull();
+  });
+});

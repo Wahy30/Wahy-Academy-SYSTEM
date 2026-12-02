@@ -4,7 +4,8 @@
 // ٣) مفيش بيانات شخصية خام بتوصل للموديل أبدًا (الثابتة: كل حقل redacted بيعدي على الستر).
 // التشغيل نفسه محتاج توقيع أحمد بعد ما المعيارين ١+٢ يعدّوا — مفيش كود هنا بيشغّل حاجة.
 import { describe, expect, it } from 'vitest';
-import { scrub } from '../src/integrations/workers-ai';
+import { assistantModel, scrub } from '../src/integrations/workers-ai';
+import type { Env } from '../src/worker/env';
 import { buildDataBlock, redactNamesIn } from '../src/modules/assistant/prompt';
 import { CASES } from './name-redaction-normalization.test';
 
@@ -57,5 +58,23 @@ describe('بوابة تشغيل Workers AI (بند التشديد ٣)', () => {
     // أي قيمة مش نص بترمي قبل الإرسال — buildDataBlock مبتلعش الخطأ.
     const bad: unknown = { toString() { throw new Error('boom'); } };
     expect(() => buildDataBlock('owner', [{ key: 'family.conversation', value: bad as string, cap: 100 }], { redactNames: [] })).toThrow('boom');
+  });
+});
+
+describe('حارس الإرسال الخارجي بيغطي Workers AI (مراجعة 28)', () => {
+  const aiBinding = { run: async () => ({ response: 'ok' }) };
+  const envWith = (over: Record<string, unknown>) => ({ AI: aiBinding, ...over }) as unknown as Env;
+
+  it('staging فيها binding والميزة متاحة لكن مفتاح الإرسال غايب ← مفيش موديل (fail-closed)', () => {
+    expect(assistantModel(envWith({ APP_ENV: 'staging' }))).toBeNull();
+  });
+
+  it('staging بمفتاح صريح yes أو production ← الموديل متاح', () => {
+    expect(assistantModel(envWith({ APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes' }))).not.toBeNull();
+    expect(assistantModel(envWith({ APP_ENV: 'production' }))).not.toBeNull();
+  });
+
+  it('بيئة مجهولة ← ممنوع (fail-closed)', () => {
+    expect(assistantModel(envWith({ APP_ENV: 'prodction' }))).toBeNull(); // غلطة كتابة متعمدة
   });
 });

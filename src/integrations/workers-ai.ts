@@ -1,6 +1,7 @@
 // المساعد الذكي (مرحلة ٢): Workers AI المجاني على نفس حساب Cloudflare — من غير مفتاح ولا كارت (قاعدة v2.2)، والبيانات مبتخرجش برّه.
 // بيتنادى من jobs بس (مفيش اتصال جوه طلب المستخدم). أقل بيانات شخصية في الـ prompt: الاسم الأول بس، من غير أرقام أو إيميلات.
 import type { Env } from '../worker/env';
+import { stagingOutboundAllowed } from './outbound-guard';
 
 /** Gemma 4 (26B MoE): عربي كويس وسريع ورخيص جدًا. Llama 3.1 8B اتشال من Workers AI. التفكير مقفول عشان السرعة. */
 export const ASSISTANT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
@@ -45,6 +46,8 @@ export function setFakeAssistantModel(m: AssistantModel | undefined) { fake = m;
 export function assistantModel(env: Env): AssistantModel | null {
   if (fake && env.APP_ENV === 'local') return fake;
   if (!env.AI) return null;
+  // حارس الإرسال المشترك بيغطي الـ AI كمان: staging من غير مفتاح صريح = مفيش استدعاء حقيقي (fail-closed).
+  if (!stagingOutboundAllowed(env)) return null;
   const ai = env.AI as unknown as { run(model: string, input: unknown): Promise<unknown> };
   return {
     async complete(prompt, maxTokens, system) {

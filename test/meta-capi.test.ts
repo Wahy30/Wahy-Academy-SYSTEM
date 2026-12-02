@@ -222,6 +222,24 @@ describe('الجماهير', () => {
     expect(c[0]!.body.session).toMatchObject({ batch_seq: 1, last_batch_flag: true });
     expect((await req('GET', '/meta/capi', 'owner')).json.audiences).toEqual([expect.objectContaining({ key: 'paid', status: 'done', families_sent: allPaid })]);
   });
+
+  it('كارتان غير مدمجين بنفس الإيميل: منع واحد إعلانيًا بيمنع رفع الهوية المشتركة وقت الإرسال (مراجعة 28 H1)', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    const b = await family({ ad: false, email: a.email }); // نفس الإيميل بالظبط — والتطبيع بيطبقه مسار الإنشاء
+    await payment(a.id); await payment(b.id);
+    const atA = (await env.DB.prepare('SELECT updated_at FROM families WHERE id = ?1').bind(a.id).first<{ updated_at: string }>())!.updated_at;
+    expect((await req('POST', `/families/${a.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: atA })).status).toBe(200);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await runJobs(local, frt, new Date(), 20);
+    const c = calls.filter((x) => x.url.includes('usersreplace'));
+    expect(c).toHaveLength(1);
+    const raw = JSON.stringify(c[0]!.body);
+    expect(raw).not.toContain(await sha256Hex(a.email)); // الهوية المكبوتة إعلانيًا مترفعتش من الكارت التاني
+    // وسجل الجمهور مفيهوش عضو جديد للهوية دي
+    const emHash = await sha256Hex(a.email);
+    expect(await n('SELECT COUNT(*) AS n FROM meta_audience_members WHERE em_hash = ?1 AND removed_at IS NULL', emHash)).toBe(0);
+  });
 });
 
 describe('إزالة أعضاء الجمهور (خصوصية)', () => {

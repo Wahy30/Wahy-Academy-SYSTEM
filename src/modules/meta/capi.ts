@@ -5,6 +5,7 @@
 // - فشل نهائي (أو ٥ محاولات) ← failed + مهمة تنبيه للإدارة (مرة في اليوم).
 import { ApiError, type Authorization } from '../../contracts/api';
 import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
+import { suppressionMatchIdentities } from '../families/opt-out';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -418,6 +419,16 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   const client = await capiClient(env, s);
   if (!client) return finish('failed', run.families_sent, 'not_configured');
   const cursor0 = job.cursor ?? '1:';
+  // فحص وقت الإرسال (مراجعة 28 H1): كارتان غير مدمجين بيشاركوا هوية — أعلام الكارت لوحدها مبتمنعش إعادة رفع
+  // شخص اتمنع إعلانيًا من كارت تاني. سجل الكبت (ببحثه المزدوج: تطبيع قديم + جديد) هو المرجع.
+  const suppressedAdsHashes = new Set(
+    (await env.DB.prepare("SELECT identity_hash FROM opt_out_suppression WHERE channel = 'ads' AND lifted_at IS NULL").all<{ identity_hash: string }>()).results.map((r) => r.identity_hash),
+  );
+  const adsSuppressed = async (email: string | null, phone: string | null): Promise<boolean> => {
+    if (!suppressedAdsHashes.size) return false;
+    const ids = await suppressionMatchIdentities({ email, phones: [phone] });
+    return ids.some((i) => suppressedAdsHashes.has(i.hash));
+  };
   // مرحلة الإزالة: بعد آخر صفحة استحقاق، أي عضو في السجل last_sent_at أقدم من بداية التشغيل ده بيتشال من ميتا (opt-out/تخفي/قفل بيفضلوا مستهدَفين لولاه).
   if (cursor0.startsWith('rem:')) {
     const afterHash = cursor0.slice(4);
@@ -472,6 +483,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
         const p = await audienceFamiliesPage(env.DB, run.audience_key, cur, AUDIENCE_BATCH + 1);
         const b = p.slice(0, AUDIENCE_BATCH);
         for (const f of b) {
+          if (await adsSuppressed(f.email, f.phone)) continue; // نفس شرط الإرسال: هوية مكبوتة مش مستحقة
           const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
           if (h.em || h.ph) eligibleHashes.add(await sha256Hex((h.em ?? '') + ':' + (h.ph ?? ''))); // نفس صيغة سطر السجل بالظبط
         }
@@ -496,6 +508,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   const batch = page.slice(0, AUDIENCE_BATCH), last = page.length <= AUDIENCE_BATCH;
   const rows: { em: string; ph: string; familyId: string }[] = [];
   for (const f of batch) {
+    if (await adsSuppressed(f.email, f.phone)) continue; // هوية مكبوتة إعلانيًا (من كارت تاني مشارك) مبتترفعش مهما كانت أعلام الكارت ده
     const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
     if (h.em || h.ph) rows.push({ em: h.em ?? '', ph: h.ph ?? '', familyId: f.family_id }); // الأسرة من غير أي قناة اتصال مبتبوصش محاذاة السجل (H1)
   }

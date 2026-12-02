@@ -51,7 +51,7 @@ async function invoice(f:Fixture,start='2026-01-01',end='2026-02-01'){
   return (await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id})).invoice_id;
 }
 async function paid(f:Fixture,i:string){
-  const p=await record(ctx(),{family_id:f.f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:i,amount:1000}]});
+  const p=await record(ctx(owner),{family_id:f.f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:i,amount:1000}]});
   await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});return p.payment_id;
 }
 type Edge={instant:string;correct:string;wrong:string};
@@ -88,7 +88,7 @@ it('AUD-002b-e rejects the other offset on every correction and void, and accept
     const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
     const refundKey=key(),approval=await createRefundApproval(ctx(owner,new Date(edge.instant)),{payment_id:p,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:100}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot.id});
     await check(edge,c=>recordRefund(c,{approval_id:approval.approval_id,idempotency_key:refundKey}));
-    const g=await fixture(),j=await invoice(g),payment=await paid(g,j),reversal={payment_id:payment,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:key()};
+    const g=await fixture(),j=await invoice(g),payment=await paid(g,j),reversal={payment_id:payment,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()};
     await check(edge,c=>reversePayment(c,reversal));
     const e=await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:1000,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:key()});
     await confirmExpense(ctx(),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});

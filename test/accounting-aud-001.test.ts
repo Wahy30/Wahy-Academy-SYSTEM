@@ -89,7 +89,7 @@ it('AUD-001 refuses generic reversal of a paid invoice journal, including late f
   // a sealed full payment reversal. No new exception for merely soft-deleted allocations.
   const unpaid=await invoice(f,1000,'2026-05-01','2026-06-01');await checkVoid(unpaid);
   const sealed=await invoice(f,1000,'2026-06-01','2026-07-01'),sp=await paid(f.f,sealed.id,1000);await backfill(sp.payment_id);
-  await reversePayment(ctx(),{payment_id:sp.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  await reversePayment(ctx(owner),{payment_id:sp.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
   expect(await stmt('SELECT status FROM invoices WHERE id=?1',sealed.id).first()).toEqual({status:'open'});
   await checkVoid(sealed);
   // A valid raw reversal draft existed while the invoice was unpaid. Payment subsequently wins;

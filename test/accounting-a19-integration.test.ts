@@ -89,21 +89,21 @@ it('A19 versioned close wins races; retry, historical backfill, event, reports a
  expect((await report('2026-01-01','2026-01-31')).total.cash_in).toBe(0);
  const feb=await report('2026-02-01','2026-02-28');expect(feb.total.cash_in).toBe(100);expect(feb.rows.flatMap(r=>r.lines)).toEqual([expect.objectContaining({receipt_paid_at:late,receipt_created_at:at,posting_date:'2026-02-01',payment_deferral_reason:'closed_period_late_receipt'})]);
  // Reversal checks the actual journal period, not the original receipt month.
- const rev=(payment_id:string)=>({payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
- await expect(reversePayment(ctx(),rev(p.payment_id))).rejects.toMatchObject({code:'conflict',message:'original payment period locked or unavailable'});
+ const rev=(payment_id:string)=>({payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
+ await expect(reversePayment(ctx(owner),rev(p.payment_id))).rejects.toMatchObject({code:'conflict',message:'original payment period locked or unavailable'});
  // Simulate disagreement from the independent SQL calendar read, without mutating stored data or guards.
  const real=env.DB,calendarDrift=Object.create(real) as D1Database;
  let calendarRead=false;
  calendarDrift.prepare=(sql:string)=>{if(sql.startsWith('SELECT original_date,posting_date,valid,deferred_journal_id FROM ledger_payment_posting_dates ')){calendarRead=true;return real.prepare(sql.replace('SELECT original_date,','SELECT date(original_date,\'+1 day\') AS original_date,'));}return real.prepare(sql);};
  const beforeDrift=await snapshot();await expect(reversePayment(ctx(admin,calendarDrift),rev(q))).rejects.toMatchObject({code:'conflict',message:'original payment period locked or unavailable'});expect(calendarRead).toBe(true);expect(await snapshot()).toEqual(beforeDrift);
- const r=await reversePayment(ctx(),rev(q));expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',r.journal_id).first()).toEqual({posting_date:'2026-03-10'});
+ const r=await reversePayment(ctx(admin),rev(q));expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',r.journal_id).first()).toEqual({posting_date:'2026-03-10'});
  // March 31 UTC is already April 1 in Cairo. Reverse the other March-posted deferral in April.
  const boundary=new Date('2026-03-31T22:30:00.000Z'),boundaryInput=rev(historical.payment_id),priorEvidence=await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',historical.payment_id).first();
- const later=await reversePayment(ctx(admin,env.DB,boundary),boundaryInput);
+ const later=await reversePayment(ctx(owner,env.DB,boundary),boundaryInput);
  expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',later.journal_id).first()).toEqual({posting_date:'2026-04-01'});
  expect(await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',historical.payment_id).first()).toEqual(priorEvidence);
  expect((await journal(historical.payment_id)).posting_date).toBe('2026-03-01');
- const boundaryStable=await snapshot();expect(await reversePayment(ctx(admin,env.DB,new Date('2026-05-02T12:00:00.000Z')),boundaryInput)).toEqual(later);expect(await snapshot()).toEqual(boundaryStable);
+ const boundaryStable=await snapshot();expect(await reversePayment(ctx(owner,env.DB,new Date('2026-05-02T12:00:00.000Z')),boundaryInput)).toEqual(later);expect(await snapshot()).toEqual(boundaryStable);
  expect((await reconcileLedger(ctx(),{limit:100,after:null})).issues).toEqual([]);
  // Reopening the receipt month later does not invalidate or move an authorized historical deferral.
  await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true});

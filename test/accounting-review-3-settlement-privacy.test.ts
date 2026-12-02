@@ -53,7 +53,7 @@ for(const mode of ['cash_correction','to_credit'] as const)it('R3-09 '+mode+' ev
   const f=await family(mode==='cash_correction'?'+12025550182':'+12025550183'),i=(await invoice(f)).id;
   const p=await record(ctx(admin,env.DB,jan),{...receipt(f,i,1000),paid_at:at});
   expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:1000});expect(await issues()).toEqual([]);
-  const r=await reversePayment(ctx(admin,env.DB,jan),{payment_id:p.payment_id,currency:'USD',mode,reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  const r=await reversePayment(ctx(owner,env.DB,jan),{payment_id:p.payment_id,currency:'USD',mode,reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
   expect(await settlement(i)).toEqual({status:'open',total:1000,allocated:0});expect(await issues()).toEqual([]);
   const a=await stmt('SELECT id,amount,invoice_status_after FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string;amount:number;invoice_status_after:string}>();
   if(!a)throw Error('missing allocation fixture');

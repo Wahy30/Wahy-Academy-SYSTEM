@@ -17,7 +17,7 @@
 // is mutated in a disposable test environment. Historical soft-delete fixtures are unposted,
 // not authorized correction operations; A06 immutability remains a known owner-dependent gap.
 import { beforeAll,it } from 'vitest';
-import { env,expect,resetFamilies,stmt,run,ulid,jan,active,invoice as managedInvoice,ctx,admin,receipt } from './support/accounting-review-2';
+import { env,expect,resetFamilies,stmt,run,ulid,jan,active,invoice as managedInvoice,ctx,admin,owner,receipt } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
@@ -125,7 +125,7 @@ it('M08 0038 invoice status excludes a genuinely sealed reversed allocation',asy
   await active('invoice','payment','payment_reversal');
   const f=await family(194),i=(await managedInvoice(f)).id;
   const p=await record(ctx(admin,env.DB,jan),{...receipt(f,i,400),paid_at:at});
-  const reversal=await reversePayment(ctx(admin,env.DB,jan),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  const reversal=await reversePayment(ctx(owner,env.DB,jan),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
   expect(await stmt('SELECT id FROM payment_reversal_receipts WHERE id=?1',reversal.payment_reversal_id).first()).toEqual({id:reversal.payment_reversal_id});
   expect(await stmt('SELECT status FROM invoices WHERE id=?1',i).first()).toEqual({status:'open'});
   expect(await liveSum('invoice_id',i)).toEqual({n:400}); // original evidence still exists

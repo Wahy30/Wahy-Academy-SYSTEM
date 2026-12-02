@@ -38,7 +38,7 @@ import { planOverdueMarkers,readOverdueSettings } from '../src/modules/billing/o
 import { readLedgerReport } from '../src/modules/billing/ledger-reports';
 import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 const timeout=120000,at=jan.toISOString(),day='2026-01-14',proposal='PROPOSAL / OPEN (owner unconfirmed)';
-const c=()=>ctx(admin,env.DB,jan),family=async(phone:string)=>(await createCard(phone)).family.id;
+const c=()=>ctx(admin,env.DB,jan),oc=()=>ctx(owner,env.DB,jan),family=async(phone:string)=>(await createCard(phone)).family.id;
 const key=()=>crypto.randomUUID(),pay=(f:string,id:string,amount:number,currency:Currency='USD')=>record(c(),{...receipt(f,id,amount,currency),paid_at:at});
 const financial=()=>Promise.all([snapshot(),...['credit_applications','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','invoice_draft_lines','period_locks'].map(rows)]);
 async function rejection(action:()=>Promise<unknown>,allowed=['conflict']){
@@ -174,7 +174,7 @@ it.sequential('AC-12 OBSERVED control: payment reversal after managed credit-lot
  const v=await observedRefundFixture('+12025550182',true,100,owner),r=await recordRefund(ctx(admin,env.DB,observedJan25),v.execute);
  expect(await posted('refund',r.refund_id)).toHaveLength(1);expect(await readFamilyCredit(c(),{family_id:v.f,currency:'USD'})).toMatchObject({balance:100});
  expect(v.credit_lot_id).toBeTruthy();expect(await stmt('SELECT payment_id,credit_lot_id,amount FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({payment_id:v.payment_id,credit_lot_id:v.credit_lot_id,amount:100});
- const err=await rejection(()=>reversePayment(ctx(admin,env.DB,observedJan25),{payment_id:v.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()}));
+ const err=await rejection(()=>reversePayment(ctx(owner,env.DB,observedJan25),{payment_id:v.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()}));
  expect(err.message).toContain('refunded payment cannot be reversed');
 },timeout);
 // OBSERVED control: green at head (engineer local run; also a relayed reviewer run).
@@ -239,7 +239,7 @@ it.sequential('AC-11 PROPOSAL (owner decision), red at head: Part 173 S2 — con
  expect(await stmt('SELECT status,total FROM invoices WHERE id=?1',id).first()).toEqual({status:'paid',total:1000});
  const draft=await createCreditNote(c(),{invoice_id:id,amount:1000,currency:'USD',reason_code:'correction',idempotency_key:key()});
  expect(await stmt('SELECT status FROM credit_note_history WHERE note_id=?1 ORDER BY version DESC LIMIT 1',draft.credit_note_id).first()).toEqual({status:'draft'});
- const reversal=await reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:key()});
+ const reversal=await reversePayment(oc(),{payment_id:p.payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()});
  expect(await posted('payment_reversal',reversal.payment_reversal_id)).toHaveLength(1);
  expect(reversal.credit_lot_id).toBeTruthy();
  const lotId=reversal.credit_lot_id!;
@@ -263,7 +263,7 @@ it.sequential('AC-11 PROPOSAL (owner decision), red at head: Part 173 S2 — con
 // actor split for D8 (creator != confirmer), decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement
 it.sequential('AC-17 OBSERVED control: a single minor-unit refund blocks reversal before allocation, note and period checks',async()=>{
  const legacy=await observedRefundFixture('+12025550187',false,1),managed=await observedRefundFixture('+12025550188',true,1,owner);
- const reverse=(payment_id:string,mode:'cash_correction'|'to_credit')=>reversePayment(ctx(admin,env.DB,observedJan25),{payment_id,currency:'USD',mode,reason_code:'correction',idempotency_key:key()});
+ const reverse=(payment_id:string,mode:'cash_correction'|'to_credit')=>reversePayment(ctx(owner,env.DB,observedJan25),{payment_id,currency:'USD',mode,reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()});
  expect(await stmt('SELECT COUNT(*) AS n FROM credit_notes WHERE invoice_id=?1',legacy.id).first()).toEqual({n:0});
  expect(await stmt('SELECT COUNT(*) AS n FROM credit_notes WHERE invoice_id=?1',managed.id).first()).toEqual({n:1});
  for(const v of [legacy,managed]){
@@ -449,7 +449,7 @@ it.sequential('AC-26 OBSERVED control: modelled, not D1 — post-move reversal (
   return {target,id,payment_id:p.payment_id};
  };
  const open=await fixture('+12025550127','+12025550128'),closed=await fixture('+12025550129','+12025550130');
- const reverse=(payment_id:string)=>reversePayment(c(),{payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:key()});
+ const reverse=(payment_id:string)=>reversePayment(oc(),{payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()});
  const r=await reverse(open.payment_id);expect(await posted('payment_reversal',r.payment_reversal_id)).toHaveLength(1);
  expect(r.credit_lot_id).toBeTruthy();expect(await readFamilyCredit(c(),{family_id:open.target,currency:'USD'})).toMatchObject({balance:400,lots:[{id:r.credit_lot_id,balance:400}]});
  expect(await readInvoiceCredit(c(),open.id)).toMatchObject({outstanding:1000});
@@ -656,7 +656,7 @@ it.sequential('AC-05 '+proposal+': reviewed payment correction with a confirmed 
  // Proposed successful reviewed correction contract, not approval of a particular
  // accounting algorithm. Existing service refuses with "requires reviewed correction".
  // No alternate service, correction order or review protocol is invented.
- const before=await financial(),result=await attempt(()=>reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()}));
+ const before=await financial(),result=await attempt(()=>reversePayment(oc(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()}));
  if(!result.ok){expect(result.error.code).toBe('conflict');expect(result.error.message).toContain('payment allocation requires reviewed correction');expect(await financial()).toEqual(before);}
  const r=accepted(result,'proposed reviewed correction not available for payment with confirmed credit note');
  expect(await rows('payments')).toEqual(payments);expect(await rows('payment_allocations')).toEqual(allocations);expect(await rows('credit_note_history')).toEqual(notes);
@@ -666,7 +666,7 @@ it.sequential('AC-05 '+proposal+': reviewed payment correction with a confirmed 
 },timeout);
 it.sequential('AC-05-control '+proposal+': ordinary payment reversal without credit note remains supported',async()=>{
  const f=await family('+12025550115'),id=(await invoice(f)).id,p=await pay(f,id,400);
- const r=await reversePayment(c(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:key()});
+ const r=await reversePayment(oc(),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()});
  expect(await stmt('SELECT id FROM payment_reversal_receipts WHERE id=?1',r.payment_reversal_id).first()).toEqual({id:r.payment_reversal_id});
  expect(await posted('payment_reversal',r.payment_reversal_id)).toHaveLength(1);
  expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000,notes:[]});

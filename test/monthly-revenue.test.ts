@@ -94,7 +94,7 @@ it('P1-T09-13: a sealed payment reversal makes the month unavailable instead of 
   const f=(await createCard(phoneNext())).family.id,j=await managedInvoice(f),at=new Date('2026-10-05T12:00:00.000Z');
   const p=await record(ctx(admin,env.DB,new Date('2026-09-10T12:00:00.000Z')),{...receipt(f,j.id,500,'USD'),paid_at:'2026-09-10T12:00:00.000Z'});
   await backfillLedgerSource(ctx(admin,env.DB,at),{source_type:'payment',source_id:p.payment_id});
-  await reversePayment(ctx(admin,env.DB,at),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  await reversePayment(ctx(owner,env.DB,at),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
   await expect(read('2026-09')).rejects.toMatchObject({code:'conflict'});
   await expect(read('2026-10')).rejects.toMatchObject({code:'conflict'});
   await expect(read('2026-08')).resolves.toMatchObject({month:'2026-08'});

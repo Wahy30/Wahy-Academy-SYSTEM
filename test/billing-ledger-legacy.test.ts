@@ -627,10 +627,29 @@ describe('Codex PR #22 review fixes',()=>{
     await run("UPDATE journal_entries SET status='posted',posted_at=?1,updated_at=?1 WHERE id=?2",at,j);
     expect(await issuesFor(p2)).toContain('amount_mismatch');
   });
+  it('maker-checker: the payment recorder cannot reverse their own payment; a different owner/admin can with a written reason',async()=>{
+    await enable('payment_reversal');
+    const {bank,p}=await bankPayment(); // recorder: admin
+    const input={payment_id:p,currency:'EGP',mode:'cash_correction',reason_code:'recording_error',reversal_reason:'قبض مسجل بالخطأ',idempotency_key:key()};
+    await expect(reversePayment(ctx(admin),input)).rejects.toThrow(/لا يعكس|forbidden/i);
+    await expect(reversePayment(ctx(admin),{...input,idempotency_key:key(),reversal_reason:'short'})).rejects.toThrow();
+    const noReason={...input,idempotency_key:key()} as Record<string,unknown>;delete noReason.reversal_reason;
+    await expect(reversePayment(ctx(owner),noReason)).rejects.toThrow();
+    const r=await reversePayment(ctx(owner),{...input,idempotency_key:key()});
+    expect(r.payment_reversal_id).toBeTruthy();
+    const row=await env.DB.prepare('SELECT created_by,reversal_reason FROM payment_reversals WHERE id=?1').bind(r.payment_reversal_id).first<{created_by:string;reversal_reason:string}>();
+    expect(row!.created_by).toBe('user:u_owner');expect(row!.reversal_reason).toBe('قبض مسجل بالخطأ');
+  });
+  it('the database rejects a reversal inserted by the payment recorder directly',async()=>{
+    const {p}=await bankPayment();
+    const original=(await journal('payment',p))!;
+    await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error','سبب كتابي كافي',?3,?4,?5,?6,'user:u_admin')",ulid(),p,original.id,ulid(),'x'.repeat(64),at)).rejects.toThrow(/billing_payment_reversal_distinct_actor/);
+    await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error',NULL,?3,?4,?5,?6,'user:u_owner')",ulid(),p,original.id,ulid(),'x'.repeat(64),at)).rejects.toThrow(/billing_payment_reversal_reason/);
+  });
   it('a cash_correction reversal credits the same account that received the payment',async()=>{
     await enable('payment_reversal');
     const {bank,p}=await bankPayment();
-    const r=await reversePayment(ctx(admin),{payment_id:p,currency:'EGP',mode:'cash_correction',reason_code:'recording_error',idempotency_key:key()});
+    const r=await reversePayment(ctx(owner),{payment_id:p,currency:'EGP',mode:'cash_correction',reason_code:'recording_error',reversal_reason:'قبض مسجل بالخطأ',idempotency_key:key()});
     const credit=await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND credit>0 AND category_version_id IS NULL').bind(r.journal_id).first<{account_id:string}>();
     expect(credit!.account_id).toBe(bank);
     expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='payment_reversal' AND source_id=?1").bind(r.payment_reversal_id).first()).toBeNull();
@@ -643,7 +662,7 @@ describe('Codex PR #22 review fixes',()=>{
     await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,updated_at,created_by) VALUES(?1,'payment_reversal',?2,'cash_correction','2026-01-16','EGP','draft',?3,?3,'user:u_admin')",jid,rid,at);
     await run("INSERT INTO journal_lines(id,entry_id,account_id,currency,debit,credit,created_at,created_by) VALUES(?1,?2,?3,'EGP',300,0,?4,'user:u_admin')",ulid(),jid,await acct2('receivable'),at);
     await run("INSERT INTO journal_lines(id,entry_id,account_id,currency,debit,credit,created_at,created_by) VALUES(?1,?2,?3,'EGP',0,300,?4,'user:u_admin')",ulid(),jid,cash,at);
-    await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error',?3,?4,?5,?6,'user:u_admin')",rid,p,original.id,jid,'x'.repeat(64),at)).rejects.toThrow(/billing_credit_conflict/);
+    await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error','سبب كتابي كافي',?3,?4,?5,?6,'user:u_owner')",rid,p,original.id,jid,'x'.repeat(64),at)).rejects.toThrow(/billing_credit_conflict/);
     expect(bank).not.toBe(cash);
   });
   it('authorized backfill posts a bank payment to its stored bank account',async()=>{

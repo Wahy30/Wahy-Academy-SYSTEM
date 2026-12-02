@@ -93,15 +93,15 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
 }
 
 function ReversalSection() {
-  const lookup = usePaymentLookup(), [mode, setMode] = useState<'cash_correction' | 'to_credit'>('cash_correction'), [reason, setReason] = useState('recording_error');
+  const lookup = usePaymentLookup(), [mode, setMode] = useState<'cash_correction' | 'to_credit'>('cash_correction'), [reason, setReason] = useState('recording_error'), [written, setWritten] = useState('');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false);
   // The confirmation belongs to one payment and one choice: loading another payment or changing type/reason clears it.
   const confirmedFor = useRef<PaymentFacts | null>(null);
   if (confirmedFor.current !== lookup.facts) { confirmedFor.current = lookup.facts; if (sure) setSure(false); }
-  const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && sure;
+  const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && sure && written.trim().length >= 8;
   const submit = async () => {
     if (!p) return; setBusy(true); setNotice(null);
-    try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: 'اتعكست الدفعة، والفواتير رجعت مفتوحة بالمبلغ ده.' }); setSure(false); await lookup.load(); }
+    try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, reversal_reason: written.trim(), idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: 'اتعكست الدفعة، والفواتير رجعت مفتوحة بالمبلغ ده.' }); setSure(false); setWritten(''); await lookup.load(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <section className="billing-panel" aria-labelledby="reversal-h"><header className="billing-panel-heading"><div><h3 id="reversal-h">عكس دفعة</h3><p className="hint">لدفعة اتسجلت غلط أو مرتين. الدفعة الأصلية بتفضل في السجل، وبيتعمل قيد عكسي. الفلوس مبتتحركش من هنا.</p></div></header>
@@ -110,6 +110,7 @@ function ReversalSection() {
       <div className="billing-fields">
         <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
         <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label>سبب العكس كتابةً<textarea value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (٨ أحرف على الأقل)" /></label>
       </div>
       <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}

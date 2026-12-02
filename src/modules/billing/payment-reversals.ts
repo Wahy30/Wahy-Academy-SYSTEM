@@ -3,17 +3,18 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
-import { fields,sourceId,ledgerAuth,guardActor } from './ledger-common';
+import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { ApiError } from '../../contracts/api';
 import { conflict,invalid } from './validation';
 import { invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
 import { isPeriodLocked } from './ledger-posting';
 import { currency,correctionKey,correctionConflict,stageCorrection,stageCreditEntry } from './correction-common';
 type Mode='cash_correction'|'to_credit';
-interface Payment{id:string;family_id:string;currency:Currency;amount:number;paid_at:string}
+interface Payment{id:string;family_id:string;currency:Currency;amount:number;paid_at:string;created_by:string}
 interface Allocation{id:string;invoice_id:string;amount:number;currency:Currency}
-interface Reversal{id:string;payment_id:string;amount:number;currency:Currency;mode:Mode;reason_code:string;idempotency_key_hash:string;created_by:string;journal_id:string;sealed:number}
-const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount,p.paid_at FROM payments p JOIN families f ON f.id=p.family_id WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL";
+interface Reversal{id:string;payment_id:string;amount:number;currency:Currency;mode:Mode;reason_code:string;reversal_reason:string|null;idempotency_key_hash:string;created_by:string;journal_id:string;sealed:number}
+const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount,p.paid_at,p.created_by FROM payments p JOIN families f ON f.id=p.family_id WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL";
 const REVERSAL="SELECT r.*,EXISTS(SELECT 1 FROM payment_reversal_receipts s WHERE s.id=r.id) AS sealed FROM payment_reversals r WHERE ";
 const byKey=(db:D1Database,key:string)=>db.prepare(REVERSAL+'r.idempotency_key_hash=?1').bind(key).first<Reversal>();
 const byPayment=(db:D1Database,id:string)=>db.prepare(REVERSAL+'r.payment_id=?1').bind(id).first<Reversal>();
@@ -27,15 +28,24 @@ async function result(db:D1Database,r:Reversal){
   if(r.sealed!==1||(r.mode==='to_credit')!==!!lot)return conflict('payment reversal incomplete');
   return {payment_reversal_id:r.id,journal_id:r.journal_id,credit_lot_id:lot?.id??null};
 }
-function same(r:Reversal,id:string,cur:Currency,mode:Mode,why:string,key:string,actor:string){
-  if(r.payment_id!==id||r.currency!==cur||r.mode!==mode||r.reason_code!==why||r.idempotency_key_hash!==key||r.created_by!==actor)return conflict('payment reversal replay differs');
+function same(r:Reversal,id:string,cur:Currency,mode:Mode,why:string,written:string,key:string,actor:string){
+  if(r.payment_id!==id||r.currency!==cur||r.mode!==mode||r.reason_code!==why||r.reversal_reason!==written||r.idempotency_key_hash!==key||r.created_by!==actor)return conflict('payment reversal replay differs');
 }
+// Ahmed has NOT confirmed the sole-owner exception as a rule; keep it off until he does.
+// The 0107 database trigger has no exception path either - enabling this requires a new migration.
+export const SOLE_OWNER_SELF_APPROVAL=false;
 export async function reversePayment(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['payment_id','currency','mode','reason_code','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
-  const mode=v.mode,why=v.reason_code;
+  const actor=await ledgerAuth(ctx),v=fields(input,['payment_id','currency','mode','reason_code','reversal_reason','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
+  const mode=v.mode,why=v.reason_code,written=v.reversal_reason;
   if((mode!=='cash_correction'&&mode!=='to_credit')||typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('explicit reversal mode and reason required');
+  if(typeof written!=='string'||written.trim().length<8)return invalid('written reversal reason required');
   const p=await livePayment(ctx,id,cur),existing=await byKey(ctx.db,key)??await byPayment(ctx.db,id);
-  if(existing){same(existing,id,cur,mode,why,key,ctx.tx.actor);return result(ctx.db,existing);}
+  if(existing){same(existing,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,existing);}
+  // t21: the recorder cannot reverse their own payment. Sole-owner exception is OFF (see above).
+  if(ctx.tx.actor===p.created_by){
+    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','مسجل السداد لا يعكسه بنفسه');
+    await guardDistinctConfirmer(ctx,p.created_by,p.created_by);
+  }else ctx.tx.assert("SELECT 1 FROM payments WHERE id=?1 AND created_by<>?2",[id,ctx.tx.actor]);
   if(!await ctx.db.prepare(NO_REFUNDS).bind(id).first())return conflict('refunded payment cannot be reversed');
   const original=await ctx.db.prepare(ORIGINAL).bind(id).first<{id:string;posting_date:string}>();
   const dates=await ctx.db.prepare('SELECT original_date,posting_date,valid,deferred_journal_id FROM ledger_payment_posting_dates WHERE source_id=?1').bind(id).first<{original_date:string|null;posting_date:string|null;valid:number;deferred_journal_id:string|null}>();
@@ -60,16 +70,16 @@ export async function reversePayment(ctx:Ctx,input:unknown){
   const cashLeg=mode==='cash_correction'?await ctx.db.prepare("SELECT l.account_id AS id FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE l.entry_id=?1 AND a.is_cash_type=1 AND l.category_version_id IS NULL AND l.debit=?2 AND l.credit=0 AND l.reverses_line_id IS NULL LIMIT 1").bind(original.id,p.amount).first<{id:string}>():null;
   if(mode==='cash_correction'&&!cashLeg)return conflict('payment reversal original journal unavailable');
   const rid=ulid(),at=ctx.now.toISOString(),j=await stageCorrection(ctx,'payment_reversal',rid,mode,cur,[{role:'receivable',debit:p.amount,credit:0},{role:mode==='to_credit'?'family_credit':'cash',debit:0,credit:p.amount,...(cashLeg?{account_id:cashLeg.id}:{})}]);
-  ctx.tx.run('INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',[rid,id,p.amount,cur,mode,why,original.id,j.journal_id,key,at,ctx.tx.actor],{entity:'payment_reversals',entityId:rid,action:'create',after:{payment_id:id,amount:p.amount,currency:cur,mode,reason_code:why,original_journal_id:original.id,journal_id:j.journal_id}});
+  ctx.tx.run('INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',[rid,id,p.amount,cur,mode,why,written.trim(),original.id,j.journal_id,key,at,ctx.tx.actor],{entity:'payment_reversals',entityId:rid,action:'create',after:{payment_id:id,amount:p.amount,currency:cur,mode,reason_code:why,reversal_reason:written.trim(),original_journal_id:original.id,journal_id:j.journal_id}});
   for(const a of allocations){const aid=ulid();ctx.tx.run('INSERT INTO payment_allocation_reversals(id,reversal_id,allocation_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[aid,rid,a.id,a.amount,cur,at,ctx.tx.actor],{entity:'payment_allocation_reversals',entityId:aid,action:'reverse',after:{reversal_id:rid,allocation_id:a.id,amount:a.amount,currency:cur}});}
   const lot=mode==='to_credit'?stageCreditEntry(ctx,'payment_reversal',rid,null,cur,p.amount):null;
   ctx.tx.run('INSERT INTO payment_reversal_receipts(id,created_at,created_by) VALUES(?1,?2,?3)',[rid,at,ctx.tx.actor],{entity:'payment_reversal_receipts',entityId:rid,action:'confirm',after:{payment_id:id}});
   for(const a of allocations){const i=invoices.get(a.invoice_id)!,settled=i.allocated-a.amount,status=settled===0?'open':'partial';if(i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
-  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key)??await byPayment(ctx.db,id);if(winner){await ledgerAuth(ctx);await livePayment(ctx,id,cur);same(winner,id,cur,mode,why,key,ctx.tx.actor);return result(ctx.db,winner);}return conflict('payment reversal changed');}
+  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key)??await byPayment(ctx.db,id);if(winner){await ledgerAuth(ctx);await livePayment(ctx,id,cur);same(winner,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,winner);}return conflict('payment reversal changed');}
   return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
 }
 export async function readPaymentReversal(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const id=sourceId(input),r=await ctx.db.prepare(REVERSAL+'r.id=?1').bind(id).first<Reversal>();if(!r)return conflict('payment reversal unavailable');await livePayment(ctx,r.payment_id,r.currency);
   const allocations=(await ctx.db.prepare('SELECT id,allocation_id,amount,currency FROM payment_allocation_reversals WHERE reversal_id=?1 ORDER BY id').bind(id).all()).results;
-  return {...await result(ctx.db,r),payment_id:r.payment_id,mode:r.mode,reason_code:r.reason_code,amount:r.amount,currency:r.currency,allocations};
+  return {...await result(ctx.db,r),payment_id:r.payment_id,mode:r.mode,reason_code:r.reason_code,reversal_reason:r.reversal_reason,amount:r.amount,currency:r.currency,allocations};
 }

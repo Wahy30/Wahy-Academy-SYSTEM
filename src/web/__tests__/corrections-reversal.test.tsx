@@ -24,7 +24,7 @@ describe('payment reversal form', () => {
   });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const section = () => host.querySelector('[aria-labelledby="reversal-h"]')!;
-  const typeInto = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const typeInto = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => { Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
   const button = (text: string) => Array.from(section().querySelectorAll('button')).find((b) => b.textContent === text)!;
   async function load(id: string) {
     const input = section().querySelector<HTMLInputElement>('input[placeholder="01J..."]')!;
@@ -39,6 +39,9 @@ describe('payment reversal form', () => {
     expect(section().textContent).toContain('متخصصة على 1 فاتورة');
     const submit = button('اعكس الدفعة');
     expect(submit.disabled).toBe(true);
+    const written = section().querySelector('textarea')!;
+    await act(async () => typeInto(written, 'قبض مسجل بالخطأ'));
+    expect(submit.disabled).toBe(true);
     const sure = section().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     await act(async () => sure.click());
     expect(sure.checked).toBe(true);
@@ -46,17 +49,20 @@ describe('payment reversal form', () => {
     expect(input.value).toBe(PAY);
     await act(async () => submit.click());
     const post = fetch.mock.calls.find(([u, i]) => String(u).includes('/billing/payment-reversals') && i?.method === 'POST')!;
-    expect(JSON.parse(String(post[1]!.body))).toMatchObject({ payment_id: PAY, currency: 'USD', mode: 'cash_correction', reason_code: 'recording_error' });
+    expect(JSON.parse(String(post[1]!.body))).toMatchObject({ payment_id: PAY, currency: 'USD', mode: 'cash_correction', reason_code: 'recording_error', reversal_reason: 'قبض مسجل بالخطأ' });
   });
   it('a confirmation does not carry over to another payment or another reason', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     await load(PAY);
     const sure = () => section().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const written = () => section().querySelector('textarea')!;
+    await act(async () => typeInto(written(), 'قبض مسجل بالخطأ'));
     await act(async () => sure().click());
     expect(button('اعكس الدفعة').disabled).toBe(false);
     await load(PAY2);
     expect(sure().checked).toBe(false);
     expect(button('اعكس الدفعة').disabled).toBe(true);
+    await act(async () => typeInto(written(), 'قبض مسجل بالخطأ'));
     await act(async () => sure().click());
     const reason = section().querySelectorAll('select')[1] as HTMLSelectElement;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(reason, 'duplicate_payment'); reason.dispatchEvent(new Event('change', { bubbles: true })); });

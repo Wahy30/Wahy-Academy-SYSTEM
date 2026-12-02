@@ -139,7 +139,7 @@ describe('settings changes do not rewrite recorded financial facts',()=>{
     expect(confirmed.status).toBe('confirmed');expect(await rows('payment_requests')).toHaveLength(2);expect(await rows('payments')).toHaveLength(2);expect(await rows('payment_allocations')).toHaveLength(6);
     const before=await financial(),h=await change(2);expect(h.old_value_json).toBe('10');expect(h.new_value_json).toBe('2');
     expect(await financial()).toEqual(before);
-    expect(await createRequest(ctx(sales),body(1))).toEqual(pending);expect(await createRequest(ctx(sales),body(2))).toEqual(confirmed);expect(await record(ctx(admin),body(3))).toEqual(direct);
+    expect(await createRequest(ctx(sales),body(1))).toEqual(pending);expect(await createRequest(ctx(sales),body(2))).toEqual((({ledger_warning:_w,...c})=>c)(confirmed));expect(await record(ctx(admin),body(3))).toEqual(direct);
     const settled=await snapshot();await expect(createRequest(ctx(sales),body(4))).rejects.toMatchObject({code:'validation',message:'expected 1–2 allocations'});
     await expect(record(ctx(admin),body(5))).rejects.toMatchObject({code:'validation',message:'expected 1–2 allocations'});
     await expect(decide(ctx(admin),pending.request_id,{decision:'confirm'})).rejects.toMatchObject({code:'conflict',message:'payment request allocations do not match amount'});

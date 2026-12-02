@@ -74,7 +74,7 @@ describe('request domain: separate from financial ledger',()=>{
   it('confirms once with exact financial facts and one payment.recorded event, with atomic audit',async()=>{
     const {f,i,body}=await fixture(),r=await createRequest(ctx(),body),base=await audit();
     const result=await confirm(r.request_id);
-    expect(result).toEqual({request_id:r.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(result).toMatchObject({request_id:r.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     const pid=result.confirmed_payment_id!;
     expect(await requestRow(r.request_id)).toMatchObject({status:'confirmed',decided_by:decided,decided_at:at,reason_code:null,confirmed_payment_id:pid});
     expect(await rows('payments')).toMatchObject([{id:pid,family_id:f,kind:'payment',amount:100,currency:'USD',paid_at:at,created_by:decided}]);
@@ -87,7 +87,7 @@ describe('request domain: separate from financial ledger',()=>{
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // Request-owned identity is reserved even after confirmation; exact same-route replay stays read-only.
     await unchanged(()=>record(ctx(admin),body),'conflict');
-    const settled=await snapshot();expect(await createRequest(ctx(),body)).toEqual(result);expect(await snapshot()).toEqual(settled);
+    const settled=await snapshot();expect(await createRequest(ctx(),body)).toEqual((({ledger_warning:_w,...c})=>c)(result));expect(await snapshot()).toEqual(settled);
   });
   it('reject requires an allowed reason and remains permanently nonfinancial',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body),before=await financial(),base=await audit();

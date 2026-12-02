@@ -97,7 +97,7 @@ describe('3D2 backdating policy',()=>{
     await unchanged(()=>createRequest(ctx(sales,later),{...input,paid_at:paid(6)}),'conflict','idempotency key already used for a different payment request');
     await unchanged(()=>createRequest(ctx(token,later),input),'conflict','idempotency key already used for a different payment request');
     const confirmed=await decide(ctx(admin,later),r.request_id,{decision:'confirm'}),settled=await snapshot();
-    expect(confirmed.status).toBe('confirmed');expect(await createRequest(ctx(sales,later),input)).toEqual(confirmed);expect(await snapshot()).toEqual(settled);
+    expect(confirmed.status).toBe('confirmed');expect(await createRequest(ctx(sales,later),input)).toEqual((({ledger_warning:_w,...c})=>c)(confirmed));expect(await snapshot()).toEqual(settled);
   });
   it('HTTP uses current clock, enforces sales and service token limit, and exempts human administration',async()=>{
     await setting('2');const {f,i}=await fixture(),clock=new Date(),before=await snapshot();

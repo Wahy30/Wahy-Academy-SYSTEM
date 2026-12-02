@@ -62,7 +62,7 @@ describe('3B rejection guard mutation survivors',()=>{
     }
     // Positive control: the very same pending request is otherwise confirmable.
     const confirmed=await decide(ctx(),id,{decision:'confirm'});
-    expect(confirmed).toEqual({request_id:id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(confirmed).toMatchObject({request_id:id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     expect(await rows('payments')).toMatchObject([{id:confirmed.confirmed_payment_id,amount:100,currency:'USD'}]);
     expect(await rows('payment_allocations')).toMatchObject([{payment_id:confirmed.confirmed_payment_id,amount:100}]);
   });

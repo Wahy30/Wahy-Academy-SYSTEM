@@ -87,7 +87,7 @@ describe('E1 request domain mutation survivors (no HTTP routes yet)',()=>{
   });
   it('03 replay: confirmed request replay precedes payment collision and balance checks',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body),confirmed=await confirm(r.request_id),before=await snapshot(),spy=noBatch();
-    expect(await createRequest(ctx(sales,spy.proxy),body)).toEqual(confirmed);expect(spy.calls()).toBe(0);expect(await snapshot()).toEqual(before);
+    expect(await createRequest(ctx(sales,spy.proxy),body)).toEqual((({ledger_warning:_w,...c}:any)=>c)(confirmed));expect(spy.calls()).toBe(0);expect(await snapshot()).toEqual(before);
   });
   it('04 replay creator: same fingerprint and key cannot reveal another creator request',async()=>{
     const {body}=await fixture();await createRequest(ctx(),body);

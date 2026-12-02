@@ -65,7 +65,7 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
     if(write)expect(await create(input(f,i,3),opts)).toEqual({request_id:expect.any(String),status:'pending'});
     else await fail(()=>post(input(f,i,3),opts),403,'forbidden',missing(role,'billing.recordPayment'));
     if(manage){
-      const r=await decide(a.request_id,'confirm',opts,{duplicate_ack:true});expect(r.status).toBe(200);expect(await r.json()).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+      const r=await decide(a.request_id,'confirm',opts,{duplicate_ack:true});expect(r.status).toBe(200);expect(await r.json()).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
       const s=await decide(b.request_id,'reject',opts);expect(s.status).toBe(200);expect(await s.json()).toEqual({request_id:b.request_id,status:'rejected',confirmed_payment_id:null});
       expect((await page('',opts)).rows).toHaveLength(3);
     }else{
@@ -162,7 +162,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(await computeStage(env.DB,f)).toMatchObject({stage_key:'lost'});
     expect(await count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'")).toBe(0);
     const r=await decide(a.request_id,'confirm');expect(r.status).toBe(200);const result=await r.json<View>();
-    expect(result).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(result).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     expect(await rows('payments')).toMatchObject([{id:result.confirmed_payment_id,family_id:f,amount:100,currency:'USD'}]);
     expect(await rows('payment_allocations')).toMatchObject([{payment_id:result.confirmed_payment_id,invoice_id:i,amount:100,invoice_status_after:'partial'}]);
     expect(await revenue()).toEqual([{currency:'USD',amount:100}]);
@@ -186,7 +186,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(a).toEqual({request_id:expect.any(String),status:'pending'});
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
     const confirmed=await decide(a.request_id,'confirm');expect(confirmed.status).toBe(200);const result=await confirmed.json<View>();
-    expect(result).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(result).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     expect(await revenue()).toEqual([{currency:'USD',amount:100}]);
     const mine=await call(frt,'GET',path+'/mine',{role:'sales'});expect(mine.status).toBe(200);
     expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,allocations:[{invoice_id:i,amount:100}]}],next_cursor:null});

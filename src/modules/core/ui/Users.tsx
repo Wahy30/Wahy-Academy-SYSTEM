@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
+import { DataTable } from '../../../web/components';
 
 interface User {
   id: string;
@@ -72,7 +73,7 @@ export function Users({ meId }: { meId: string }) {
       <p className="hint">حساب لكل فرد — مفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة.</p>
       {msg && <p className="note">{msg}</p>}
       {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>إعادة تحميل القائمة</button>}
-      <table>
+      <DataTable label="المستخدمين">
         <thead>
           <tr>
             <th>الاسم</th>
@@ -119,7 +120,7 @@ export function Users({ meId }: { meId: string }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
 
       <form className="card inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>

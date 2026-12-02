@@ -26,6 +26,9 @@
 .billing-scroll { max-width: 100%; overflow: auto; border: 1px solid #e8ddc7; border-radius: 12px; margin-block: .85rem; }
 .billing-scroll .screen-table-scroll { overflow: visible; }
 .billing-scroll table { min-width: 40rem; border-radius: 0; background: #fff; }
+.billing-scroll th { white-space: nowrap; }
+.billing-scroll .cell-date { white-space: nowrap; }
+.billing-scroll .cell-id { white-space: nowrap; overflow-wrap: normal; }
 .billing-scroll th { background: #f3ead6; color: #61491e; font-size: .83rem; white-space: nowrap; }
 .billing-scroll td, .billing-scroll th { padding: .85rem .9rem; vertical-align: middle; border-block-end: 1px solid #eee7db; }
 .billing-scroll tbody tr:last-child td { border-block-end: 0; }

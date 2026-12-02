@@ -56,11 +56,19 @@ export async function isSuppressed(db: D1Database, channel: OptOutChannel, ids: 
 /** رفع الكبت عند رجوع الموافقة بدليل — بيتسجل الرفع بنفس الدليل ومين رفع.
  * الافتراضي الأأمن لحد قرار المالك: صف سببه إخفاء هوية (erasure) ميترفعش من الـ API نهائيًا —
  * إعادة اشتراك شخص اتخفى محتاجة مسار موافقة مخصوص (مش موجود لسه)، مش رفع من كارت جديد. */
-export function liftSuppression(tx: TxLike, channel: OptOutChannel, ids: readonly Identity[], evidence: string, at: string) {
+export async function liftSuppression(db: D1Database, tx: TxLike, channel: OptOutChannel, ids: readonly Identity[], evidence: string, at: string) {
   if (!ids.length) return;
+  const hashes = JSON.stringify(ids.map((i) => i.hash));
+  // العدد الفعلي اللي هيترفع (مش المطلوب) بيتسجل في الـ audit — صفوف erasure ومرفوعة سابقًا مش بتتعدّ.
+  const actual = (
+    await db
+      .prepare(`SELECT COUNT(*) AS n FROM opt_out_suppression WHERE channel = ?1 AND lifted_at IS NULL AND reason <> 'erasure' AND identity_hash IN (SELECT value FROM json_each(?2))`)
+      .bind(channel, hashes)
+      .first<{ n: number }>()
+  )!.n;
   tx.run(
     `UPDATE opt_out_suppression SET lifted_at = ?2, evidence = ?3, lifted_by = ?5 WHERE channel = ?1 AND lifted_at IS NULL AND reason <> 'erasure' AND identity_hash IN (SELECT value FROM json_each(?4))`,
-    [channel, at, evidence, JSON.stringify(ids.map((i) => i.hash)), tx.actor],
-    { entity: 'opt_out_suppression', entityId: ids[0]!.hash, action: 'lift', after: { channel, count: ids.length, evidence } },
+    [channel, at, evidence, hashes, tx.actor],
+    { entity: 'opt_out_suppression', entityId: ids[0]!.hash, action: 'lift', after: { channel, requested: ids.length, lifted: actual, evidence } },
   );
 }

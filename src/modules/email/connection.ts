@@ -3,6 +3,7 @@
 // ٣) جوجل بيرجع بكود مرة واحدة ← بيتشفر ويتسلم لـ job (مفيش اتصال بجوجل جوه طلب المستخدم) يبدله بـ refresh token.
 // عنوان الرجوع (أصل الموقع) بيتحفظ ويتستخدم كمان لعمل لينكات إلغاء الاشتراك ودخول البوابة في الإيميلات.
 import { ApiError } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, JobBatchResult, JobRecord, RouteHandler } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -74,6 +75,7 @@ export async function gmailSender(env: Env): Promise<{ client: GmailClient; from
   const r = await readGmail(env.DB);
   if (!r?.refresh_token_ciphertext || !r.from_address || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injected) return null;
+  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed، مفيش إرسال Gmail حقيقي
   try {
     const clientSecret = await openIntegrationValue(env, P, 'client_secret:' + r.revision, r.client_secret_ciphertext);
     const refreshToken = await openIntegrationValue(env, P, 'refresh:' + r.revision, r.refresh_token_ciphertext);

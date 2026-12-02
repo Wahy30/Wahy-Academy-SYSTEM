@@ -5,6 +5,7 @@
 //    refresh token and makes the "Wahy Academy Backups" folder. The backup then reads the link from here.
 // Wrangler secrets (GDRIVE_*) still win when all four are set.
 import { ApiError } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { JobRunner, RouteHandler } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -53,6 +54,7 @@ export async function driveLinkStatus(env: Env) {
 
 /** Backup credentials: wrangler secrets first, then the screen link. Null when neither is complete or the key changed. */
 export async function resolveDriveConfig(env: Env): Promise<DriveConfig | null> {
+  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed
   const fromEnv = driveConfig(env);
   if (fromEnv) return fromEnv;
   const r = await read(env.DB);
@@ -144,6 +146,7 @@ const reason = (e: unknown) => {
 export const runDriveLink: JobRunner = async (job, ctx) => {
   const p = job.payload as { revision?: unknown } | null, env = ctx.env;
   if (job.type !== DRIVE_LINK_JOB || typeof p?.revision !== 'string') throw new Error('invalid drive link job');
+  if (!stagingOutboundAllowed(env)) return { cursor: 'outbound_blocked_staging', done: true }; // fail-closed: no Google calls from staging
   const r = await read(env.DB);
   if (!r || r.revision !== p.revision || r.link_job_id !== job.id || !r.code_ciphertext || !r.redirect_uri) return { cursor: 'superseded', done: true };
   const at = ctx.now.toISOString();

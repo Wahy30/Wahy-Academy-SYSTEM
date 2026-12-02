@@ -1,6 +1,7 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3 — أحمد، ٢٩ نوفمبر ٢٠٢٦): التوكن ومفتاح توقيع الـ webhook بيتكتبوا مرة،
 // بيتخزنوا مشفرين بس، ومبيرجعوش للواجهة تاني. المالك بس. الاختبار job بعد الطلب (مفيش اتصال جوه طلب المستخدم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -187,6 +188,7 @@ export async function storedClient(env: Env): Promise<{ client: RespondioClient;
   let token: string;
   try { token = await openIntegrationValue(env, ID, 'api_token', s.api_token_ciphertext); } catch { return null; }
   if (env.APP_ENV === 'local' && !injectedFetcher) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
+  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed، مفيش WhatsApp حقيقي
   return { client: respondioClient({ apiToken: token, channelId: s.channel_id }, injectedFetcher), stored: s };
 }
 

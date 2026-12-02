@@ -5,6 +5,7 @@
 //   ووحدة billing بتعمل «طلب دفعة» مستني تأكيد الإدارة (الخيار A في Q32 — مراجعة بشرية). الوحدة دي مبتكتبش في جداول الفلوس.
 // - فاتورة اتدفعت يدوي أو اتلغت أو المتبقي اتغير ← اللينك بيتلغي عند PayPal تلقائي.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -131,6 +132,7 @@ export async function queueTest(ctx: Ctx, env: Env) {
 export async function client(env: Env, s: Stored | null): Promise<PayPalClient | null> {
   if (!s?.client_id_ciphertext || !s.secret_ciphertext || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injected) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
+  if (s.mode === 'live' && !stagingOutboundAllowed(env)) return null; // staging: PayPal live مقفول (fail-closed)
   try {
     const clientId = await openIntegrationValue(env, P, 'client_id:' + s.revision, s.client_id_ciphertext);
     const secret = await openIntegrationValue(env, P, 'secret:' + s.revision, s.secret_ciphertext);

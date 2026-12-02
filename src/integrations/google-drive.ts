@@ -1,3 +1,4 @@
+import { stagingOutboundAllowed } from './outbound-guard';
 // Ahmed 29 Nov 2026: automatic backup copy to the owner's Google Drive (free; no R2, CLAUDE.md v2.2).
 // The only place that talks to Google. Credentials come either from wrangler secrets
 //   GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN (owner OAuth consent, scope drive.file), GDRIVE_FOLDER_ID,
@@ -12,6 +13,7 @@ const ID = /^[A-Za-z0-9_-]{10,200}$/;
 
 export interface DriveConfig { clientId: string; clientSecret: string; refreshToken: string; folderId: string }
 export function driveConfig(env: Env): DriveConfig | null {
+  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed، مفيش Drive حقيقي (ولا نسخة على فولدر الإنتاج)
   const c = { clientId: env.GDRIVE_CLIENT_ID ?? '', clientSecret: env.GDRIVE_CLIENT_SECRET ?? '', refreshToken: env.GDRIVE_REFRESH_TOKEN ?? '', folderId: env.GDRIVE_FOLDER_ID ?? '' };
   return c.clientId && c.clientSecret && c.refreshToken && ID.test(c.folderId) ? c : null;
 }

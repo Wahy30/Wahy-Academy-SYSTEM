@@ -4,6 +4,7 @@
 // - الإرسال job بعد الطلب (Cron كل ٥ دقايق بيشغله): بيتأكد وقت الإرسال من opt-out والإخفاء والدمج، وبيشفر الرقم والإيميل وقتها.
 // - فشل نهائي (أو ٥ محاولات) ← failed + مهمة تنبيه للإدارة (مرة في اليوم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -209,6 +210,7 @@ function enqueueAudience(tx: HandlerTx, key: AudienceKey, audienceId: string, no
 export async function capiClient(env: Env, s: StoredCapi): Promise<MetaCapiClient | null> {
   if (!s.token_ciphertext || !s.dataset_id || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injectedFetcher) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
+  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed، مفيش CAPI/audience حقيقي
   let token: string;
   try { token = await openIntegrationValue(env, ID, 'token:' + s.revision, s.token_ciphertext); } catch { return null; }
   try { return metaCapiClient({ accessToken: token, datasetId: s.dataset_id, graphVersion: s.graph_version }, injectedFetcher); } catch { return null; }

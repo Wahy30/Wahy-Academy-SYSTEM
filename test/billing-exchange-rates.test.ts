@@ -9,7 +9,7 @@ import { ulid } from '../src/shared/ulid';
 import { createExchangeRate,readExchangeRate,readExchangeRates,FX_RATE_SCALE } from '../src/modules/billing/exchange-rates';
 import { resetFamilies } from './support/families-harness';
 import { ROLES,user,sctx,run,rows,wipe,uuid,snapshotOf,businessOf } from './support/finance-routes';
-const now=new Date('2026-01-15T12:00:00.000Z'),pair={from_currency:'USD',to_currency:'EGP',effective_date:'2026-01-14'},input=()=>({...pair,rate_scaled:12345678,idempotency_key:uuid()});
+const now=new Date('2026-01-15T12:00:00.000Z'),pair={from_currency:'USD',to_currency:'EGP',effective_date:'2026-01-14'},prov={source:'manual_cbe',reference:'سعر البنك المركزي اليوم'},input=()=>({...pair,...prov,rate_scaled:12345678,idempotency_key:uuid()});
 const ctx=(role:'owner'|'admin'='admin')=>sctx(user(role),now);
 const snapshot=snapshotOf(['exchange_rates']),money=businessOf(['invoices','payments','payment_allocations','expenses','payroll_documents','ad_spend_entries']);
 const cleanup=()=>wipe(['billing_exchange_rates_no_delete'],['exchange_rates']);
@@ -24,7 +24,7 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
     expect((await readExchangeRates(ctx(),pair)).map(x=>x.id).sort()).toEqual([a.id,b.id].sort());
     expect(await readExchangeRates(ctx(),{...pair,effective_date:'2026-01-15'})).toEqual([]);
     const reverse={...pair,from_currency:'EGP',to_currency:'USD'};expect(await readExchangeRates(ctx(),reverse)).toEqual([]);
-    const c=await createExchangeRate(ctx('owner'),{...input(),...reverse,rate_scaled:76543});expect(await readExchangeRates(ctx(),reverse)).toEqual([c]);
+    const c=await createExchangeRate(ctx('owner'),{...input(),...reverse,rate_scaled:20000000});expect(await readExchangeRates(ctx(),reverse)).toEqual([c]);
     expect(await money()).toEqual(before);const audit=(await rows('audit_log')).filter(x=>x.entity==='exchange_rates'&&[a.id,b.id,c.id].some(id=>id===x.entity_id));expect(audit).toHaveLength(3);expect(audit).toContainEqual(expect.objectContaining({entity_id:a.id,action:'create',actor:'user:u_owner'}));
     expect(def.tables).toContain('exchange_rates');expect(def.routes.filter(r=>/exchange.rate/i.test(r.path)).map(r=>r.method+' '+r.path)).toEqual(['GET /billing/exchange-rates','POST /billing/exchange-rates/manual','GET /billing/exchange-rates/manual-days','POST /billing/exchange-rates']);
   });
@@ -33,10 +33,10 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
     await rejected(()=>createExchangeRate(ctx('owner'),{...v,rate_scaled:v.rate_scaled+1}),'conflict');await rejected(()=>createExchangeRate(ctx(),v),'forbidden');
   });
   it('rejects invalid input and database facts rather than rounding or defaulting',async()=>{
-    const v=input();for(const n of [0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'123'])await rejected(()=>createExchangeRate(ctx('owner'),{...v,rate_scaled:n}),'validation');
-    for(const change of [{from_currency:'EUR'},{to_currency:'USD'},{effective_date:'2026-02-30'},{effective_date:'2026-1-14'},{rate_scale:100},{created_by:'user:u_owner'}])await rejected(()=>createExchangeRate(ctx('owner'),{...v,...change}),'validation');
+    const v=input();for(const n of [0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'123',4999999,500000001,76543])await rejected(()=>createExchangeRate(ctx('owner'),{...v,rate_scaled:n}),'validation');
+    for(const change of [{from_currency:'EUR'},{to_currency:'USD'},{effective_date:'2026-02-30'},{effective_date:'2026-1-14'},{effective_date:'2026-01-16'},{rate_scale:100},{created_by:'user:u_owner'},{source:'open_er_api'},{source:'manual_legacy'},{status:'accepted'},{status:'held'},{reference:'xy'},{source:null},{reference:null}])await rejected(()=>createExchangeRate(ctx('owner'),{...v,...change}),'validation');
     await rejected(()=>createExchangeRate(ctx('owner'),{from_currency:v.from_currency,effective_date:v.effective_date,rate_scaled:v.rate_scaled,idempotency_key:v.idempotency_key}),'validation');
-    const before=await snapshot();for(const [from,to,day,rate,scale] of [['USD','EGP','2026-02-30',1,1000000],['USD','USD',pair.effective_date,1,1000000],['EUR','USD',pair.effective_date,1,1000000],['USD','EGP',pair.effective_date,1.5,1000000],['USD','EGP',pair.effective_date,0,1000000],['USD','EGP',pair.effective_date,1,100]] as const)await expect(raw(ulid(),uuid(),from,to,day,rate,scale)).rejects.toThrow(/CHECK constraint failed/i);
+    const before=await snapshot();for(const [from,to,day,rate,scale] of [['USD','EGP','2026-02-30',5000000,1000000],['USD','USD',pair.effective_date,5000000,1000000],['EUR','USD',pair.effective_date,5000000,1000000],['USD','EGP',pair.effective_date,1.5,1000000],['USD','EGP',pair.effective_date,0,1000000],['USD','EGP',pair.effective_date,4999999,1000000],['USD','EGP',pair.effective_date,500000001,1000000],['USD','EGP',pair.effective_date,5000000,100]] as const)await expect(raw(ulid(),uuid(),from,to,day,rate,scale)).rejects.toThrow(/CHECK constraint failed|billing_exchange_rate_invalid_or_missing_provenance/i);
     expect(await snapshot()).toEqual(before);
   });
   it('requires a live human owner/admin, matching actor and correct scope even for reads',async()=>{
@@ -50,6 +50,16 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
     // M5 review: writing needs an owner. An active admin can read but not create.
     await run("UPDATE users SET active=1 WHERE id='u_admin'");expect((await readExchangeRate(ctx(),a.id)).id).toBe(a.id);await rejected(()=>createExchangeRate(ctx(),input()),'forbidden');
   });
+  it('t21: new writes carry manual provenance, bounded rates and no future dates; legacy rows still read',async()=>{
+    const v=input();
+    const noProv={...v} as Record<string,unknown>;delete noProv['source'];delete noProv['reference'];
+    await rejected(()=>createExchangeRate(ctx('owner'),noProv),'validation');
+    const noRef={...v} as Record<string,unknown>;delete noRef['reference'];
+    await rejected(()=>createExchangeRate(ctx('owner'),noRef),'validation');
+    const a=await createExchangeRate(ctx('owner'),v);
+    expect(a).toMatchObject({source:'manual_cbe',status:'manual',reference:'سعر البنك المركزي اليوم'});
+    await rejected(()=>createExchangeRate(ctx('owner'),{...v,reference:'مرجع مختلف'}),'conflict');
+  });
   it('rechecks actor at commit and leaves neither a rate nor audit on failure',async()=>{
     const c=ctx('owner'),commit=c.tx.commit.bind(c.tx),before=await snapshot();c.tx.commit=async()=>{await run("UPDATE users SET active=0 WHERE id='u_owner'");return commit();};
     await expect(createExchangeRate(c,input())).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
@@ -57,10 +67,10 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
   it('blocks raw UPDATE, DELETE and REPLACE by either unique identity',async()=>{
     const id=ulid(),key=uuid();await raw(id,key);const before=await snapshot();
     await expect(run('UPDATE exchange_rates SET rate_scaled=1 WHERE id=?1',id)).rejects.toThrow(/billing_exchange_rate_immutable/);await expect(run('DELETE FROM exchange_rates WHERE id=?1',id)).rejects.toThrow(/billing_exchange_rate_immutable/);
-    await expect(raw(id,uuid(),'USD','EGP',pair.effective_date,1,1000000,'INSERT OR REPLACE')).rejects.toThrow(/billing_exchange_rate_conflict/);await expect(raw(ulid(),key,'USD','EGP',pair.effective_date,1,1000000,'REPLACE')).rejects.toThrow(/billing_exchange_rate_conflict/);expect(await snapshot()).toEqual(before);
+    await expect(raw(id,uuid(),'USD','EGP',pair.effective_date,5000000,1000000,'INSERT OR REPLACE')).rejects.toThrow(/billing_exchange_rate_conflict/);await expect(raw(ulid(),key,'USD','EGP',pair.effective_date,5000000,1000000,'REPLACE')).rejects.toThrow(/billing_exchange_rate_conflict/);expect(await snapshot()).toEqual(before);
   });
   it('does not silently truncate exact-date history',async()=>{
-    await run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<101) INSERT INTO exchange_rates(id,idempotency_key_hash,from_currency,to_currency,effective_date,rate_scaled,created_at,created_by) SELECT 'fake_'||i,'key_'||i,'USD','EGP',?1,1,?2,'user:u_admin' FROM n",pair.effective_date,now.toISOString());
+    await run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<101) INSERT INTO exchange_rates(id,idempotency_key_hash,from_currency,to_currency,effective_date,rate_scaled,created_at,created_by) SELECT 'fake_'||i,'key_'||i,'USD','EGP',?1,5000000,?2,'user:u_admin' FROM n",pair.effective_date,now.toISOString());
     await rejected(()=>readExchangeRates(ctx(),pair),'conflict');
   });
 });

@@ -27,11 +27,14 @@ describe('exchange rate screen', () => {
     expect(host.textContent).toContain('1 USD = 51.25 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<ExchangeRates me={me('owner')} />));
-    const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;
+    const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, refInput = host.querySelector('input[placeholder="مثال: نشرة البنك المركزي"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '51.5'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    const setVal = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    await act(async () => { setVal(input, '51.5'); });
+    expect(btn.disabled).toBe(true); // t21: the reference is required too
+    await act(async () => { setVal(refInput, 'نشرة البنك المركزي ٢ ديسمبر'); });
     await act(async () => btn.click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!, body = JSON.parse(String(post[1]!.body));
-    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000 }); expect(typeof body.idempotency_key).toBe('string');
+    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000, source: 'manual_cbe', reference: 'نشرة البنك المركزي ٢ ديسمبر' }); expect(typeof body.idempotency_key).toBe('string');
   });
 });

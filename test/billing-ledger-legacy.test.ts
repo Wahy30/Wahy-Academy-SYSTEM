@@ -527,7 +527,7 @@ describe('M11 monthly account reconciliation',()=>{
 describe('M32 FX conversion and M33 owner current account',()=>{
   const bal=async(id:string,cur:string)=>(await env.DB.prepare("SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=?1 AND e.status='posted' AND l.currency=?2").bind(id,cur).first<{b:number}>())!.b;
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
-  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
   beforeEach(async()=>{for(const t of ['fx_conversion','owner_drawing','owner_contribution'] as const)await enable(t);});
   it('expectedEgp rounds half up and survives amounts past 2^53 when multiplied',()=>{
     expect(expectedEgp(10000,48_500_000)).toBe(485000);expect(expectedEgp(1,500_000)).toBe(1);expect(expectedEgp(1,499_999)).toBe(0);
@@ -653,7 +653,7 @@ describe('Codex PR #22 review fixes',()=>{
 
 describe('Codex PR #24 review fixes',()=>{
   const acct3=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
-  const putRate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:key()});
+  const putRate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:key()});
   const conv=(cid:string,egp:number)=>convertCurrency(ctx(admin),{conversion_id:cid,usd_account_id:'la_cash',egp_account_id:'la_bank',usd_amount:10000,egp_amount:egp,posting_date:'2026-01-10'});
   beforeEach(async()=>{await enable('fx_conversion');});
   it('replays a conversion with its original reference rate even after a newer rate exists',async()=>{
@@ -695,7 +695,7 @@ describe('Codex PR #24 review fixes',()=>{
 });
 describe('M47 CSV import (template format)',()=>{
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
-  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
   const H='kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount';
   const n=async()=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='fx_conversion'").first<{n:number}>())!.n;
   beforeEach(async()=>{await enable('fx_conversion');await rate('2026-01-01',48_500_000);});
@@ -725,7 +725,8 @@ describe('M47 CSV import (template format)',()=>{
 });
 
 describe('M38 ratio metrics in USD at the effective rate',()=>{
-  const rate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
+  // Future-dated fictional rates need a clock at/after the rate day (t21 no-future rule).
+  const rate=(d:string,n:number)=>createExchangeRate({...ctx(owner),now:new Date(d+'T23:00:00.000Z')},{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:'3f2b8c1e-6a4d-4e7b-9c15-'+d.replace(/-/g,'').padEnd(12,'0')});
   it('converts EGP minor units to USD half up and survives huge amounts',()=>{
     expect(egpToUsd(485000,48_500_000)).toBe(10000);expect(egpToUsd(24,48_000_000)).toBe(1);expect(egpToUsd(23,48_000_000)).toBe(0);
     expect(egpToUsd(48_000_000_000_000,48_000_000)).toBe(1_000_000_000_000);

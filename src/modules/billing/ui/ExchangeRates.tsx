@@ -20,13 +20,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function ExchangeRates({ me }: { me: Me }) {
   if (!canReadLedgerReports(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const owner = canChangePeriodLock(me);
-  const [from, setFrom] = useState<string>('USD'), [date, setDate] = useState(today()), [rate, setRate] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [key, setKey] = useState(() => crypto.randomUUID());
+  const [from, setFrom] = useState<string>('USD'), [date, setDate] = useState(today()), [rate, setRate] = useState(''), [src, setSrc] = useState<'cbe' | 'bank' | 'other'>('cbe'), [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [key, setKey] = useState(() => crypto.randomUUID());
   const to = from === 'USD' ? 'EGP' : 'USD', scaled = scaleRate(rate), dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date);
   const { resource, reload } = useResource(['exchange-rates', me.user.id, from].join(':'), (s) => api<{ rates: RateRow[] }>('GET', `/billing/exchange-rates?from_currency=${from}&to_currency=${to}`, undefined, s));
   async function save() {
     if (scaled === null || !dateOk) return;
     setBusy(true); setNotice(null);
-    try { await api('POST', '/billing/exchange-rates', { from_currency: from, to_currency: to, effective_date: date, rate_scaled: scaled, idempotency_key: key }); setNotice({ ok: true, text: 'السعر اتسجل.' }); setRate(''); setKey(crypto.randomUUID()); }
+    try { await api('POST', '/billing/exchange-rates', { from_currency: from, to_currency: to, effective_date: date, rate_scaled: scaled, source: 'manual_' + src, reference: reference.trim(), idempotency_key: key }); setNotice({ ok: true, text: 'السعر اتسجل.' }); setRate(''); setReference(''); setKey(crypto.randomUUID()); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); }
     finally { setBusy(false); reload(); }
   }
@@ -41,10 +41,10 @@ export function ExchangeRates({ me }: { me: Me }) {
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">
       <h3>تسجيل سعر جديد</h3>
-      <div className="billing-fields"><label>ساري من<input type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label></div>
+      <div className="billing-fields"><label>ساري من<input type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value as 'cbe' | 'bank' | 'other')}><option value="cbe">البنك المركزي</option><option value="bank">بنك تاني</option><option value="other">مصدر تاني</option></select></label><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
       {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-      <button type="button" disabled={busy || scaled === null || !dateOk} onClick={() => void save()}>تسجيل</button>
+      <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} onClick={() => void save()}>تسجيل</button>
     </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}
   </section>;
 }

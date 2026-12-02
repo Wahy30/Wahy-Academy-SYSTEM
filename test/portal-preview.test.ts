@@ -30,6 +30,7 @@ it('owner on staging gets a portal session for a fake family while the portal sw
   const me = await portal('GET', '/portal/me', staging, cookie);
   expect(me.status).toBe(200);
   expect(me.json.parent_first_name).toBe('Amina');
+  for (const ch of me.json.children) expect(Object.keys(ch)).toEqual(['first_name']); // no ids, birth dates or notes reach the browser
   // the same cookie in production is refused (switch OFF there, no preview exemption)
   expect((await portal('GET', '/portal/me', prod, cookie)).status).toBe(404);
   // a user-created session that is NOT marked preview is refused while the switch is OFF, even on staging

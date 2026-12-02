@@ -15,13 +15,44 @@ interface Identity {
   hash: string;
 }
 
+/** أرقام بأي رسم (مشرقية/فارسية/عريضة) ← ASCII، وعلامات الاتجاه والصفر العريض بتتشال. */
+const foldDigits = (v: string) =>
+  v
+    .replace(/[‎‏‪-‮﻿]/g, '')
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+
+/** تطبيع إيميل سجل الكبت (الأشد لصالح التعرف على نفس الشخص، قرار قابل للعكس لحد قرار المالك):
+ * NFKC + شيل علامات صفرية العرض + إزالة +tag لكل النطاقات + إزالة النقط لجيميل/googlemail فقط.
+ * التطبيع ده خاص بالكبت — تطبيع ميتا للإعلانات زي ما هو عشان مطابقة الجمهور. */
+function canonicalEmailForSuppression(email: string | null | undefined): string | null {
+  const folded = foldDigits((email ?? '').normalize('NFKC')).replace(/[​‌‍﻿]/g, '');
+  const e = normalizeEmail(folded);
+  if (!e) return null;
+  const at = e.lastIndexOf('@');
+  let local = e.slice(0, at);
+  const domain = e.slice(at + 1);
+  local = local.split('+')[0]!;
+  if (domain === 'gmail.com' || domain === 'googlemail.com') { local = local.replace(/\./g, ''); return local ? `${local}@gmail.com` : null; }
+  return local ? `${local}@${domain}` : null;
+}
+
+/** تطبيع رقم سجل الكبت: طيّ الأرقام + البادئة الدولية 00 زي +. */
+function canonicalPhoneForSuppression(raw: string | null | undefined): string | null {
+  let v = foldDigits(raw ?? '').trim();
+  if (v.startsWith('+')) v = v.slice(1);
+  else if (v.startsWith('00')) v = v.slice(2);
+  return normalizePhoneForMeta(v);
+}
+
 /** هويات الأسرة بصيغة الـ hash (رقم → phone، إيميل → email). المدخل الخام مبيتحفظش. */
 export async function suppressionIdentities(input: { email?: string | null; phones?: readonly (string | null)[] }): Promise<Identity[]> {
   const out: Identity[] = [];
-  const e = normalizeEmail(input.email ?? null);
+  const e = canonicalEmailForSuppression(input.email ?? null);
   if (e) out.push({ kind: 'email', hash: await sha256Hex(e) });
   for (const raw of input.phones ?? []) {
-    const p = normalizePhoneForMeta(raw);
+    const p = canonicalPhoneForSuppression(raw);
     if (p) out.push({ kind: 'phone', hash: await sha256Hex(p) });
   }
   return out;

@@ -20,6 +20,7 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
     {CURRENCIES.map(c => <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
       <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
         points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>)}
+    {series.months.some(m => m.unsupported) && <p className="chart-note" role="status">شهر أو أكتر ({series.months.filter(m => m.unsupported).map(m => m.month).join('، ')}) فيه مردودات قديمة بصيغة غير مدعومة، فرقمه غير متاح والباقي حقيقي.</p>}
     <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
   </ChartFrame>;
 }

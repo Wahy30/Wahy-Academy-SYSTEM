@@ -44,7 +44,7 @@ async function loadFamilies(me: Me, ids: string[]): Promise<Record<string, Famil
 export function useDirectory(me: Me | undefined, familyIds: (string | null | undefined)[], needTeachers = true): Directory {
   const teachersAllowed = !!me && needTeachers && can(me, 'teachers.read') && permissionScope(me, 'teachers.read') === 'all';
   const familiesAllowed = !!me && can(me, 'families.read');
-  const ids = useMemo(() => familiesAllowed ? [...new Set(familyIds.filter((x): x is string => typeof x === 'string' && x.length > 0))].slice(0, MAX_FAMILIES) : [], [familiesAllowed, familyIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ids = useMemo(() => familiesAllowed ? [...new Set(familyIds.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, MAX_FAMILIES) : [], [familiesAllowed, familyIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const [teachers, setTeachers] = useState<Record<string, string>>({});
   const [families, setFamilies] = useState<Record<string, FamilyName>>({});
   useEffect(() => {

@@ -137,3 +137,14 @@ it('part 74: revenue series is owner/admin only, rejects future months and unkno
   const marketing=authorize({kind:'user',userId:'u_mkt',role:'marketing'} as Principal,'reports.read');
   if(marketing)await expect(revenueSeries({db:env.DB,auth:marketing},{},now)).rejects.toMatchObject({code:'forbidden'});
 });
+
+it('revenue series isolates one unsupported month: that month is unavailable with a reason, other months keep real numbers',async()=>{
+  const p=await pay('USD',700,'2026-11-10T10:00:00.000Z');
+  const cols=(await env.DB.prepare("SELECT name FROM pragma_table_info('payments')").all<{name:string}>()).results.map(c=>c.name);
+  const sel=cols.map(c=>c==='id'?"id||'_legacy'":c==='kind'?"'refund'":c==='idempotency_key_hash'?"substr(replace(idempotency_key_hash,'a','b'),1,63)||'f'":c).join(',');
+  await env.DB.prepare(`INSERT INTO payments(${cols.join(',')}) SELECT ${sel} FROM payments WHERE id=?1`).bind(p.payment_id).run();
+  const s=await revenueSeries({db:env.DB,auth:authorize(owner,'reports.read')!},{month:['2026-12']});
+  const nov=s.months.find(m=>m.month==='2026-11')!,dec=s.months.find(m=>m.month==='2026-12')!;
+  expect(nov.currencies).toBeNull();expect(nov).toMatchObject({recorded:true,unavailable_reason:'unsupported_financial_facts'});
+  expect(dec.currencies).not.toBeNull();
+});

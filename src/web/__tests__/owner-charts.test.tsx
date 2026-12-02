@@ -117,3 +117,24 @@ describe('NumberValue non-finite', () => {
     expect(host.textContent).not.toContain('٪'); expect(host.textContent).toContain('غير متاح');
   });
 });
+
+describe('LineChart negative values', () => {
+  it('a negative month stays inside the plot area and the axis shows the minimum', async () => {
+    await render(<LineChart ariaLabel="x" format={v => 'F' + v} points={[{ label: 'a', value: 50 }, { label: 'b', value: -30 }, { label: 'c', value: 20 }]} />);
+    const vb = host.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+    const cys = [...host.querySelectorAll('circle')].map(c => Number(c.getAttribute('cy')));
+    expect(cys).toHaveLength(3);
+    for (const cy of cys) { expect(cy).toBeGreaterThanOrEqual(0); expect(cy).toBeLessThanOrEqual(vb[3]!); }
+    expect(cys[1]).toBeGreaterThan(cys[0]!); // lower value is drawn lower
+    expect(host.textContent).toContain('F-30');
+  });
+});
+
+describe('revenue series unsupported month', () => {
+  it('shows the one unsupported month as غير متاح with a note, the rest keeps numbers', async () => {
+    const withBad: RevenueSeries = { ...series, months: series.months.map((m, i) => i === 5 ? { month: m.month, recorded: true, currencies: null, unsupported: true } : m) };
+    await render(<RevenueSeriesChart series={withBad} />);
+    expect(host.textContent).toContain(withBad.months[5]!.month); expect(host.textContent).toContain('غير متاح');
+    expect(host.querySelector('[role="status"]')!.textContent).toContain('مردودات قديمة');
+  });
+});

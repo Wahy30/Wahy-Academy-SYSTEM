@@ -78,7 +78,13 @@ function familyView(f: FamilyRow) {
   };
 }
 
-const firstWord = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.trim().split(/\s+/)[0]! : null;
+// First name only. Arabic compound first names ("عبد الله", "أبو بكر") keep their second word; everything else keeps the first word.
+const COMPOUND_FIRST = new Set(['عبد', 'عبيد', 'أبو', 'ابو', 'أم', 'ام', 'ابن', 'بن', 'ذو', 'ذي']);
+const firstWord = (v: unknown): string | null => {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  const w = v.trim().split(/\s+/);
+  return COMPOUND_FIRST.has(w[0]!) && w[1] ? w[0] + ' ' + w[1] : w[0]!;
+};
 /** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
 export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
   if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');

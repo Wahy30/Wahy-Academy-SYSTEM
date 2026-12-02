@@ -25,6 +25,14 @@ it('names batch: marketing gets no names; teacher denied; bad input rejected', a
   const many = Array.from({ length: 101 }, (_, i) => 'id' + i).join(',');
   expect((await req('GET', '/families/names?ids=' + many, 'owner')).status).toBe(400);
 });
+it('names batch: compound Arabic first names keep two words; coordinator (families.read all) sees every family', async () => {
+  const a = await createCard('+12125550406', { parent_name: 'عبد الله أحمد', assignee_id: 'u_sales2' });
+  const b = await createCard('+12125550407', { parent_name: 'محمد علي', assignee_id: 'u_sales2' });
+  const r = await req('GET', '/families/names?ids=' + a.family.id + ',' + b.family.id, 'coordinator');
+  expect(r.status).toBe(200);
+  expect(r.json.names[a.family.id].parent_name).toBe('عبد الله');
+  expect(r.json.names[b.family.id].parent_name).toBe('محمد');
+});
 it('names batch: anonymized or merged families give no names; 100 ids for an own-scope caller works; reserved keys stay plain data', async () => {
   const gone = await createCard('+12125550404', { parent_name: 'Erasedfake Person', assignee_id: 'u_sales' });
   await env.DB.prepare("UPDATE families SET anonymized_at='2026-12-01T00:00:00.000Z' WHERE id=?1").bind(gone.family.id).run();

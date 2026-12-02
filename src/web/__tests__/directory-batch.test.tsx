@@ -38,3 +38,13 @@ it('a later answer that leaves an id out removes its old name (no stale names af
   expect(host.textContent).toBe('x');
   vi.useRealTimers();
 });
+
+it('one malformed id does not make the server reject the whole batch: it is dropped before the call', async () => {
+  const f = vi.fn(async (_u: string) => response({ names: { good1: { parent_name: 'اسم', children: {} } } }));
+  vi.stubGlobal('fetch', f);
+  const list = ['good1', 'bad id!', 'x'.repeat(80)];
+  function P({ who }: { who: ReturnType<typeof me> }) { const d = useDirectory(who, list, false); return <p>{d.family('good1')?.parent_name ?? 'x'}</p>; }
+  await act(async () => root.render(<P who={me('owner', 'fictional-owner-bad-id')} />)); await act(async () => {});
+  expect(String(f.mock.calls[0]![0])).toMatch(/ids=good1$/);
+  expect(host.textContent).toBe('اسم');
+});

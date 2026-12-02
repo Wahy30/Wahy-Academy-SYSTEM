@@ -170,8 +170,13 @@ export async function revenueSeries(ctx:Ctx,q:Params,now=new Date()){
   for(let k=-11;k<=0;k++){
     const month=addMonths(end,k),next=addMonths(month,1);
     const recorded=firstMonth!==null&&month>=firstMonth;
-    const currencies=recorded?await monthlyRevenueRows(ctx.db,zonedToUtc(month+'-01','00:00',CAIRO_TZ).toISOString(),zonedToUtc(next+'-01','00:00',CAIRO_TZ).toISOString()):null;
-    months.push({month,recorded,currencies});
+    // One month with an unsupported fact must not blank the whole chart: that month alone is unavailable (with a reason code), the others stay real.
+    let currencies=null,unavailable_reason:string|undefined;
+    if(recorded){
+      try{currencies=await monthlyRevenueRows(ctx.db,zonedToUtc(month+'-01','00:00',CAIRO_TZ).toISOString(),zonedToUtc(next+'-01','00:00',CAIRO_TZ).toISOString());}
+      catch(e){if(e instanceof ApiError&&e.code==='conflict')unavailable_reason='unsupported_financial_facts';else throw e;}
+    }
+    months.push({month,recorded,currencies,...(unavailable_reason?{unavailable_reason}:{})});
   }
   return {to_month:end,timezone:CAIRO_TZ,current_month_partial:end===current,months};
 }

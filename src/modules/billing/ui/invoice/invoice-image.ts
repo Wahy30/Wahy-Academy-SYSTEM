@@ -63,6 +63,29 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
   };
 }
 
+/** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
+export interface StoredInvoice { id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
+  family_name: string | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
+export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, footer: InvoiceFooterSettings = {}): InvoiceImageModel {
+  const ok = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n);
+  if (!inv.lines.length || inv.lines.length > MAX_IMAGE_LINES) throw new Error('line count');
+  let net = 0, gross = 0;
+  for (const l of inv.lines) { if (!ok(l.amount) || !ok(l.discount_amount) || l.discount_amount > l.amount) throw new Error('line invalid'); net += l.amount - l.discount_amount; gross += l.amount; }
+  if (net !== inv.total || gross !== inv.subtotal || inv.subtotal - inv.total !== inv.discount_total) throw new Error('totals do not reconcile');
+  const m = (n: number) => moneyText(n, inv.currency);
+  return {
+    academy: 'أكاديمية وحي', title: 'فاتورة اشتراك', family: inv.family_name ?? 'غير متاح', reference: invoiceReference(inv.id), issued: issueDate(inv.id),
+    period: 'من ' + dmy(inv.period_start) + ' إلى ' + dmy(addDay(inv.period_end, -1)), due: dmy(inv.due_date), currency: inv.currency,
+    lines: inv.lines.map(l => ({ label: l.child_name ?? 'غير متاح', sub: l.package_key && Object.hasOwn(packageLabels, l.package_key) ? packageLabels[l.package_key] : undefined, price: m(l.amount), discount: l.discount_amount > 0 ? m(-l.discount_amount) : '—', value: m(l.amount - l.discount_amount) })),
+    totals: [
+      { label: 'إجمالي البنود', value: m(inv.subtotal) },
+      { label: 'إجمالي الخصومات', value: inv.discount_total > 0 ? m(-inv.discount_total) : '—' },
+      { label: 'إجمالي الفاتورة بعد الخصم', value: m(inv.total), strong: true },
+    ],
+    footer: [ 'هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', ...(footer.contact?.trim() ? [footer.contact.trim()] : []), ...(footer.payment?.trim() ? [footer.payment.trim()] : []) ],
+  };
+}
+
 const W = 1080, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
 export function invoiceFileName(id: string, ext: 'png' = 'png') { return 'Wahy_INV-' + id.slice(-8) + '.' + ext; }
 

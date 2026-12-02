@@ -63,7 +63,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'billing': return <Billing me={me} />;
+    case 'billing': return <Billing me={me} initialInvoiceId={familyId} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;
     case 'ledgerReports': return <LedgerReports me={me} />;

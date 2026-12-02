@@ -30,6 +30,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/refund-approvals/:id/cancel', handler:'cancelRefundApprovalRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/refunds', handler:'recordRefundRoute', permission:'billing.recordPayment' },
     // Ahmed 1 Dec 2026 (QA-I15 option A): credit notes, so refunds on confirmed invoices go through the note's credit (gate C).
+    { method:'GET', path:'/billing/invoices/:id/document', handler:'invoiceDocument', permission:'billing.read' },
     { method:'GET', path:'/billing/invoices/:id/credit', handler:'invoiceCredit', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes', handler:'createCreditNoteRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes/:id/confirm', handler:'confirmCreditNoteRoute', permission:'billing.recordPayment' },

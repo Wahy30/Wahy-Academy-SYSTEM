@@ -14,6 +14,7 @@ type C=Parameters<RouteHandler>[0];
 function ctx(c:C):s.Ctx{if(!c.var.auth)throw new ApiError('unauthorized','login required');return {db:c.env.DB,tx:c.var.tx,auth:c.var.auth,now:new Date()};}
 export const record:RouteHandler=async c=>c.json(await s.record(ctx(c),await readJson(c.req.raw)));
 export const invoices:RouteHandler=async c=>c.json(await s.list(ctx(c),'invoices',c.req.queries()));
+export const invoiceDocument:RouteHandler=async c=>c.json(await s.invoiceDocument(ctx(c),c.req.param('id')!),200,{'Cache-Control':'no-store'});
 export const payments:RouteHandler=async c=>c.json(await s.list(ctx(c),'payments',c.req.queries()));
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const ledgerHealth:RouteHandler=async c=>c.json(await readLedgerHealth(ctx(c)));

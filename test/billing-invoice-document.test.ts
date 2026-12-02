@@ -1,0 +1,42 @@
+// Invoice image source: the stored record (issued invoice, lines, family, child, package) or a draft status. Fictional data.
+import { env } from 'cloudflare:test';
+import { expect,it } from 'vitest';
+import type { Principal } from '../src/contracts/api';
+import { authorize } from '../src/worker/rbac';
+import { TxImpl } from '../src/worker/tx';
+import { def } from '../src/modules/billing/module';
+import type { Ctx } from '../src/modules/billing/service';
+import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
+import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
+import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { ulid } from '../src/shared/ulid';
+import { createCard,frt,resetFamilies } from './support/families-harness';
+import { call } from './support/harness';
+const at='2026-11-15T12:00:00.000Z',now=new Date(at),admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const ctx=(p:Principal=admin):Ctx=>({db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:('user:'+(p as {userId:string}).userId) as never,now:()=>now})});
+const run=(sql:string,...a:unknown[])=>env.DB.prepare(sql).bind(...a).run();
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'};
+async function fixture(){
+  await resetFamilies();
+  const src=await env.DB.prepare('SELECT active,updated_at FROM financial_source_types WHERE code=?1').bind('invoice').first<{active:number;updated_at:string}>();
+  if(src&&src.active===0)await setFinancialSourceActive(ctx(owner),{source_type:'invoice',active:true,expected_updated_at:src.updated_at});
+const f=(await createCard('+12025550171',{parent_name:'Fictional Parent'})).family.id,t=ulid(),c=ulid(),s=ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake T','male',600,?2,?2)",t,at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",c,f,at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)",s,c,f,t,at);
+  return {family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount:{mode:'amount',value:100},lines:[{subscription_id:s,currency:'USD',amount:1000,discount:{mode:'amount',value:0}}]};
+}
+const doc=(id:string,role:'admin'|'owner'='admin')=>call(frt,'GET','/api/billing/invoices/'+id+'/document',{role});
+it('rebuilds a past issued invoice from the stored record, and reports a draft as a draft',async()=>{
+  const b=await fixture(),d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
+  const r=await doc(inv.invoice_id);expect(r.status).toBe(200);expect(r.headers.get('cache-control')).toBe('no-store');
+  const j=await r.json<{invoice:Record<string,unknown>;family_name:string;lines:Record<string,unknown>[]}>();
+  expect(j.invoice).toMatchObject({id:inv.invoice_id,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',subtotal:1000,discount_total:100,total:900});
+  expect(j.family_name).toBe('Fictional Parent');
+  expect(j.lines).toEqual([expect.objectContaining({amount:1000,discount_amount:100,child_name:'Fake Child',package_key:'m30_w2'})]);
+  expect((await doc(inv.invoice_id,'owner')).status).toBe(200);
+  expect((await doc(ulid())).status).toBe(404);expect((await doc('bad')).status).toBe(400);
+  // a draft (second, unconfirmed, other period) returns its status and no image data
+  const d2=await createInvoiceDraft(ctx(),{...b,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'} as never);
+  const rd=await doc(d2.draft_id);expect(rd.status).toBe(200);expect(await rd.json()).toEqual({draft:{status:'draft',invoice_id:null}});
+});

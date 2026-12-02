@@ -1,0 +1,51 @@
+// "فتح الفاتورة / صورة": the image model is built from the stored server record, and a draft gets a message instead of an image.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { buildStoredInvoiceModel } from '../../modules/billing/ui/invoice/invoice-image';
+import { PACKAGE_LABELS } from '../../modules/subscriptions/keys';
+
+const base = { id: '01JABCDEFGHJKMNPQRSTVW1234', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD' as const, subtotal: 10000, discount_total: 1000, total: 9000, family_name: 'أسرة محمد',
+  lines: [{ amount: 5000, discount_amount: 500, child_name: 'يوسف', package_key: 'm30_w2' }, { amount: 5000, discount_amount: 500, child_name: 'مريم', package_key: null }] };
+let host: HTMLDivElement, root: Root;
+afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.restoreAllMocks(); vi.resetModules(); });
+
+it('builds the image model from a stored invoice: names, package label, per-line discount, totals, no full id', () => {
+  const m = buildStoredInvoiceModel(base, PACKAGE_LABELS);
+  expect(m.family).toBe('أسرة محمد');
+  expect(m.period).toBe('من 01/11/2026 إلى 30/11/2026');
+  expect(m.lines.map(l => l.value)).toEqual(['45.00 USD', '45.00 USD']);
+  expect(m.lines[0]).toMatchObject({ label: 'يوسف', sub: PACKAGE_LABELS.m30_w2, discount: '−5.00 USD' });
+  expect(m.lines[1]!.sub).toBeUndefined();
+  expect(m.totals.map(t => t.value)).toEqual(['100.00 USD', '−10.00 USD', '90.00 USD']);
+  expect(JSON.stringify(m)).not.toContain(base.id);
+});
+it('refuses a stored invoice whose lines do not add up to its totals', () => {
+  expect(() => buildStoredInvoiceModel({ ...base, total: 9100, discount_total: 900 }, PACKAGE_LABELS)).toThrow();
+  expect(() => buildStoredInvoiceModel({ ...base, lines: [] }, PACKAGE_LABELS)).toThrow();
+});
+async function open(doc: unknown) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc }));
+  vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
+  HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+  URL.createObjectURL ||= () => 'blob:x'; URL.revokeObjectURL ||= () => {};
+  const { OpenInvoice } = await import('../../modules/billing/ui/invoice/OpenInvoice');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(<OpenInvoice me={{} as never} id={base.id} onClose={() => {}} />); });
+  await act(async () => { await new Promise(r => setTimeout(r, 3300)); });
+}
+const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ / مشاركة الصورة') as HTMLButtonElement | undefined;
+it('past issued invoice: shows the image and enables save/share', { timeout: 15000 }, async () => {
+  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+  expect(btn()?.disabled).toBe(false);
+  expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).not.toBeNull();
+});
+it('draft: says it is a draft, no image and no share button', async () => {
+  await open({ draft: { status: 'draft', invoice_id: null } });
+  expect(host.textContent).toContain('لسه مسودة ومتصدرتش');
+  expect(host.querySelector('img')).toBeNull();
+  expect(btn()).toBeUndefined();
+});
+

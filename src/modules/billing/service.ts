@@ -136,3 +136,24 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   });
   return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }
+
+/**
+ * بيانات الفاتورة الصادرة لصورة الفاتورة: من السجل المخزن (invoices + invoice_lines) مش من الذاكرة. billing.read بس.
+ * الخصم لكل بند = خصم البند + نصيبه من خصم الفاتورة (متخزن مجمّع). مسودة/مش موجودة ← 404.
+ */
+export async function invoiceDocument(ctx:Ctx,id:string){
+  requireScope(ctx.auth,'billing.read');
+  if(!isId(id))return invalid('invalid invoice id');
+  const inv=await ctx.db.prepare('SELECT id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:string;subtotal:number;discount_total:number;total:number;status:string;created_at:string}>();
+  if(!inv){
+    // مسودة: لسه متصدرتش، مفيش صورة. بنرجّع حالتها بس (من التاريخ، آخر نسخة).
+    const d=await ctx.db.prepare('SELECT status,invoice_id FROM invoice_draft_history WHERE draft_id=?1 ORDER BY version DESC LIMIT 1').bind(id).first<{status:string;invoice_id:string|null}>();
+    if(!d)throw new ApiError('not_found','invoice not found');
+    return {draft:{status:d.status,invoice_id:d.invoice_id}};
+  }
+  const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
+    FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
+    WHERE l.invoice_id=?1 AND l.deleted_at IS NULL ORDER BY l.created_at,l.id`).bind(id).all<{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}>()).results;
+  const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,[inv.family_id]):new Map<string,string|null>();
+  return {invoice:inv,lines,family_name:names.get(inv.family_id)??null};
+}

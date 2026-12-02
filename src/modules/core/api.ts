@@ -5,7 +5,7 @@ import { recordHealthCheck, checkCronHealth, readFailedJobCounts } from './servi
 import { ApiError } from '../../contracts/api';
 import { endPreviewSessionOnStaffLogout } from '../portal/service';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
-import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, resetTwoFactor, updateUser } from './users';
+import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, requestPasswordReset, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
 import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
@@ -149,6 +149,11 @@ export const usersIssueResetCode: RouteHandler = async (c) => {
 };
 export const authRedeemResetCode: RouteHandler = async (c) => {
   await redeemResetCode(c.env.DB, c.var.tx, c.env, c.req.raw, await body(c), new Date());
+  return c.json({ ok: true });
+};
+/** «نسيت كلمة السر»: رد محايد دائمًا؛ لو الإيميل مسجل لموظف واحد نشط يتبعتله كود على إيميله (job). */
+export const authRequestPasswordReset: RouteHandler = async (c) => {
+  await requestPasswordReset(c.env.DB, c.var.tx, c.req.raw, await body(c), new Date());
   return c.json({ ok: true });
 };
 export const usersReset2fa: RouteHandler = async (c) => {

@@ -185,9 +185,10 @@ export async function runSend(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
       const err = e instanceof GmailError ? e : new GmailError('network', true);
       const attempts = row.attempts + 1, final = !err.retryable || attempts >= MAX_ATTEMPTS;
       if (final) { failed++; lastErr = err.code; }
+      const errCode = err.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : err.code.slice(0, 120); // منع staging من قائمة السماح: نهائي بسبب واضح، بلا retry وبلا تسجيل sent
       tx.run('UPDATE email_log SET status = ?2, attempts = ?3, last_error = ?4, next_attempt_at = ?5, updated_at = ?6 WHERE id = ?1 AND status = \'queued\'',
-        [row.id, final ? 'failed' : 'queued', attempts, err.code.slice(0, 120), final ? null : new Date(now.getTime() + 5 * 60_000 * 2 ** Math.min(attempts, 6)).toISOString(), at],
-        { entity: 'email_log', entityId: row.id, action: final ? 'failed' : 'retry_later', after: { error: err.code, attempts } });
+        [row.id, final ? 'failed' : 'queued', attempts, errCode, final ? null : new Date(now.getTime() + 5 * 60_000 * 2 ** Math.min(attempts, 6)).toISOString(), at],
+        { entity: 'email_log', entityId: row.id, action: final ? 'failed' : 'retry_later', after: { error: errCode, attempts } });
       // التوكن اتلغى ← باقي الدفعة هيفشل بنفس الشكل؛ نقف هنا.
       if (err.code === 'invalid_grant' || err.code === 'unauthorized') break;
     }

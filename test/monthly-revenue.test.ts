@@ -148,3 +148,46 @@ it('revenue series isolates one unsupported month: that month is unavailable wit
   expect(nov.currencies).toBeNull();expect(nov).toMatchObject({recorded:true,unavailable_reason:'unsupported_financial_facts'});
   expect(dec.currencies).not.toBeNull();
 });
+
+it('Dot D: a cash refund from reversal credit is not deducted from revenue a second time (same month and across Cairo months)',async()=>{
+  await active('invoice','payment','payment_reversal','refund');
+  if(!await stmt("SELECT 1 FROM settings WHERE key='finance.refunds_enabled'").first())await refundGate();
+  const { readFamilyCredit } = await import('../src/modules/billing/credit-notes');
+  const usd=(r:Report)=>r.currencies.find(v=>v.currency==='USD')!;
+  const mk=async(payAt:string)=>{
+    const f=(await createCard(phoneNext())).family.id,j=await managedInvoice(f);
+    const p=await record(ctx(admin,env.DB,new Date(payAt)),{...receipt(f,j.id,1000,'USD'),paid_at:payAt});
+    await backfillLedgerSource(ctx(admin,env.DB,new Date(payAt)),{source_type:'payment',source_id:p.payment_id});
+    return {f,payment_id:p.payment_id};
+  };
+  const reverseToCredit=async(payment_id:string,at:Date)=>{
+    await reversePayment(ctx(owner,env.DB,at),{payment_id,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء فاتورة مدفوعة (بيانات وهمية)',idempotency_key:crypto.randomUUID()});
+  };
+  const refundFromCredit=async(payment_id:string,f:string,at:Date)=>{
+    const lot=(await readFamilyCredit(ctx(owner,env.DB,at),{family_id:f,currency:'USD'})).lots[0]!;
+    const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();if(!a)throw Error('missing fictional allocation');
+    const idempotency_key=crypto.randomUUID();
+    const ap=await createRefundApproval(ctx(owner,env.DB,at),{payment_id,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:a.id,amount:400}],credit_lot_id:lot.id});
+    await recordRefund(ctx(admin,env.DB,at),{approval_id:ap.approval_id,idempotency_key});
+  };
+  const sep=await read('2026-09'),oct=await read('2026-10');
+  // نفس الشهر: دفعة 1000 ← عكس كامل لرصيد ← رد 400 من الرصيد
+  const one=await mk('2026-09-10T12:00:00.000Z');
+  await reverseToCredit(one.payment_id,new Date('2026-09-15T12:00:00.000Z'));
+  await refundFromCredit(one.payment_id,one.f,new Date('2026-09-20T12:00:00.000Z'));
+  const sepRow=usd(await read('2026-09')),sepOld=usd(sep);
+  expect(sepRow.gross_received-sepOld.gross_received).toBe(1000);
+  expect(sepRow.reversed_to_credit-sepOld.reversed_to_credit).toBe(1000);
+  expect(sepRow.refunded-sepOld.refunded).toBe(0); // الرد من رصيد اتخصم من الإيراد قبل كده — مش خصم تاني
+  expect(sepRow.refunded_from_credit-sepOld.refunded_from_credit).toBe(400); // بيفضل ظاهر في سطر لوحده
+  expect(sepRow.net-sepOld.net).toBe(0); // قبل الإصلاح: −400
+  // عبر شهرين: العكس في نوفمبر والرد في ديسمبر — ديسمبر من غير خصم
+  const two=await mk('2026-09-12T12:00:00.000Z');
+  await reverseToCredit(two.payment_id,new Date('2026-09-25T12:00:00.000Z'));
+  await refundFromCredit(two.payment_id,two.f,new Date('2026-10-05T12:00:00.000Z'));
+  const octRow=usd(await read('2026-10')),octOld=usd(oct);
+  expect(octRow.gross_received-octOld.gross_received).toBe(0);
+  expect(octRow.refunded-octOld.refunded).toBe(0);
+  expect(octRow.refunded_from_credit-octOld.refunded_from_credit).toBe(400);
+  expect(octRow.net-octOld.net).toBe(0); // قبل الإصلاح: −400
+},120000);

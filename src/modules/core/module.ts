@@ -7,11 +7,12 @@ import * as api from './api';
 import { createImport, rejectImportRow, sealImport, completeImport, importReport } from './import-api';
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
-import { academyProfileGet, academyProfileSet } from './academy-profile';
+import { academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe } from './academy-profile';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
 import { backupStatusGet, backupRunNow } from './backup-api';
 import { DRIVE_LINK_JOB, driveClientSave, driveLinkFinish, driveLinkStart, driveUnlink, runDriveLink } from './drive-link';
+import { PASSWORD_RESET_EMAIL_JOB, runSendPasswordReset } from './users';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -20,6 +21,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/settings/old-chats', handler: 'oldChatSettingsGet', permission: 'settings.manage' },
     { method: 'PATCH', path: '/settings/old-chats', handler: 'oldChatSettingsSet', permission: 'settings.manage' },
     { method: 'GET', path: '/settings/academy', handler: 'academyProfileGet', permission: 'account.self' },
+    { method: 'POST', path: '/settings/academy/logo', handler: 'academyLogoUpload', permission: 'settings.manage', bodyMedia: 'application/json' },
+    { method: 'GET', path: '/assets/academy-logo/:id', handler: 'academyLogoServe', permission: PUBLIC_GUARDED },
     { method: 'PATCH', path: '/settings/academy', handler: 'academyProfileSet', permission: 'settings.manage' },
     { method: 'POST', path: '/imports', handler: 'createImport', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/rejections', handler: 'rejectImportRow', permission: 'imports.manage' },
@@ -48,6 +51,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/auth/password', handler: 'authChangePassword', permission: 'account.self' },
     // استرداد كود استعادة كلمة السر (عام بنفس rate limit الدخول — التخمين قفل مش كشف)
     { method: 'POST', path: '/auth/password-reset/redeem', handler: 'authRedeemResetCode', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
+    { method: 'POST', path: '/auth/password-reset/request', handler: 'authRequestPasswordReset', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     // المستخدمين (المالك بس)
     { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
     { method: 'POST', path: '/users', handler: 'usersCreate', permission: 'users.manage' },
@@ -71,7 +75,7 @@ export const def: ModuleDef = {
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
   tables: [
     'settings', 'settings_change_history', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
-    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials', 'password_reset_codes',
+    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials', 'password_reset_codes', 'academy_assets',
   ],
   emits: ['auth.resetCodeIssued', 'auth.resetCodeFlagged'],
   handles: {
@@ -80,6 +84,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink } };
+  daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink, [PASSWORD_RESET_EMAIL_JOB]: runSendPasswordReset } };

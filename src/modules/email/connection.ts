@@ -70,7 +70,27 @@ export async function siteOrigin(db: D1Database): Promise<string | null> {
   try { return new URL(r.redirect_uri).origin; } catch { return null; }
 }
 
-/** client جاهز للإرسال (jobs بس). null لو مش مربوط أو المفتاح اتغير. */
+// قائمة سماح مستلمي staging (تعليمات أحمد ٣ ديسمبر): staging يبعت حقيقي بس للعناوين دي (+ أي إضافات في settings المفتاح
+// email.staging_allowlist_extra كـ JSON array). أي عنوان تاني — أولياء حقيقيين أو كروت example.com/.test — ممنوع، والقرار بيتاخد
+// على العنوان النهائي لحظة الإرسال في كل مسار (طابور المتابعات، رابط دخول البوابة، اختبار الإعدادات، استعادة كلمة السر، إعادات المحاولة).
+export const STAGING_EMAIL_ALLOWLIST = ['admin@wahyacademy.online', 'ahmedprofservices@gmail.com', 'dev.ahmed.2000@gmail.com'];
+async function stagingAllowlist(db: D1Database): Promise<Set<string>> {
+  const extra = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();
+  let more: string[] = [];
+  try { const p = extra ? JSON.parse(extra.value_json) : []; if (Array.isArray(p)) more = p.filter((x): x is string => typeof x === 'string').map((x) => x.trim().toLowerCase()).filter((x) => EMAIL_RE.test(x)); } catch { /* قيمة معطوبة = مفيش إضافات */ }
+  return new Set([...STAGING_EMAIL_ALLOWLIST, ...more]);
+}
+function allowlistWrap(client: GmailClient, allow: Set<string>): GmailClient {
+  return {
+    async send(m) {
+      const to = (m.to ?? '').trim().toLowerCase();
+      if (!allow.has(to)) throw new GmailError('recipient_not_allowed', false); // منع نهائي — المسجل يسبب staging_recipient_not_allowed وبيقفل، مفيش sent ولا retry
+      return client.send(m);
+    },
+  };
+}
+
+/** client جاهز للإرسال (jobs بس). null لو مش مربوط أو المفتاح اتغير. على staging الـ client ملفوف بقائمة السماح. */
 export async function gmailSender(env: Env): Promise<{ client: GmailClient; fromAddress: string; fromName: string | null } | null> {
   const r = await readGmail(env.DB);
   if (!r?.refresh_token_ciphertext || !r.from_address || !integrationKeyAvailable(env)) return null;
@@ -79,7 +99,8 @@ export async function gmailSender(env: Env): Promise<{ client: GmailClient; from
   try {
     const clientSecret = await openIntegrationValue(env, P, 'client_secret:' + r.revision, r.client_secret_ciphertext);
     const refreshToken = await openIntegrationValue(env, P, 'refresh:' + r.revision, r.refresh_token_ciphertext);
-    return { client: gmailClient({ clientId: r.client_id, clientSecret, refreshToken }, injected), fromAddress: r.from_address, fromName: r.from_name };
+    const client = gmailClient({ clientId: r.client_id, clientSecret, refreshToken }, injected);
+    return { client: env.APP_ENV === 'staging' ? allowlistWrap(client, await stagingAllowlist(env.DB)) : client, fromAddress: r.from_address, fromName: r.from_name };
   } catch { return null; }
 }
 

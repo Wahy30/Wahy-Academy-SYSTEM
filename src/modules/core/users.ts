@@ -2,7 +2,7 @@
 import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { ApiError } from '../../contracts/api';
-import type { Tx } from '../../contracts/module';
+import type { Tx, HandlerCtx, JobBatchResult, JobRecord } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
 import { decryptSecret, hashPassword, randomFromAlphabet, sha256Hex, verifyPassword } from '../../shared/crypto';
 import { verifyTotp } from '../../shared/totp';
@@ -10,6 +10,8 @@ import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
 import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, revokeAllSessions, usernameKey, type UserRow } from './auth';
+import { GmailError } from '../../integrations/gmail';
+import { gmailSender, siteOrigin } from '../email/connection';
 
 export const PASSWORD_MIN = 10;
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,40}$/;
@@ -19,6 +21,7 @@ export interface UserView {
   id: string;
   name: string;
   username: string;
+  email: string | null;
   role: Role;
   active: boolean;
   totp_enabled: boolean;
@@ -27,7 +30,16 @@ export interface UserView {
   updated_at: string;
 }
 
-const VIEW_COLS = `id, name, username, role, active, totp_secret_enc IS NOT NULL AS totp_enabled, last_login_at, updated_at`;
+const VIEW_COLS = `id, name, username, email, role, active, totp_secret_enc IS NOT NULL AS totp_enabled, last_login_at, updated_at`;
+
+/** إيميل الموظف (تعليمات أحمد ٣ ديسمبر): إجباري في الإنشاء والتعديل — عليه بتيجي رسالة «نسيت كلمة السر». */
+const USER_EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
+function checkEmail(v: unknown): string {
+  const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  if (!e) throw new ApiError('validation', 'email required');
+  if (!USER_EMAIL_RE.test(e) || e.length > 120) throw new ApiError('validation', 'enter a valid email');
+  return e;
+}
 type ViewRow = Omit<UserView, 'active' | 'totp_enabled' | 'mfa_required'> & { active: number; totp_enabled: number };
 const toView = (r: ViewRow): UserView => ({
   ...r,
@@ -71,16 +83,17 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
   const password = checkPassword(input.password);
+  const email = checkEmail(input.email);
   const exists = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
   if (exists) throw new ApiError('conflict', 'username already taken');
   // وسباق الإنشاء المتزامن بيترجم لـ 409 مش 500 (نتيجة QA على 02k).
   const id = ulid();
   const at = now.toISOString();
   tx.run(
-    `INSERT INTO users (id, name, username, password_hash, role, active, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?6)`,
-    [id, name, username, await hashPassword(password), role, at, tx.actor],
-    { entity: 'users', entityId: id, action: 'create', after: { name, username, role, active: true } },
+    `INSERT INTO users (id, name, username, email, password_hash, role, active, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8, ?7)`,
+    [id, name, username, email, await hashPassword(password), role, at, tx.actor],
+    { entity: 'users', entityId: id, action: 'create', after: { name, username, email, role, active: true } },
   );
   try {
     await tx.commit();
@@ -104,6 +117,8 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   }
   const name = input.name === undefined ? before.name : checkName(input.name);
   const role = input.role === undefined ? before.role : checkRole(input.role);
+  const email = input.email === undefined ? before.email : checkEmail(input.email);
+  if (!email) throw new ApiError('validation', 'email required'); // حساب قديم من غير إيميل: أي تعديل يستلزم تضيفه الأول
   if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
   const active = input.active === undefined ? before.active : input.active;
   if (id === actorUserId && (role !== before.role || !active)) throw new ApiError('validation', 'you cannot change your own role or deactivate yourself');
@@ -124,9 +139,9 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   if (losesOwner) tx.assert("SELECT 1 WHERE (SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL AND id <> ?1) >= 1", [id]);
   const at = now.toISOString();
   tx.run(
-    `UPDATE users SET name = ?2, role = ?3, active = ?4, updated_at = ?5 WHERE id = ?1 AND updated_at = ?6`,
-    [id, name, role, active ? 1 : 0, at, before.updated_at],
-    { entity: 'users', entityId: id, action: 'update', before: { name: before.name, role: before.role, active: before.active }, after: { name, role, active } },
+    `UPDATE users SET name = ?2, role = ?3, email = ?4, active = ?5, updated_at = ?6 WHERE id = ?1 AND updated_at = ?7`,
+    [id, name, role, email, active ? 1 : 0, at, before.updated_at],
+    { entity: 'users', entityId: id, action: 'update', before: { name: before.name, role: before.role, email: before.email, active: before.active }, after: { name, role, email, active } },
   );
   if (role !== before.role || active !== before.active) revokeAllSessions(tx, id, now);
   await tx.commit();
@@ -247,4 +262,70 @@ export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, us
   });
   revokeAllSessions(tx, userId, now, sessionId);
   await tx.commit();
+}
+
+// ===== «نسيت كلمة السر» — الكود بيتبعت على إيميل الموظف (تعليمات أحمد ٣ ديسمبر) =====
+export const PASSWORD_RESET_EMAIL_JOB = 'auth.passwordResetEmail';
+const RESET_REQUEST_COOLDOWN_MS = 10 * 60_000;
+
+/** طلب عام برد محايد دائمًا: مفيش أي إشارة إن الإيميل مسجل ولا لأ (منع تعداد المستخدمين). */
+export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request, input: Record<string, unknown>, now: Date) {
+  if (Object.keys(input).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
+  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+  if (!USER_EMAIL_RE.test(email) || email.length > 120) throw new ApiError('validation', 'enter a valid email'); // خطأ صيغة بس — مش كشف تسجيل
+  const at = now.toISOString();
+  const users = (await db.prepare('SELECT id FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string }>()).results;
+  if (users.length === 1) {
+    const u = users[0]!;
+    const recent = await db.prepare("SELECT 1 AS x FROM password_reset_codes WHERE user_id = ?1 AND email_status IN ('queued','sent') AND created_at > ?2")
+      .bind(u.id, new Date(now.getTime() - RESET_REQUEST_COOLDOWN_MS).toISOString()).first();
+    if (!recent) {
+      const codeId = ulid(), expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MIN * 60_000).toISOString();
+      tx.run('UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL', [u.id, at], {
+        entity: 'password_reset_codes', entityId: u.id, action: 'revoke_previous',
+      });
+      // الكود نفسه بيتولد جوه الـ job وقت الإرسال؛ هنا hash عشوائي محدش يعرفه — مفيش كود بنص صريح في القاعدة أبدًا.
+      tx.run(
+        `INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, issuer_session_id, issuer_ip_hash, created_at, expires_at, email_status)
+         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 'queued')`,
+        [codeId, u.id, await resetCodeHash(ulid()), u.id, await sha256Hex(`reset-ip:${req.headers.get('CF-Connecting-IP') ?? 'unknown'}`), at, expiresAt],
+        { entity: 'password_reset_codes', entityId: codeId, action: 'issue', after: { user_id: u.id, issued_by: u.id, self_service: true, expires_at: expiresAt } },
+      );
+      tx.enqueueJob(PASSWORD_RESET_EMAIL_JOB, {});
+      tx.emit('auth.resetCodeIssued', { codeId, userId: u.id, issuedBy: u.id });
+    }
+  }
+  await tx.commit();
+}
+
+/** job: يبعت أكواد الاستعادة المستنية على إيميلات الموظفين. حارس قائمة سماح staging جوه gmailSender نفسه — بيتحقق من العنوان النهائي لحظة الإرسال. */
+export async function runSendPasswordReset(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
+  const { env, tx, now } = ctx, db = env.DB, at = now.toISOString();
+  const rows = (await db.prepare("SELECT id, user_id, expires_at FROM password_reset_codes WHERE email_status = 'queued' ORDER BY created_at LIMIT 10").all<{ id: string; user_id: string; expires_at: string }>()).results;
+  if (!rows.length) return { cursor: null, done: true, processed: 0 };
+  const mark = (id: string, status: 'sent' | 'failed', error: string | null) =>
+    tx.run(`UPDATE password_reset_codes SET email_status = ?2, email_error = ?3, email_sent_at = CASE WHEN ?2 = 'sent' THEN ?4 ELSE email_sent_at END WHERE id = ?1 AND email_status = 'queued'`,
+      [id, status, error, at], { entity: 'password_reset_codes', entityId: id, action: status === 'sent' ? 'email_send' : 'email_failed', after: { email_status: status, error } });
+  const sender = await gmailSender(env), origin = await siteOrigin(db);
+  for (const r of rows) {
+    if (r.expires_at <= at) { mark(r.id, 'failed', 'expired'); continue; }
+    const u = await db.prepare('SELECT username, email, active, deleted_at FROM users WHERE id = ?1').bind(r.user_id)
+      .first<{ username: string; email: string | null; active: number; deleted_at: string | null }>();
+    const to = u?.email?.trim().toLowerCase() ?? '';
+    if (!u || !u.active || u.deleted_at || !USER_EMAIL_RE.test(to)) { mark(r.id, 'failed', 'no_email'); continue; }
+    if (!sender || !origin) { mark(r.id, 'failed', 'not_configured'); continue; }
+    const code = generateResetCode();
+    // الكود بيتخزن hash بس في نفس الـ batch اللي بيتبعت فيه — نفس ضمان إصدار المالك.
+    tx.assert("SELECT 1 FROM password_reset_codes WHERE id = ?1 AND email_status = 'queued'", [r.id]);
+    tx.run('UPDATE password_reset_codes SET code_hash = ?2 WHERE id = ?1', [r.id, await resetCodeHash(code)], { entity: 'password_reset_codes', entityId: r.id, action: 'email_code' });
+    const link = origin + '/#reset?u=' + encodeURIComponent(u.username) + '&c=' + code;
+    try {
+      await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: 'كود استعادة كلمة السر — أكاديمية وحي', text: `أهلاً،\n\nطلبت استعادة كلمة السر لحسابك في نظام أكاديمية وحي.\n\nاسم المستخدم: ${u.username}\nكود الاستعادة: ${code}\nولينك جاهز يعبي البيانات: ${link}\n\nالكود صالح ٣٠ دقيقة وبيشتغل مرة واحدة، ولو حسابك عليه تحقق بخطوتين هيتطلب بعد الكود.\nلو أنت ما طلبتش كده تجاهل الإيميل — كلمة سرك مش هتتغير.` });
+      mark(r.id, 'sent', null);
+    } catch (e) {
+      if (e instanceof GmailError && e.code === 'recipient_not_allowed') mark(r.id, 'failed', 'staging_recipient_not_allowed'); // منع نهائي بسبب واضح — بلا إعادة محاولة وبلا تسجيل sent
+      else mark(r.id, 'failed', e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');
+    }
+  }
+  return { cursor: null, done: rows.length < 10, processed: rows.length };
 }

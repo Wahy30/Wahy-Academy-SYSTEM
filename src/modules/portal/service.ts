@@ -15,6 +15,7 @@ import { signLink, verifyLink } from '../../worker/signed-links';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { invoiceRows } from '../billing/queries';
 import { gmailSender, readTemplate, render, siteOrigin } from '../email/queries';
+import { readAcademyProfile } from '../core/academy-profile';
 
 export const PORTAL_SEND_JOB = 'portal.sendLogin';
 export const LOGIN_TTL_MS = 30 * 60_000;
@@ -164,7 +165,7 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
       await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(tpl.body, vars) });
       mark(r.id, 'sent', null);
     } catch (e) {
-      mark(r.id, 'failed', e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');
+      mark(r.id, 'failed', e instanceof GmailError && e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');
     }
   }
   return { cursor: null, done: rows.length < SEND_BATCH, processed: rows.length };
@@ -285,4 +286,10 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, {
 /** تغيير إيميل الدخول: كل لينكات وجلسات الإيميل القديم بتتقفل (الإصدار الجديد بس هو اللي يشتغل). */
 export const onFamilyUpdated: EventHandler<'family.updated'> = async (e, { env, tx, now }) => {
   if ((e.payload.fields as string[]).includes('email')) await closeFor(env, tx, now, e.payload.familyId, 'email_changed', true);
+};
+
+/** عام (صفحة دخول البوابة من غير جلسة): اسم الأكاديمية ولوجوها من بيانات الإعدادات — نفس مصدر الفاتورة والهيدر. */
+export const branding: RouteHandler = async (c) => {
+  const p = await readAcademyProfile(c.env.DB);
+  return c.json({ name: p.name, name_en: p.name_en, logo_url: p.logo_url, logo_has_name: p.logo_has_name });
 };

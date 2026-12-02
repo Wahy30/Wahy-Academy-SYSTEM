@@ -17,7 +17,7 @@ const render = async (n: React.ReactNode) => { await act(async () => root.render
 const toggle = async () => { await act(async () => (host.querySelector('[data-chart-toggle]') as HTMLButtonElement).click()); };
 
 const months = Array.from({ length: 12 }, (_, i) => '2026-' + String(i + 1).padStart(2, '0'));
-const series: RevenueSeries = { to_month: '2026-12', current_month_partial: true, months: months.map((month, i) => i < 4 ? { month, recorded: false, currencies: null } : { month, recorded: true, currencies: [{ currency: 'USD' as const, gross_received: 1000 * i, refunded: 0, reversed_cash: 0, reversed_to_credit: 0, net: 1000 * i }, { currency: 'EGP' as const, gross_received: 50000 * i, refunded: 100, reversed_cash: 0, reversed_to_credit: 0, net: 50000 * i - 100 }] }) };
+const series: RevenueSeries = { to_month: '2026-12', current_month_partial: true, months: months.map((month, i) => i < 4 ? { month, recorded: false, currencies: null } : { month, recorded: true, currencies: [{ currency: 'USD' as const, gross_received: 1000 * i, refunded: 0, refunded_from_credit: 0, reversed_cash: 0, reversed_to_credit: 0, net: 1000 * i }, { currency: 'EGP' as const, gross_received: 50000 * i, refunded: 100, refunded_from_credit: 0, reversed_cash: 0, reversed_to_credit: 0, net: 50000 * i - 100 }] }) };
 
 describe('ChartFrame / LineChart / ProgressBar', () => {
   it('toggles between chart and table', async () => {

@@ -12,16 +12,17 @@ const net = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => s
 
 export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
   const partial = series.current_month_partial ? series.to_month : null;
-  const table = <table aria-label="الإيراد الشهري"><thead><tr><th>الشهر</th>{CURRENCIES.map(c => <th key={c}>صافي <bdi dir="ltr">{c}</bdi></th>)}{CURRENCIES.map(c => <th key={'cr' + c}>رصيد أسر (محوّل من دفعات) <bdi dir="ltr">{c}</bdi></th>)}</tr></thead>
+  const table = <table aria-label="الإيراد الشهري"><thead><tr><th>الشهر</th>{CURRENCIES.map(c => <th key={c}>صافي <bdi dir="ltr">{c}</bdi></th>)}{CURRENCIES.map(c => <th key={'cr' + c}>رصيد أسر (محوّل من دفعات) <bdi dir="ltr">{c}</bdi></th>)}{CURRENCIES.map(c => <th key={'rc' + c}>مرتجع نقدي من رصيد <bdi dir="ltr">{c}</bdi></th>)}</tr></thead>
     <tbody>{series.months.map(m => <tr key={m.month}><td><bdi dir="ltr">{m.month}</bdi>{m.month === partial ? ' (لسه مش كامل)' : ''}</td>
       {CURRENCIES.map(c => { const v = net(series, m.month, c); return <td key={c}>{!m.recorded || v === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>}</td>; })}
-      {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'cr' + c}>{!m.recorded || x === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
+      {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'cr' + c}>{!m.recorded || x === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>}</td>; })}
+      {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'rc' + c}>{!m.recorded || x === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(x.refunded_from_credit, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
   return <ChartFrame id="revenue-series" table={table}>
     {CURRENCIES.map(c => <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
       <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
         points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>)}
     {series.months.some(m => m.unsupported) && <p className="chart-note" role="status">شهر أو أكتر ({series.months.filter(m => m.unsupported).map(m => m.month).join('، ')}) فيه مردودات قديمة بصيغة غير مدعومة، فرقمه غير متاح والباقي حقيقي.</p>}
-    <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
+    <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده، والمرتجع النقدي من الرصيد ده بيتعرض لوحده ومبيتحسمش من الإيراد تاني. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
   </ChartFrame>;
 }
 

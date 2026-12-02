@@ -110,7 +110,7 @@ export async function loadSystemHealth(me:Me,signal:AbortSignal):Promise<SystemH
 
 // ===== part 74: owner charts =====
 export const canReadRevenueSeries=(me:Me)=>canReadReports(me)&&permissionScope(me,'billing.revenueAggregate')==='all'&&permissionScope(me,'billing.read')==='all';
-export type RevenueCell={currency:'USD'|'EGP';gross_received:number;refunded:number;reversed_cash:number;reversed_to_credit:number;net:number};
+export type RevenueCell={currency:'USD'|'EGP';gross_received:number;refunded:number;refunded_from_credit:number;reversed_cash:number;reversed_to_credit:number;net:number};
 export type RevenueMonth={month:string;recorded:boolean;currencies:RevenueCell[]|null;unsupported?:boolean};
 export type RevenueSeries={to_month:string;current_month_partial:boolean;months:RevenueMonth[]};
 const safeInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
@@ -127,7 +127,7 @@ export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<Revenu
     if(!m.recorded)return {month:m.month,recorded:false,currencies:null};
     if(m.currencies===null&&m.unavailable_reason==='unsupported_financial_facts')return {month:m.month,recorded:true,currencies:null,unsupported:true};
     if(!Array.isArray(m.currencies))throw malformed();
-    const cells=m.currencies.map((c):RevenueCell=>{const o=object(c);if(!o||(o.currency!=='USD'&&o.currency!=='EGP')||!safeInt(o.gross_received)||!safeInt(o.refunded)||!safeInt(o.reversed_cash)||!safeInt(o.reversed_to_credit)||!safeInt(o.net))throw malformed();return {currency:o.currency,gross_received:o.gross_received,refunded:o.refunded,reversed_cash:o.reversed_cash,reversed_to_credit:o.reversed_to_credit,net:o.net};});
+    const cells=m.currencies.map((c):RevenueCell=>{const o=object(c);if(!o||(o.currency!=='USD'&&o.currency!=='EGP')||!safeInt(o.gross_received)||!safeInt(o.refunded)||!safeInt(o.refunded_from_credit)||!safeInt(o.reversed_cash)||!safeInt(o.reversed_to_credit)||!safeInt(o.net))throw malformed();return {currency:o.currency,gross_received:o.gross_received,refunded:o.refunded,refunded_from_credit:o.refunded_from_credit,reversed_cash:o.reversed_cash,reversed_to_credit:o.reversed_to_credit,net:o.net};});
     return {month:m.month,recorded:true,currencies:cells};
   });
   return {to_month:r.to_month,current_month_partial:r.current_month_partial,months};

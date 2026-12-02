@@ -19,7 +19,7 @@ export function ProgressReports({ me }: { me: Me }) {
   const writer = can(me, 'progressReports.write'), reviewer = can(me, 'progressReports.review');
   const [editing, setEditing] = useState<{ subscription_id: string; name: string | null; report?: Report } | null>(null);
   return <section dir="rtl">
-    <PageHeader title="تقارير التقدم الشهرية"><p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيعدي على حارس الشباك.' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
+    <PageHeader title="تقارير التقدم الشهرية"><p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيحترم قواعد التواصل المسموح بيها (موافقة ولي الأمر والتوقيت).' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
     {writer && <section className="card"><h3>محتاجين تقرير الشهر ده {pending.resource.status === 'ready' && `(${pending.resource.data.month})`}</h3>
       {pending.resource.status === 'loading' && <LoadingState />}{pending.resource.status === 'error' && <ErrorState message={pending.resource.message} retry={pending.reload} />}
       {pending.resource.status === 'ready' && (items(pending.resource.data).length === 0 ? <EmptyState message="كل الطلاب ليهم تقرير الشهر ده." /> :

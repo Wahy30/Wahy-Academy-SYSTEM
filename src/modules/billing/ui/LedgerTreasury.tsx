@@ -120,7 +120,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
       </section>
       <section className="billing-panel" aria-label="استيراد ملف">
         <h3>استيراد تحويلات ورسوم من ملف CSV</h3>
-        <p className="hint">الأعمدة بالترتيب: kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount. المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
+        <p className="hint">الأعمدة بالترتيب (بأسمائها الإنجليزي في أول سطر): kind (النوع)، date (التاريخ)، reference (المرجع)، usd_account (حساب الدولار)، egp_account (حساب الجنيه)، usd_amount (مبلغ الدولار)، egp_amount (مبلغ الجنيه)، payment_id (رقم الدفعة)، fee_amount (الرسوم). المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
         <label>محتوى الملف<textarea dir="ltr" rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setCsvPre(null); }} /></label>
         <button type="button" disabled={busy || csv.trim() === ''} onClick={() => void run(async () => { setCsvPre(await api('POST', '/billing/ledger/csv-import/preview', { csv })); }, 'المعاينة جاهزة.')}>معاينة</button>
         {csvPre && <>

@@ -58,7 +58,7 @@ export function Trials({me}:{me:Me}){
   function finishReview(){if(!reviewed||mutation.pending)return;mutation.resetAfterReview();setReviewing(false);setRevision(r=>r+1);if(reviewQuery){setView({kind:'list'});setQuery(reviewQuery);list.reload();}setReviewQuery(null);}
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="coordination-trials"><PageHeader title="التجارب" action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>حجز تجربة</button>:undefined}/>
-    {me.user.role==='sales'&&<p className="hint">التجارب متاحة لكل الأسر حسب صلاحيات السيرفر الحالية. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل بصلاحيات السيرفر.</p>}
+    {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل بصلاحيات السيرفر.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية؛ متكررش إجراء ممكن يكون اتنفذ.</p><button type="button" className="primary-action" disabled={mutation.pending} onClick={review}>مراجعة البيانات من السيرفر</button>
       {reviewing&&reviewQuery&&reviewRead.resource.status==='loading'&&<LoadingState/>}{reviewing&&reviewQuery&&reviewRead.resource.status==='error'&&<ErrorState message={reviewRead.resource.message} retry={review}/>}
@@ -68,7 +68,7 @@ export function Trials({me}:{me:Me}){
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState message={ownRead.resource.message} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
     {teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
-    {scopeReady&&view.kind==='list'&&catalogs&&<><p className="hint">الفترة الافتراضية اليوم إلى +7 أيام بتوقيت القاهرة (غير مؤكدة، تحتاج تأكيد المالك). تاريخ النهاية غير شامل. حد القائمة {query.limit} تجربة.</p>
+    {scopeReady&&view.kind==='list'&&catalogs&&<><p className="hint">الفترة الافتراضية اليوم إلى +7 أيام بتوقيت القاهرة. تاريخ النهاية غير شامل. حد القائمة {query.limit} تجربة.</p>
       <FilterBar><label>من (القاهرة)<input type="date" value={query.from} disabled={busy} onChange={e=>changeFilter('from',e.target.value)}/></label><label>إلى قبل (القاهرة)<input type="date" value={query.to} disabled={busy} onChange={e=>changeFilter('to',e.target.value)}/></label>
       <label>الحالة<select value={query.status} disabled={busy} onChange={e=>changeFilter('status',e.target.value)}><option value="">كل الحالات</option>{catalogs.trial_statuses.map(l=><option value={l.key} key={l.key}>{l.label}</option>)}</select></label>
       {!ownScope&&readTeachers(me)&&<label>المدرس<select value={query.teacher_id} disabled={busy} onChange={e=>changeFilter('teacher_id',e.target.value)}><option value="">كل المدرسين</option>{teachers.map(t=><option dir="auto" value={t.id} key={t.id}>{t.name}</option>)}</select></label>}

@@ -27,7 +27,7 @@ function Screen({me}:{me:Me}){
       <div className="reports-metric-grid">
         <article className="reports-metric"><h4>الأحداث</h4><Status s={r.events.status}/><p>فشلت نهائيًا: <NumberValue value={r.events.failed}/> · مستنية إعادة: <NumberValue value={r.events.retryable}/></p></article>
         <article className="reports-metric"><h4>المهام المجدولة (jobs)</h4><Status s={r.jobs.status}/><p>في الطابور: <NumberValue value={r.jobs.queued}/> · شغالة: <NumberValue value={r.jobs.running}/> · فشلت: <NumberValue value={r.jobs.failed}/></p></article>
-        <article className="reports-metric"><h4>الأرقام اليومية (daily_stats)</h4><Status s={r.dailyStats.status}/><p>مؤشرات مش محدثة: <NumberValue value={r.dailyStats.stale}/> من <NumberValue value={r.dailyStats.total}/></p></article>
+        <article className="reports-metric"><h4>الأرقام اليومية</h4><Status s={r.dailyStats.status}/><p>مؤشرات مش محدثة: <NumberValue value={r.dailyStats.stale}/> من <NumberValue value={r.dailyStats.total}/></p></article>
         <article className="reports-metric"><h4>تنبيهات النظام المفتوحة</h4><Status s={r.alerts.status}/><p><NumberValue value={r.alerts.open}/> مهمة في صفحة المهام</p></article>
       </div></>}</ReportResult>
   </section>;

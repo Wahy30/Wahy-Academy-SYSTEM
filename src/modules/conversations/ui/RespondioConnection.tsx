@@ -37,7 +37,7 @@ export function RespondioConnection() {
   }
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return <section className="card meta-connection" dir="rtl" aria-labelledby="respondio-title">
-    <header className="meta-connection-header"><div><h3 id="respondio-title">ربط respond.io</h3><p className="hint">الرسايل الداخلة بتعمل كروت تلقائي، والإرسال بيعدي على حارس الشباك وعدم التواصل.</p></div>{d && <StatusBadge>{d.configured ? 'محفوظ' : 'غير مربوط'}</StatusBadge>}</header>
+    <header className="meta-connection-header"><div><h3 id="respondio-title">ربط respond.io</h3><p className="hint">الرسايل الداخلة بتعمل كروت تلقائي، والإرسال بيحترم قواعد التواصل وعدم التواصل.</p></div>{d && <StatusBadge>{d.configured ? 'محفوظ' : 'غير مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>
       {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على السيرفر لسه (بيتحط مرة واحدة وقت النشر). الحفظ مقفول لحد وقتها.</p>}

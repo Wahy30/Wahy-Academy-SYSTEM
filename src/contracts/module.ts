@@ -95,6 +95,8 @@ export interface RequestVars {
   tx: Tx;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   registeredJobNames?: readonly string[];
+  /** الـ Runtime الحي (worker/registry) — للمسارات المحروسة اللي بتشغّل الـ jobs يدويًا على staging. */
+  runtime?: unknown;
 }
 
 export type AppEnv = { Bindings: Env; Variables: RequestVars };

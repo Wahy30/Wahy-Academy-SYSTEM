@@ -29,6 +29,16 @@ export const healthCheck: RouteHandler = async (c) => {
   return c.json({ ok: db.read === db.wrote, env: c.env.APP_ENV, db, cron: await checkCronHealth(c.env.DB, now, c.var.tx.actor), dead_event_count: await countDeadEvents(c.env.DB), ...(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? await readFailedJobCounts(c.env.DB, c.var.registeredJobNames) : {}) });
 };
 
+/** POST /api/system/jobs/run-once — staging بس، مالك بس: يشغّل دفعة واحدة من طابور الـ jobs يدويًا لما الـ cron مقفول. */
+export const jobsRunOnce: RouteHandler = async (c) => {
+  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'غير موجود');
+  const p = c.var.principal;
+  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
+  const rt = c.var.runtime as import('../../worker/registry').Runtime;
+  const { runJobs } = await import('../../worker/jobs');
+  return c.json({ ok: true, env: c.env.APP_ENV, jobs: await runJobs(c.env, rt, new Date()) });
+};
+
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const outboxRequeue: RouteHandler = async (c) => {
   const p = c.var.principal, tx = c.var.tx;

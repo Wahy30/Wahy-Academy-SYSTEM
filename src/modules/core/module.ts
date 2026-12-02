@@ -25,6 +25,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/imports/:importId/report', handler: 'importReport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
+    // QA-I38: تفريغ يدوي لطابور الـ jobs على staging لما الـ cron الخمس دقايق مقفول — staging بس ومالك بس (الفحص جوه الـ handler).
+    { method: 'POST', path: '/system/jobs/run-once', handler: 'jobsRunOnce', permission: 'system.health' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'POST', path: '/system/outbox/:id/requeue', handler: 'outboxRequeue', permission: 'system.health' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -51,7 +53,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
     { method: 'PATCH', path: '/settings/labels/:catalog/:key', handler: 'labelsSet', permission: 'settings.manage' },
     { method: 'GET', path: '/settings/config', handler: 'configList', permission: 'settings.manage' },
-    // Ahmed 29 Nov 2026: Google Drive backup status and a manual run (owner/admin with settings.manage).
+    // QA-I39: قراءة إعدادات النسخ الاحتياطي للمالك بس (الفحص جوه الـ handler)؛ التشغيل اليدوي owner/admin.
     { method: 'GET', path: '/settings/backup', handler: 'backupStatusGet', permission: 'settings.manage' },
     { method: 'POST', path: '/settings/backup/run', handler: 'backupRunNow', permission: 'settings.manage' },
     // Ahmed 29 Nov 2026: link Google Drive from the screen (owner only, checked in the handler).

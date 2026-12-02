@@ -11,6 +11,8 @@ const human = (c: Parameters<RouteHandler>[0]) => {
 };
 export const backupStatusGet: RouteHandler = async (c) => {
   human(c);
+  // QA-I39: قراءة إعدادات النسخ الاحتياطي للمالك بس — بتكشف أسماء مفاتيح البيئة وحالة الربط.
+  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
   if (Object.keys(c.req.queries()).length) throw new ApiError('validation', 'invalid query parameters');
   const env = c.env, cfg = await readConfigs(env.DB, BACKUP_KEYS);
   const link = await driveLinkStatus(env), missing = [...(link.linked ? [] : ['google_drive_link']), ...(backupKeyValid(env) ? [] : ['BACKUP_ENC_KEY'])];

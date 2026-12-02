@@ -99,12 +99,12 @@ describe('google drive backup', () => {
     }
     expect(files.filter((f) => f.folder && !f.trashed).map((f) => f.name).sort()).toEqual(['wahy-backup-2026-12-02', 'wahy-backup-2026-12-03']);
   });
-  it('status route shows which secrets are missing without exposing values; only owner/admin; manual run needs secrets', async () => {
+  it('status route shows which secrets are missing without exposing values; owner-only; manual run needs secrets', async () => {
     const r = await req('GET', '/settings/backup', 'owner');
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ enabled: false, configured: false, every_days: 1, keep_count: 14 });
     expect(r.json.missing).toContain('BACKUP_ENC_KEY');
-    for (const role of ['sales', 'marketing', 'coordinator', 'teacher'] as const) expect((await req('GET', '/settings/backup', role)).status).toBe(403);
+    for (const role of ['admin', 'sales', 'marketing', 'coordinator', 'teacher'] as const) expect((await req('GET', '/settings/backup', role)).status).toBe(403); // QA-I39: owner-only
     expect((await req('POST', '/settings/backup/run', 'owner', {})).status).toBe(409);
     const ok = await req('GET', '/settings/backup', 'owner', undefined, { GDRIVE_CLIENT_ID: 'x', GDRIVE_CLIENT_SECRET: 'y', GDRIVE_REFRESH_TOKEN: 'z', GDRIVE_FOLDER_ID: 'rootFolder000001', BACKUP_ENC_KEY: KEY });
     expect(ok.json).toMatchObject({ configured: true, missing: [] });

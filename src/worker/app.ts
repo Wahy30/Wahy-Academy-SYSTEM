@@ -123,6 +123,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       c.set('auth', auth);
       c.set('tx', tx);
       c.set('registeredJobNames', registeredJobNames);
+      c.set('runtime', rt);
       if (guard && !csrfExempt) await guard(c);
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       // Keep guard precedence (contracts/module.ts:94; public-guarded.test.ts:73-114).

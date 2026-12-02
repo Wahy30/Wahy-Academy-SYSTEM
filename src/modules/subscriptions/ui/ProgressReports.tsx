@@ -35,7 +35,7 @@ export function ProgressReports({ me }: { me: Me }) {
           <tbody>{items(list.resource.data).map(r => <tr key={r.id}>
             <td data-label="الطالب"><NameText>{r.child_name}</NameText><div className="hint">{r.teacher_name}</div></td><td data-label="الشهر">{r.month}</td>
             <td data-label="الحفظ">{[r.memorized_from, r.memorized_to].filter(Boolean).join(' ← ') || '—'}{r.surah_completed ? ' · ختم سورة' : ''}</td>
-            <td data-label="التقييم">{r.rating} / ٥</td>
+            <td data-label="التقييم">{r.rating} / 5</td>
             <td data-label="الحالة"><StatusBadge>{STATUS[r.status]}</StatusBadge>{r.sent_to_parent_at && <div className="hint">{formatInstant(r.sent_to_parent_at)}</div>}</td>
             <td><div className="screen-actions">
               {writer && r.status !== 'sent' && <button type="button" className="link" disabled={busy} onClick={() => setEditing({ subscription_id: r.subscription_id, name: r.child_name, report: r })}>تعديل</button>}

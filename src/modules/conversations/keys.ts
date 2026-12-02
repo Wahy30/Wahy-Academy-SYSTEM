@@ -19,9 +19,9 @@ export const SEND_BLOCK_LABELS: Record<SendBlock, string> = {
 export const SEGMENT_FILTERS = ['trial_attended_not_subscribed', 'paused_since', 'stopped_since', 'stage_is'] as const;
 export type SegmentFilter = (typeof SEGMENT_FILTERS)[number];
 export const SEGMENT_FILTER_LABELS: Record<SegmentFilter, string> = {
-  trial_attended_not_subscribed: 'حضروا تجربة ومشتركوش من N يوم',
-  paused_since: 'اشتراكهم موقوف مؤقتًا من N يوم',
-  stopped_since: 'وقفوا الاشتراك من N يوم',
+  trial_attended_not_subscribed: 'حضروا تجربة ومشتركوش من عدد أيام',
+  paused_since: 'اشتراكهم موقوف مؤقتًا من عدد أيام',
+  stopped_since: 'وقفوا الاشتراك من عدد أيام',
   stage_is: 'في مرحلة معينة',
 };
 

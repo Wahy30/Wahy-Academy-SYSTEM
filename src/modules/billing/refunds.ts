@@ -82,10 +82,17 @@ async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment,excludeApprov
   if(v.credit_lot_id===null)return;
   const l=await creditLot(ctx.db,v.credit_lot_id),a=JSON.parse(v.allocations_json) as Allocation[];
   const reserved=(await ctx.db.prepare(PENDING_LOT).bind(v.credit_lot_id,excludeApprovalId).first<{s:number}>())?.s??0;
-  if(!l||l.family_id!==p.family_id||l.currency!==p.currency||l.source_type!=='credit_note'||!Number.isSafeInteger(l.balance)||l.balance-reserved<v.amount||a.length!==1)return conflict('refund credit unavailable');
-  const q="SELECT 1 FROM credit_notes n JOIN payment_allocations a ON a.invoice_id=n.invoice_id WHERE n.id=?1 AND a.id=?2 AND a.payment_id=?3 AND a.deleted_at IS NULL";
-  if(!await ctx.db.prepare(q).bind(l.source_id,a[0]!.allocation_id,p.id).first())return conflict('refund credit does not match allocation');
-  ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id]);
+  if(!l||l.family_id!==p.family_id||l.currency!==p.currency||(l.source_type!=='credit_note'&&l.source_type!=='payment_reversal')||!Number.isSafeInteger(l.balance)||l.balance-reserved<v.amount||a.length!==1)return conflict('refund credit unavailable');
+  if(l.source_type==='payment_reversal'){
+    // credit left by a to_credit reversal of this same payment (voided paid invoice): the allocation must be one that reversal released
+    const rq="SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id JOIN payment_allocation_reversals x ON x.reversal_id=r.id WHERE r.id=?1 AND r.payment_id=?2 AND r.mode='to_credit' AND x.allocation_id=?3";
+    if(!await ctx.db.prepare(rq).bind(l.source_id,p.id,a[0]!.allocation_id).first())return conflict('refund credit does not match allocation');
+    ctx.tx.assert(rq,[l.source_id,p.id,a[0]!.allocation_id]);
+  }else{
+    const q="SELECT 1 FROM credit_notes n JOIN payment_allocations a ON a.invoice_id=n.invoice_id WHERE n.id=?1 AND a.id=?2 AND a.payment_id=?3 AND a.deleted_at IS NULL";
+    if(!await ctx.db.prepare(q).bind(l.source_id,a[0]!.allocation_id,p.id).first())return conflict('refund credit does not match allocation');
+    ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id]);
+  }
   ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND a.id<>?5 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[l.id,p.family_id,p.currency,v.amount,excludeApprovalId]);
 }
 // QA-I15: the 0029/0037/0038 insert guards reject these cases with one opaque trigger error; name the cause before writing.
@@ -96,7 +103,8 @@ const BLOCKERS:[string,string][]=[
 ];
 const MANAGED="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') JOIN invoice_draft_history h ON h.invoice_id=a.invoice_id AND h.status='confirmed'";
 async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
-  for(const [sql,message] of BLOCKERS)if(await ctx.db.prepare(sql).bind(v.payment_id).first())return conflict(message);
+  const reversalLot=v.credit_lot_id!==null&&!!await ctx.db.prepare("SELECT 1 FROM credit_ledger WHERE id=?1 AND source_type='payment_reversal'").bind(v.credit_lot_id).first();
+  for(const [sql,message] of BLOCKERS)if(!(reversalLot&&message==='refund blocked: payment already reversed')&&await ctx.db.prepare(sql).bind(v.payment_id).first())return conflict(message);
   // Policy (ACCOUNTING-RUNBOOK credit note line): a confirmed (ledger-managed) invoice is refunded only from its credit-note credit lot.
   if(v.credit_lot_id===null&&await ctx.db.prepare(MANAGED).bind(v.allocations_json).first())return conflict('refund blocked: confirmed invoice needs a credit note first');
 }

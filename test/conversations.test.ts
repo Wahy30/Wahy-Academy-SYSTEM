@@ -286,6 +286,22 @@ describe('شات المساعد العائم', () => {
     expect((await req('GET', '/assistant/chat', 'teacher')).json.items).toHaveLength(0);
   });
 
+  it('تدقيق ٣٢ H3: تاريخ قديم (قبل 0121، safe_history فاضية) أو مشوّه ميتبعتش للموديل خالص', async () => {
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_h3b', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    const at = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, page, answer, status, created_at, updated_at) VALUES ('chat_legacy', 'u_teacher', 'أخبار Ghostlegacy Unrostered إيه؟', NULL, 'الأسرة تمام يا فندم.', 'ready', ?1, ?1)").bind(at).run(); // صف ما قبل 0121: باسم مش في الكشف الحالي
+    await env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, page, answer, status, created_at, updated_at, safe_history) VALUES ('chat_broken', 'u_teacher', 'سؤال عن Ghostbroken Secondname', NULL, 'رد قديم.', 'ready', ?1, ?1, '{oops')").bind(at).run(); // safe_history مشوّهة
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? '{"tool":"none"}' : 'تمام.'; } });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'إزاي أغير كلمة السر؟' })).status).toBe(202);
+    await settle();
+    expect(prompts.length).toBeGreaterThan(0);
+    const all = prompts.join();
+    expect(all).not.toContain('Ghostlegacy'); // الاسم القديم ميوصلش — لا من التاريخ ولا من الرد المحفوظ
+    expect(all).not.toContain('Ghostbroken');
+    expect(all).not.toContain('الأسرة تمام يا فندم.');
+  });
+
   it('H3 (مراجعة ٢٨/٢٩): أسماء الأهل والأطفال والموظفين مبتوصلش للموديل — لا في السؤال ولا التاريخ ولا نتيجة الأداة، والعرض بيتركب محليًا', async () => {
     await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_h3', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
     const c = await createCard('+12125550412', { parent_name: 'Maskdad Example' });

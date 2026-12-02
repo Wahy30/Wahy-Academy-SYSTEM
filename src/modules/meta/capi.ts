@@ -596,11 +596,11 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
   const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE removed_at IS NULL AND (family_id IN (SELECT value FROM json_each(?1)) OR member_hash = ?2 OR member_hash IN (SELECT value FROM json_each(?3)))').bind(JSON.stringify(familyIds), memberHash ?? '', JSON.stringify(memberHashes))
     .all<{ audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>(); // المصادر المندمجة كمان (M-1)
   // تدقيق ٣٢ H1: سجل الإزالات المعلقة بيتستنزف مهما كانت حالة الدفتر — الدليل محفوظ فيه (الجمهور + الهاشات المرفوعة)
-  const pendingRows = (await env.DB.prepare('SELECT id, audience_id, member_hash, em_hash, ph_hash FROM meta_pending_removals WHERE completed_at IS NULL LIMIT 500').all<{ id: string; audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>()).results;
-  const list: { audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; pendingId: string | null }[] = [
-    ...(members.results ?? []).map((m) => ({ ...m, pendingId: null as string | null })),
+  const pendingRows = (await env.DB.prepare('SELECT id, audience_id, member_hash, em_hash, ph_hash, attempts FROM meta_pending_removals WHERE completed_at IS NULL LIMIT 500').all<{ id: string; audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; attempts: number }>()).results;
+  const list: { audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; pendingId: string | null; pendingAttempts: number }[] = [
+    ...(members.results ?? []).map((m) => ({ ...m, pendingId: null as string | null, pendingAttempts: 0 })),
     ...pendingRows.filter((p) => !(members.results ?? []).some((m) => m.audience_id === p.audience_id && m.member_hash === p.member_hash))
-      .map((p) => ({ audience_id: p.audience_id, member_hash: p.member_hash, em_hash: p.em_hash, ph_hash: p.ph_hash, pendingId: p.id })),
+      .map((p) => ({ audience_id: p.audience_id, member_hash: p.member_hash, em_hash: p.em_hash, ph_hash: p.ph_hash, pendingId: p.id, pendingAttempts: p.attempts })),
   ];
   if (!list.length) return { cursor: 'done', done: true };
   const s = await readCapi(env.DB);
@@ -626,8 +626,19 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
       for (const m of list) {
         tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
           [audId, m.member_hash, err.code, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'remove_failed' });
-        if (m.pendingId) tx.run('UPDATE meta_pending_removals SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1 AND completed_at IS NULL',
-          [m.pendingId, err.code], { entity: 'meta_pending_removals', entityId: m.pendingId, action: 'remove_failed' });
+        if (m.pendingId) {
+          // مراجعة جزء ٢٦ N1: حد استسلام زي S7g — ٣ محاولات والسجل بيتقفل بتنبيه مالك واحد (dedupe على رقم الصف) بدل إعادة لا نهائية وتنبيه متكرر
+          tx.run('UPDATE meta_pending_removals SET attempts = attempts + 1, last_error = ?2, completed_at = CASE WHEN attempts + 1 >= 3 THEN ?3 ELSE completed_at END WHERE id = ?1 AND completed_at IS NULL',
+            [m.pendingId, err.code, at], { entity: 'meta_pending_removals', entityId: m.pendingId, action: 'remove_failed' });
+          if (m.pendingAttempts + 1 >= 3) {
+            const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
+            infra.addInfra?.(...systemAlertStatements(env.DB, {
+              dedupeKey: 'meta_pending_remove_gave_up:' + m.pendingId,
+              title: `إزالة خصوصية معلقة من جمهور ميتا فشلت نهائيًا بعد ٣ محاولات (${err.code}) — العضو لسه نشط عند ميتا وتدخل المالك مطلوب`,
+              actor: tx.actor, now,
+            }));
+          }
+        }
       }
       const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
       infra.addInfra?.(...systemAlertStatements(env.DB, { // S8c: فشل نهائي في إزالة خصوصية = تنبيه مالك

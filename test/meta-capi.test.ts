@@ -834,6 +834,23 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove' AND status IN ('queued','running')")).toBe(0); // مفيش إعادة بعد الحد
   });
 
+  it('مراجعة جزء ٢٦ N1: إزالة معلقة فاشلة دايمًا ← حد ٣ محاولات والسجل بيتقفل بتنبيه مالك واحد (dedupe على رقم الصف)', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES ('pend_cap', '700000001', ?1, ?2, NULL, 'suppression_race', ?3)")
+      .bind(hex('c'), hex('d'), at).run();
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":2}', { status: 200 }) : defaultReply()(url); // تأكيد غامض = فشل قابل للإعادة
+    for (const i of [1, 2, 3]) // ٣ جوبات إزالة مستقلة — كل واحد بيستنزف الصف المعلق وبيعد محاولة
+      await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_pend_cap_${i}', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`)
+        .bind(JSON.stringify({ member_hashes: [hex('c')], remove_attempt: 3 }), at).run(); // عداد الجوب على الحد — مفيش إعادة مجدولة
+    await runJobs(local, frt, new Date(), 30);
+    const row = await env.DB.prepare("SELECT attempts, completed_at, last_error FROM meta_pending_removals WHERE id = 'pend_cap'").first<{ attempts: number; completed_at: string | null; last_error: string | null }>();
+    expect(row).toMatchObject({ attempts: 3, last_error: 'invalid_response' }); // ٣ محاولات وبس
+    expect(row!.completed_at).not.toBeNull(); // السجل اتقفل — مفيش إعادة لا نهائية
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND dedupe_key = 'meta_pending_remove_gave_up:pend_cap'")).toBe(1); // تنبيه واحد على الصف
+  });
+
   it('تدقيق ٣١ High LIKELY: كبت إعلاني اتسجل أثناء رفع الدفعة ← العضو ميتسجلش نشط وإزالة تعويضية بتتجدول بالدليل', async () => {
     await wipeFamilies();
     await connect({ paid_audience_id: '700000001' });

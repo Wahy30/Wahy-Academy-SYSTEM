@@ -356,10 +356,12 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     return finish('failed', 'المساعد وقف نفسه حماية للبيانات: قائمة الأسماء عدّت الحد الآمن، فمش هنبعت أي حاجة للنموذج. الإدارة هتراجع وتفعّله تاني.');
   }
   const masker = createNameMasker(names, ulid().slice(0, 6)); // بادئة عشوائية لكل طلب — رموز التاريخ المخزنة والرموز الحرفية في المدخل ميصادفوش خريطة الطلب ده
-  const past = history.reverse().map((h) => { // تدقيق ٣١ High 1: التاريخ بيتبعت من النسخة الآمنة المخزنة وقت الإرسال (مترمّزة بقاموس وقتها) — اسم اتغيّر أو اتحذف بعدها مبيكشفوش؛ الصفوف القديمة بترمّز بقاموس النهارده كأفضل مجهود
+  const past = history.reverse().flatMap((h) => { // تدقيق ٣١ High 1: التاريخ بيتبعت من النسخة الآمنة المخزنة وقت الإرسال (مترمّزة بقاموس وقتها) — اسم اتغيّر أو اتحذف بعدها مبيكشفوش
     let q: string | null = null, a: string | null = null;
     if (h.safe_history) { try { const p = JSON.parse(h.safe_history) as { q?: unknown; a?: unknown }; q = typeof p.q === 'string' ? p.q : null; a = typeof p.a === 'string' ? p.a : null; } catch { q = null; a = null; } }
-    return `سؤال سابق: ${cutPreservingTokens(q ?? masker.mask(scrub(h.question)), 280)}\nردك: ${cutPreservingTokens(a ?? masker.mask(scrub(h.answer)), 280)}`;
+    // تدقيق ٣٢ H3: صف تاريخ قديم (قبل 0121) أو مشوّه ميتبعتش للموديل خالص — قاموس النهارده مش ضامن ستر محتواه. حد القاموس نفسه (اسم مش في الكشف في نص حر) قرار مالك موثق في الخطة.
+    if (q === null || a === null) return [];
+    return [`سؤال سابق: ${cutPreservingTokens(q, 280)}\nردك: ${cutPreservingTokens(a, 280)}`];
   });
   const question = cutPreservingTokens(masker.mask(scrub(row.question)), 950);
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.

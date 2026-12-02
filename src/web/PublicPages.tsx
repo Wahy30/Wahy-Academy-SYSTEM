@@ -14,8 +14,8 @@ function takeToken(): string | null {
   window.history.replaceState(null, '', window.location.pathname);
   return t;
 }
-const Shell = ({ children, ar = false }: { children: React.ReactNode; ar?: boolean }) => <main className="public-page" dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
-  <header className="sidebar-brand"><img src="/logo.jpg" alt="" /><div><strong>Wahy Academy</strong></div></header>{children}</main>;
+const Shell = ({ children, ar = false, extra }: { children: React.ReactNode; ar?: boolean; extra?: React.ReactNode }) => <main className="public-page" dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'}>
+  <header className="sidebar-brand"><img src="/logo.jpg" alt="" /><div><strong>Wahy Academy</strong></div>{extra}</header>{children}</main>;
 
 export function Unsubscribe() {
   const [t] = useState(takeToken), [state, setState] = useState<'ready' | 'busy' | 'done' | 'bad'>(t ? 'ready' : 'bad');
@@ -32,8 +32,25 @@ type MeView = { parent_first_name: string; timezone: string | null; children: { 
   reports: { month: string; child: string; memorized_from: string | null; memorized_to: string | null; rating: number | null; surah_completed: boolean }[] };
 const money = (minor: number, c: string) => (c === 'USD' ? '$' : c + ' ') + (minor / 100).toFixed(2);
 
+const LANG_KEY = 'wahy_portal_lang';
+type Lang = 'en' | 'ar';
+const readLang = (): Lang => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } };
+const TXT = {
+  en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
+    badlink: 'This link is not valid or has expired. Request a new one.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
+    sent: 'If this email is registered with us, a sign-in link is on its way. The link works once and lasts 30 minutes.', hello: 'Assalamu alaikum', kids: 'Children', noKids: 'No children registered.',
+    lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', balance: 'balance', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
+    reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
+  ar: { loading: 'جاري التحميل…', off: 'صفحة الأسرة غير متاحة حتى الآن.', error: 'حدث خطأ. حاول مرة أخرى.', outFail: 'تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مرة أخرى.', retry: 'إعادة المحاولة', stay: 'ابقَ مسجّلًا',
+    badlink: 'الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.', email: 'البريد الإلكتروني', send: 'أرسل لي رابطًا', signin: 'اكتب البريد الإلكتروني الذي سجّلته لدى الأكاديمية، وسنرسل لك رابط دخول.',
+    sent: 'إذا كان هذا البريد مسجّلًا لدينا فسيصلك رابط دخول. الرابط يعمل مرة واحدة لمدة ٣٠ دقيقة.', hello: 'السلام عليكم', kids: 'الأبناء', noKids: 'لا يوجد أبناء مسجّلون.',
+    lessons: 'الحصص القادمة', noLessons: 'لا توجد حصص في الأسبوعين القادمين.', with: 'مع', min: 'دقيقة', invoices: 'الفواتير', from: 'من', to: 'إلى', balance: 'المتبقي', due: 'الاستحقاق', pay: 'الدفع عبر PayPal', noInv: 'لا مبالغ مستحقة. شكرًا لك!',
+    reports: 'تقارير التقدّم', memFrom: 'الحفظ من', memTo: 'إلى', rating: 'التقييم', surah: 'أتمّ سورة', noRep: 'لا توجد تقارير بعد.', out: 'تسجيل الخروج', switchTo: 'English', locale: 'ar-u-nu-latn' },
+} as const;
+
 export function Portal() {
-  const [token] = useState(takeToken);
+  const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(readLang), t = TXT[lang];
+  const pick = (l: Lang) => { setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode: the choice just is not remembered */ } };
   const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState('');
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const load = async () => {
@@ -68,32 +85,29 @@ export function Portal() {
     setLogoutBusy(false);
   };
   const tz = view?.timezone ?? undefined;
-  const when = (iso: string) => { try { return new Date(iso).toLocaleString('ar-u-nu-latn', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
-  return <Shell ar>
-    {state === 'loading' && <p role="status">جاري التحميل…</p>}
-    {state === 'off' && <p>صفحة الأسرة غير متاحة حتى الآن.</p>}
-    {state === 'error' && <p role="alert">حدث خطأ. حاول مرة أخرى.</p>}
+  const when = (iso: string) => { try { return new Date(iso).toLocaleString(t.locale, { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
+  const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>;
+  return <Shell ar={lang === 'ar'} extra={<button type="button" className="lang-switch" data-lang-switch lang={lang === 'ar' ? 'en' : 'ar'} onClick={() => pick(lang === 'ar' ? 'en' : 'ar')}>{t.switchTo}</button>}>
+    {state === 'loading' && <p role="status">{t.loading}</p>}
+    {state === 'off' && <p>{t.off}</p>}
+    {state === 'error' && <p role="alert">{t.error}</p>}
     {state === 'logoutpending' && <>
-      <p role="alert">تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مرة أخرى.</p>
-      <button type="button" onClick={() => { setState('loading'); void boot(); }}>إعادة المحاولة</button>
-      <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>ابقَ مسجّلًا</button></>}
-    {state === 'badlink' && <><p role="alert">الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.</p>
-      <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <label>البريد الإلكتروني <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>
-      <button type="submit">أرسل لي رابطًا</button></form></>}
+      <p role="alert">{t.outFail}</p>
+      <button type="button" onClick={() => { setState('loading'); void boot(); }}>{t.retry}</button>
+      <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>{t.stay}</button></>}
+    {state === 'badlink' && <><p role="alert">{t.badlink}</p>
+      <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>{emailField}<button type="submit">{t.send}</button></form></>}
     {state === 'signin' && <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <p>اكتب البريد الإلكتروني الذي سجّلته لدى الأكاديمية، وسنرسل لك رابط دخول.</p>
-      <label>البريد الإلكتروني <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>
-      <button type="submit">أرسل لي رابطًا</button></form>}
-    {state === 'sent' && <p role="status">إذا كان هذا البريد مسجّلًا لدينا فسيصلك رابط دخول. الرابط يعمل مرة واحدة لمدة ٣٠ دقيقة.</p>}
+      <p>{t.signin}</p>{emailField}<button type="submit">{t.send}</button></form>}
+    {state === 'sent' && <p role="status">{t.sent}</p>}
     {state === 'ready' && view && <>
-      <h1>السلام عليكم <bdi>{view.parent_first_name}</bdi></h1>
-      <section><h2>الأبناء</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>لا يوجد أبناء مسجّلون.</p>}</section>
-      <section><h2>الحصص القادمة</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}><bdi>{when(l.starts_at)}</bdi> · <bdi>{l.child}</bdi>{l.teacher ? <> · مع <bdi>{l.teacher}</bdi></> : null} · <bdi>{l.duration_min}</bdi> دقيقة</li>)}</ul> : <p>لا توجد حصص في الأسبوعين القادمين.</p>}</section>
-      <section><h2>الفواتير</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>من <bdi dir="ltr">{i.period_start}</bdi> إلى <bdi dir="ltr">{i.period_end}</bdi> · المتبقي <bdi dir="ltr">{money(i.balance, i.currency)}</bdi>{i.due_date ? <> · الاستحقاق <bdi dir="ltr">{i.due_date}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">الدفع عبر PayPal</a></>}</li>)}</ul> : <p>لا مبالغ مستحقة. شكرًا لك!</p>}</section>
-      <section><h2>تقارير التقدّم</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi dir="ltr">{r.month}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · الحفظ من <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> إلى <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · التقييم <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ' · أتمّ سورة' : ''}</li>)}</ul> : <p>لا توجد تقارير بعد.</p>}</section>
-      {logoutFailed && <p role="alert">تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مرة أخرى.</p>}
-      <button type="button" disabled={logoutBusy} onClick={() => void out()}>تسجيل الخروج</button>
+      <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>
+      <section><h2>{t.kids}</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>{t.noKids}</p>}</section>
+      <section><h2>{t.lessons}</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}><bdi>{when(l.starts_at)}</bdi> · <bdi>{l.child}</bdi>{l.teacher ? <> · {t.with} <bdi>{l.teacher}</bdi></> : null} · <bdi>{l.duration_min}</bdi> {t.min}</li>)}</ul> : <p>{t.noLessons}</p>}</section>
+      <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi dir="ltr">{i.period_start}</bdi> {t.to} <bdi dir="ltr">{i.period_end}</bdi> · {t.balance} <bdi dir="ltr">{money(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi dir="ltr">{i.due_date}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
+      <section><h2>{t.reports}</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi dir="ltr">{r.month}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · {t.memFrom} <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> {t.memTo} <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · {t.rating} <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ` · ${t.surah}` : ''}</li>)}</ul> : <p>{t.noRep}</p>}</section>
+      {logoutFailed && <p role="alert">{t.outFail}</p>}
+      <button type="button" disabled={logoutBusy} onClick={() => void out()}>{t.out}</button>
     </>}
   </Shell>;
 }

@@ -72,6 +72,7 @@ describe('staff logout (App)', () => {
 describe('family portal (PublicPages)', () => {
   let fetchMock: ReturnType<typeof vi.fn>, meCalls: number, verifyStatus: number, logoutStatus: number;
   beforeEach(() => {
+    localStorage.setItem('wahy_portal_lang', 'ar'); // these flows assert the Arabic strings; English is the default and is covered in portal-arabic.test.tsx
     meCalls = 0; verifyStatus = 200; logoutStatus = 200;
     fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/portal/verify') return response(verifyStatus === 200 ? { ok: true } : { error: { code: 'unauthorized' } }, verifyStatus);

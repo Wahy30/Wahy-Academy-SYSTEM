@@ -358,6 +358,7 @@ button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important;
 .public-page { max-width: 640px; margin: 2rem auto; padding: 1rem; text-align: left; }
 .public-page .sidebar-brand { margin-bottom: 1.5rem; }
 .public-page .sidebar-brand strong { color: var(--brand); }
+.public-page .lang-switch { margin-inline-start: auto; width: auto; padding: .35rem .8rem; font-size: .9rem; }
 .public-page[dir=rtl] { text-align: right; }
 .public-page form, .public-page section { margin: 1rem 0; display: grid; gap: .5rem; }
 /* 0091 زرار «ابدأ الدرس» (لينك بشكل زرار) — كبير وسهل على موبايل المدرس. */

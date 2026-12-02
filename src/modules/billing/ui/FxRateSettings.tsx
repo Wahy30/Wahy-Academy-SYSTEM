@@ -1,6 +1,6 @@
 // Automatic FX rate settings (master plan M44, M45, M49). Owner only. The source list is fixed in code; here the owner turns sources on or off, tests one, and can enter a manual rate when the automatic one is missing.
 import './billing.css';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
@@ -18,6 +18,7 @@ export function FxRateSettings({ me }: { me: Me }) {
   const [day, setDay] = useState(today()), [rate, setRate] = useState(''), [src, setSrc] = useState('cbe'), [ref, setRef] = useState(''), [big, setBig] = useState(false);
   const { resource, reload } = useResource('fx-sources:' + me.user.id, (s) => api<Sources>('GET', '/billing/fx-sources', undefined, s));
   const scaled = scaleRate(rate);
+  const manualKey = useRef(crypto.randomUUID());
   async function run(op: () => Promise<unknown>, ok: string) {
     setBusy(true); setNotice(null);
     try { await op(); setNotice({ ok: true, text: ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); reload(); }
@@ -54,7 +55,7 @@ export function FxRateSettings({ me }: { me: Me }) {
         </div>
         <label><input type="checkbox" checked={big} onChange={(e) => setBig(e.target.checked)} /> أؤكد إن الفرق عن آخر سعر أكتر من ٣٪ (لو ده الحال)</label>
         {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
-        <button type="button" disabled={busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: crypto.randomUUID() }); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')}>تسجيل السعر</button>
+        <button type="button" disabled={busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: manualKey.current }); manualKey.current = crypto.randomUUID(); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')}>تسجيل السعر</button>
       </section>
     </>}</Result>
   </section>;

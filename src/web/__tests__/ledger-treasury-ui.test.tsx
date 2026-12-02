@@ -38,6 +38,32 @@ describe('ledger treasury screen', () => {
     expect(isUlid(b.transfer_id)).toBe(true);
     expect({ ...b, transfer_id: 'x' }).toEqual({ transfer_id: 'x', from_account_id: 'la_cash', to_account_id: 'la_bank', currency: 'EGP', amount: 4050, posting_date: '2026-12-02' });
   });
+  it('a retry after a failed transfer submit reuses the same id; success rotates it (t22 audit)', async () => {
+    let calls = 0;
+    const fetch = vi.fn(async (u: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { calls += 1; if (calls === 1) throw new TypeError('network down'); return json({ journal_id: 'j' }); }
+      return json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts);
+    });
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
+    const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
+    const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    await act(async () => btn().click()); // fails (network)
+    await act(async () => btn().click()); // retry: same id
+    const posts = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');
+    expect(posts).toHaveLength(2);
+    const ids = posts.map((p) => JSON.parse(String(p[1]!.body)).transfer_id);
+    expect(ids[0]).toBe(ids[1]);
+    await act(async () => { set(sec.querySelectorAll('input')[0]!, '41'); });
+    await act(async () => btn().click()); // new submission after success: new id
+    const posts2 = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');
+    expect(posts2).toHaveLength(3);
+    const id3 = JSON.parse(String(posts2[2]![1]!.body)).transfer_id;
+    expect(isUlid(id3)).toBe(true);
+    expect(id3).not.toBe(ids[0]);
+  });
   it('sends a zero statement balance and a signed difference stays visible (reconciliation form)', async () => {
     const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ reconciled: true }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));

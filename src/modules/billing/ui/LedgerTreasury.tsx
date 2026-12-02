@@ -1,6 +1,6 @@
 // Opening balances, internal transfers and gateway fees (master plan M8, M9, M10). Owner only on screen. USD and EGP are never summed.
 import './billing.css';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
@@ -22,6 +22,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const [wAcc, setWAcc] = useState(''), [wCur, setWCur] = useState<string>('EGP'), [wAmt, setWAmt] = useState(''), [wDay, setWDay] = useState(''), [wKind, setWKind] = useState<'owner-drawings' | 'owner-contributions'>('owner-drawings');
   const [csv, setCsv] = useState(''), [csvPre, setCsvPre] = useState<{ rows: { line: number; reference: string; kind: string; problems: string[] }[]; valid: number; invalid: number } | null>(null);
   const [mPay, setMPay] = useState(''), [mWhy, setMWhy] = useState('');
+  // t22 audit: one id per form instance; a retry after a failed submit must replay the SAME id, success rotates it.
+  const tId = useRef(ulidLike()), cId = useRef(ulidLike()), wId = useRef(ulidLike());
   const accounts = useResource('cash-accounts:' + me.user.id, (s) => api<{ accounts: Cash[] }>('GET', '/billing/ledger/cash-accounts', undefined, s));
   const openings = useResource('opening-balances:' + me.user.id, (s) => api<{ opening_date: string; balances: Opening[] }>('GET', '/billing/ledger/opening-balances', undefined, s));
   const recon = useResource('reconciliations:' + me.user.id + ':' + period, (s) => api<{ period: string; accounts: Recon[] }>('GET', '/billing/ledger/reconciliations?period=' + period, undefined, s));
@@ -60,7 +62,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>التاريخ<input dir="ltr" type="date" value={tDay} onChange={(e) => setTDay(e.target.value)} /></label>
         </div>
         {tFrom !== '' && tFrom === tTo && <p role="alert" className="billing-notice">اختار حسابين مختلفين.</p>}
-        <button type="button" disabled={busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: ulidLike(), from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); setTAmt(''); }, 'اتسجّل التحويل.')}>تحويل</button>
+        <button type="button" disabled={busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: tId.current, from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); tId.current = ulidLike(); setTAmt(''); }, 'اتسجّل التحويل.')}>تحويل</button>
       </section>
       <section className="billing-panel" aria-label="تحويل عملة">
         <h3>تحويل عملة (دولار إلى جنيه)</h3>
@@ -72,7 +74,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>المبلغ بالجنيه<input dir="ltr" inputMode="decimal" value={cEa} onChange={(e) => setCEa(e.target.value)} /></label>
           <label>التاريخ<input dir="ltr" type="date" value={cDay} onChange={(e) => setCDay(e.target.value)} /></label>
         </div>
-        <button type="button" disabled={busy || !cU || !cE || cu === null || cu <= 0 || ce === null || ce <= 0 || !cDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/fx-conversions', { conversion_id: ulidLike(), usd_account_id: cU, egp_account_id: cE, usd_amount: cu, egp_amount: ce, posting_date: cDay }); setCUa(''); setCEa(''); }, 'اتسجّل تحويل العملة.')}>تسجيل التحويل</button>
+        <button type="button" disabled={busy || !cU || !cE || cu === null || cu <= 0 || ce === null || ce <= 0 || !cDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/fx-conversions', { conversion_id: cId.current, usd_account_id: cU, egp_account_id: cE, usd_amount: cu, egp_amount: ce, posting_date: cDay }); cId.current = ulidLike(); setCUa(''); setCEa(''); }, 'اتسجّل تحويل العملة.')}>تسجيل التحويل</button>
       </section>
       <section className="billing-panel" aria-label="الحساب الجاري للمالك">
         <h3>الحساب الجاري للمالك (سحب أو إيداع)</h3>
@@ -83,7 +85,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>المبلغ<input dir="ltr" inputMode="decimal" value={wAmt} onChange={(e) => setWAmt(e.target.value)} /></label>
           <label>التاريخ<input dir="ltr" type="date" value={wDay} onChange={(e) => setWDay(e.target.value)} /></label>
         </div>
-        <button type="button" disabled={busy || !wAcc || w === null || w <= 0 || !wDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/' + wKind, { transaction_id: ulidLike(), account_id: wAcc, currency: wCur, amount: w, posting_date: wDay }); setWAmt(''); }, 'اتسجّلت الحركة على الحساب الجاري.')}>تسجيل</button>
+        <button type="button" disabled={busy || !wAcc || w === null || w <= 0 || !wDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/' + wKind, { transaction_id: wId.current, account_id: wAcc, currency: wCur, amount: w, posting_date: wDay }); wId.current = ulidLike(); setWAmt(''); }, 'اتسجّلت الحركة على الحساب الجاري.')}>تسجيل</button>
       </section>
       <section className="billing-panel" aria-label="ترحيل قيد ناقص">
         <h3>ترحيل قيد ناقص لدفعة</h3>

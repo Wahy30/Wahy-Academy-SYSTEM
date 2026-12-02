@@ -53,12 +53,12 @@ SELECT 'payment' AS source_type,d.source_id,'record' AS posting_kind,d.currency,
 FROM ledger_legacy_payment_facts d CROSS JOIN json_each('[1,2]') slot;
 CREATE VIEW ledger_legacy_refund_expected_lines AS
 SELECT 'refund' AS source_type,d.source_id,'refund' AS posting_kind,d.currency,
- CASE slot.value WHEN 1 THEN 'returns' WHEN 2 THEN 'cash' END AS role_code,
- CASE WHEN slot.value=1 THEN 1 ELSE 0 END AS is_category,
+ CASE slot.value WHEN 1 THEN CASE WHEN r.credit_lot_id IS NULL THEN 'returns' ELSE 'family_credit' END WHEN 2 THEN 'cash' END AS role_code,
+ CASE WHEN slot.value=1 AND r.credit_lot_id IS NULL THEN 1 ELSE 0 END AS is_category,
  CASE WHEN slot.value=1 THEN d.amount ELSE 0 END AS debit,
  CASE WHEN slot.value=2 THEN d.gross ELSE 0 END AS credit,
- CASE WHEN slot.value=2 THEN (SELECT p.account_id FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=d.source_id) END AS account_id
-FROM ledger_legacy_refund_facts d CROSS JOIN json_each('[1,2]') slot;
+ CASE WHEN slot.value=2 THEN (SELECT p.account_id FROM payments p WHERE p.id=r.payment_id) END AS account_id
+FROM ledger_legacy_refund_facts d JOIN refunds r ON r.id=d.source_id CROSS JOIN json_each('[1,2]') slot;
 CREATE VIEW ledger_legacy_expected_lines AS
 SELECT source_type,source_id,posting_kind,currency,role_code,is_category,debit,credit,NULL AS account_id FROM ledger_legacy_invoice_expected_lines
 UNION ALL SELECT * FROM ledger_legacy_payment_expected_lines

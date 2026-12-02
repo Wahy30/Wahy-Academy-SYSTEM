@@ -6,6 +6,7 @@ import { readLedgerReport, readLedgerJournal } from './ledger-reports';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
 import { invalid, readJson } from './validation';
+import { readJson as readGeneralJson } from '../../shared/body';
 
 const one = (q: Record<string, string[]>, k: string): string | null => q[k]?.[0] ?? null;
 const page = (q: Record<string, string[]>, def: number) => {
@@ -88,7 +89,7 @@ import { postMissingJournal } from './ledger-reconciliation';
 export const postMissingJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await postMissingJournal(ctx, body(await readJson(c.req.raw)))); };
 // ── M45: manual rate (owner only) and manual-rate days per month. ──
 import { recordManualRate, readManualRateDays } from './exchange-rates-manual';
-export const manualRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordManualRate(ctx, body(await readJson(c.req.raw)))); };
+export const manualRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordManualRate(ctx, body(await readGeneralJson(c.req.raw)))); };
 export const manualRateDaysRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); return c.json(await readManualRateDays(ctx, { period: new URL(c.req.url).searchParams.get('period') })); };
 
 // ── M44: FX source settings (owner only for changes and the test). ──

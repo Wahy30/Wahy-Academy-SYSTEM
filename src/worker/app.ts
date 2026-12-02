@@ -142,7 +142,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         const emptyLogout=allowEmpty&&bytes?.byteLength===0;
         if(media&&allowEmpty&&!emptyLogout)requireMedia(req,media);
         if(media==='application/json'&&req.body&&!emptyLogout){
-          if(route.path.startsWith('/billing/'))await readJson(req,'payment');
+          if(route.path==='/billing/exchange-rates/manual')await readJson(req); // a rate has decimals; the handler checks scale and range
+          else if(route.path.startsWith('/billing/'))await readJson(req,'payment');
           else if(route.path==='/meta/spend')await readJson(req,'meta');
           else if(route.path==='/imports'||route.path.startsWith('/imports/'))await readJsonObject(req,'import');
           else await readJsonObject(req);

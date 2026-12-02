@@ -36,6 +36,20 @@ describe('M45 manual exchange rate',()=>{
     await rejected(()=>recordManualRate(ctx(),v({effective_date:'2031-04-10',rate:60,confirm_large_change:'yes'})),'validation');
     expect(await recordManualRate(ctx(),v({effective_date:'2031-04-10',rate:60,confirm_large_change:true}))).toMatchObject({rate_scaled:60_000_000});
   });
+  it('QA1: a back-dated rate is also checked against the next later rate (both sides), not only the earlier baseline',async()=>{
+    await auto('2031-04-05',51_500_000);await auto('2031-04-09',50_000_000);
+    await rejected(()=>recordManualRate(ctx(),v({effective_date:'2031-04-07',rate:51.8})),'conflict'); // +3.6% vs the later 04-09 rate
+    expect(await recordManualRate(ctx(),v({effective_date:'2031-04-07',rate:51.8,confirm_large_change:true}))).toMatchObject({status:'manual'});
+  });
+  it('QA2: the same day, rate and source is refused a second time even with a new idempotency key',async()=>{
+    await recordManualRate(ctx(),v());
+    await rejected(()=>recordManualRate(ctx(),v()),'conflict');
+    expect(await recordManualRate(ctx(),v({source:'bank'}))).toMatchObject({source:'manual_bank'});
+  });
+  it('QA3: more than 6 decimals is refused with a clear message instead of being rounded',async()=>{
+    await expect(recordManualRate(ctx(),v({rate:54.1234567}))).rejects.toMatchObject({code:'validation',message:expect.stringMatching(/6 decimal/)});
+    expect(await recordManualRate(ctx(),v({rate:54.123456}))).toMatchObject({rate_scaled:54_123_456});
+  });
   it('manual rows stay: never updated or deleted, and the month report counts manual days',async()=>{
     const r=await recordManualRate(ctx(),v());
     await expect(env.DB.prepare('DELETE FROM exchange_rates WHERE id=?1').bind(r.id).run()).rejects.toThrow();

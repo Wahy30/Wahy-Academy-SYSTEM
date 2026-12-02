@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
-import { buildDataBlock, draftClean } from './prompt';
+import { buildDataBlock, draftClean, redactNamesIn } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -62,8 +62,8 @@ async function familyContext(db: D1Database, familyId: string) {
   if (!f || f.anonymized_at || f.deleted_at) return null;
   const stage = (await getLabels(db, 'stages')).find((l) => l.key === f.stage_key)?.label ?? f.stage_key;
   const msgs = (await recentMessages(db, familyId, 12)).filter((m) => m.body && m.body !== REDACTED);
-  const convo = msgs.map((m) => `${m.direction === 'in' ? 'ولي الأمر' : 'الأكاديمية'}: ${scrub(m.body!).slice(0, 300)}`).join('\n');
   const names = [f.parent_name ?? '', ...(await childNames(db, familyId))].filter(Boolean); // أسماء تتستر من الحقول الـ redacted (R2)
+  const convo = msgs.map((m) => `${m.direction === 'in' ? 'ولي الأمر' : 'الأكاديمية'}: ${scrub(redactNamesIn(m.body!, names)).slice(0, 300)}`).join('\n'); // R2: الستر قبل الاقتطاع عشان الاسم ميترمّلش على الحافة
   return { f, stage, convo, msgCount: msgs.length, names };
 }
 

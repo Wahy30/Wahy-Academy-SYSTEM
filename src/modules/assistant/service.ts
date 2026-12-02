@@ -351,9 +351,12 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.
   const { names, overflow } = await chatNames(db);
-  if (overflow) return finish('failed', null); // قائمة الأسماء مكتظة: فشل مغلق من غير أي استدعاء للموديل (الافتراضي الأأمن لحد قرار المالك)
+  if (overflow) { // قائمة الأسماء مكتظة: فشل مغلق من غير أي استدعاء للموديل، بسبب واضح للمستخدم وتنبيه في اللوج (الافتراضي الأأمن لحد قرار المالك — بند قرار موثق)
+    console.warn('assistant chat failed closed: name source cap overflow', { user: row.user_id });
+    return finish('failed', 'المساعد وقف نفسه حماية للبيانات: قائمة الأسماء عدّت الحد الآمن، فمش هنبعت أي حاجة للنموذج. الإدارة هتراجع وتفعّله تاني.');
+  }
   const masker = createNameMasker(names);
-  const past = history.reverse().map((h) => `سؤال سابق: ${cutPreservingTokens(masker.mask(scrub(h.question)), 280)}\nردك: ${cutPreservingTokens(masker.mask(h.answer), 280)}`);
+  const past = history.reverse().map((h) => `سؤال سابق: ${cutPreservingTokens(masker.mask(scrub(h.question)), 280)}\nردك: ${cutPreservingTokens(masker.mask(scrub(h.answer)), 280)}`);
   const question = cutPreservingTokens(masker.mask(scrub(row.question)), 950);
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
@@ -371,9 +374,9 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
       if (typeof pick.tool === 'string' && pick.tool !== 'none') {
         const args = pick.args && typeof pick.args === 'object' ? pick.args as Record<string, unknown> : {};
-        try { // خطأ الأداة مبيوصلش للموديل أبدًا — بيتحول ل«مفيش بيانات» من غير نص الخطأ
+        try { // خطأ الأداة مبيوصلش للموديل أبدًا — بيتحول ل«مفيش بيانات» من غير نص الخطأ، وبيتسجل بنوعه بس من غير محتوى
           toolResult = cutPreservingTokens(masker.mask(await runTool(ctx.env.DB, user, pick.tool, restoreArgs(args, masker.restore) as Record<string, unknown>, ctx.now)), 1900); // النتيجة بترجع بأسماء ← تترمّز قبل الموديل
-        } catch { toolResult = ''; }
+        } catch (toolErr) { console.warn('assistant tool failed:', toolErr instanceof Error ? toolErr.constructor.name : 'unknown'); toolResult = ''; }
       }
     }
   } catch (e) {

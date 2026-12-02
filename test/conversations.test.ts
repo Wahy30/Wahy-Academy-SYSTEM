@@ -334,9 +334,9 @@ describe('شات المساعد العائم', () => {
     expect(step2).toContain('مفيش بيانات اتجابت'); // خطأ الأداة اتبلع
     expect(step2).not.toContain('broken');
     expect(step2).not.toContain('Cutparent');
-    // (ج) اسم بيقع على حد القص في التاريخ ← مفيش نص اسم مقصوص ولا رمز مكسور
+    // (ج) اسم بيقع على حد القص في التاريخ ← مفيش نص اسم مقصوص ولا رمز مكسور (اسمين: واحد بيركب الحد ٢٨٠ وواحد وراه — N4)
     const tail: string[] = [];
-    setFakeAssistantModel({ async complete(p, _m, sys) { tail.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? '{"tool":"none"}' : 'ا'.repeat(296) + 'Cutparent'; } });
+    setFakeAssistantModel({ async complete(p, _m, sys) { tail.push((sys ?? '') + '\n' + p); return p.endsWith('JSON:') ? '{"tool":"none"}' : 'ا'.repeat(277) + 'Cutparent' + 'ا'.repeat(10) + 'Cutparent'; } });
     await req('POST', '/assistant/chat', 'owner', { question: 'سؤال أول' });
     await settle();
     await req('POST', '/assistant/chat', 'owner', { question: 'سؤال تاني' });

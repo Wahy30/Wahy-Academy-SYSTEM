@@ -549,11 +549,13 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
 /** إزالة فورية لأسرة واحدة من كل الجماهير المتظبطة (opt-out/تخفي/دمج) — مش مستنية مزامنة الأسبوع. */
 export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, at = now.toISOString();
-  const payload = job.payload as { family_id?: unknown; family_ids?: unknown; member_hash?: unknown } | null;
+  const payload = job.payload as { family_id?: unknown; family_ids?: unknown; member_hash?: unknown; member_hashes?: unknown; remove_attempt?: unknown } | null;
   const familyIds = Array.isArray(payload?.family_ids) ? (payload!.family_ids as unknown[]).filter((x): x is string => typeof x === 'string') : typeof payload?.family_id === 'string' ? [payload.family_id] : [];
   const memberHash = typeof payload?.member_hash === 'string' ? payload.member_hash : null; // S2b: الـ hash المشترك بيتشال لو أي أسرة بتستخدمه عملت opt-out (الأشد أمانًا)
-  if (!familyIds.length && !memberHash) return { cursor: 'done', done: true };
-  const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE removed_at IS NULL AND (family_id IN (SELECT value FROM json_each(?1)) OR member_hash = ?2)').bind(JSON.stringify(familyIds), memberHash ?? '')
+  const memberHashes = Array.isArray(payload?.member_hashes) ? (payload!.member_hashes as unknown[]).filter((x): x is string => typeof x === 'string') : []; // إعادة محاولة جمهور مسموم: الهاشات اللي فضلت من الجولة اللي فاتت
+  const attempt = typeof payload?.remove_attempt === 'number' && Number.isSafeInteger(payload.remove_attempt) ? payload.remove_attempt : 0;
+  if (!familyIds.length && !memberHash && !memberHashes.length) return { cursor: 'done', done: true };
+  const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE removed_at IS NULL AND (family_id IN (SELECT value FROM json_each(?1)) OR member_hash = ?2 OR member_hash IN (SELECT value FROM json_each(?3)))').bind(JSON.stringify(familyIds), memberHash ?? '', JSON.stringify(memberHashes))
     .all<{ audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>(); // المصادر المندمجة كمان (M-1)
   const list = members.results ?? [];
   if (!list.length) return { cursor: 'done', done: true };
@@ -570,12 +572,13 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
   }
   const byAudience = new Map<string, typeof list>();
   for (const m of list) byAudience.set(m.audience_id, [...(byAudience.get(m.audience_id) ?? []), m]); // S6: الإزالة لجمهور السطر نفسه حتى لو الإعدادات اتغيرت — طلب الخصوصية ميتأجلش
+  const deferred: { code: string; hashes: string[] } = { code: '', hashes: [] }; // جمهور مسموم ميحبسش الباقي: نجاحات الجماهير السليمة بتتسجل، والمسموم بيتعاد بجوب جديد بعدّاد (مراجعة جزء ١٥)
   for (const [audId, list] of byAudience) {
     try {
       await client.removeAudienceBatch(audId, list.map((m) => [m.em_hash ?? '', m.ph_hash ?? ''])); // exactAck في العميل بيضمن التطابق أو يرمي invalid_response
     } catch (e) {
       const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
-      if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);
+      if (err.retryable && attempt < 3) { deferred.code = deferred.code || err.code; deferred.hashes.push(...list.map((m) => m.member_hash)); continue; } // إعادة مجدولة بالدليل محفوظ
       for (const m of list) tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
         [audId, m.member_hash, err.code, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'remove_failed' });
       const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
@@ -589,6 +592,7 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
     for (const m of list) tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
       [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
   }
+  if (deferred.hashes.length) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: deferred.hashes, remove_attempt: attempt + 1 }); // المسموم بس اللي بيتعاد — نجاحات الجولة دي محفوظة
   return { cursor: 'done', done: true };
 }
 

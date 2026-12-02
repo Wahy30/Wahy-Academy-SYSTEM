@@ -82,4 +82,18 @@ describe('حارس الإرسال الخارجي بيغطي Workers AI (مراج
     setFakeAssistantModel(undefined);
     expect(assistantModel(envWith({ APP_ENV: 'local' }))).toBeNull();
   });
+
+  it('I6 فحص ثابت: مفيش استدعاء للمحول برّه الغلافين، ومستهلكي env.AI معروفين بالاسم', () => {
+    const mods = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const consumers = Object.entries(mods).filter(([, s]) => /env\.AI/.test(s)).map(([p]) => p.replace('../src/', ''));
+    // غلافا الاستدعاء + فحصا وجود بس (عرض الحالة وجاهزية النشر) — أي ملف جديد بيلمس env.AI لازم يتراجع هنا.
+    expect(consumers.sort()).toEqual([
+      'integrations/old-chat-classifier.ts',
+      'integrations/workers-ai.ts',
+      'modules/assistant/service.ts',
+      'modules/imports/old-chat-policy.ts',
+    ]);
+    const callers = Object.entries(mods).filter(([, s]) => /env\.AI/.test(s) && /\b(?:ai|binding)\.run\(/.test(s)).map(([p]) => p.replace('../src/', '')); // من مستهلكي env.AI، مين فيهم استدعاء فعلي للمحول
+    expect(callers.sort()).toEqual(['integrations/old-chat-classifier.ts', 'integrations/workers-ai.ts']); // الاستدعاء الحقيقي جوه الغلافين بس
+  });
 });

@@ -790,6 +790,29 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(run!.status).toBe('failed');
   });
 
+  it('S7f: جمهور مسموم ميحبسش إزالة الخصوصية من جمهور تاني — الفشل بيتأجل لآخر الجولة بالدليل (مراجعة جزء ١٥)', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001', current_audience_id: '700000002' });
+    const a = await family({ ad: false });
+    const em = await sha256Hex(a.email), mh = await sha256Hex(em + ':'), at = new Date().toISOString();
+    for (const aud of ['700000001', '700000002']) { // 001 الأول بالقصد: هو المسموم
+      await env.DB.prepare(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+        VALUES (?1, ?2, 'paid', ?3, NULL, ?4, ?5, ?5, ?5, ?5)`).bind(aud, mh, em, a.id, at).run();
+    }
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":2}', { status: 200 }) : defaultReply()(url); // تأكيد زايد عن دفعة العضو الواحد = سم
+    const fresh = (await req('GET', `/families/${a.id}`, 'owner')).json.family;
+    await req('POST', `/families/${a.id}/opt-out`, 'owner', { opt_out: true, expected_updated_at: fresh.updated_at });
+    await runOutbox(local, frt, new Date()); // الحدث بيتحول لـ job
+    await runJobs(local, frt, new Date(), 20); // جولة واحدة بس
+    expect(delCalls().filter((c) => c.url.includes('700000002'))).toHaveLength(1); // الجمهور السليم اتعالج في نفس الجولة
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000002' AND removed_at IS NOT NULL")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NOT NULL")).toBe(0); // المسموم لسه بدليله
+    expect((await env.DB.prepare("SELECT payload_json FROM jobs WHERE type = 'meta.audienceRemove' AND status IN ('queued','running')").first<{ payload_json: string }>())!.payload_json).toContain('remove_attempt'); // إعادة مجدولة للمسموم بس
+    reply = defaultReply();
+    await settle(); // بعد ما السم بيروح: الإعادة بتكمل و001 بيتشال
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NOT NULL")).toBe(1);
+  });
+
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {
     await wipeFamilies();
     await connect({ paid_audience_id: '700000001' });

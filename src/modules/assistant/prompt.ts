@@ -109,7 +109,7 @@ export const NAME_PLACEHOLDER = '[الاسم]'; // R2-01: مكان الاسم ا
 export function cutPreservingTokens(s: string, max: number): string {
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
-  const m = /\[اسم[٠-٩0-9]*$/.exec(cut);
+  const m = /\[ا?س?م?[٠-٩0-9]*$/.exec(cut); // أي بادئة رمز متقصّة ([ أو [ا أو [اس أو [اسم أو [اسم٤) بتتشال كلها
   return m ? cut.slice(0, m.index) : cut;
 }
 export interface BuildDataOptions { redactNames: readonly string[] } // R2-03: سياق الستر إجباري — كل موضع بيختار صراحة (فاضي [] = scrub بس، موثق)

@@ -96,6 +96,25 @@ describe('historical archive owner-only transport',()=>{
     expect(await providerClassifier(stub,config)!.classify('ماتتواصلوش مرة تانية')).toEqual({category:'opt_out',priority:'cold'});expect(run).toHaveBeenCalledTimes(1);
     run.mockResolvedValueOnce({response:'arbitrary output'});await expect(providerClassifier(stub,config)!.classify(raw)).rejects.toThrow('old chat classifier failed');
   });
+  it('تدقيق ٣١ Medium 5: الإرسال مقفول على staging ← الجاهزية أمينة (ready:false) والصف المتأجل يتوقف مش يلف في إعادة جدولة',async()=>{
+    const run=vi.fn(async(_model:string,_input:{prompt:string;max_tokens:number})=>({response:'schedule_interest'}));
+    const off={...env,APP_ENV:'staging' as const,OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}}; // من غير STAGING_OUTBOUND_ENABLED
+    const on={...off,STAGING_OUTBOUND_ENABLED:'yes'};
+    const cfg=await req('PATCH',settings,'owner',{provider:'workers_ai',daily_neurons:50},on);expect(cfg.status).toBe(200);
+    const staged=await req('POST',root,'owner',await body(),on);expect(staged.status).toBe(202);
+    const [a]=staged.json.rows,day1=new Date('2026-11-28T12:00:00Z');
+    expect(await runJobBatch(off,frt,a.job_id,day1)).toBe('done'); // المصنف null بسبب قفل الإرسال — الجوب بيخلص من غير استدعاء
+    expect(run).not.toHaveBeenCalled();
+    const viewOff=await req('GET',settings,'owner',undefined,off);
+    expect(viewOff.json.ready).toBe(false); // جاهزية أمينة: المحول والإعدادات والاستئناف على نفس الحكم
+    const tx=new TxImpl({db:env.DB,module:familiesDef,actor:'cron:every5m',now:()=>day1,runtimeCommitOnly:true});
+    await oldChatCleanup({env:off,tx,now:day1});await tx.commitByRuntime();
+    expect(await env.DB.prepare('SELECT job_id,status FROM old_chats WHERE id=?1').bind(a.id).first()).toMatchObject({job_id:a.job_id,status:'pending'}); // متوقف مش لفّة
+    const tx2=new TxImpl({db:env.DB,module:familiesDef,actor:'cron:every5m',now:()=>day1,runtimeCommitOnly:true});
+    await oldChatCleanup({env:on,tx:tx2,now:day1});await tx2.commitByRuntime(); // لما الإرسال يتفتح، الاستئناف بيرجع
+    const next=await env.DB.prepare('SELECT job_id FROM old_chats WHERE id=?1').bind(a.id).first<{job_id:string}>();
+    expect(next!.job_id).not.toBe(a.job_id);
+  });
   it('fail-closed على حارس الإرسال المشترك: مفتاحا old-chat مفتوحين والمحول موجود لكن STAGING_OUTBOUND_ENABLED غايب ← صفر استدعاء للمحول (مراجعة 29 #3)',async()=>{
     const run=vi.fn(async(_model:string,_input:{prompt:string;max_tokens:number})=>({response:'schedule_interest'}));
     const stub={...env,APP_ENV:'staging' as const,OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}}; // من غير STAGING_OUTBOUND_ENABLED

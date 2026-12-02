@@ -399,6 +399,7 @@ export async function runCapiSend(_job: JobRecord, ctx: HandlerCtx): Promise<Job
 }
 
 // ===== الجماهير =====
+// families_sent = العائلات المقيدة فعلًا في دفتر الجولة بعد فلترة الكبت (مش بالضرورة اللي اترفعت — صفحة مفلترة بالكامل بتقيد أقل).
 interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number; removed_count?: number; preflight_active_count?: number | null; started_at: string }
 /** دفعة: ٢٠٠ أسرة بالترتيب (cursor = آخر id + رقم الدفعة). أول دفعة بتبدأ session الاستبدال، والأخيرة بتقفله. */
 export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {

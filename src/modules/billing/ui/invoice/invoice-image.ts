@@ -13,15 +13,18 @@ export interface InvoiceImageRow { label: string; sub?: string; price?: string; 
 export interface InvoiceImageLabels { billedTo: string; reference: string; issued: string; due: string; period: string; price: string; discount: string }
 export interface InvoiceImageModel {
   lang: InvoiceLang; labels: InvoiceImageLabels;
-  academy: string; title: string; family: string; reference: string; issued: string;
+  academy: string; logoHasName: boolean; title: string; family: string; reference: string; issued: string;
   period: string; due: string; currency: string;
   lines: InvoiceImageRow[]; totals: InvoiceImageRow[]; footer: InvoiceFooterRow[];
+  /** بطاقة الرصيد: بتظهر بس لو السجل فيه تسوية معروفة. الحالة مدعومة بالسجل، والمتأخر مؤشر زيادة. */
+  balance?: { kind: 'unpaid' | 'partial' | 'paid' | 'void'; pill: string; overdue?: string; amountLabel: string; amount: string; dueLabel: string; due: string; voidNotice?: string };
+  asOf?: string;
 }
 const TEXT = {
   ar: { na: 'غير متاح', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع' },
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', unpaid: 'غير مسدّدة', partly: 'مسدّدة جزئيًا', paidFull: 'مسدّدة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
   en: { na: 'N/A', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
-    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details' },
+    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
@@ -82,14 +85,15 @@ const addDays = addDay;
 function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: string | null, ps: string, pe: string, due: string, currency: string) {
   const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id);
   const range = lang === 'ar' ? 'من ' + dmy(ps) + ' إلى ' + dmy(addDays(pe, -1)) : dmy(ps) + ' – ' + dmy(addDays(pe, -1));
-  return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, title: T.title,
+  return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
     family: family ?? na, reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: dmy(due).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
   return [...(discount > 0 ? [{ label: T.subtotal, value: m(subtotal) }, { label: T.discounts, value: m(-discount) }] : []), { label: discount > 0 ? T.total : T.totalPlain, value: m(total), strong: true }];
 }
-export interface BuildOptions { lang?: InvoiceLang; academy?: AcademyInfo }
+export interface BuildOptions { lang?: InvoiceLang; academy?: AcademyInfo; now?: Date }
+const cairoParts = (now: Date) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now); const g = (t: string) => p.find(x => x.type === t)?.value ?? ''; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: g('hour') + ':' + g('minute') }; };
 export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: string, opt: BuildOptions = {}): InvoiceImageModel {
   validateInvoiceExport(facts, data);
   const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, facts.currency);
@@ -107,18 +111,33 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 
 /** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
 export interface StoredInvoice { id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
-  family_name: string | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
+  family_name: string | null; status?: string; paid_amount?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
 export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, opt: BuildOptions = {}): InvoiceImageModel {
   const ok = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n);
   if (!inv.lines.length || inv.lines.length > MAX_IMAGE_LINES) throw new Error('line count');
   let net = 0, gross = 0;
   for (const l of inv.lines) { if (!ok(l.amount) || !ok(l.discount_amount) || l.discount_amount > l.amount) throw new Error('line invalid'); net += l.amount - l.discount_amount; gross += l.amount; }
   if (net !== inv.total || gross !== inv.subtotal || inv.subtotal - inv.total !== inv.discount_total) throw new Error('totals do not reconcile');
-  const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, inv.currency);
+  const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, inv.currency), T = TEXT[lang];
+  // الرصيد: لو الحالة اتبعتت (فاتورة صادرة) لازم الرصيد يكون معروف، وإلا الإخراج بيتوقف (مفيش صفر مفترض).
+  let balance: InvoiceImageModel['balance'], asOf: string | undefined; const extra: InvoiceImageRow[] = [];
+  if (inv.status !== undefined) {
+    const { date, time } = cairoParts(opt.now ?? new Date()), rem = inv.remaining, paid = inv.paid_amount;
+    if (inv.status === 'void') balance = { kind: 'void', pill: T.voided, amountLabel: T.amountDue, amount: '', dueLabel: T.due, due: '', voidNotice: T.voidNotice };
+    else {
+      if (typeof rem !== 'number' || !Number.isSafeInteger(rem) || rem < 0 || rem > inv.total) throw new Error('balance unavailable');
+      const kind = rem === 0 ? 'paid' : rem < inv.total ? 'partial' : 'unpaid', late = rem > 0 && /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date < date;
+      balance = { kind, pill: kind === 'paid' ? T.paidFull : kind === 'partial' ? T.partly : T.unpaid, ...(late ? { overdue: T.overdue } : {}), amountLabel: T.amountDue, amount: m(rem), dueLabel: T.due, due: dmy(inv.due_date).replace('غير متاح', T.na) };
+      if (typeof paid === 'number' && Number.isSafeInteger(paid) && paid >= 0) extra.push({ label: T.paid, value: m(paid) });
+      extra.push({ label: T.amountDue, value: m(rem) });
+    }
+    asOf = T.asOf + ' ' + dmy(date) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
+  }
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency),
+    ...(balance ? { balance } : {}), ...(asOf ? { asOf } : {}),
     lines: inv.lines.map(l => ({ label: l.child_name ?? TEXT[lang].na, sub: packageLabel(l.package_key, lang, packageLabels), price: m(l.amount), ...(l.discount_amount > 0 ? { discount: m(-l.discount_amount) } : {}), value: m(l.amount - l.discount_amount) })),
-    totals: totalsRows(lang, inv.subtotal, inv.discount_total, inv.total, m),
+    totals: [...totalsRows(lang, inv.subtotal, inv.discount_total, inv.total, m), ...extra],
   };
 }
 
@@ -145,7 +164,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   if (model.lines.length > MAX_IMAGE_LINES) throw new Error('too many lines');
   try { await Promise.all(['700 32px Cairo', '400 32px Cairo'].map(f => document.fonts?.load(f))); await document.fonts?.ready; } catch { /* خط النظام */ }
   const rtl = model.lang === 'ar', L = model.labels, VO = rtl ? 220 : 330, DV = rtl ? 490 : 540, rows = model.lines.length;
-  const H = 640 + rows * 150 + model.totals.length * 80 + model.footer.length * 44;
+  const H = 640 + (model.balance ? 190 : 0) + rows * 150 + model.totals.length * 80 + model.footer.length * 44 + (model.asOf ? 44 : 0);
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d'); if (!c) throw new Error('canvas unavailable');
   c.direction = rtl ? 'rtl' : 'ltr'; c.textBaseline = 'alphabetic';
@@ -158,14 +177,25 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   // اللوجو شفاف (كريمي وذهبي): بيترسم مباشرة على الشريط الأخضر بنسبته الأصلية، من غير مربع أبيض
   const LH = 136, LW = logo ? Math.round(LH * (logo.naturalWidth || 1) / (logo.naturalHeight || 1)) : 0;
   if (logo) c.drawImage(logo, rtl ? W - PAD - LW : PAD, 17, LW, LH);
-  if (model.academy) text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, '#FFFFFF', '700', 'right', W - 2 * PAD - LW - 360);
+  if (model.academy && !(logo && model.logoHasName)) text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, '#FFFFFF', '700', 'right', W - 2 * PAD - LW - 360);
   text(model.title, PAD, 100, 40, '#F1D9A0', '700', 'left', 340);
   let y = 250;
+  if (model.balance) {
+    const b = model.balance;
+    if (b.voidNotice) { c.fillStyle = '#F3F4F6'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 120, 16); c.fill(); text(b.voidNotice, W / 2, 272, 34, '#4B5563', '700', 'center'); }
+    else {
+      c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
+      text(b.amountLabel, W - PAD - 24, 246, 28, '#5A6B66'); text(ltr(b.amount), W - PAD - 24, 312, 56, '#004335', '700', 'right', 520);
+      text(b.dueLabel, PAD + 24, 246, 26, '#5A6B66', '400', 'left', 300); text(ltr(b.due), PAD + 24, 290, 30, '#172B26', '700', 'left', 300);
+      text(b.pill + (b.overdue ? ' · ' + b.overdue : ''), PAD + 24, 332, 26, b.overdue ? '#B42318' : '#004335', '700', 'left', 360);
+    }
+    y = 400;
+  }
   text(L.billedTo, W - PAD, y, 28, '#5A6B66'); y += 50;
   text(iso(model.family), W - PAD, y, 44, '#172B26', '700', 'right', 960); y += 56;
   text(L.reference, W - PAD, y, 28, '#5A6B66'); text(ltr(model.reference), W - PAD - VO, y, 32, '#172B26', '700', 'right', 600); y += 44;
   text(L.issued, W - PAD, y, 28, '#5A6B66'); text(ltr(model.issued), W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
-  text(L.due, W - PAD, y, 28, '#5A6B66'); text(ltr(model.due), W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
+  if (!model.balance) { text(L.due, W - PAD, y, 28, '#5A6B66'); text(ltr(model.due), W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
   text(L.period, W - PAD, y, 28, '#5A6B66'); text(model.period.replace(/\d{2}\/\d{2}\/\d{4}/g, d => ltr(d)), W - PAD - VO, y, 30, '#172B26', '600', 'right', 640 - VO + 220); y += 30;
   c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
   for (const r of model.lines) {
@@ -192,6 +222,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     c.font = '400 26px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = 'left'; c.fillText(f.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16);
     y += 44;
   }
+  if (model.asOf) { text(model.asOf, W / 2, y, 24, '#5A6B66', '400', 'center'); y += 44; }
   // قص الفراغ الزيادة تحت آخر سطر
   const out = document.createElement('canvas'); out.width = W; out.height = Math.min(H, y + 30);
   const o = out.getContext('2d'); if (!o) throw new Error('canvas unavailable'); o.drawImage(canvas, 0, 0);

@@ -39,9 +39,15 @@ async function open(doc: unknown) {
 }
 const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ / مشاركة الصورة') as HTMLButtonElement | undefined;
 it('past issued invoice: shows the image and enables save/share', { timeout: 15000 }, async () => {
-  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, paid_amount: 0, remaining: base.total, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
   expect(btn()?.disabled).toBe(false);
   expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).not.toBeNull();
+});
+it('issued invoice with unknown balance: export is blocked with a reason, never a zero balance', { timeout: 15000 }, async () => {
+  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, paid_amount: null, remaining: null, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+  expect(btn()?.disabled).toBe(true);
+  expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).toBeNull();
+  expect(host.textContent).toContain('رصيد الفاتورة غير متاح');
 });
 it('draft: says it is a draft, no image and no share button', async () => {
   await open({ draft: { status: 'draft', invoice_id: null } });

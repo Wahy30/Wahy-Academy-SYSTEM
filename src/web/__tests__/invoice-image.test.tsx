@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
+import { expect, it, vi } from 'vitest';
+import { buildStoredInvoiceModel, renderInvoicePng, buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
 import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
@@ -70,4 +70,38 @@ it('shows per-line gross and discount, handles three children with a line discou
   expect(m.lines.map(l => l.value).join()).toBe('43.67 USD,46.67 USD,46.66 USD');
   expect(m.totals[1]!.value).toBe('−13.00 USD');
   expect(() => buildInvoiceImageModel({ ...f, discount_total: 1200 } as Facts, d, '01JABCDEFGHJKMNPQRSTVW1234')).toThrow('totals');
+});
+
+it('logo_has_name: with a logo the header does not repeat the academy name; off shows it; no logo always shows it', async () => {
+  const drawn: string[] = [];
+  const ctx = new Proxy({ measureText: (t: string) => ({ width: t.length * 10 }), fillText: (t: string) => { drawn.push(t); }, roundRect() {}, drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, fill() {}, stroke() {}, fillRect() {} } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : () => {}, set: (t, k, v) => { t[k as string] = v; return true; } });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => cb(new Blob(['x'])));
+  vi.stubGlobal('Path2D', class {});
+  const logo = { naturalWidth: 100, naturalHeight: 100 } as HTMLImageElement;
+  const header = async (hasName: boolean, withLogo: boolean) => { drawn.length = 0; await renderInvoicePng(buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234', { lang: 'en', academy: { ...academy, logo_has_name: hasName } }), withLogo ? logo : null); return drawn.includes('Test Academy'); };
+  expect(await header(true, true)).toBe(false);
+  expect(await header(false, true)).toBe(true);
+  expect(await header(true, false)).toBe(true);
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
+
+const stored = (o: Record<string, unknown>) => ({ id: '01JABCDEFGHJKMNPQRSTVW1234', period_start: '2027-02-01', period_end: '2027-03-01', due_date: '2027-02-10', currency: 'USD' as const, subtotal: 6000, discount_total: 0, total: 6000, family_name: 'Fictional Family', lines: [{ amount: 6000, discount_amount: 0, child_name: 'Child', package_key: 'm30_w2' }], ...o });
+const NOW = new Date('2027-02-20T10:30:00Z');
+it('balance card: status is backed by the record, overdue is extra, void replaces the card, unknown balance blocks the export', () => {
+  const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o) as never, {}, { lang, now: NOW });
+  const unpaid = b({ status: 'open', paid_amount: 0, remaining: 6000 });
+  expect(unpaid.balance).toMatchObject({ kind: 'unpaid', pill: 'Unpaid', overdue: 'Overdue', amount: 'USD 60.00'.length ? expect.any(String) : '' });
+  expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(unpaid.asOf).toBe('Payment status as of 20/02/2027 12:30 Cairo time');
+  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }).balance).toMatchObject({ kind: 'partial', pill: 'Partially paid' });
+  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }).balance?.overdue).toBeUndefined();
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).balance).toMatchObject({ kind: 'paid', pill: 'Paid' });
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).balance?.overdue).toBeUndefined();
+  const v = b({ status: 'void', paid_amount: 0, remaining: 0 });
+  expect(v.balance).toMatchObject({ kind: 'void', pill: 'Void', voidNotice: expect.stringContaining('void') });
+  expect(v.totals.map(t => t.label)).toEqual(['Invoice total']);
+  expect(() => b({ status: 'open', paid_amount: 0, remaining: null })).toThrow('balance unavailable');
+  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe('غير مسدّدة');
+  expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });

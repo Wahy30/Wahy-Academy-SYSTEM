@@ -18,9 +18,9 @@ export function OpenInvoice({me,id,onClose}:{me:Me;id:string;onClose:()=>void}){
   }catch{if(!ac.signal.aborted)setNote('تعذر فتح الفاتورة، حاول مرة أخرى.');}})();return()=>ac.abort();},[me,id,retry]);
   useEffect(()=>{if(!src)return;let live=true,url='';setFile(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
     const logo=await loadLogo(src.academy.logo_url);
-    const blob=await renderInvoicePng(buildStoredInvoiceModel({...src.doc.invoice,family_name:src.doc.family_name,lines:src.doc.lines},PACKAGE_LABELS,{lang,academy:src.academy}),logo);
+    const blob=await renderInvoicePng(buildStoredInvoiceModel({...src.doc.invoice,family_name:src.doc.family_name,paid_amount:src.doc.paid_amount,remaining:src.doc.remaining,lines:src.doc.lines},PACKAGE_LABELS,{lang,academy:src.academy}),logo);
     if(!live)return;url=URL.createObjectURL(blob);setFile({blob,name:invoiceFileName(id,'png',lang),url});setNote('');
-  }catch{if(live)setNote('تعذر فتح الفاتورة، حاول مرة أخرى.');}})();return()=>{live=false;if(url)URL.revokeObjectURL(url);};},[src,lang,id]);
+  }catch(e){if(live)setNote(e instanceof Error&&e.message==='balance unavailable'?'رصيد الفاتورة غير متاح حاليًا، فالتصدير متوقف. حاول بعد لحظات.':'تعذر فتح الفاتورة، حاول مرة أخرى.');}})();return()=>{live=false;if(url)URL.revokeObjectURL(url);};},[src,lang,id]);
   const saveShare=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const out=await shareOrDownload(file.blob,file.name);setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل الصورة؛ راجع تنزيلات الجهاز وابعتها يدويًا للعميل.':'');}catch{setNote('تعذر المشاركة، حاول مرة أخرى.');}finally{sharing.current=false;}};
   const savePdf=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const {pngToPdf}=await import('./invoice-pdf');const pdf=await pngToPdf(file.blob);const out=await shareOrDownload(pdf,invoiceFileName(id,'pdf',lang),'application/pdf');setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل ملف PDF؛ راجع تنزيلات الجهاز وابعته يدويًا للعميل.':'');}catch{setNote('تعذر تجهيز ملف PDF، حاول مرة أخرى.');}finally{sharing.current=false;}};
   return <dialog ref={ref} className="screen-dialog open-invoice" aria-label="صورة الفاتورة" onCancel={e=>{e.preventDefault();onClose();}}>

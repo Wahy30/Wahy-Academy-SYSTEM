@@ -117,6 +117,19 @@ describe('no fake numbers', () => {
     expect(gaps.querySelectorAll('li')).toHaveLength(DASHBOARD_GAPS.length);
     for (const li of gaps.querySelectorAll('li strong')) expect(li.textContent).not.toMatch(/\d/);
   });
+  it('unavailable hours churn shows «غير متاح» with its reason, never a percent sign', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const r = await backend(url);
+      if (!url.includes('/reports/hours')) return r;
+      const j = await r.json() as Record<string, unknown>; j.hours_churn_percent = null;
+      return response(j);
+    }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    const t = host.querySelector('[data-kpi="hours-churn"]')?.textContent ?? '';
+    expect(t).toContain('غير متاح');
+    expect(t).toContain('مفيش ساعات افتتاحية');
+    expect(t).not.toContain('%');
+  });
   it('a failing source shows its own error, not zero', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/reports/hours') ? response({ error: { code: 'internal' } }, 500) : backend(url)));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);

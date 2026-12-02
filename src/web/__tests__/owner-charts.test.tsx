@@ -184,3 +184,11 @@ describe('LineChart scroll to latest', () => {
     expect(document.querySelector('.chart-scroll-hint')).toBeNull();
   });
 });
+
+describe('LineChart last value label', () => {
+  it('moves below the point when the last point is the top of the chart', async () => {
+    await render(<LineChart ariaLabel="l" format={String} points={[{ label: 'a', value: 1 }, { label: 'b', value: 100 }]} />);
+    const v = document.querySelector('text.chart-value') as SVGTextElement, c = document.querySelectorAll('circle.chart-dot')[1]!;
+    expect(Number(v.getAttribute('y'))).toBeGreaterThan(Number(c.getAttribute('cy')));
+  });
+});

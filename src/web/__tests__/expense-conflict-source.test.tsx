@@ -14,3 +14,5 @@ describe('expense conflict message contract',()=>{
     expect(EXPENSE_CONFLICTS[detail]).toBe(copy);expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"')");
   });
 });
+
+describe('ad spend commit conflict',()=>{it('has a safe Arabic message',()=>{expect(EXPENSE_CONFLICTS['ad spend changed; retry exact request']).toMatch(/اتغيّر/);});});

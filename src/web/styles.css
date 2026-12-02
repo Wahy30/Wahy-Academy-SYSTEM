@@ -374,3 +374,6 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 
 /* The assistant button is fixed at the bottom corner: keep room under the page content so it never covers the last rows or buttons. */
 .content { padding-block-end: 88px; }
+
+/* phone: long ids stay on one line, cut with an ellipsis (full id in the title) */
+@media (max-width: 600px) { .screen-table-scroll .cell-id, .screen-table-scroll button.ref-link { display: block; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; } }

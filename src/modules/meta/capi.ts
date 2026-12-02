@@ -427,7 +427,7 @@ export const LEDGER_UPSERT_SQL = `INSERT INTO meta_audience_members (audience_id
 // ولو الكبت كسب: شغل إزالة دائم بدليل الرفع (audience_id + الهاشات المرفوعة) بيتسجل في نفس المعاملة.
 export const PENDING_IF_SUPPRESSED_SQL = `INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at)
   SELECT ?9, ?1, ?2, ?4, ?5, 'upload_race_lost', ?7 WHERE ${SUPPRESSED_AT_COMMIT}
-  ON CONFLICT (audience_id, member_hash) WHERE completed_at IS NULL DO UPDATE SET status = 'pending', attempts = 0, last_error = NULL, em_hash = COALESCE(meta_pending_removals.em_hash, excluded.em_hash), ph_hash = COALESCE(meta_pending_removals.ph_hash, excluded.ph_hash) WHERE meta_pending_removals.status = 'retry_exhausted'`;
+  ON CONFLICT (audience_id, member_hash) WHERE completed_at IS NULL DO UPDATE SET status = 'pending', attempts = 0, last_error = NULL, em_hash = COALESCE(excluded.em_hash, meta_pending_removals.em_hash), ph_hash = COALESCE(excluded.ph_hash, meta_pending_removals.ph_hash) WHERE meta_pending_removals.status = 'retry_exhausted'`;
 // families_sent = العائلات المقيدة فعلًا في دفتر الجولة بعد فلترة الكبت (مش بالضرورة اللي اترفعت — صفحة مفلترة بالكامل بتقيد أقل).
 interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number; removed_count?: number; preflight_active_count?: number | null; started_at: string }
 /** دفعة: ٢٠٠ أسرة بالترتيب (cursor = آخر id + رقم الدفعة). أول دفعة بتبدأ session الاستبدال، والأخيرة بتقفله. */
@@ -588,7 +588,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
           const mh = await sha256Hex(r.em + ':' + r.ph);
           mhs.push(mh);
           // تدقيق ٣٢ H1: دليل الرفع (الجمهور + الهاشات) بيتخزن دائم في نفس المعاملة — عامل الإزالة بيشتغل حتى لو مفيش صف سجل يتسترجع منه (أول رفع / tombstone)
-          tx.run("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'suppression_race', ?6) ON CONFLICT (audience_id, member_hash) WHERE completed_at IS NULL DO UPDATE SET status = 'pending', attempts = 0, last_error = NULL, em_hash = COALESCE(meta_pending_removals.em_hash, excluded.em_hash), ph_hash = COALESCE(meta_pending_removals.ph_hash, excluded.ph_hash) WHERE meta_pending_removals.status = 'retry_exhausted'",
+          tx.run("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'suppression_race', ?6) ON CONFLICT (audience_id, member_hash) WHERE completed_at IS NULL DO UPDATE SET status = 'pending', attempts = 0, last_error = NULL, em_hash = COALESCE(excluded.em_hash, meta_pending_removals.em_hash), ph_hash = COALESCE(excluded.ph_hash, meta_pending_removals.ph_hash) WHERE meta_pending_removals.status = 'retry_exhausted'",
             [ulid(), run.audience_id, mh, r.em || null, r.ph || null, at], { entity: 'meta_pending_removals', entityId: run.audience_id, action: 'pending_removal' });
         }
         tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: mhs }); // تعويض مجدول: الإزالة بتستنزف السجل المعلق والدفتر معًا

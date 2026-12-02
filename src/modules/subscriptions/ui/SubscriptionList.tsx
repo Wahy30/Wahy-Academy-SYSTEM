@@ -21,8 +21,8 @@ export function SubscriptionFilters({query,labels,onApply}:{query:SubscriptionQu
 export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Subscription>;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
   const names=useDirectory(me,data.rows.map(s=>s.family_id));
   return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج: {data.rows.length ? 'معروض أول ' + data.rows.length + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<DataTable label="قائمة الاشتراكات"><thead><tr><th>الطالب</th><th>المدرس</th><th>الباقة</th><th>الحالة</th><th>البداية</th><th>النهاية</th>{seeMoney(me)&&<th>المبلغ المتفق عليه</th>}<th>رقم الاشتراك</th></tr></thead><tbody>{data.rows.map(s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id),teacher=names.teacher(s.teacher_id);return <tr key={s.id}>
-    <td>{child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="cell-id" dir="ltr">{s.child_id}</span>}</td>
-    <td>{teacher?<bdi>{teacher}</bdi>:<span className="cell-id" dir="ltr">{s.teacher_id}</span>}</td>
+    <td>{child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="cell-id" dir="ltr" title={s.child_id}>{s.child_id}</span>}</td>
+    <td>{teacher?<bdi>{teacher}</bdi>:<span className="cell-id" dir="ltr" title={s.teacher_id}>{s.teacher_id}</span>}</td>
     <td>{s.package?labelFor(labels.packages,s.package.key):'غير متاح'}</td><td><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge></td><td>{formatDate(s.start_date)}</td><td>{formatDate(s.end_date)}</td>{seeMoney(me)&&<td><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/></td>}
-    <td><button type="button" className="link ref-link" dir="ltr" title="فتح التفاصيل" onClick={()=>onOpen(s.id)}>{s.id}</button></td></tr>;})}</tbody></DataTable>}</>;
+    <td><button type="button" className="link ref-link" dir="ltr" title={s.id} aria-label={"فتح التفاصيل "+s.id} onClick={()=>onOpen(s.id)}>{s.id}</button></td></tr>;})}</tbody></DataTable>}</>;
 }

@@ -37,7 +37,7 @@ export function LineChart({ points, ariaLabel, format }: { points: readonly Poin
       <text className="chart-tick" x={PX - 6} y={PT + 4} textAnchor="end">{format(max)}</text><text className="chart-tick" x={PX - 6} y={H - PB + 4} textAnchor="end">{min < 0 ? format(min) : 0}</text>{min < 0 && <text className="chart-tick" x={PX - 6} y={zeroY + 4} textAnchor="end">0</text>}
       {segments.map((s, i) => <polyline key={i} className="chart-path" points={s} fill="none" />)}
       {points.map((p, i) => p.value === null ? null : <circle key={i} className="chart-dot" cx={x(i)} cy={y(p.value)} r={4} tabIndex={0} aria-label={`${p.label}: ${format(p.value)}`}><title>{`${p.label}: ${format(p.value)}`}</title></circle>)}
-      {lastIdx >= 0 && <text className="chart-value" x={x(lastIdx)} y={y(points[lastIdx]!.value!) - 9} textAnchor="end">{format(points[lastIdx]!.value!)}</text>}
+      {lastIdx >= 0 && (() => { const ly = y(points[lastIdx]!.value!), below = ly - 9 < PT - 4; return <text className="chart-value" x={Math.max(x(lastIdx), PX + longest * 7)} y={below ? ly + 20 : ly - 9} textAnchor="end">{format(points[lastIdx]!.value!)}</text>; })()}
       {tickIdx.map(i => <text key={i} className="chart-tick" x={x(i)} y={H - 12} textAnchor={i === n - 1 && n > 1 ? 'end' : i === 0 && n > 1 ? 'start' : 'middle'}>{points[i]!.label}</text>)}
     </svg>
   </div>{scrolls && <p className="chart-scroll-hint" role="note">اسحب يمين وشمال لعرض باقي الشهور ↔</p>}</div>;

@@ -57,6 +57,20 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     expect((await send('PATCH', `/users/${other.id}`, { cookie, body: { active: false } })).status).toBe(200);
   });
 
+  it('آخر مالك فعال ميتعطلش ولا يتنزل دوره (سيناريو الـ QA على أكتر من مالك)', async () => {
+    // زي ستيجنج: أكتر من مالك — التنزيل مسموح لحد ما يفضل مالك واحد بس.
+    const { owner, cookie } = await ownerCookie();
+    const b = await seedUser('owner', { totp: true });
+    const c = await seedUser('owner', { totp: true });
+    expect((await send('PATCH', `/users/${c.id}`, { cookie, body: { active: false } })).status).toBe(200);
+    expect((await send('PATCH', `/users/${b.id}`, { cookie, body: { role: 'admin' } })).status).toBe(200);
+    // فضل مالك واحد (owner) — ميتعطلش ولا يتنزّل.
+    expect((await send('PATCH', `/users/${owner.id}`, { cookie, body: { active: false } })).status).toBe(400);
+    expect((await send('PATCH', `/users/${owner.id}`, { cookie, body: { role: 'coordinator' } })).status).toBe(400);
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL").first<{ n: number }>())!.n;
+    expect(n).toBe(1);
+  });
+
   it('تعطيل أو تغيير الدور بيقفل جلسات المستخدم فورًا', async () => {
     const { cookie } = await ownerCookie();
     const s = await seedUser('sales');

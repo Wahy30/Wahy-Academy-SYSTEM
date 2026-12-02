@@ -43,10 +43,17 @@ export function Users({ meId }: { meId: string }) {
     }
   };
 
+  const [creating, setCreating] = useState(false);
   async function create(e: FormEvent) {
     e.preventDefault();
-    await act(() => api('POST', '/users', form), 'اتعمل المستخدم.');
-    setForm({ name: '', username: '', role: 'sales', password: '' });
+    if (creating) return; // قفل ضد الضغط المزدوج — السيرفر بيرفض التكرار بس الزر يتقفل برضه
+    setCreating(true);
+    try {
+      await act(() => api('POST', '/users', form), 'اتعمل المستخدم.');
+      setForm({ name: '', username: '', role: 'sales', password: '' });
+    } finally {
+      setCreating(false);
+    }
   }
 
   const withPatchLock = async (fn: () => Promise<void>) => {
@@ -56,6 +63,8 @@ export function Users({ meId }: { meId: string }) {
   };
   const patch = (u: User, body: Partial<User>) => {
     if (needsReload) return;
+    // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا
+    if (body.active === false && u.active && !window.confirm(`تعطيل حساب ${u.name} (${ROLE_LABELS[u.role]})؟ هيتقفل فورًا وكل جلساته هتتنهي.`)) return;
     return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }), 'اتحفظ.', true));
   };
   const reloadAfterConflict = () => withPatchLock(async () => { if (await load()) setMsg(conflictMessage); });
@@ -148,7 +157,7 @@ export function Users({ meId }: { meId: string }) {
           ))}
         </select>
         <input type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-        <button type="submit">إضافة</button>
+        <button type="submit" disabled={creating}>إضافة</button>
       </form>
     </section>
   );

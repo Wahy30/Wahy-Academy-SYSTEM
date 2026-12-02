@@ -65,7 +65,7 @@ function OverdueSection({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة"><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المدفوع</th><th scope="col">الباقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td>{dir.family(i.family_id)?.parent_name ?? '—'}</td><td className="cell-date">{formatDate(i.due_date)}</td><td><Money amount={i.total} currency={i.currency} /></td><td><Money amount={i.allocated} currency={i.currency} /></td><td><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td>{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td><bdi className="cell-id" dir="ltr">{i.id}</bdi></td></tr>)}</tbody></Table></>}</Result>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td>{dir.family(i.family_id)?.parent_name ?? '—'}</td><td className="cell-date">{formatDate(i.due_date)}</td><td><Money amount={i.total} currency={i.currency} /></td><td><Money amount={i.allocated} currency={i.currency} /></td><td><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status">{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td><bdi className="cell-id" dir="ltr">{i.id}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 

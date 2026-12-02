@@ -324,6 +324,7 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .billing-status-void .screen-badge, .billing-status-rejected .screen-badge { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
 .billing-row-card { border-color: var(--border); border-radius: var(--radius-lg); }
 .reports-metric, .decision-metric { border-radius: var(--radius-lg); }
+.cell-status { white-space: nowrap; min-width: 6.5rem; }
 .cell-id { display: block; font-size: .7rem; color: #98a39f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .01em; overflow-wrap: anywhere; margin-top: .15rem; font-weight: 400; }
 label:has(> input[type=checkbox]), label:has(> input[type=radio]) { display: inline-flex; flex-direction: row; align-items: center; gap: .5rem; flex: 0 0 auto !important; align-self: center; }
 .screen-filters label:has(> input[type=number]) { flex: 0 1 8rem; }

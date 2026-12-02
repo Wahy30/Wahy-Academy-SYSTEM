@@ -1,6 +1,6 @@
 import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
 import { FamilyPayLinks } from '../../paylinks/ui/FamilyPayLinks';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
@@ -16,7 +16,9 @@ import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned
 
 export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void}){
   const {resource,reload}=useResource(readFamilies(me)?id:null,s=>getFamily(me,id,s));
+  const formRef=useRef<HTMLDivElement>(null);
   const mutation=useMutation(),[editing,setEditing]=useState(false),[notice,setNotice]=useState<string|null>(null),[reviewing,setReviewing]=useState(false);
+  useEffect(()=>{if(!editing)return;const el=formRef.current;if(!el)return;el.scrollIntoView?.({block:'start',behavior:'smooth'});el.querySelector<HTMLElement>('input,select,textarea')?.focus({preventScroll:true});},[editing]);
   async function submit(c:Change){
     if(resource.status!=='ready'||!editFamily(me,resource.data.family)||!seePhones(me)||mutation.uncertain)return;
     const f=resource.data.family;
@@ -42,7 +44,7 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
         if(f.ads_opt_out){const evidence=window.prompt('دليل رجوع الموافقة على الإعلانات (إجباري):');if(!evidence||!evidence.trim())return;void submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:false,channel:'ads',evidence:evidence.trim()})});}
         else if(window.confirm('استبعاد الأسرة من الإعلانات؟'))void submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:true,channel:'ads'})});
       }}>{f.ads_opt_out?'السماح بالإعلانات':'إيقاف الإعلانات'}</button>}
-      </section>{writable&&editing&&<FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/>}
+      </section>{writable&&editing&&<div ref={formRef} className="family-form-anchor"><FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/></div>}
       <FamilyPaymentRequest me={me} family={f}/>
       {!f.anonymized_at&&!f.merged_into_id&&<FamilyPayLinks me={me} familyId={f.id}/>}
       <FamilyContacts contacts={contacts} phones={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>

@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import { CANONICAL_FAMILY_SQL } from '../families/queries';
 import { teacherIdByUser } from '../teachers/queries';
-import { getProgressReport, type ProgressReportRow } from './queries';
+import { getProgressReport, salesFamilyScope, type ProgressReportRow } from './queries';
 import type { Ctx } from './booking';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
@@ -28,6 +28,8 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
   const mine = await myTeacherId(ctx);
   const where = ['p.deleted_at IS NULL'], params: unknown[] = [];
   if (mine) (where.push('p.teacher_id = ?'), params.push(mine));
+  const own = salesFamilyScope(ctx.auth, 'p');
+  if (own) (where.push(own.sql), params.push(...own.params));
   if (q.status) {
     if (!['submitted', 'reviewed', 'sent'].includes(q.status)) invalid('status: submitted / reviewed / sent');
     where.push('p.status = ?'); params.push(q.status);
@@ -49,14 +51,14 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
 /** الاشتراكات اللي محتاجة تقرير الشهر ده (للمدرس: طلابه النشطين). */
 export async function pendingReports(ctx: Omit<Ctx, 'tx'>) {
   const mine = await myTeacherId(ctx);
-  const month = cairoToday(ctx.now).slice(0, 7);
+  const month = cairoToday(ctx.now).slice(0, 7), own = salesFamilyScope(ctx.auth, 's');
   const { results } = await ctx.db.prepare(
     `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name
      FROM subscriptions s JOIN children c ON c.id = s.child_id JOIN teachers t ON t.id = s.teacher_id
-     WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''}
+     WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''} ${own ? `AND ${own.sql.replace('?', mine ? '?3' : '?2')}` : ''}
        AND NOT EXISTS (SELECT 1 FROM progress_reports p WHERE p.subscription_id = s.id AND p.month = ?1 AND p.deleted_at IS NULL)
      ORDER BY t.name, c.name LIMIT 300`,
-  ).bind(month, ...(mine ? [mine] : [])).all();
+  ).bind(month, ...(mine ? [mine] : []), ...(own ? own.params : [])).all();
   return { month, items: results };
 }
 
@@ -121,6 +123,8 @@ async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) 
   if (isTeacher(ctx.auth)) throw new ApiError('forbidden', 'teachers cannot send reports to parents');
   const r = await getProgressReport(ctx.db, id);
   if (!r) throw new ApiError('not_found', 'report not found');
+  const own = salesFamilyScope(ctx.auth, 'x');
+  if (own && !(await ctx.db.prepare(`SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', 'report not found');
   if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required (reload)');
   return r;
 }

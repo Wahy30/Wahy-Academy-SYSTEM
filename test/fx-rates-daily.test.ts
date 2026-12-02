@@ -78,7 +78,7 @@ describe('M43 daily FX fetch',()=>{
   it('a manual rate recorded while the fetch is in flight is never superseded by the automatic row',async()=>{
     vi.spyOn(globalThis,'fetch').mockImplementation(async(u:RequestInfo|URL)=>{
       const url=String(u);
-      if(url.includes('open.er-api.com')){
+      if(new URL(url).hostname==='open.er-api.com'){
         await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES('m3','USD','EGP','2031-04-20',70000000,1000000,'mk3','2031-04-20T00:00:00Z','user:u_owner','manual_cbe','manual','ref')").run();
         return new Response(JSON.stringify({result:'success',rates:{EGP:70.3}}),{status:200});
       }

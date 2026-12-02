@@ -14,7 +14,7 @@ const unavailable='غير متاح';
 // TASKS.md:181 — reference cadence only, not fabricated family-specific dates or history.
 const FOLLOWUP_DAYS=['١','٣','٧','١٤','٣٠'] as const;
 const due=(value:string)=>{const label=formatInstant(value);return label==='—'?unavailable:label;};
-const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?'مسؤول محدد':unavailable;
+const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?(row.assignee_name??'مسؤول محدد'):unavailable;
 
 function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>void}){
   if(!rows.length)return <EmptyState/>;
@@ -93,8 +93,8 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             <div><dt>النطاق</dt><dd>{scopeLabels[row.scope]}</dd></div>
             <div><dt>الموعد (القاهرة)</dt><dd>{due(row.due_at)}</dd></div>
             <div><dt>المسؤول</dt><dd>{assignee(row,me)}</dd></div>
-            <div><dt>مرجع المهمة</dt><dd><bdi dir="ltr" className="named-id" title={row.id}>{row.id}</bdi></dd></div>
-            {writable&&<div><dt>مرجع المسؤول الحالي</dt><dd>{row.assignee_id?<bdi dir="ltr" className="named-id" title={row.assignee_id}>{row.assignee_id}</bdi>:unavailable}</dd></div>}
+            <div><dt>مرجع المهمة</dt><dd><bdi dir="ltr" className="id-label" data-label="" title={row.id}>{row.id}</bdi></dd></div>
+            {writable&&<div><dt>مرجع المسؤول الحالي</dt><dd>{row.assignee_id?<bdi dir="ltr" className="id-label" data-label="" title={row.assignee_id}>{row.assignee_id}</bdi>:unavailable}</dd></div>}
           </dl>
           {isUlid(row.family_id)&&canOpenPage(me,'families')&&<div className="task-family-link">
             <button type="button" className="link" disabled={mutation.pending} onClick={()=>onOpenFamily(row.family_id!)}>فتح ملف الأسرة</button>

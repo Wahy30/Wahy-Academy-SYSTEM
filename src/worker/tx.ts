@@ -112,6 +112,15 @@ export class TxImpl implements Tx {
     return this;
   }
 
+  assertAfter(selectSql: string, params: readonly unknown[]): Tx {
+    this.guard();
+    if (!/^\s*SELECT\b/i.test(selectSql) || selectSql.includes(';') || /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|PRAGMA)\b/i.test(selectSql)) {
+      throw new TxError('tx.assertAfter accepts a single read-only SELECT');
+    }
+    this.stmts.push(this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params));
+    return this;
+  }
+
   expect(table: string, id: string, expectedUpdatedAt: string): Tx {
     this.guard();
     const t = table.toLowerCase();

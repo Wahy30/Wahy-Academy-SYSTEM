@@ -137,9 +137,10 @@ describe('tasks read HTTP contract',()=>{
     const d=await detail.json() as {task:Record<string,unknown>};
     expect(d.task).toEqual(j.rows.find(x=>x.id===f.mine));
     expect(d.task).toMatchObject({id:f.mine,scope:'family',type_key:'followup',family_id:f.own,assignee_id:'u_sales',status:'open',due_at:at});
-    expect(Object.keys(d.task).sort()).toEqual(['id','scope','family_id','teacher_id','subscription_id','type_key','label','due_at','assignee_id','status','version'].sort());
+    expect(Object.keys(d.task).sort()).toEqual(['id','scope','family_id','teacher_id','subscription_id','type_key','label','due_at','assignee_id','assignee_name','status','version'].sort());
+    expect(typeof d.task.assignee_name).toBe('string'); // اسم المسؤول النشط بس (مش id)
     expect(d.task.version).toBe(1);
-    expect(j.rows.find(x=>x.id===legacy)).toMatchObject({type_key:null,assignee_id:null});
+    expect(j.rows.find(x=>x.id===legacy)).toMatchObject({type_key:null,assignee_id:null,assignee_name:null});
     expect(JSON.stringify([j,d])).not.toMatch(/FAKE_PRIVATE|FAKE_INTERNAL|FAKE_UNKNOWN|fake@example|dedupe_key|template_id|created_by|token_hash|last_error/);
     expect(await Promise.all(tables.map(t=>count('SELECT COUNT(*) AS n FROM '+t)))).toEqual(before);
   });

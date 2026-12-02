@@ -641,6 +641,22 @@ describe('مراجعة ChatGPT (ب) — الكارت النهائي لازم ي�
   });
 });
 
+describe('tx.assertAfter (الحالة بعد الكتابة)', () => {
+  it('بيتنفذ بعد كتابات الـ batch: حالة نهائية صح ← ينجح، حالة غلط ← الـ batch كله يترفض', async () => {
+    const { TxImpl } = await import('../src/worker/tx');
+    const c = await createCard('+12125550318');
+    const mk = () => new TxImpl({ db: env.DB, module: { name: 'pipeline', tables: ['stage_history'], emits: [] }, actor: 'cron:test' });
+    const ins = (t: InstanceType<typeof TxImpl>, id: string) => t.run(`INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at) VALUES (?2, ?1, 'new_conversation', 'qualified', 'x', 'test', NULL, 'x', 'x')`, [c.family.id, id], { entity: 'stage_history', entityId: id, action: 'create' });
+    expect(() => mk().assertAfter('DELETE FROM families', [])).toThrow(/read-only SELECT/);
+    const ok = mk(); ins(ok, 'sh_after_1'); ok.assertAfter("SELECT 1 FROM stage_history WHERE id = ?1", ['sh_after_1']);
+    await ok.commit();
+    expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_after_1'")).toBe(1);
+    const bad = mk(); ins(bad, 'sh_after_2'); bad.assertAfter("SELECT 1 FROM stage_history WHERE id = ?1", ['not_there']);
+    await expect(bad.commit()).rejects.toBeTruthy();
+    expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_after_2'")).toBe(0);
+  });
+});
+
 describe('tx.assert (عقد الـ Tx)', () => {
   it('SELECT بس، والشرط اللي مرجعش صفوف بيرفض الـ batch كله', async () => {
     const { TxImpl } = await import('../src/worker/tx');

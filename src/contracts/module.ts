@@ -77,6 +77,8 @@ export interface Tx {
    * مسموح على جداول وحدات تانية (قراءة). مثال: `tx.assert(CANONICAL_FAMILY_SQL, [id])` قبل نقل صفوف لكارت.
    */
   assert(selectSql: string, params: readonly unknown[]): Tx;
+  /** زي assert بس بيتنفذ بعد كل كتابات الـ batch (حالة بعد التعديل): لو مرجعش صف ← الـ batch كله يتلغي. */
+  assertAfter(selectSql: string, params: readonly unknown[]): Tx;
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;
   /** شغل تقيل يتقسم دفعات بالـ Cron (CLAUDE.md §٥). */
   enqueueJob(type: string, payload?: unknown): Ulid;

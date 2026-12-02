@@ -17,7 +17,7 @@ describe('scrub gate: fixtures', () => {
 describe('scrub gate: static call-site checks', () => {
   const sources = import.meta.glob(['../src/**/*.ts', '../src/**/*.tsx', '!../src/**/__tests__/**', '!../src/**/*.test.ts', '!../src/**/*.test.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
   it('I6: scans all of src/: env.AI appears only in the two callers (wrapper, old-chat classifier) and two readiness checks', () => {
-    const using = Object.keys(sources).filter((f) => /\benv\.AI\b/.test(sources[f]!)).map((f) => f.replace('../', '')).sort();
+    const using = Object.keys(sources).filter((f) => /\benv\.AI\b/.test(sources[f]!)).map((f) => f.replace(/\.\.\//g, '')).sort();
     expect(using).toEqual(['src/integrations/old-chat-classifier.ts', 'src/integrations/workers-ai.ts', 'src/modules/assistant/service.ts', 'src/modules/imports/old-chat-policy.ts']);
   });
 });

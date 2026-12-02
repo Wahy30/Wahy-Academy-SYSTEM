@@ -14,6 +14,7 @@ export function bookingBuffer(target: HandlerTx) {
     get pending(){return writes;},
     run(sql:string,params:readonly unknown[],audit:AuditEntry){ops.push(()=>{target.run(sql,params,audit);});writes++;return tx;},
     assert(sql:string,params:readonly unknown[]){ops.push(()=>{target.assert(sql,params);});return tx;},
+    assertAfter(sql:string,params:readonly unknown[]){ops.push(()=>{target.assertAfter(sql,params);});return tx;},
     expect(table:string,id:string,at:string){ops.push(()=>{target.expect(table,id,at);});return tx;},
     emit<N extends EventName>(name:N,payload:EventPayloads[N]){ops.push(()=>{target.emit(name,payload);});writes++;return ulid();},
     enqueueJob(){throw Error('booking preparation cannot enqueue jobs');},

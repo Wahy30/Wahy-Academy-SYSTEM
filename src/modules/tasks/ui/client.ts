@@ -8,7 +8,7 @@ import { TASK_TYPE_LABELS } from '../keys';
 export type TaskStatus='open'|'done'|'cancelled';
 export interface TaskView {
   id:string; scope:TaskScope; family_id:string|null; teacher_id:string|null; subscription_id:string|null;
-  type_key:TaskTypeKey|null; due_at:string; assignee_id:string|null; status:TaskStatus; version:number;
+  type_key:TaskTypeKey|null; due_at:string; assignee_id:string|null; assignee_name?:string|null; status:TaskStatus; version:number;
 }
 export interface TaskPage {rows:TaskView[];next_cursor:string|null;total?:number}
 export type TaskFilters={status:TaskStatus|'all';scope:TaskScope|'';cursor?:string};
@@ -38,7 +38,7 @@ const validKey=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a
 function parseTask(v:unknown):TaskView{
   if(!record(v)||!isUlid(v.id)||!knownScope(v.scope)||!knownStatus(v.status)||!nullableRef(v.family_id)||!nullableRef(v.teacher_id)||!nullableRef(v.subscription_id)||!assigneeRef(v.assignee_id)||!validInstant(v.due_at)||!validVersion(v.version)||!(v.type_key===null||knownType(v.type_key)))throw malformed();
   if((v.scope==='family'&&!v.family_id)||(v.scope==='teacher'&&!v.teacher_id)||(v.scope==='system'&&(v.family_id!==null||v.teacher_id!==null||v.subscription_id!==null)))throw malformed();
-  return {id:v.id,scope:v.scope,family_id:v.family_id,teacher_id:v.teacher_id,subscription_id:v.subscription_id,type_key:v.type_key,due_at:v.due_at,assignee_id:v.assignee_id,status:v.status,version:v.version};
+  return {id:v.id,scope:v.scope,family_id:v.family_id,teacher_id:v.teacher_id,subscription_id:v.subscription_id,type_key:v.type_key,due_at:v.due_at,assignee_id:v.assignee_id,...(typeof v.assignee_name==='string'&&v.assignee_name?{assignee_name:v.assignee_name}:{}),status:v.status,version:v.version};
 }
 function visible(me:Me,row:TaskView):boolean{
   if(!canReadTasks(me))return false;

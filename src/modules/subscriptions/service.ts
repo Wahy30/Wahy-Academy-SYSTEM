@@ -589,7 +589,9 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
     [l.id, at, exp, by, newId, n],
     { entity: 'lessons', entityId: l.id, action: 'reschedule', before: { status: l.status }, after: { status: 'rescheduled', changed_by_party: by, rescheduled_to_id: newId, note: n } },
   );
-  ctx.tx.run(`UPDATE lessons SET status = 'scheduled', changed_by_party = NULL WHERE id = ?1 AND status = 'cancelled'`, [newId], { entity: 'lessons', entityId: newId, action: 'activate', before: { status: 'cancelled' }, after: { status: 'scheduled' } });
+  // التفعيل مشروط بإن القديمة فعلًا بقت 'rescheduled' ومشاورة على الجديدة؛ وبعده تأكيد للحالة النهائية جوه نفس الـ batch (لو أي حاجة غلط ← rollback كامل مش حصة متكررة أو معلّقة).
+  ctx.tx.run(`UPDATE lessons SET status = 'scheduled', changed_by_party = NULL WHERE id = ?1 AND status = 'cancelled' AND EXISTS (SELECT 1 FROM lessons o WHERE o.id = ?2 AND o.status = 'rescheduled' AND o.rescheduled_to_id = ?1)`, [newId, l.id], { entity: 'lessons', entityId: newId, action: 'activate', before: { status: 'cancelled' }, after: { status: 'scheduled' } });
+  ctx.tx.assertAfter(`SELECT 1 FROM lessons n JOIN lessons o ON o.rescheduled_to_id = n.id WHERE n.id = ?1 AND n.status = 'scheduled' AND n.deleted_at IS NULL AND o.id = ?2 AND o.status = 'rescheduled' AND (SELECT COUNT(*) FROM lessons x WHERE x.id IN (?1, ?2)) = 2`, [newId, l.id]);
   ctx.tx.emit('lesson.rescheduled', { lessonId: l.id, subscriptionId: l.subscription_id, rescheduledToId: newId, changedByParty: by });
   await commit(ctx.tx);
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(newId).first<LessonRow>())!]))[0] };

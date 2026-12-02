@@ -210,6 +210,23 @@ describe('منع التضارب (حصة ٣٠ وحصة ٦٠ لنفس المدرس
     expect(stale.status).toBe(409);
   });
 
+  it('التأجيل: الصف المؤقت cancelled مش بيظهر بعد الـ commit ومفيش حدث إلغاء ولا عداد، والحالة النهائية متأكدة (واحدة scheduled وواحدة rescheduled)', async () => {
+    const t = await teacher();
+    const a = await family('+12125550934');
+    const sa = await subscribed(a.childId, t, 60, [['19:00']]);
+    const l = (await lessonsOf(sa.id))[0];
+    const r = await req('POST', `/lessons/${l.id}/reschedule`, 'coordinator', { starts_at: at('19:30'), changed_by_party: 'family', expected_updated_at: l.updated_at });
+    expect(r.status).toBe(201);
+    const nid = r.json.lesson.id as string;
+    const cnt = async (q: string, ...b: unknown[]) => (await env.DB.prepare(q).bind(...b).first<{ n: number }>())!.n;
+    expect(await cnt("SELECT COUNT(*) AS n FROM lessons WHERE subscription_id = ?1 AND status = 'cancelled'", sa.id)).toBe(0);
+    expect(await cnt("SELECT COUNT(*) AS n FROM events WHERE name = 'lesson.cancelled'")).toBe(0);
+    expect(await cnt("SELECT COUNT(*) AS n FROM events WHERE name = 'lesson.rescheduled'")).toBe(1);
+    const acts = (await env.DB.prepare("SELECT action FROM audit_log WHERE entity = 'lessons' AND entity_id = ?1 ORDER BY rowid").bind(nid).all<{ action: string }>()).results.map((x) => x.action);
+    expect(acts).toEqual(['create', 'activate']); // مفيش 'cancel' في سجل التدقيق
+    expect(await cnt("SELECT COUNT(*) AS n FROM lessons n JOIN lessons o ON o.rescheduled_to_id = n.id WHERE n.id = ?1 AND n.status = 'scheduled' AND o.status = 'rescheduled'", nid)).toBe(1);
+  });
+
   it('الحصة بتحمل اسم الطفل بس (علشان المدرس يتعرف على الطالب) ومفيش اسم أسرة ولا رقم', async () => {
     const t = await teacher();
     const a = await family('+12125550933');

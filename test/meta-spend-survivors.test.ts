@@ -224,7 +224,7 @@ describe('meta CSV grammar and headers',()=>{
     [csv(line(),line('02').split(',').slice(0,-1).join(',')),'row 3: wrong column count'],
   ])('rejects malformed CSV %j precisely and atomically',async(text,message)=>bad(()=>raw(text),message));
   it('accepts a quoted field with ordinary numeric content and CRLF',async()=>{
-    const r=await raw(csv(line('01','"10000"','"123"')).replace('\n','\r\n'));
+    const r=await raw(csv(line('01','"10000"','"123"')).replace(/\n/g,'\r\n'));
     expect(r.status).toBe(200);expect(await r.json()).toEqual({inserted:1,skipped:0});
     expect((await records())[0]).toMatchObject({spend:10000,campaign_id:'123'});
   });

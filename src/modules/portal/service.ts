@@ -210,13 +210,16 @@ async function closeFor(env: HandlerCtx['env'], tx: HandlerCtx['tx'], now: Date,
   const list = JSON.stringify(await familyAndMerged(env.DB, familyId));
   // تغيير الإيميل: حدث الـ outbox ممكن يتأخر أو يتعاد بعد ما ولي الأمر خد لينك/جلسة جديدة على الإصدار الجديد —
   // التنضيف هنا بيقفل بس الاعتمادات اللي إصدارها مختلف عن إصدار الكارت الحالي. الدمج/الإخفاء بيقفلوا كل حاجة.
-  const ver = obsoleteVersionsOnly ? ` AND portal_auth_version IS NOT (SELECT portal_auth_version FROM families WHERE id = ?3)` : '';
+  // الـ placeholders متسلسلة في كل استعلام (سلوك D1 الحقيقي في ربط ?N بقيم أقل مختلف عن Miniflare — مراجعة F1).
+  const verU = obsoleteVersionsOnly ? ` AND portal_auth_version IS NOT (SELECT portal_auth_version FROM families WHERE id = ?3)` : '';
+  const verC = obsoleteVersionsOnly ? ` AND portal_auth_version IS NOT (SELECT portal_auth_version FROM families WHERE id = ?2)` : '';
   const bind = obsoleteVersionsOnly ? [list, at, familyId] : [list, at];
-  const s = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_sessions WHERE revoked_at IS NULL AND family_id IN ${fams}${ver}`).bind(...(obsoleteVersionsOnly ? [list, familyId] : [list])).first<{ n: number }>();
-  if (s?.n) tx.run(`UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE revoked_at IS NULL AND family_id IN ${fams}${ver}`, bind,
+  const bindC = obsoleteVersionsOnly ? [list, familyId] : [list];
+  const s = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_sessions WHERE revoked_at IS NULL AND family_id IN ${fams}${verC}`).bind(...bindC).first<{ n: number }>();
+  if (s?.n) tx.run(`UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE revoked_at IS NULL AND family_id IN ${fams}${verU}`, bind,
     { entity: 'portal_sessions', entityId: familyId, action: 'revoke', after: { reason, rows: s.n } });
-  const l = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_logins WHERE status IN ('queued','sent') AND family_id IN ${fams}${ver}`).bind(...(obsoleteVersionsOnly ? [list, familyId] : [list])).first<{ n: number }>();
-  if (l?.n) tx.run(`UPDATE portal_logins SET status = 'expired', updated_at = ?2 WHERE status IN ('queued','sent') AND family_id IN ${fams}${ver}`, bind,
+  const l = await env.DB.prepare(`SELECT COUNT(*) AS n FROM portal_logins WHERE status IN ('queued','sent') AND family_id IN ${fams}${verC}`).bind(...bindC).first<{ n: number }>();
+  if (l?.n) tx.run(`UPDATE portal_logins SET status = 'expired', updated_at = ?2 WHERE status IN ('queued','sent') AND family_id IN ${fams}${verU}`, bind,
     { entity: 'portal_logins', entityId: familyId, action: 'expire', after: { reason, rows: l.n } });
 }
 async function familyAndMerged(db: D1Database, familyId: string): Promise<string[]> {

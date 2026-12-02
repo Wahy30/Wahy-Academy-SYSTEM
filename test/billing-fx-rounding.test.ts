@@ -13,9 +13,13 @@ describe('R1: expectedEgp rounds sign-symmetrically', () => {
     }
   });
   it('positive rounding behavior is unchanged (half up)', () => {
-    expect(expectedEgp(150, 48_500_000)).toBe(expectedEgp(150, 48_500_000));
+    expect(expectedEgp(150, 48_500_000)).toBe(7275); // 150 × 48.5 بالظبط
+    expect(expectedEgp(618_829_656, 1_500_000)).toBe(928_244_484); // زوج Gemini: 618829656 × 1.5
+    expect(expectedEgp(-618_829_656, 1_500_000)).toBe(-928_244_484);
     expect(expectedEgp(1, 1_500_000)).toBe(2); // 1.5 → 2 (half up)
     expect(expectedEgp(1, 1_499_999)).toBe(1); // 1.4999999 → 1
     expect(expectedEgp(0, 48_500_000)).toBe(0);
+    expect(Object.is(expectedEgp(0, 48_500_000), -0)).toBe(false); // مفيش صفر سالب
+    expect(Object.is(expectedEgp(-0, 48_500_000), -0)).toBe(false);
   });
 });

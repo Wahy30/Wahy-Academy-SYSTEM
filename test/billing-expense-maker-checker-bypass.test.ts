@@ -31,22 +31,22 @@ const hist = (id: string, version: number, status: string, actor: string | null)
 describe('D6: maker-checker NULL-subquery bypass is unreachable', () => {
   it('refuses a confirm row with NULL actor', async () => {
     const { id, version } = await confirmed(); const before = await business();
-    await expect(hist(id, version + 1, 'confirmed', null)).rejects.toThrow();
+    await expect(hist(id, version + 1, 'confirmed', null)).rejects.toThrow(/billing_expense_(immutable|conflict)/);
     expect(await business()).toEqual(before);
   });
   it('refuses a void row with NULL actor (legit transition)', async () => {
     const { id, version } = await confirmed(); const before = await business();
-    await expect(hist(id, version + 1, 'voided', null)).rejects.toThrow();
+    await expect(hist(id, version + 1, 'voided', null)).rejects.toThrow(/billing_expense_(immutable|conflict)/);
     expect(await business()).toEqual(before);
   });
   it('refuses a version skip (void at version 9)', async () => {
     const { id } = await confirmed(); const before = await business();
-    await expect(hist(id, 9, 'voided', 'user:u_admin')).rejects.toThrow();
+    await expect(hist(id, 9, 'voided', 'user:u_admin')).rejects.toThrow(/billing_expense_(immutable|conflict)/);
     expect(await business()).toEqual(before);
   });
   it('refuses a status anomaly (confirm after confirm, prev row not draft)', async () => {
     const { id, version } = await confirmed(); const before = await business();
-    await expect(hist(id, version + 1, 'confirmed', 'user:u_admin')).rejects.toThrow();
+    await expect(hist(id, version + 1, 'confirmed', 'user:u_owner2')).rejects.toThrow(/billing_expense_(immutable|conflict)/); // مؤكد تاني مش هو المنشئ: maker-checker بيعدّي وحارس الحالة بيرفض
     expect(await business()).toEqual(before);
   });
 });

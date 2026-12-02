@@ -34,7 +34,7 @@ const money = (minor: number, c: string) => (c === 'USD' ? '$' : c + ' ') + (min
 
 export function Portal() {
   const [token] = useState(takeToken);
-  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'ready' | 'off' | 'error' | 'badlink'>('loading'), [email, setEmail] = useState('');
+  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState('');
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const load = async () => {
     try {
@@ -44,15 +44,20 @@ export function Portal() {
       setView(await r.json()); setState('ready');
     } catch { setState('error'); }
   };
-  useEffect(() => { void (async () => {
-    if (hasLogoutPending('portal')) { const p = await post('/portal/logout', {}); if (p.ok || p.status === 401) clearLogoutPending('portal'); } // خروج معلّق ← يتعاد الأول
+  const boot = async () => {
+    if (hasLogoutPending('portal')) { // خروج معلّق ← يتعاد الأول؛ لو فشل بنوقف زي شاشة الموظفين (مراجعة F2) ومابنكملش verify ولا تحميل بيانات
+      const p = await post('/portal/logout', {});
+      if (p.ok || p.status === 401) clearLogoutPending('portal');
+      else return setState('logoutpending');
+    }
     if (token) {
       const r = await post('/portal/verify', { t: token });
       if (r.status === 404) return setState('off');
       if (!r.ok) { await post('/portal/logout', {}); return setState('badlink'); } // لينك بايظ ← منعرضش بيانات أي جلسة قديمة
     }
     await load();
-  })(); }, []);
+  };
+  useEffect(() => { void boot(); }, []);
   const ask = async () => { const r = await post('/portal/login', { email: email.trim() }); setState(r.status === 404 ? 'off' : r.ok ? 'sent' : 'error'); };
   const out = async () => {
     if (logoutBusy) return;
@@ -68,6 +73,10 @@ export function Portal() {
     {state === 'loading' && <p role="status">Loading…</p>}
     {state === 'off' && <p>The family page is not available yet.</p>}
     {state === 'error' && <p role="alert">Something went wrong. Please try again.</p>}
+    {state === 'logoutpending' && <>
+      <p role="alert">Could not sign you out. Check your connection and try again.</p>
+      <button type="button" onClick={() => { setState('loading'); void boot(); }}>Retry</button>
+      <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>Stay signed in</button></>}
     {state === 'badlink' && <><p role="alert">This link is not valid or has expired. Request a new link.</p>
       <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
       <label>Email <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>

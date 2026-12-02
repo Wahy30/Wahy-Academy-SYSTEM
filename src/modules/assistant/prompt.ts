@@ -31,5 +31,5 @@ export function buildDataBlock(role: Role, fields: PromptField[]): string {
   return DATA_NOTICE + '\n' + DATA_OPEN + '\n' + body + '\n' + DATA_CLOSE;
 }
 // فحص مخرجات مسودة المتابعة: ممنوع لينكات/إيميلات/تليفونات/أسعار أو خصومات (القاعدة اللي في التعليمات).
-const DRAFT_BANNED = /(https?:\/\/|www\.|[^\s@]+@[^\s@]+\.[^\s@]+|(?:\+?\d[\d\s-]{6,}\d)|جنيه|دولار|سعر|أسعار|خصم|تخفيض|EGP|USD|\$)/i;
+const DRAFT_BANNED = /(https?:\/\/|www\.|wa\.me\/|bit\.ly\/|t\.me\/|[^\s@]+@[^\s@]+\.[^\s@]+|(?:\+?[\d٠-٩۰-۹][\d٠-٩۰-۹\s-]{6,}[\d٠-٩۰-۹])|جنيه|دولار|سعر|أسعار|خصم|تخفيض|EGP|USD|\$)/i;
 export const draftClean = (text: string) => !DRAFT_BANNED.test(text);

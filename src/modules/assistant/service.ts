@@ -314,12 +314,13 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   let toolResult = '';
   try {
     const route = await ask(ctx, [
-      'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
-      'الأدوات:', TOOL_LIST,
       'سياق المستخدم والسؤال:',
       buildDataBlock(row.role as Role, [...past.slice(-1).map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })), { key: 'staff.chat_text', value: `السؤال: ${question}`, cap: 1000 }]),
       'JSON:',
-    ].join('\n'), 60);
+    ].join('\n'), 60, [
+      'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
+      'الأدوات:', TOOL_LIST,
+    ].join('\n')); // التعليمات في الـ system الثابت، البيانات بس في رسالة الـ user
     const m = route?.match(/\{[\s\S]*\}/);
     if (m) {
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };

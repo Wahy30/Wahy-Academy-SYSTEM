@@ -26,8 +26,10 @@ export const AUDIENCE_SYNC_JOB = 'meta.audienceSync';
 export const CAPI_BATCH = 50;
 export const AUDIENCE_BATCH = 200;
 export const REMOVE_BATCH = 200;
-/** إزالة أكتر من العدد ده دفعة واحدة (وهي كمان أكتر من نصف السجل) ← وقف أمان «review_required» من غير أي إزالة (قرار قابل للتعديل بموافقة أحمد). */
+/** إزالة أكتر من العدد ده في تشغيل واحد ← وقف أمان «review_required» من غير أي إزالة (قرار بالأشد أمانًا، قابل للتعديل بموافقة أحمد). */
 export const REMOVAL_SAFETY_MAX = 500;
+/** وأكتر من نصف السجل بردو بيوقف — بس فوق حد أدنى صغير عشان الجمهور الصغير (٣ أعضاء كلهم opt-out) يفضل بيتنضف عادي. */
+export const REMOVAL_SAFETY_MIN = 50;
 export const AUDIENCE_REMOVE_JOB = 'meta.audienceRemove';
 export const CAPI_MAX_ATTEMPTS = 5;
 /** ميتا بترفض أحداث أقدم من ٧ أيام. */
@@ -297,7 +299,7 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, {
   if (q?.n) tx.run("UPDATE meta_events SET status = 'skipped', skip_reason = 'family_anonymized', updated_at = ?2 WHERE status = 'queued' AND family_id IN (SELECT value FROM json_each(?1))",
     [JSON.stringify(ids), now.toISOString()], { entity: 'meta_events', entityId: id, action: 'anonymize', after: { rows: q.n } });
   const inAudience = await env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE family_id IN (SELECT value FROM json_each(?1)) AND removed_at IS NULL LIMIT 1').bind(JSON.stringify(ids)).first();
-  if (inAudience) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_id: id });
+  if (inAudience) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_ids: ids }); // الأسرة وكل مصادرها المندمجة (M-1)
 };
 async function mergedFamilyIds(db: D1Database, id: string): Promise<string[]> {
   const r = await db.prepare(`SELECT id FROM families WHERE id IN ${FAMILY_AND_MERGED_SQL}`).bind(id).all<{ id: string }>();
@@ -411,15 +413,25 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   const s = await readCapi(env.DB);
   const current = run.audience_key === 'paid' ? s?.paid_audience_id : s?.current_audience_id;
   if (!s || current !== run.audience_id) return finish('superseded', run.families_sent, null);
+  if (s.paid_audience_id && s.current_audience_id && s.paid_audience_id === s.current_audience_id) // نفس الـ id لجمهورين = خطأ إعداد: السجل مبيفرقش بينهم (S6c)
+    return finish('failed', run.families_sent, 'audience_id_conflict');
   const client = await capiClient(env, s);
   if (!client) return finish('failed', run.families_sent, 'not_configured');
   const cursor0 = job.cursor ?? '1:';
   // مرحلة الإزالة: بعد آخر صفحة استحقاق، أي عضو في السجل last_sent_at أقدم من بداية التشغيل ده بيتشال من ميتا (opt-out/تخفي/قفل بيفضلوا مستهدَفين لولاه).
   if (cursor0.startsWith('rem:')) {
     const afterHash = cursor0.slice(4);
-    const ledgerTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1').bind(run.audience_id).first<{ n: number }>())?.n ?? 0;
+    const ledgerTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).first<{ n: number }>())?.n ?? 0; // المقام: الأعضاء النشطين بس (H3)
     const pendingTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2').bind(run.audience_id, run.started_at).first<{ n: number }>())?.n ?? 0;
-    if (pendingTotal > REMOVAL_SAFETY_MAX && pendingTotal * 2 > ledgerTotal) return finish('failed', run.families_sent, 'review_required'); // وقف أمان ضد مسح الجمهور كله بغلطة
+    if (pendingTotal > REMOVAL_SAFETY_MAX || (pendingTotal > REMOVAL_SAFETY_MIN && pendingTotal * 2 > ledgerTotal)) { // وقف أمان ضد مسح الجمهور كله بغلطة
+      const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
+      infra.addInfra?.(...systemAlertStatements(env.DB, {
+        dedupeKey: 'meta_audience_review_required:' + run.id,
+        title: `مزامنة جمهور ميتا (${run.audience_key}) وقفت عند وقف الأمان: ${pendingTotal} إزالة من أصل ${ledgerTotal} عضو في السجل — مراجعة المالك مطلوبة قبل أي حذف`,
+        actor: tx.actor, now,
+      }));
+      return finish('failed', run.families_sent, 'review_required', run.removed_count ?? 0);
+    }
     const pageRows = await env.DB.prepare(
       `SELECT member_hash, em_hash, ph_hash FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2 AND member_hash > ?3 ORDER BY member_hash LIMIT ?4`,
     ).bind(run.audience_id, run.started_at, afterHash, REMOVE_BATCH + 1).all<{ member_hash: string; em_hash: string | null; ph_hash: string | null }>();
@@ -436,8 +448,8 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
       if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);
       return finish('failed', run.families_sent, err.code, run.removed_count ?? 0);
     }
-    for (const m of rem) tx.run('UPDATE meta_audience_members SET removed_at = ?3, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
-      [run.audience_id, m.member_hash, at], { entity: 'meta_audience_members', entityId: run.audience_id + ':' + m.member_hash, action: 'removed' });
+    for (const m of rem) tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+      [run.audience_id, m.member_hash, at], { entity: 'meta_audience_members', entityId: run.audience_id + ':' + m.member_hash, action: 'removed' }); // الـ hashes بتتمسح بعد تأكيد الإزالة (H2 — tombstone بس)
     const removed = (run.removed_count ?? 0) + rem.length;
     if (!remLast) {
       tx.run('UPDATE meta_audience_runs SET removed_count = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, removed, at, 'running'],
@@ -448,12 +460,26 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   }
   const [seqRaw, after] = cursor0.split(/:(.*)/s) as [string, string];
   const seq = Number(seqRaw) || 1;
+  if (seq === 1) { // فحص مبكر قبل أي مكالمة إضافة: لو الاستحقاق بهُجر (أو الاستعلام اتكسر) الإزالة المحتملة بتتوقف قبل ما يحصل أي تغيير (H3)
+    const eligibleCount = await audienceFamiliesCount(env.DB, run.audience_key);
+    const activeLedger = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).first<{ n: number }>())?.n ?? 0;
+    const potential = Math.max(0, activeLedger - eligibleCount);
+    if (potential > REMOVAL_SAFETY_MAX || (potential > REMOVAL_SAFETY_MIN && potential * 2 > Math.max(activeLedger, 1))) {
+      const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
+      infra.addInfra?.(...systemAlertStatements(env.DB, {
+        dedupeKey: 'meta_audience_review_required:' + run.id,
+        title: `مزامنة جمهور ميتا (${run.audience_key}) وقفت قبل الإرسال: حتى ${potential} إزالة محتملة من أصل ${activeLedger} عضو نشط — مراجعة المالك مطلوبة`,
+        actor: tx.actor, now,
+      }));
+      return finish('failed', 0, 'review_required', 0);
+    }
+  }
   const page = await audienceFamiliesPage(env.DB, run.audience_key, after ?? '', AUDIENCE_BATCH + 1);
   const batch = page.slice(0, AUDIENCE_BATCH), last = page.length <= AUDIENCE_BATCH;
-  const rows: [string, string][] = [];
+  const rows: { em: string; ph: string; familyId: string }[] = [];
   for (const f of batch) {
     const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
-    if (h.em || h.ph) rows.push([h.em ?? '', h.ph ?? '']);
+    if (h.em || h.ph) rows.push({ em: h.em ?? '', ph: h.ph ?? '', familyId: f.family_id }); // الأسرة من غير أي قناة اتصال مبتبوصش محاذاة السجل (H1)
   }
   if (seq === 1 && rows.length === 0 && last) { // ميتا مبتقبلش استبدال بقائمة فاضية: منعملش usersreplace، وبنكمل لمرحلة الإزالة عشان اللي بقاش مستحق يتشال.
     const pending = (await env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2 LIMIT 1').bind(run.audience_id, run.started_at).first());
@@ -461,9 +487,9 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
     return { cursor: 'rem:', done: false, processed: 0 };
   }
   try {
-    if (rows.length || last) {
+    if (rows.length) { // usersreplace بصفوف فاضية ممنوع حتى في آخر صفحة (ذيل من غير قنوات اتصال) — جلسة ميتا بتنقضي والسجل هو المرجع
       const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + rows.length;
-      await client.replaceAudienceBatch(run.audience_id, rows, { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) });
+      await client.replaceAudienceBatch(run.audience_id, rows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) });
     }
   } catch (e) {
     const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
@@ -471,13 +497,13 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
     return finish('failed', run.families_sent, err.code);
   }
   const sent = run.families_sent + rows.length;
-  for (let i = 0; i < rows.length; i++) {
-    const [em, ph] = rows[i]!;
-    const mh = await sha256Hex(em + ':' + ph);
+  for (const r of rows) {
+    const mh = await sha256Hex(r.em + ':' + r.ph);
+    // الـ hash المشترك بين أسرتين (نفس الإيميل+التليفون) بيفضل مملوك لأول أسرة — مبيتحولش (قرار بالأشد أمانًا، قابل للعكس بموافقة أحمد).
     tx.run(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?7)
-      ON CONFLICT (audience_id, member_hash) DO UPDATE SET last_sent_at = excluded.last_sent_at, removed_at = NULL, remove_error = NULL, updated_at = excluded.updated_at`,
-      [run.audience_id, mh, run.audience_key, em || null, ph || null, batch[i]!.family_id, at],
+      ON CONFLICT (audience_id, member_hash) DO UPDATE SET last_sent_at = excluded.last_sent_at, removed_at = NULL, remove_error = NULL, em_hash = excluded.em_hash, ph_hash = excluded.ph_hash, updated_at = excluded.updated_at`,
+      [run.audience_id, mh, run.audience_key, r.em || null, r.ph || null, r.familyId, at],
       { entity: 'meta_audience_members', entityId: run.audience_id + ':' + mh, action: 'sent' });
   }
   if (last) {
@@ -493,18 +519,27 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
 /** إزالة فورية لأسرة واحدة من كل الجماهير المتظبطة (opt-out/تخفي/دمج) — مش مستنية مزامنة الأسبوع. */
 export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, at = now.toISOString();
-  const familyId = (job.payload as { family_id?: unknown } | null)?.family_id;
-  if (typeof familyId !== 'string') return { cursor: 'done', done: true };
+  const payload = job.payload as { family_id?: unknown; family_ids?: unknown; member_hash?: unknown } | null;
+  const familyIds = Array.isArray(payload?.family_ids) ? (payload!.family_ids as unknown[]).filter((x): x is string => typeof x === 'string') : typeof payload?.family_id === 'string' ? [payload.family_id] : [];
+  const memberHash = typeof payload?.member_hash === 'string' ? payload.member_hash : null; // S2b: الـ hash المشترك بيتشال لو أي أسرة بتستخدمه عملت opt-out (الأشد أمانًا)
+  if (!familyIds.length && !memberHash) return { cursor: 'done', done: true };
+  const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE removed_at IS NULL AND (family_id IN (SELECT value FROM json_each(?1)) OR member_hash = ?2)').bind(JSON.stringify(familyIds), memberHash ?? '')
+    .all<{ audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>(); // المصادر المندمجة كمان (M-1)
+  const list = members.results ?? [];
+  if (!list.length) return { cursor: 'done', done: true };
   const s = await readCapi(env.DB);
   const client = s ? await capiClient(env, s) : null;
-  if (!s || !client) return { cursor: 'done', done: true }; // مفيش ربط: المزامنة الأسبوعية هتلحق الإزالة
-  const members = await env.DB.prepare('SELECT audience_id, member_hash, em_hash, ph_hash FROM meta_audience_members WHERE family_id = ?1 AND removed_at IS NULL').bind(familyId)
-    .all<{ audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null }>();
-  const byAudience = new Map<string, NonNullable<typeof members.results>>();
-  for (const m of members.results ?? []) {
-    if (m.audience_id !== s.paid_audience_id && m.audience_id !== s.current_audience_id) continue; // جمهور قديم اتغيرت إعداداته: إزالته قرار المالك (مسجل في الخطة)
-    byAudience.set(m.audience_id, [...(byAudience.get(m.audience_id) ?? []), m]);
+  if (!client) { // مفيش ربط (أو staging): الأعضاء بيفضلوا نشطين بـ hashesهم والمزامنة الأسبوعية هتلحقهم — والمالك بيتنبه (S5c)
+    const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
+    infra.addInfra?.(...systemAlertStatements(env.DB, {
+      dedupeKey: 'meta_audience_remove_blocked:' + job.id,
+      title: `طلب إزالة خصوصية من جمهور ميتا اتأجل: مفيش ربط شغال و ${list.length} عضو لسه نشطين ببياناتهم المشفرة — المزامنة هتلحقهم بعد الربط`,
+      actor: tx.actor, now,
+    }));
+    return { cursor: 'done', done: true };
   }
+  const byAudience = new Map<string, typeof list>();
+  for (const m of list) byAudience.set(m.audience_id, [...(byAudience.get(m.audience_id) ?? []), m]); // S6: الإزالة لجمهور السطر نفسه حتى لو الإعدادات اتغيرت — طلب الخصوصية ميتأجلش
   for (const [audId, list] of byAudience) {
     try {
       const r = await client.removeAudienceBatch(audId, list.map((m) => [m.em_hash ?? '', m.ph_hash ?? '']));
@@ -514,9 +549,15 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
       if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);
       for (const m of list) tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
         [audId, m.member_hash, err.code, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'remove_failed' });
+      const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
+      infra.addInfra?.(...systemAlertStatements(env.DB, { // S8c: فشل نهائي في إزالة خصوصية = تنبيه مالك
+        dedupeKey: 'meta_audience_remove_failed:' + job.id + ':' + audId,
+        title: `فشل نهائي في إزالة ${list.length} عضو من جمهور ميتا (${err.code}) — الأعضاء لسه نشطين وتدخل المالك مطلوب`,
+        actor: tx.actor, now,
+      }));
       continue;
     }
-    for (const m of list) tx.run('UPDATE meta_audience_members SET removed_at = ?3, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+    for (const m of list) tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
       [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
   }
   return { cursor: 'done', done: true };
@@ -530,8 +571,12 @@ export const onOptOutAudience: EventHandler<'family.optOutRequested' | 'family.u
     const f = await ctx.env.DB.prepare('SELECT contact_opt_out FROM families WHERE id = ?1').bind(id).first<{ contact_opt_out: number }>();
     if (f?.contact_opt_out !== 1) return;
   }
-  const has = await ctx.env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE family_id = ?1 AND removed_at IS NULL LIMIT 1').bind(id).first();
-  if (has) ctx.tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_id: id });
+  const fam = await ctx.env.DB.prepare(`SELECT f.email, (SELECT c.phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.deleted_at IS NULL AND c.phone_e164 IS NOT NULL ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1) AS phone FROM families f WHERE f.id = ?1`).bind(id)
+    .first<{ email: string | null; phone: string | null }>();
+  const h: { em: string | null; ph: string | null } = fam ? await hashedIdentity({ email: fam.email, phoneE164: fam.phone }) : { em: null, ph: null };
+  const mh = h.em || h.ph ? await sha256Hex((h.em ?? '') + ':' + (h.ph ?? '')) : null;
+  const has = await ctx.env.DB.prepare('SELECT 1 FROM meta_audience_members WHERE removed_at IS NULL AND (family_id = ?1 OR member_hash = ?2) LIMIT 1').bind(id, mh ?? '').first();
+  if (has) ctx.tx.enqueueJob(AUDIENCE_REMOVE_JOB, { family_id: id, member_hash: mh }); // S2b: لو الـ hash مشترك بين أسرتين، opt-out أي واحدة بيشيله (الأشد أمانًا، والمزامنة الجاية ترجعه لو التانية مستحقة)
 };
 
 /** Cron اليومي: مزامنة أسبوعية تلقائية (يوم الاتنين بتوقيت القاهرة) لأي جمهور متظبط. */

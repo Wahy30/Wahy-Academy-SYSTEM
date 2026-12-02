@@ -17,4 +17,10 @@ describe('logout-pending scopes', () => {
     clearLogoutPending('staff');
     expect(hasLogoutPending('staff')).toBe(false);
   });
+  it('F4: a legacy shared marker is claimed by the first scope that asks, then removed', () => {
+    sessionStorage.setItem('wahy.logoutPending', '1');
+    expect(hasLogoutPending('staff')).toBe(true);
+    expect(sessionStorage.getItem('wahy.logoutPending')).toBeNull(); // اتنقل ومفيش نسخة تانية
+    expect(hasLogoutPending('portal')).toBe(false);
+  });
 });

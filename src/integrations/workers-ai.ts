@@ -15,7 +15,7 @@ export function estimateNeurons(promptChars: number, outputTokens: number): numb
 export function scrub(text: string): string {
   return text
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[إيميل]')
-    .replace(/https?:\/\/\S+/g, '[لينك]')
+    .replace(/(?:https?:\/\/|www\.|wa\.me\/|bit\.ly\/|t\.me\/)\S*/g, '[لينك]')
     .replace(/[+٠-٩0-9][\d٠-٩\s().-]{6,}[\d٠-٩]/g, '[رقم]');
 }
 

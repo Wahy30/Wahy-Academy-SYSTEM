@@ -93,6 +93,29 @@ describe('family portal (PublicPages)', () => {
     expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBe('1');
     expect(sessionStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // علامة منفصلة لكل جلسة
   });
+  it('F2: a failed pending portal logout retry blocks data (like staff) until retried or cancelled', async () => {
+    window.history.replaceState(null, '', '/portal');
+    sessionStorage.setItem('wahy.logoutPending.portal', '1');
+    logoutStatus = 500;
+    await render(<Portal />);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull(); // وقف، مكملش تحميل
+    expect(meCalls).toBe(0); // مفيش بيانات قبل ما الخروج يتحسم
+    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBe('1'); // العلامة فضلت
+    logoutStatus = 200;
+    await click('Retry');
+    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
+    expect(meCalls).toBeGreaterThanOrEqual(1); // بعد نجاح الخروج التحميل كمل
+  });
+  it('F2: stay signed in cancels the pending marker and loads', async () => {
+    window.history.replaceState(null, '', '/portal');
+    sessionStorage.setItem('wahy.logoutPending.portal', '1');
+    logoutStatus = 500;
+    await render(<Portal />);
+    await click('Stay signed in');
+    expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
+    expect(meCalls).toBeGreaterThanOrEqual(1);
+    expect(host.textContent).toContain('Assalamu alaikum Amina');
+  });
   it('a failed link verify never loads /portal/me (no previous family data)', async () => {
     window.history.replaceState(null, '', '/portal?t=fake-link-token');
     verifyStatus = 401;

@@ -25,6 +25,14 @@ export async function sha256Hex(s: string): Promise<string> {
   return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** HMAC-SHA256 hex بمفتاح base64 (pepper). المفتاح بيتقرأ من secret، مش من الريبو. */
+export async function hmacSha256Hex(keyB64: string, msg: string): Promise<string> {
+  const raw = Uint8Array.from(atob(keyB64), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const d = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
+  return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** مقارنة بوقت ثابت (مش بتقف عند أول فرق). */
 export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;

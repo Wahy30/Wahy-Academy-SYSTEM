@@ -6,7 +6,7 @@ import type { Tx } from '../../contracts/module';
 type TxLike = Pick<Tx, 'run' | 'actor'>;
 import { normalizeEmail, normalizePhoneForMeta } from '../../integrations/meta-capi';
 import { normalizePhone } from '../../shared/phone';
-import { sha256Hex } from '../../shared/crypto';
+import { hmacSha256Hex, sha256Hex } from '../../shared/crypto';
 import { ulid } from '../../shared/ulid';
 
 export type OptOutChannel = 'messages' | 'ads';
@@ -58,6 +58,11 @@ function canonicalPhoneForSuppression(raw: string | null | undefined): string | 
 export async function suppressionMatchIdentities(input: { email?: string | null; phones?: readonly (string | null)[] }): Promise<Identity[]> {
   const out = await suppressionIdentities(input);
   const seen = new Set(out.map((i) => `${i.kind}:${i.hash}`));
+  if (pepper) { // صفوف اتكتبت قبل ضبط الـ pepper (sha256 سادة لنفس الصيغة القانونية) لسه مطابقة
+    const ce = canonicalEmailForSuppression(input.email ?? null);
+    if (ce) { const h = await sha256Hex(ce); if (!seen.has(`email:${h}`)) { out.push({ kind: 'email', hash: h }); seen.add(`email:${h}`); } }
+    for (const raw of input.phones ?? []) { const cp = canonicalPhoneForSuppression(raw); if (cp) { const h = await sha256Hex(cp); if (!seen.has(`phone:${h}`)) { out.push({ kind: 'phone', hash: h }); seen.add(`phone:${h}`); } } }
+  }
   const legacyEmail = normalizeEmail(foldDigits(input.email ?? '').normalize('NFKC').replace(/[​‌‍﻿]/g, '') || null);
   if (legacyEmail) {
     const hash = await sha256Hex(legacyEmail);
@@ -73,14 +78,19 @@ export async function suppressionMatchIdentities(input: { email?: string | null;
   return out;
 }
 
+/** P10: pepper هاش الكبت (secret الـ Worker SUPPRESSION_PEPPER، base64). متضبط = الكتابة بـ HMAC-SHA256("v1|kind|canonical")؛ مش متضبط = sha256 سادة زي الأول.
+ * فقدان الـ pepper = فقدان مطابقة الصفوف المفتاحية — لازم نسخة احتياطية عند المالك (runbook). البحث بيغطي دايمًا الهاش القديم كمان. */
+let pepper: string | undefined;
+export function setSuppressionPepper(p: string | undefined) { pepper = p && p.length >= 32 ? p : undefined; }
+const keyedHash = (kind: 'email' | 'phone', canonical: string) => (pepper ? hmacSha256Hex(pepper, `v1|${kind}|${canonical}`) : sha256Hex(canonical));
 /** هويات الأسرة بصيغة الـ hash (رقم → phone، إيميل → email). المدخل الخام مبيتحفظش. */
 export async function suppressionIdentities(input: { email?: string | null; phones?: readonly (string | null)[] }): Promise<Identity[]> {
   const out: Identity[] = [];
   const e = canonicalEmailForSuppression(input.email ?? null);
-  if (e) out.push({ kind: 'email', hash: await sha256Hex(e) });
+  if (e) out.push({ kind: 'email', hash: await keyedHash('email', e) });
   for (const raw of input.phones ?? []) {
     const p = canonicalPhoneForSuppression(raw);
-    if (p) out.push({ kind: 'phone', hash: await sha256Hex(p) });
+    if (p) out.push({ kind: 'phone', hash: await keyedHash('phone', p) });
   }
   return out;
 }

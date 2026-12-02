@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   // مفيش R2 (CLAUDE.md v2.2 — قاعدة «مجاني بس، من غير كارت»).
+  /** P10: pepper هاش سجل الكبت (base64، ٣٢ بايت). اختياري لحد ما المالك يضبطه كـ secret. */
+  SUPPRESSION_PEPPER?: string;
   APP_ENV: 'local' | 'staging' | 'production';
   // Fail-closed staging outbound guard (see src/integrations/outbound-guard.ts): absent = every real third-party call blocked on staging.
   STAGING_OUTBOUND_ENABLED?: string;

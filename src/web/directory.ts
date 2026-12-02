@@ -5,7 +5,7 @@ import { api, apiSessionGeneration, type Me } from './api';
 import { can, permissionScope } from './access';
 
 export interface FamilyName { parent_name: string | null; children: Record<string, string> }
-export interface Directory { teacherList: () => { id: string; name: string }[]; teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null }
+export interface Directory { teacherList: () => { id: string; name: string }[]; teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null; teachersReady: boolean }
 
 const MAX_FAMILIES = 100;
 // Short-lived cache: entries expire after CACHE_TTL_MS and a new login/logout session never reuses them, so a permission change shows up within seconds.
@@ -51,12 +51,13 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   const familiesAllowed = !!me && can(me, 'families.read');
   const ids = useMemo(() => familiesAllowed ? [...new Set(familyIds.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, MAX_FAMILIES) : [], [familiesAllowed, familyIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const [teachers, setTeachersRaw] = useState<Record<string, string>>(() => (keep && known.teachers.get(skey(me))) || {});
+  const [tDone, setTDone] = useState(() => !!(keep && known.teachers.get(skey(me))));
   const setTeachers = (t: Record<string, string>) => { if (keep) known.teachers.set(skey(me), t); setTeachersRaw(t); };
   const [families, setFamilies] = useState<Record<string, FamilyName>>(() => (keep && known.families.get(skey(me))) || {});
   useEffect(() => {
     if (!teachersAllowed) return;
     let live = true;
-    loadTeachers(me!).then(t => { if (live) setTeachers(t); }, () => undefined);
+    loadTeachers(me!).then(t => { if (live) { setTeachers(t); setTDone(true); } }, () => { if (live) setTDone(true); });
     return () => { live = false; };
   }, [teachersAllowed, me]);
   useEffect(() => {
@@ -67,6 +68,7 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   }, [ids, me]);
   return {
     teacherList: () => Object.entries(teachers).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+    teachersReady: !teachersAllowed || tDone,
     teacher: id => (id && teachers[id]) || null,
     family: id => (id && families[id]) || null,
     child: (fid, cid) => (fid && cid && families[fid]?.children[cid]) || null,

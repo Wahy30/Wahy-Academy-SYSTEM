@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
+import { profileProblem } from '../../../shared/academy-profile';
 import { normalizeAcademy } from '../../billing/ui/invoice/academy';
 
 const FIELDS: { key: keyof AcademyInfo; label: string; hint?: string; dir?: 'ltr'; area?: boolean }[] = [
@@ -19,7 +20,10 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
   const [form, setForm] = useState<AcademyInfo | null>(null), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
   useEffect(() => { const ac = new AbortController(); api<unknown>('GET', '/settings/academy', undefined, ac.signal).then(v => { if (!ac.signal.aborted) setForm(normalizeAcademy(v)); }).catch(() => { if (!ac.signal.aborted) setMsg({ ok: false, text: 'تعذر تحميل بيانات الأكاديمية، أعد المحاولة.' }); }); return () => ac.abort(); }, []);
   async function save(e: FormEvent) {
-    e.preventDefault(); if (!form || busy || !canEdit) return; setBusy(true); setMsg(null);
+    e.preventDefault(); if (!form || busy || !canEdit) return;
+    const bad = profileProblem(form);
+    if (bad) { const f = FIELDS.find(x => x.key === bad); setMsg({ ok: false, text: f ? 'القيمة في حقل «' + f.label + '» غير صالحة. ' + (f.hint ?? 'راجع الصيغة والطول.') : 'راجع القيم المدخلة.' }); return; }
+    setBusy(true); setMsg(null);
     try { setForm(normalizeAcademy(await api<unknown>('PATCH', '/settings/academy', form))); setMsg({ ok: true, text: 'تم الحفظ. الفواتير الجديدة هتقرأ البيانات دي.' }); }
     catch { setMsg({ ok: false, text: 'لم يتم الحفظ. راجع القيم: البريد والرقم والموقع بصيغة صحيحة والمسار يبدأ بـ /.' }); }
     finally { setBusy(false); }

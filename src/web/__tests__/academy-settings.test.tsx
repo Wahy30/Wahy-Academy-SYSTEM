@@ -17,6 +17,14 @@ it('owner edits the academy details and saves them with one PATCH', async () => 
   expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(1); expect((calls.find(c => c.method === 'PATCH')!.body as Record<string, string>).email).toBe('a@b.co');
   expect(host.querySelector('[role=status]')?.textContent).toContain('تم الحفظ');
 });
+it('a bad value names the field in Arabic and sends nothing', async () => {
+  fake(); await act(async () => root.render(<AcademySettings canEdit />));
+  const inputs = [...host.querySelectorAll('input')] as HTMLInputElement[];
+  await set(inputs[2]!, 'www.example.com');
+  await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(0);
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('مسار الشعار');
+});
 it('a server rejection shows a visible reason, and a non-owner sees disabled fields with no save button', async () => {
   fake(400); await act(async () => root.render(<AcademySettings canEdit />));
   await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));

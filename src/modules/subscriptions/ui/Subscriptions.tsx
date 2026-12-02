@@ -32,5 +32,5 @@ function DetailLoader({me,id,labels,onChange,onLifecycle}:{me:Me;id:string;label
   const family=useResource(sub&&readFamilyNames(me)?sub.family_id:null,s=>familyNames(me,sub!.family_id,s));
   if(detail.resource.status==='error')return <ErrorState message={detail.resource.message} retry={detail.reload}/>;
   if(!sub)return <LoadingState/>;
-  return <><SubscriptionDetail me={me} subscription={sub} labels={labels} family={family.resource.status==='ready'?family.resource.data:null}/><SubscriptionActions me={me} subscription={sub} onChange={()=>onChange(sub)} onLifecycle={kind=>onLifecycle(sub,kind)}/></>;
+  return <><SubscriptionDetail me={me} subscription={sub} labels={labels} family={family.resource.status==='ready'?family.resource.data:null} familyPending={family.resource.status==='loading'}/><SubscriptionActions me={me} subscription={sub} onChange={()=>onChange(sub)} onLifecycle={kind=>onLifecycle(sub,kind)}/></>;
 }

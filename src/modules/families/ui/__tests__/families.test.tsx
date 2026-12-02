@@ -120,6 +120,14 @@ describe('families sales guards',()=>{
     await expect(changeFamily(me('owner'),current.family,{method:'PATCH',suffix:'',body:{}},signal())).rejects.toMatchObject({code:'forbidden'});
     expect(requests('PATCH','/api/families/'+id)).toHaveLength(0);
   });
+  it('family detail hides rows that have no value, and shows them when set',async()=>{
+    current=card({email:null,state_city:null,language:null,notes:null,country:null,priority:null} as Partial<Family>);await render('owner',id);
+    const dts=()=>[...host.querySelectorAll('.sales-details dt')].map(d=>d.textContent);
+    for(const t of ['البريد الإلكتروني','الولاية / المدينة','اللغة','الملاحظات','الدولة','الأولوية'])expect(dts()).not.toContain(t);
+    expect(host.querySelector('.sales-details')?.textContent).not.toContain('—');
+    act(()=>root.unmount());root=createRoot(host);current=card({email:'a@b.co',language:'ar'});await render('owner',id);
+    expect(dts()).toEqual(expect.arrayContaining(['البريد الإلكتروني','اللغة']));
+  });
   it('blocks_family_detail_outside_sales_scope',async()=>{
     current=card({assignee_id:other});await expect(getFamily(me('sales'),id,signal())).rejects.toMatchObject({code:'not_found'});
   });

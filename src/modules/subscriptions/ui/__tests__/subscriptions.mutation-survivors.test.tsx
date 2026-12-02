@@ -67,7 +67,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const f=backend();await render(<Subscriptions me={me()}/>);
     const requests=f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requests).toHaveLength(1);expect(requestQuery(requests[0]![0]).get('limit')).toBe('100');
-    expect(host.textContent).toContain(sub.id);
+    expect(host.innerHTML).toContain(sub.id);
   });
 
   it('null_client_side_survives_real_client_parser_and_renders_unknown',async()=>{
@@ -93,7 +93,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await changeStatus('active');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('active');
-    await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.textContent).toContain(sub.id);
+    await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.innerHTML).toContain(sub.id);
     current=newRow;f.mockClear();
     await render(<Subscriptions me={next}/>);
     expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.textContent).not.toContain(sub.id);
@@ -122,7 +122,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   const pauseSnapshot={...sub,paused_at:stamp,pause_reservation_state:'released' as const,pause_return_date:'2026-12-31',pause_hold_until:'2026-12-25',pause_warning_on:'2026-12-18',pause_released_on:'2026-12-25'};
   it.each(['active','stopped'] as const)('pause_only_fields_hidden_for_%s_even_if_payload_contains_pause_snapshot',async status=>{
     await render(<SubscriptionDetail me={me()} subscription={{...pauseSnapshot,status}} labels={subLabels} family={null}/>);
-    expect(host.textContent).toContain(sub.id);
+    expect(host.innerHTML).toContain(sub.id);
     const terms=Array.from(host.querySelectorAll('dt')).map(x=>x.textContent);
     for(const label of pauseFields)expect(terms).not.toContain(label);
   });

@@ -573,6 +573,18 @@ describe('M32 FX conversion and M33 owner current account',()=>{
     const pnl=(await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE a.account_type IN ('revenue','expense','contra_revenue')").first<{n:number}>())!.n;
     expect(pnl).toBe(0);
   });
+  it('posted owner drawings, contributions and fx conversions are NOT flagged unsupported_source (t20 audit)',async()=>{
+    const cash=await acct('cash');
+    await recordOwnerContribution(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1000,posting_date:'2026-01-10'});
+    await recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:300,posting_date:'2026-01-10'});
+    const flagged=await env.DB.prepare("SELECT source_type,source_id FROM ledger_legacy_journal_issues WHERE issue='unsupported_source' AND source_type IN ('owner_drawing','owner_contribution','fx_conversion')").all();
+    expect(flagged.results).toEqual([]);
+  });
+  it('invalid ledger fields names the unknown or missing field',async()=>{
+    const { fields } = await import('../src/modules/billing/ledger-common');
+    expect(()=>fields({transaction_id:'x',bogus:1},['transaction_id','account_id'])).toThrow(/unknown field bogus/);
+    expect(()=>fields({transaction_id:'x'},['transaction_id','account_id'])).toThrow(/missing field account_id/);
+  });
   it('is refused while the sources are switched off (production gate)',async()=>{
     await run("UPDATE financial_source_types SET active=0 WHERE code IN ('fx_conversion','owner_drawing','owner_contribution')");
     const cash=await acct('cash');

@@ -6,7 +6,11 @@ import { requireScope,type Ctx } from './service';
 
 export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/ledger_(duplicate|immutable|mapping_conflict|post_conflict|line_conflict|finalize_conflict|unposted)|UNIQUE constraint failed: (journal_|ledger_|financial_|period_locks)/i.test(String(e));
 export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k))||keys.some(k=>!Object.prototype.hasOwnProperty.call(input,k)))return invalid('invalid ledger fields');
+  if(!input||typeof input!=='object'||Array.isArray(input))return invalid('invalid ledger fields: an object is required');
+  const unknown=Object.keys(input).find(k=>!keys.includes(k));
+  if(unknown)return invalid(`invalid ledger fields: unknown field ${unknown}`);
+  const missing=keys.find(k=>!Object.prototype.hasOwnProperty.call(input,k));
+  if(missing)return invalid(`invalid ledger fields: missing field ${missing}`);
   return input as Record<string,unknown>;
 }
 export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid('invalid ledger code');return v;}

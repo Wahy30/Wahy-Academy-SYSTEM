@@ -58,6 +58,8 @@ export const ledgerSourcesRoute: RouteHandler = async (c) => { const ctx = await
 export const setLedgerSourceRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const source_type = ledgerCode(c.req.param('code')), b = body(await readJson(c.req.raw));
-  if (Object.keys(b).some((k) => k !== 'active' && k !== 'expected_updated_at') || typeof b.expected_updated_at !== 'string') return invalid('invalid ledger fields');
+  const badKey = Object.keys(b).find((k) => k !== 'active' && k !== 'expected_updated_at');
+  if (badKey) return invalid(`invalid ledger fields: unknown field ${badKey}`);
+  if (typeof b.expected_updated_at !== 'string') return invalid('invalid ledger fields: missing field expected_updated_at');
   return c.json(await setFinancialSourceActive(ctx, { source_type, active: b.active, expected_updated_at: b.expected_updated_at }));
 };

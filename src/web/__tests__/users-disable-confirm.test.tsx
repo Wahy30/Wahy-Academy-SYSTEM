@@ -24,7 +24,7 @@ it('تعطيل مستخدم بيسأل تأكيد فيه اسمه، والرفض
   vi.stubGlobal('confirm', confirmMock);
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
-    const toggle = () => host.querySelector<HTMLButtonElement>('tbody button')!;
+    const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'فعال (تعطيل)')!;
     await act(async () => toggle().click());
     expect(confirmMock).toHaveBeenCalledOnce();
     expect(String(confirmMock.mock.calls[0][0])).toContain('Fake User');
@@ -40,8 +40,9 @@ it('زر الإضافة بيتقفل أثناء الإرسال — ضغطة مز
     const name = form.querySelector<HTMLInputElement>('input[aria-label="الاسم"]')!;
     const username = form.querySelector<HTMLInputElement>('input[aria-label="اسم المستخدم"]')!;
     const password = form.querySelector<HTMLInputElement>('input[type="password"]')!;
+    const email = form.querySelector<HTMLInputElement>('input[aria-label="الإيميل"]')!;
     await act(async () => {
-      for (const [el, v] of [[name, 'Fake Two'], [username, 'fake_two'], [password, 'password-12345']] as const) {
+      for (const [el, v] of [[name, 'Fake Two'], [username, 'fake_two'], [email, 'fake_two@example.test'], [password, 'password-12345']] as const) {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
         setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));
       }
@@ -69,7 +70,7 @@ it('ضغطتين متزامنتين في نفس اللحظة = طلب إنشاء
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
     const form = host.querySelector('form')!;
-    for (const [sel, v] of [['input[aria-label="الاسم"]', 'Fake Two'], ['input[aria-label="اسم المستخدم"]', 'fake_two'], ['input[type="password"]', 'password-12345']] as const) {
+    for (const [sel, v] of [['input[aria-label="الاسم"]', 'Fake Two'], ['input[aria-label="اسم المستخدم"]', 'fake_two'], ['input[aria-label="الإيميل"]', 'fake_two@example.test'], ['input[type="password"]', 'password-12345']] as const) {
       const el = form.querySelector<HTMLInputElement>(sel)!;
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));

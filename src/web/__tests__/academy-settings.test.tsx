@@ -11,7 +11,7 @@ function fake(patchStatus = 200) { vi.stubGlobal('fetch', vi.fn(async (url: stri
 const set = async (el: HTMLInputElement | HTMLTextAreaElement, v: string) => { const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }); };
 it('owner edits the academy details and saves them with one PATCH', async () => {
   fake(); await act(async () => root.render(<AcademySettings canEdit />));
-  const inputs = [...host.querySelectorAll('input')] as HTMLInputElement[]; expect(inputs.filter(i => i.type !== "checkbox")).toHaveLength(7);
+  const inputs = [...host.querySelectorAll('input')] as HTMLInputElement[]; expect(inputs.filter(i => i.type !== "checkbox" && i.type !== "file")).toHaveLength(7);
   await set(inputs[4]!, 'a@b.co');
   await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(1); expect((calls.find(c => c.method === 'PATCH')!.body as Record<string, string>).email).toBe('a@b.co');

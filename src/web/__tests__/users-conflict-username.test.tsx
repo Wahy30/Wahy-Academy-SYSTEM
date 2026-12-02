@@ -19,8 +19,9 @@ it('409 بسبب اسم مستخدم متاخد ← رسالة عربية واض
     const name = form.querySelector<HTMLInputElement>('input[aria-label="الاسم"]')!;
     const username = form.querySelector<HTMLInputElement>('input[aria-label="اسم المستخدم"]')!;
     const password = form.querySelector<HTMLInputElement>('input[type="password"]')!;
+    const email = form.querySelector<HTMLInputElement>('input[aria-label="الإيميل"]')!;
     await act(async () => {
-      for (const [el, v] of [[name, 'Fake Two'], [username, 'fake_two'], [password, 'password-12345']] as const) {
+      for (const [el, v] of [[name, 'Fake Two'], [username, 'fake_two'], [email, 'fake_two@example.test'], [password, 'password-12345']] as const) {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
         setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));
       }

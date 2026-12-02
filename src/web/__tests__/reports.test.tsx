@@ -37,7 +37,7 @@ describe('reports dashboard pilot',()=>{
     await click('الساعات والنمو');expect(host.textContent).toContain('غير متاح');expect(host.textContent).not.toContain(numberText(9999999));
     await click('أسباب التوقف');expect(host.querySelector('.reports-desktop-reasons table')).not.toBeNull();expect(host.querySelector('.reports-mobile-reasons .reports-reason-card')?.textContent).toContain('سبب تجريبي');
     expect(reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname)).toEqual(['/api/reports/funnel','/api/reports/hours','/api/reports/stop-reasons']);
-    expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/'))).toBe(true);
+    expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/')||url==='/api/settings/academy')).toBe(true);
   });
   it('cxn39: marketing ads tab consumes /reports/marketing-ads (never /reports/ads) and shows ad-only metrics with small-sample hiding',async()=>{
     const actor=me('marketing'),cnt=(v:number|null,s=false)=>({value:v,small_sample:s}),met=(v:number|null,s=false,reason:string|null=null)=>({value:v,small_sample:s,reason});

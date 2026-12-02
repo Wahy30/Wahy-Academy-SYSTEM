@@ -3,7 +3,7 @@
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
-import { api, errorText, type Me } from '../../../web/api';
+import { api, errorText, HttpError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
 import { formatDate } from '../../../web/format';
@@ -123,6 +123,7 @@ type NoteRow = { id: string; amount: number; currency: Currency; reason_code: st
 type InvoiceCredit = { invoice: { id: string; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
 const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'الخدمة اتلغت', other: 'سبب تاني' };
 const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
+export const MAKER_CHECKER_TEXT = 'اللي عمل المسودة مينفعش يأكدها بنفسه. لازم مالك أو أدمن تاني يأكدها.';
 export const CREDIT_CONFLICTS: Readonly<Record<string, string>> = {
   'confirmed invoice unavailable': 'الفاتورة دي مش متأكدة في الحسابات أو مش متاحة، فمينفعش عليها إشعار دائن.',
   'creditable balance exceeded': 'المبلغ أكبر من اللي فاضل يتعمل عليه إشعار دائن في الفاتورة دي.',
@@ -149,7 +150,7 @@ function CreditNoteSection({ me }: { me: Me }) {
   };
   const i = data?.invoice, amount = parseMinor(amountText), canCreate = !!i && i.managed && !!reason && amount !== null && amount > 0 && amount <= (data?.creditable ?? 0);
   const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'اتعملت مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
-  const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مدفوعة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
+  const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS).catch((e: unknown) => { throw e instanceof HttpError && e.status === 403 ? new HttpError(403, 'forbidden', undefined, MAKER_CHECKER_TEXT) : e; }), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مدفوعة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
   return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>

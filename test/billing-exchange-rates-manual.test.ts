@@ -81,3 +81,11 @@ describe('M45 manual exchange rate',()=>{
     expect(await recordManualRate(ctx(),v({effective_date:'2031-04-09',rate:48.6}))).toMatchObject({status:'manual',rate_scaled:48_600_000});
   });
 });
+describe('QA3 two different manual rates on one day',()=>{
+  it('the baseline used for later rates is the latest-created row of the day (effective_date DESC, id DESC)',async()=>{
+    await recordManualRate(ctx(),v({rate:55.5}));
+    await recordManualRate(ctx(),v({rate:55.6}));
+    // 57.2 is 2.88% from 55.6 (no confirmation) but 3.06% from 55.5 (would need confirmation)
+    expect(await recordManualRate(ctx(),v({effective_date:'2031-04-10',rate:57.2}))).toMatchObject({rate_scaled:57_200_000,status:'manual'});
+  });
+});

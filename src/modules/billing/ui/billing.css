@@ -270,4 +270,5 @@
   .billing-scroll.overdue-table { overflow-x: visible; }
   .billing-scroll.overdue-table .cell-status { min-width: 0; }
   .billing-scroll.overdue-table .cell-id { max-width: 100%; }
+  .billing-scroll.mobile-cards tbody tr { height: auto; }
 }

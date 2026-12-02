@@ -105,7 +105,7 @@ it('disconnect during an observed pull prevents its financial commit',async()=>{
 it('reads the current account day without adding a daily spend row', async () => {
   const rt = runtime();
   const staging: Env = {
-    ...local, APP_ENV: 'staging', META_LIVE_READ_ENABLED: 'true', META_LIVE_PULL_ENABLED: 'true',
+    ...local, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes', META_LIVE_READ_ENABLED: 'true', META_LIVE_PULL_ENABLED: 'true',
     META_GRAPH_VERSION: 'v24.0', META_CONVERSATION_ACTION: 'conversation',
     META_LEAD_ACTION: 'lead', META_ACTION_ATTRIBUTION_WINDOWS: '7d_click', META_ACTION_REPORT_TIME: 'impression',
   };

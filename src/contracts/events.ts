@@ -45,6 +45,9 @@ export const EVENT_NAMES = [
   'payment.refunded',
   'task.created',
   'task.escalated',
+  // بند الاستعادة ١: كود استعادة اتصدر أو اتسترد مُعلَّم ← tasks بترفع تنبيه نظام.
+  'auth.resetCodeIssued',
+  'auth.resetCodeFlagged',
   'whatsapp.messageReceived', // مرحلة ٢
   'whatsapp.windowExpiring', // مرحلة ٢
   // المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦): families ربطت رسالة برقم جديد بكارت (اتعمل أو اتلقى) ← conversations تربط سجل الرسايل.
@@ -124,6 +127,9 @@ export interface EventPayloads {
   'payment.refunded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
   'task.created': { taskId: Ulid; typeKey: string };
   'task.escalated': { taskId: Ulid };
+  /** بند الاستعادة ١: ids بس — مفيش كود ولا نص حر في الحدث. issuedBy = مُصدر الكود (للمطابقة في التنبيه المُعلَّم). */
+  'auth.resetCodeIssued': { codeId: Ulid; userId: Ulid; issuedBy: Ulid };
+  'auth.resetCodeFlagged': { codeId: Ulid; userId: Ulid; issuedBy: Ulid };
   'whatsapp.messageReceived': { messageId: Ulid; familyId: Ulid | null };
   'whatsapp.windowExpiring': { familyId: Ulid; windowUntil: IsoDateTime };
   'whatsapp.familyResolved': { messageId: Ulid; familyId: Ulid; created: boolean };

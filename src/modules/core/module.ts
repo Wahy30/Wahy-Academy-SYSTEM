@@ -43,11 +43,13 @@ export const def: ModuleDef = {
     // Former account.self route (base line 32): allow revocation before MFA completes, not access to account.self.
     { method: 'POST', path: '/auth/logout', handler: 'authLogout', permission: PUBLIC_GUARDED, guard: 'logout_session', bodyMedia: 'application/json' },
     { method: 'POST', path: '/auth/password', handler: 'authChangePassword', permission: 'account.self' },
+    // استرداد كود استعادة كلمة السر (عام بنفس rate limit الدخول — التخمين قفل مش كشف)
+    { method: 'POST', path: '/auth/password-reset/redeem', handler: 'authRedeemResetCode', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     // المستخدمين (المالك بس)
     { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
     { method: 'POST', path: '/users', handler: 'usersCreate', permission: 'users.manage' },
     { method: 'PATCH', path: '/users/:id', handler: 'usersUpdate', permission: 'users.manage' },
-    { method: 'POST', path: '/users/:id/password', handler: 'usersResetPassword', permission: 'users.manage' },
+    { method: 'POST', path: '/users/:id/password-reset-code', handler: 'usersIssueResetCode', permission: 'users.manage' },
     { method: 'POST', path: '/users/:id/2fa/reset', handler: 'usersReset2fa', permission: 'users.manage' },
     // الأسماء المعروضة (المفاتيح ثابتة في الكود)
     { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
@@ -66,9 +68,9 @@ export const def: ModuleDef = {
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
   tables: [
     'settings', 'settings_change_history', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
-    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials',
+    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials', 'password_reset_codes',
   ],
-  emits: [],
+  emits: ['auth.resetCodeIssued', 'auth.resetCodeFlagged'],
   handles: {
     'teacher.suspended': 'onTeacherSuspended',
     'family.mergeAuditRedaction': 'onMergeAuditRedaction',

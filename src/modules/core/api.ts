@@ -4,7 +4,7 @@ import { readJsonObject } from '../../shared/body';
 import { recordHealthCheck, checkCronHealth, readFailedJobCounts } from './service';
 import { ApiError } from '../../contracts/api';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
-import { changeOwnPassword, createUser, getUserView, listUsers, resetPassword, resetTwoFactor, updateUser } from './users';
+import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
 import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
@@ -137,9 +137,15 @@ export const usersUpdate: RouteHandler = async (c) => {
   await requireHumanForOwner(c, c.req.param('id')!);
   return c.json({ user: await updateUser(c.env.DB, c.var.tx, meId(c), c.req.param('id')!, await body(c), new Date()) });
 };
-export const usersResetPassword: RouteHandler = async (c) => {
+/** الإدارة بتصدر كود استعادة مرة واحدة — مبتحطش كلمة سر لحد (تشديد أمني، بند الاستعادة ١). الكود بيظهر في الرد ده بس. */
+export const usersIssueResetCode: RouteHandler = async (c) => {
   await requireHumanForOwner(c, c.req.param('id')!);
-  await resetPassword(c.env.DB, c.var.tx, c.req.param('id')!, await body(c), new Date());
+  const now = new Date();
+  const issued = await issueResetCode(c.env.DB, c.var.tx, meId(c), await currentSessionId(c, now), c.req.raw, c.req.param('id')!, now);
+  return c.json(issued);
+};
+export const authRedeemResetCode: RouteHandler = async (c) => {
+  await redeemResetCode(c.env.DB, c.var.tx, c.env, c.req.raw, await body(c), new Date());
   return c.json({ ok: true });
 };
 export const usersReset2fa: RouteHandler = async (c) => {

@@ -4,7 +4,9 @@ import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { ApiError } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
-import { hashPassword, verifyPassword } from '../../shared/crypto';
+import { decryptSecret, hashPassword, randomBytes, sha256Hex, verifyPassword } from '../../shared/crypto';
+import { verifyTotp } from '../../shared/totp';
+import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
 import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, revokeAllSessions, usernameKey, type UserRow } from './auth';
@@ -127,16 +129,82 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   return after;
 }
 
-/** المالك بيحط كلمة سر مؤقتة (والمستخدم يغيرها من «حسابي»). بتقفل كل جلساته. */
-export async function resetPassword(db: D1Database, tx: Tx, id: string, input: Record<string, unknown>, now: Date) {
+/* استعادة كلمة السر بكود مرة واحدة (تشديد كلود/أحمد ٢ ديسمبر — البند ١):
+   - الإدارة مبتحطش كلمة سر لحد أبدًا — بتصدر كود يتسلّم للشخص نفسه (مفيش إيميل للمستخدمين)، وهو اللي بيختار كلمة سره.
+   - الكود بيظهر مرة واحدة لحظة الإصدار وبيتخزن hash بس. صلاحيته ٣٠ دقيقة (افتراضي أأمن، قابل للمراجعة)، وكود واحد نشط لكل مستخدم.
+   - كل إصدار بيرفع تنبيه لطابور الإدارة. الاسترداد من نفس IP/جلسة المصدر بيتعلّم وبيترفع تنبيه تاني.
+   - مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم كود الـ TOTP كمان. كلمة السر القديمة بتموت فورًا مع قفل كل الجلسات. */
+const RESET_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // من غير محارف متشابهة (0/O و 1/I/L)
+export const RESET_CODE_TTL_MIN = 30;
+const resetCodeHash = (code: string) => sha256Hex(`password-reset:${code.trim().toUpperCase()}`);
+
+function generateResetCode(): string {
+  const bytes = randomBytes(10);
+  let out = '';
+  for (const b of bytes) out += RESET_CODE_ALPHABET[b % RESET_CODE_ALPHABET.length];
+  return out;
+}
+
+export interface IssuedResetCode { code: string; expires_at: string }
+
+/** إصدار كود استعادة لمستخدم (users.manage). الكود بيرجع في الرد مرة واحدة بس ومبيتحفظش أبدًا بصيغة مقروءة. */
+export async function issueResetCode(db: D1Database, tx: Tx, issuerId: string, issuerSessionId: string | null, req: Request, id: string, now: Date): Promise<IssuedResetCode> {
   if (!(await getUserView(db, id))) throw new ApiError('not_found', 'user not found');
-  const password = checkPassword(input.password);
-  tx.run(`UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1`, [id, await hashPassword(password), now.toISOString()], {
-    entity: 'users',
-    entityId: id,
-    action: 'password_reset',
+  const at = now.toISOString(), codeId = ulid(), code = generateResetCode(), expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MIN * 60_000).toISOString();
+  tx.run(`UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL`, [id, at], {
+    entity: 'password_reset_codes', entityId: id, action: 'revoke_previous',
   });
-  revokeAllSessions(tx, id, now);
+  tx.run(
+    `INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, issuer_session_id, issuer_ip_hash, created_at, expires_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+    [codeId, id, await resetCodeHash(code), issuerId, issuerSessionId, await sha256Hex(`reset-ip:${req.headers.get('CF-Connecting-IP') ?? 'unknown'}`), at, expiresAt],
+    { entity: 'password_reset_codes', entityId: codeId, action: 'issue', after: { user_id: id, issued_by: issuerId, expires_at: expiresAt } },
+  );
+  // تنبيه لطابور الإدارة مع كل كود بيتصدر: الحدث بيتكتب في نفس الـ batch، فمفيش إصدار بيعدي من غير تنبيه.
+  // جدول tasks ملك وحدة tasks — التنبيه نفسه بيتعمل في handler الحدث (dedupe على معرف الكود).
+  tx.emit('auth.resetCodeIssued', { codeId, userId: id, issuedBy: issuerId });
+  await tx.commit();
+  return { code, expires_at: expiresAt };
+}
+
+/** استرداد الكود: الشخص نفسه بيختار كلمة سر جديدة. عام (public_guarded) بنفس rate limit الدخول. */
+export async function redeemResetCode(db: D1Database, tx: Tx, env: Env, req: Request, input: Record<string, unknown>, now: Date) {
+  const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
+  const keys = [await usernameKey(username || 'unknown'), await ipKey(req)];
+  await assertNotLocked(db, keys, now);
+  const fail = async (reason: string): Promise<never> => { recordFailure(tx, keys, now, reason); await tx.commit(); throw new ApiError('validation', 'الكود غير صالح أو منتهي.'); };
+  const user = username ? await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL AND active = 1`).bind(username).first<UserRow>() : null;
+  if (!user) return fail('bad_reset_code');
+  const row = await db
+    .prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`)
+    .bind(user.id)
+    .first<{ id: string; code_hash: string; issued_by: string; issuer_session_id: string | null; issuer_ip_hash: string | null; expires_at: string }>();
+  if (!row || row.expires_at <= now.toISOString()) return fail('bad_reset_code');
+  if (typeof input.code !== 'string' || (await resetCodeHash(input.code)) !== row.code_hash) return fail('bad_reset_code');
+  // مستخدم الـ 2FA: الكود لوحده مش كفاية أبدًا
+  if (user.totp_secret_enc) {
+    const secret = await decryptSecret(user.totp_secret_enc, env.TOTP_ENC_KEY, user.id);
+    const step = await verifyTotp(secret, typeof input.totp === 'string' ? input.totp : '', now, user.totp_last_step);
+    if (step === null) return fail('bad_reset_totp');
+    tx.run(`UPDATE users SET totp_last_step = ?2 WHERE id = ?1`, [user.id, step], { entity: 'users', entityId: user.id, action: 'totp_step' });
+  }
+  // علّم الاسترداد من نفس IP المصدر (أو نفس جلسته لو وصلت) — تنبيه منفصل
+  const requesterIpHash = await sha256Hex(`reset-ip:${req.headers.get('CF-Connecting-IP') ?? 'unknown'}`);
+  const flagged = requesterIpHash === row.issuer_ip_hash;
+  const password = checkPassword(input.password);
+  // ممنوع كودين يتستهلكوا في نفس اللحظة: اتأكد إن الكود لسه غير مستخدم جوه نفس الـ batch
+  tx.assert('SELECT 1 FROM password_reset_codes WHERE id = ?1 AND used_at IS NULL AND revoked_at IS NULL', [row.id]);
+  // ولا تغيير كلمة سر متزامن يكتب فوق الاسترداد ولا العكس (نفس ضمان changeOwnPassword): الـ hash اللي قريناه لسه هو الحالي.
+  tx.assert('SELECT 1 FROM users WHERE id = ?1 AND password_hash = ?2 AND deleted_at IS NULL', [user.id, user.password_hash]);
+  const at = now.toISOString();
+  tx.run(`UPDATE password_reset_codes SET used_at = ?2, flagged_redeem = ?3 WHERE id = ?1`, [row.id, at, flagged ? 1 : 0], {
+    entity: 'password_reset_codes', entityId: row.id, action: 'redeem', after: { flagged },
+  });
+  tx.run(`UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1`, [user.id, await hashPassword(password), at], {
+    entity: 'users', entityId: user.id, action: 'password_reset_redeem',
+  });
+  revokeAllSessions(tx, user.id, now); // كلمة السر القديمة بتموت فورًا مع كل الجلسات
+  if (flagged) tx.emit('auth.resetCodeFlagged', { codeId: row.id, userId: user.id, issuedBy: row.issued_by });
   await tx.commit();
 }
 

@@ -8,7 +8,11 @@ import { codeFor, loginFull, PW, resetAuth, seedUser, send } from './support/aut
 import { call, testRuntime } from './support/harness';
 import { count } from './support/harness';
 
-beforeEach(resetAuth);
+beforeEach(async () => {
+  // password_reset_codes فيها FK على users ← بتمسح قبل resetAuth (بند الاستعادة ١).
+  await env.DB.prepare('DELETE FROM password_reset_codes').run();
+  await resetAuth();
+});
 
 const ownerCookie = async () => {
   const o = await seedUser('owner', { totp: true });
@@ -83,11 +87,14 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     expect((await send('POST', '/auth/2fa/enroll/confirm', { cookie: r.cookie, body: { code: await codeFor(base32Decode(st.json.secret)) }, ip: '10.4.0.1' })).status).toBe(200);
   });
 
-  it('كلمة سر مؤقتة من المالك، وتغييرها من «حسابي» بالقديمة', async () => {
+  it('كود استعادة من المالك، المستخدم بيختار كلمة سره عند الاسترداد، وتغييرها من «حسابي» بالقديمة', async () => {
     const { cookie } = await ownerCookie();
     const s = await seedUser('teacher');
-    expect((await send('POST', `/users/${s.id}/password`, { cookie, body: { password: 'short' } })).status).toBe(400);
-    expect((await send('POST', `/users/${s.id}/password`, { cookie, body: { password: 'Temp-Fake-Pass-1' } })).status).toBe(200);
+    // بند الاستعادة ١: الإدارة مبتحطش كلمة سر — بتصدر كود والمستخدم يختار كلمة سره عند الاسترداد.
+    const issued = await send('POST', `/users/${s.id}/password-reset-code`, { cookie, body: {} });
+    expect(issued.status).toBe(200);
+    expect((await send('POST', '/auth/password-reset/redeem', { body: { username: s.username, code: issued.json.code, password: 'short' }, ip: '10.5.0.9' })).status).toBe(400);
+    expect((await send('POST', '/auth/password-reset/redeem', { body: { username: s.username, code: issued.json.code, password: 'Temp-Fake-Pass-1' }, ip: '10.5.0.9' })).status).toBe(200);
     const r = await send('POST', '/auth/login', { body: { username: s.username, password: 'Temp-Fake-Pass-1' }, ip: '10.5.0.1' });
     expect(r.status).toBe(200);
     expect((await send('POST', '/auth/password', { cookie: r.cookie, body: { current: 'wrong-one-xx', next: 'New-Fake-Pass-22' } })).status).toBe(400);
@@ -156,7 +163,7 @@ describe('t22 audit: owner-account protections', () => {
     const rt = testRuntime();
     const t = { token: 'users.manage' as const };
     expect((await call(rt, 'POST', '/api/users', { ...t, body: { name: 'Tok Owner', username: 'tok.owner', role: 'owner', password: PW } })).status).toBe(403);
-    expect((await call(rt, 'POST', `/api/users/${owner.id}/password`, { ...t, body: { password: 'Password1!' } })).status).toBe(403);
+    expect((await call(rt, 'POST', `/api/users/${owner.id}/password-reset-code`, { ...t, body: {} })).status).toBe(403);
     expect((await call(rt, 'POST', `/api/users/${owner.id}/2fa/reset`, { ...t, body: {} })).status).toBe(403);
     expect((await call(rt, 'PATCH', `/api/users/${owner.id}`, { ...t, body: { name: 'Hijacked' } })).status).toBe(403);
     // non-owner targets keep working with a token (existing behavior)
@@ -164,13 +171,15 @@ describe('t22 audit: owner-account protections', () => {
     expect((await call(rt, 'POST', `/api/users/${admin.id}/2fa/reset`, { ...t, body: {} })).status).toBe(200);
   });
 
-  it('an in-flight password change cannot overwrite a concurrent owner reset', async () => {
+  it('an in-flight password change cannot overwrite a concurrent reset-code redeem', async () => {
     const u = await seedUser('teacher');
     const cookie = await loginFull(u);
     const { cookie: oc } = await ownerCookie();
+    const issued = await send('POST', `/users/${u.id}/password-reset-code`, { cookie: oc, body: {} });
+    expect(issued.status).toBe(200);
     const [r1, r2] = await Promise.all([
       send('POST', '/auth/password', { cookie, body: { current: PW, next: 'NewPass123!' } }),
-      send('POST', `/users/${u.id}/password`, { cookie: oc, body: { password: 'ResetPass123!' } }),
+      send('POST', '/auth/password-reset/redeem', { body: { username: u.username, code: issued.json.code, password: 'ResetPass123!' } }),
     ]);
     expect([r1.status, r2.status].filter((x) => x === 200)).toHaveLength(1);
   });

@@ -1,0 +1,127 @@
+// تشديد أمني (بند الاستعادة ١): الإدارة مبتحطش كلمة سر لحد — كود مرة واحدة يظهر مرة، والشخص يختار كلمة سره.
+import { env } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { runOutbox } from '../src/worker/outbox';
+import { codeFor, loginFull, PW, resetAuth, rt, seedUser, send } from './support/auth-harness';
+
+beforeEach(async () => {
+  // password_reset_codes فيها FK على users ← بتمسح قبل resetAuth.
+  await env.DB.prepare(`DELETE FROM password_reset_codes`).run();
+  await env.DB.prepare(`DELETE FROM tasks WHERE dedupe_key LIKE 'reset_code_%'`).run();
+  await env.DB.prepare(`DELETE FROM event_handlers_done`).run();
+  await env.DB.prepare(`DELETE FROM events`).run();
+  await resetAuth();
+});
+// تنبيهات الأكواد بتتعمل من الأحداث (وحدة tasks) — بنفرّغ الـ outbox قبل التحقق منها.
+const flush = () => runOutbox(env, rt, new Date());
+
+async function ownerCookie() {
+  const owner = await seedUser('owner', { totp: true });
+  return loginFull(owner);
+}
+const issue = (cookie: string, id: string, ip?: string) => send('POST', `/users/${id}/password-reset-code`, { body: {}, cookie, ip });
+const redeem = (body: Record<string, unknown>, ip?: string, cookie?: string) => send('POST', '/auth/password-reset/redeem', { body, ip, cookie });
+const alertRows = (prefix: string) => env.DB.prepare(`SELECT * FROM tasks WHERE dedupe_key LIKE ?1`).bind(`${prefix}%`).all();
+
+describe('استعادة كلمة السر بكود مرة واحدة', () => {
+  it('المسار القديم (الإدارة تحط كلمة سر) اتشال — 404', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher');
+    const r = await send('POST', `/users/${t.id}/password`, { body: { password: 'fake-NewPassword-1' }, cookie });
+    expect(r.status).toBe(404);
+  });
+
+  it('الإصدار بيرجع الكود مرة واحدة وبيرفع تنبيه، والاسترداد بيغير كلمة السر وبيقتل القديمة وكل الجلسات', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher');
+    const teacherCookie = await loginFull(t, '203.0.113.9');
+    const r = await issue(cookie, t.id, '198.51.100.10');
+    expect(r.status).toBe(200);
+    expect(r.json.code).toMatch(/^[2-9A-HJKMNP-Z]{10}$/);
+    expect(typeof r.json.expires_at).toBe('string');
+    // الكود مش بيتخزن مقروء: مفيش code في أي جدول غير الـ hash
+    const row = await env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1`).bind(t.id).first<{ code_hash: string; issuer_ip_hash: string }>();
+    expect(row).toBeTruthy();
+    expect(JSON.stringify(row)).not.toContain(r.json.code);
+    // تنبيه الإصدار
+    await flush();
+    expect((await alertRows('reset_code_issued:')).results).toHaveLength(1);
+    // الاسترداد من IP مختلف ← مش متعلّم
+    const ok = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' }, '203.0.113.77');
+    expect(ok.status).toBe(200);
+    // الجديدة شغالة، القديمة ميتة، الجلسة القديمة مقفولة
+    expect((await send('POST', '/auth/login', { body: { username: t.username, password: 'fake-NewPassword-9' } })).status).toBe(200);
+    expect((await send('POST', '/auth/login', { body: { username: t.username, password: PW } })).status).toBe(401);
+    expect((await send('GET', '/auth/me', { cookie: teacherCookie })).status).toBe(401);
+    const used = await env.DB.prepare(`SELECT used_at, flagged_redeem FROM password_reset_codes WHERE user_id = ?1`).bind(t.id).first<{ used_at: string | null; flagged_redeem: number }>();
+    expect(used?.used_at).toBeTruthy();
+    expect(used?.flagged_redeem).toBe(0);
+    await flush();
+    expect((await alertRows('reset_code_flagged:')).results).toHaveLength(0);
+  });
+
+  it('الاسترداد من نفس IP المُصدر بيتعلّم وبيترفع تنبيه منفصل', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher');
+    const r = await issue(cookie, t.id, '198.51.100.10');
+    const ok = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' }, '198.51.100.10');
+    expect(ok.status).toBe(200); // بيتعلّم مش بيترفض
+    const row = await env.DB.prepare(`SELECT flagged_redeem FROM password_reset_codes WHERE user_id = ?1`).bind(t.id).first<{ flagged_redeem: number }>();
+    expect(row?.flagged_redeem).toBe(1);
+    await flush();
+    expect((await alertRows('reset_code_flagged:')).results).toHaveLength(1);
+  });
+
+  it('إعادة الإصدار بتسحب الكود القديم — كود واحد نشط لكل مستخدم', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher');
+    const first = await issue(cookie, t.id);
+    const second = await issue(cookie, t.id);
+    expect((await redeem({ username: t.username, code: first.json.code, password: 'fake-NewPassword-9' })).status).toBe(400);
+    expect((await redeem({ username: t.username, code: second.json.code, password: 'fake-NewPassword-9' })).status).toBe(200);
+  });
+
+  it('كود غلط أو منتهي أو لمستخدم بلا كود ← نفس الرسالة العامة 400', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher');
+    const r = await issue(cookie, t.id);
+    const wrong = await redeem({ username: t.username, code: 'ZZZZZZZZZZ', password: 'fake-NewPassword-9' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    const nobody = await redeem({ username: 'no_such_user_at_all', code: r.json.code, password: 'fake-NewPassword-9' });
+    expect(nobody.status).toBe(400);
+    expect(nobody.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    await env.DB.prepare(`UPDATE password_reset_codes SET expires_at = ?1 WHERE user_id = ?2`).bind(new Date(Date.now() - 1000).toISOString(), t.id).run();
+    const expired = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' });
+    expect(expired.status).toBe(400);
+    expect(expired.json.error.message).toBe('الكود غير صالح أو منتهي.');
+  });
+
+  it('مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم TOTP', async () => {
+    const cookie = await ownerCookie();
+    const a = await seedUser('admin', { totp: true });
+    const r = await issue(cookie, a.id);
+    expect((await redeem({ username: a.username, code: r.json.code, password: 'fake-NewPassword-9' })).status).toBe(400);
+    const ok = await redeem({ username: a.username, code: r.json.code, password: 'fake-NewPassword-9', totp: await codeFor(a.secret!) });
+    expect(ok.status).toBe(200);
+    expect((await send('POST', '/auth/login', { body: { username: a.username, password: 'fake-NewPassword-9' } })).json).toEqual({ next: 'totp' });
+  });
+
+  it('كلمة سر قصيرة عند الاسترداد ← 400، ومستخدم متعطل ميستردش', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher');
+    const off = await seedUser('teacher', { active: false });
+    const r1 = await issue(cookie, t.id);
+    expect((await redeem({ username: t.username, code: r1.json.code, password: 'short' })).status).toBe(400);
+    const r2 = await issue(cookie, off.id);
+    expect(r2.status).toBe(200); // الإصدار لحساب متعطل مسموح (التفعيل قرار منفصل)
+    expect((await redeem({ username: off.username, code: r2.json.code, password: 'fake-NewPassword-9' })).status).toBe(400); // لكن الاسترداد لحساب متعطل مرفوض
+  });
+
+  it('مستخدم عادي (مش owner/admin) ميقدرش يصدر كود', async () => {
+    const t = await seedUser('teacher');
+    const teacherCookie = await loginFull(t);
+    const other = await seedUser('sales');
+    expect((await issue(teacherCookie, other.id)).status).toBe(403);
+  });
+});

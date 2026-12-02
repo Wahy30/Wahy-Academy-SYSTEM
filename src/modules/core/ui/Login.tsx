@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 
-type Step = 'password' | 'totp' | 'enroll';
+type Step = 'password' | 'totp' | 'enroll' | 'reset';
 type Next = { next: 'done' | 'totp' | 'enroll' };
 
 /** شاشة الدخول: كلمة السر ← كود 2FA (أو تفعيله أول مرة للمالك والإدارة). */
@@ -11,6 +11,9 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [enroll, setEnroll] = useState<{ secret: string; uri: string } | null>(null);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,10 +29,16 @@ export function Login({ onDone }: { onDone: () => void }) {
     setError(null);
     setBusy(true);
     try {
+      if (step === 'reset' && done) { setDone(false); setStep('password'); return; }
       if (step === 'password') {
         const r = await api<Next>('POST', '/auth/login', { username, password });
         setPassword('');
         go(r);
+      } else if (step === 'reset') {
+        await api('POST', '/auth/password-reset/redeem', { username, code: resetCode, password: newPassword, ...(code ? { totp: code } : {}) });
+        setNewPassword('');
+        setResetCode('');
+        setDone(true); // اتغيرت — ارجع للدخول
       } else if (step === 'totp') go(await api<Next>('POST', '/auth/2fa/verify', { code }));
       else go(await api<Next>('POST', '/auth/2fa/enroll/confirm', { code }));
     } catch (err) {
@@ -72,7 +81,28 @@ export function Login({ onDone }: { onDone: () => void }) {
             )}
           </div>
         )}
-        {step !== 'password' && (
+        {step === 'reset' && !done && (
+          <>
+            <label>
+              اسم المستخدم
+              <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />
+            </label>
+            <label>
+              كود الاستعادة (من الإدارة)
+              <input autoComplete="off" value={resetCode} onChange={(e) => setResetCode(e.target.value.trim().toUpperCase())} required dir="ltr" />
+            </label>
+            <label>
+              كلمة السر الجديدة (١٠ حروف على الأقل)
+              <input type="password" autoComplete="new-password" minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required dir="ltr" />
+            </label>
+            <label>
+              كود التحقق بخطوتين (لو مفعّل على حسابك)
+              <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} dir="ltr" />
+            </label>
+          </>
+        )}
+        {step === 'reset' && done && <p className="note">اتغيرت كلمة السر واتقفلت كل الجلسات القديمة. سجّل دخولك بالجديدة.</p>}
+        {(step === 'totp' || step === 'enroll') && (
           <label>
             الكود من تطبيق التحقق (٦ أرقام)
             <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required dir="ltr" />
@@ -80,8 +110,18 @@ export function Login({ onDone }: { onDone: () => void }) {
         )}
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>
-          {step === 'password' ? 'دخول' : 'تأكيد'}
+          {step === 'password' ? 'دخول' : step === 'reset' && done ? 'رجوع للدخول' : 'تأكيد'}
         </button>
+        {step === 'password' && (
+          <button type="button" className="invoice-secondary" onClick={() => { setError(null); setDone(false); setStep('reset'); }}>
+            عندي كود استعادة كلمة سر
+          </button>
+        )}
+        {step === 'reset' && !done && (
+          <button type="button" className="invoice-secondary" onClick={() => { setError(null); setStep('password'); }}>
+            رجوع للدخول
+          </button>
+        )}
       </form>
     </div>
   );

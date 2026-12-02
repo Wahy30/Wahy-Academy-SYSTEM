@@ -12,7 +12,7 @@ import { whatsappBusinessReminder } from './system-tasks';
 import { onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent, progressReportsDaily } from './phase2';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
-  onTrialOfferSent, onTrialRescheduled, onTrialReopened,
+  onTrialOfferSent, onTrialRescheduled, onTrialReopened, onResetCodeIssued, onResetCodeFlagged,
 } from './handlers';
 
 export const def: ModuleDef = {
@@ -46,6 +46,9 @@ export const def: ModuleDef = {
     'lesson.generationConflict': 'onLessonGenerationConflict',
     'teacher.suspended': 'onTeacherSuspended',
     'subscription.pauseHold': 'onPauseHold',
+    // بند الاستعادة ١: تنبيهات أكواد استعادة كلمة السر.
+    'auth.resetCodeIssued': 'onResetCodeIssued',
+    'auth.resetCodeFlagged': 'onResetCodeFlagged',
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     'lesson.absent': 'onLessonAbsent',
     'lesson.cancelled': 'onLessonScheduleChanged',
@@ -66,7 +69,7 @@ export const module: ModuleImpl = {
   api,
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened, onResetCodeIssued, onResetCodeFlagged,
     onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded,
     onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent,
   },

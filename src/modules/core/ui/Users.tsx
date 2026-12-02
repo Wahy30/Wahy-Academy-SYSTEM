@@ -59,9 +59,14 @@ export function Users({ meId }: { meId: string }) {
     return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }), 'اتحفظ.', true));
   };
   const reloadAfterConflict = () => withPatchLock(async () => { if (await load()) setMsg(conflictMessage); });
+  const [issuedCode, setIssuedCode] = useState<{ name: string; code: string; expires_at: string } | null>(null);
   const resetPw = (u: User) => {
-    const password = window.prompt(`كلمة سر مؤقتة جديدة لـ ${u.name} (١٠ حروف على الأقل):`);
-    if (password) void act(() => api('POST', `/users/${u.id}/password`, { password }), 'اتغيرت كلمة السر واتقفلت جلساته.');
+    // كود استعادة مرة واحدة بيوصل للشخص نفسه — الإدارة مبتحطش كلمة سر لحد (تشديد أمني، بند الاستعادة ١)
+    if (!window.confirm(`إصدار كود استعادة كلمة سر لـ ${u.name}؟ الكود هيظهر مرة واحدة بس، وصالح لمدة ٣٠ دقيقة، وكل إصدار بيرفع تنبيه.`)) return;
+    void act(async () => {
+      const r = await api<{ code: string; expires_at: string }>('POST', `/users/${u.id}/password-reset-code`);
+      setIssuedCode({ name: u.name, code: r.code, expires_at: r.expires_at });
+    }, 'اتصدر الكود — سلّمه للشخص نفسه.');
   };
   const reset2fa = (u: User) => {
     if (window.confirm(`مسح التحقق بخطوتين لـ ${u.name}؟ هيحتاج يفعله تاني.`)) void act(() => api('POST', `/users/${u.id}/2fa/reset`), 'اتمسح.');
@@ -72,6 +77,14 @@ export function Users({ meId }: { meId: string }) {
       <h2>المستخدمين</h2>
       <p className="hint">حساب لكل فرد — مفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة.</p>
       {msg && <p className="note">{msg}</p>}
+      {issuedCode && (
+        <div className="invoice-state" role="alert">
+          <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس — انسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>
+          <p><code className="secret" dir="ltr">{issuedCode.code}</code> <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(issuedCode.code)}>نسخ</button></p>
+          <p className="hint">صالح لحد {new Date(issuedCode.expires_at).toLocaleTimeString('ar-EG')} — صاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
+          <button type="button" className="link" onClick={() => setIssuedCode(null)}>تم، اخفِ الكود</button>
+        </div>
+      )}
       {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>إعادة تحميل القائمة</button>}
       <DataTable label="المستخدمين">
         <thead>
@@ -109,7 +122,7 @@ export function Users({ meId }: { meId: string }) {
               </td>
               <td>
                 <button type="button" className="link" onClick={() => resetPw(u)}>
-                  كلمة سر مؤقتة
+                  كود استعادة
                 </button>
                 {u.totp_enabled && (
                   <button type="button" className="link" onClick={() => reset2fa(u)}>

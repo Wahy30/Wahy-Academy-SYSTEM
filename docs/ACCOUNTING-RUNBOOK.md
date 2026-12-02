@@ -170,3 +170,5 @@ Assistant chat history and permissions: only history rows written by the approve
 First deploy of the versioned chat history (part 52): chat history written before the v=1 marker is intentionally not sent to the model, so the first questions after deploy start without earlier context. This is by design (privacy over continuity).
 
 Suppression pepper (part 56): the Worker secret SUPPRESSION_PEPPER (base64, 32 random bytes) switches new suppression hashes to HMAC-SHA256. Lookups always also match old plain hashes. Before setting it on any environment the owner must keep an offline backup of the value: losing it means keyed rows stop matching and the suppression list is effectively lost. Rotation is not supported yet (one key). Never put the value in chat or the repo.
+
+Pepper rollout check (part 56): an invalid SUPPRESSION_PEPPER makes every request and cron run fail (5xx) on purpose. After setting it on staging, watch 5xx immediately and keep the rollback ready (delete the secret, or put back the previous value) so the Worker returns to plain hashes.

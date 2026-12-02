@@ -154,6 +154,17 @@ it('the void trigger aborts a raw voided row by the confirmer, and actor format 
     await expect(raw('user:u_admin')).resolves.toBeTruthy(); // creator may void (6:36 ruling)
   }finally{await env.DB.batch(guards.map(g=>env.DB.prepare(g.sql)));}
 });
+it('a raw voided row at a skipped version is refused by version continuity, so the 0112 version-1 check always sees the confirmed row',async()=>{
+  await enable();await enable('journal_reversal');
+  const id=await draft(); // creator: admin (v1)
+  await confirm(id); // confirmer: owner (v2)
+  // Gemini contradiction case 1: raw 'voided' at v4 with no v3. Version continuity (MAX+1) refuses it before 0112 is even consulted.
+  await expect(run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,4,'voided','software','USD',1000,?3,'x','y',NULL,'fv_software_1',?3,'correction',?4,'user:u_owner')",ulid(),id,day,at)).rejects.toThrow(/billing_expense_conflict/);
+  // And a second void after a void: transitions allow only confirmed->voided, so v4 after a voided v3 is refused as well.
+  const v=voidInput(id);
+  await voidExpense(ctx(),v); // creator voids at v3
+  await expect(run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,4,'voided','software','USD',1000,?3,'x','y',NULL,'fv_software_1',?3,'correction',?4,'user:u_admin')",ulid(),id,day,at)).rejects.toThrow(/billing_expense_history_transition|billing_expense_conflict/);
+});
 it('void replay by the confirmer after someone else voided is the read-only replay and writes nothing',async()=>{
   await enable();await enable('journal_reversal');
   const id=await draft();await confirm(id); // creator: admin, confirmer: owner

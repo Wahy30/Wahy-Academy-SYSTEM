@@ -80,7 +80,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
       <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح الكارت</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
 
     {(t.family.priority_suggested || (writable && aiOn)) && <div className="convo-priority">
-      <span>الأولوية الحالية: {t.family.priority ? PRIORITY[t.family.priority] ?? t.family.priority : '—'}</span>
+      {t.family.priority&&<span>الأولوية الحالية: {PRIORITY[t.family.priority] ?? t.family.priority}</span>}
       {t.family.priority_suggested && <><span> · المساعد بيقترح: <b>{PRIORITY[t.family.priority_suggested] ?? t.family.priority_suggested}</b>{t.family.priority_suggested_reason && ` (${t.family.priority_suggested_reason})`}</span>
         {writable && <><button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'accept', expected_updated_at: t.family.updated_at }, 'اتغيرت الأولوية.')}>اعتماد</button>
           <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'dismiss', expected_updated_at: t.family.updated_at }, 'اتجاهل الاقتراح.')}>تجاهل</button></>}</>}

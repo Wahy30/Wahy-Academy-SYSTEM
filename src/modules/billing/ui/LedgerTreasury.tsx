@@ -109,7 +109,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <div className="billing-fields"><label>الشهر<input dir="ltr" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></label></div>
         {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <p className="hint">مفيش حركة على حسابات نقدية لحد الشهر ده.</p> : <Table label="المطابقة الشهرية">
           <thead><tr><th scope="col">الحساب</th><th scope="col">رصيد الدفاتر</th><th scope="col">رصيد الكشف</th><th scope="col">الفرق</th><th scope="col">الحالة</th></tr></thead>
-          <tbody>{d.accounts.map((x) => <tr key={x.account_id + x.currency}><td>{x.label}</td><td dir="ltr">{moneyText(x.ledger_balance, x.currency)}</td><td dir="ltr">{x.check ? moneyText(x.check.statement_balance, x.currency) : '—'}</td><td dir="ltr">{x.check ? moneyText(x.check.difference, x.currency) : '—'}</td><td>{!x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق'}</td></tr>)}</tbody>
+          <tbody>{d.accounts.map((x) => <tr key={x.account_id + x.currency}><td>{x.label}</td><td dir="ltr">{moneyText(x.ledger_balance, x.currency)}</td><td dir="ltr">{x.check ? moneyText(x.check.statement_balance, x.currency) : ''}</td><td dir="ltr">{x.check ? moneyText(x.check.difference, x.currency) : ''}</td><td>{!x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق'}</td></tr>)}</tbody>
         </Table>}</Result>}
         <div className="billing-fields">
           <label>الحساب<select value={rAcc} onChange={(e) => setRAcc(e.target.value)}>{opts(a.accounts)}</select></label>

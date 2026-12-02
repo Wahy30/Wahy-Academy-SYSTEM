@@ -39,7 +39,8 @@
   .billing-scroll.overdue-table table { min-width: 0; }
   .billing-scroll.overdue-table td, .billing-scroll.overdue-table th { padding: .5rem .45rem; font-size: .8rem; }
   .billing-scroll.overdue-table .cell-status { min-width: 5.5rem; }
-  .billing-scroll.overdue-table .cell-id { max-width: 7rem; }
+  /* QA على 02l: رقم الفاتورة (ULID بعرض كامل) كان بيقصّ العمود ويوسّع الجدول — اقتطاع بنقاط + title بالكامل. */
+  .billing-scroll.overdue-table .cell-id { display: inline-block; max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 }
 .billing-scroll tbody tr:hover { background: #fcf9f2; }
 .billing-money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: #2e342b; display: inline-block; letter-spacing: .015em; }

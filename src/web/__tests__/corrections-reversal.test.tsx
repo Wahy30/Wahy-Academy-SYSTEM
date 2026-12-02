@@ -70,3 +70,25 @@ describe('payment reversal form', () => {
     expect(button('اعكس الدفعة').disabled).toBe(true);
   });
 });
+
+describe('overdue table invoice id (QA على 02l)', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    const fetch = vi.fn(async (u: string) => {
+      const url = String(u);
+      if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [{ id: INV, family_id: FAM, due_date: '2026-11-20', total: 4000, allocated: 0, balance: 4000, currency: 'USD', marked: false }] });
+      if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
+      return json({ families: [{ id: FAM, parent_name: 'أسرة وهمية' }], teachers: [], rows: [], next_cursor: null });
+    });
+    vi.stubGlobal('fetch', fetch);
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  it('خلية رقم الفاتورة عليها class الاقتطاع وtitle بالرقم الكامل', async () => {
+    await act(async () => root.render(<Corrections me={me} />));
+    const cell = host.querySelector('.overdue-table .cell-id')!;
+    expect(cell.textContent).toBe(INV);
+    expect(cell.getAttribute('title')).toBe(INV);
+    expect(cell.getAttribute('dir')).toBe('ltr');
+  });
+});

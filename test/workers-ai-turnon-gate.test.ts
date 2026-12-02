@@ -4,7 +4,7 @@
 // ٣) مفيش بيانات شخصية خام بتوصل للموديل أبدًا (الثابتة: كل حقل redacted بيعدي على الستر).
 // التشغيل نفسه محتاج توقيع أحمد بعد ما المعيارين ١+٢ يعدّوا — مفيش كود هنا بيشغّل حاجة.
 import { describe, expect, it } from 'vitest';
-import { assistantModel, scrub } from '../src/integrations/workers-ai';
+import { assistantModel, setFakeAssistantModel, scrub } from '../src/integrations/workers-ai';
 import type { Env } from '../src/worker/env';
 import { buildDataBlock, redactNamesIn } from '../src/modules/assistant/prompt';
 import { CASES } from './name-redaction-normalization.test';
@@ -76,5 +76,10 @@ describe('حارس الإرسال الخارجي بيغطي Workers AI (مراج
 
   it('بيئة مجهولة ← ممنوع (fail-closed)', () => {
     expect(assistantModel(envWith({ APP_ENV: 'prodction' }))).toBeNull(); // غلطة كتابة متعمدة
+  });
+
+  it('local من غير موديل وهمي ← ممنوع (الوهمي بس اللي يشتغل محليًا)', () => {
+    setFakeAssistantModel(undefined);
+    expect(assistantModel(envWith({ APP_ENV: 'local' }))).toBeNull();
   });
 });

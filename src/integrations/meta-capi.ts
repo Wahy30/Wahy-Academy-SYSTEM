@@ -138,14 +138,17 @@ export function metaCapiClient(cred: MetaCapiCredential, fetcher: Fetcher = (u, 
         payload: { schema: ['EMAIL', 'PHONE'], data: rows },
         session: { session_id: session.id, batch_seq: session.seq, last_batch_flag: session.last, estimated_num_total: session.estimatedTotal },
       });
-      const n = Number(r.num_received ?? rows.length);
-      return { received: Number.isSafeInteger(n) ? n : rows.length };
+      // تأكيد صريح بس (مراجعة 28 H2): رد فاضي 200 مش نجاح — num_received الناقص/البايبظ = فشل قابل لإعادة المحاولة والدليل بيفضل.
+      const n = Number(r.num_received);
+      if (!Number.isSafeInteger(n)) throw new MetaCapiError('invalid_response', true);
+      return { received: n };
     },
     async removeAudienceBatch(audienceId, rows) {
       if (!ID.test(audienceId)) throw new MetaCapiError('invalid_audience', false);
       const r = await call('DELETE', audienceId + '/users', { payload: { schema: ['EMAIL', 'PHONE'], data: rows } });
-      const n = Number(r.num_received ?? rows.length);
-      return { received: Number.isSafeInteger(n) ? n : rows.length };
+      const n = Number(r.num_received);
+      if (!Number.isSafeInteger(n)) throw new MetaCapiError('invalid_response', true);
+      return { received: n };
     },
   };
 }

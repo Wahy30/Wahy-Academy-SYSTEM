@@ -520,7 +520,8 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   try {
     if (rows.length) { // usersreplace بصفوف فاضية ممنوع حتى في آخر صفحة (ذيل من غير قنوات اتصال) — جلسة ميتا بتنقضي والسجل هو المرجع
       const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + rows.length;
-      await client.replaceAudienceBatch(run.audience_id, rows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) });
+      const ack = await client.replaceAudienceBatch(run.audience_id, rows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) });
+      if (ack.received < rows.length) throw new MetaCapiError('partial_upload', true); // تأكيد ناقص = ممنوع تسجيل الدفعة كلها ناجحة (مراجعة 28 H2)
     }
   } catch (e) {
     const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);

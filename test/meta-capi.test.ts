@@ -17,7 +17,16 @@ const key = b64url(new Uint8Array(32).fill(51));
 const local: Env = { ...env, APP_ENV: 'local', INTEGRATION_ENC_KEY: key };
 const req = (method: string, path: string, role: Role | null, body?: unknown) => baseReq(method, path, role, body, local);
 const calls: { url: string; auth: string | null; body: any }[] = [];
-let reply: (url: string) => Response = (url) => new Response(JSON.stringify(url.includes('/events') ? { events_received: 1, fbtrace_id: 'trace-fake' } : url.includes('usersreplace') ? { num_received: 1 } : { id: '987654321' }), { status: 200 });
+// الافتراضي بيرد بتأكيد مطابق للدفعة الفعلية (num_received = عدد الصفوف) — وفاء مع فحص التأكيد الصارم (مراجعة 28 H2).
+const defaultReply = () => (url: string) => {
+  const lastBody = calls[calls.length - 1]?.body;
+  const rows = Array.isArray(lastBody?.payload?.data) ? lastBody.payload.data.length : 0;
+  return new Response(JSON.stringify(
+    url.includes('/events') ? { events_received: 1, fbtrace_id: 'trace-fake' }
+    : url.includes('usersreplace') || url.endsWith('/users') ? { num_received: rows }
+    : { id: '987654321' }), { status: 200 });
+};
+let reply: (url: string) => Response = defaultReply();
 let phoneSeq = 400;
 
 const settle = async () => { for (let i = 0; i < 16; i++) { await runOutbox(local, frt, new Date()); await runJobs(local, frt, new Date(), 20); } };
@@ -55,7 +64,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   setMetaCapiFetcher(undefined);
-  reply = (url) => new Response(JSON.stringify(url.includes('/events') ? { events_received: 1, fbtrace_id: 'trace-fake' } : url.includes('usersreplace') ? { num_received: 1 } : { id: '987654321' }), { status: 200 });
+  reply = defaultReply();
   try { expect(globalThis.fetch).not.toHaveBeenCalled(); } finally { vi.restoreAllMocks(); }
 });
 
@@ -239,6 +248,34 @@ describe('الجماهير', () => {
     // وسجل الجمهور مفيهوش عضو جديد للهوية دي
     const emHash = await sha256Hex(a.email);
     expect(await n('SELECT COUNT(*) AS n FROM meta_audience_members WHERE em_hash = ?1 AND removed_at IS NULL', emHash)).toBe(0);
+  });
+
+  it('كارتان بنفس الرقم (اتحرر من الأول): منع الأول إعلانيًا بيمنع رفع الرقم من التاني (مراجعة 28 H1)', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    await payment(a.id);
+    const atA = (await env.DB.prepare('SELECT updated_at FROM families WHERE id = ?1').bind(a.id).first<{ updated_at: string }>())!.updated_at;
+    expect((await req('POST', `/families/${a.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: atA })).status).toBe(200);
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(a.id).run(); // حرّر الرقم
+    const b = await createCard(a.phone, { email: 'fake.b.phone@example.test' });
+    await payment(b.family.id);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await runJobs(local, frt, new Date(), 20);
+    const raw = JSON.stringify(calls.filter((x) => x.url.includes('usersreplace')).map((x) => x.body));
+    expect(raw).not.toContain(await sha256Hex(a.phone.slice(1))); // الرقم المكبوت مترفعش من الكارت التاني
+  });
+
+  it('كارتان بنفس الإيميل بصيغة مختلفة (نقط جيميل): المنع بيمسك المتغير المكنّى وقت الإرسال (مراجعة 28 H1)', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false, email: 'fake.dotted.shared@gmail.com' });
+    const b = await family({ ad: false, email: 'fakedottedshared@gmail.com' }); // نفس الشخص بتكنية جيميل
+    await payment(a.id); await payment(b.id);
+    const atA = (await env.DB.prepare('SELECT updated_at FROM families WHERE id = ?1').bind(a.id).first<{ updated_at: string }>())!.updated_at;
+    expect((await req('POST', `/families/${a.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: atA })).status).toBe(200);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await runJobs(local, frt, new Date(), 20);
+    const raw = JSON.stringify(calls.filter((x) => x.url.includes('usersreplace')).map((x) => x.body));
+    expect(raw).not.toContain(await sha256Hex('fakedottedshared@gmail.com')); // الصيغة المكنّاة مترفعتش
   });
 });
 

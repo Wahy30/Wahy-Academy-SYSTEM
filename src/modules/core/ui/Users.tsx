@@ -51,7 +51,7 @@ export function Users({ meId }: { meId: string }) {
     createLock.current = true;
     setCreating(true);
     try {
-      await act(() => api('POST', '/users', form), 'اتعمل المستخدم.');
+      await act(() => api('POST', '/users', form, undefined, { 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' }), 'اتعمل المستخدم.');
       setForm({ name: '', username: '', role: 'sales', password: '' });
     } finally {
       createLock.current = false;

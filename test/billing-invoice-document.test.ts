@@ -36,6 +36,10 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect(j).toMatchObject({paid_amount:0,remaining:900}); // read-only settlement: nothing paid yet, balance = total
   expect(j.lines).toEqual([expect.objectContaining({amount:1000,discount_amount:100,child_name:'Fake Child',package_key:'m30_w2'})]);
   expect((await doc(inv.invoice_id,'owner')).status).toBe(200);
+  // service tokens never receive child names (audit #9); human admin/owner do
+  const tr=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});expect(tr.status).toBe(200);
+  expect((await tr.json<{lines:{child_name:string|null}[]}>()).lines.map(l=>l.child_name)).toEqual([null]);
+  expect(((await (await doc(inv.invoice_id,'owner')).json<{lines:{child_name:string}[]}>()).lines[0]).child_name).toBe('Fake Child');
   expect((await doc(ulid())).status).toBe(404);expect((await doc('bad')).status).toBe(400);
   // a draft (second, unconfirmed, other period) returns its status and no image data
   const d2=await createInvoiceDraft(ctx(),{...b,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'} as never);

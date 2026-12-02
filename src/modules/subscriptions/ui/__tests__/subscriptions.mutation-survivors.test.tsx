@@ -96,8 +96,8 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.innerHTML).toContain(sub.id);
     current=newRow;f.mockClear();
     await render(<Subscriptions me={next}/>);
-    expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.textContent).not.toContain(sub.id);
-    expect(host.textContent).toContain(newRow.id);
+    expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.innerHTML).not.toContain(sub.id);
+    expect(host.innerHTML).toContain(newRow.id);
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('form select')?.value).toBe('');
   });

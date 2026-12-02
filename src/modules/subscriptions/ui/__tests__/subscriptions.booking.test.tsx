@@ -142,7 +142,7 @@ describe('booking DOM, loader gates and submit',()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(bookingNow);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s);
+  const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s||b.dataset.id===s);
   const click=async(s:string)=>{const b=button(s);expect(b).toBeDefined();await act(async()=>b!.click());};
   function input(label:string){return Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent?.startsWith(label))?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');}
   async function set(label:string,value:string){

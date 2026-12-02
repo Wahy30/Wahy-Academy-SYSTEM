@@ -157,5 +157,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,[inv.family_id]):new Map<string,string|null>();
   // السداد من نفس استعلام القايمة (قراءة بس). النقدي منفصل عن الإشعارات الدائنة؛ المتبقي = الإجمالي - المسدد (null لو مش متاح، مش صفر).
   const st=await invoiceSettlement(ctx.db,id),settled=st&&st.allocated>=0&&st.allocated<=inv.total?st.allocated:null;
-  return {invoice:inv,lines,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
+  // اسم الطفل نفس قاعدة اسم الأسرة: لمستخدم بشري owner/admin بس (رموز الخدمة والأدوار التانية ترجع null).
+  const human=p.kind==='user'&&(p.role==='owner'||p.role==='admin'),shown=human?lines:lines.map(l=>({...l,child_name:null}));
+  return {invoice:inv,lines:shown,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

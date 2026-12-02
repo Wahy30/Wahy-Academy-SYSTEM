@@ -41,6 +41,19 @@ describe('دورة حياة شات المساعد', () => {
     expect(model).not.toHaveBeenCalled();
     const row = await env.DB.prepare("SELECT status, answer FROM assistant_chats WHERE 1=1").first<{ status: string; answer: string | null }>();
     expect(row?.status).toBe('failed');
+    const usage = await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c, COALESCE(SUM(neurons), 0) AS n FROM assistant_usage').first<{ c: number; n: number }>();
+    expect(usage).toEqual({ c: 0, n: 0 }); // السؤال المتخطي مبيتحسبش على الحد اليومي (الشحن بيحصل مع نداء الموديل بس)
+  });
+
+  it('حساب اتعطل أثناء تنفيذ الموديل ← الرد مبيتكتبش والصف بيفشل', async () => {
+    setFakeAssistantModel({ async complete(p) {
+      await env.DB.prepare('UPDATE users SET active = 0').run(); // الحساب اتعطل وقت النداء
+      return p.endsWith('JSON:') ? '{"tool":"none"}' : 'رد المفروض ميتكتبش';
+    } });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال' })).status).toBe(202);
+    await settle();
+    const row = await env.DB.prepare('SELECT status, answer FROM assistant_chats').first<{ status: string; answer: string | null }>();
+    expect(row).toEqual({ status: 'failed', answer: null });
   });
 
   it('مسح الشات أثناء تنفيذ الرد ← نص الرد مبيتكتبش تاني على الصف المحذوف', async () => {

@@ -5,7 +5,7 @@ import { scopeFor, type Permission } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
 import { addDays, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { getLabels } from '../core/labels';
-import { childNames, countByStage, searchFamiliesForAssistant } from '../families/queries';
+import { scopeWhere, childNames, countByStage, searchFamiliesForAssistant } from '../families/queries';
 import { trialCountsForAssistant } from '../trials/queries';
 import { subscriptionCountsForAssistant } from '../subscriptions/queries';
 import { monthlyRevenueRows, overdueSummaryForAssistant } from '../billing/queries';
@@ -86,8 +86,8 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
       return rows.length ? `${rows.length}${rows.length === 10 ? '+' : ''} مهمة مفتوحة عليك:\n` + rows.map((t) => `- ${t.type_key} — ميعادها ${t.due_at.slice(0, 16).replace('T', ' ')} UTC`).join('\n') : 'مفيش مهام مفتوحة عليك.';
     }
     case 'waiting': {
-      if (!auth(user.id, user.role, 'families.read')) return DENIED;
-      return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db)}`;
+      const a = auth(user.id, user.role, 'families.read'); if (!a) return DENIED;
+      return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db, scopeWhere(a))}`; // بنطاق صلاحية المستخدم (عملاؤه بس لو نطاقه own)
     }
     default: return '';
   }

@@ -344,7 +344,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
   const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
-    ctx.tx.run(`UPDATE assistant_chats SET status = ?2, answer = ?3, updated_at = ?4, safe_history = ?5 WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: status });
+    ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: status });
     return { cursor: status, done: true };
   };
   // audit-28: الحساب لازم يكون لسه فعّال وقت التنفيذ (مش وقت السؤال) — حساب معطّل مبيستهلكش نداء ولا قراءة بدور.

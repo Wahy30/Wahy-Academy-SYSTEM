@@ -226,6 +226,18 @@ describe('lesson actions DOM and form gates',()=>{
     await render(<Lessons me={me()}/>);await click(started.id);await click('إلغاء الحصة');await set('form select','family');await set('textarea','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/cancel');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',note:'fictional'});expect(buttons()).not.toContain('إلغاء الحصة');
   });
+  it('after a reschedule and «رجوع للحصص» no lesson-link card stays on the list',async()=>{
+    const withLink=(l:Lesson):Lesson=>({...l,join_url:'https://meet.example.test/x',join_url_source:'lesson'} as Lesson);
+    const replacement=withLink({...later,id:'fictional-new-lesson',updated_at:version}),old=withLink(started);let rows:Lesson[]=[old];
+    const f=vi.fn(async(url:string,init?:RequestInit)=>{
+      if(init?.method==='POST'){rows=[{...old,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version} as Lesson,replacement];return response({lesson:replacement});}
+      if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
+      return fakeBackend(url,{lessons:rows});
+    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
+    await click('رجوع للحصص');
+    expect([...host.querySelectorAll('h3')].filter(h=>h.textContent==='رابط الحصة')).toHaveLength(0);
+    expect(host.querySelector('form.screen-filters input[type=url]')).toBeNull();
+  });
   it('real reschedule form verifies old link before displaying replacement id',async()=>{
     const replacement={...later,id:'fictional-new-lesson',updated_at:version};let rows:Lesson[]=[started];const f=vi.fn(async(url:string,init?:RequestInit)=>{
       if(init?.method==='POST'){rows=[{...started,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version},replacement];return response({lesson:replacement});}

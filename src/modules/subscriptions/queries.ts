@@ -129,10 +129,12 @@ export const IMPORT_PACKAGE_SQL = 'SELECT 1 FROM packages WHERE id=?1 AND active
 // ---------- النطاق ----------
 
 /** المبيعات: الاشتراكات والحصص وتقارير التقدم للأسر المسندة للحساب ده بس (الإسناد من families.assignee_id)، بغض النظر عن نطاق الصلاحية. غير المبيعات: null. */
-export function salesFamilyScope(auth: Authorization, alias: string): { sql: string; params: unknown[] } | null {
+export function salesFamilyScope(auth: Authorization, alias: string, index?: number): { sql: string; params: unknown[] } | null {
   const p = auth.principal;
   if (p.kind !== 'user' || p.role !== 'sales') return null;
-  return { sql: `${alias}.family_id IN (SELECT id FROM families WHERE assignee_id = ? AND deleted_at IS NULL)`, params: [p.userId] };
+  // Only narrows a read scope the role really has ('all' or 'own'); it never widens a denied or narrower scope.
+  if (auth.scope !== 'all' && auth.scope !== 'own') return null;
+  return { sql: `${alias}.family_id IN (SELECT id FROM families WHERE assignee_id = ${index ? '?' + index : '?'} AND deleted_at IS NULL)`, params: [p.userId] };
 }
 /** نطاق الاشتراكات: all ← الكل · own + مدرس ← اشتراكات ملفه · غير كده ← ولا صف. */
 export function subscriptionScopeWhere(auth: Authorization, alias = 'subscriptions'): { sql: string; params: unknown[] } {

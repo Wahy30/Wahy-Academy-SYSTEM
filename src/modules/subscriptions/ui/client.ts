@@ -210,11 +210,25 @@ export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):P
   if(!nonempty(childId))throw invalid();
   return listSubscriptions(me,{...defaultSubscriptions(),child_id:childId,limit:200},signal);
 }
+const DST=' (in at least one DST period of the year)';
+/** Exact server conflict texts (booking.ts) mapped to safe Arabic reasons; anything else keeps the generic message. */
+export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
+  ["schedule is outside the teacher's availability",'الميعاد برا مواعيد إتاحة المدرس (بتوقيت إتاحته). اختار ميعاد جوه الإتاحة أو عدّل إتاحة المدرس.'],
+  ['schedule overlaps another subscription of this teacher','الميعاد بيتعارض مع اشتراك تاني للمدرس ده.'],
+  ['schedule overlaps another subscription of this child','الميعاد بيتعارض مع اشتراك تاني للطفل ده.'],
+  ['schedule overlaps an upcoming trial or lesson','الميعاد بيتعارض مع تجربة أو حصة جاية.'],
+  ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
+  ['family is disqualified','الأسرة مستبعدة، مينفعش اشتراك جديد ليها.'],
+  ['family was merged; reload','الأسرة اتدمجت في أسرة تانية. حدّث الصفحة.'],
+  ['family was anonymized','الأسرة اتعمل لها إخفاء بيانات.'],
+  ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
+  ['subscription changed since you loaded it; reload','الاشتراك اتغير بعد ما فتحته. حدّث الصفحة.'],
+].flatMap(([k,v])=>[[k,v],[k+DST,v]]));
 export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,signal:AbortSignal,old?:Subscription,now=new Date()):Promise<BookingResult>{
   if(!canBookSubscription(me)||(old&&!canChangeSubscription(me,old)))throw denied();
   const plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now);
   if(!plan)throw invalid();
-  const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal);
+  const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal,BOOKING_CONFLICTS);
   if(!record(v))throw malformed();
   const subscription=parseSubscription(v.subscription,me);
   if(!matchesBooking(subscription,plan)||(seeMoney(me)&&((plan.currency!==undefined&&subscription.currency!==plan.currency)||!matchesBookingMoney(subscription,plan))))throw malformed();

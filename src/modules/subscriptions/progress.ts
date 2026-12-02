@@ -51,11 +51,11 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
 /** الاشتراكات اللي محتاجة تقرير الشهر ده (للمدرس: طلابه النشطين). */
 export async function pendingReports(ctx: Omit<Ctx, 'tx'>) {
   const mine = await myTeacherId(ctx);
-  const month = cairoToday(ctx.now).slice(0, 7), own = salesFamilyScope(ctx.auth, 's');
+  const month = cairoToday(ctx.now).slice(0, 7), own = salesFamilyScope(ctx.auth, 's', mine ? 3 : 2);
   const { results } = await ctx.db.prepare(
     `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name
-     FROM subscriptions s JOIN children c ON c.id = s.child_id JOIN teachers t ON t.id = s.teacher_id
-     WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''} ${own ? `AND ${own.sql.replace('?', mine ? '?3' : '?2')}` : ''}
+     FROM subscriptions s JOIN children c ON c.id = s.child_id AND c.deleted_at IS NULL JOIN teachers t ON t.id = s.teacher_id
+     WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''} ${own ? 'AND ' + own.sql : ''}
        AND NOT EXISTS (SELECT 1 FROM progress_reports p WHERE p.subscription_id = s.id AND p.month = ?1 AND p.deleted_at IS NULL)
      ORDER BY t.name, c.name LIMIT 300`,
   ).bind(month, ...(mine ? [mine] : []), ...(own ? own.params : [])).all();
@@ -124,7 +124,11 @@ async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) 
   const r = await getProgressReport(ctx.db, id);
   if (!r) throw new ApiError('not_found', 'report not found');
   const own = salesFamilyScope(ctx.auth, 'x');
-  if (own && !(await ctx.db.prepare(`SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', 'report not found');
+  if (own) {
+    const ownerSql = `SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`;
+    if (!(await ctx.db.prepare(ownerSql).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', 'report not found');
+    ctx.tx.assert(ownerSql, [r.family_id, own.params[0]]); // still true at commit
+  }
   if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required (reload)');
   return r;
 }

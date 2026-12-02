@@ -50,10 +50,26 @@ describe('sales own-family scope on lessons, subscriptions and progress reports'
     expect(items.map((i) => i.id)).toEqual([ra]);
     expect(((await req('GET', '/progress-reports', 'admin')).json.items as any[]).map((i) => i.id).sort()).toEqual([ra, rb].sort());
     const pend = ((await req('GET', '/progress-reports/pending', 'sales')).json.items as any[]).map((i) => i.subscription_id);
+    expect(pend).toContain(a.subId);
     expect(pend).not.toContain(b.subId);
+    expect((await req('GET', '/progress-reports/pending', 'admin')).json.items.map((i: any) => i.subscription_id)).toEqual(expect.arrayContaining([a.subId, b.subId]));
     const upd = (id: string) => env.DB.prepare('SELECT updated_at FROM progress_reports WHERE id = ?1').bind(id).first<any>().then((r) => r.updated_at);
     expect((await req('POST', `/progress-reports/${rb}/review`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(404);
     expect((await req('POST', `/progress-reports/${rb}/send`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(404);
     expect((await req('POST', `/progress-reports/${ra}/review`, 'sales', { expected_updated_at: await upd(ra) })).status).toBe(200);
+  });
+
+  it('after reassignment the other rep sees the records and the first rep loses them (both sales accounts)', async () => {
+    const t = await teacher(), a = await familySub('+12125550915', t, '18:00', 'u_sales'), b = await familySub('+12125550916', t, '20:00', 'u_sales2');
+    await env.DB.batch([env.DB.prepare('UPDATE families SET assignee_id = ?2 WHERE id = ?1').bind(a.familyId, 'u_sales2'), env.DB.prepare('UPDATE families SET assignee_id = ?2 WHERE id = ?1').bind(b.familyId, 'u_sales')]);
+    const subs = async (role: any) => ((await req('GET', '/subscriptions', role)).json.subscriptions as any[]).map((s) => s.id);
+    expect(await subs('sales')).toEqual([b.subId]);
+    expect((await req('GET', `/subscriptions/${a.subId}`, 'sales')).status).toBe(404);
+    const ra = await report(a, t), rb = await report(b, t);
+    expect(((await req('GET', '/progress-reports', 'sales')).json.items as any[]).map((i) => i.id)).toEqual([rb]);
+    const upd = await env.DB.prepare('SELECT updated_at FROM progress_reports WHERE id = ?1').bind(ra).first<any>();
+    const before = await env.DB.prepare('SELECT status FROM progress_reports WHERE id = ?1').bind(ra).first<any>();
+    expect((await req('POST', `/progress-reports/${ra}/send`, 'sales', { expected_updated_at: upd.updated_at })).status).toBe(404);
+    expect(await env.DB.prepare('SELECT status FROM progress_reports WHERE id = ?1').bind(ra).first<any>()).toEqual(before);
   });
 });

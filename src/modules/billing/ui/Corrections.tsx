@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
 import { api, errorText, MAKER_CHECKER_REASON, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { useDirectory } from '../../../web/directory';
+import { shortId, useDirectory } from '../../../web/directory';
 import { formatDate } from '../../../web/format';
 import { parseMinor } from './money';
 import { Money, Result, Table } from './parts';
@@ -65,7 +65,7 @@ function OverdueSection({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المدفوع</th><th scope="col">الباقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? '—'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date)}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المدفوع"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="الباقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{i.id}</bdi></td></tr>)}</tbody></Table></>}</Result>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? '—'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date)}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المدفوع"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="الباقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{'فاتورة '+shortId(i.id)}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 

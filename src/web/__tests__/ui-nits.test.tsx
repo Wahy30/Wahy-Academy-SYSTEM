@@ -19,7 +19,7 @@ it('isolates mixed-direction names in lists and cards without changing the text'
   const names = () => Array.from(host.querySelectorAll('bdi[dir="auto"]'), node => node.textContent);
   try {
     await act(async () => root.render(<><NameText>{parent}</NameText><FamilyChildren children={children} labels={labels} privateFields={false} writable={false} busy={false} onChange={() => {}}/><SubscriptionDetail me={me()} subscription={sub} labels={subLabels} family={{ ...family, parent_name: parent, children: [{ id: sub.child_id, name: child }] }}/></>));
-    expect(names()).toEqual([parent, child, parent, child]);
+    expect(names()).toEqual([parent, child, 'باقة تجريبية مخصصة', parent, child]);
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('/api/settings/labels/') ? response({ labels: [] }) : response({ teachers: [{ id: 'fictional-teacher', user_id: null, name: teacher, gender: 'male', subjects: [], languages: [], max_weekly_minutes: 600, active: true, updated_at: stamp }] })));
     await act(async () => root.render(<Teachers me={me()}/>));
     expect(names()).toContain(teacher);

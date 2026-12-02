@@ -5,7 +5,7 @@ import { api, apiSessionGeneration, type Me } from './api';
 import { can, permissionScope } from './access';
 
 export interface FamilyName { parent_name: string | null; children: Record<string, string> }
-export interface Directory { teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null }
+export interface Directory { teacherList: () => { id: string; name: string }[]; teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null }
 
 const MAX_FAMILIES = 100;
 // Short-lived cache: entries expire after CACHE_TTL_MS and a new login/logout session never reuses them, so a permission change shows up within seconds.
@@ -60,6 +60,7 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
     return () => { live = false; };
   }, [ids, me]);
   return {
+    teacherList: () => Object.entries(teachers).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
     teacher: id => (id && teachers[id]) || null,
     family: id => (id && families[id]) || null,
     child: (fid, cid) => (fid && cid && families[fid]?.children[cid]) || null,

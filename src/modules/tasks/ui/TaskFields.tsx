@@ -16,7 +16,7 @@ interface Choice {id:string;name:string}
 function ChoiceSelect({label,choices,value,onChange,busy}:{label:string;choices:Choice[];value:string;onChange:(v:string)=>void;busy:boolean}){
   return <label>{label}<select value={choices.some(c=>c.id===value)?value:''} disabled={busy} onChange={e=>{if(e.target.value)onChange(e.target.value);}}>
     <option value="">اختار من القائمة</option>
-    {choices.map(c=><option key={c.id} value={c.id}>{c.name} — {c.id.slice(-6)}</option>)}
+    {choices.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
   </select></label>;
 }
 export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:TaskScope}){

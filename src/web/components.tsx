@@ -12,6 +12,8 @@ export function PageHeader({ title, action, children }: { title: string; action?
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+/** اسم مقروء، والمعرف الكامل صغير وتانوي (مقطوع بنقط في الشاشة، كامل في title والنص). */
+export function NamedId({ name, id }: { name?: string | null; id: string }) { return name ? <><bdi dir="auto">{name}</bdi> <small className="cell-id named-id" dir="ltr" title={id}>{id}</small></> : <span className="cell-id named-id named-id-only" dir="ltr" title={id}>{id}</span>; }
 export function NameText({ children }: { children: ReactNode }) { return <bdi dir="auto">{children??'بدون اسم'}</bdi>; }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function DataTable({ children, label, mobileCards = false }: { children: ReactNode; label: string; mobileCards?: boolean }) { return <div className={mobileCards ? "screen-table-scroll mobile-cards" : "screen-table-scroll"}><table aria-label={label}>{children}</table></div>; }

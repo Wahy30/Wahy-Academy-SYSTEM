@@ -87,7 +87,7 @@ describe('overdue table invoice id (QA على 02l)', () => {
   it('خلية رقم الفاتورة عليها class الاقتطاع وtitle بالرقم الكامل', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const cell = host.querySelector('.overdue-table .cell-id')!;
-    expect(cell.textContent).toBe(INV);
+    expect(cell.textContent).toBe("فاتورة …000009");
     expect(cell.getAttribute('title')).toBe(INV);
     expect(cell.getAttribute('dir')).toBe('ltr');
   });

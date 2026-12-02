@@ -35,6 +35,7 @@ export function useBookingMutation(me:Me){
     }catch(e){
       if(!mounted.current||controller.current!==abort)return null;
       if(before===null){transition('idle');setMessage(errorText(e));return null;}
+      if(e instanceof HttpError&&e.status===409&&e.safeConflictMessage){transition('idle');setMessage(errorText(e));return null;} // رفض معروف السبب: مفيش كتابة حصلت، الزرار يفضل شغال
       const next=e instanceof HttpError&&e.status>=400&&e.status<500?'rejected':'uncertain';
       block.current={plan,before,phase:next};transition(next);setMessage(next==='rejected'?errorText(e):uncertain);return null;
     }finally{if(controller.current===abort)controller.current=null;}

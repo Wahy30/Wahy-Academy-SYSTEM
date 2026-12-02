@@ -18,7 +18,7 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
   const {resource,reload}=useResource(readFamilies(me)?id:null,s=>getFamily(me,id,s));
   const formRef=useRef<HTMLDivElement>(null);
   const mutation=useMutation(),[editing,setEditing]=useState(false),[notice,setNotice]=useState<string|null>(null),[reviewing,setReviewing]=useState(false);
-  useEffect(()=>{if(!editing)return;const el=formRef.current;if(!el)return;el.scrollIntoView?.({block:'start',behavior:'smooth'});el.querySelector<HTMLElement>('input,select,textarea')?.focus({preventScroll:true});},[editing]);
+  useEffect(()=>{if(!editing)return;const el=formRef.current;if(!el)return;el.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.querySelector<HTMLElement>('input,select,textarea')?.focus({preventScroll:true});},[editing]);
   async function submit(c:Change){
     if(resource.status!=='ready'||!editFamily(me,resource.data.family)||!seePhones(me)||mutation.uncertain)return;
     const f=resource.data.family;

@@ -31,7 +31,7 @@ function ResourceView<T>({resource,reload,children}:{resource:Resource<Loaded<T>
  return data.kind==='ready'?<>{children(data.value)}</>:data.kind==='unavailable'?<UnavailablePanel message={data.message} retry={reload}/>:<ErrorState message={data.message} retry={reload}/>;
 }
 function FieldValues({items}:{items:readonly [string,ReactNode][]}){return <dl className="expense-values">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;}
-function Identifiers({items}:{items:readonly [string,string|null][]}){return <details className="expense-identifiers"><summary>تفاصيل المعرّفات</summary>{items.map(([label,id])=><div key={label}>{label}: {id?<bdi dir="ltr" className="billing-id">{id}</bdi>:'غير متاح'}</div>)}</details>;}
+function Identifiers({items}:{items:readonly [string,string|null][]}){return <details className="expense-identifiers"><summary>تفاصيل المعرّفات</summary>{items.map(([label,id])=><div key={label}>{label}: {id?<bdi dir="ltr" className="named-id billing-id" title={id}>{id}</bdi>:'غير متاح'}</div>)}</details>;}
 function Facts({facts,label}:{facts:ExpenseFacts|ExpenseView;label:string}){return <FieldValues items={[[ 'التصنيف',label],['الجهة المستفيدة',optionLabel(payees,facts.payee_label)],['الوصف',optionLabel(descriptions,facts.description)],['تاريخ المصروف (القاهرة)',formatDate(facts.expense_date)],['مرجع إيصال داخلي',facts.receipt_ref?'مطلوب / محفوظ':'غير مضاف']]}/>;}
 export function Expenses({me}:{me:Me}){
  if(!expenseGrant(me)&&!adGrant(me))return <UnavailablePanel message="القسم غير متاح لحسابك."/>;

@@ -64,7 +64,7 @@ it('coordinator saves an https link; http is blocked before any request', async 
   await act(async () => { setter.call(input, LINK); input.dispatchEvent(new Event('input', { bubbles: true })); });
   expect(save.disabled).toBe(false);
   await act(async () => save.click());
-  const [url, init] = fetcher.mock.calls[0]!;
+  const [url, init] = fetcher.mock.calls.find(c => String(c[0]).includes('/join-url'))!; // the name directory also reads /api/teachers now
   expect(url).toBe('/api/lessons/fictional-lesson/join-url');
   expect(JSON.parse(String(init!.body))).toEqual({ join_url: LINK, expected_updated_at: lesson.updated_at });
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ join_url: LINK }));

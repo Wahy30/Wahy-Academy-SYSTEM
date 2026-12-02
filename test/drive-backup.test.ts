@@ -120,3 +120,23 @@ describe('google drive backup', () => {
     expect((await req('PATCH', '/settings/config/general.backup_every_days', 'owner', { value: 1, expected_value: 2, reason: 'رجوع للافتراضي' })).status).toBe(200);
   });
 });
+
+// Dot على 87748b6: الـ backup كان بيرمي بايتات الـ BLOB — لوجو الأكاديمية بيتخزن base64 بعلامة __blob_b64.
+it('academy_assets BLOB bytes survive the backup as marked base64', async () => {
+  fakeDrive(); await setting('general.backup_drive_enabled', 1);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 250]);
+  const at = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO academy_assets (id, kind, mime, bytes, byte_size, created_at, created_by, updated_by, updated_at) VALUES ('01LOGOTEST0000000000000001', 'logo', 'image/png', ?1, ?2, ?3, 'u_owner', 'u_owner', ?3)").bind(png.buffer, png.byteLength, at).run();
+  const now = new Date('2026-12-01T03:00:00Z');
+  let t = tx(now); expect(await queueDriveBackup({ env: configured, tx: t, now })).toBe('queued'); await t.commit();
+  await runAll(now);
+  const folder = files.find((f) => f.folder)!;
+  const parts = files.filter((f) => !f.folder && f.parent === folder.id);
+  const opened = await Promise.all(parts.map(async (p) => JSON.parse(new TextDecoder().decode(await decryptSecret(p.body, KEY, BACKUP_AAD)))));
+  const rows: Record<string, unknown[]> = {};
+  for (const o of opened.slice(1)) for (const [name, v] of Object.entries(o.tables as Record<string, { rows: unknown[] }>)) (rows[name] ??= []).push(...v.rows);
+  const row = (rows.academy_assets as Record<string, unknown>[]).find((r) => r.id === '01LOGOTEST0000000000000001')!;
+  const marked = row.bytes as { __blob_b64: string };
+  expect(typeof marked.__blob_b64).toBe('string');
+  expect(Uint8Array.from(atob(marked.__blob_b64), (ch) => ch.charCodeAt(0))).toEqual(png);
+});

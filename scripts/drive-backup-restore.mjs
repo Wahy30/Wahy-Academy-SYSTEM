@@ -17,7 +17,7 @@ function open(sealed, key) {
   d.setAAD(Buffer.from(AAD)); d.setAuthTag(raw.subarray(raw.length - 16));
   return JSON.parse(Buffer.concat([d.update(raw.subarray(0, raw.length - 16)), d.final()]).toString('utf8'));
 }
-const lit = (v) => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NULL') : typeof v === 'boolean' ? (v ? '1' : '0') : "'" + String(v).replace(/'/g, "''") + "'";
+const lit = (v) => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NULL') : typeof v === 'boolean' ? (v ? '1' : '0') : (typeof v === 'object' && typeof v.__blob_b64 === 'string') ? "X'" + Buffer.from(v.__blob_b64, 'base64').toString('hex') + "'" : "'" + String(v).replace(/'/g, "''") + "'";
 const ident = (n) => '"' + n.replace(/"/g, '""') + '"';
 
 export function buildRestoreSql(parts) {

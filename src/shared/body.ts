@@ -14,6 +14,7 @@ const IMPORT:BodyPolicy={...GENERAL,max:IMPORT_BODY_BYTES,lengthError:'invalid i
 const IMAGE:BodyPolicy={...GENERAL,max:IMAGE_BODY_BYTES,lengthError:'image too large or invalid Content-Length',sizeError:'image too large',textError:'invalid JSON or UTF-8',jsonError:'invalid JSON or UTF-8'};
 export type BodyKind='general'|'payment'|'meta'|'import'|'image';
 const policies={general:GENERAL,payment:PAYMENT,meta:META,import:IMPORT,image:IMAGE};
+export const bodyKindMax=(kind:BodyKind):number=>policies[kind].max;
 export function requireMedia(req:Request,media='application/json'){
   if(req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!==media)return invalid('expected '+media);
 }

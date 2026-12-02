@@ -65,8 +65,12 @@ export const academyLogoUpload: RouteHandler = async (c) => {
 export const academyLogoServe: RouteHandler = async (c) => {
   const id = c.req.param('id') ?? '';
   const r = /^[0-9A-HJKMNP-TV-Z]{26}$/.test(id)
-    ? await c.env.DB.prepare("SELECT mime, bytes FROM academy_assets WHERE id = ?1 AND kind = 'logo' AND deleted_at IS NULL").bind(id).first<{ mime: string; bytes: ArrayBuffer }>()
+    ? await c.env.DB.prepare("SELECT mime, bytes FROM academy_assets WHERE id = ?1 AND kind = 'logo' AND deleted_at IS NULL").bind(id).first<{ mime: string; bytes: unknown }>()
     : null;
   if (!r) throw new ApiError('not_found', 'not found');
-  return new Response(r.bytes, { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
+  // D1 بيرجع الـ BLOB ArrayBuffer أو Uint8Array أو مصفوفة أرقام حسب الطبقة — نوحّدها هنا.
+  const raw = r.bytes;
+  const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw instanceof Uint8Array ? raw : Array.isArray(raw) ? Uint8Array.from(raw as number[]) : null;
+  if (!bytes || !bytes.byteLength) throw new ApiError('not_found', 'not found');
+  return new Response(bytes, { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
 };

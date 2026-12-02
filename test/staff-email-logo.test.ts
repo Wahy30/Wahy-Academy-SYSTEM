@@ -8,6 +8,7 @@ import { b64url } from '../src/shared/crypto';
 import { setGmailFetcher } from '../src/modules/email/connection';
 import { buildMime } from '../src/integrations/gmail';
 import { frt, req as baseReq, resetFamilies } from './support/families-harness';
+import { call } from './support/harness';
 import { ORIGIN } from './support/harness';
 import type { Env } from '../src/worker/env';
 import type { Role } from '../src/contracts/types';
@@ -119,5 +120,24 @@ describe('م185: staff email', () => {
     const branding = await req('GET', '/portal/branding', null);
     expect(branding.status).toBe(200);
     expect(branding.json.logo_url).toBe(up.json.logo_url);
+  });
+
+  it('logo bigger than 64KB passes the route cap and serves back the exact bytes', async () => {
+    // PNG حقيقي الحجم (~100KB): التوقيع + بيانات — بيعدي حد الـ 64KB العام بس تحت 512KB
+    const png = new Uint8Array(100 * 1024);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    for (let i = 8; i < png.length; i++) png[i] = i % 251;
+    let bin = ''; for (let o = 0; o < png.length; o += 8192) bin += String.fromCharCode(...png.subarray(o, o + 8192));
+    const up = await req('POST', '/settings/academy/logo', 'owner', { data_base64: btoa(bin) });
+    expect(up.status).toBe(200);
+    const res = await call(frt, 'GET', up.json.logo_url, { role: undefined });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
+    // أكبر من 512KB مرفوض برسالة واضحة
+    const big = new Uint8Array(600 * 1024); big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    let bin2 = ''; for (let o = 0; o < big.length; o += 8192) bin2 += String.fromCharCode(...big.subarray(o, o + 8192));
+    const tooBig = await req('POST', '/settings/academy/logo', 'owner', { data_base64: btoa(bin2) });
+    expect([400, 413]).toContain(tooBig.status); // body too large / image too large — رسالة واضحة في الحالتين
   });
 });

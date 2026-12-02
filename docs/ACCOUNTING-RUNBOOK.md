@@ -142,3 +142,6 @@ FROM exchange_rates WHERE status<>'held' GROUP BY 1,2;
 - Historical journals keep their original stored reference; replay is unaffected either way.
 
 Technical reference: src/modules/billing/{ledger-common,ledger-catalog,ledger-posting,ledger-legacy,ledger-reconciliation,ledger-periods,ledger-close-checklist,ledger-deferral,ledger-reports,invoice-drafts,invoice-lifecycle,credit-notes,credit-applications,payment-reversals,refunds,ad-spend,ad-spend-ledger,expenses,expense-ledger,payroll,payroll-ledger,service,requests}.ts; src/config/registry.ts; migrations/0030–0044. Policy references use the current owner register IDs; do not treat this snapshot as another approval register.
+
+## 10. Reopening a pending Meta removal that hit the give-up cap
+A row in `meta_pending_removals` stops retrying after 3 attempts: `completed_at` is set and one owner alert is raised (dedupe key `meta_pending_remove_gave_up:<pendingId>`). The alert means the removal was NOT confirmed by Meta. After the owner fixes the cause (token, audience id, Meta outage), reopen it on staging/production only with a deliberate approved D1 statement: set `completed_at = NULL` and `attempts = 0` for that single row id, then run the meta job once and confirm `completed_at` is set with a real acknowledgement. Do not reopen in bulk and do not delete the row.

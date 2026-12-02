@@ -52,4 +52,12 @@ describe('M45 manual exchange rate',()=>{
     const r=await readManualRateDays(ctx(),{period:'2031-05'});
     expect(r.rates.length).toBe(100);expect(r.manual_days).toBe(2); // كان بيرجع 1 قبل الإصلاح
   });
+  it('تدقيق ٣٢ M6: مقارنة الـ ٣٪ في الكاتب اليدوي بتتجاهل صف موروث خارج الحدود (نفس فلتر fx-rates-daily)',async()=>{
+    await auto('2031-04-05',48_500_000);
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('m6garbage','USD','EGP','2031-04-06',1000000,1000000,'m6garbagekey','2031-04-06T00:00:00Z','user:u_owner','manual_legacy','accepted')");
+    await env.DB.prepare(g).run();
+    expect(await recordManualRate(ctx(),v({effective_date:'2031-04-09',rate:48.6}))).toMatchObject({status:'manual',rate_scaled:48_600_000});
+  });
 });

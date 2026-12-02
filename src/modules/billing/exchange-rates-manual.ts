@@ -6,8 +6,9 @@ import { fields,date,ledgerAuth,guardActor } from './ledger-common';
 import { correctionKey } from './correction-common';
 import { invalid,conflict } from './validation';
 import { scaleRate,JUMP_PCT } from './fx-rate-sources';
+import { DIRECTION_BOUNDS } from './exchange-rates';
 const SOURCES=['cbe','bank','other'] as const;
-const LAST="SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1";
+const LAST=`SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]} ORDER BY effective_date DESC,id DESC LIMIT 1`;
 export interface ManualRate{id:string;effective_date:string;rate_scaled:number;source:string;reference:string;status:'manual'}
 export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate>{
   const actor=await ledgerAuth(ctx,true),v=fields(input,['effective_date','rate','source','reference','confirm_large_change','idempotency_key']);
@@ -27,7 +28,7 @@ export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate
   // تدقيق ٣٠ M3: إعادة فحص عند الـ commit — سعر آلي مقبول أو آخر-سعر جديد ظهر أثناء الكتابة يلغيها (نفس نمط fx-rates-daily).
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%')",[day]);
   if(last)ctx.tx.assert(`SELECT 1 WHERE (${LAST.replace('SELECT id,rate_scaled','SELECT id')})=?2`,[day,last.id]);
-  else ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1)",[day]);
+  else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day]);
   guardActor(ctx,actor);
   const id=ulid(),at=ctx.now.toISOString(),source='manual_'+v.source;
   ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,reference) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,?6,?7,'manual',NULL,?8)",

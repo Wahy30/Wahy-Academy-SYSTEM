@@ -99,4 +99,14 @@ describe('M43 daily FX fetch',()=>{
     expect(rr.failed).toEqual([]);
     expect((await rows()).filter(x=>x.effective_date==='2031-03-22')).toEqual([{effective_date:'2031-03-22',rate_scaled:48_500_000,status:'carried',source:'carried',carried_from_date:'2031-03-20'}]); // مش ١٬٠٠٠٬٠٠٠ الزبالة
   });
+  it('تدقيق ٣٢ M5: سعر يدوي بتاريخ رجعي ظهر أثناء الجلب بيبطل القرار (أساس المقارنة اتغير) — مفيش صف لليوم والكرون بيفشل مغلق',async()=>{
+    stub(ok('2031-04-01',48.5));await run(D('2031-04-01'));
+    const base=ok('2031-04-03',48.6);let done=false;
+    vi.spyOn(globalThis,'fetch').mockImplementation(async(u:RequestInfo|URL)=>{
+      if(!done){done=true;await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,reference) VALUES('m5race','USD','EGP','2031-04-02',48800000,1000000,'m5racekey','2031-04-02T00:00:00Z','user:u_owner','manual_cbe','manual','ref')").run();}
+      const url=String(u);const k=Object.keys(base).find(x=>url.includes(x));return new Response(JSON.stringify((base as Record<string,unknown>)[k!]),{status:200});});
+    const rr=await run(D('2031-04-03'));
+    expect(rr.failed.length).toBeGreaterThan(0);
+    expect((await rows()).filter(x=>x.effective_date==='2031-04-03')).toEqual([]);
+  });
 });

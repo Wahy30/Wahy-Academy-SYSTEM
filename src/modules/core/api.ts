@@ -107,14 +107,28 @@ export const authChangePassword: RouteHandler = async (c) => {
 
 // ---------- المستخدمين (users.manage = المالك بس) ----------
 export const usersList: RouteHandler = async (c) => c.json({ users: await listUsers(c.env.DB, c.req.query('limit')) });
-export const usersCreate: RouteHandler = async (c) => c.json({ user: await createUser(c.env.DB, c.var.tx, await body(c), new Date()) }, 201);
-export const usersUpdate: RouteHandler = async (c) =>
-  c.json({ user: await updateUser(c.env.DB, c.var.tx, meId(c), c.req.param('id')!, await body(c), new Date()) });
+// t22 audit: a service token with users.manage must never create or manage OWNER accounts (token theft = owner takeover).
+const requireHumanForOwner = async (c: Parameters<RouteHandler>[0], targetId?: string, bodyRole?: unknown) => {
+  if (c.var.principal?.kind === 'user') return;
+  const role = bodyRole ?? (targetId ? (await c.env.DB.prepare('SELECT role FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(targetId).first<{ role: string }>())?.role : undefined);
+  if (role === 'owner') throw new ApiError('forbidden', 'owner accounts require a signed-in user, not a service token');
+};
+export const usersCreate: RouteHandler = async (c) => {
+  const b = await body(c);
+  await requireHumanForOwner(c, undefined, (b as Record<string, unknown>).role);
+  return c.json({ user: await createUser(c.env.DB, c.var.tx, b, new Date()) }, 201);
+};
+export const usersUpdate: RouteHandler = async (c) => {
+  await requireHumanForOwner(c, c.req.param('id')!);
+  return c.json({ user: await updateUser(c.env.DB, c.var.tx, meId(c), c.req.param('id')!, await body(c), new Date()) });
+};
 export const usersResetPassword: RouteHandler = async (c) => {
+  await requireHumanForOwner(c, c.req.param('id')!);
   await resetPassword(c.env.DB, c.var.tx, c.req.param('id')!, await body(c), new Date());
   return c.json({ ok: true });
 };
 export const usersReset2fa: RouteHandler = async (c) => {
+  await requireHumanForOwner(c, c.req.param('id')!);
   await resetTwoFactor(c.env.DB, c.var.tx, c.req.param('id')!, new Date());
   return c.json({ ok: true });
 };

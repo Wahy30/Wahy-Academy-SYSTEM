@@ -5,6 +5,7 @@ import { ROLES, STAGE_KEYS } from '../src/contracts/types';
 import { STAGE_DEFAULT_LABELS, getLabels } from '../src/modules/core/labels';
 import { base32Decode } from '../src/shared/totp';
 import { codeFor, loginFull, PW, resetAuth, seedUser, send } from './support/auth-harness';
+import { call, testRuntime } from './support/harness';
 import { count } from './support/harness';
 
 beforeEach(resetAuth);
@@ -146,5 +147,31 @@ describe('الأسماء المعروضة — المفتاح ثابت والاس
       const c = await loginFull(u, `10.6.0.${ROLES.indexOf(role)}`);
       expect((await send('PATCH', '/settings/labels/stages/paid', { cookie: c, body: { label: 'x' } })).status).toBe(403);
     }
+  });
+});
+
+describe('t22 audit: owner-account protections', () => {
+  it('a service token with users.manage cannot create or manage owner accounts', async () => {
+    const { owner } = await ownerCookie();
+    const rt = testRuntime();
+    const t = { token: 'users.manage' as const };
+    expect((await call(rt, 'POST', '/api/users', { ...t, body: { name: 'Tok Owner', username: 'tok.owner', role: 'owner', password: PW } })).status).toBe(403);
+    expect((await call(rt, 'POST', `/api/users/${owner.id}/password`, { ...t, body: { password: 'Password1!' } })).status).toBe(403);
+    expect((await call(rt, 'POST', `/api/users/${owner.id}/2fa/reset`, { ...t, body: {} })).status).toBe(403);
+    expect((await call(rt, 'PATCH', `/api/users/${owner.id}`, { ...t, body: { name: 'Hijacked' } })).status).toBe(403);
+    // non-owner targets keep working with a token (existing behavior)
+    const admin = await seedUser('admin');
+    expect((await call(rt, 'POST', `/api/users/${admin.id}/2fa/reset`, { ...t, body: {} })).status).toBe(200);
+  });
+
+  it('an in-flight password change cannot overwrite a concurrent owner reset', async () => {
+    const u = await seedUser('teacher');
+    const cookie = await loginFull(u);
+    const { cookie: oc } = await ownerCookie();
+    const [r1, r2] = await Promise.all([
+      send('POST', '/auth/password', { cookie, body: { current: PW, next: 'NewPass123!' } }),
+      send('POST', `/users/${u.id}/password`, { cookie: oc, body: { password: 'ResetPass123!' } }),
+    ]);
+    expect([r1.status, r2.status].filter((x) => x === 200)).toHaveLength(1);
   });
 });

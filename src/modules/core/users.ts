@@ -167,6 +167,8 @@ export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, us
     throw new ApiError('validation', 'current password is wrong');
   }
   const next = checkPassword(input.next);
+  // t22 audit: commit only if the hash we verified is still current, so an in-flight change can't overwrite a concurrent owner reset.
+  tx.assert('SELECT 1 FROM users WHERE id = ?1 AND password_hash = ?2 AND deleted_at IS NULL', [userId, row.password_hash]);
   tx.run(`UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1`, [userId, await hashPassword(next), now.toISOString()], {
     entity: 'users',
     entityId: userId,

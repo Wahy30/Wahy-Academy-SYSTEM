@@ -23,7 +23,9 @@ it('renders Arabic RTL with isolated names and no English UI text', async () => 
   const text = main.textContent ?? '';
   for (const w of ['السلام عليكم', 'الحصص القادمة', 'الفواتير', 'تقارير التقدّم', 'لا توجد تقارير بعد', 'تسجيل الخروج', 'المتبقي', 'دقيقة']) expect(text).toContain(w);
   for (const w of ['Upcoming', 'Invoices', 'Progress reports', 'Sign out', 'balance', ' min', 'No reports']) expect(text).not.toContain(w);
-  const li = main.querySelector('section ul li')!;
+  const kids = Array.from(main.querySelectorAll('section')).find((x) => x.querySelector('h2')?.textContent === 'الأبناء');
+  expect(kids?.textContent).toContain('QA-خديجة');
+  const li = main.querySelectorAll('section ul li')[1]!;
   const isolated = Array.from(li.querySelectorAll('bdi')).map((b) => b.textContent);
   expect(isolated).toEqual(expect.arrayContaining(['QA-خديجة', 'يوسف', '45']));
   await act(async () => root.unmount()); el.remove();

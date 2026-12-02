@@ -1,6 +1,6 @@
 import './billing.css';
 import { useState } from 'react';
-import { errorText, type Me } from '../../../web/api';
+import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, canManageLedgerSources, loadLedgerSources, setLedgerSource, type ConfigItem, type LedgerSource } from './finance-settings-client';
@@ -63,6 +63,19 @@ export function FinanceSettings({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>إعدادات الفلوس</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الفلوس. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
     <ConfigGroup me={me} group="finance" />
     <LedgerSources me={me} />
+    <PortalPreview me={me} />
+  </section>;
+}
+/** Staging only (host staging.*; the API also refuses outside APP_ENV=staging): the owner opens the parent portal as a fake family, no email, portal switch untouched. */
+export function PortalPreview({ me }: { me: Me }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  if (me.user.role !== 'owner' || !window.location.hostname.startsWith('staging.')) return null;
+  const open = async () => { setBusy(true); setErr(null); try { await api('POST', '/portal/preview', {}); window.location.assign('/portal'); } catch (e) { setErr(errorText(e)); setBusy(false); } };
+  return <section className="billing-panel" aria-label="معاينة بوابة ولي الأمر">
+    <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
+    <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين.</p>
+    {err && <p role="alert" className="billing-notice">{err}</p>}
+    <button type="button" className="primary-action" disabled={busy} onClick={() => void open()}>افتح معاينة البوابة</button>
   </section>;
 }
 /** Plain-language names for the ledger source codes; unknown codes show as the code itself. */

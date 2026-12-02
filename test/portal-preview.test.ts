@@ -1,0 +1,46 @@
+// Staging-only owner preview of the parent portal as a fake family. Fictional data, no network, portal switch stays OFF.
+import { env } from 'cloudflare:test';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createCard, frt, req as baseReq, resetFamilies } from './support/families-harness';
+import { call } from './support/harness';
+import type { Env } from '../src/worker/env';
+import type { Role } from '../src/contracts/types';
+const staging: Env = { ...env, APP_ENV: 'staging' };
+const prod: Env = { ...env, APP_ENV: 'production' };
+const asRole = (e: Env, role: Role | null, body?: unknown) => baseReq('POST', '/portal/preview', role, body, e);
+const portal = async (method: string, path: string, e: Env, cookie?: string, body?: unknown) => {
+  const res = await call(frt, method, '/api' + path, { body, envOverride: e, headers: cookie ? { cookie } : {} });
+  return { status: res.status, json: (await res.json().catch(() => null)) as any, setCookie: res.headers.get('set-cookie') };
+};
+beforeAll(resetFamilies);
+afterAll(async () => { await env.DB.prepare('DELETE FROM portal_sessions').run(); });
+it('refuses in production and for every role but owner; creates nothing', async () => {
+  await createCard('+12125550991', { email: 'fake.parent@example.test', parent_name: 'Fake Parent' });
+  expect((await asRole(prod, 'owner')).status).toBe(404);
+  for (const role of ['admin', 'sales', 'coordinator', 'marketing', 'teacher'] as Role[]) expect([401, 403]).toContain((await asRole(staging, role)).status);
+  expect((await asRole(staging, null)).status).toBe(401);
+  expect((await env.DB.prepare('SELECT COUNT(*) n FROM portal_sessions').first<{ n: number }>())!.n).toBe(0);
+});
+it('owner on staging gets a portal session for a fake family while the portal switch is OFF; real parent sessions stay blocked', async () => {
+  const c = await createCard('+12125550992', { email: 'preview.parent@example.test', parent_name: 'Amina Fake' });
+  const r = await call(frt, 'POST', '/api/portal/preview', { role: 'owner', body: { family_id: c.family.id }, envOverride: staging });
+  expect(r.status).toBe(200);
+  const cookie = /^(__Host-wahy_portal=[^;]+);/.exec(r.headers.get('set-cookie') ?? '')?.[1];
+  expect(cookie).toBeTruthy();
+  const me = await portal('GET', '/portal/me', staging, cookie);
+  expect(me.status).toBe(200);
+  expect(me.json.parent_first_name).toBe('Amina');
+  // the same cookie in production is refused (switch OFF there, no preview exemption)
+  expect((await portal('GET', '/portal/me', prod, cookie)).status).toBe(404);
+  // a real (non-preview) session row is refused while the switch is OFF, even on staging
+  await env.DB.prepare("UPDATE portal_sessions SET created_by = 'system:portal'").run();
+  expect((await portal('GET', '/portal/me', staging, cookie)).status).toBe(404);
+  // the audit trail records the preview
+  expect((await env.DB.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity = 'portal_sessions' AND action = 'preview'").first<{ n: number }>())!.n).toBe(1);
+});
+it('only fake example.com / example.test families can be previewed', async () => {
+  const real = await createCard('+12125550993', { email: 'someone@gmail.com', parent_name: 'Real Looking' });
+  expect((await asRole(staging, 'owner', { family_id: real.family.id })).status).toBe(404);
+  expect((await asRole(staging, 'owner', { family_id: 1 })).status).toBe(400);
+  expect((await asRole(staging, 'owner', { family_id: real.family.id, extra: 1 })).status).toBe(400);
+});

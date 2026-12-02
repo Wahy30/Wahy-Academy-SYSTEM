@@ -1,7 +1,7 @@
 // المرحلة ٤ — بوابة ولي الأمر. مقفولة افتراضيًا لحد المراجعة القانونية (Q44). قراءة بس + جلسات خاصة بيها.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { PUBLIC_GUARDED } from '../../contracts/permissions';
-import { PORTAL_SEND_JOB, me, logout, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, portalCleanup, portalSessionGuard, requestLogin, runSendLogin, verifyLogin } from './service';
+import { PORTAL_SEND_JOB, me, logout, previewAsFamily, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, portalCleanup, portalSessionGuard, requestLogin, runSendLogin, verifyLogin } from './service';
 
 export const def: ModuleDef = {
   name: 'portal',
@@ -9,6 +9,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/portal/login', handler: 'requestLogin', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     { method: 'POST', path: '/portal/verify', handler: 'verifyLogin', permission: PUBLIC_GUARDED, guard: 'signed_link', bodyMedia: 'application/json' },
     { method: 'GET', path: '/portal/me', handler: 'me', permission: PUBLIC_GUARDED, guard: 'portal_session' },
+    { method: 'POST', path: '/portal/preview', handler: 'previewAsFamily', permission: 'users.manage' },
     { method: 'POST', path: '/portal/logout', handler: 'logout', permission: PUBLIC_GUARDED, guard: 'portal_session', bodyMedia: 'application/json' },
   ],
   tables: ['portal_logins', 'portal_sessions'],
@@ -18,7 +19,7 @@ export const def: ModuleDef = {
 
 export const module: ModuleImpl = {
   def,
-  api: { requestLogin, verifyLogin, me, logout },
+  api: { requestLogin, verifyLogin, me, logout, previewAsFamily },
   handlers: { onFamilyMerged, onFamilyAnonymized, onFamilyUpdated },
   jobs: { [PORTAL_SEND_JOB]: runSendLogin },
   every5m: { portalCleanup },

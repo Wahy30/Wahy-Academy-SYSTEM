@@ -39,13 +39,13 @@ function readCookie(req: Request): string | null {
 const cookie = (token: string, ms: number) => `${PORTAL_COOKIE}=${token}; Path=/; Max-Age=${Math.floor(ms / 1000)}; HttpOnly; Secure; SameSite=Lax`;
 const clearCookie = () => `${PORTAL_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 
-interface SessionRow { id: string; family_id: string; expires_at: string; updated_at: string }
+interface SessionRow { id: string; family_id: string; expires_at: string; updated_at: string; created_by: string }
 /** الجلسة السارية لكارت لسه شغال (مش متدمج ولا متمسح ولا متخفي)، أو null. */
 async function currentSession(c: C, now: Date): Promise<SessionRow | null> {
   const token = readCookie(c.req.raw);
   if (!token || token.length > 100) return null;
   return c.env.DB.prepare(
-    `SELECT s.id, s.family_id, s.expires_at, s.updated_at FROM portal_sessions s JOIN families f ON f.id = s.family_id
+    `SELECT s.id, s.family_id, s.expires_at, s.updated_at, s.created_by FROM portal_sessions s JOIN families f ON f.id = s.family_id
      WHERE s.token_hash = ?1 AND s.revoked_at IS NULL AND s.deleted_at IS NULL AND s.expires_at > ?2
        AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
        AND s.portal_auth_version = f.portal_auth_version`,
@@ -56,8 +56,33 @@ async function currentSession(c: C, now: Date): Promise<SessionRow | null> {
 export const portalSessionGuard: RouteGuard = async (c) => {
   // طلب كتابة فيه body ← يتفحص بنفس الـ parser المشترك الأول (JSON/media غلط = validation).
   if (c.req.method !== 'GET' && c.req.raw.body !== null && c.req.header('content-length') !== '0') await readJsonObject(c.req.raw);
-  await requireEnabled(c);
-  if (!(await currentSession(c, new Date()))) throw new ApiError('unauthorized', 'sign in again');
+  const s = await currentSession(c, new Date());
+  // A staging owner preview session (created_by 'user:...', APP_ENV=staging only) works while the portal switch stays OFF; real parent sessions never do.
+  if (!(await enabled(c.env.DB)) && !(c.env.APP_ENV === 'staging' && s?.created_by.startsWith('user:'))) throw new ApiError('not_found', 'not found');
+  if (!s) throw new ApiError('unauthorized', 'sign in again');
+};
+
+// ===== staging فقط: المالك يعاين البوابة كأسرة وهمية (من غير إيميل ومن غير تشغيل مفتاح البوابة) =====
+const PREVIEW_TTL_MS = 2 * 60 * 60_000;
+export const previewAsFamily: RouteHandler = async (c) => {
+  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'not found');
+  const p = c.var.auth?.principal;
+  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner only');
+  const b = c.req.raw.body === null ? {} : await readJsonObject(c.req.raw);
+  if (Object.keys(b).some((k) => k !== 'family_id') || (b.family_id !== undefined && typeof b.family_id !== 'string')) throw new ApiError('validation', 'family_id must be a string');
+  const db = c.env.DB, now = new Date(), at = now.toISOString();
+  const live = "merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL AND (lower(email) LIKE '%@example.com' OR lower(email) LIKE '%@example.test')";
+  const fam = b.family_id !== undefined
+    ? await db.prepare(`SELECT id, portal_auth_version FROM families WHERE id = ?1 AND ${live}`).bind(b.family_id).first<{ id: string; portal_auth_version: number }>()
+    : await db.prepare(`SELECT f.id, f.portal_auth_version FROM families f WHERE ${live.replace(/\b(merged_into_id|deleted_at|anonymized_at|email)\b/g, 'f.$1')} ORDER BY (SELECT COUNT(*) FROM invoices i WHERE i.family_id = f.id AND i.status IN ('open','partial') AND i.deleted_at IS NULL) DESC, f.id LIMIT 1`).first<{ id: string; portal_auth_version: number }>();
+  if (!fam) throw new ApiError('not_found', 'no fake staging family (example.com / example.test) found');
+  const token = randomToken(), sid = ulid(), tx = c.var.tx;
+  tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
+    [sid, fam.id, await sha256Hex('portal:' + token), new Date(now.getTime() + PREVIEW_TTL_MS).toISOString(), at, tx.actor, fam.portal_auth_version],
+    { entity: 'portal_sessions', entityId: sid, action: 'preview', after: { family_id: fam.id, preview: true } });
+  await tx.commit();
+  c.header('Set-Cookie', cookie(token, PREVIEW_TTL_MS));
+  return c.json({ ok: true, family_id: fam.id });
 };
 
 // ===== ابعتلي لينك دخول =====

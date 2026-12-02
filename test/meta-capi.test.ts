@@ -10,6 +10,7 @@ import { ulid } from '../src/shared/ulid';
 import { setMetaCapiFetcher } from '../src/modules/meta/capi';
 import { suppressionIdentities } from '../src/modules/families/opt-out';
 import { LEDGER_UPSERT_SQL, PENDING_IF_SUPPRESSED_SQL } from '../src/modules/meta/capi';
+import migration0123 from '../migrations/0123_meta_pending_removals_unique.sql?raw';
 import { buildCapiEvent } from '../src/integrations/meta-capi';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -937,6 +938,19 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     await runJobs(local, frt, new Date(), 1);
     const row = await env.DB.prepare("SELECT attempts FROM meta_pending_removals WHERE id = 'pend_c1'").first<{ attempts: number }>();
     expect(row!.attempts).toBe(1); // المحاولة المعاد جدولتها اتعدّت (كانت بتتخطى)
+  });
+
+  it('تدقيق ٣٣ (c): ترحيل 0123 على بيانات فيها مكررات (من جزء ٢٦) — بيقفل المكررات ويحتفظ بالأقدم وبيبني الفهرس من غير فشل', async () => {
+    await env.DB.prepare('DROP INDEX idx_meta_pending_removals_open_unique').run();
+    const ins = (id: string, mh: string, at: string) => env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES (?1, '700000009', ?2, ?2, NULL, 'upload_race_lost', ?3)").bind(id, mh, at);
+    const h1 = '7'.repeat(64), h2 = '8'.repeat(64);
+    await env.DB.batch([ins('dup_b', h1, '2026-12-01T10:00:00.000Z'), ins('dup_a', h1, '2026-12-01T09:00:00.000Z'), ins('dup_c', h1, '2026-12-01T11:00:00.000Z'), ins('solo', h2, '2026-12-01T09:30:00.000Z')]);
+    for (const stmt of migration0123.split(/;\s*\n/).map((x) => x.replace(/^--.*$/gm, '').trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
+    const open = (await env.DB.prepare("SELECT id FROM meta_pending_removals WHERE audience_id = '700000009' AND completed_at IS NULL ORDER BY id").all<{ id: string }>()).results.map((r) => r.id);
+    expect(open).toEqual(['dup_a', 'solo']); // الأقدم لكل عضو
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE audience_id = '700000009' AND last_error = 'deduped_by_0123' AND em_hash IS NULL")).toBe(2);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE audience_id = '700000009'")).toBe(4); // مفيش حاجة اتمسحت
+    await expect(ins('dup_d', h1, '2026-12-01T12:00:00.000Z').run()).rejects.toThrow(/UNIQUE/i); // الفهرس شغال
   });
 
   it('تدقيق ٣٣ (b): أكتر من ٥٠٠ إزالة معلقة ← استنزاف بترتيب ثابت وتكملة بجوب تاني لحد ما الكل يتقفل', async () => {

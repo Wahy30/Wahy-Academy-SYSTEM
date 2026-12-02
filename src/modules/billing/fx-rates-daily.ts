@@ -13,7 +13,7 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   const db=ctx.env.DB,today=ctx.today,at=ctx.now.toISOString();
   const alert=(key:string,title:string)=>db.batch(systemAlertStatements(db,{dedupeKey:`fx_rate:${key}:${today}`,title,actor:'cron:daily',now:ctx.now}));
   if(await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held'").bind(today).first())return;
-  const last=await db.prepare(LAST).bind(today).first<Last>(),results=await fetchAllRates();
+  const last=await db.prepare(LAST).bind(today).first<Last>(),results=await fetchAllRates(today);
   // The original accepted date, preserved across carry chains, drives the staleness check so an old rate cannot be carried forever.
   const origin=last?last.carried_from_date??last.effective_date:null;
   const valid=results.filter(r=>r.ok).map(r=>({code:r.code,rate_scaled:r.rate_scaled!})),d=decideRate(valid,last?.rate_scaled??null);

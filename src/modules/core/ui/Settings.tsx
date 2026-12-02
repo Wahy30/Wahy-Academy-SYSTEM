@@ -1,5 +1,6 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
+import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -109,6 +110,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
     setMsg(null); setSaving(key);
     try {
       await api('PATCH', `/settings/labels/stages/${key}`, { label: draft[key] });
+      clearLabelCache();
       setMsg({ ok: true, text: 'اتحفظ.' });
       reload();
     } catch (e) {

@@ -40,3 +40,12 @@ it('كبت جديد مع pepper بيتكتب مفتاحي (مفيش sha256 سا�
   expect((await req('POST', `/families/${a.family.id}/opt-out`, 'admin', { opt_out: false, channel: 'ads', evidence: 'written consent', expected_updated_at: fresh })).status).toBe(200);
   expect(await isSuppressed(env.DB, 'ads', await suppressionMatchIdentities({ email: 'fake.p10c@example.test' }))).toBe(false);
 });
+
+it('pepper موجود بس غلط (قصير أو مش base64) بيرمي خطأ بدل الرجوع الصامت للهاش السادة؛ الفاضي/undefined = مش متضبط', () => {
+  expect(() => setSuppressionPepper('short')).toThrow(/SUPPRESSION_PEPPER/);
+  expect(() => setSuppressionPepper('!'.repeat(44))).toThrow(/SUPPRESSION_PEPPER/);
+  expect(() => setSuppressionPepper(btoa('x'.repeat(31)))).toThrow(/SUPPRESSION_PEPPER/);
+  expect(() => setSuppressionPepper(undefined)).not.toThrow();
+  expect(() => setSuppressionPepper('')).not.toThrow();
+  expect(() => setSuppressionPepper(PEPPER)).not.toThrow();
+});

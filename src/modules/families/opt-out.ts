@@ -81,7 +81,13 @@ export async function suppressionMatchIdentities(input: { email?: string | null;
 /** P10: pepper هاش الكبت (secret الـ Worker SUPPRESSION_PEPPER، base64). متضبط = الكتابة بـ HMAC-SHA256("v1|kind|canonical")؛ مش متضبط = sha256 سادة زي الأول.
  * فقدان الـ pepper = فقدان مطابقة الصفوف المفتاحية — لازم نسخة احتياطية عند المالك (runbook). البحث بيغطي دايمًا الهاش القديم كمان. */
 let pepper: string | undefined;
-export function setSuppressionPepper(p: string | undefined) { pepper = p && p.length >= 32 ? p : undefined; }
+export function setSuppressionPepper(p: string | undefined) {
+  if (p === undefined || p === '') { pepper = undefined; return; }
+  let bytes = 0;
+  try { bytes = atob(p).length; } catch { /* غلط */ }
+  if (bytes < 32) throw new Error('SUPPRESSION_PEPPER موجود بس مش base64 صالح ٣٢ بايت على الأقل'); // فشل صريح بدل رجوع صامت يخلط الجدول
+  pepper = p;
+}
 const keyedHash = (kind: 'email' | 'phone', canonical: string) => (pepper ? hmacSha256Hex(pepper, `v1|${kind}|${canonical}`) : sha256Hex(canonical));
 /** هويات الأسرة بصيغة الـ hash (رقم → phone، إيميل → email). المدخل الخام مبيتحفظش. */
 export async function suppressionIdentities(input: { email?: string | null; phones?: readonly (string | null)[] }): Promise<Identity[]> {

@@ -21,6 +21,8 @@ export const backupStatusGet: RouteHandler = async (c) => {
 };
 export const backupRunNow: RouteHandler = async (c) => {
   human(c);
+  // قاعدة المراجعة (س١): تشغيل النسخ الاحتياطي للمالك بس زي القراءة (QA-I39) — الإدارة ممنوعة.
+  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
   const result = await queueDriveBackup({ env: c.env, tx: c.var.tx, now: new Date() }, true);
   if (result === 'not_configured') { await c.var.tx.commit(); throw new ApiError('conflict', 'google drive backup is not configured yet'); }
   if (result === 'already_running') throw new ApiError('conflict', 'a backup is already running');

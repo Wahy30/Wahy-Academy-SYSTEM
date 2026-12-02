@@ -110,4 +110,13 @@ describe('google drive backup', () => {
     expect(ok.json).toMatchObject({ configured: true, missing: [] });
     expect(JSON.stringify(ok.json)).not.toMatch(/rootFolder|"x"|"y"|"z"/);
   });
+  it('owner-only backup (walkthrough rule): admin cannot run a backup or change backup settings', async () => {
+    expect((await req('POST', '/settings/backup/run', 'admin', {})).status).toBe(403);
+    for (const key of ['general.backup_drive_enabled', 'general.backup_every_days', 'general.backup_keep_count']) {
+      expect((await req('PATCH', '/settings/config/' + key, 'admin', { value: 1, expected_value: 0, reason: 'محاولة إدارة' })).status).toBe(403);
+    }
+    // المالك يقدر يغيّرها عادي
+    expect((await req('PATCH', '/settings/config/general.backup_every_days', 'owner', { value: 2, expected_value: 1, reason: 'تغيير المالك' })).status).toBe(200);
+    expect((await req('PATCH', '/settings/config/general.backup_every_days', 'owner', { value: 1, expected_value: 2, reason: 'رجوع للافتراضي' })).status).toBe(200);
+  });
 });

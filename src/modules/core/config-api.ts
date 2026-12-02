@@ -9,7 +9,7 @@ import { ulid } from '../../shared/ulid';
 import { stageConfigChange } from './settings-history';
 
 /** QA-I30: keys only the owner may change (the permission matrix says owner-only); an admin gets 403. */
-const OWNER_ONLY_KEYS: readonly string[] = ['finance.invoice_discount_owner_cap_bps'];
+const OWNER_ONLY_KEYS: readonly string[] = ['finance.invoice_discount_owner_cap_bps', 'general.backup_drive_enabled', 'general.backup_every_days', 'general.backup_keep_count']; // مفاتيح النسخ الاحتياطي للمالك بس (قاعدة المراجعة س١)
 const EDITABLE = CONFIG_REGISTRY.filter((d) => d.class === 2 && d.type === 'int');
 function requireAdmin(auth: Authorization | null | undefined) {
   const p = auth?.principal;

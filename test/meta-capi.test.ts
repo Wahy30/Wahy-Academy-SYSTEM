@@ -184,8 +184,21 @@ describe('إرسال التحويلات', () => {
     await emit('family.merged', { targetFamilyId: a.id, sourceFamilyId: b.id });
     await emit('family.qualified', { familyId: a.id });
     await settle();
-    expect(await n("SELECT COUNT(*) AS n FROM meta_events WHERE family_id = ?1 AND event_key = 'qualified'", a.id)).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_events WHERE family_id = ?1 AND event_key = 'qualified' AND deleted_at IS NULL", a.id)).toBe(1);
     expect(await n('SELECT COUNT(*) AS n FROM meta_events WHERE family_id = ?1', b.id)).toBe(0);
+  });
+
+  it('التأهيل قبل الدمج ← سطر المصدر المكرر مابيتكررش عند النهائي', async () => {
+    const a = await family(), b = await family({ ad: false });
+    await emit('family.qualified', { familyId: b.id });
+    await settle();
+    await emit('family.qualified', { familyId: a.id });
+    await settle();
+    await env.DB.prepare('UPDATE families SET merged_into_id = ?2, deleted_at = ?3 WHERE id = ?1').bind(b.id, a.id, new Date().toISOString()).run();
+    await emit('family.merged', { targetFamilyId: a.id, sourceFamilyId: b.id });
+    await settle();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_events WHERE family_id = ?1 AND event_key = 'qualified' AND deleted_at IS NULL", a.id)).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_events WHERE family_id = ?1 AND deleted_at IS NULL", b.id)).toBe(0);
   });
 });
 

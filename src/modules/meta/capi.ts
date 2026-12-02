@@ -267,7 +267,16 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (e, { env, tx
   const final = path[path.length - 1]!;
   if (final === S) return;
   tx.assert(CANONICAL_FAMILY_SQL, [final]);
-  tx.run('UPDATE meta_events SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1', [S, final, now.toISOString()],
+  // لو الكارت النهائي عنده نفس حدث "مرة واحدة" (غير paid)، سطر المصدر المكرر مابينقلش حي — بيتعلّم محذوف عشان ميتكررش
+  // (ترتيب معالجة outbox مش مضمون: qualified ممكن يتسجل عند النهائي قبل ما الدامج ينقل سطر المصدر).
+  const iso = now.toISOString();
+  tx.run(
+    `UPDATE meta_events SET deleted_at = ?3, updated_at = ?3
+     WHERE family_id = ?1 AND deleted_at IS NULL AND event_key <> 'paid'
+       AND event_key IN (SELECT event_key FROM meta_events WHERE family_id = ?2 AND deleted_at IS NULL)`,
+    [S, final, iso],
+    { entity: 'meta_events', entityId: final, action: 'merge_dedupe', after: { source_family_id: S } });
+  tx.run('UPDATE meta_events SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1', [S, final, iso],
     { entity: 'meta_events', entityId: final, action: 'merge', after: { source_family_id: S, rows: n.n } });
 };
 

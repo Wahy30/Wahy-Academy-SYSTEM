@@ -76,14 +76,17 @@ async function requireOther(ctx:Ctx,actor:string){
   if(actor===ctx.tx.actor||!await ctx.db.prepare(ACTOR).bind(actor).first())throw new ApiError('forbidden','distinct active owner/admin required');
 }
 function auditFacts(v:ApprovalFacts){return {payment_id:v.payment_id,amount:v.amount,currency:v.currency,reason_code:v.reason_code,allocations:JSON.parse(v.allocations_json) as Allocation[],...(v.credit_lot_id===null?{}:{credit_lot_id:v.credit_lot_id})};}
-async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment){
+// QA-I32: approvals still pending (unused, uncancelled) reserve their lot, excluding the approval being executed.
+const PENDING_LOT="SELECT COALESCE(SUM(a.amount),0) AS s FROM refund_approvals a WHERE a.credit_lot_id=?1 AND a.id<>?2 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)";
+async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment,excludeApprovalId=''){
   if(v.credit_lot_id===null)return;
   const l=await creditLot(ctx.db,v.credit_lot_id),a=JSON.parse(v.allocations_json) as Allocation[];
-  if(!l||l.family_id!==p.family_id||l.currency!==p.currency||l.source_type!=='credit_note'||!Number.isSafeInteger(l.balance)||l.balance<v.amount||a.length!==1)return conflict('refund credit unavailable');
+  const reserved=(await ctx.db.prepare(PENDING_LOT).bind(v.credit_lot_id,excludeApprovalId).first<{s:number}>())?.s??0;
+  if(!l||l.family_id!==p.family_id||l.currency!==p.currency||l.source_type!=='credit_note'||!Number.isSafeInteger(l.balance)||l.balance-reserved<v.amount||a.length!==1)return conflict('refund credit unavailable');
   const q="SELECT 1 FROM credit_notes n JOIN payment_allocations a ON a.invoice_id=n.invoice_id WHERE n.id=?1 AND a.id=?2 AND a.payment_id=?3 AND a.deleted_at IS NULL";
   if(!await ctx.db.prepare(q).bind(l.source_id,a[0]!.allocation_id,p.id).first())return conflict('refund credit does not match allocation');
   ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id]);
-  ctx.tx.assert('SELECT 1 FROM credit_balance_lots WHERE id=?1 AND family_id=?2 AND currency=?3 AND balance>=?4',[l.id,p.family_id,p.currency,v.amount]);
+  ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND a.id<>?5 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[l.id,p.family_id,p.currency,v.amount,excludeApprovalId]);
 }
 // QA-I15: the 0029/0037/0038 insert guards reject these cases with one opaque trigger error; name the cause before writing.
 const BLOCKERS:[string,string][]=[
@@ -144,7 +147,7 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   await requireOther(ctx,a.created_by);
   const p=await livePayment(ctx,a.payment_id,a.currency),existing=await refundByKey(ctx.db,key);
   if(existing)return replay(existing,a,ctx.tx.actor);
-  await checkCreditRefund(ctx,a,p);guard(ctx,role,p,a.created_by);
+  await checkCreditRefund(ctx,a,p,a.id);guard(ctx,role,p,a.created_by);
   const refundId=ulid(),at=ctx.now.toISOString(),active=await sourceEnabled(ctx.db,'refund');
   ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0]);
   if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}

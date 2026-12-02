@@ -18,7 +18,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,readCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
 import { reversePayment,readPaymentReversal } from '../src/modules/billing/payment-reversals';
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
-import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
+import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
@@ -29,8 +29,8 @@ const run=(sql:string,...params:unknown[])=>env.DB.prepare(sql).bind(...params).
 const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results;
 const snapshot=()=>Promise.all(['payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','refunds','refund_approvals','credit_notes','credit_note_history','credit_ledger','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoices','invoice_lines','invoice_issuances','payments','payment_allocations','journal_entries','journal_lines','period_lock_actions','audit_log','events'].map(rows));
 async function rejected(f:()=>Promise<unknown>,code='conflict'){const before=await snapshot();await expect(f()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
-const deleteOrder=['refunds','refund_approvals','credit_applications','payment_reversal_receipts','payment_allocation_reversals','payment_reversals','credit_ledger','credit_note_history','credit_notes','journal_lines','journal_entries','period_lock_actions','period_locks','invoice_draft_history','invoice_draft_lines','invoice_drafts','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'];
-const guards=['billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_credit_applications_no_delete','billing_payment_reversal_receipts_no_delete','billing_payment_allocation_reversals_no_delete','billing_payment_reversals_no_delete','billing_credit_ledger_no_delete','billing_credit_note_history_no_delete','billing_credit_notes_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','billing_draft_history_no_delete','billing_draft_lines_no_delete','billing_draft_no_delete','billing_issuance_no_delete'];
+const deleteOrder=['refund_approval_cancellations','refunds','refund_approvals','credit_applications','payment_reversal_receipts','payment_allocation_reversals','payment_reversals','credit_ledger','credit_note_history','credit_notes','journal_lines','journal_entries','period_lock_actions','period_locks','invoice_draft_history','invoice_draft_lines','invoice_drafts','invoice_issuances','payment_allocations','invoice_lines','payments','invoices'];
+const guards=['billing_refund_cancel_no_update','billing_refund_cancel_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_credit_applications_no_delete','billing_payment_reversal_receipts_no_delete','billing_payment_allocation_reversals_no_delete','billing_payment_reversals_no_delete','billing_credit_ledger_no_delete','billing_credit_note_history_no_delete','billing_credit_notes_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','billing_draft_history_no_delete','billing_draft_lines_no_delete','billing_draft_no_delete','billing_issuance_no_delete'];
 async function cleanup(){
   const db=env.DB,defs=await Promise.all(guards.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
   if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
@@ -206,6 +206,9 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const approved=await createRefundApproval(ctx(owner),v);
     await applyCredit(ctx(admin),applicationInput(f.lot,target.i,150));
     await rejected(()=>recordRefund(ctx(admin),{approval_id:approved.approval_id,idempotency_key:v.idempotency_key}));
+    // QA-I32: the pending 200 approval reserves the lot, so the 150 approval needs it cancelled first.
+    await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),150,f.lot)),'refund credit unavailable');
+    await cancelRefundApproval(ctx(owner),{approval_id:approved.approval_id,reason:'amount no longer fits'});
     const valid=refundInput(f.p.payment_id,String(a.id),150,f.lot),approval=await createRefundApproval(ctx(owner),valid),execute={approval_id:approval.approval_id,idempotency_key:valid.idempotency_key};
     await rejected(()=>recordRefund(ctx(owner),execute));
     const r=await recordRefund(ctx(admin),execute);expect(await balance(f.f)).toMatchObject({balance:0});
@@ -217,6 +220,28 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await rejected(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,1)));
     await enable('payment_reversal');await rejected(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)));
     expect(await issues()).toEqual([]);expect(await close()).toMatchObject({locked:true});
+  });
+  it('QA-I32: a pending refund approval reserves its credit lot; later approvals see only the remainder',async()=>{
+    const f=await surplus();await enable('refund');await cap(true,REFUND_ENABLE_KEY);
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
+    const full=refundInput(f.p.payment_id,String(a.id),300,f.lot);
+    const first=await createRefundApproval(ctx(owner),full);
+    // The lot is 300 and 300 is already pending approval: nothing remains for a second approval.
+    await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
+    // Cancelling the pending approval frees the reservation; approvals up to the remainder then fit.
+    await cancelRefundApproval(ctx(owner),{approval_id:first.approval_id,reason:'no longer needed'});
+    const v2=refundInput(f.p.payment_id,String(a.id),200,f.lot),v3=refundInput(f.p.payment_id,String(a.id),100,f.lot);
+    const second=await createRefundApproval(ctx(owner),v2);
+    const third=await createRefundApproval(ctx(owner),v3);
+    await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
+    // Execution re-checks net of OTHER pendings (never its own reservation): both fit exactly.
+    const r3=await recordRefund(ctx(admin),{approval_id:third.approval_id,idempotency_key:v3.idempotency_key});
+    expect(r3.refund_id).toBeTruthy();expect(await balance(f.f)).toMatchObject({balance:200});
+    const r2=await recordRefund(ctx(admin),{approval_id:second.approval_id,idempotency_key:v2.idempotency_key});
+    expect(r2.refund_id).toBeTruthy();expect(await balance(f.f)).toMatchObject({balance:0});
+    // Once the lot is consumed, no further approval fits.
+    await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
+    expect(await issues()).toEqual([]);
   });
   it('payment reversal rolls back every allocation and credit row on late failure, then exact concurrent replay succeeds',async()=>{
     const f=await confirmed(),p=await postedPayment(f.f,f.i,600);await enable('payment_reversal');

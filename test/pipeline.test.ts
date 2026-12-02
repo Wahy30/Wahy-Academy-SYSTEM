@@ -349,7 +349,7 @@ describe('Kanban — نقل الكارت (صلاحيات + optimistic check)', (
          VALUES (?1, ?2, 'new_conversation', 'qualified', 'x', 'user:x', NULL, 'x', 'x')`,
       ).bind(id, c.family.id).run();
     await ins('h1');
-    await expect(ins('h2')).rejects.toThrow(/UNIQUE/);
+    await expect(ins('h2')).rejects.toThrow(/UNIQUE|core_stage_history_immutable/);
   });
 
   it('نفس المرحلة أو مرحلة مش موجودة ← 400', async () => {
@@ -395,6 +395,24 @@ describe('الدمج والإخفاء', () => {
     expect(f.entered.qualified).toBe(1);
     expect(f.entered.offer_sent).toBe(1);
     expect((await req('GET', '/pipeline/cache-check', 'admin')).json.drift).toEqual([]);
+  });
+
+  it('family.merged ← target من غير أي انتقالات: سطر الدمج (prev NULL) مش تكرار للسطر المنقول', async () => {
+    const t = await createCard('+12125550284');
+    const s = await createCard('+12125550285');
+    await move(s.family.id, 'qualified');
+    const [tf, sf] = [await cache(t.family.id), await cache(s.family.id)];
+    const r = await req('POST', `/families/${t.family.id}/merge`, 'admin', {
+      source_family_id: s.family.id, expected_updated_at: tf.updated_at, source_expected_updated_at: sf.updated_at,
+    });
+    expect(r.status).toBe(200);
+    const ev = await env.DB.prepare("SELECT id, status FROM events WHERE name = 'family.merged'").first<{ id: string; status: string }>();
+    expect(ev!.status).toBe('done');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', t.family.id, s.family.id)).toBe(1);
+    const mr = await env.DB.prepare('SELECT * FROM stage_history WHERE actor = ?1').bind(MERGE_ACTOR).all<any>();
+    expect(mr.results).toHaveLength(1);
+    expect(mr.results[0]).toMatchObject({ family_id: t.family.id, from_stage_key: 'new_conversation', to_stage_key: 'qualified', prev_id: null, merged_from_family_id: null });
+    expect((await cache(t.family.id)).stage_key).toBe('qualified');
   });
 
   it('المرحلة الأبعد: المفتوحة تكسب على المقفولة، والأبعد بين المفتوحتين، والمقفولتين ← target', () => {

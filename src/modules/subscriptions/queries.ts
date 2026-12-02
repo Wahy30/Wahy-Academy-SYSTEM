@@ -394,7 +394,7 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
   if (maxRows !== undefined && (rows.length > maxRows || (taught!.results[0] as { count: number }).count > maxRows)) throw new HoursReportLimitError('hours report source limit exceeded');
   const openDay = addDays(ms, -1);
   const closeDay = addDays(next, -1);
-  let open = 0, close = 0, reservedClose = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0, erased = 0;
+  let open = 0, close = 0, reservedClose = 0, fresh = 0, upgrades = 0, lost = 0, lostFromOpen = 0, reductions = 0, erased = 0;
   let changesCount = 0;
   const openKids = new Set<string>();
   const closeKids = new Set<string>();
@@ -422,6 +422,7 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
     if (endsHere && r.stop_reason_key === ERASED_STOP_REASON) erased += h;
     else if (endsHere && r.stop_reason_key !== SYSTEM_STOP_REASON) {
       lost += h;
+      if (activeOn(openDay)) lostFromOpen += h; // churn counts only hours that were in the opening base
       lostKids.add(r.child_id);
       const k = r.stop_reason_key ?? 'other';
       const b = byReason.get(k) ?? { count: 0, hours: 0 };
@@ -445,7 +446,7 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
     reduction_hours: round2(reductions),
     erased_hours: round2(erased),
     changes_count: changesCount,
-    hours_churn_percent: open ? round2((stopped * 100) / open) : null,
+    hours_churn_percent: open ? round2(((lostFromOpen + reductions) * 100) / open) : null, // opening-base hours that stopped or were reduced ÷ opening hours; stopped_hours stays the raw total
     students_active_start: openKids.size,
     students_stopped: studentsStopped,
     student_churn_percent: openKids.size ? round2((studentsStopped * 100) / openKids.size) : null,

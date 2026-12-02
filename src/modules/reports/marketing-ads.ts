@@ -130,7 +130,7 @@ export async function marketingAds(ctx: Ctx, q: Record<string, string[] | undefi
   }
   return {
     month, timezone: CAIRO_TZ, level: 'campaign' as const, basis: 'first_conversation' as const, currency: 'USD' as const, k, closed,
-    spend_basis: 'EGP spend is spend_charged (VAT + bank fees) converted at the latest EGP/USD rate on or before each day; revenue is first payments in USD terms',
+    spend_basis: 'EGP spend is spend_charged (VAT + bank fees) converted at the latest EGP/USD rate on or before each day; revenue is first payments in USD terms. Spend comes only from synced Meta campaign spend (ad_spend_daily); manual account-level spend entries are not included in this report',
     rows, total: { ...total, metrics: { ...total.metrics, hours_added_per_dollar: hours } },
     note: 'ads-only view: "cost per paying family (ads only)" is ad spend divided by paying families, not the full acquisition cost. Chargebacks subtract from revenue once the chargeback type lands (م34).',
   };

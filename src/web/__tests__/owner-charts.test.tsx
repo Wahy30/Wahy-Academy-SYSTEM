@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChartFrame, LineChart, ProgressBar } from '../../modules/reports/ui/Charts';
 import { RevenueSeriesChart, FunnelChart } from '../../modules/reports/ui/OwnerCharts';
 import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
+import { NumberValue, percentText } from '../../modules/reports/ui/ReportComponents';
 import { paidOverNew, type RevenueSeries } from '../../modules/reports/ui/client';
 import { response } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { decisionFixture } from './decision-metrics.fixture';
@@ -85,5 +86,14 @@ describe('decision board charts', () => {
     const bar = host.querySelector('[data-currency="USD"] [role=progressbar]')!; expect(bar.getAttribute('aria-valuetext')).toBe('20/30');
     expect(host.querySelector('[data-currency="USD"]')!.textContent).toContain('أيام مسجلة');
     expect(host.querySelector('[data-currency="EGP"] [role=progressbar]')).toBeNull();
+  });
+});
+
+describe('percent sign only with a value (QA)', () => {
+  it('percentText', () => { expect(percentText(null)).toBe('غير متاح'); expect(percentText(undefined)).toBe('غير متاح'); expect(percentText(12.5)).toContain('٪'); expect(percentText(0)).toContain('٪'); });
+  it('NumberValue keeps the sign on the same line as the number and never shows it with غير متاح', async () => {
+    await render(<><NumberValue value={44.44} unit="٪" /><NumberValue value={null} unit="٪" /></>);
+    const [a, b] = [...host.children];
+    expect(a!.querySelector('small')).toBeNull(); expect(a!.textContent).toContain('44.44٪'); expect(b!.textContent).toBe('غير متاح');
   });
 });

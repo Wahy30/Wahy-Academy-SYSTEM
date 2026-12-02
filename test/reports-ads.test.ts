@@ -21,10 +21,10 @@ async function qualify(f: string) {
   const cur = await computeStage(env.DB, f);
   expect((await req('POST', '/pipeline/families/' + f + '/move', 'admin', { to_stage_key: 'qualified', expected_last_history_id: cur.last_history_id })).status).toBe(200);
 }
-async function pay(f: string, amount: number, currency: 'USD' | 'EGP') {
+async function pay(f: string, amount: number, currency: 'USD' | 'EGP', paidAt = '2026-10-12T10:00:00.000Z') {
   const id = ulid();
   await env.DB.prepare(`INSERT INTO payments (id, family_id, kind, amount, currency, paid_at, idempotency_key_hash, request_hash, created_at, updated_at) VALUES (?1, ?2, 'payment', ?3, ?4, ?5, ?6, ?7, ?5, ?5)`)
-    .bind(id, f, amount, currency, '2026-10-12T10:00:00.000Z', await sha256Hex('i' + id), await sha256Hex('r' + id)).run();
+    .bind(id, f, amount, currency, paidAt, await sha256Hex('i' + id), await sha256Hex('r' + id)).run();
 }
 async function spend(account: 'usd' | 'egp', campaign: string, ad: string, minor: number, conversations: number, leads: number, date = day) {
   await env.DB.prepare(`INSERT INTO ad_spend_daily (id, date, account, campaign_id, adset_id, ad_id, spend, spend_charged, currency, impressions, conversations, leads, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, '50', ?5, ?6, ?7, ?8, 1000, ?9, ?10, ?11, ?11)`)
@@ -42,7 +42,7 @@ describe('تقرير الإعلانات', () => {
     const a = await adFamily('900', '1', 'usd'), b = await adFamily('900', '2', 'usd'), c = await adFamily('900', '2', 'usd');
     await adFamily('900', '1', 'usd', '2026-09-01T12:00:00.000Z'); // أول محادثة برّا الفترة ← مش في الفوج
     await qualify(a); await qualify(b);
-    await pay(a, 20000, 'USD'); await pay(a, 5000, 'USD'); // أول دفعة بس في ROAS أول شهر
+    await pay(a, 20000, 'USD'); await pay(a, 5000, 'USD', '2026-10-12T11:00:00.000Z'); // أول دفعة بس في ROAS أول شهر
     await spend('usd', '900', '1', 30000, 5, 4); await spend('usd', '900', '2', 30000, 2, 1);
     const r = await report('from=2026-10-01&to=2026-11-01');
     expect(r.status).toBe(200);
@@ -161,4 +161,17 @@ it('تدقيق ٣٤ N7: دفعة بعد منتصف الليل بتوقيت ال�
   expect(paymentCairoDate('2031-06-10T22:30:00.000Z')).toBe('2031-06-11'); // ٠١:٣٠ صباحًا بالقاهرة (توقيت صيفي)
   expect(paymentCairoDate('2031-01-10T21:30:00.000Z')).toBe('2031-01-10'); // ٢٣:٣٠ شتاءً: نفس اليوم
   expect(paymentCairoDate('garbage')).toBeNull();
+});
+
+it('QA: صرف إعلانات بالجنيه بيتحول لدولار بسعر يوم الصرف نفسه (لكل تاريخ سعره)، والتاريخ اللي بعده بيمسك آخر سعر قبله', async () => {
+  const rate = (id: string, d: string, scaled: number) => env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,'cron:daily','open_er_api','accepted')").bind(id, d, scaled, 'qa_k_' + id, d + 'T00:00:00Z').run();
+  await rate('zqa_oct10', '2026-10-10', 50_000_000); await rate('zqa_oct11', '2026-10-11', 40_000_000);
+  await spend('egp', '910', '1', 5_000_000, 1, 1, '2026-10-10'); // ٥٠٬٠٠٠ جنيه ÷ ٥٠ = ١٬٠٠٠ دولار = 100000 سنت
+  await spend('egp', '910', '1', 5_000_000, 1, 1, '2026-10-11'); // ÷ ٤٠ = 125000 سنت
+  await spend('egp', '910', '1', 5_000_000, 1, 1, '2026-10-13'); // مفيش سعر ١٣ ← آخر سعر قبله (١١) = 125000
+  await adFamily('910', '1', 'egp');
+  const r = await report('from=2026-10-01&to=2026-11-01');
+  expect(r.status).toBe(200);
+  const row = r.json.rows.find((x: any) => x.campaign_id === '910');
+  expect(row.meta).toMatchObject({ spend_currency: 'EGP', spend_native_minor: 15_000_000, spend_usd_minor: 350_000 });
 });

@@ -234,7 +234,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,0,'adjustment','correction')),'nonzero adjustment and reason required','validation');
     await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,10,'adjustment','correction')),'adjustment requires existing base');
     await enterManualAdSpend(ctx(),v);
-    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100)),'manual base not permitted');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100)),'manual base already recorded for this day: use an adjustment');
     await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100,'base',null,day,'account')),'account and campaign totals cannot mix');
     const adj=manual(a,20,'adjustment','correction'),r=await enterManualAdSpend(ctx(),adj);
     await rejectedMessage(()=>enterManualAdSpend(ctx(),{...adj,reason_code:'other'}),'manual spend replay differs');

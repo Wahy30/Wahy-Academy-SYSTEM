@@ -99,7 +99,8 @@ export async function enterManualAdSpend(ctx:Ctx,input:unknown,opts:{requireOpen
   if(kind==='base'){if(reason!==null)return invalid('base spend must not have a reason');}else requireAccountingReason('ad_manual',reason);
   if(opts.requireOpenPeriod&&await isPeriodLocked(ctx.db,k.day))return conflict('ad spend period locked');
   const base=await ctx.db.prepare(BASE).bind(...KEY_ARGS(k)).first<AdSpendEntry>();
-  if(kind==='base'&&(base||apiDay(a,k.day)))return conflict('manual base not permitted');
+  if(kind==='base'&&base)return conflict('manual base already recorded for this day: use an adjustment');
+  if(kind==='base'&&apiDay(a,k.day))return conflict('manual base not permitted');
   if(kind==='adjustment'&&(!base||(apiDay(a,k.day)&&base.source!=='api')))return conflict('adjustment requires existing base');
   await guardLevel(ctx,k);guardActor(ctx,actor);guardAccount(ctx,a);
   ctx.tx.assert('SELECT 1 WHERE ('+BASE.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),base?.id??null]);

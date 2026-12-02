@@ -12,7 +12,7 @@ import { formatDate, formatInstant, todayInCairo } from './format';
 import { useDirectory } from './directory';
 import { EmptyState, ErrorState, LoadingState } from './components';
 import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, previousMonth, type HealthStatus } from '../modules/reports/ui/client';
-import { defaultRange, numberText } from '../modules/reports/ui/ReportComponents';
+import { defaultRange, numberText, percentText } from '../modules/reports/ui/ReportComponents';
 import { FunnelChart, RevenueSeriesChart } from '../modules/reports/ui/OwnerCharts';
 import { STAGE_DEFAULT_LABELS } from '../modules/reports/ui/FunnelReport';
 import { canReadOverdue, loadOverdue, overdueSummary } from '../modules/billing/ui/overdue-client';
@@ -92,9 +92,9 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
         value={d => { const u = overdueSummary(d); const e = egp.resource.status === 'ready' ? overdueSummary(egp.resource.data) : null;
           return <span className="dash-money"><span data-value={u.count}>{u.count} فاتورة · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
       {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth} tone="warn" r={hours.resource} open={() => onNavigate('reports', { tab: 'hours' })}
-        value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{numberText(d.metrics.hours_churn_percent)}٪</span>} />}
+        value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{percentText(d.metrics.hours_churn_percent)}</span>} />}
       {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} open={() => onNavigate('reports', { tab: 'monthly' })}
-        value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{numberText(p)}٪</span>; }} />}
+        value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{percentText(p)}</span>; }} />}
       {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
       {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="طلاب بيدرسوا دلوقتي" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}

@@ -146,7 +146,7 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
     for (const bad of [{ campaign_key: 'c1' }, { amount: -1 }, { amount: 1.5 }, { currency: 'EUR' }, { kind: 'x' }, { reason_code: 'correction' }, { kind: 'adjustment', amount: 0, reason_code: 'correction' }, { idempotency_key: 'x' }, { extra: 1 }])
       await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a, bad) }), 400, 'validation');
     await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a, { currency: 'EGP' }) }), 409, 'conflict');
-    await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict', 'manual base not permitted');
+    await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict', 'manual base already recorded for this day: use an adjustment');
     expect(await ok(http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a, { kind: 'adjustment', amount: -20, reason_code: 'platform_credit' }) }))).toEqual({ entry_id: expect.any(String) });
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM journal_entries').first('n')).toBe(0);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM ad_spend_daily').first('n')).toBe(0);

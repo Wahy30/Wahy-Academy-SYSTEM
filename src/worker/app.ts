@@ -11,7 +11,7 @@ import { assertSameOrigin } from './csrf';
 import { TxImpl, TxError, auditStatement } from './tx';
 import { dispatchEvent } from './outbox';
 import { ulid } from '../shared/ulid';
-import { BodyTooLarge, capBody, readJson, readJsonObject, requireMedia, bodyKindMax, type BodyKind} from '../shared/body';
+import { BodyTooLarge, MAX_REQUEST_BODY_BYTES, capBody, readJson, readJsonObject, requireMedia, bodyKindMax, type BodyKind} from '../shared/body';
 
 /**
  * مين بيكلم الـ API. التنفيذ الحقيقي (كوكي الجلسة + Bearer api_tokens) في `modules/core/auth.ts`
@@ -137,10 +137,11 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         const length=req.headers.get('content-length'),allowEmpty=length===null||/^0+$/.test(length);
         if(media&&!allowEmpty)requireMedia(req,media);
         // Guards that inspect a body must use the shared bounded reader, not consume the raw stream.
-        // سياسة الحجم بتتبع المسار (اللوجو 768KB مثلًا) — capBody بتتخزن لكل Request فلازم أول قراءة تكون بالحد الصح.
+        // سياسة الحجم بتتبع المسار، بس السقف الصلب (413) يفضل العام 64KB إلا لو المسار سامح بأكتر (اللوجو 768KB).
+        // تجاوز حد السياسة الأصغر (payment 16KB مثلًا) بيفضل 400 من readJson زي ما كان — مفيش تغيير في دلالات الأخطاء.
         const bodyKind:BodyKind=route.path==='/settings/academy/logo'?'image':route.path==='/meta/spend'?'meta':(route.path==='/imports'||route.path.startsWith('/imports/'))?'import':route.path.startsWith('/billing/')?'payment':'general';
         let bytes:Uint8Array|null;
-        try{bytes=await capBody(req,bodyKindMax(bodyKind));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
+        try{bytes=await capBody(req,Math.max(MAX_REQUEST_BODY_BYTES,bodyKindMax(bodyKind)));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
         const emptyLogout=allowEmpty&&bytes?.byteLength===0;
         if(media&&allowEmpty&&!emptyLogout)requireMedia(req,media);
         if(media==='application/json'&&req.body&&!emptyLogout){

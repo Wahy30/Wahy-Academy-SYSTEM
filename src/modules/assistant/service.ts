@@ -47,7 +47,7 @@ async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: str
   if (!model) return null;
   const text = await model.complete(prompt, maxOut, system);
   charge(ctx.tx, ctx.now, estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3))));
-  return text.slice(0, 2000);
+  return cutPreservingTokens(text, 2000); // تدقيق ٣١ Low 6: حد الرد ميكسرش رمز اسم — القص بيحافظ على الرموز زي باقي المسارات
 }
 
 export async function status(ctx: Omit<Ctx, 'tx'>, env: { AI?: unknown; APP_ENV: string }) {
@@ -330,7 +330,7 @@ export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
 export async function chatClear(ctx: Ctx) {
   if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
   const at = ctx.now.toISOString();
-  ctx.tx.run(`UPDATE assistant_chats SET deleted_at = ?2, question = '[REDACTED]', answer = NULL, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL`, [ctx.auth.principal.userId, at],
+  ctx.tx.run(`UPDATE assistant_chats SET deleted_at = ?2, question = '[REDACTED]', answer = NULL, safe_history = NULL, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL`, [ctx.auth.principal.userId, at],
     { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear' });
   await ctx.tx.commit();
   return { cleared: true };
@@ -343,11 +343,11 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, u.role FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string }>();
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
-  const finish = (status: 'ready' | 'failed', answer: string | null): JobBatchResult => {
-    ctx.tx.run(`UPDATE assistant_chats SET status = ?2, answer = ?3, updated_at = ?4 WHERE id = ?1 AND status = 'pending'`, [row.id, status, answer, at], { entity: 'assistant_chats', entityId: row.id, action: status });
+  const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
+    ctx.tx.run(`UPDATE assistant_chats SET status = ?2, answer = ?3, updated_at = ?4, safe_history = ?5 WHERE id = ?1 AND status = 'pending'`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: status });
     return { cursor: status, done: true };
   };
-  const { results: history } = await db.prepare(`SELECT question, answer FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string }>();
+  const { results: history } = await db.prepare(`SELECT question, answer, safe_history FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string; safe_history: string | null }>();
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.
   const { names, overflow } = await chatNames(db);
@@ -355,8 +355,12 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     console.warn('assistant chat failed closed: name source cap overflow', { user: row.user_id });
     return finish('failed', 'المساعد وقف نفسه حماية للبيانات: قائمة الأسماء عدّت الحد الآمن، فمش هنبعت أي حاجة للنموذج. الإدارة هتراجع وتفعّله تاني.');
   }
-  const masker = createNameMasker(names);
-  const past = history.reverse().map((h) => `سؤال سابق: ${cutPreservingTokens(masker.mask(scrub(h.question)), 280)}\nردك: ${cutPreservingTokens(masker.mask(scrub(h.answer)), 280)}`);
+  const masker = createNameMasker(names, ulid().slice(0, 6)); // بادئة عشوائية لكل طلب — رموز التاريخ المخزنة والرموز الحرفية في المدخل ميصادفوش خريطة الطلب ده
+  const past = history.reverse().map((h) => { // تدقيق ٣١ High 1: التاريخ بيتبعت من النسخة الآمنة المخزنة وقت الإرسال (مترمّزة بقاموس وقتها) — اسم اتغيّر أو اتحذف بعدها مبيكشفوش؛ الصفوف القديمة بترمّز بقاموس النهارده كأفضل مجهود
+    let q: string | null = null, a: string | null = null;
+    if (h.safe_history) { try { const p = JSON.parse(h.safe_history) as { q?: unknown; a?: unknown }; q = typeof p.q === 'string' ? p.q : null; a = typeof p.a === 'string' ? p.a : null; } catch { q = null; a = null; } }
+    return `سؤال سابق: ${cutPreservingTokens(q ?? masker.mask(scrub(h.question)), 280)}\nردك: ${cutPreservingTokens(a ?? masker.mask(scrub(h.answer)), 280)}`;
+  });
   const question = cutPreservingTokens(masker.mask(scrub(row.question)), 950);
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
@@ -402,7 +406,8 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   try {
     const text = await ask(ctx, prompt, MAX_OUT.chat, system);
     if (text === null) return finish('failed', null);
-    return finish('ready', masker.restore(text)); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
+    // النسخة الآمنة بتتخزن مترمّزة ومغسولة بقاموس اللحظة (حتى لو الموديل لفظ اسمًا من عنده) — العرض بيتركب من الأصل.
+    return finish('ready', masker.restore(text), JSON.stringify({ q: question, a: masker.mask(scrub(text)) })); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null);
     throw e;

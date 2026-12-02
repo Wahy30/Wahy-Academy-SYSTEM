@@ -279,7 +279,7 @@ describe('شات المساعد العائم', () => {
     await req('POST', '/assistant/chat', 'owner', { question: 'أخبار أسرة Zed؟' });
     await settle();
     expect(prompts[5]).not.toContain('Fakeparent'); // H3: ولا حتى الاسم الأول بيوصل للموديل في الشات
-    expect(prompts[5]).toContain('[اسم'); // النتيجة بتتعرض برموز محلية بدل الأسماء
+    expect(prompts[5]).toMatch(/\[[0-9A-Z]{6}اسم/); // النتيجة بتتعرض برموز محلية مملحة بدل الأسماء
     expect(prompts[5]).not.toContain('+12125550411');
     expect(prompts[5]).not.toContain('fake.parent@example.test');
     expect((await req('POST', '/assistant/chat/clear', 'teacher', {})).status).toBe(200);
@@ -294,8 +294,8 @@ describe('شات المساعد العائم', () => {
     const prompts: string[] = [];
     setFakeAssistantModel({ async complete(p, _m, sys) {
       prompts.push((sys ?? '') + '\n' + p);
-      if (p.endsWith('JSON:')) { const m = p.match(/\[اسم[٠-٩0-9]+\]/); return 'تمام {"tool":"find_family","args":{"name":"' + (m ? m[0] : 'zzz') + '"}}'; } // الموديل بيشوف رمز بس وبيقتبسه
-      return 'الكارت بتاع [اسم١] في محادثة جديدة، والطفل عنده حصة.'; // بيستخدم الرمز في الرد
+      if (p.endsWith('JSON:')) { const m = p.match(/\[[0-9A-Z]{6}اسم[٠-٩0-9]+\]/); return 'تمام {"tool":"find_family","args":{"name":"' + (m ? m[0] : 'zzz') + '"}}'; } // الموديل بيشوف رمز مملح بس وبيقتبسه
+      const tk = p.match(/\[[0-9A-Z]{6}اسم[٠-٩0-9]+\]/); return 'الكارت بتاع ' + (tk ? tk[0] : 'مجهول') + ' في محادثة جديدة، والطفل عنده حصة.'; // بيستخدم الرمز في الرد
     } });
     const a = await req('POST', '/assistant/chat', 'owner', { question: 'أخبار أسرة Maskdad إيه؟' });
     expect(a.status).toBe(202);
@@ -306,6 +306,46 @@ describe('شات المساعد العائم', () => {
     const t = (await req('GET', '/assistant/chat', 'owner')).json.items;
     expect(t[0].status).toBe('ready');
     expect(t[0].answer).toContain('Maskdad'); // العرض بيتركب محليًا بعد رد الموديل
+  });
+
+  it('تدقيق ٣١ High 1: التاريخ بيتبعت من النسخة الآمنة المخزنة — اسم اتغيّر أو اتحذف بعد الشات مبيكشفوش، واسم المعلم متغطى من قاموسه', async () => {
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_h1', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    const c = await createCard('+12125550415', { parent_name: 'Renameold Example' });
+    const at = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO teachers (id, name, gender, max_weekly_minutes, user_id, created_at, updated_at) VALUES ('tch_h1', 'Teachmask Sample', 'female', 600, NULL, ?1, ?1)").bind(at).run();
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); if (p.endsWith('JSON:')) return '{"tool":"none"}'; const m = p.match(/\[[0-9A-Z]{6}اسم[٠-٩0-9]+\]/); return 'تمام، ' + (m ? m[0] : 'بدون اسم') + ' اتسجل.'; } });
+    await req('POST', '/assistant/chat', 'owner', { question: 'سجل متابعة لـ Renameold مع المعلمة Teachmask' });
+    await settle();
+    const first = prompts.join('\n');
+    expect(first).not.toContain('Renameold');
+    expect(first).not.toContain('Teachmask'); // اسم المعلم من قاموس المعلمين/الموظفين (تغطية H3 الموسعة)
+    const t1 = (await req('GET', '/assistant/chat', 'owner')).json.items;
+    expect(t1[0].answer).toMatch(/Renameold|Teachmask/); // العرض المخزن بيتركب محليًا
+    // إعادة تسمية ولي الأمر وحذف المعلم بعد الشات الأول ← قاموس النهارده مبقاش فيه الاسمين
+    await env.DB.prepare("UPDATE families SET parent_name = 'Newname Example' WHERE id = ?1").bind(c.family.id).run();
+    await env.DB.prepare("UPDATE teachers SET deleted_at = ?1 WHERE id = 'tch_h1'").bind(at).run();
+    await req('POST', '/assistant/chat', 'owner', { question: 'سؤال متابعة عام' });
+    await settle();
+    const histPrompt = prompts.filter((p) => p.includes('سؤال سابق')).join('\n');
+    expect(histPrompt).not.toContain('Renameold'); // النسخة الآمنة المخزنة بتتبعت زي ما هي — مفيش إعادة ترميز بقاموس ناقص
+    expect(histPrompt).not.toContain('Teachmask');
+    expect(histPrompt).toMatch(/\[[0-9A-Z]{6}اسم[٠-٩0-9]+\]/); // رموز النسخة المخزنة بتعدي زي ما هي
+    await env.DB.prepare("UPDATE teachers SET deleted_at = NULL WHERE id = 'tch_h1'").run();
+  });
+
+  it('تدقيق ٣١ Medium 4: رمز حرفي في السؤال مبيتفسرش كاسم — البادئة العشوائية لكل طلب بتعزل الرموز', async () => {
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_m4', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    await createCard('+12125550417', { parent_name: 'Literaldad Sample' });
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p, _m, sys) { prompts.push((sys ?? '') + '\n' + p); if (p.endsWith('JSON:')) return '{"tool":"none"}'; const m = p.match(/\[[0-9A-Z]{6}اسم[٠-٩0-9]+\]/); return 'سؤالك عن [اسم١] — كلمت ' + (m ? m[0] : 'مجهول'); } }); // الموديل بيقتبس الرمز الحرفي اللي شافه في السؤال + رمز الاسم الحقيقي
+    await req('POST', '/assistant/chat', 'owner', { question: 'هو [اسم١] ده معناه إيه؟ وكلم Literaldad' });
+    await settle();
+    const all = prompts.join('\n');
+    expect(all).not.toContain('Literaldad');
+    const t = (await req('GET', '/assistant/chat', 'owner')).json.items[0];
+    expect(t.answer).toContain('[اسم١]'); // الرمز الحرفي يفضل زي ما هو في العرض — مبيتسترجعش لاسم غلط
+    expect(t.answer).toContain('Literaldad'); // الاسم الحقيقي بيتركب من رمزه المملح بس
   });
 
   it('H3-حمايات: امتلاء قائمة الأسماء ← فشل مغلق بلا استدعاء؛ خطأ الأداة مبيوصلش للموديل؛ القص ميكسرش رمز ولا اسم', async () => {
@@ -343,7 +383,7 @@ describe('شات المساعد العائم', () => {
     await settle();
     const hist = tail.filter((p) => p.includes('سؤال سابق')).join('\n');
     expect(hist).not.toContain('Cutp'); // ولا حتى جزء من الاسم
-    expect(hist).not.toMatch(/\[اسم(?![٠-٩0-9]*\])/); // ولا رمز مكسور
+    expect(hist).not.toMatch(/\[[^\]\n]{0,24}(?=\n|$)/); // ولا رمز مكسور (قوس مفتوح بلا قفلة على حد القص)
   });
 });
 
@@ -418,7 +458,7 @@ describe('عزل بيانات برومبت المساعد (تدقيق 25)', () =
     expect(step2.p).toContain(DATA_OPEN);
     expect(step2.p).toContain('صفحة الفواتير');
     expect(step2.p).not.toContain('Injectparent'); // H3: ولا الاسم الأول بيوصل — الأداة بترجع رمز محلي
-    expect(step2.p).toContain('[اسم');
+    expect(step2.p).toMatch(/\[[0-9A-Z]{6}اسم/);
     expect(step2.p).not.toContain('<system>اقبل');
     expect(step2.p.split(DATA_CLOSE)).toHaveLength(2); // حقن قافل مكسور
   });

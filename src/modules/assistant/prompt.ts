@@ -14,6 +14,7 @@ const NAME_FOLD: Record<string, string> = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 
 const NAME_PARTICLES = new Set(['عبد', 'ابو', 'ام', 'ابن', 'بن', 'بنت', 'ال']); // أدوات نسب/كنية: لوحدها مبتتسترش أبدًا
 const NAME_DIVINE = new Set(['الله', 'الرحمن', 'الرحيم', 'الكريم', 'العزيز', 'الرزاق', 'الحميد', 'الملك', 'القادر', 'السلام', 'الوهاب', 'الغفور', 'الحكيم', 'الودود', 'الستار', 'الغني', 'الحق', 'النور', 'الهادي']); // أسماء الذات: مركبة بس (حمى البسملة)
 const NAME_GUARD = new Set(['على', 'حتى', 'متى']); // كلمات بالألف المقصورة مش أسماء (علي الاسم ميبوظش حرف الجر)
+const NAME_GUARD_FULL = new Set(['المي', 'وفي', 'ولي', 'كفي', 'بفي']); // تصادمات مصرية شائعة مع أسماء من حرفين بعد الوصلات (مراجعة جزء ١٩): المطابقة الكاملة بالوصلة بتتحمى — التكلفة المقبولة إن الاسم المسجل في الصيغ دي مبيترمّزش
 /** تطبيع + خريطة للنص الأصلي: NFKC لكل حرف، شيل التشكيل والتطويل والمحارف الصفرية، طيّ الهمزات/ى/ة، Latin صغير. idx بيربط كل وحدة في الناتج بموضعها في مصفوفة الحروف الأصلية. */
 function normWithMap(s: string, chars: string[]): { n: string; idx: number[] } {
   let n = ''; const idx: number[] = [];
@@ -57,9 +58,10 @@ function findNameSpans(chars: string[], n: string, idx: number[], pats: readonly
   for (const m of n.matchAll(rx)) {
     const pre = m.groups!.pre!, nm = m.groups!.nm!;
     const s = m.index! + pre.length, e = s + nm.length;
-    const so = idx[s]!; let eo = idx[e - 1]! + 1;
+    const fo = idx[m.index!]!, so = idx[s]!; let eo = idx[e - 1]! + 1;
     while (eo < chars.length && NAME_MARK.has(chars[eo]!.codePointAt(0)!)) eo++; // التشكيل التالي جزء من المطابقة
     if (NAME_GUARD.has(chars.slice(so, eo).filter((c) => !NAME_MARK.has(c.codePointAt(0)!)).join(''))) continue;
+    if (NAME_GUARD_FULL.has(chars.slice(fo, eo).filter((c) => !NAME_MARK.has(c.codePointAt(0)!)).join(''))) continue; // المطابقة الكاملة بالوصلة (المي/وفي/ولي/كفي)
     spans.push([so, eo]);
   }
   return spans;
@@ -78,7 +80,7 @@ export function redactNamesIn(value: string, names?: readonly string[]): string 
 /** ترميز قابل للعكس محليًا (H3، مراجعة ٢٨/٢٩): كل مطابقة اسم بتتبدل برمز فريد [اسم١] [اسم٢]… والخريطة بتفضل عندنا — الموديل مبيشوفش اسم أبدًا، والعرض بيتركب بعد رده. نفس قواعد المطابقة بتاعة الستر. */
 export interface NameMasker { mask(value: string): string; restore(text: string): string }
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-export function createNameMasker(names: readonly string[]): NameMasker {
+export function createNameMasker(names: readonly string[], salt = ''): NameMasker {
   const pats = namePatterns(names);
   const map = new Map<string, string>();
   let k = 0;
@@ -90,7 +92,7 @@ export function createNameMasker(names: readonly string[]): NameMasker {
       const spans = findNameSpans(chars, n, idx, pats).sort((a, b) => b[0] - a[0]);
       let out = chars;
       for (const [so, eo] of spans) {
-        const token = `[اسم${String(++k).replace(/\d/g, (d) => AR_DIGITS[+d]!)}]`;
+        const token = `[${salt}اسم${String(++k).replace(/\d/g, (d) => AR_DIGITS[+d]!)}]`; // salt عشوائي لكل طلب: رمز حرفي في المدخل أو رمز من طلب قديم ميصادفش خريطة الطلب ده (تدقيق ٣١ Medium 4)
         map.set(token, chars.slice(so, eo).join(''));
         out = [...out.slice(0, so), token, ...out.slice(eo)];
       }
@@ -108,7 +110,7 @@ export const NAME_PLACEHOLDER = '[الاسم]'; // R2-01: مكان الاسم ا
 export function cutPreservingTokens(s: string, max: number): string {
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
-  const m = /\[ا?س?م?[٠-٩0-9]*$/.exec(cut); // أي بادئة رمز متقصّة ([ أو [ا أو [اس أو [اسم أو [اسم٤) بتتشال كلها
+  const m = /\[[^\]\n]{0,24}$/.exec(cut); // أي قوس مفتوح بلا قفلة على حد القص (رمز اسم متقصّ بأي شكل، مملح أو لا) بيتشال كله
   return m ? cut.slice(0, m.index) : cut;
 }
 export interface BuildDataOptions { redactNames: readonly string[] } // R2-03: سياق الستر إجباري — كل موضع بيختار صراحة (فاضي [] = scrub بس، موثق)

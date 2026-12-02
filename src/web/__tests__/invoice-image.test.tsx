@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildInvoiceImageModel, invoiceFileName } from '../../modules/billing/ui/invoice/invoice-image';
+import { INVOICE_FOOTER, buildInvoiceImageModel, invoiceFileName } from '../../modules/billing/ui/invoice/invoice-image';
 import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
@@ -13,7 +13,7 @@ it('builds the image model from stored facts only, with names and no full ids', 
   expect(m.lines.map(l => l.value)).toEqual(['45.00 USD', '45.00 USD']);
   expect(m.lines[0]).toMatchObject({ label: 'يوسف', sub: 'قرآن' });
   expect(JSON.stringify(m)).not.toContain('01JABCDEFGHJKMNPQRSTVW1234');
-  expect(m.footer.at(-1)).toBe('شكرًا لثقتكم بأكاديمية وحي');
+  expect(m.footer.slice(-3)).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', INVOICE_FOOTER.contact]);expect(INVOICE_FOOTER.contact).toBe('admin@wahyacademy.online · www.wahyacademy.online');
 });
 it('adds footer contact and payment text only when set, and names the file without names or amounts', () => {
   const m = buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234', { contact: ' 0100 ', payment: '' });

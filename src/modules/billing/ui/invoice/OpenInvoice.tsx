@@ -11,7 +11,7 @@ export function OpenInvoice({me,id,onClose}:{me:Me;id:string;onClose:()=>void}){
   useEffect(()=>{const ac=new AbortController();let url='';setFile(null);setDraft(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
     const doc=await invoiceDocument(me,id,ac.signal);
     if('draft' in doc){setDraft(doc.draft.status);setNote('');return;}
-    const logo=await new Promise<HTMLImageElement|null>(r=>{const i=new Image(),t=setTimeout(()=>r(null),3000);i.onload=()=>{clearTimeout(t);r(i);};i.onerror=()=>{clearTimeout(t);r(null);};i.src='/logo.jpg';});
+    const logo=await new Promise<HTMLImageElement|null>(r=>{const i=new Image(),t=setTimeout(()=>r(null),3000);i.onload=()=>{clearTimeout(t);r(i);};i.onerror=()=>{clearTimeout(t);r(null);};i.src='/logo.png';});
     const blob=await renderInvoicePng(buildStoredInvoiceModel({...doc.invoice,family_name:doc.family_name,lines:doc.lines},PACKAGE_LABELS),logo);
     if(ac.signal.aborted)return;url=URL.createObjectURL(blob);setFile({blob,name:invoiceFileName(id),url});setNote('');
   }catch{if(!ac.signal.aborted)setNote('تعذر فتح الفاتورة، حاول مرة أخرى.');}})();return()=>{ac.abort();if(url)URL.revokeObjectURL(url);};},[me,id,retry]);

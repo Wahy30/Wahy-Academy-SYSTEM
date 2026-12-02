@@ -6,7 +6,7 @@ export function InvoiceReceipt({id,facts,data,edits,headingRef}:{id:string;facts
   const [file,setFile]=useState<{blob:Blob;name:string}|null>(null),[note,setNote]=useState('جارٍ تجهيز الفاتورة…'),[retry,setRetry]=useState(0),sharing=useRef(false);
   // F4: الملف بيتجهز قبل الضغط عشان المشاركة تتم جوه حركة المستخدم (iOS). F10: بيتلغي لو الشاشة اتقفلت.
   useEffect(()=>{let live=true;setFile(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
-    const logo=await new Promise<HTMLImageElement|null>(r=>{const i=new Image(),t=setTimeout(()=>r(null),3000);i.onload=()=>{clearTimeout(t);r(i);};i.onerror=()=>{clearTimeout(t);r(null);};i.src='/logo.jpg';});
+    const logo=await new Promise<HTMLImageElement|null>(r=>{const i=new Image(),t=setTimeout(()=>r(null),3000);i.onload=()=>{clearTimeout(t);r(i);};i.onerror=()=>{clearTimeout(t);r(null);};i.src='/logo.png';});
     const blob=await renderInvoicePng(buildInvoiceImageModel(facts,data,id),logo);
     if(live){setFile({blob,name:invoiceFileName(id)});setNote('');}
   }catch{if(live)setNote('تعذر تجهيز الفاتورة، حاول مرة أخرى.');}})();return()=>{live=false;};},[facts,data,id,retry]);

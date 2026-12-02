@@ -8,6 +8,8 @@ export interface InvoiceImageModel {
   period: string; due: string; currency: string;
   lines: InvoiceImageRow[]; totals: InvoiceImageRow[]; footer: string[];
 }
+/** بيانات التواصل في أسفل الفاتورة (من أحمد). مكان واحد للتعديل. */
+export const INVOICE_FOOTER: InvoiceFooterSettings = { contact: 'admin@wahyacademy.online · www.wahyacademy.online', payment: null };
 export interface InvoiceFooterSettings { contact?: string | null; payment?: string | null }
 
 /** رقم الفاتورة المخزن مفيش غير الـ id؛ بنعرض آخر ٦ بس ('رقم …xxxxxx') والـ id الكامل مش بيتكتب في الصورة. */
@@ -43,7 +45,7 @@ export function validateInvoiceExport(facts: Facts, data: FamilyData): void {
   if (!ok(facts.total) || !ok(facts.subtotal) || net !== facts.total || gross !== facts.subtotal || facts.subtotal - facts.total !== facts.discount_total) throw new Error('totals do not reconcile');
 }
 
-export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: string, footer: InvoiceFooterSettings = {}): InvoiceImageModel {
+export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: string, footer: InvoiceFooterSettings = INVOICE_FOOTER): InvoiceImageModel {
   validateInvoiceExport(facts, data);
   const m = (n: number) => moneyText(n, facts.currency);
   return {
@@ -66,7 +68,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 /** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
 export interface StoredInvoice { id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
   family_name: string | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
-export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, footer: InvoiceFooterSettings = {}): InvoiceImageModel {
+export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, footer: InvoiceFooterSettings = INVOICE_FOOTER): InvoiceImageModel {
   const ok = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n);
   if (!inv.lines.length || inv.lines.length > MAX_IMAGE_LINES) throw new Error('line count');
   let net = 0, gross = 0;
@@ -101,8 +103,10 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   c.fillStyle = '#004335'; c.fillRect(0, 0, W, 170);
   c.fillStyle = '#B8892F'; c.fillRect(0, 170, W, 8);
   const text = (t: string, x: number, y: number, size: number, color: string, weight = '400', align: CanvasTextAlign = 'right', max = W - 2 * PAD) => { let sz = size; c.font = weight + ' ' + sz + 'px ' + FONT; while (sz > 18 && c.measureText(t).width > max) { sz -= 2; c.font = weight + ' ' + sz + 'px ' + FONT; } c.fillStyle = color; c.textAlign = align; c.fillText(t, x, y); };
-  if (logo) { c.fillStyle = '#FFFFFF'; c.beginPath(); c.roundRect(W - PAD - 96, 37, 96, 96, 14); c.fill(); c.save(); c.beginPath(); c.roundRect(W - PAD - 92, 41, 88, 88, 10); c.clip(); c.drawImage(logo, W - PAD - 92, 41, 88, 88); c.restore(); }
-  text(model.academy, W - PAD - (logo ? 112 : 0), 100, 50, '#FFFFFF', '700');
+  // اللوجو شفاف (كريمي وذهبي): بيترسم مباشرة على الشريط الأخضر بنسبته الأصلية، من غير مربع أبيض
+  const LH = 136, LW = logo ? Math.round(LH * (logo.naturalWidth || 1) / (logo.naturalHeight || 1)) : 0;
+  if (logo) c.drawImage(logo, W - PAD - LW, 17, LW, LH);
+  text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, '#FFFFFF', '700');
   text(model.title, PAD, 100, 40, '#F1D9A0', '700', 'left');
   let y = 250;
   text('الفاتورة صادرة إلى', W - PAD, y, 28, '#5A6B66'); y += 50;

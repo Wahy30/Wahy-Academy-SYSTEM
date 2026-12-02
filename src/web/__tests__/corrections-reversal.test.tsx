@@ -91,4 +91,11 @@ describe('overdue table invoice id (QA على 02l)', () => {
     expect(cell.getAttribute('title')).toBe(INV);
     expect(cell.getAttribute('dir')).toBe('ltr');
   });
+  it('390: جدول المتأخرات كروت مكدّسة (mobile-cards) وكل خلية عليها data-label — مفيش سكرول أفقي', async () => {
+    await act(async () => root.render(<Corrections me={me} />));
+    const wrap = host.querySelector('.overdue-table .screen-table-scroll');
+    expect(wrap?.classList.contains('mobile-cards')).toBe(true);
+    const labels = Array.from(host.querySelectorAll('.overdue-table tbody tr:first-child td')).map((td) => td.getAttribute('data-label'));
+    expect(labels).toEqual(['الأسرة', 'الاستحقاق', 'الإجمالي', 'المدفوع', 'الباقي', 'الحالة', 'الفاتورة']);
+  });
 });

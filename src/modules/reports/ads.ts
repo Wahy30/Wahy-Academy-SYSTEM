@@ -53,8 +53,10 @@ const rate = (n: number | null, d: number | null, source: Metric['source'], dn: 
 async function requireAdsReader(db: D1Database, auth: Authorization) {
   if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
   const p = auth.principal;
-  // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة والتسويق. المبيعات «أرقام الفريق» بس ← ممنوع هنا.
-  if (p.kind !== 'user' || !['owner', 'admin', 'marketing'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
+  // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
+  // /reports/marketing-ads (حكم Claude: التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
+  // المبيعات «أرقام الفريق» بس ← ممنوع هنا.
+  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
   const u = await getUserRef(db, p.userId);
   if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
 }
@@ -69,7 +71,13 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
   const days = (Date.parse(to!) - Date.parse(from!)) / 86_400_000;
   if (days <= 0 || days > ADS_MAX_DAYS) fail('range must be 1–92 days, to exclusive');
   if (!['campaign', 'adset', 'ad'].includes(level)) fail('level must be campaign, adset or ad');
-  const fromUtc = zonedToUtc(from!, '00:00', CAIRO_TZ).toISOString(), toUtc = zonedToUtc(to!, '00:00', CAIRO_TZ).toISOString();
+  return adsReportData(ctx.db, from!, to!, level);
+}
+
+// الحساب نفسه من غير فحص صلاحيات: النداء الداخلي لسطح التسويق /reports/marketing-ads اللي بيفلتر الحقول بعد كده.
+export async function adsReportData(db: D1Database, from: string, to: string, level: AdsLevel) {
+  const ctx = { db };
+  const fromUtc = zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), toUtc = zonedToUtc(to, '00:00', CAIRO_TZ).toISOString();
   const cols = keyCols(level);
   // الإسناد من respond.io ساعات بيجيب ad_id بس ← الحملة والمجموعة والحساب بيتكملوا من صفوف الصرف اللي فيها نفس الإعلان.
   const attrKey = ['ad_account', ...cols].map((c, i) => `COALESCE(NULLIF(a.${c}, ''), m.${c === 'ad_account' ? 'account' : c}) AS k${i}`).join(', ');

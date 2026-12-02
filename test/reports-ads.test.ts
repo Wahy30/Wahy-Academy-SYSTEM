@@ -66,9 +66,10 @@ describe('تقرير الإعلانات', () => {
     void c;
   });
 
-  it('الصلاحيات: المالك والإدارة والتسويق بس، والمدخلات بتتحقق', async () => {
-    for (const role of ['owner', 'admin', 'marketing']) expect((await report('from=2026-10-01&to=2026-11-01', role)).status).toBe(200);
-    for (const role of ['sales', 'coordinator', 'teacher']) expect((await report('from=2026-10-01&to=2026-11-01', role)).status).toBe(403);
+  it('الصلاحيات: المالك والإدارة بس (التسويق لسطح marketing-ads)، والمدخلات بتتحقق', async () => {
+    for (const role of ['owner', 'admin']) expect((await report('from=2026-10-01&to=2026-11-01', role)).status).toBe(200);
+    // Claude: التقرير ده فيه CAC كامل وتكلفة مبيعات ← التسويق 403، وسطحه /reports/marketing-ads.
+    for (const role of ['marketing', 'sales', 'coordinator', 'teacher']) expect((await report('from=2026-10-01&to=2026-11-01', role)).status).toBe(403);
     expect((await report('from=2026-10-01&to=2027-10-01')).status).toBe(400);
     expect((await report('from=2026-10-01&to=2026-11-01&level=x')).status).toBe(400);
   });

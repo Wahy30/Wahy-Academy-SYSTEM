@@ -56,7 +56,7 @@ export async function adSpendAccounts(ctx: Ctx) {
   const rows = (await ctx.db.prepare('SELECT id,platform,currency,sync_start_date FROM ad_spend_account_state WHERE active=1 ORDER BY id LIMIT 501').all<{ id: string; platform: string; currency: string; sync_start_date: string | null }>()).results;
   if (rows.length > MAX_ROWS) return conflict('ad account list exceeds 500 rows');
   // Safe label: platform code + currency only, never the external platform account id or any token.
-  return { can_enter_manual: true, rows: rows.map((r) => ({ id: r.id, label: r.platform + ' · ' + r.currency, currency: r.currency, sync_start_date: r.sync_start_date })) };
+  return { can_enter_manual: ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'owner', rows: rows.map((r) => ({ id: r.id, label: r.platform + ' · ' + r.currency, currency: r.currency, sync_start_date: r.sync_start_date })) };
 }
 export async function createManualAdSpendAccount(ctx: Ctx, input: unknown) {
   const v = only(body(input), ['account_id']);

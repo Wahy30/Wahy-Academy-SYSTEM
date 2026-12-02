@@ -1,5 +1,6 @@
 // Batch display names for lists: first name only, only for families the caller's scope covers. Fictional data.
 import { beforeEach, expect, it } from 'vitest';
+import { env } from 'cloudflare:test';
 import { createCard, req, resetFamilies } from './support/families-harness';
 beforeEach(resetFamilies);
 
@@ -23,4 +24,15 @@ it('names batch: marketing gets no names; teacher denied; bad input rejected', a
   expect((await req('GET', '/families/names', 'owner')).status).toBe(400);
   const many = Array.from({ length: 101 }, (_, i) => 'id' + i).join(',');
   expect((await req('GET', '/families/names?ids=' + many, 'owner')).status).toBe(400);
+});
+it('names batch: anonymized or merged families give no names; 100 ids for an own-scope caller works; reserved keys stay plain data', async () => {
+  const gone = await createCard('+12125550404', { parent_name: 'Erasedfake Person', assignee_id: 'u_sales' });
+  await env.DB.prepare("UPDATE families SET anonymized_at='2026-12-01T00:00:00.000Z' WHERE id=?1").bind(gone.family.id).run();
+  const live = await createCard('+12125550405', { parent_name: 'Livefake Person', assignee_id: 'u_sales' });
+  const filler = Array.from({ length: 97 }, (_, i) => 'fill' + i);
+  const ids = [gone.family.id, live.family.id, '__proto__', ...filler].join(',');
+  const r = await req('GET', '/families/names?ids=' + ids, 'sales');
+  expect(r.status).toBe(200);
+  expect(Object.keys(r.json.names)).toEqual([live.family.id]);
+  expect(Object.getPrototypeOf(r.json.names)).toBe(Object.prototype); // JSON parsed, but the server must not have used a prototype key
 });

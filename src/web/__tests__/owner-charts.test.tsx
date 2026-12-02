@@ -17,7 +17,7 @@ const render = async (n: React.ReactNode) => { await act(async () => root.render
 const toggle = async () => { await act(async () => (host.querySelector('[data-chart-toggle]') as HTMLButtonElement).click()); };
 
 const months = Array.from({ length: 12 }, (_, i) => '2026-' + String(i + 1).padStart(2, '0'));
-const series: RevenueSeries = { to_month: '2026-12', current_month_partial: true, months: months.map((month, i) => i < 4 ? { month, recorded: false, currencies: null } : { month, recorded: true, currencies: [{ currency: 'USD' as const, gross_received: 1000 * i, refunded: 0, net: 1000 * i }, { currency: 'EGP' as const, gross_received: 50000 * i, refunded: 100, net: 50000 * i - 100 }] }) };
+const series: RevenueSeries = { to_month: '2026-12', current_month_partial: true, months: months.map((month, i) => i < 4 ? { month, recorded: false, currencies: null } : { month, recorded: true, currencies: [{ currency: 'USD' as const, gross_received: 1000 * i, refunded: 0, reversed_cash: 0, reversed_to_credit: 0, net: 1000 * i }, { currency: 'EGP' as const, gross_received: 50000 * i, refunded: 100, reversed_cash: 0, reversed_to_credit: 0, net: 50000 * i - 100 }] }) };
 
 describe('ChartFrame / LineChart / ProgressBar', () => {
   it('toggles between chart and table', async () => {
@@ -95,5 +95,25 @@ describe('percent sign only with a value (QA)', () => {
     await render(<><NumberValue value={44.44} unit="٪" /><NumberValue value={null} unit="٪" /></>);
     const [a, b] = [...host.children];
     expect(a!.querySelector('small')).toBeNull(); expect(a!.textContent).toContain('44.44٪'); expect(b!.textContent).toBe('غير متاح');
+  });
+});
+
+describe('revenue series 409 reason', () => {
+  it('unsupported legacy refunds give a clear reason, not a generic refresh message', async () => {
+    const { loadRevenueSeries } = await import('../../modules/reports/ui/client');
+    const { errorText } = await import('../api');
+    const { me } = await import('../../modules/subscriptions/ui/__tests__/fixtures');
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict', message: 'monthly revenue contains unsupported financial facts' } }, 409)));
+    const err = await loadRevenueSeries(me('owner'), new AbortController().signal).then(() => null, e => e);
+    expect(err).not.toBeNull();
+    expect(errorText(err)).toContain('مردودات قديمة');
+    expect(errorText(err)).not.toContain('حدّث البيانات');
+  });
+});
+
+describe('NumberValue non-finite', () => {
+  it('NaN and Infinity show غير متاح with no percent sign', async () => {
+    await render(<><NumberValue value={Number.NaN} unit="٪" /><NumberValue value={Infinity} unit="٪" /></>);
+    expect(host.textContent).not.toContain('٪'); expect(host.textContent).toContain('غير متاح');
   });
 });

@@ -27,6 +27,7 @@ export class RequestError extends Error {
 let sessionGeneration = 0;
 const expiredListeners = new Set<() => void>();
 export function advanceApiSession() { sessionGeneration++; }
+export const apiSessionGeneration = () => sessionGeneration;
 export function onSessionExpired(listener: () => void) { expiredListeners.add(listener); return () => { expiredListeners.delete(listener); }; }
 
 export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, conflictMessages?: Readonly<Record<string,string>>): Promise<T> {

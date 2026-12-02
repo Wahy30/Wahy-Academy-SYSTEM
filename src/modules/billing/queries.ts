@@ -45,27 +45,29 @@ export async function taskPayment(db:D1Database,id:string):Promise<(PaymentRow &
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Money logic reviewed by ChatGPT and Gemini only, not an independent human review.
-export interface MonthlyRevenueRow{currency:Currency;gross_received:number;refunded:number;net:number}
+export interface MonthlyRevenueRow{currency:Currency;gross_received:number;refunded:number;reversed_cash:number;reversed_to_credit:number;net:number}
+// Net revenue = cash received - refunds - sealed payment reversals (cash_correction and to_credit), each counted in its own Cairo month. to_credit is also deducted (it becomes a family credit, not earned revenue) and is shown on its own line. Legacy refund-kind payments stay unsupported.
 export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Promise<MonthlyRevenueRow[]>{
   try{
     const {results}=await db.prepare(`
-      SELECT currency,CAST(SUM(gross_received) AS TEXT) AS gross_received,CAST(SUM(refunded) AS TEXT) AS refunded,MAX(legacy) AS legacy
+      SELECT currency,CAST(SUM(gross_received) AS TEXT) AS gross_received,CAST(SUM(refunded) AS TEXT) AS refunded,CAST(SUM(reversed_cash) AS TEXT) AS reversed_cash,CAST(SUM(reversed_credit) AS TEXT) AS reversed_credit,MAX(legacy) AS legacy
       FROM (
-        SELECT currency,amount AS gross_received,0 AS refunded,0 AS legacy FROM payments WHERE kind='payment' AND deleted_at IS NULL AND paid_at>=?1 AND paid_at<?2
+        SELECT currency,amount AS gross_received,0 AS refunded,0 AS reversed_cash,0 AS reversed_credit,0 AS legacy FROM payments WHERE kind='payment' AND deleted_at IS NULL AND paid_at>=?1 AND paid_at<?2
         UNION ALL
-        SELECT currency,0,amount,0 FROM refunds WHERE created_at>=?1 AND created_at<?2
+        SELECT currency,0,amount,0,0,0 FROM refunds WHERE created_at>=?1 AND created_at<?2
         UNION ALL
-        SELECT currency,0,0,1 FROM payments WHERE kind='refund' AND deleted_at IS NULL AND ((paid_at>=?1 AND paid_at<?2) OR (created_at>=?1 AND created_at<?2))
+        SELECT currency,0,0,0,0,1 FROM payments WHERE kind='refund' AND deleted_at IS NULL AND ((paid_at>=?1 AND paid_at<?2) OR (created_at>=?1 AND created_at<?2))
         UNION ALL
-        SELECT p.currency,0,0,1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id JOIN payments p ON p.id=r.payment_id WHERE (p.paid_at>=?1 AND p.paid_at<?2) OR (s.created_at>=?1 AND s.created_at<?2)
-      ) GROUP BY currency`).bind(from,to).all<{currency:Currency;gross_received:string;refunded:string;legacy:number}>();
+        SELECT r.currency,0,0,CASE WHEN r.mode='cash_correction' THEN r.amount ELSE 0 END,CASE WHEN r.mode='to_credit' THEN r.amount ELSE 0 END,0 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE s.created_at>=?1 AND s.created_at<?2
+      ) GROUP BY currency`).bind(from,to).all<{currency:Currency;gross_received:string;refunded:string;reversed_cash:string;reversed_credit:string;legacy:number}>();
     if(results.some(r=>!CURRENCIES.includes(r.currency)||r.legacy!==0))return conflict('monthly revenue contains unsupported financial facts');
     return CURRENCIES.map(currency=>{
       const r=results.find(v=>v.currency===currency);
-      if(!r)return {currency,gross_received:0,refunded:0,net:0};
-      const gross_received=Number(r.gross_received),refunded=Number(r.refunded);
-      if(!/^\d+$/.test(r.gross_received)||!/^\d+$/.test(r.refunded)||!Number.isSafeInteger(gross_received)||!Number.isSafeInteger(refunded))return conflict('monthly revenue amount outside safe integer range');
-      return {currency,gross_received,refunded,net:gross_received-refunded};
+      if(!r)return {currency,gross_received:0,refunded:0,reversed_cash:0,reversed_to_credit:0,net:0};
+      const parts=[r.gross_received,r.refunded,r.reversed_cash,r.reversed_credit];
+      const [gross_received,refunded,reversed_cash,reversed_to_credit]=parts.map(Number) as [number,number,number,number];
+      if(parts.some(v=>!/^\d+$/.test(v))||![gross_received,refunded,reversed_cash,reversed_to_credit].every(Number.isSafeInteger))return conflict('monthly revenue amount outside safe integer range');
+      return {currency,gross_received,refunded,reversed_cash,reversed_to_credit,net:gross_received-refunded-reversed_cash-reversed_to_credit};
     });
   }catch(e){if(/integer overflow/i.test(String(e)))return conflict('monthly revenue amount outside safe integer range');throw e;}
 }

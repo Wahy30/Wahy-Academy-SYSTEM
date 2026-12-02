@@ -89,14 +89,28 @@ it('P1-T09-13: only active human owner/admin may read monthly revenue',async()=>
   finally{await run("UPDATE users SET active=1 WHERE id='u_admin'");}
 });
 
-it('P1-T09-13: a sealed payment reversal makes the month unavailable instead of overstating revenue',async()=>{
+it('accounting ruling: sealed reversals are deducted in the month they were sealed; to_credit is deducted too and shown on its own line',async()=>{
   await active('invoice','payment','payment_reversal');
-  const f=(await createCard(phoneNext())).family.id,j=await managedInvoice(f),at=new Date('2026-10-05T12:00:00.000Z');
-  const p=await record(ctx(admin,env.DB,new Date('2026-09-10T12:00:00.000Z')),{...receipt(f,j.id,500,'USD'),paid_at:'2026-09-10T12:00:00.000Z'});
-  await backfillLedgerSource(ctx(admin,env.DB,at),{source_type:'payment',source_id:p.payment_id});
-  await reversePayment(ctx(owner,env.DB,at),{payment_id:p.payment_id,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
-  await expect(read('2026-09')).rejects.toMatchObject({code:'conflict'});
-  await expect(read('2026-10')).rejects.toMatchObject({code:'conflict'});
+  const sep=await read('2026-09'),oct=await read('2026-10');
+  const at=new Date('2026-10-05T12:00:00.000Z');
+  const mk=async(amount:number)=>{
+    const f=(await createCard(phoneNext())).family.id,j=await managedInvoice(f);
+    const p=await record(ctx(admin,env.DB,new Date('2026-09-10T12:00:00.000Z')),{...receipt(f,j.id,amount,'USD'),paid_at:'2026-09-10T12:00:00.000Z'});
+    await backfillLedgerSource(ctx(admin,env.DB,at),{source_type:'payment',source_id:p.payment_id});
+    return p.payment_id;
+  };
+  const a=await mk(500),b=await mk(300);
+  await reversePayment(ctx(owner,env.DB,at),{payment_id:a,currency:'USD',mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
+  await reversePayment(ctx(owner,env.DB,at),{payment_id:b,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تحويل لرصيد الأسرة',idempotency_key:crypto.randomUUID()});
+  const usd=(r:Report)=>r.currencies.find(v=>v.currency==='USD')!;
+  const sepDelta=usd(await read('2026-09')),octDelta=usd(await read('2026-10'));
+  expect(sepDelta.gross_received-usd(sep).gross_received).toBe(800);expect(sepDelta.net-usd(sep).net).toBe(800); // receipt month unchanged
+  expect(octDelta.net-usd(oct).net).toBe(-800);
+  expect(octDelta.reversed_cash-usd(oct).reversed_cash).toBe(500);
+  expect(octDelta.reversed_to_credit-usd(oct).reversed_to_credit).toBe(300);
+  const series=await revenueSeries({db:env.DB,auth:authorize(owner,'reports.read')!},{month:['2026-10']});
+  const cell=series.months.find(m=>m.month==='2026-10')!.currencies!.find(v=>v.currency==='USD')!;
+  expect(cell).toEqual(octDelta); // chart cell equals the single-month report
   await expect(read('2026-08')).resolves.toMatchObject({month:'2026-08'});
 });
 

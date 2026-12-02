@@ -7,7 +7,7 @@ export type Sample={count:number;small_sample:boolean};
 export type Measure=number|null;
 export type FunnelBasis='event_date'|'first_conversation';
 export type Funnel={from:string;to:string;basis:FunnelBasis;available:boolean;entered:Record<StageKey,Measure>;converted:Measure;stageSamples:Record<StageKey,Sample|null>;convertedSample:Sample|null;cohortSize:Measure;conversionPercent:Measure;cohortSample:Sample|null};
-export const HOUR_KEYS=['opening_hours','closing_hours','added_hours','new_hours','upgrade_hours','stopped_hours','lost_hours','reduction_hours','erased_hours','reserved_hours','taught_hours','hours_churn_percent','students_active_start','students_stopped','student_churn_percent'] as const;
+export const HOUR_KEYS=['opening_hours','closing_hours','added_hours','new_hours','upgrade_hours','stopped_hours','lost_hours','lost_from_opening_hours','lost_in_month_hours','reduction_hours','reduction_from_opening_hours','erased_hours','reserved_hours','taught_hours','hours_churn_percent','students_active_start','students_stopped','student_churn_percent'] as const;
 export type HourKey=typeof HOUR_KEYS[number];
 export type Hours={month:string;metrics:Record<HourKey,Measure>;samples:{opening:Sample|null;stopped:Sample|null;hoursChurn:Sample|null;studentChurn:Sample|null};volumeSamples:Record<string,Sample|null>};
 export type Reason={key:string;count:Measure;hours:Measure;previousCount:Measure;previousHours:Measure;countDelta:Measure;hoursDelta:Measure;smallSample:boolean|null;previousSmallSample:boolean|null};
@@ -110,19 +110,23 @@ export async function loadSystemHealth(me:Me,signal:AbortSignal):Promise<SystemH
 
 // ===== part 74: owner charts =====
 export const canReadRevenueSeries=(me:Me)=>canReadReports(me)&&permissionScope(me,'billing.revenueAggregate')==='all'&&permissionScope(me,'billing.read')==='all';
-export type RevenueCell={currency:'USD'|'EGP';gross_received:number;refunded:number;net:number};
+export type RevenueCell={currency:'USD'|'EGP';gross_received:number;refunded:number;reversed_cash:number;reversed_to_credit:number;net:number};
 export type RevenueMonth={month:string;recorded:boolean;currencies:RevenueCell[]|null};
 export type RevenueSeries={to_month:string;current_month_partial:boolean;months:RevenueMonth[]};
 const safeInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+const REVENUE_CONFLICTS:Readonly<Record<string,string>>={
+  'monthly revenue contains unsupported financial facts':'فيه مردودات قديمة بصيغة غير مدعومة في آخر ١٢ شهر، فالرقم مخفي عشان ميبقاش غلط.',
+  'monthly revenue amount outside safe integer range':'مبلغ في آخر ١٢ شهر أكبر من الحد الآمن للحساب، فالرقم مخفي.',
+};
 export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<RevenueSeries>{
   if(!canReadRevenueSeries(me))throw new HttpError(403,'forbidden');
-  const r=object(await api<unknown>('GET','/reports/revenue-series',undefined,signal));
+  const r=object(await api<unknown>('GET','/reports/revenue-series',undefined,signal,REVENUE_CONFLICTS));
   if(!r||r.timezone!=='Africa/Cairo'||typeof r.to_month!=='string'||!Array.isArray(r.months)||r.months.length!==12||typeof r.current_month_partial!=='boolean')throw malformed();
   const months=r.months.map((raw):RevenueMonth=>{
     const m=object(raw);if(!m||typeof m.month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m.month)||typeof m.recorded!=='boolean')throw malformed();
     if(!m.recorded)return {month:m.month,recorded:false,currencies:null};
     if(!Array.isArray(m.currencies))throw malformed();
-    const cells=m.currencies.map((c):RevenueCell=>{const o=object(c);if(!o||(o.currency!=='USD'&&o.currency!=='EGP')||!safeInt(o.gross_received)||!safeInt(o.refunded)||!safeInt(o.net))throw malformed();return {currency:o.currency,gross_received:o.gross_received,refunded:o.refunded,net:o.net};});
+    const cells=m.currencies.map((c):RevenueCell=>{const o=object(c);if(!o||(o.currency!=='USD'&&o.currency!=='EGP')||!safeInt(o.gross_received)||!safeInt(o.refunded)||!safeInt(o.reversed_cash)||!safeInt(o.reversed_to_credit)||!safeInt(o.net))throw malformed();return {currency:o.currency,gross_received:o.gross_received,refunded:o.refunded,reversed_cash:o.reversed_cash,reversed_to_credit:o.reversed_to_credit,net:o.net};});
     return {month:m.month,recorded:true,currencies:cells};
   });
   return {to_month:r.to_month,current_month_partial:r.current_month_partial,months};

@@ -114,6 +114,18 @@ describe('T10-06 monthly report',()=>{
     expect(h.hours_churn_percent).toBe(0); // مفيش ولا ساعة من الافتتاحي وقفت
     expect(h.hours_churn_percent).toBeLessThanOrEqual(100);
   });
+  it('churn counts a reduction only when the replaced subscription was in the opening base; breakdown fields split the raw stop total',async()=>{
+    const ins=await subscriptionsFixture();
+    await ins('base','2026-12-01',null,null);
+    await ins('in_a','2027-01-05','2027-01-10','changed','pkg_m30_w4');
+    await ins('in_b','2027-01-10',null,null,'pkg_m30_w2','in_a');
+    await ins('in_out','2027-01-06','2027-01-20','other');
+    const h=await hoursReport(env.DB,'2027-01');
+    expect(h.reduction_hours).toBeGreaterThan(0);
+    expect(h.hours_churn_percent).toBe(0);
+    expect(h.lost_from_opening_hours).toBe(0);
+    expect(h.lost_in_month_hours).toBe(h.lost_hours);
+  });
   it('counts a same-package replacement even when the monthly hours are unchanged',async()=>{
     const ins=await subscriptionsFixture();
     await ins('old','2026-12-01','2027-01-10','changed');

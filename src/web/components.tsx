@@ -17,7 +17,7 @@ export function NameText({ children }: { children: ReactNode }) { return <bdi di
 export function DataTable({ children, label, mobileCards = false }: { children: ReactNode; label: string; mobileCards?: boolean }) { return <div className={mobileCards ? "screen-table-scroll mobile-cards" : "screen-table-scroll"}><table aria-label={label}>{children}</table></div>; }
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
 export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
-export function LoadingState() { return <p role="status">جاري التحميل…</p>; }
+export function LoadingState() { return <div className="loading-state"><p role="status">جاري التحميل…</p><div className="skeleton" aria-hidden="true">{[0,1,2,3,4,5].map(i => <span key={i} className="skeleton-row" />)}</div></div>; }
 export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
 /** message must come from errorText or fixed UI copy, never raw API errors. */
 export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {

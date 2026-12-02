@@ -366,3 +366,8 @@ a.start-lesson { display: inline-flex; align-items: center; justify-content: cen
 a.start-lesson:hover { background: var(--brand-hover); }
 td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 @media (max-width: 600px) { section > a.start-lesson { display: flex; width: 100%; } }
+
+.skeleton { display: grid; gap: .5rem; margin-block-start: .5rem; }
+.skeleton-row { display: block; height: 2rem; border-radius: .375rem; background: linear-gradient(90deg, #e6ebe8 25%, #f2f5f3 50%, #e6ebe8 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.2s linear infinite; }
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-row { animation: none; } }

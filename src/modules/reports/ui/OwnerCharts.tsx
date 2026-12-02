@@ -7,18 +7,20 @@ import { paidOverNew, type Funnel, type RevenueSeries } from './client';
 
 const monthLabel = (m: string) => m.slice(5) + '/' + m.slice(2, 4);
 const CURRENCIES = ['USD', 'EGP'] as const;
+const cell = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency) ?? null;
 const net = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency)?.net ?? null;
 
 export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
   const partial = series.current_month_partial ? series.to_month : null;
-  const table = <table aria-label="الإيراد الشهري"><thead><tr><th>الشهر</th>{CURRENCIES.map(c => <th key={c}>صافي <bdi dir="ltr">{c}</bdi></th>)}</tr></thead>
+  const table = <table aria-label="الإيراد الشهري"><thead><tr><th>الشهر</th>{CURRENCIES.map(c => <th key={c}>صافي <bdi dir="ltr">{c}</bdi></th>)}{CURRENCIES.map(c => <th key={'cr' + c}>رصيد أسر (محوّل من دفعات) <bdi dir="ltr">{c}</bdi></th>)}</tr></thead>
     <tbody>{series.months.map(m => <tr key={m.month}><td><bdi dir="ltr">{m.month}</bdi>{m.month === partial ? ' (لسه مش كامل)' : ''}</td>
-      {CURRENCIES.map(c => { const v = net(series, m.month, c); return <td key={c}>{!m.recorded || v === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
+      {CURRENCIES.map(c => { const v = net(series, m.month, c); return <td key={c}>{!m.recorded || v === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>}</td>; })}
+      {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'cr' + c}>{!m.recorded || x === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
   return <ChartFrame id="revenue-series" table={table}>
     {CURRENCIES.map(c => <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
       <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
         points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>)}
-    <p className="chart-note">كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
+    <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
   </ChartFrame>;
 }
 

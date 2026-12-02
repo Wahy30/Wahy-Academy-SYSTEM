@@ -86,7 +86,7 @@ export function hoursView(h: Hours) {
   return {
     ...meta, month: h.month, opening_hours: h.opening_hours, closing_hours: h.closing_hours,
     added_hours: h.added_hours, new_hours: h.new_hours, upgrade_hours: h.upgrade_hours,
-    stopped_hours: h.stopped_hours, lost_hours: h.lost_hours, reduction_hours: h.reduction_hours, erased_hours: h.erased_hours,
+    stopped_hours: h.stopped_hours, lost_hours: h.lost_hours, lost_from_opening_hours: h.lost_from_opening_hours, lost_in_month_hours: h.lost_in_month_hours, reduction_hours: h.reduction_hours, reduction_from_opening_hours: h.reduction_from_opening_hours, erased_hours: h.erased_hours,
     hours_churn_percent: h.hours_churn_percent, students_active_start: h.students_active_start, students_stopped: h.students_stopped,
     student_churn_percent: h.student_churn_percent, reserved_hours: h.reserved_hours, taught_hours: h.taught_hours,
     active_hours_start: h.active_hours_start, active_hours_end: h.active_hours_end,
@@ -96,7 +96,7 @@ export function hoursView(h: Hours) {
       stop_reasons: reasonSample(h.stopped_by_reason),
       // The source does not expose contributing case counts for these volumes.
       opening_hours: null, closing_hours: null, added_hours: null, new_hours: null, upgrade_hours: null,
-      stopped_hours: null, lost_hours: null, reduction_hours: null, erased_hours: null, reserved_hours: null, taught_hours: null,
+      stopped_hours: null, lost_hours: null, lost_from_opening_hours: null, lost_in_month_hours: null, reduction_hours: null, reduction_from_opening_hours: null, erased_hours: null, reserved_hours: null, taught_hours: null,
     },
     sample_note: 'Churn sample is the opening student cohort; null means the source does not expose an indicator-specific case count.',
   };

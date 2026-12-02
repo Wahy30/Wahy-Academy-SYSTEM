@@ -22,3 +22,19 @@ it('40 rows = one names request, zero per-family requests; out-of-scope id shows
   expect(urls.filter(u => /\/families\/(?!names)/.test(u))).toHaveLength(0);
   expect([...host.querySelectorAll('li')].map(l => l.textContent)).toEqual(['اسمأول', 'أسرة أخرى', 'اسمثالث']);
 });
+
+it('a later answer that leaves an id out removes its old name (no stale names after access is lost)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const f = vi.fn(async (_u: string) => response({ names: { fam0: { parent_name: 'اسمأول', children: {} } } }));
+  vi.stubGlobal('fetch', f);
+  const ids2 = ['fam0'];
+  function P({ who }: { who: ReturnType<typeof me> }) { const d = useDirectory(who, ids2, false); return <p>{d.family('fam0')?.parent_name ?? 'x'}</p>; }
+  const who = me('sales', 'fictional-sales-stale');
+  await act(async () => root.render(<P who={who} />)); await act(async () => {});
+  expect(host.textContent).toBe('اسمأول');
+  f.mockImplementation(async () => response({ names: {} }));
+  vi.setSystemTime(Date.now() + 31_000);
+  await act(async () => root.render(<P who={{ ...who }} />)); await act(async () => {});
+  expect(host.textContent).toBe('x');
+  vi.useRealTimers();
+});

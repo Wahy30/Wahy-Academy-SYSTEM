@@ -1,17 +1,20 @@
 // أسماء للعرض بدل الأكواد في الجداول: المدرسين والأسر وأطفالها، بنفس صلاحيات الحساب (قراءة بس).
 // لو الحساب مش مسموحله أو الطلب فشل، الجدول بيرجع يعرض الكود زي ما كان.
 import { useEffect, useMemo, useState } from 'react';
-import { api, type Me } from './api';
+import { api, apiSessionGeneration, type Me } from './api';
 import { can, permissionScope } from './access';
 
 export interface FamilyName { parent_name: string | null; children: Record<string, string> }
 export interface Directory { teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null }
 
 const MAX_FAMILIES = 100;
-const cache = new Map<string, Promise<unknown>>();
+// Short-lived cache: entries expire after CACHE_TTL_MS and a new login/logout session never reuses them, so a permission change shows up within seconds.
+const CACHE_TTL_MS = 30_000;
+const cache = new Map<string, { at: number; p: Promise<unknown> }>();
 const once = <T,>(key: string, load: () => Promise<T>): Promise<T> => {
-  let p = cache.get(key) as Promise<T> | undefined;
-  if (!p) { p = load(); cache.set(key, p); p.catch(() => cache.delete(key)); }
+  const k = apiSessionGeneration() + '|' + key, hit = cache.get(k);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.p as Promise<T>;
+  const p = load(); cache.set(k, { at: Date.now(), p }); p.catch(() => cache.delete(k));
   return p;
 };
 const rec = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
@@ -53,7 +56,7 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   useEffect(() => {
     if (!ids.length) return;
     let live = true;
-    loadFamilies(me!, ids).then(f => { if (live) setFamilies(old => ({ ...old, ...f })); }, () => undefined);
+    loadFamilies(me!, ids).then(f => { if (live) /* ids the server left out are removed, not kept from an older answer */ setFamilies(old => { const next = { ...old }; for (const id of ids) delete next[id]; return { ...next, ...f }; }); }, () => undefined);
     return () => { live = false; };
   }, [ids, me]);
   return {

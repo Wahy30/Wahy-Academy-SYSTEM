@@ -32,7 +32,14 @@ describe('logout-pending scopes', () => {
     expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull();
     sessionStorage.setItem('wahy.logoutPending.portal', '1'); // علامة اتكتبت بنسخة أقدم
     expect(hasLogoutPending('portal')).toBe(true);
-    expect(localStorage.getItem('wahy.logoutPending.portal')).toBe('1');
+    expect(localStorage.getItem('wahy.logoutPending.portal')).not.toBeNull();
     expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
+  });
+  it('Gemini ٣٩ N2: العلامة بتنتهي بعد ٧ أيام (خروج بيفشل على طول مبيلفش للأبد)', () => {
+    localStorage.setItem('wahy.logoutPending.staff', String(Date.now() - 8 * 24 * 60 * 60 * 1000));
+    expect(hasLogoutPending('staff')).toBe(false);
+    expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull();
+    localStorage.setItem('wahy.logoutPending.staff', String(Date.now() - 24 * 60 * 60 * 1000));
+    expect(hasLogoutPending('staff')).toBe(true);
   });
 });

@@ -542,16 +542,34 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
     return { cursor: 'rem:', done: false, processed: 0 };
   }
   // تدقيق ٣١ (High LIKELY): سجل الكبت بيتقري تاني قبل الإرسال مباشرة — لقطة بداية الجولة ممكن تفوتها إزالة اتسجلت أثناء الصفحات
+  // audit-29 م٨: الإنهاء والتسلسل بيتحسبوا من النداءات الفعلية بس — لو مفيش أي صف مستحق بعد الصفحة دي، الصفحة دي هي الأخيرة (last=true)،
+  // والصفحة اللي مبعتتش حاجة مبتزودش التسلسل.
+  let finalBatch = last;
   const sendRows: typeof rows = [];
   if (rows.length) {
     const fresh = await readSuppressedAds();
     for (const r of rows) if (!(await adsSuppressed(fresh, r.email, r.phone))) sendRows.push(r);
   }
+  if (!finalBatch && sendRows.length) {
+    let cur = batch[batch.length - 1]!.family_id, more = false;
+    for (let guard = 0; !more && guard < 5000; guard++) {
+      const p = await audienceFamiliesPage(env.DB, run.audience_key, cur, AUDIENCE_BATCH + 1);
+      const b = p.slice(0, AUDIENCE_BATCH);
+      for (const f of b) {
+        if (await adsSuppressed(suppressedAdsHashes, f.email, f.phone)) continue;
+        const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
+        if (h.em || h.ph) { more = true; break; }
+      }
+      if (more || p.length <= AUDIENCE_BATCH || !b.length) break;
+      cur = b[b.length - 1]!.family_id;
+    }
+    if (!more) finalBatch = true;
+  }
   let ledgerRows = sendRows;
   try {
     if (sendRows.length) { // usersreplace بصفوف فاضية ممنوع حتى في آخر صفحة (ذيل من غير قنوات اتصال) — جلسة ميتا بتنقضي والسجل هو المرجع
       const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + sendRows.length;
-      await client.replaceAudienceBatch(run.audience_id, sendRows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) }); // exactAck بيضمن التطابق أو يرمي — مفيش تسجيل جزئي
+      await client.replaceAudienceBatch(run.audience_id, sendRows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last: finalBatch, estimatedTotal: Math.max(total, 1) }); // exactAck بيضمن التطابق أو يرمي — مفيش تسجيل جزئي
       // ونافذة الشبكة نفسها بتتقفل: كبت اتسجل أثناء الرفع ← العضو ميتسجلش نشط (removed_at ميتمسحش) وإزالة تعويضية بتتجدول بالدليل
       const after = await readSuppressedAds();
       const late: typeof sendRows = [];
@@ -586,14 +604,14 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
       { entity: 'meta_pending_removals', entityId: run.audience_id, action: 'pending_removal' });
   }
   if (ledgerRows.length) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { drain_pending: true }); // تدقيق ٣٣ H1: فرع الكبت وقت الـ commit بيعمل سجل معلق بشرط في SQL — الجوب بيصحى كل دفعة والمطابقة الدورية بتغطي الباقي
-  if (last) {
+  if (finalBatch) {
     tx.run('UPDATE meta_audience_runs SET families_sent = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, sent, at, 'running'],
       { entity: 'meta_audience_runs', entityId: run.id, action: 'progress', after: { families_sent: sent } });
     return { cursor: 'rem:', done: false, processed: batch.length };
   }
   tx.run('UPDATE meta_audience_runs SET families_sent = ?2, updated_at = ?3 WHERE id = ?1 AND status = ?4', [run.id, sent, at, 'running'],
     { entity: 'meta_audience_runs', entityId: run.id, action: 'progress', after: { families_sent: sent } });
-  return { cursor: (seq + 1) + ':' + batch[batch.length - 1]!.family_id, done: false, processed: batch.length };
+  return { cursor: (sendRows.length ? seq + 1 : seq) + ':' + batch[batch.length - 1]!.family_id, done: false, processed: batch.length };
 }
 
 /** إزالة فورية لأسرة واحدة من كل الجماهير المتظبطة (opt-out/تخفي/دمج) — مش مستنية مزامنة الأسبوع. */

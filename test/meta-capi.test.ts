@@ -343,6 +343,25 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     await env.DB.prepare("UPDATE families SET deleted_at = ?1, updated_at = ?1 WHERE id LIKE 'bulkfam_9700%' AND deleted_at IS NULL").bind(new Date().toISOString()).run(); // إخلاء الـ ٨٠٠ بس: الاختبارات اللي بعدها بتعتمد على أسر الاختبارات الأقدم (قاعدة مشتركة)
   });
 
+  it('audit-29 م٨: الصفحة الأخيرة كلها مكبوتة ← آخر نداء فعلي بيتبعت last=true بتسلسل متصل (مفيش جلسة مفتوحة)', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    await bulkEligible(202, 6000000, true); // الصفحة الأولى ٢٠٠ مستحق، التانية ٢ مكبوتين إعلانيًا
+    for (const i of [201, 202]) {
+      for (const idn of await suppressionIdentities({ email: `bulk${6000000 + i}@example.test` })) {
+        await env.DB.prepare(`INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES (?1, 'ads', ?2, ?3, NULL, 'opt_out', ?4, 'test')`).bind(ulid(), idn.kind, idn.hash, new Date().toISOString()).run();
+      }
+    }
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    const c = calls.filter((x) => x.url.includes('usersreplace'));
+    expect(c.length).toBe(1);
+    expect(c[0]!.body.payload.data).toHaveLength(200);
+    expect(c[0]!.body.session).toMatchObject({ batch_seq: 1, last_batch_flag: true });
+    await wipeFamilies();
+    await env.DB.prepare('DELETE FROM opt_out_suppression').run();
+  });
+
   it('مفيش مستحقين خالص ← الأعضاء القدامى بيتشالوا بـ DELETE، ومفيش usersreplace فاضي', async () => {
     await connect({ paid_audience_id: '700000001' });
     for (let i = 1; i <= 3; i++) await member('700000001', i);

@@ -285,7 +285,17 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   else {
     // رفع الكبت بيشمل كمان الصفوف اللي الكارت ده نفسه كتبها (مثلًا هويات كارت اندمج فيه) عشان متفضلش يتيمة.
     const own = (await db.prepare(`SELECT identity_kind AS kind, identity_hash AS hash FROM opt_out_suppression WHERE family_id IN (SELECT ?1 UNION SELECT id FROM families WHERE merged_into_id = ?1) AND channel = ?2 AND lifted_at IS NULL AND reason <> 'erasure'`).bind(id, channel).all<{ kind: 'email' | 'phone'; hash: string }>()).results;
-    await liftSuppression(db, tx, channel, [...(await suppressionMatchIdentities({ email: before.email, phones })), ...own], evidence!, at);
+    // كارت تاني لسه ممنوع على نفس القناة وبيشارك نفس الرقم/الإيميل ← الـ hash ده بيفضل مكبوت (مراجعة Gemini N1 على جزء ٣٩).
+    const flagCol = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
+    const others = (await db.prepare(
+      `SELECT DISTINCT f.id, f.email FROM families f WHERE f.${flagCol} = 1 AND f.id <> ?1 AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL
+         AND ((?2 IS NOT NULL AND f.email IS NOT NULL AND lower(trim(f.email)) = lower(trim(?2)))
+           OR EXISTS (SELECT 1 FROM family_contacts c WHERE c.family_id = f.id AND c.deleted_at IS NULL AND c.phone_e164 IN (SELECT value FROM json_each(?3))))`,
+    ).bind(id, before.email, JSON.stringify(phones)).all<{ id: string; email: string | null }>()).results;
+    const keep = new Set<string>();
+    for (const o of others) for (const i of await cardSuppressionIdentities(db, [o.id])) keep.add(i.kind + ':' + i.hash);
+    const liftIds = [...(await suppressionMatchIdentities({ email: before.email, phones })), ...own].filter((i) => !keep.has(i.kind + ':' + i.hash));
+    await liftSuppression(db, tx, channel, liftIds, evidence!, at);
   }
   tx.emit('family.updated', { familyId: id, fields: [flag] });
   await commit(tx);

@@ -50,3 +50,13 @@ it('N2: رفع الكبت عن الكارت الناتج من الدمج بير�
   expect((await req('POST', `/families/${b.family.id}/opt-out`, 'admin', { opt_out: false, channel: 'ads', evidence: 'written consent', expected_updated_at: await fresh(b.family.id) })).status).toBe(200);
   for (const o of [{ email: 'fake.inh4a@example.test' }, { email: 'fake.inh4b@example.test' }, { phone: '+12125550307' }, { phone: '+12125550308' }]) expect(await sup('ads', o)).toBe(false);
 });
+
+it('N1 (Gemini ٣٩): كارتين ممنوعين بنفس الإيميل — رفع الأول مبيرفعش حماية التاني', async () => {
+  const a = await createCard('+12125550309', { email: 'fake.inh5@example.test' });
+  const b = await createCard('+12125550310', { email: 'fake.inh5@example.test' });
+  for (const c of [a, b]) expect((await req('POST', `/families/${c.family.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: await fresh(c.family.id) })).status).toBe(200);
+  expect((await req('POST', `/families/${a.family.id}/opt-out`, 'admin', { opt_out: false, channel: 'ads', evidence: 'written consent', expected_updated_at: await fresh(a.family.id) })).status).toBe(200);
+  expect(await sup('ads', { email: 'fake.inh5@example.test' })).toBe(true); // التاني لسه ممنوع
+  expect(await sup('ads', { phone: '+12125550309' })).toBe(false); // رقم الأول اترفع
+  expect(await sup('ads', { phone: '+12125550310' })).toBe(true);
+});

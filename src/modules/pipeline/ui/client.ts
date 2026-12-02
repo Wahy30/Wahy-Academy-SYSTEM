@@ -11,7 +11,7 @@ export interface Column { stage_key:StageKey;label:string;count:number;cards:Boa
 export interface Board { columns:Column[] }
 export interface MoveBody { to_stage_key:StageKey;expected_last_history_id:string|null;reason_key?:string;note?:string }
 export interface MoveAck {family_id:string;stage_key:StageKey;expected_last_history_id:string;stage_since:string;history_id:string}
-export interface HistoryRow {id:string;from_stage_key:StageKey;to_stage_key:StageKey;reason_key:string|null;at:string;note:string|null;merged_from_family_id:string|null}
+export interface HistoryRow {id:string;from_stage_key:StageKey;to_stage_key:StageKey;reason_key:string|null;at:string;by_name?:string|null;note:string|null;merged_from_family_id:string|null}
 export interface History {family_id:string;current:{stage_key:StageKey;last_history_id:string|null;since:string|null};history:HistoryRow[]}
 const isStage=(s:unknown):s is StageKey=>typeof s==='string'&&(STAGE_KEYS as readonly string[]).includes(s);
 export const canMoveCard=(me:Me,c:BoardCard)=>writeFamilies(me)&&inFamilyScope(me,c)&&(permissionScope(me,'families.write')==='all'||c.assignee_id===me.user.id);

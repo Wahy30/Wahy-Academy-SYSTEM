@@ -107,6 +107,9 @@ export async function getHistory(ctx: Ctx, familyId: string) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // who moved the card, by name (never an id): a user's name, or «النظام» for a job/service move
+  const uids = [...new Set(rows.map(r => r.by_user_id).filter((x): x is string => !!x))];
+  const names = new Map<string, string>(uids.length ? (await ctx.db.prepare('SELECT id, name FROM users WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(uids)).all<{ id: string; name: string }>()).results.map(u => [u.id, u.name] as [string, string]) : []);
   const visible = !marketing && (await nonAnonymizedFamilyIds(ctx.db, rows.map(r => r.family_id))).has(familyId);
   return {
     family_id: familyId,
@@ -119,6 +122,7 @@ export async function getHistory(ctx: Ctx, familyId: string) {
       at: r.at,
       by_user_id: r.by_user_id,
       actor: r.actor,
+      by_name: r.by_user_id ? names.get(r.by_user_id) ?? null : 'النظام',
       note: visible ? r.note : null,
       merged_from_family_id: r.merged_from_family_id,
     })),

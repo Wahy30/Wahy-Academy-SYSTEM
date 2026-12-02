@@ -675,3 +675,13 @@ describe('tx.assert (عقد الـ Tx)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_1'")).toBe(1);
   });
 });
+describe('QA-I04: the stage history names who moved the card', () => {
+  it('shows the user name, not an id', async () => {
+    const c = await createCard('+12125550209');
+    expect((await move(c.family.id, 'qualified', {}, 'sales')).status).toBe(200);
+    const name = (await env.DB.prepare("SELECT name FROM users WHERE id='u_sales'").first<{ name: string }>())!.name;
+    const h = (await req('GET', `/pipeline/families/${c.family.id}/history`, 'sales')).json;
+    expect(h.history[0].by_name).toBe(name);
+    expect(JSON.stringify(h.history[0].by_name)).not.toMatch(/^"u_/);
+  });
+});

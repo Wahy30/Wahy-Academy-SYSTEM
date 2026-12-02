@@ -113,7 +113,7 @@ describe('lesson synchronous submit and explicit review guards, independent of d
       return fakeBackend(url);
     });vi.stubGlobal('fetch',f);
     await render(<Lessons me={actor}/>);
-    const button=(text:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===text)!;
+    const button=(text:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>(b.textContent===text||b.dataset.id===text))!;
     const click=async(text:string)=>{expect(button(text)).toBeDefined();await act(async()=>button(text).click());};
     await click(row.id);await click('تسجيل الحضور');
     await act(async()=>{const select=host.querySelector<HTMLSelectElement>('form select')!;select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,secret);area.dispatchEvent(new Event('input',{bubbles:true}));});

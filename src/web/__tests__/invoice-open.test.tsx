@@ -49,3 +49,14 @@ it('draft: says it is a draft, no image and no share button', async () => {
   expect(btn()).toBeUndefined();
 });
 
+it('PDF writer: valid single A4 page embedding the JPEG with a correct xref table', async () => {
+  const { buildImagePdf } = await import('../../modules/billing/ui/invoice/invoice-pdf');
+  const jpg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+  const pdf = buildImagePdf(jpg, 1080, 1500), txt = new TextDecoder('latin1').decode(pdf);
+  expect(txt.startsWith('%PDF-1.4')).toBe(true); expect(txt.trimEnd().endsWith('%%EOF')).toBe(true);
+  expect(txt).toContain('/MediaBox [0 0 595 842]'); expect(txt).toContain('/Filter /DCTDecode');
+  const xr = Number(/startxref\n(\d+)/.exec(txt)![1]); expect(txt.slice(xr, xr + 4)).toBe('xref');
+  const offs = [...txt.slice(xr).matchAll(/(\d{10}) 00000 n/g)].map(m => Number(m[1]));
+  expect(offs).toHaveLength(5); offs.forEach((o, i) => expect(txt.slice(o, o + 7)).toBe(`${i + 1} 0 obj`));
+  expect(() => buildImagePdf(new Uint8Array([1, 2, 3, 4]), 10, 10)).toThrow();
+});

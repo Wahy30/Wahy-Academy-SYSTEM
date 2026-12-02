@@ -48,3 +48,18 @@ it('one malformed id does not make the server reject the whole batch: it is drop
   expect(String(f.mock.calls[0]![0])).toMatch(/ids=good1$/);
   expect(host.textContent).toBe('اسم');
 });
+
+it('after a remount (e.g. list reload after a reschedule) known names show on the first render, not the fallback', async () => {
+  vi.resetModules(); vi.stubEnv('MODE', 'production');
+  const { useDirectory: use } = await import('../directory');
+  const f = vi.fn(async (_u: string) => response({ names: { fam0: { parent_name: 'اسمأول', children: {} } } }));
+  vi.stubGlobal('fetch', f);
+  const seen: string[] = [];
+  function P({ who }: { who: ReturnType<typeof me> }) { const d = use(who, ['fam0'], false); const t = d.family('fam0')?.parent_name ?? 'أسرة أخرى'; seen.push(t); return <p>{t}</p>; }
+  const who = me('sales', 'fictional-sales-remount');
+  await act(async () => root.render(<P who={who} />)); await act(async () => {});
+  await act(async () => root.unmount()); root = createRoot(host); seen.length = 0;
+  await act(async () => root.render(<P who={who} />));
+  expect(seen[0]).toBe('اسمأول');
+  vi.unstubAllEnvs();
+});

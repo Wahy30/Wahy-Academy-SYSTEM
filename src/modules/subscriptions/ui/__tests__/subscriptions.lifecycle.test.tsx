@@ -99,7 +99,7 @@ describe('lifecycle DOM forms and gates',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
   const buttons=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button'));
-  const button=(label:string)=>buttons().find(b=>b.textContent===label);
+  const button=(label:string)=>buttons().find(b=>(b.textContent===label||b.dataset.id===label));
   const click=async(label:string)=>{expect(button(label)).toBeDefined();await act(async()=>button(label)!.click());};
   async function set(el:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement,value:string){
     const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;

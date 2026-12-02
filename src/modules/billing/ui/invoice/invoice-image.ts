@@ -87,7 +87,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
 }
 
 const W = 1080, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
-export function invoiceFileName(id: string, ext: 'png' = 'png') { return 'Wahy_INV-' + id.slice(-8) + '.' + ext; }
+export function invoiceFileName(id: string, ext: 'png' | 'pdf' = 'png') { return 'Wahy_INV-' + id.slice(-8) + '.' + ext; }
 
 export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImageElement | null): Promise<Blob> {
   if (model.lines.length > MAX_IMAGE_LINES) throw new Error('too many lines');
@@ -133,8 +133,8 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
 }
 
 /** مشاركة الملف الفعلي لو المتصفح بيدعمها، وإلا تنزيل. الإلغاء مش خطأ. مفيش ادعاء إن الرسالة اتسلمت. */
-export async function shareOrDownload(blob: Blob, name: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const file = new File([blob], name, { type: 'image/png' });
+export async function shareOrDownload(blob: Blob, name: string, mime = 'image/png'): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const file = new File([blob], name, { type: mime });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {
     try { await nav.share({ files: [file] }); return 'shared'; }

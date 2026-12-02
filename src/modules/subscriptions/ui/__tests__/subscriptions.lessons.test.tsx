@@ -105,7 +105,7 @@ describe('lesson actions DOM and form gates',()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(localNow);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const click=async(label:string)=>{const b=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};
+  const click=async(label:string)=>{const b=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>(b.textContent===label||b.dataset.id===label));expect(b).toBeDefined();await act(async()=>b!.click());};
   const set=async(selector:string,value:string)=>{
     const el=host.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>(selector);expect(el).not.toBeNull();
     const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
@@ -129,7 +129,7 @@ describe('lesson actions DOM and form gates',()=>{
   it.each(['held','cancelled','rescheduled'] as const)('no buttons for terminal status %s',async status=>{await render(actions(me(),{...started,status}));expect(buttons()).toEqual([]);});
   it('lesson detail never renders historical notes or money even if injected',async()=>{
     const row={...started,note,amount:12345,currency:'USD'};await render(<LessonDetail me={me()} lesson={row} own={null} labels={labels} locked={false} onSubmit={vi.fn()}/>);
-    expect(host.textContent).toContain(row.id);for(const s of [note,'12345','USD'])expect(host.textContent).not.toContain(s);
+    expect(host.querySelector('[data-id="'+row.id+'"],[title="'+row.id+'"]')).not.toBeNull();for(const s of [note,'12345','USD'])expect(host.textContent).not.toContain(s);
   });
   it('action form callback rejects a mismatched kind independently of client permission',async()=>{
     const onSubmit=vi.fn(),spy=vi.spyOn(attendanceModule,'AttendanceForm').mockImplementation(props=><button type="button" onClick={()=>props.onSubmit(cancel)}>fictional mismatched submit</button>);
@@ -219,7 +219,7 @@ describe('lesson actions DOM and form gates',()=>{
       return fakeBackend(url,{lessons:[row]});
     });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
     expect(f.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);await submit();
-    const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.textContent).toContain(other.id);
+    const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.querySelector('[data-id="'+other.id+'"],[title="'+other.id+'"]')).not.toBeNull();
   });
   it('real cancel form confirms party and version, then removes terminal actions',async()=>{
     let row=started;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){row={...row,status:'cancelled',changed_by_party:'family',updated_at:version};return response({lesson:row});}return fakeBackend(url,{lessons:[row]});});vi.stubGlobal('fetch',f);
@@ -233,7 +233,7 @@ describe('lesson actions DOM and form gates',()=>{
       return fakeBackend(url,{lessons:rows});
     });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/reschedule');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
-    expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.textContent).toContain(replacement.id);expect(buttons()).not.toContain('تأجيل الحصة');
+    expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.querySelector('[data-id="'+replacement.id+'"],[title="'+replacement.id+'"]')).not.toBeNull();expect(buttons()).not.toContain('تأجيل الحصة');
   });
 
 });

@@ -46,7 +46,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   });
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
   const click=async(label:string)=>{
-    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
+    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>(b.textContent===label||b.dataset.id===label));
     expect(button).toBeDefined();await act(async()=>button!.click());
   };
   const submit=async()=>{
@@ -78,7 +78,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{lessons:[row]})));
     await render(<Lessons me={me()}/>);
     const cells=Array.from(host.querySelectorAll('tbody tr td'));
-    expect(cells[0]?.textContent).toBe(lesson.id);expect(cells[4]?.textContent).toBe('غير محدد');
+    expect(cells[0]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id);expect(cells[4]?.textContent).toBe('غير محدد');
     expect(host.querySelector('[role=alert]')).toBeNull();
   });
 
@@ -110,10 +110,10 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await render(<Lessons me={me()}/>);
     await changeStatus('scheduled');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons');
-    expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('scheduled');expect(host.textContent).toContain(lesson.id);
+    expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('scheduled');expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
     current=newRow;f.mockClear();
     await render(<Lessons me={next}/>);
-    expect(host.textContent).not.toContain(lesson.id);expect(host.textContent).toContain(newRow.id);
+    expect(host.querySelector('[data-id="'+lesson.id+'"]')).toBeNull();expect(host.querySelector('[data-id="'+newRow.id+'"]')).not.toBeNull();
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('form select')?.value).toBe('');
   });
@@ -165,17 +165,17 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await act(async()=>slow.resolve(response({teacher:own,availability:[]})));
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(actor,expect.objectContaining({limit:100}),own,expect.any(AbortSignal));
-    expect(host.textContent).toContain(lesson.id);
+    expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 
   it('lessons_component_own_teacher_gate_never_calls_profile_loader_for_all_scope',async()=>{
     const spy=vi.spyOn(client,'ownLessonTeacher'),f=backend();
     await render(<Lessons me={me()}/>);
-    expect(host.textContent).toContain(lesson.id);expect(spy).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();expect(spy).not.toHaveBeenCalled();
     expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/teachers/me')).toHaveLength(0);
     await render(null);const actor=me('teacher');await render(<Lessons me={actor}/>);
     expect(spy).toHaveBeenCalledTimes(1);expect(spy).toHaveBeenCalledWith(actor,expect.any(AbortSignal));
-    expect(host.textContent).toContain(lesson.id);
+    expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 
   it('subscription_detail_family_component_gate_prevents_client_call_without_family_read',async()=>{

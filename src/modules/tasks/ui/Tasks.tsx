@@ -93,8 +93,6 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             <div><dt>النطاق</dt><dd>{scopeLabels[row.scope]}</dd></div>
             <div><dt>الموعد (القاهرة)</dt><dd>{due(row.due_at)}</dd></div>
             <div><dt>المسؤول</dt><dd>{assignee(row,me)}</dd></div>
-            <div><dt>مرجع المهمة</dt><dd><bdi dir="ltr" className="id-label" data-label="" title={row.id}>{row.id}</bdi></dd></div>
-            {writable&&<div><dt>مرجع المسؤول الحالي</dt><dd>{row.assignee_id?<bdi dir="ltr" className="id-label" data-label="" title={row.assignee_id}>{row.assignee_id}</bdi>:unavailable}</dd></div>}
           </dl>
           {isUlid(row.family_id)&&canOpenPage(me,'families')&&<div className="task-family-link">
             <button type="button" className="link" disabled={mutation.pending} onClick={()=>onOpenFamily(row.family_id!)}>فتح ملف الأسرة</button>

@@ -120,7 +120,7 @@ describe('conflict DOM gates, display and input handling',()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const button=(label:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);
+  const button=(label:string)=>Array.from(host.querySelectorAll('button')).find(b=>(b.textContent===label||b.dataset.id===label));
   const click=async(label:string)=>{expect(button(label)).toBeDefined();await act(async()=>button(label)!.click());};
   async function set(el:HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement,value:string){
     const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;

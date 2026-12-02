@@ -17,6 +17,11 @@ const once = <T,>(key: string, load: () => Promise<T>): Promise<T> => {
   const p = load(); cache.set(k, { at: Date.now(), p }); p.catch(() => cache.delete(k));
   return p;
 };
+// آخر أسماء اتحلت (للمستخدم والجلسة دي): لما الشاشة تتعمل mount من جديد (مثلًا بعد تأجيل حصة) الأسماء تظهر فورًا
+// بدل «أسرة أخرى» / «مدرس غير متاح» لحد ما الطلب يرجع. production بس عشان الاختبارات ماتتأثرش ببعض.
+const known = { teachers: new Map<string, Record<string, string>>(), families: new Map<string, Record<string, FamilyName>>() };
+const keep = import.meta.env.MODE === 'production';
+const skey = (me: Me | undefined) => apiSessionGeneration() + '|' + (me?.user.id ?? '');
 const rec = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 
 async function loadTeachers(me: Me): Promise<Record<string, string>> {
@@ -45,8 +50,9 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   const teachersAllowed = !!me && needTeachers && can(me, 'teachers.read') && permissionScope(me, 'teachers.read') === 'all';
   const familiesAllowed = !!me && can(me, 'families.read');
   const ids = useMemo(() => familiesAllowed ? [...new Set(familyIds.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, MAX_FAMILIES) : [], [familiesAllowed, familyIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [teachers, setTeachers] = useState<Record<string, string>>({});
-  const [families, setFamilies] = useState<Record<string, FamilyName>>({});
+  const [teachers, setTeachersRaw] = useState<Record<string, string>>(() => (keep && known.teachers.get(skey(me))) || {});
+  const setTeachers = (t: Record<string, string>) => { if (keep) known.teachers.set(skey(me), t); setTeachersRaw(t); };
+  const [families, setFamilies] = useState<Record<string, FamilyName>>(() => (keep && known.families.get(skey(me))) || {});
   useEffect(() => {
     if (!teachersAllowed) return;
     let live = true;
@@ -56,7 +62,7 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   useEffect(() => {
     if (!ids.length) return;
     let live = true;
-    loadFamilies(me!, ids).then(f => { if (live) /* ids the server left out are removed, not kept from an older answer */ setFamilies(old => { const next = { ...old }; for (const id of ids) delete next[id]; return { ...next, ...f }; }); }, () => undefined);
+    loadFamilies(me!, ids).then(f => { if (live) /* ids the server left out are removed, not kept from an older answer */ setFamilies(old => { const next = { ...old }; for (const id of ids) delete next[id]; const merged = { ...next, ...f }; if (keep) known.families.set(skey(me), merged); return merged; }); }, () => undefined);
     return () => { live = false; };
   }, [ids, me]);
   return {

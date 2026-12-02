@@ -12,7 +12,10 @@ export const FX_RATE_SCALE=1_000_000;
 // t21: provenance يدوي صريح بس — ممنوع انتحال مصدر تلقائي أو حالة accepted عشان اليوم مايتقفلش على سعر ملفّق.
 // تدقيق ٣٠ M2: الحدود حسب الاتجاه — USD→EGP من ٥ لـ ٥٠٠ جنيه للدولار، والعكس EGP→USD من ٠٫٠٠٢ لـ ٠٫٢ دولار للجنيه (شامل الطرفين). نفس الحدود في ترحيل 0120.
 export const DIRECTION_BOUNDS:Record<string,readonly [number,number]>={'USD:EGP':[5_000_000,500_000_000],'EGP:USD':[2_000,200_000]};
-const LAST_USD_EGP="SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 ORDER BY effective_date DESC,id DESC LIMIT 1";
+/** يحوّل استعلام LAST لعمود id بس؛ بيرمي لو الشكل اتغير (مفيش استبدال صامت بلا أثر). */
+export function idOnlySql(sql:string):string{const r=sql.replace(/^SELECT [a-z_,]+ FROM /,'SELECT id FROM ');if(r===sql||!r.startsWith('SELECT id FROM '))throw new Error('exchange rate LAST query shape changed');return r;}
+// تدقيق ٣٢ M7: آخر صف سليم للزوج بالظبط (أي اتجاه) جوه حدود اتجاهه — صف موروث زبالة ميتقارنش عليه.
+const lastSql=(from:string,to:string)=>{const b=DIRECTION_BOUNDS[from+':'+to]!;return `SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='${from}' AND to_currency='${to}' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${b[0]} AND ${b[1]} ORDER BY effective_date DESC,id DESC LIMIT 1`;};
 const MANUAL_SOURCES=['manual_cbe','manual_bank','manual_other'] as const;
 interface RatePair{from_currency:Currency;to_currency:Currency;effective_date:string}
 interface RateFacts extends RatePair{rate_scaled:number;source:string;status:'manual';reference:string}
@@ -40,13 +43,17 @@ export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<Exchange
   // تدقيق ٣٠ M1+M3: نفس سياسة recordManualRate على USD→EGP — ممنوع مع سعر آلي مقبول لنفس اليوم، وقفزة فوق ٣٪ عن آخر سعر محتاجة تأكيد صريح، مع إعادة فحص الاتنين عند الـ commit.
   if(typeof v.confirm_large_change!=='boolean')return invalid('confirm_large_change must be boolean'); // إجباري على الاتجاهين (مراجعة جزء ١٨)
   let last:{id:string;rate_scaled:number}|null=null;
-  if(f.from_currency==='USD'&&f.to_currency==='EGP'){
+  const usdEgp=f.from_currency==='USD'&&f.to_currency==='EGP',LAST=lastSql(f.from_currency,f.to_currency);
+  if(usdEgp){
     if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%'").bind(f.effective_date).first())return conflict('an automatic rate is available for that day');
-    last=await ctx.db.prepare(LAST_USD_EGP).bind(f.effective_date).first<{id:string;rate_scaled:number}>();
-    if(last&&Math.abs(f.rate_scaled-last.rate_scaled)*100/last.rate_scaled>JUMP_PCT&&v.confirm_large_change!==true)return conflict('rate differs from the last rate by more than 3%: explicit confirmation required');
     ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%')",[f.effective_date]);
-    if(last)ctx.tx.assert(`SELECT 1 WHERE (${LAST_USD_EGP.replace('SELECT id,rate_scaled','SELECT id')})=?2`,[f.effective_date,last.id]);
-    else ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1)",[f.effective_date]);
+  }
+  // مقارنة الـ ٣٪ على الزوج بالظبط في الاتجاهين (M7) — الاتجاه العكسي كان بيعدّي من غير تأكيد؛ الافتراضي الأشد وقابل للعكس بقرار المالك.
+  if(DIRECTION_BOUNDS[f.from_currency+':'+f.to_currency]){
+    last=await ctx.db.prepare(LAST).bind(f.effective_date).first<{id:string;rate_scaled:number}>();
+    if(last&&Math.abs(f.rate_scaled-last.rate_scaled)*100/last.rate_scaled>JUMP_PCT&&v.confirm_large_change!==true)return conflict('rate differs from the last rate by more than 3%: explicit confirmation required');
+    if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[f.effective_date,last.id]);
+    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[f.effective_date]);
   }
   const row:ExchangeRate={id:ulid(),...f,rate_scale:FX_RATE_SCALE,created_at:ctx.now.toISOString(),created_by:ctx.tx.actor};
   guardActor(ctx,actor);

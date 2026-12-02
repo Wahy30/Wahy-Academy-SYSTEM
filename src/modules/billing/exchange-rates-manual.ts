@@ -6,7 +6,7 @@ import { fields,date,ledgerAuth,guardActor } from './ledger-common';
 import { correctionKey } from './correction-common';
 import { invalid,conflict } from './validation';
 import { scaleRate,JUMP_PCT } from './fx-rate-sources';
-import { DIRECTION_BOUNDS } from './exchange-rates';
+import { DIRECTION_BOUNDS,idOnlySql } from './exchange-rates';
 const SOURCES=['cbe','bank','other'] as const;
 const LAST=`SELECT id,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]} ORDER BY effective_date DESC,id DESC LIMIT 1`;
 export interface ManualRate{id:string;effective_date:string;rate_scaled:number;source:string;reference:string;status:'manual'}
@@ -27,7 +27,7 @@ export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate
   if(last&&Math.abs(rate-last.rate_scaled)*100/last.rate_scaled>JUMP_PCT&&v.confirm_large_change!==true)return conflict('rate differs from the last rate by more than 3%: explicit confirmation required');
   // تدقيق ٣٠ M3: إعادة فحص عند الـ commit — سعر آلي مقبول أو آخر-سعر جديد ظهر أثناء الكتابة يلغيها (نفس نمط fx-rates-daily).
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%')",[day]);
-  if(last)ctx.tx.assert(`SELECT 1 WHERE (${LAST.replace('SELECT id,rate_scaled','SELECT id')})=?2`,[day,last.id]);
+  if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[day,last.id]);
   else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day]);
   guardActor(ctx,actor);
   const id=ulid(),at=ctx.now.toISOString(),source='manual_'+v.source;

@@ -5,7 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { systemAlertStatements } from '../../worker/alerts';
 import { fetchAllRates } from '../../integrations/fx-rates';
 import { FX_SOURCES,decideRate,isStale,pctDiff,AGREE_PCT } from './fx-rate-sources';
-import { DIRECTION_BOUNDS } from './exchange-rates';
+import { DIRECTION_BOUNDS,idOnlySql } from './exchange-rates';
 import { sha256 } from './validation';
 import { enabledFxCodes } from './fx-settings';
 // تدقيق ٣٠ M4/N1: مرجع الترحيل/القفز آخر صف سليم جوه حدود الاتجاه — صف موروث زبالة ميتقارنش عليه ولا يتنسخ في carried (نسخه كان بيفشل أصلًا على حارس الإدراج ويعطّل الكرون).
@@ -28,7 +28,7 @@ export const fxRatesDaily:DailyHook=async ctx=>{
     // A manual rate recorded while the fetch was in flight must win: recheck at commit, never supersede it.
     if(status!=='held')ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='manual')",[today]);
     // تدقيق ٣٢ M5: أساس المقارنة (آخر صف سليم) لازم يفضل نفسه وقت الـ commit — سعر يدوي بتاريخ رجعي ظهر أثناء الجلب يبطل القرار (الكرون بيفشل مغلق ويتعاد في الدورة الجاية).
-    if(last)ctx.tx.assert(`SELECT 1 WHERE (${LAST.replace('SELECT id,rate_scaled,effective_date,carried_from_date,status','SELECT id')})=?2`,[today,last.id]);
+    if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[today,last.id]);
     else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[today]);
     ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,raw,carried_from_date) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,'cron:daily',?6,?7,?5,?8,?9)",
       [ulid(),today,rate,key,at,source,status,raw,carried],{entity:'exchange_rates',entityId:'auto:'+today,action:'create',after:{effective_date:today,status,source}});

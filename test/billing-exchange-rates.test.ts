@@ -6,7 +6,7 @@ import type { Principal } from '../src/contracts/api';
 import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/billing/module';
 import { ulid } from '../src/shared/ulid';
-import { createExchangeRate,readExchangeRate,readExchangeRates,FX_RATE_SCALE } from '../src/modules/billing/exchange-rates';
+import { idOnlySql,createExchangeRate,readExchangeRate,readExchangeRates,FX_RATE_SCALE } from '../src/modules/billing/exchange-rates';
 import { resetFamilies } from './support/families-harness';
 import { ROLES,user,sctx,run,rows,wipe,uuid,snapshotOf,businessOf } from './support/finance-routes';
 const now=new Date('2026-01-15T12:00:00.000Z'),pair={from_currency:'USD',to_currency:'EGP',effective_date:'2026-01-14'},prov={source:'manual_cbe',reference:'سعر البنك المركزي اليوم'},input=()=>({...pair,...prov,rate_scaled:12345678,confirm_large_change:false,idempotency_key:uuid()});
@@ -62,10 +62,10 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
   });
   it('تدقيق ٣٠ M2: حدود حسب الاتجاه — سعر EGP→USD العكسي مقبول جوه حدوده (شامل الطرفين) في الطبقتين، وخارجها مرفوض',async()=>{
     const rev={from_currency:'EGP',to_currency:'USD',effective_date:'2026-01-14'};
-    const mk=(rate_scaled:number)=>({...rev,rate_scaled,confirm_large_change:false,source:'manual_cbe',reference:'سعر عكسي للاختبار',idempotency_key:uuid()});
-    const lo=await createExchangeRate(ctx('owner'),mk(2000)),hi=await createExchangeRate(ctx('owner'),mk(200000)); // ٠٫٠٠٢ و٠٫٢ دولار للجنيه — الطرفان مقبولان
+    const mk=(rate_scaled:number,confirm=false)=>({...rev,rate_scaled,confirm_large_change:confirm,source:'manual_cbe',reference:'سعر عكسي للاختبار',idempotency_key:uuid()});
+    const lo=await createExchangeRate(ctx('owner'),mk(2000)),hi=await createExchangeRate(ctx('owner'),mk(200000,true)); // ٠٫٠٠٢ و٠٫٢ دولار للجنيه — الطرفان مقبولان
     expect(lo.rate_scaled).toBe(2000);expect(hi.rate_scaled).toBe(200000);
-    for(const n of [1999,200001])await rejected(()=>createExchangeRate(ctx('owner'),mk(n)),'validation');
+    for(const n of [1999,200001])await rejected(()=>createExchangeRate(ctx('owner'),mk(n,true)),'validation');
     await expect(raw(ulid(),uuid(),'EGP','USD',rev.effective_date,20000)).resolves.toBeDefined(); // طبقة قاعدة البيانات (ترحيل 0120)
     for(const n of [1999,200001])await expect(raw(ulid(),uuid(),'EGP','USD',rev.effective_date,n)).rejects.toThrow(/billing_exchange_rate_invalid_or_missing_provenance/i);
   });
@@ -91,5 +91,18 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
   it('does not silently truncate exact-date history',async()=>{
     await run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<101) INSERT INTO exchange_rates(id,idempotency_key_hash,from_currency,to_currency,effective_date,rate_scaled,created_at,created_by) SELECT 'fake_'||i,'key_'||i,'USD','EGP',?1,5000000,?2,'user:u_admin' FROM n",pair.effective_date,now.toISOString());
     await rejected(()=>readExchangeRates(ctx(),pair),'conflict');
+  });
+  it('تدقيق ٣٢ M7: قفزة فوق ٣٪ في اتجاه EGP→USD محتاجة تأكيد صريح برضه (الزوج بالظبط) وبتتأكد وقت الـ commit',async()=>{
+    const rev={from_currency:'EGP',to_currency:'USD',effective_date:'2026-01-14'};
+    const mk=(rate_scaled:number,confirm:boolean,day='2026-01-14')=>({...rev,effective_date:day,rate_scaled,confirm_large_change:confirm,source:'manual_cbe',reference:'سعر عكسي للاختبار',idempotency_key:uuid()});
+    await createExchangeRate(ctx('owner'),mk(20000,false,'2026-01-10'));
+    await rejected(()=>createExchangeRate(ctx('owner'),mk(25000,false)),'conflict');
+    expect(await createExchangeRate(ctx('owner'),mk(25000,true))).toMatchObject({rate_scaled:25000});
+    expect(await createExchangeRate(ctx('owner'),mk(25100,false,'2026-01-15'))).toMatchObject({rate_scaled:25100}); // جوه ٣٪ من غير تأكيد
+  });
+  it('idOnlySql: بيحوّل شكل LAST لـ id بس وبيرمي لو الشكل اتغير (مش استبدال صامت)',()=>{
+    expect(idOnlySql('SELECT id,rate_scaled FROM exchange_rates WHERE 1')).toBe('SELECT id FROM exchange_rates WHERE 1');
+    expect(idOnlySql('SELECT id,rate_scaled,effective_date,carried_from_date,status FROM exchange_rates')).toBe('SELECT id FROM exchange_rates');
+    expect(()=>idOnlySql('SELECT * FROM x')).toThrow(/shape changed/);
   });
 });

@@ -39,6 +39,11 @@ describe('fake daily Meta spend, existing manual/CSV store',()=>{
     await runDaily(local,runtime(),now);await runDaily({...local,APP_ENV:'staging'},runtime(client),now);await runDaily({...local,APP_ENV:'production'},runtime(client),now);
     expect(log).toHaveBeenCalledWith('meta daily spend: not configured');expect(client.calls).toEqual([]);expect((await jobs()).results).toEqual([]);expect((await spend()).results).toEqual([]);
   });
+  it('manual ad spend is owner-only: marketing and admin get 403 and nothing is written',async()=>{
+    const rt=runtime(new FakeMetaInsightsClient(sample));
+    for(const role of ['marketing','admin'] as const){const res=await call(rt,'POST','/api/meta/spend',{role,body:manual});expect(res.status).toBe(403);}
+    expect((await spend()).results).toEqual([]);
+  });
   it('Cairo yesterday, repeat daily and job tick are idempotent; manual re-entry uses same row',async()=>{
     const client=new FakeMetaInsightsClient(sample),rt=runtime(client),before=await audits(),ledgerBefore=await billing(),id=await queue(rt);
     expect(await queue(rt)).toBe(id);expect(await runJobBatch(local,rt,id,now)).toBe('done');expect(await runJobBatch(local,rt,id,now)).toBe('skipped');expect(await queue(rt)).toBe(id);

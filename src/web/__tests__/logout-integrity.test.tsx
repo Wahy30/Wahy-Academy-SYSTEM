@@ -45,7 +45,7 @@ describe('staff logout (App)', () => {
     expect(localStorage.getItem('wahy.logoutPending.portal')).toBeNull(); // علامة منفصلة لكل جلسة
   });
   it('stay signed in after a failed retry cancels the marker and reloads the session', async () => {
-    sessionStorage.setItem('wahy.logoutPending.staff', '1');
+    localStorage.setItem('wahy.logoutPending.staff', String(Date.now()));
     await render(<App />); // الـ retry بيفشل (٥٠٠)
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false);
@@ -61,8 +61,8 @@ describe('staff logout (App)', () => {
     expect(logouts).toBe(1);
   });
   it('a pending logout is retried before showing data on next load', async () => {
-    sessionStorage.setItem('wahy.logoutPending.staff', '1');
-    sessionStorage.setItem('wahy.logoutPending.portal', '1'); // علامة بوابة معلّقة مبتعملش retry لخروج الموظف
+    localStorage.setItem('wahy.logoutPending.staff', String(Date.now()));
+    localStorage.setItem('wahy.logoutPending.portal', String(Date.now())); // علامة بوابة معلّقة مبتعملش retry لخروج الموظف
     await render(<App />);
     expect(logouts).toBeGreaterThanOrEqual(1);
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false); // متجيبش بيانات قبل ما الخروج ينجح
@@ -95,7 +95,7 @@ describe('family portal (PublicPages)', () => {
   });
   it('F2: a failed pending portal logout retry blocks data (like staff) until retried or cancelled', async () => {
     window.history.replaceState(null, '', '/portal');
-    sessionStorage.setItem('wahy.logoutPending.portal', '1');
+    localStorage.setItem('wahy.logoutPending.portal', String(Date.now()));
     logoutStatus = 500;
     await render(<Portal />);
     expect(host.querySelector('[role="alert"]')).not.toBeNull(); // وقف، مكملش تحميل
@@ -108,7 +108,7 @@ describe('family portal (PublicPages)', () => {
   });
   it('F2: stay signed in cancels the pending marker and loads', async () => {
     window.history.replaceState(null, '', '/portal');
-    sessionStorage.setItem('wahy.logoutPending.portal', '1');
+    localStorage.setItem('wahy.logoutPending.portal', String(Date.now()));
     logoutStatus = 500;
     await render(<Portal />);
     await click('Stay signed in');
@@ -118,7 +118,7 @@ describe('family portal (PublicPages)', () => {
   });
   it('R4: a thrown fetch (real offline) during the pending-logout retry shows the retry screen and never calls /portal/me', async () => {
     window.history.replaceState(null, '', '/portal');
-    sessionStorage.setItem('wahy.logoutPending.portal', '1');
+    localStorage.setItem('wahy.logoutPending.portal', String(Date.now()));
     fetchMock.mockImplementation(async (url: string) => {
       if (url === '/api/portal/logout') throw new TypeError('offline'); // fetch بترفض مش بترجع 500
       if (url === '/api/portal/me') { meCalls++; return response(meView); }

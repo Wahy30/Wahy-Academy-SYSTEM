@@ -100,4 +100,16 @@ describe('دورة حياة شات المساعد', () => {
     const u = await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c FROM assistant_usage').first<{ c: number }>();
     expect(u!.c).toBe(0);
   });
+
+  it('سياسة الشحن: التوجيه نجح والرد فشل نهائيًا ← مفيش شحن لسؤال من غير رد', async () => {
+    setFakeAssistantModel({ async complete(p) { if (p.endsWith('JSON:')) return '{"tool":"none"}'; throw new AiUnavailable(); } });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال' })).status).toBe(202);
+    for (let i = 0; i < 8; i++) {
+      const t = new Date(Date.now() + (i + 1) * 3_600_000);
+      await runOutbox(local, frt, t); await runJobs(local, frt, t, 20);
+    }
+    expect((await env.DB.prepare('SELECT status FROM assistant_chats').first<{ status: string }>())?.status).toBe('failed');
+    const u = await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c FROM assistant_usage').first<{ c: number }>();
+    expect(u!.c).toBe(0);
+  });
 });

@@ -158,3 +158,5 @@ Verifying the opt-out backfill ran: the backfill is a manual owner/admin call (`
 Decision 14 (open): a non-blocking log of Gmail imports that match no identity, for periodic review. Not implemented. Blocking such imports is not recommended because it would stop every new parent import.
 
 Merge chains: a merge asserts that both cards are live and canonical (not already merged), so a card is never merged into a card that is itself merged. The chain CTEs use UNION (not UNION ALL) as a cycle safeguard. The system is single-tenant (one academy), so there is no cross-tenant case for these lookups.
+
+AI budget: migration 0124 is not needed now. Chat jobs run one at a time, so the daily limit is checked before each job and a parallel overrun cannot happen. Revisit only if the job runner becomes parallel: the worst overrun would then be (parallelism - 1) times the cost of one chat, a soft cap. Charging policy: the routing and answer charges are applied only when the chat finishes ready, so a question that ends failed with no reply is not charged.

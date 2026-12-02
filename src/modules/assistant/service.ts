@@ -40,7 +40,10 @@ function charge(tx: HandlerTx, now: Date, neurons: number) {
 /** بيكلم الموديل لو فيه ميزانية. null = الحد خلص النهارده (يكمل بكرة) أو المساعد مقفول. */
 // audit-28: نداءان في نفس الـ job بيشاركوا نفس المعاملة — الشحن المرحّل (لسه مش committed) لازم يتحسب في فحص النداء التاني.
 const stagedNeurons = new WeakMap<object, number>();
-async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: string): Promise<string | null> {
+// شات: الشحن بيتأجل لحد نجاح الرد (مفيش شحن لسؤال انتهى failed من غير رد) — flushDeferred بيتنده من finish('ready').
+const deferredCharges = new WeakMap<object, number[]>();
+function flushDeferred(ctx: HandlerCtx) { for (const n of deferredCharges.get(ctx.tx) ?? []) charge(ctx.tx, ctx.now, n); deferredCharges.delete(ctx.tx); }
+async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: string, deferCharge = false): Promise<string | null> {
   const b = await budget(ctx.env.DB, ctx.now);
   const chars = prompt.length + (system?.length ?? 0);
   const cost = estimateNeurons(chars, maxOut);
@@ -50,7 +53,7 @@ async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: str
   const text = await model.complete(prompt, maxOut, system);
   // الشحن بعد نجاح النداء بس (نداء فشل = مفيش شحن) وبيتكتب في نفس معاملة الـ job مع الـ finish، فمفيش شحن من غير نتيجة ولا العكس.
   const actual = estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3)));
-  charge(ctx.tx, ctx.now, actual);
+  if (deferCharge) deferredCharges.set(ctx.tx, [...(deferredCharges.get(ctx.tx) ?? []), actual]); else charge(ctx.tx, ctx.now, actual);
   stagedNeurons.set(ctx.tx, (stagedNeurons.get(ctx.tx) ?? 0) + actual);
   return cutPreservingTokens(text, 2000); // تدقيق ٣١ Low 6: حد الرد ميكسرش رمز اسم — القص بيحافظ على الرموز زي باقي المسارات
 }
@@ -351,6 +354,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
   const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
+    if (status === 'ready') flushDeferred(ctx); else deferredCharges.delete(ctx.tx); // سياسة: سؤال انتهى failed مبيتشحنش على الحد اليومي
     ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: 'finish', after: { requested_status: status, note: 'الحالة الفعلية في الصف: بتفشل لو الحساب اتعطل قبل الكتابة' } });
     return { cursor: status, done: true };
   };
@@ -383,7 +387,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     ].join('\n'), 60, [
       'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
       'الأدوات:', TOOL_LIST,
-    ].join('\n')); // التعليمات في الـ system الثابت، البيانات بس في رسالة الـ user
+    ].join('\n'), true); // التعليمات في الـ system الثابت، البيانات بس في رسالة الـ user
     const m = route?.match(/\{[\s\S]*\}/);
     if (m) {
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
@@ -415,7 +419,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     ], { redactNames: names }), // زي خطوة التوجيه: مترمّز + حارس إضافي
   ].filter(Boolean).join('\n');
   try {
-    const text = await ask(ctx, prompt, MAX_OUT.chat, system);
+    const text = await ask(ctx, prompt, MAX_OUT.chat, system, true);
     if (text === null) return finish('failed', null);
     // النسخة الآمنة بتتخزن مترمّزة ومغسولة بقاموس اللحظة (حتى لو الموديل لفظ اسمًا من عنده) — العرض بيتركب من الأصل.
     // مراجعة جزء ٢٠ N1: رمز مقتبس من التاريخ أو حرفي مش في خريطة الطلب ده مبيطلعش خام — بيتحول لـ [اسم] في العرض.

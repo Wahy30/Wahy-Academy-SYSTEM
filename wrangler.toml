@@ -39,6 +39,8 @@ mode = "smart"
 
 [env.staging.vars]
 APP_ENV = "staging"
+# قرار أحمد ٠٣/١٢: staging يبعت إيميل حقيقي بس لقائمة السماح (email.staging_allowlist) — الفحص على العنوان النهائي وقت الإرسال.
+STAGING_OUTBOUND_ENABLED = "yes"
 
 # المساعد الذكي (مرحلة ٢): Workers AI المجاني (10K neurons/يوم) — من غير مفتاح ولا كارت. الحد اليومي في الإعدادات.
 [env.staging.ai]

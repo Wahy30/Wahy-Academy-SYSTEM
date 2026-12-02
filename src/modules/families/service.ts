@@ -224,6 +224,24 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
       after: Object.fromEntries(fields.map((k) => [k, set[k]])),
     },
   );
+  // بند التشديد ٢ (S7): تعديل الإيميل بيتعامل زي إضافة رقم — الاتجاهين.
+  if (emailChanged) {
+    const mailIds = await suppressionIdentities({ email: set.email as string | null });
+    if (mailIds.length) {
+      if (before.contact_opt_out === 1) writeSuppression(tx, 'messages', mailIds, id, at);
+      if (before.ads_opt_out === 1) writeSuppression(tx, 'ads', mailIds, id, at);
+      if (before.contact_opt_out !== 1 && (await isSuppressed(db, 'messages', mailIds))) {
+        tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [id, at], {
+          entity: 'families', entityId: id, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
+        });
+      }
+      if (before.ads_opt_out !== 1 && (await isSuppressed(db, 'ads', mailIds))) {
+        tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [id, at], {
+          entity: 'families', entityId: id, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
+        });
+      }
+    }
+  }
   tx.emit('family.updated', { familyId: id, fields });
   await commit(tx);
   return getCard(ctx, id);

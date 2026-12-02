@@ -170,3 +170,23 @@ describe('تشديدات مراجعة م112 (P2: قواعد الرفع)', () => 
     expect((await flags(c.family.id))?.contact_opt_out).toBe(1);
   });
 });
+
+describe('تشديدات مراجعة م112 (S7: تعديل الإيميل)', () => {
+  it('كارت ممنوع واتعدل إيميله ← الإيميل الجديد بينكتب في الكبت وبيمنع كارت جديد (S7)', async () => {
+    const c = await createCard('+12125550200', { email: 'fake.old@example.test' });
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    const r = await req('PATCH', `/families/${c.family.id}`, 'admin', { email: 'fake.new@example.test', expected_updated_at: await fresh(c.family.id) });
+    expect(r.status).toBe(200);
+    const c2 = await createCard('+12125550201', { email: 'fake.new@example.test' });
+    expect(await flags(c2.family.id)).toMatchObject({ contact_opt_out: 1 });
+  });
+
+  it('تعديل إيميل كارت مفتوح لإيميل مكبوت ← الكارت يتمنع (الاتجاه العكسي)', async () => {
+    const a = await createCard('+12125550202', { email: 'fake.sup@example.test' });
+    expect((await optOut(a.family.id, a.family.updated_at)).status).toBe(200);
+    const b = await createCard('+12125550203', { email: 'fake.free@example.test' });
+    const r = await req('PATCH', `/families/${b.family.id}`, 'admin', { email: 'fake.sup@example.test', expected_updated_at: await fresh(b.family.id) });
+    expect(r.status).toBe(200);
+    expect(await flags(b.family.id)).toMatchObject({ contact_opt_out: 1 });
+  });
+});

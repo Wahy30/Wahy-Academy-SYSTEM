@@ -4,7 +4,7 @@ import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { ApiError } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
-import { decryptSecret, hashPassword, randomBytes, sha256Hex, verifyPassword } from '../../shared/crypto';
+import { decryptSecret, hashPassword, randomFromAlphabet, sha256Hex, verifyPassword } from '../../shared/crypto';
 import { verifyTotp } from '../../shared/totp';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -145,10 +145,7 @@ export const RESET_CODE_TTL_MIN = 30;
 const resetCodeHash = (code: string) => sha256Hex(`password-reset:${code.trim().toUpperCase()}`);
 
 function generateResetCode(): string {
-  const bytes = randomBytes(10);
-  let out = '';
-  for (const b of bytes) out += RESET_CODE_ALPHABET[b % RESET_CODE_ALPHABET.length];
-  return out;
+  return randomFromAlphabet(RESET_CODE_ALPHABET, 10);
 }
 
 export interface IssuedResetCode { code: string; expires_at: string }

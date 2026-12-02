@@ -97,3 +97,19 @@ export async function decryptSecret(sealed: string, keyB64: string | undefined, 
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64url(iv), additionalData: enc.encode(aad) }, await aesKey(keyB64), fromB64url(ct));
   return new Uint8Array(pt);
 }
+
+/** Unbiased random string from an alphabet (max 256 symbols): rejection sampling, so no symbol is likelier than another (a plain `byte % n` favours the first symbols when n does not divide 256). `source` is injectable for tests only. */
+export function randomFromAlphabet(alphabet: string, length: number, source: (n: number) => Uint8Array = randomBytes): string {
+  const n = alphabet.length;
+  if (n < 2 || n > 256 || !Number.isInteger(length) || length < 0) throw new Error('invalid alphabet or length');
+  const limit = 256 - (256 % n); // bytes at or above this are rejected
+  let out = '';
+  while (out.length < length) {
+    for (const b of source(Math.max(16, (length - out.length) * 2))) {
+      if (b >= limit) continue;
+      out += alphabet[b % n];
+      if (out.length === length) break;
+    }
+  }
+  return out;
+}

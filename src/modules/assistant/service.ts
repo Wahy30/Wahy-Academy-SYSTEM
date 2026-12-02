@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
-import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, randomTokenSalt, cutPreservingTokens, draftClean, redactNamesIn } from './prompt';
+import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, randomTokenSalt, cutPreservingTokens, buildSafeHistory, draftClean, redactNamesIn } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -68,7 +68,7 @@ async function familyContext(db: D1Database, familyId: string) {
     ...(await mergedFamilyNames(db, familyId)),
     ...(await academyStaffNames(db)),
   ].filter(Boolean);
-  const convo = msgs.map((m) => `${m.direction === 'in' ? 'ولي الأمر' : 'الأكاديمية'}: ${scrub(redactNamesIn(m.body!, names)).slice(0, 300)}`).join('\n'); // R2: الستر قبل الاقتطاع عشان الاسم ميترمّلش على الحافة
+  const convo = msgs.map((m) => `${m.direction === 'in' ? 'ولي الأمر' : 'الأكاديمية'}: ${cutPreservingTokens(scrub(redactNamesIn(m.body!, names)), 300)}`).join('\n'); // R2: الستر قبل الاقتطاع عشان الاسم ميترمّلش على الحافة
   return { f, stage, convo, msgCount: msgs.length, names };
 }
 
@@ -411,7 +411,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     // النسخة الآمنة بتتخزن مترمّزة ومغسولة بقاموس اللحظة (حتى لو الموديل لفظ اسمًا من عنده) — العرض بيتركب من الأصل.
     // مراجعة جزء ٢٠ N1: رمز مقتبس من التاريخ أو حرفي مش في خريطة الطلب ده مبيطلعش خام — بيتحول لـ [اسم] في العرض.
     const display = masker.restore(text).replace(/\[(?:[0-9A-Z]{6})?اسم[٠-٩0-9]+\]/g, '[اسم]');
-    return finish('ready', display, JSON.stringify({ q: question, a: masker.mask(scrub(text)) })); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
+    return finish('ready', display, buildSafeHistory(question, masker.mask(scrub(text)))); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null);
     throw e;

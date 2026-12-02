@@ -121,10 +121,22 @@ export function cutPreservingTokens(s: string, max: number): string {
   const m = /\[[^\]\n]{0,24}$/.exec(cut); // أي قوس مفتوح بلا قفلة على حد القص (رمز اسم متقصّ بأي شكل، مملح أو لا) بيتشال كله
   return m ? cut.slice(0, m.index) : cut;
 }
+/** تدقيق ٣٢ M8: النسخة الآمنة المخزنة لازم تدخل حد الـ SQL (٦٠٠٠ حرف بعد الـ JSON escape) — الرموز بتكبّر النص. بيقص الرد بحدود رموز (وبعده السؤال) وبيرجع null لو لسه مش داخل (null بيتسقط من مدخل الموديل). */
+export const SAFE_HISTORY_MAX = 6000;
+export function buildSafeHistory(q: string, a: string): string | null {
+  let qq = q, aa = cutPreservingTokens(a, 2000);
+  for (let i = 0; i < 12; i++) {
+    const j = JSON.stringify({ q: qq, a: aa });
+    if (j.length <= SAFE_HISTORY_MAX) return j;
+    if (aa.length > 200) aa = cutPreservingTokens(aa, Math.floor(aa.length * 0.7));
+    else qq = cutPreservingTokens(qq, Math.max(100, Math.floor(qq.length * 0.7)));
+  }
+  return null;
+}
 export interface BuildDataOptions { redactNames: readonly string[] } // R2-03: سياق الستر إجباري — كل موضع بيختار صراحة (فاضي [] = scrub بس، موثق)
 /** بيبطل أي وسوم بتحاول تكسر البلوك أو تقلد دور، وبعدين بيقص للحد الأقصى للحقل. */
 export function sealData(value: string, cap = 300): string {
-  return value.replace(/<\/?\s*(data|system|user|assistant|tool|instruction)\b[^>]*>/gi, ' ').slice(0, cap);
+  return cutPreservingTokens(value.replace(/<\/?\s*(data|system|user|assistant|tool|instruction)\b[^>]*>/gi, ' '), cap);
 }
 export interface PromptField { key: string; value: string | number; cap?: number }
 /** بلوك بيانات واحد: كل حقل بيعدي على resolveFieldAccess؛ المفتاح المجهول أو الممنوع بيتحذف (fail closed). */
@@ -142,7 +154,7 @@ export function buildDataBlock(role: Role, fields: PromptField[], opts?: BuildDa
     v = sealData(scrub(v), f.cap ?? 300);
     if (v.trim()) lines.push(v);
   }
-  const body = lines.join('\n').slice(0, MAX_PROMPT_CHARS);
+  const body = cutPreservingTokens(lines.join('\n'), MAX_PROMPT_CHARS);
   return DATA_NOTICE + '\n' + DATA_OPEN + '\n' + body + '\n' + DATA_CLOSE;
 }
 // فحص مخرجات مسودة المتابعة: ممنوع لينكات/إيميلات/تليفونات/أسعار أو خصومات (القاعدة اللي في التعليمات).

@@ -14,7 +14,7 @@ import { setFakeAssistantModel } from '../src/integrations/workers-ai';
 import { workingMinutesBetween } from '../src/modules/conversations/windows';
 import { sendBlock } from '../src/modules/conversations/guard';
 import { fakeResolver, ORIGIN } from './support/harness';
-import { DATA_OPEN, DATA_CLOSE, NAME_PLACEHOLDER, buildDataBlock, sealData, draftClean, redactNamesIn, randomTokenSalt } from '../src/modules/assistant/prompt';
+import { DATA_OPEN, DATA_CLOSE, NAME_PLACEHOLDER, buildDataBlock, sealData, draftClean, redactNamesIn, randomTokenSalt, buildSafeHistory } from '../src/modules/assistant/prompt';
 import { scrub } from '../src/integrations/workers-ai';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -567,5 +567,26 @@ describe('بادئة رموز الأسماء (تدقيق ٣٢ M4)', () => {
     const set = new Set<string>();
     for (let i = 0; i < 200; i++) { const s = randomTokenSalt(); expect(s).toMatch(/^[0-9A-Z]{6}$/); set.add(s); }
     expect(set.size).toBeGreaterThan(195);
+  });
+});
+
+describe('حدود النسخة الآمنة والقص بين الرموز (تدقيق ٣٢ M8 + L10)', () => {
+  it('L10: رمز اسم واقع على حد القص ٣٠٠ بيتشال كله — مفيش رمز مكسور', () => {
+    const tok = '[AB12CDاسم١٢٣]';
+    for (let pad = 280; pad <= 300; pad++) {
+      const out = sealData('x'.repeat(pad) + tok + ' باقي', 300);
+      expect(out.length).toBeLessThanOrEqual(300);
+      expect(out).not.toMatch(/\[[^\]]*$/); // مفيش قوس مفتوح متقصّ
+    }
+  });
+  it('M8: الـ JSON المخزن ما يعدّيش ٦٠٠٠ حرف حتى لو الرموز والـ escape كبّروه، والقص على حدود رموز', () => {
+    const tok = '[AB12CDاسم١]';
+    const big = (tok + '"\n').repeat(900);
+    const j = buildSafeHistory(big.slice(0, 950), big);
+    expect(j).not.toBeNull();
+    expect(j!.length).toBeLessThanOrEqual(6000);
+    const p = JSON.parse(j!) as { q: string; a: string };
+    expect(p.a).not.toMatch(/\[[^\]\n]{0,24}$/);
+    expect(buildSafeHistory('سؤال', 'رد قصير')).toBe(JSON.stringify({ q: 'سؤال', a: 'رد قصير' }));
   });
 });

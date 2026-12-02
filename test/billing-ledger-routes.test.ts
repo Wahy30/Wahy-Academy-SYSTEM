@@ -74,7 +74,7 @@ describe('ledger report and period routes', () => {
   });
   it('exchange rates: admin reads, only the owner writes, newest date first, bad input refused', async () => {
     const post = (role: 'owner' | 'admin' | 'sales', b: Record<string, unknown>) => req('POST', '/billing/exchange-rates', role, b);
-    const mk = (day: string, rate: number) => ({ from_currency: 'USD', to_currency: 'EGP', effective_date: day, rate_scaled: rate, source: 'manual_cbe', reference: 'نشرة البنك المركزي', idempotency_key: crypto.randomUUID() });
+    const mk = (day: string, rate: number) => ({ from_currency: 'USD', to_currency: 'EGP', effective_date: day, rate_scaled: rate, confirm_large_change: false, source: 'manual_cbe', reference: 'نشرة البنك المركزي', idempotency_key: crypto.randomUUID() });
     expect((await post('admin', mk('2026-11-01', 50_000_000))).status).toBe(403);
     expect((await post('sales', mk('2026-11-01', 50_000_000))).status).toBe(403);
     expect((await post('owner', mk('2026-11-01', 50_000_000))).status).toBe(200);

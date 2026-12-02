@@ -813,6 +813,25 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NOT NULL")).toBe(1);
   });
 
+  it('S7g: وصول عدّاد إعادة الإزالة للحد (٣) ← فشل نهائي: remove_error + تنبيه مالك، والهاشات محفوظة (N2 جزء ١٨)', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    const em = await sha256Hex(a.email), mh = await sha256Hex(em + ':'), at = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+      VALUES ('700000001', ?1, 'paid', ?2, NULL, ?3, ?4, ?4, ?4, ?4)`).bind(mh, em, a.id, at).run();
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":2}', { status: 200 }) : defaultReply()(url); // تأكيد غامض = قابل لإعادة المحاولة
+    await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_cap3', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`)
+      .bind(JSON.stringify({ member_hashes: [mh], remove_attempt: 3 }), at).run(); // العداد وصل الحد بالفعل
+    await runJobs(local, frt, new Date(), 20);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NOT NULL")).toBe(0); // العضو لسه نشط
+    const row = await env.DB.prepare("SELECT remove_error, em_hash FROM meta_audience_members WHERE audience_id = '700000001'").first<{ remove_error: string | null; em_hash: string | null }>();
+    expect(row!.remove_error).toBe('invalid_response');
+    expect(row!.em_hash).toBe(em); // الدليل محفوظ للتدخل اليدوي
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND dedupe_key LIKE 'meta_audience_remove_failed:%'")).toBe(1); // تنبيه مالك
+    expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove' AND status IN ('queued','running')")).toBe(0); // مفيش إعادة بعد الحد
+  });
+
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {
     await wipeFamilies();
     await connect({ paid_audience_id: '700000001' });

@@ -9,7 +9,7 @@ import { ulid } from '../src/shared/ulid';
 import { createExchangeRate,readExchangeRate,readExchangeRates,FX_RATE_SCALE } from '../src/modules/billing/exchange-rates';
 import { resetFamilies } from './support/families-harness';
 import { ROLES,user,sctx,run,rows,wipe,uuid,snapshotOf,businessOf } from './support/finance-routes';
-const now=new Date('2026-01-15T12:00:00.000Z'),pair={from_currency:'USD',to_currency:'EGP',effective_date:'2026-01-14'},prov={source:'manual_cbe',reference:'سعر البنك المركزي اليوم'},input=()=>({...pair,...prov,rate_scaled:12345678,idempotency_key:uuid()});
+const now=new Date('2026-01-15T12:00:00.000Z'),pair={from_currency:'USD',to_currency:'EGP',effective_date:'2026-01-14'},prov={source:'manual_cbe',reference:'سعر البنك المركزي اليوم'},input=()=>({...pair,...prov,rate_scaled:12345678,confirm_large_change:false,idempotency_key:uuid()});
 const ctx=(role:'owner'|'admin'='admin')=>sctx(user(role),now);
 const snapshot=snapshotOf(['exchange_rates']),money=businessOf(['invoices','payments','payment_allocations','expenses','payroll_documents','ad_spend_entries']);
 const cleanup=()=>wipe(['billing_exchange_rates_no_delete'],['exchange_rates']);
@@ -18,13 +18,13 @@ async function rejected(f:()=>Promise<unknown>,code:string){const before=await s
 const raw=(id:string,key:string,from='USD',to='EGP',day=pair.effective_date,rate=12345678,scale=1000000,verb='INSERT')=>run(`${verb} INTO exchange_rates(id,idempotency_key_hash,from_currency,to_currency,effective_date,rate_scaled,rate_scale,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'user:u_admin')`,id,key,from,to,day,rate,scale,now.toISOString());
 describe('P1-T09-12 exchange rate reference storage',()=>{
   it('stores exact dated directional rates, audits once per insert and leaves stored money alone',async()=>{
-    const before=await money(),v=input(),a=await createExchangeRate(ctx('owner'),v),b=await createExchangeRate(ctx('owner'),{...input(),rate_scaled:23456789});
+    const before=await money(),v=input(),a=await createExchangeRate(ctx('owner'),v),b=await createExchangeRate(ctx('owner'),{...input(),rate_scaled:23456789,confirm_large_change:true});
     expect(FX_RATE_SCALE).toBe(1000000);expect(a).toMatchObject({...pair,rate_scaled:v.rate_scaled,rate_scale:1000000,created_by:'user:u_owner',created_at:now.toISOString()});
     expect(await readExchangeRate(ctx('owner'),a.id)).toEqual(a);expect(await readExchangeRate(ctx(),b.id)).toEqual(b);
     expect((await readExchangeRates(ctx(),pair)).map(x=>x.id).sort()).toEqual([a.id,b.id].sort());
     expect(await readExchangeRates(ctx(),{...pair,effective_date:'2026-01-15'})).toEqual([]);
     const reverse={...pair,from_currency:'EGP',to_currency:'USD'};expect(await readExchangeRates(ctx(),reverse)).toEqual([]);
-    const c=await createExchangeRate(ctx('owner'),{...input(),...reverse,rate_scaled:20000000});expect(await readExchangeRates(ctx(),reverse)).toEqual([c]);
+    const c=await createExchangeRate(ctx('owner'),{...input(),...reverse,rate_scaled:20000});expect(await readExchangeRates(ctx(),reverse)).toEqual([c]);
     expect(await money()).toEqual(before);const audit=(await rows('audit_log')).filter(x=>x.entity==='exchange_rates'&&[a.id,b.id,c.id].some(id=>id===x.entity_id));expect(audit).toHaveLength(3);expect(audit).toContainEqual(expect.objectContaining({entity_id:a.id,action:'create',actor:'user:u_owner'}));
     expect(def.tables).toContain('exchange_rates');expect(def.routes.filter(r=>/exchange.rate/i.test(r.path)).map(r=>r.method+' '+r.path)).toEqual(['GET /billing/exchange-rates','POST /billing/exchange-rates/manual','GET /billing/exchange-rates/manual-days','POST /billing/exchange-rates']);
   });
@@ -59,6 +59,25 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
     const a=await createExchangeRate(ctx('owner'),v);
     expect(a).toMatchObject({source:'manual_cbe',status:'manual',reference:'سعر البنك المركزي اليوم'});
     await rejected(()=>createExchangeRate(ctx('owner'),{...v,reference:'مرجع مختلف'}),'conflict');
+  });
+  it('تدقيق ٣٠ M2: حدود حسب الاتجاه — سعر EGP→USD العكسي مقبول جوه حدوده (شامل الطرفين) في الطبقتين، وخارجها مرفوض',async()=>{
+    const rev={from_currency:'EGP',to_currency:'USD',effective_date:'2026-01-14'};
+    const mk=(rate_scaled:number)=>({...rev,rate_scaled,confirm_large_change:false,source:'manual_cbe',reference:'سعر عكسي للاختبار',idempotency_key:uuid()});
+    const lo=await createExchangeRate(ctx('owner'),mk(2000)),hi=await createExchangeRate(ctx('owner'),mk(200000)); // ٠٫٠٠٢ و٠٫٢ دولار للجنيه — الطرفان مقبولان
+    expect(lo.rate_scaled).toBe(2000);expect(hi.rate_scaled).toBe(200000);
+    for(const n of [1999,200001])await rejected(()=>createExchangeRate(ctx('owner'),mk(n)),'validation');
+    await expect(raw(ulid(),uuid(),'EGP','USD',rev.effective_date,20000)).resolves.toBeDefined(); // طبقة قاعدة البيانات (ترحيل 0120)
+    for(const n of [1999,200001])await expect(raw(ulid(),uuid(),'EGP','USD',rev.effective_date,n)).rejects.toThrow(/billing_exchange_rate_invalid_or_missing_provenance/i);
+  });
+  it('تدقيق ٣٠ M1+M3: الكاتب العام بيطبق سياسة السعر اليدوي على USD→EGP — ممنوع مع وجود سعر آلي مقبول، وقفزة فوق ٣٪ محتاجة تأكيد صريح',async()=>{
+    const auto=(d:string,rate:number,status='accepted')=>run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,'cron:daily','open_er_api',?6)",ulid(),d,rate,uuid(),now.toISOString(),status);
+    await auto('2026-01-10',48_000_000); // سعر آلي مقبول ليوم ١٠ يناير
+    await rejected(()=>createExchangeRate(ctx('owner'),{...input(),effective_date:'2026-01-10'}),'conflict'); // ممنوع سعر يدوي لنفس اليوم
+    await rejected(()=>createExchangeRate(ctx('owner'),{...input(),confirm_large_change:'yes'}),'validation'); // لازم boolean
+    const jump={...input(),effective_date:'2026-01-12',rate_scaled:50_000_000}; // ‎+٤٫١٧٪ فوق آخر سعر (٤٨ مليون)
+    await rejected(()=>createExchangeRate(ctx('owner'),jump),'conflict');
+    expect(await createExchangeRate(ctx('owner'),{...jump,confirm_large_change:true})).toMatchObject({rate_scaled:50_000_000,status:'manual'});
+    expect(await createExchangeRate(ctx('owner'),{...input(),effective_date:'2026-01-13',rate_scaled:49_000_000})).toMatchObject({status:'manual'}); // ‎+٢٫٠٨٪ — من غير تأكيد
   });
   it('rechecks actor at commit and leaves neither a rate nor audit on failure',async()=>{
     const c=ctx('owner'),commit=c.tx.commit.bind(c.tx),before=await snapshot();c.tx.commit=async()=>{await run("UPDATE users SET active=0 WHERE id='u_owner'");return commit();};

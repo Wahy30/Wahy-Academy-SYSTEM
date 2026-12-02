@@ -85,7 +85,10 @@ describe('حارس الإرسال الخارجي بيغطي Workers AI (مراج
 
   it('I6 فحص ثابت: مفيش استدعاء للمحول برّه الغلافين، ومستهلكي env.AI معروفين بالاسم', () => {
     const mods = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    const consumers = Object.entries(mods).filter(([, s]) => /env\.AI/.test(s)).map(([p]) => p.replace('../src/', ''));
+    // N3 جزء ١٨: الكشف بيلحق التهريب بالتفكيك وبصيغة القوسين، مش بس env.AI المباشرة
+    const consumerRe = /env\.AI|env\[\s*['"]AI['"]\s*\]|\{[^{}]*\bAI\b[^{}]*\}\s*=\s*env\b/, callerRe = /\b(?:ai|binding|AI)\.run\(/;
+    for (const evasion of ['const { AI } = env;', 'const { DB, AI } = env;', "env['AI']", 'env["AI"]']) expect(consumerRe.test(evasion)).toBe(true);
+    const consumers = Object.entries(mods).filter(([, s]) => consumerRe.test(s)).map(([p]) => p.replace('../src/', ''));
     // غلافا الاستدعاء + فحصا وجود بس (عرض الحالة وجاهزية النشر) — أي ملف جديد بيلمس env.AI لازم يتراجع هنا.
     expect(consumers.sort()).toEqual([
       'integrations/old-chat-classifier.ts',
@@ -93,7 +96,7 @@ describe('حارس الإرسال الخارجي بيغطي Workers AI (مراج
       'modules/assistant/service.ts',
       'modules/imports/old-chat-policy.ts',
     ]);
-    const callers = Object.entries(mods).filter(([, s]) => /env\.AI/.test(s) && /\b(?:ai|binding)\.run\(/.test(s)).map(([p]) => p.replace('../src/', '')); // من مستهلكي env.AI، مين فيهم استدعاء فعلي للمحول
+    const callers = Object.entries(mods).filter(([, s]) => consumerRe.test(s) && callerRe.test(s)).map(([p]) => p.replace('../src/', '')); // من مستهلكي env.AI، مين فيهم استدعاء فعلي للمحول
     expect(callers.sort()).toEqual(['integrations/old-chat-classifier.ts', 'integrations/workers-ai.ts']); // الاستدعاء الحقيقي جوه الغلافين بس
   });
 });

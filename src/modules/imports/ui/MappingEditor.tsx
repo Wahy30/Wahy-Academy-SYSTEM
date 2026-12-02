@@ -64,6 +64,7 @@ export default function Wizard({userId}:{userId:string}){
     <input aria-label="ملف Excel" type="file" accept=".xlsx" disabled={busy||locked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';clearInput();setReport(null);if(file)void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
     {sheets.length>0&&<p role="status">تمت قراءة {sheets.length} شيت.</p>}
     {busy&&<button type="button" onClick={stop}>إيقاف ومسح الملف من الواجهة</button>}
+    {busy&&<p role="status">جاري التنفيذ… السيرفر بيعالج الصفوف على دفعات كل خمس دقايق تقريبًا، والتقرير بيتحدث أول بأول. الزرار مقفول لحد ما الجلسة تخلص. لو قفلت الصفحة، النظام بيكمّل الجلسة لوحده بعد ما كل الصفوف تتعالج.</p>}
     {error&&<p className="error" role="alert" dir="ltr">{safeError(new Error(error))}</p>}
     {uncertainCreate&&<p className="error">نتيجة إنشاء الجلسة غير مؤكدة. متبدأش استيراد جديد قبل مراجعة الإدارة؛ مفيش إعادة تلقائية.</p>}</section>
     {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><button type="button" onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));}}>معاينة</button></>}

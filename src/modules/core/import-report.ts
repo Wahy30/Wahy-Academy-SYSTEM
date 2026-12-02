@@ -1,5 +1,5 @@
 import { ApiError } from '../../contracts/api';
-import type { RouteHandler } from '../../contracts/module';
+import type { PeriodicHook, RouteHandler } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { assertImporter, boundedBody, commitStage, conflict, importUser, invalid, rowNumber, TABLES } from '../imports/common';
 import type { ImportKind } from '../imports/mapping';
@@ -87,4 +87,19 @@ export const importReport:RouteHandler=async c=>{
   const current=sessionR!.results[0] as Session|undefined;if(!current)throw new ApiError('not_found','import session not found');
   const summary=summarize(countsR!.results as (Counts&{kind:ImportKind})[]),rows=(detail!.results as Detail[]).slice(0,100),last=rows[rows.length-1];
   return c.json({status:current.status,declared:declaredOf(current),...summary,rows,next:detail!.results.length>100&&last?{after_kind:last.kind,after_row:last.row_number}:null});
+};
+
+// QA-I16: لو المتصفح اتقفل بعد الختم، الجلسة كانت بتفضل «مختومة» للأبد والعدادات صفر. بعد مهلة ١٠ دقايق
+// (الرانر الحي ليه الأولوية) الـ cron بيقفل الجلسة اللي كل صفوفها نهائية بنفس شروط completeImport وبتدقيق.
+const AUTOCOMPLETE_GRACE_MS=10*60*1000, AUTOCOMPLETE_LIMIT=20;
+export const importAutoComplete:PeriodicHook=async ({env,tx,now})=>{
+  const cutoff=new Date(now.getTime()-AUTOCOMPLETE_GRACE_MS).toISOString();
+  const stale=(await env.DB.prepare("SELECT id,rows_count,updated_at FROM imports WHERE type='current_students' AND status='sealed' AND deleted_at IS NULL AND updated_at<=?1 ORDER BY updated_at LIMIT ?2").bind(cutoff,AUTOCOMPLETE_LIMIT).all<{id:string;rows_count:number;updated_at:string}>()).results;
+  for(const s of stale){
+    const current=await counts(env.DB,s.id);
+    if(current.pending>0||current.total!==s.rows_count||await env.DB.prepare(INCOMPLETE+' LIMIT 1').bind(s.id).first())continue;
+    tx.assert("SELECT 1 FROM imports WHERE id=?1 AND status='sealed' AND updated_at=?2 AND deleted_at IS NULL",[s.id,s.updated_at]);
+    tx.assert('SELECT 1 WHERE NOT EXISTS ('+INCOMPLETE+')',[s.id]);
+    tx.run("UPDATE imports SET status='completed',rows_ok=?2,rows_failed=?3,updated_at=?4 WHERE id=?1",[s.id,current.succeeded,current.failed,now.toISOString()],{entity:'imports',entityId:s.id,action:'complete',after:{rows_ok:current.succeeded,rows_failed:current.failed,via:'cron'}});
+  }
 };

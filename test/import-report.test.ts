@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { runJobBatch } from '../src/worker/jobs';
+import { runEvery5m } from '../src/worker/cron';
 import { createCard, frt, n, req, resetFamilies, future } from './support/families-harness';
 import { call } from './support/harness';
 beforeEach(async()=>{
@@ -133,4 +134,25 @@ it('QA-I16: a run that stops midway reports what never arrived, and reused famil
   expect(r.json.by_kind.children).toMatchObject({total:2,succeeded:2,existing:0});
   // the counts declared up front cannot be changed at seal time
   expect((await req('POST',path+'/seal','admin',{...declared,children:2})).status).toBe(409);
+});
+
+it('QA-I16: a sealed session whose browser disappeared auto-completes after the grace once every row is terminal; pending rows and fresh seals wait',async()=>{
+  const path=await session(),id=path.split('/').pop()!;
+  const a=await req('POST',path+'/teachers','admin',{row_number:1,cells:teacher()});expect(a.status).toBe(202);
+  expect((await req('POST',path+'/rejections','admin',{kind:'teachers',row_number:2,reason_key:'client_invalid'})).status).toBe(201);
+  expect((await req('POST',path+'/seal','admin',{teachers:2,families:0,children:0,subscriptions:0})).status).toBe(200);
+  expect(await runJobBatch(env,frt,a.json.job_id)).toBe('done');
+  await env.DB.prepare('UPDATE imports SET updated_at=?2 WHERE id=?1').bind(id,new Date(Date.now()-11*60*1000).toISOString()).run();
+  const p2=await session(),id2=p2.split('/').pop()!;
+  const c=await req('POST',p2+'/teachers','admin',{row_number:1,cells:teacher('Fake Pending Teacher')});expect(c.status).toBe(202);
+  expect((await req('POST',p2+'/seal','admin',declaration(1))).status).toBe(200);
+  await env.DB.prepare('UPDATE imports SET updated_at=?2 WHERE id=?1').bind(id2,new Date(Date.now()-11*60*1000).toISOString()).run();
+  const p3=await session(),id3=p3.split('/').pop()!;
+  const d=await req('POST',p3+'/teachers','admin',{row_number:1,cells:teacher('Fake Fresh Seal')});expect(d.status).toBe(202);
+  expect((await req('POST',p3+'/seal','admin',declaration(1))).status).toBe(200);
+  expect(await runJobBatch(env,frt,d.json.job_id)).toBe('done');
+  expect((await runEvery5m(env,frt,new Date())).failed).toEqual([]);
+  expect(await env.DB.prepare('SELECT status,rows_ok,rows_failed FROM imports WHERE id=?1').bind(id).first()).toEqual({status:'completed',rows_ok:1,rows_failed:1});
+  expect(await env.DB.prepare('SELECT status FROM imports WHERE id=?1').bind(id2).first()).toEqual({status:'sealed'});
+  expect(await env.DB.prepare('SELECT status FROM imports WHERE id=?1').bind(id3).first()).toEqual({status:'sealed'});
 });

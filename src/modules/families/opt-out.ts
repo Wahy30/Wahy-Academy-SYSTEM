@@ -34,7 +34,8 @@ export function writeSuppression(tx: TxLike, channel: OptOutChannel, ids: readon
     tx.run(
       `INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-       ON CONFLICT (channel, identity_kind, identity_hash) DO UPDATE SET lifted_at = NULL, reason = excluded.reason`,
+       ON CONFLICT (channel, identity_kind, identity_hash) DO UPDATE SET lifted_at = NULL,
+         reason = CASE WHEN opt_out_suppression.reason = 'erasure' THEN 'erasure' ELSE excluded.reason END`,
       [rowId, channel, idn.kind, idn.hash, familyId, reason, at, tx.actor],
       { entity: 'opt_out_suppression', entityId: rowId, action: 'suppress', after: { channel, identity_kind: idn.kind, identity_hash: idn.hash, family_id: familyId, reason } },
     );
@@ -53,8 +54,8 @@ export async function isSuppressed(db: D1Database, channel: OptOutChannel, ids: 
 }
 
 /** رفع الكبت عند رجوع الموافقة بدليل — بيتسجل الرفع بنفس الدليل ومين رفع.
- * الافتراضي الأأمن لحد قرار المالك: صف سببه إخفاء هوية (erasure) ميترفعش إلا من كارت الشخص نفسه
- * (نفس family_id المسجل وقت الإخفاء ميتغيرش، فالرفع من كارت جديد مبيأثرش عليه). */
+ * الافتراضي الأأمن لحد قرار المالك: صف سببه إخفاء هوية (erasure) ميترفعش من الـ API نهائيًا —
+ * إعادة اشتراك شخص اتخفى محتاجة مسار موافقة مخصوص (مش موجود لسه)، مش رفع من كارت جديد. */
 export function liftSuppression(tx: TxLike, channel: OptOutChannel, ids: readonly Identity[], evidence: string, at: string) {
   if (!ids.length) return;
   tx.run(

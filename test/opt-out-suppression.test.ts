@@ -144,6 +144,24 @@ describe('تشديدات مراجعة م112 (P2: قواعد الرفع)', () => 
     expect(await flags(z.family.id)).toMatchObject({ contact_opt_out: 1 });
   });
 
+  it('إعادة الكبت بعد رفع مبتنزّلش سبب الإخفاء لـ opt_out (F1)', async () => {
+    const x = await createCard('+12125550199', { email: 'fake.f1@example.test' });
+    expect((await req('POST', `/families/${x.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: x.family.updated_at })).status).toBe(200);
+    const y = await createCard('+12125550199', { email: 'fake.f1@example.test' });
+    // رفع أول (الكارت يتفتح) ← بعده opt-out صريح بيضرب ON CONFLICT على صفوف الـ erasure —
+    // لو الـ CASE نازّل السبب لـ opt_out، الرفع التاني هيرفع الصفوف فعليًا والكارت التالت هيفتح.
+    const lift1 = await req('POST', `/families/${y.family.id}/opt-out`, 'admin', { opt_out: false, expected_updated_at: await fresh(y.family.id), evidence: 'رسالة واتساب من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)' });
+    expect(lift1.status).toBe(200);
+    expect((await flags(y.family.id))?.contact_opt_out).toBe(0);
+    expect((await optOut(y.family.id, await fresh(y.family.id))).status).toBe(200);
+    const lift2 = await req('POST', `/families/${y.family.id}/opt-out`, 'admin', { opt_out: false, expected_updated_at: await fresh(y.family.id), evidence: 'رسالة واتساب تانية من ولي الأمر بطلب استئناف التواصل (لقطة محفوظة)' });
+    expect(lift2.status).toBe(200);
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(y.family.id).run();
+    await env.DB.prepare('DELETE FROM families WHERE id = ?1').bind(y.family.id).run();
+    const z = await createCard('+12125550199', { email: 'fake.f1@example.test' });
+    expect(await flags(z.family.id)).toMatchObject({ contact_opt_out: 1 }); // لسه مكبوت رغم دورة منع/رفع
+  });
+
   it('الرفع لمالك/إدارة بس: دور المبيعات 403 (S3)', async () => {
     const c = await createCard('+12125550198');
     expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);

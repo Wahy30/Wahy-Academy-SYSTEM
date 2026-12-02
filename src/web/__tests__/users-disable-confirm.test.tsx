@@ -52,3 +52,33 @@ it('زر الإضافة بيتقفل أثناء الإرسال — ضغطة مز
     expect(submit.disabled).toBe(false); // اتفتح بعد ما الطلب خلص
   } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
 });
+
+it('ضغطتين متزامنتين في نفس اللحظة = طلب إنشاء واحد بس (قفل الـ ref، نتيجة QA على 02k)', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  const user = { id: 'u_fake', name: 'Fake User', username: 'fake_user', role: 'sales', active: true, totp_enabled: false, mfa_required: false, last_login_at: null, updated_at: '2026-01-01T00:00:00.000Z' };
+  let posts = 0;
+  let release!: (r: Response) => void;
+  const pending = new Promise<Response>((resolve) => { release = resolve; });
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === '/api/users' && (init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({ users: [user] }), { status: 200 });
+    if (String(input) === '/api/users' && init?.method === 'POST') { posts++; return pending; }
+    return new Response(JSON.stringify({ user }), { status: 200 });
+  }));
+  try {
+    await act(async () => root.render(<Users meId="u_owner_fake" />));
+    const form = host.querySelector('form')!;
+    for (const [sel, v] of [['input[aria-label="الاسم"]', 'Fake Two'], ['input[aria-label="اسم المستخدم"]', 'fake_two'], ['input[type="password"]', 'password-12345']] as const) {
+      const el = form.querySelector<HTMLInputElement>(sel)!;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    // ضغطتين في نفس الـ tick قبل ما الـ fetch يرد — القفل لازم يمنع التانية.
+    form.requestSubmit();
+    form.requestSubmit();
+    expect(posts).toBe(1);
+    await act(async () => { release(new Response(JSON.stringify({ user }), { status: 201 })); });
+    expect(posts).toBe(1);
+  } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
+});

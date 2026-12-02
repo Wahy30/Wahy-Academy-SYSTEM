@@ -13,7 +13,7 @@ it('builds the image model from stored facts only, with names and no full ids', 
   expect(m.lines.map(l => l.value)).toEqual(['45.00 USD', '45.00 USD']);
   expect(m.lines[0]).toMatchObject({ label: 'يوسف', sub: 'قرآن' });
   expect(JSON.stringify(m)).not.toContain('01JABCDEFGHJKMNPQRSTVW1234');
-  expect(m.footer.slice(-3)).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', INVOICE_FOOTER.contact]);expect(INVOICE_FOOTER.contact).toBe('admin@wahyacademy.online · www.wahyacademy.online');
+  expect(m.footer).toEqual(['هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', 'واتساب: +20 104 3183391', 'admin@wahyacademy.online · www.wahyacademy.online']);expect(INVOICE_FOOTER.payment).toBeNull();
 });
 it('adds footer contact and payment text only when set, and names the file without names or amounts', () => {
   const m = buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234', { contact: ' 0100 ', payment: '' });

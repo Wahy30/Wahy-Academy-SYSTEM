@@ -9,8 +9,8 @@ export interface InvoiceImageModel {
   lines: InvoiceImageRow[]; totals: InvoiceImageRow[]; footer: string[];
 }
 /** بيانات التواصل في أسفل الفاتورة (من أحمد). مكان واحد للتعديل. */
-export const INVOICE_FOOTER: InvoiceFooterSettings = { contact: 'admin@wahyacademy.online · www.wahyacademy.online', payment: null };
-export interface InvoiceFooterSettings { contact?: string | null; payment?: string | null }
+export const INVOICE_FOOTER: InvoiceFooterSettings = { contact: null, payment: null, lines: ['واتساب: +20 104 3183391', 'admin@wahyacademy.online · www.wahyacademy.online'] };
+export interface InvoiceFooterSettings { contact?: string | null; payment?: string | null; lines?: string[] }
 
 /** رقم الفاتورة المخزن مفيش غير الـ id؛ بنعرض آخر ٦ بس ('رقم …xxxxxx') والـ id الكامل مش بيتكتب في الصورة. */
 export const invoiceReference = (id: string) => 'INV-' + id.slice(-8);
@@ -61,7 +61,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
       { label: 'إجمالي الخصومات', value: facts.discount_total > 0 ? m(-facts.discount_total) : '—' },
       { label: 'إجمالي الفاتورة بعد الخصم', value: m(facts.total), strong: true },
     ],
-    footer: [ 'هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', ...(footer.contact?.trim() ? [footer.contact.trim()] : []), ...(footer.payment?.trim() ? [footer.payment.trim()] : []) ],
+    footer: [ 'هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', ...(footer.lines ?? []), ...(footer.contact?.trim() ? [footer.contact.trim()] : []), ...(footer.payment?.trim() ? [footer.payment.trim()] : []) ],
   };
 }
 
@@ -84,7 +84,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       { label: 'إجمالي الخصومات', value: inv.discount_total > 0 ? m(-inv.discount_total) : '—' },
       { label: 'إجمالي الفاتورة بعد الخصم', value: m(inv.total), strong: true },
     ],
-    footer: [ 'هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', ...(footer.contact?.trim() ? [footer.contact.trim()] : []), ...(footer.payment?.trim() ? [footer.payment.trim()] : []) ],
+    footer: [ 'هذه فاتورة اشتراك وليست إيصال سداد', 'شكرًا لثقتكم بأكاديمية وحي', ...(footer.lines ?? []), ...(footer.contact?.trim() ? [footer.contact.trim()] : []), ...(footer.payment?.trim() ? [footer.payment.trim()] : []) ],
   };
 }
 

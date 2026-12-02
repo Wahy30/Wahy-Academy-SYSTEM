@@ -16,7 +16,7 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   const today_row=await db.prepare("SELECT status,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held' ORDER BY id DESC LIMIT 1").bind(today).first<{status:string;rate_scaled:number}>();
   // A validated or manual rate for today stays. A manual rate is never superseded: we only compare it with the source and alert on a gap over 1%.
   if(today_row&&today_row.status==='accepted')return;
-  const last=await db.prepare(LAST).bind(today).first<Last>(),enabled=new Set(await enabledFxCodes(db)),results=await fetchAllRates(FX_SOURCES.filter(x=>enabled.has(x.code)));
+  const last=await db.prepare(LAST).bind(today).first<Last>(),enabled=new Set(await enabledFxCodes(db)),results=await fetchAllRates(today,FX_SOURCES.filter(x=>enabled.has(x.code)));
   // The original accepted date, preserved across carry chains, drives the staleness check so an old rate cannot be carried forever.
   const origin=last?last.carried_from_date??last.effective_date:null;
   const valid=results.filter(r=>r.ok).map(r=>({code:r.code,rate_scaled:r.rate_scaled!})),d=decideRate(valid,last?.rate_scaled??null);

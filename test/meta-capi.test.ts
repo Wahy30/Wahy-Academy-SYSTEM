@@ -910,6 +910,70 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud2' AND member_hash = ?1 AND removed_at IS NULL AND em_hash = ?2", hex('e'), hex('f'))).toBe(1);
   });
 
+  it('تدقيق ٣٣ (a): سجل معلق + صف دفتر نشط لنفس العضو ← عملية إزالة واحدة وبتقفل الاتنين (والهاشات بتتمسح)', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+      VALUES ('700000001', ?1, 'paid', ?2, NULL, 'fam_a', ?3, ?3, ?3, ?3)`).bind(hex('1'), hex('2'), at).run();
+    await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES ('pend_a', '700000001', ?1, ?2, NULL, 'upload_race_lost', ?3)").bind(hex('1'), hex('2'), at).run();
+    await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_a', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`).bind(JSON.stringify({ member_hashes: [hex('1')] }), at).run();
+    const before = calls.filter((c) => c.url.endsWith('/users')).length;
+    await runJobs(local, frt, new Date(), 20);
+    expect(calls.filter((c) => c.url.endsWith('/users')).length - before).toBe(1); // طلب واحد
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE id = 'pend_a' AND completed_at IS NOT NULL AND em_hash IS NULL")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NOT NULL")).toBe(1);
+  });
+
+  it('تدقيق ٣٣ (c): عملية معلقة مفتوحة واحدة لكل (جمهور، عضو)، والمحاولة المعاد جدولتها بتتعدّ', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES ('supp_c', 'ads', 'email', ?1, NULL, 'opt_out', ?2, 'user:u_owner')").bind(hex('4'), at).run();
+    for (const id of ['pend_c1', 'pend_c2']) await env.DB.prepare(PENDING_IF_SUPPRESSED_SQL).bind('700000001', hex('3'), 'paid', hex('4'), null, 'fam_c', at, JSON.stringify([hex('4')]), id).run();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE audience_id = '700000001' AND member_hash = ?1 AND completed_at IS NULL", hex('3'))).toBe(1); // التكرار اتجاهل
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":2}', { status: 200 }) : defaultReply()(url); // فشل قابل للإعادة
+    await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_c', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`).bind(JSON.stringify({ member_hashes: [hex('3')], remove_attempt: 0 }), at).run();
+    await runJobs(local, frt, new Date(), 1);
+    const row = await env.DB.prepare("SELECT attempts FROM meta_pending_removals WHERE id = 'pend_c1'").first<{ attempts: number }>();
+    expect(row!.attempts).toBe(1); // المحاولة المعاد جدولتها اتعدّت (كانت بتتخطى)
+  });
+
+  it('تدقيق ٣٣ (b): أكتر من ٥٠٠ إزالة معلقة ← استنزاف بترتيب ثابت وتكملة بجوب تاني لحد ما الكل يتقفل', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString();
+    const hx = (i: number) => i.toString(16).padStart(64, '0');
+    const stmts = [];
+    for (let i = 0; i < 503; i++) stmts.push(env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES (?1, '700000001', ?2, ?2, NULL, 'suppression_race', ?3)").bind('pend_b' + String(i).padStart(4, '0'), hx(i + 1), at));
+    await env.DB.batch(stmts);
+    await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_b', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`).bind(JSON.stringify({ drain_pending: true }), at).run();
+    await settle();
+    expect(await n('SELECT COUNT(*) AS n FROM meta_pending_removals WHERE completed_at IS NULL')).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM meta_pending_removals WHERE completed_at IS NOT NULL AND em_hash IS NULL')).toBe(503);
+  });
+
+  it('تدقيق ٣٣ H1: سجل معلق مفتوح من غير جوب إزالة ← المطابقة الدورية بتجدول استنزاف، والمزامنة بتصحّي الجوب بعد الدفعة', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES ('pend_h1', '700000001', ?1, ?2, NULL, 'upload_race_lost', ?3)").bind(hex('5'), hex('6'), at).run();
+    expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove'")).toBe(0);
+    await runEvery5m(local, frt, new Date());
+    expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove' AND payload_json LIKE '%drain_pending%'")).toBe(1);
+    await runEvery5m(local, frt, new Date()); // جوب شغال بالفعل ← مفيش تكرار
+    expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove' AND payload_json LIKE '%drain_pending%'")).toBe(1);
+    await settle();
+    expect(await n('SELECT COUNT(*) AS n FROM meta_pending_removals WHERE completed_at IS NULL')).toBe(0);
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const a = await family({ ad: false });
+    await payment(a.id);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await runJobs(local, frt, new Date(), 20);
+    expect(await n("SELECT COUNT(*) AS n FROM jobs WHERE type = 'meta.audienceRemove' AND payload_json LIKE '%drain_pending%'")).toBeGreaterThanOrEqual(1); // الجوب اتجدول بعد دفعة بدفتر
+  });
+
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {
     await wipeFamilies();
     await connect({ paid_audience_id: '700000001' });

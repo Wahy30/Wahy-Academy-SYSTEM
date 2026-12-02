@@ -47,3 +47,19 @@ it('only fake example.com / example.test families can be previewed', async () =>
   expect((await asRole(staging, 'owner', { family_id: 1 })).status).toBe(400);
   expect((await asRole(staging, 'owner', { family_id: real.family.id, extra: 1 })).status).toBe(400);
 });
+it('staff logout ends the preview session and clears the portal cookie; a second preview ends the first', async () => {
+  const c = await createCard('+12125550994', { email: 'logout.parent@example.test', parent_name: 'Logout Fake' });
+  const open = async () => {
+    const r = await call(frt, 'POST', '/api/portal/preview', { role: 'owner', body: { family_id: c.family.id }, envOverride: staging });
+    expect(r.status).toBe(200);
+    return /^(__Host-wahy_portal=[^;]+);/.exec(r.headers.get('set-cookie') ?? '')![1]!;
+  };
+  const first = await open(), second = await open();
+  expect((await portal('GET', '/portal/me', staging, first)).status).toBe(404); // first preview ended by the second
+  expect((await portal('GET', '/portal/me', staging, second)).status).toBe(200);
+  const out = await call(frt, 'POST', '/api/auth/logout', { role: 'owner', body: {}, envOverride: staging, headers: { cookie: second } });
+  expect(out.status).toBe(200);
+  const cookies = out.headers.getSetCookie?.() ?? [out.headers.get('set-cookie') ?? ''];
+  expect(cookies.some((x) => /^__Host-wahy_portal=; .*Max-Age=0/.test(x))).toBe(true);
+  expect((await portal('GET', '/portal/me', staging, second)).status).toBe(404); // server side session is revoked too
+});

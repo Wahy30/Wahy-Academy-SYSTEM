@@ -82,6 +82,7 @@ export function PortalPreview({ me }: { me: Me }) {
 const SOURCE_LABELS: Record<string, string> = {
   invoice: 'إصدار الفواتير', payment: 'تسجيل الدفعات', refund: 'المرتجعات', credit_note: 'الإشعارات الدائنة', credit_application: 'استخدام رصيد الأسرة',
   payment_reversal: 'عكس دفعة', expense: 'ترحيل المصروفات', expense_payment: 'سداد المصروفات', payroll_accrual: 'اعتماد استحقاق المدرسين',
+  account_transfer: 'تحويل بين الحسابات', fx_conversion: 'تحويل عملة', gateway_fee: 'رسوم بوابة الدفع', opening_balance: 'رصيد افتتاحي', owner_contribution: 'إيداع من المالك', owner_drawing: 'مسحوبات المالك',
   payroll_payment: 'صرف مرتبات المدرسين', ad_spend: 'الصرف الإعلاني', journal_reversal: 'القيود العكسية (تصحيح)',
 };
 /** Owner-only switches for writing to the ledger. Off = confirm/post for that kind is refused; every change is audited. */
@@ -102,7 +103,7 @@ function LedgerSources({ me }: { me: Me }) {
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
-      <span>{SOURCE_LABELS[src.code] ?? src.code} <bdi dir="ltr">({src.code})</bdi>: <strong>{src.active ? 'شغال' : 'مقفول'}</strong></span>{' '}
+      <span>{SOURCE_LABELS[src.code] ? <>{SOURCE_LABELS[src.code]} <bdi dir="ltr">({src.code})</bdi></> : <bdi dir="ltr">{src.code}</bdi>}: <strong>{src.active ? 'شغال' : 'مقفول'}</strong></span>{' '}
       {pending?.code === src.code
         ? <><button type="button" className="primary-action" disabled={busy} onClick={() => void apply(src)}>{src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'}</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
         : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}

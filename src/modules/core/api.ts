@@ -3,6 +3,7 @@ import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import { recordHealthCheck, checkCronHealth, readFailedJobCounts } from './service';
 import { ApiError } from '../../contracts/api';
+import { endPreviewSessionOnStaffLogout } from '../portal/service';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
@@ -101,8 +102,10 @@ export const authEnrollConfirm: RouteHandler = async (c) => {
 
 /** POST /api/auth/logout — public_guarded (logout_session); clears the shared full/partial cookie. */
 export const authLogout: RouteHandler = async (c) => {
+  const clearPortal = await endPreviewSessionOnStaffLogout(c); // a shared browser must not keep a portal preview view after the owner signs out
   await logout(c, new Date());
   c.header('Set-Cookie', clearSessionCookie());
+  if (clearPortal) c.header('Set-Cookie', clearPortal, { append: true });
   return c.json({ ok: true });
 };
 

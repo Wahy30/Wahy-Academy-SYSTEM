@@ -66,6 +66,16 @@ export const portalSessionGuard: RouteGuard = async (c) => {
 
 // ===== staging فقط: المالك يعاين البوابة كأسرة وهمية (من غير إيميل ومن غير تشغيل مفتاح البوابة) =====
 const PREVIEW_TTL_MS = 2 * 60 * 60_000;
+/** Called on staff logout: ends the portal preview session in this browser and returns the header that clears the cookie. Own statement (the staff logout may have no live session, so its tx may never commit). */
+export async function endPreviewSessionOnStaffLogout(c: C): Promise<string | null> {
+  const token = readCookie(c.req.raw);
+  if (!token) return null; // no portal cookie in this browser: nothing to clear
+  if (token.length <= 100) {
+    const row = await c.env.DB.prepare("SELECT id FROM portal_sessions WHERE token_hash = ?1 AND revoked_at IS NULL AND created_by LIKE 'user:%' || ?2").bind(await sha256Hex('portal:' + token), PREVIEW_SUFFIX).first<{ id: string }>();
+    if (row) { const at = new Date().toISOString(); await c.env.DB.prepare('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE id = ?1 AND revoked_at IS NULL').bind(row.id, at).run(); }
+  }
+  return clearCookie();
+}
 export const previewAsFamily: RouteHandler = async (c) => {
   if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'not found');
   const p = c.var.auth?.principal;
@@ -79,6 +89,8 @@ export const previewAsFamily: RouteHandler = async (c) => {
     : await db.prepare(`SELECT f.id, f.portal_auth_version FROM families f WHERE ${live.replace(/\b(merged_into_id|deleted_at|anonymized_at|email)\b/g, 'f.$1')} ORDER BY (SELECT COUNT(*) FROM invoices i WHERE i.family_id = f.id AND i.status IN ('open','partial') AND i.deleted_at IS NULL) DESC, f.id LIMIT 1`).first<{ id: string; portal_auth_version: number }>();
   if (!fam) throw new ApiError('not_found', 'no fake staging family (example.com / example.test) found');
   const token = randomToken(), sid = ulid(), tx = c.var.tx;
+  // one preview at a time per owner: end any earlier preview session of this user
+  tx.run('UPDATE portal_sessions SET revoked_at = ?2, updated_at = ?2 WHERE created_by = ?1 AND revoked_at IS NULL', [tx.actor + PREVIEW_SUFFIX, at], { entity: 'portal_sessions', entityId: sid, action: 'revoke', after: { reason: 'new_preview' } });
   tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
     [sid, fam.id, await sha256Hex('portal:' + token), new Date(now.getTime() + PREVIEW_TTL_MS).toISOString(), at, tx.actor + PREVIEW_SUFFIX, fam.portal_auth_version],
     { entity: 'portal_sessions', entityId: sid, action: 'preview', after: { family_id: fam.id, preview: true } });

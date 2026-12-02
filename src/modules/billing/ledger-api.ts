@@ -83,6 +83,9 @@ export const fxConversionRoute: RouteHandler = async (c) => { const ctx = await 
 export const ownerDrawingRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerDrawing(ctx, body(await readJson(c.req.raw)))); };
 export const ownerContributionRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordOwnerContribution(ctx, body(await readJson(c.req.raw)))); };
 
+// ── QA-I28: post the missing journal for a payment/refund/invoice (owner only, reason required, audited). ──
+import { postMissingJournal } from './ledger-reconciliation';
+export const postMissingJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await postMissingJournal(ctx, body(await readJson(c.req.raw)))); };
 // ── M45: manual rate (owner only) and manual-rate days per month. ──
 import { recordManualRate, readManualRateDays } from './exchange-rates-manual';
 export const manualRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await recordManualRate(ctx, body(await readJson(c.req.raw)))); };
@@ -97,5 +100,3 @@ import { previewCsv, applyCsvRow } from './ledger-csv-import';
 export const ledgerCsvPreviewRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await previewCsv(ctx, body(await readJson(c.req.raw)))); };
 export const ledgerCsvApplyRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await applyCsvRow(ctx, body(await readJson(c.req.raw)))); };
 // ── QA-I28: post the missing journal for a payment/refund/invoice (owner only, reason required, audited). ──
-import { postMissingJournal } from './ledger-reconciliation';
-export const postMissingJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await postMissingJournal(ctx, body(await readJson(c.req.raw)))); };

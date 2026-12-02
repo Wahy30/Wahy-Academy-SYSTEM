@@ -47,7 +47,8 @@ async function currentSession(c: C, now: Date): Promise<SessionRow | null> {
   return c.env.DB.prepare(
     `SELECT s.id, s.family_id, s.expires_at, s.updated_at FROM portal_sessions s JOIN families f ON f.id = s.family_id
      WHERE s.token_hash = ?1 AND s.revoked_at IS NULL AND s.deleted_at IS NULL AND s.expires_at > ?2
-       AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL`,
+       AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
+       AND s.portal_auth_version = f.portal_auth_version`,
   ).bind(await sha256Hex('portal:' + token), now.toISOString()).first<SessionRow>();
 }
 
@@ -68,16 +69,16 @@ export const requestLogin: RouteHandler = async (c) => {
   if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError('validation', 'enter a valid email');
   const now = new Date(), at = now.toISOString(), db = c.env.DB;
   // كارت واحد بس (لو الإيميل على أكتر من كارت شغال ← مبنبعتش، والإدارة تدمج الأول).
-  const fams = (await db.prepare('SELECT id FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL LIMIT 2').bind(email).all<{ id: string }>()).results;
+  const fams = (await db.prepare('SELECT id, portal_auth_version FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL LIMIT 2').bind(email).all<{ id: string; portal_auth_version: number }>()).results;
   if (fams.length === 1) {
-    const familyId = fams[0]!.id;
+    const familyId = fams[0]!.id, authVersion = fams[0]!.portal_auth_version;
     const recent = await db.prepare('SELECT MAX(created_at) AS last, COUNT(*) AS n FROM portal_logins WHERE family_id = ?1 AND created_at > ?2')
       .bind(familyId, new Date(now.getTime() - 3_600_000).toISOString()).first<{ last: string | null; n: number }>();
     const cooling = recent?.last && Date.parse(recent.last) > now.getTime() - LOGIN_COOLDOWN_MS;
     if (!cooling && (recent?.n ?? 0) < LOGIN_MAX_PER_HOUR) {
       const id = ulid(), tx = c.var.tx;
-      tx.run("INSERT INTO portal_logins (id, family_id, status, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, 'queued', ?3, ?4, ?5, ?4)",
-        [id, familyId, new Date(now.getTime() + LOGIN_TTL_MS).toISOString(), at, tx.actor],
+      tx.run("INSERT INTO portal_logins (id, family_id, portal_auth_version, status, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?6, 'queued', ?3, ?4, ?5, ?4)",
+        [id, familyId, new Date(now.getTime() + LOGIN_TTL_MS).toISOString(), at, tx.actor, authVersion],
         { entity: 'portal_logins', entityId: id, action: 'create', after: { family_id: familyId, status: 'queued' } });
       tx.enqueueJob(PORTAL_SEND_JOB, {});
       await tx.commit();
@@ -123,17 +124,18 @@ export const verifyLogin: RouteHandler = async (c) => {
   if (!loginId) throw new ApiError('unauthorized', 'this link is not valid');
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
   const l = await db.prepare(
-    `SELECT l.id, l.family_id, l.updated_at FROM portal_logins l JOIN families f ON f.id = l.family_id
-     WHERE l.id = ?1 AND l.status = 'sent' AND l.expires_at > ?2 AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL`,
-  ).bind(loginId, at).first<{ id: string; family_id: string; updated_at: string }>();
+    `SELECT l.id, l.family_id, l.updated_at, f.portal_auth_version FROM portal_logins l JOIN families f ON f.id = l.family_id
+     WHERE l.id = ?1 AND l.status = 'sent' AND l.expires_at > ?2 AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
+       AND l.portal_auth_version = f.portal_auth_version`,
+  ).bind(loginId, at).first<{ id: string; family_id: string; updated_at: string; portal_auth_version: number }>();
   if (!l) throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
   const token = randomToken(), sid = ulid();
   // مرة واحدة بس: لو لينك اتفتح مرتين في نفس اللحظة، واحد بس بيعدي (optimistic check).
   tx.expect('portal_logins', l.id, l.updated_at);
   tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
     { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
-  tx.run('INSERT INTO portal_sessions (id, family_id, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5)',
-    [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor],
+  tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
+    [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor, l.portal_auth_version],
     { entity: 'portal_sessions', entityId: sid, action: 'create', after: { family_id: l.family_id } });
   await tx.commit();
   c.header('Set-Cookie', cookie(token, SESSION_TTL_MS));
@@ -218,3 +220,7 @@ async function familyAndMerged(db: D1Database, familyId: string): Promise<string
 }
 export const onFamilyMerged: EventHandler<'family.merged'> = async (e, { env, tx, now }) => closeFor(env, tx, now, e.payload.sourceFamilyId, 'merged');
 export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, { env, tx, now }) => closeFor(env, tx, now, e.payload.familyId, 'anonymized');
+/** تغيير إيميل الدخول: كل لينكات وجلسات الإيميل القديم بتتقفل (الإصدار الجديد بس هو اللي يشتغل). */
+export const onFamilyUpdated: EventHandler<'family.updated'> = async (e, { env, tx, now }) => {
+  if ((e.payload.fields as string[]).includes('email')) await closeFor(env, tx, now, e.payload.familyId, 'email_changed');
+};

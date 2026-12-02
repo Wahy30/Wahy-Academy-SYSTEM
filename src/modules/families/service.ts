@@ -207,8 +207,11 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
 
   const fields = Object.keys(set).filter((k) => set[k] !== (before as unknown as Input)[k]);
   if (fields.length === 0) return getCard(ctx, id);
+  // تغيير إيميل دخول البوابة بيلغي كل لينكات وجلسات الإيميل القديم (portal_auth_version بتترفع مع التغيير).
+  const normMail = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const emailChanged = fields.includes('email') && normMail(set.email) !== normMail(before.email);
   const at = now.toISOString();
-  const cols = fields.map((k, i) => `${k} = ?${i + 3}`).join(', ');
+  const cols = fields.map((k, i) => `${k} = ?${i + 3}`).join(', ') + (emailChanged ? ', portal_auth_version = portal_auth_version + 1' : '');
   tx.expect('families', id, exp);
   tx.run(
     `UPDATE families SET ${cols}, updated_at = ?2 WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
@@ -771,7 +774,7 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     if (first) tx.expect('families', id, exp);
     // من غير قيم في الـ audit (عشان منكتبش البيانات الشخصية تاني).
     tx.run(
-      `UPDATE families SET parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = ?3,
+      `UPDATE families SET parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = ?3, portal_auth_version = portal_auth_version + 1,
          priority_suggested_reason = NULL, contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2),
          anonymized_at = COALESCE(anonymized_at, ?2), updated_at = ?2
        WHERE id IN ${family} AND (id <> ?1 OR updated_at = ?4 OR anonymized_at IS NOT NULL)`,

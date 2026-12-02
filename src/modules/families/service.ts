@@ -235,6 +235,7 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
  * بيتسجل في الـ audit وبيترفع الكبت المطابق. */
 export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
+  if (input.channel !== undefined && input.channel !== 'ads' && input.channel !== 'messages') throw new ApiError('validation', 'unknown channel');
   const channel: OptOutChannel = input.channel === 'ads' ? 'ads' : 'messages';
   const flag = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
   const flagAt = channel === 'ads' ? 'ads_opt_out_at' : 'contact_opt_out_at';
@@ -300,13 +301,24 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
       { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: familyId, ...c } },
     );
   }
-  // بند التشديد ٢: رقم متسجل في سجل الكبت بيفرض opt-out على الكارت (الأشد أمانًا).
-  if (await isSuppressed(db, 'messages', await suppressionIdentities({ phones: [c!.phone_e164] }))) {
+  // بند التشديد ٢: رقم متسجل في سجل الكبت بيفرض opt-out على الكارت (الأشد أمانًا) — القناتين.
+  const supNew = await suppressionIdentities({ phones: [c!.phone_e164] });
+  if (await isSuppressed(db, 'messages', supNew)) {
     tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [familyId, at], {
       entity: 'families', entityId: familyId, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
     });
     tx.emit('family.updated', { familyId, fields: ['contact_opt_out'] });
   }
+  if (await isSuppressed(db, 'ads', supNew)) {
+    tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [familyId, at], {
+      entity: 'families', entityId: familyId, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
+    });
+    tx.emit('family.updated', { familyId, fields: ['ads_opt_out'] });
+  }
+  // والعكس: كارت ممنوع واتضافله رقم جديد ← الرقم الجديد ينكتب في سجل الكبت للقناة الممنوعة.
+  const famFlags = await db.prepare('SELECT contact_opt_out, ads_opt_out FROM families WHERE id = ?1').bind(familyId).first<{ contact_opt_out: number; ads_opt_out: number }>();
+  if (famFlags?.contact_opt_out === 1) writeSuppression(tx, 'messages', supNew, familyId, at);
+  if (famFlags?.ads_opt_out === 1) writeSuppression(tx, 'ads', supNew, familyId, at);
   tx.emit('family.updated', { familyId, fields: ['contacts'] });
   await commit(tx);
   return getCard(ctx, familyId);
@@ -689,6 +701,8 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
        portal_auth_version = portal_auth_version + CASE WHEN lower(trim(COALESCE(COALESCE(email, (SELECT email FROM families WHERE id = ?2)), ''))) IS NOT lower(trim(COALESCE(email, ''))) THEN 1 ELSE 0 END,
        contact_opt_out = MAX(contact_opt_out, (SELECT contact_opt_out FROM families WHERE id = ?2)),
        contact_opt_out_at = COALESCE(contact_opt_out_at, (SELECT contact_opt_out_at FROM families WHERE id = ?2)),
+       ads_opt_out = MAX(ads_opt_out, (SELECT ads_opt_out FROM families WHERE id = ?2)),
+       ads_opt_out_at = COALESCE(ads_opt_out_at, (SELECT ads_opt_out_at FROM families WHERE id = ?2)),
        updated_at = ?3
      WHERE id = ?1 AND updated_at = ?4`,
     [T, S, at, tExp],

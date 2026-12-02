@@ -44,14 +44,17 @@ export function Users({ meId }: { meId: string }) {
   };
 
   const [creating, setCreating] = useState(false);
+  const createLock = useRef(false); // قفل متزامن (ref) — الـ state لوحدها مبتلحقش قبل أول render
   async function create(e: FormEvent) {
     e.preventDefault();
-    if (creating) return; // قفل ضد الضغط المزدوج — السيرفر بيرفض التكرار بس الزر يتقفل برضه
+    if (createLock.current) return;
+    createLock.current = true;
     setCreating(true);
     try {
       await act(() => api('POST', '/users', form), 'اتعمل المستخدم.');
       setForm({ name: '', username: '', role: 'sales', password: '' });
     } finally {
+      createLock.current = false;
       setCreating(false);
     }
   }

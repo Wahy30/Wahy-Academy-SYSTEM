@@ -76,3 +76,54 @@ describe('سجل كبت الـ opt-out (بند التشديد ٢)', () => {
     expect((await flags(b.family.id))?.contact_opt_out).toBe(1);
   });
 });
+
+describe('تشديدات مراجعة م112 (P3/P5)', () => {
+  it('قناة غير معروفة («Ads»/«meta») ← 400، مفيش fallback صامت للرسايل', async () => {
+    const c = await createCard('+12125550190');
+    const r = await optOut(c.family.id, c.family.updated_at, { channel: 'Ads' });
+    expect(r.status).toBe(400);
+    expect(await flags(c.family.id)).toMatchObject({ contact_opt_out: 0, ads_opt_out: 0 });
+    const r2 = await optOut(c.family.id, c.family.updated_at, { channel: 'meta' });
+    expect(r2.status).toBe(400);
+  });
+
+  it('إضافة رقم مكبوت للإعلانات بس لكارت موجود بتفرض ads_opt_out عليه', async () => {
+    const a = await createCard('+12125550191');
+    expect((await optOut(a.family.id, a.family.updated_at, { channel: 'ads' })).status).toBe(200);
+    // تحرير الرقم (محذوف من كارت A) عشان يتضاف لكارت تاني — الكبت المكتوب وقت المنع هو اللي بيحكم.
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(a.family.id).run();
+    const b = await createCard('+12125550192');
+    const r = await req('POST', `/families/${b.family.id}/contacts`, 'admin', { phone: '+12125550191', relation: 'father' });
+    expect(r.status).toBe(201);
+    expect(await flags(b.family.id)).toMatchObject({ ads_opt_out: 1 });
+  });
+});
+
+describe('تشديدات مراجعة م112 (P4/P6)', () => {
+  it('الدمج: كارت عليه ads_opt_out بيتدمج في كارت مفتوح ← الناتج ممنوع إعلانات', async () => {
+    const a = await createCard('+12125550193', { email: 'fake.mergea@example.test' });
+    expect((await optOut(a.family.id, a.family.updated_at, { channel: 'ads' })).status).toBe(200);
+    const b = await createCard('+12125550194', { email: 'fake.mergeb@example.test' });
+    expect(await flags(b.family.id)).toMatchObject({ contact_opt_out: 0, ads_opt_out: 0 }); // B نضيف قبل الدمج
+    const r = await req('POST', `/families/${b.family.id}/merge`, 'admin', {
+      source_family_id: a.family.id,
+      expected_updated_at: await fresh(b.family.id),
+      source_expected_updated_at: await fresh(a.family.id),
+    });
+    expect(r.status).toBe(200);
+    expect(await flags(b.family.id)).toMatchObject({ ads_opt_out: 1 });
+  });
+
+  it('كارت ممنوع واتضافله رقم جديد ← الرقم الجديد بينكتب في سجل الكبت', async () => {
+    const c = await createCard('+12125550195', { email: 'fake.flagged@example.test' });
+    expect((await optOut(c.family.id, c.family.updated_at)).status).toBe(200);
+    const before = (await supRows()).results.length; // رقم + إيميل وقت المنع
+    expect((await req('POST', `/families/${c.family.id}/contacts`, 'admin', { phone: '+12125550196', relation: 'father' })).status).toBe(201);
+    const rows = (await supRows()).results;
+    expect(rows.length).toBe(before + 1); // الرقم الجديد اتكتب في سجل الكبت
+    // وتأكيد إنه هاش الرقم الجديد فعلًا: لو حذفناه من الكارت واتعمل كارت جديد بنفس الرقم يبدأ ممنوع.
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1 AND phone_e164 = ?2').bind(c.family.id, '+12125550196').run();
+    const c2 = await createCard('+12125550196', { email: 'fake.other@example.test' });
+    expect(await flags(c2.family.id)).toMatchObject({ contact_opt_out: 1 });
+  });
+});

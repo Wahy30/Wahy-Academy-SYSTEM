@@ -14,7 +14,7 @@ export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
 import { isUlid, ulid } from '../../shared/ulid';
 import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
-import { isSuppressed, liftSuppression, suppressionIdentities, suppressionMatchIdentities, writeSuppression, type OptOutChannel } from './opt-out';
+import { cardSuppressionIdentities, isSuppressed, liftSuppression, suppressionIdentities, suppressionMatchIdentities, writeSuppression, type OptOutChannel } from './opt-out';
 import { getUserRef, settingNumber } from '../core/queries';
 import {
   ANONYMIZE_REASON_KEYS,
@@ -235,11 +235,13 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
         tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [id, at], {
           entity: 'families', entityId: id, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
         });
+        writeSuppression(tx, 'messages', await cardSuppressionIdentities(db, [id], { email: set.email as string | null }), id, at);
       }
       if (before.ads_opt_out !== 1 && (await isSuppressed(db, 'ads', mailMatch))) {
         tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [id, at], {
           entity: 'families', entityId: id, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
         });
+        writeSuppression(tx, 'ads', await cardSuppressionIdentities(db, [id], { email: set.email as string | null }), id, at);
       }
     }
   }
@@ -382,12 +384,14 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
       entity: 'families', entityId: familyId, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
     });
     tx.emit('family.updated', { familyId, fields: ['contact_opt_out'] });
+    writeSuppression(tx, 'messages', await cardSuppressionIdentities(db, [familyId], { phones: [c!.phone_e164] }), familyId, at);
   }
   if (await isSuppressed(db, 'ads', supNewMatch)) {
     tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [familyId, at], {
       entity: 'families', entityId: familyId, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
     });
     tx.emit('family.updated', { familyId, fields: ['ads_opt_out'] });
+    writeSuppression(tx, 'ads', await cardSuppressionIdentities(db, [familyId], { phones: [c!.phone_e164] }), familyId, at);
   }
   // والعكس: كارت ممنوع واتضافله رقم جديد ← الرقم الجديد ينكتب في سجل الكبت للقناة الممنوعة.
   const famFlags = await db.prepare('SELECT contact_opt_out, ads_opt_out FROM families WHERE id = ?1').bind(familyId).first<{ contact_opt_out: number; ads_opt_out: number }>();
@@ -830,6 +834,10 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   tx.run(`UPDATE referrals SET referred_family_id = ?2, updated_at = ?3 WHERE referred_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referred'));
   tx.run(`UPDATE referrals SET referrer_family_id = ?2, updated_at = ?3 WHERE referrer_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referrer', { ids: moved.referrals }));
   mergeImportRows(tx, S, T, at);
+  // الكارت الناتج بيورّث علم الكبت من أي الكارتين ← هويات الكارتين كلها تتكتب للقناة الممنوعة.
+  const mergeIds = await cardSuppressionIdentities(db, [T, S]);
+  if (target.contact_opt_out === 1 || source.contact_opt_out === 1) writeSuppression(tx, 'messages', mergeIds, T, at);
+  if (target.ads_opt_out === 1 || source.ads_opt_out === 1) writeSuppression(tx, 'ads', mergeIds, T, at);
   tx.emit('family.merged', { targetFamilyId: T, sourceFamilyId: S });
   tx.emit('family.updated', { familyId: T, fields: ['merge'] });
   await commit(tx);

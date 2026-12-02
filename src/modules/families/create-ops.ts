@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
 import { getFamilyScoped } from './queries';
-import { isSuppressed, suppressionMatchIdentities } from './opt-out';
+import { isSuppressed, suppressionIdentities, suppressionMatchIdentities, writeSuppression } from './opt-out';
 type Input = Record<string, unknown>;
 interface WriteCtx { db: D1Database; tx: HandlerTx; auth: Authorization; now: Date }
 export const fail = (m: string): never => {
@@ -195,6 +195,12 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
       [cid, id, c.phone_e164, c.relation, c.is_primary ? 1 : 0, c.has_whatsapp === null ? null : c.has_whatsapp ? 1 : 0, at, tx.actor],
       { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: id, ...c } },
     );
+  }
+  // الكارت وارث علم كبت ← كل هوياته (الإيميل والأرقام) تتكتب في سجل الكبت، مش اللي طابقت بس.
+  if (supMessages || supAds) {
+    const own = await suppressionIdentities({ email: mail, phones: contacts.map((c) => c.phone_e164) });
+    if (supMessages) writeSuppression(tx, 'messages', own, id, at);
+    if (supAds) writeSuppression(tx, 'ads', own, id, at);
   }
   if (preapproved) {
     const aid = ulid();

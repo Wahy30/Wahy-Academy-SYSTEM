@@ -130,3 +130,21 @@ export async function liftSuppression(db: D1Database, tx: TxLike, channel: OptOu
     { entity: 'opt_out_suppression', entityId: ids[0]!.hash, action: 'lift', after: { channel, requested: ids.length, lifted: actual, evidence } },
   );
 }
+
+/** هويات الكروت (إيميل + كل الأرقام النشطة) بصيغة الكتابة. بتتستخدم لما كارت بيورّث علم كبت: كل هوياته لازم تتكتب. */
+export async function cardSuppressionIdentities(db: D1Database, familyIds: readonly string[], extra?: { email?: string | null; phones?: readonly (string | null)[] }): Promise<Identity[]> {
+  const emails: (string | null)[] = [extra?.email ?? null];
+  const phones: (string | null)[] = [...(extra?.phones ?? [])];
+  for (const fid of familyIds) {
+    const f = await db.prepare('SELECT email FROM families WHERE id = ?1').bind(fid).first<{ email: string | null }>();
+    emails.push(f?.email ?? null);
+    const rows = (await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL').bind(fid).all<{ phone_e164: string }>()).results;
+    for (const r of rows) phones.push(r.phone_e164);
+  }
+  const out: Identity[] = [];
+  const seen = new Set<string>();
+  const add = (list: Identity[]) => { for (const i of list) { const k = `${i.kind}:${i.hash}`; if (!seen.has(k)) { seen.add(k); out.push(i); } } };
+  for (const e of emails) add(await suppressionIdentities({ email: e }));
+  add(await suppressionIdentities({ phones }));
+  return out;
+}

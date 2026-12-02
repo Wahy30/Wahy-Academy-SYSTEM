@@ -79,6 +79,7 @@ describe('تقرير الإعلانات', () => {
     expect(toUsdMinor(500000, 'EGP', '2026-02-01', rates)).toBe(10000);
     expect(toUsdMinor(500000, 'EGP', '2025-12-31', rates)).toBeNull();
     expect(toUsdMinor(123, 'USD', '2020-01-01', [])).toBe(123);
+    expect(toUsdMinor(500000, 'EGP', '2026-02-01', [{ from_currency: 'GBP', to_currency: 'EGP', effective_date: '2026-01-01', rate_scaled: 60_000_000 }])).toBeNull(); // تدقيق ٣٣ L2: اتجاه مجهول fail closed
   });
 
   it('مراجعة جزء ٢٣ N1: التقييم بيتجاهل صفوف خارج حدود الاتجاه (زبالة ما قبل الحارس) في الاتجاهين', () => {

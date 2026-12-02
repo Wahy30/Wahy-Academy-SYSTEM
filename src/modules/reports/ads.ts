@@ -39,7 +39,7 @@ export function toUsdMinor(minor: number, currency: string, date: string, rates:
   // تدقيق ٣٠ M4/مراجعة جزء ٢٣ N1: صف خارج حدود اتجاهه (موروث ما قبل الحارس) ميدخلش في التقييم — مفيش سعر سليم يبقى unavailable مش رقم غلط.
   for (const r of rates) {
     const b = DIRECTION_BOUNDS[r.from_currency + ':' + r.to_currency];
-    if (b && (r.rate_scaled < b[0] || r.rate_scaled > b[1])) continue;
+    if (!b || r.rate_scaled < b[0] || r.rate_scaled > b[1]) continue; // تدقيق ٣٣ L2: اتجاه مجهول (من غير حدود) بيتخطى — fail closed
     if (r.effective_date <= date && (!best || r.effective_date > best.effective_date)) best = r;
   }
   if (!best) return null;

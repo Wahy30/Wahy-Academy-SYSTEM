@@ -402,8 +402,9 @@ export async function runCapiSend(_job: JobRecord, ctx: HandlerCtx): Promise<Job
 // تدقيق ٣٢ H2: الكبت بيتقيّم جوه قيد السجل نفسه (نفس المعاملة) — كبت كسب السباق قبل الـ commit
 // بيحافظ على الـ tombstone (removed_at ميتمسحش أبدًا لمكبوت) وبيخلّي remove_error زي ما هو.
 const SUPPRESSED_AT_COMMIT = "EXISTS(SELECT 1 FROM opt_out_suppression s WHERE s.channel = 'ads' AND s.lifted_at IS NULL AND s.identity_hash IN (SELECT value FROM json_each(?8)))";
-export const LEDGER_UPSERT_SQL = `INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
-  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?7)
+// تدقيق ٣٣ H2: نفس الشرط على مسار الإدراج الأول كمان — عضو جديد اتكبت قبل الـ commit بيتسجل tombstone (removed_at مضبوط، من غير هاشات في الدفتر) والدليل في سجل الإزالة المعلق.
+export const LEDGER_UPSERT_SQL = `INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at, removed_at)
+  SELECT ?1, ?2, ?3, CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN NULL ELSE ?4 END, CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN NULL ELSE ?5 END, ?6, ?7, ?7, ?7, ?7, CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN ?7 ELSE NULL END WHERE true
   ON CONFLICT (audience_id, member_hash) DO UPDATE SET last_sent_at = excluded.last_sent_at,
     removed_at = CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN meta_audience_members.removed_at ELSE NULL END,
     remove_error = CASE WHEN ${SUPPRESSED_AT_COMMIT} THEN meta_audience_members.remove_error ELSE NULL END,
@@ -651,7 +652,7 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
     for (const m of list) {
       tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
         [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
-      if (m.pendingId) tx.run('UPDATE meta_pending_removals SET completed_at = ?2 WHERE id = ?1 AND completed_at IS NULL',
+      if (m.pendingId) tx.run('UPDATE meta_pending_removals SET completed_at = ?2, em_hash = NULL, ph_hash = NULL WHERE id = ?1 AND completed_at IS NULL',
         [m.pendingId, at], { entity: 'meta_pending_removals', entityId: m.pendingId, action: 'removed' });
     }
   }

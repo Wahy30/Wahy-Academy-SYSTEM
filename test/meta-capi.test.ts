@@ -879,6 +879,7 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     // تدقيق ٣٢ H1: أول رفع للأسرة = مفيش صف سجل يتسترجع منه — الإزالة لازم توصل ميتا من سجل الإزالة المعلق الدائم
     expect(calls.filter((c) => c.url.endsWith('/users')).length).toBeGreaterThanOrEqual(1);
     expect(await n('SELECT COUNT(*) AS n FROM meta_pending_removals WHERE completed_at IS NULL')).toBe(0); // اتستنزف بعد تأكيد ميتا
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE completed_at IS NOT NULL AND reason = 'suppression_race' AND em_hash IS NULL AND ph_hash IS NULL")).toBeGreaterThanOrEqual(1); // تدقيق ٣٣: السجل اتعمل فعلًا واتقفل (مش مجرد صفر) وهاشاته اتمسحت عند الاكتمال
   });
 
   it('تدقيق ٣٢ H2: قيد السجل بيفحص الكبت جوه نفس القيد — كبت كاسب السباق بيحافظ على الـ tombstone وبيسجّل إزالة معلقة بدليل الرفع', async () => {
@@ -894,6 +895,19 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE id = 'pend_h2' AND completed_at IS NULL AND audience_id = 'aud1' AND em_hash = ?1", hex('b'))).toBe(1); // الدليل اتسجل
     await env.DB.prepare(LEDGER_UPSERT_SQL).bind('aud1', hex('a'), 'paid', hex('b'), null, 'fam1', at, '[]').run(); // من غير كبت: تنشيط عادي
     expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud1' AND member_hash = ?1 AND removed_at IS NULL", hex('a'))).toBe(1);
+  });
+
+  it('تدقيق ٣٣ H2: الإدراج الأول لعضو جديد مكبوت بيتسجل tombstone (مش نشط) وبدون هاشات في الدفتر، والسجل المعلق بيحمل الدليل', async () => {
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare("INSERT INTO opt_out_suppression (id, channel, identity_kind, identity_hash, family_id, reason, created_at, created_by) VALUES ('supp_h2b', 'ads', 'email', ?1, NULL, 'opt_out', ?2, 'user:u_owner')").bind(hex('d'), at).run();
+    await env.DB.prepare(LEDGER_UPSERT_SQL).bind('aud2', hex('c'), 'paid', hex('d'), null, 'fam2', at, JSON.stringify([hex('d')])).run();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud2' AND member_hash = ?1 AND removed_at IS NOT NULL AND em_hash IS NULL AND ph_hash IS NULL", hex('c'))).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud2' AND removed_at IS NULL")).toBe(0);
+    await env.DB.prepare(PENDING_IF_SUPPRESSED_SQL).bind('aud2', hex('c'), 'paid', hex('d'), null, 'fam2', at, JSON.stringify([hex('d')]), 'pend_h2b').run();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE id = 'pend_h2b' AND em_hash = ?1", hex('d'))).toBe(1);
+    await env.DB.prepare("UPDATE opt_out_suppression SET lifted_at = ?1 WHERE id = 'supp_h2b'").bind(at).run(); // رفع الكبت: إدراج أول عادي بيبقى نشط
+    await env.DB.prepare(LEDGER_UPSERT_SQL).bind('aud2', hex('e'), 'paid', hex('f'), null, 'fam3', at, JSON.stringify([hex('d')])).run();
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = 'aud2' AND member_hash = ?1 AND removed_at IS NULL AND em_hash = ?2", hex('e'), hex('f'))).toBe(1);
   });
 
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {

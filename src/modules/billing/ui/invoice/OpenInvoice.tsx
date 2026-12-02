@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '../../../../web/api';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
-import { invoiceDocument, type InvoiceDocument } from '../client';
+import { canVoid, invoiceDocument, voidInvoice, VOID_REASONS, type InvoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
 import { buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
 
@@ -23,12 +23,16 @@ export function OpenInvoice({me,id,onClose}:{me:Me;id:string;onClose:()=>void}){
   }catch(e){if(live)setNote(e instanceof Error&&e.message==='balance unavailable'?'رصيد الفاتورة غير متاح حاليًا، فالتصدير متوقف. حاول بعد لحظات.':'تعذر فتح الفاتورة، حاول مرة أخرى.');}})();return()=>{live=false;if(url)URL.revokeObjectURL(url);};},[src,lang,id]);
   const saveShare=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const out=await shareOrDownload(file.blob,file.name);setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل الصورة؛ راجع تنزيلات الجهاز وابعتها يدويًا للعميل.':'');}catch{setNote('تعذر المشاركة، حاول مرة أخرى.');}finally{sharing.current=false;}};
   const savePdf=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const {pngToPdf}=await import('./invoice-pdf');const pdf=await pngToPdf(file.blob);const out=await shareOrDownload(pdf,invoiceFileName(id,'pdf',lang),'application/pdf');setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل ملف PDF؛ راجع تنزيلات الجهاز وابعته يدويًا للعميل.':'');}catch{setNote('تعذر تجهيز ملف PDF، حاول مرة أخرى.');}finally{sharing.current=false;}};
+  const [voidReason,setVoidReason]=useState(''),[voidOpen,setVoidOpen]=useState(false),[voidBusy,setVoidBusy]=useState(false);
+  const doVoid=async()=>{if(voidBusy||!voidReason)return;setVoidBusy(true);try{await voidInvoice(me,id,voidReason);setVoidOpen(false);setRetry(n=>n+1);setNote('الفاتورة اتلغت.');}catch(e){setNote(e instanceof Error&&e.message?e.message:'تعذر إلغاء الفاتورة.');}finally{setVoidBusy(false);}};
+  const canVoidNow=draft===null&&src!==null&&canVoid(me)&&src.doc.invoice.status==='open'&&src.doc.paid_amount===0;
   return <dialog ref={ref} className="screen-dialog open-invoice" aria-label="صورة الفاتورة" onCancel={e=>{e.preventDefault();onClose();}}>
     <h3>صورة الفاتورة</h3>
     {draft===null&&<div className="screen-actions" role="group" aria-label="لغة الفاتورة">{(['en','ar'] as const).map(l=><button key={l} type="button" className={lang===l?'primary-action':'billing-secondary'} aria-pressed={lang===l} onClick={()=>setLang(l)}>{l==='en'?'English':'العربية'}</button>)}</div>}
     {draft!==null&&<p role="status">الفاتورة دي لسه مسودة ومتصدرتش، فمفيش صورة لها. أصدرها الأول من شاشة إصدار الفاتورة.</p>}
     {file&&<img className="open-invoice-image" src={file.url} alt="معاينة صورة الفاتورة" style={{maxWidth:'100%'}}/>}
     {note&&<p role="status">{note}</p>}
+    {canVoidNow&&(voidOpen?<div className="screen-actions" role="group" aria-label="إلغاء الفاتورة"><label>سبب الإلغاء<select value={voidReason} onChange={e=>setVoidReason(e.target.value)}><option value="">اختار السبب</option>{VOID_REASONS.map(r=><option key={r[0]} value={r[0]}>{r[1]}</option>)}</select></label><button type="button" className="billing-secondary" disabled={!voidReason||voidBusy} onClick={doVoid}>تأكيد إلغاء الفاتورة</button><button type="button" className="link" onClick={()=>setVoidOpen(false)}>تراجع</button></div>:<div className="screen-actions"><button type="button" className="billing-secondary" onClick={()=>setVoidOpen(true)}>إلغاء الفاتورة</button></div>)}
     <div className="screen-actions">{draft===null&&<button type="button" className="primary-action" disabled={!file} onClick={saveShare}>حفظ / مشاركة الصورة</button>}{draft===null&&<button type="button" className="billing-secondary" disabled={!file} onClick={savePdf}>حفظ / مشاركة PDF</button>}{note.startsWith('تعذر فتح')&&<button type="button" className="link" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</button>}<button type="button" className="link" onClick={onClose}>إغلاق</button></div>
   </dialog>;
 }

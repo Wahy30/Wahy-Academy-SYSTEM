@@ -115,3 +115,11 @@ export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]
   if(!r||!Array.isArray(r.rows))throw malformed();
   return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total}]:[];});
 }
+
+export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','الخدمة اتلغت'],['other','سبب تاني']] as const;
+export const canVoid=(me:Me)=>me?.user?.role==='owner'&&writeBilling(me);
+/** إلغاء فاتورة صادرة (للمالك فقط). السيرفر بيرفض لو عليها دفعة. */
+export async function voidInvoice(me:Me,id:string,reason:string):Promise<void>{
+  if(!canVoid(me)||!validId(id)||!VOID_REASONS.some(r=>r[0]===reason))throw denied();
+  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة عليها دفعة أو اتغيرت، مينفعش تتلغي.'});
+}

@@ -25,9 +25,9 @@ it('refuses a stored invoice whose lines do not add up to its totals', () => {
   expect(() => buildStoredInvoiceModel({ ...base, total: 9100, discount_total: 900 }, PACKAGE_LABELS)).toThrow();
   expect(() => buildStoredInvoiceModel({ ...base, lines: [] }, PACKAGE_LABELS)).toThrow();
 });
-async function open(doc: unknown) {
+async function open(doc: unknown, canVoid = false) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc }));
+  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc, canVoid: () => canVoid }));
   vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
   HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
@@ -49,6 +49,11 @@ it('issued invoice with unknown balance: export is blocked with a reason, never 
   expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).toBeNull();
   expect(host.textContent).toContain('رصيد الفاتورة غير متاح');
 });
+const voidBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إلغاء الفاتورة');
+const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, paid_amount: paid, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+it('void button: shown to an owner on an open invoice with no payment', { timeout: 30000 }, async () => { await open(docWith('open', 0), true); expect(voidBtn()).toBeDefined(); });
+it('void button: hidden for a non-owner', { timeout: 30000 }, async () => { await open(docWith('open', 0), false); expect(voidBtn()).toBeUndefined(); });
+it('void button: hidden once a payment exists', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeUndefined(); });
 it('draft: says it is a draft, no image and no share button', async () => {
   await open({ draft: { status: 'draft', invoice_id: null } });
   expect(host.textContent).toContain('لسه مسودة ومتصدرتش');

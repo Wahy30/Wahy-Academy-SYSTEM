@@ -17,6 +17,14 @@ describe('fixed API errors', () => {
       expect(error.message).toBe(expected); error.message = SECRET; expect(errorText(error)).toBe(expected);
     }
   });
+  it('maps_recorder_cannot_reverse_own_payment_403_through_exact_allowlist_only', async () => {
+    const map = { 'مسجل السداد لا يعكسه بنفسه': 'مينفعش تلغي الفاتورة دي بنفسك' };
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: 'مسجل السداد لا يعكسه بنفسه' } }, 403)));
+    const e = await api('POST', '/x', {}, undefined, map).catch(x => x);
+    expect(errorText(e)).toBe('مينفعش تلغي الفاتورة دي بنفسك');
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: SECRET } }, 403)));
+    expect(errorText(await api('POST', '/x', {}, undefined, map).catch(x => x))).toBe('مش مسموحلك بتنفيذ الإجراء ده.');
+  });
   it('never_displays_raw_validation_message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: SECRET } }, 400)));
     const error = await api('POST', '/families', {}).catch(e => e);

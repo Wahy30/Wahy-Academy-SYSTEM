@@ -42,7 +42,17 @@ function charge(tx: HandlerTx, now: Date, neurons: number) {
 const stagedNeurons = new WeakMap<object, number>();
 // شات: الشحن بيتأجل لحد نجاح الرد (مفيش شحن لسؤال انتهى failed من غير رد) — flushDeferred بيتنده من finish('ready').
 const deferredCharges = new WeakMap<object, number[]>();
-function flushDeferred(ctx: HandlerCtx) { for (const n of deferredCharges.get(ctx.tx) ?? []) charge(ctx.tx, ctx.now, n); deferredCharges.delete(ctx.tx); }
+// الشحن شرطي في نفس المعاملة: بيتكتب بس لو الصف لسه pending وغير ممسوح وصاحبه فعّال (نفس شرط UPDATE الـ finish) — شات اتمسح أو حساب اتعطل أثناء النداء مبيتشحنش.
+function flushDeferred(ctx: HandlerCtx, chatId: string) {
+  const day = cairoDay(ctx.now), at = ctx.now.toISOString();
+  for (const n of deferredCharges.get(ctx.tx) ?? []) {
+    ctx.tx.run(`INSERT INTO assistant_usage (day, neurons, calls, updated_at)
+      SELECT ?1, ?2, 1, ?3 WHERE EXISTS (SELECT 1 FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?4 AND c.status = 'pending' AND c.deleted_at IS NULL AND u.active = 1 AND u.deleted_at IS NULL)
+      ON CONFLICT (day) DO UPDATE SET neurons = neurons + excluded.neurons, calls = calls + 1, updated_at = excluded.updated_at`,
+      [day, n, at, chatId], { entity: 'assistant_usage', entityId: day, action: 'charge', after: { neurons: n } });
+  }
+  deferredCharges.delete(ctx.tx);
+}
 async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: string, deferCharge = false): Promise<string | null> {
   const b = await budget(ctx.env.DB, ctx.now);
   const chars = prompt.length + (system?.length ?? 0);
@@ -354,7 +364,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
   const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
-    if (status === 'ready') flushDeferred(ctx); else deferredCharges.delete(ctx.tx); // سياسة: سؤال انتهى failed مبيتشحنش على الحد اليومي
+    if (status === 'ready') flushDeferred(ctx, row.id); else deferredCharges.delete(ctx.tx); // سياسة: سؤال انتهى failed مبيتشحنش على الحد اليومي
     ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: 'finish', after: { requested_status: status, note: 'الحالة الفعلية في الصف: بتفشل لو الحساب اتعطل قبل الكتابة' } });
     return { cursor: status, done: true };
   };

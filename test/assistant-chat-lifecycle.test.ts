@@ -54,6 +54,7 @@ describe('دورة حياة شات المساعد', () => {
     await settle();
     const row = await env.DB.prepare('SELECT status, answer FROM assistant_chats').first<{ status: string; answer: string | null }>();
     expect(row).toEqual({ status: 'failed', answer: null });
+    expect((await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c FROM assistant_usage').first<{ c: number }>())!.c).toBe(0); // مفيش شحن لرد ماتكتبش
   });
 
   it('مسح الشات أثناء تنفيذ الرد ← نص الرد مبيتكتبش تاني على الصف المحذوف', async () => {
@@ -67,6 +68,7 @@ describe('دورة حياة شات المساعد', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.deleted_at).not.toBeNull();
     expect(rows[0]!.answer).toBeNull();
+    expect((await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c FROM assistant_usage').first<{ c: number }>())!.c).toBe(0); // مفيش شحن لرد ماتكتبش
   });
 
   it('فشل الموديل في خطوة التوجيه (متكرر) ← الصف بيتقفل failed بعد المحاولات، مبيفضلش pending', async () => {

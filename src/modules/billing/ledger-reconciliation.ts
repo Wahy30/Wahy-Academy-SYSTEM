@@ -4,6 +4,7 @@ import { CURRENCIES,type Currency } from '../../contracts/types';
 import { invalid,conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
+import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
 export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_credit_application_issues","ledger_credit_ledger_issues","ledger_ad_spend_issues","ledger_ad_spend_observation_issues","ledger_expense_issues","ledger_expense_payment_issues","ledger_payroll_accrual_issues","ledger_payroll_payment_issues"] as const;
@@ -83,7 +84,8 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:st
 /** QA-I28: owner-or-admin (accountant decision Q5), audited action that posts the ledger entry a payment (or refund/invoice) is missing, for example because its source was OFF when it was recorded. Same checks as the automatic backfill; a reason is required. */
 export async function postMissingJournal(ctx:Ctx,input:unknown){
   const v=fields(input,['source_type','source_id','reason']);
-  if(v.source_type!=='payment')return invalid('only payments can be posted this way');
   if(typeof v.reason!=='string'||v.reason.trim().length<3||v.reason.length>500)return invalid('reason of 3 to 500 characters required');
-  return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:v.source_id},{reason:v.reason.trim(),owner:false});
+  if(v.source_type==='payment')return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:v.source_id},{reason:v.reason.trim(),owner:false});
+  if(v.source_type==='ad_spend')return backfillAdSpend(ctx,v.source_id,{reason:v.reason.trim()});
+  return invalid('only payments and ad spend can be posted this way');
 }

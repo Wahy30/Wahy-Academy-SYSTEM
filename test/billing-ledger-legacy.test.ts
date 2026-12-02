@@ -606,6 +606,27 @@ describe('Codex PR #22 review fixes',()=>{
     const p=(await record(ctx(admin),{family_id:f.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bank})).payment_id;
     return {f,bank,p};
   }
+  it('t20: reconciliation flags a payment or refund journal that hits the wrong cash account',async()=>{
+    const {f,bank,p}=await bankPayment();
+    const issuesFor=async(id:string)=>(await env.DB.prepare('SELECT issue FROM ledger_legacy_payment_issues WHERE source_id=?1').bind(id).all<{issue:string}>()).results.map(r=>r.issue);
+    expect(await issuesFor(p)).toEqual([]);
+    // fabricate the bug by hand: a second bank-received payment whose journal debits the default cash drawer
+    const f2=f,bankId=bank; // fixture() hardcodes one phone; reuse the same family for the second payment
+    const src=(await env.DB.prepare('SELECT child_id,teacher_id FROM subscriptions LIMIT 1').first<{child_id:string;teacher_id:string}>())!;
+    const sub=ulid();
+    await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',300,'EGP','2026-01-01','Africa/Cairo',?5,?5)",sub,src.child_id,f2.f,src.teacher_id,at);
+    const d=await createInvoiceDraft(ctx(admin),{family_id:f2.f,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05',currency:'EGP',discount:{mode:'amount',value:0},lines:[{subscription_id:sub,currency:'EGP',amount:300,discount:{mode:'amount',value:0}}]});
+    const inv=(await confirmInvoiceDraft(ctx(admin),{draft_id:d.draft_id})).invoice_id;
+    await run("UPDATE financial_source_types SET active=0 WHERE code='payment'");
+    const p2=(await record(ctx(admin),{family_id:f2.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bankId})).payment_id;
+    await run("UPDATE financial_source_types SET active=1 WHERE code='payment'");
+    const j=ulid(),cash=await acct2('cash'),recv=await acct2('receivable');
+    await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,'payment',?2,'record','2026-01-15','EGP',NULL,'draft',NULL,?3,'user:u_admin',?3)",j,p2,at);
+    await run("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,'EGP',?3,NULL,300,0,NULL,?4,'user:u_admin')",ulid(),j,cash,at);
+    await run("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,'EGP',?3,NULL,0,300,NULL,?4,'user:u_admin')",ulid(),j,recv,at);
+    await run("UPDATE journal_entries SET status='posted',posted_at=?1,updated_at=?1 WHERE id=?2",at,j);
+    expect(await issuesFor(p2)).toContain('amount_mismatch');
+  });
   it('a cash_correction reversal credits the same account that received the payment',async()=>{
     await enable('payment_reversal');
     const {bank,p}=await bankPayment();

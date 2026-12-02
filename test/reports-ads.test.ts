@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { sha256Hex } from '../src/shared/crypto';
 import { computeStage } from '../src/modules/pipeline/queries';
-import { toUsdMinor } from '../src/modules/reports/ads';
+import { toUsdMinor, loadAdsRates } from '../src/modules/reports/ads';
 import { createCard, req, resetFamilies } from './support/families-harness';
 
 let seq = 600;
@@ -132,4 +132,17 @@ describe('P62-M4 same-day rate tie-break', () => {
     expect(toUsdMinor(510000, 'EGP', '2026-02-01', [a, b])).toBe(want);
     expect(toUsdMinor(510000, 'EGP', '2026-02-01', [b, a])).toBe(want);
   });
+});
+it('تدقيق ٣٣ F4: سعر غير صحيح (كسري) في الجدول بيتخطى — unavailable مش استثناء',()=>{
+  const bad = [{ from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-01-01', rate_scaled: 48_500_000.5 }];
+  expect(toUsdMinor(500000, 'EGP', '2026-02-01', bad)).toBeNull();
+});
+
+it('تدقيق ٣٣ F5: تحميل الأسعار مش مقيد بآخر الفترة — دفعة أول شهر أو تكلفة مبيعات بتاريخ بعد الفترة بتاخد سعر يومها', async () => {
+  await env.DB.prepare("DELETE FROM exchange_rates WHERE id LIKE 'f5%'").run().catch(() => null);
+  await env.DB.prepare("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('f5_nov','USD','EGP','2031-11-20',48000000,1000000,'f5k1','2031-11-20T00:00:00Z','cron:daily','open_er_api','accepted'),('f5_dec','USD','EGP','2031-12-10',50000000,1000000,'f5k2','2031-12-10T00:00:00Z','cron:daily','open_er_api','accepted')").run();
+  const rates = await loadAdsRates(env.DB);
+  const mine = rates.filter((r) => r.id?.startsWith('f5_'));
+  expect(mine.map((r) => r.id)).toEqual(expect.arrayContaining(['f5_nov', 'f5_dec']));
+  expect(toUsdMinor(5_000_000, 'EGP', '2031-12-15', rates)).toBe(100000); // سعر ديسمبر ٥٠ مش نوفمبر ٤٨
 });

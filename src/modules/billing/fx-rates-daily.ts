@@ -15,7 +15,7 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   if(ctx.env.APP_ENV==='local')return; // local runs and other modules' tests never reach the public rate sources
   const db=ctx.env.DB,today=ctx.today,at=ctx.now.toISOString();
   const alert=(key:string,title:string)=>db.batch(systemAlertStatements(db,{dedupeKey:`fx_rate:${key}:${today}`,title,actor:'cron:daily',now:ctx.now}));
-  const today_row=await db.prepare("SELECT status,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held' ORDER BY id DESC LIMIT 1").bind(today).first<{status:string;rate_scaled:number}>();
+  const today_row=await db.prepare("SELECT status,rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status<>'held' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+" ORDER BY id DESC LIMIT 1").bind(today).first<{status:string;rate_scaled:number}>();
   // A validated or manual rate for today stays. A manual rate is never superseded: we only compare it with the source and alert on a gap over 1%.
   if(today_row&&today_row.status==='accepted')return;
   const last=await db.prepare(LAST).bind(today).first<Last>(),enabled=new Set(await enabledFxCodes(db)),results=await fetchAllRates(today,FX_SOURCES.filter(x=>enabled.has(x.code)));

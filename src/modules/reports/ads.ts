@@ -29,6 +29,10 @@ export interface AdsRow {
   reconciliation: { conversations_gap: number; leads_vs_qualified_gap: number };
 }
 
+/** All usable rows, not cut at the report end: a first payment or a month-end sales cost dated after the window still needs the rate in force on its own date (toUsdMinor picks the latest row at or before each date). */
+export async function loadAdsRates(db: D1Database): Promise<Rate[]> {
+  return (await db.prepare("SELECT id, from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE status <> 'held'").all<Rate>()).results;
+}
 const fail = (m: string): never => { throw new ApiError('validation', m); };
 type Rate = { id?: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number };
 
@@ -40,7 +44,7 @@ export function toUsdMinor(minor: number, currency: string, date: string, rates:
   // تدقيق ٣٠ M4/مراجعة جزء ٢٣ N1: صف خارج حدود اتجاهه (موروث ما قبل الحارس) ميدخلش في التقييم — مفيش سعر سليم يبقى unavailable مش رقم غلط.
   for (const r of rates) {
     const b = DIRECTION_BOUNDS[r.from_currency + ':' + r.to_currency];
-    if (!b || r.rate_scaled < b[0] || r.rate_scaled > b[1]) continue; // تدقيق ٣٣ L2: اتجاه مجهول (من غير حدود) بيتخطى — fail closed
+    if (!b || !Number.isSafeInteger(r.rate_scaled) || r.rate_scaled < b[0] || r.rate_scaled > b[1]) continue; // تدقيق ٣٣ L2: اتجاه مجهول (من غير حدود) بيتخطى — fail closed
     if (r.effective_date <= date && (!best || r.effective_date > best.effective_date || (r.effective_date === best.effective_date && (r.id ?? '') > (best.id ?? '')))) best = r; // same day: latest-created id wins, same as ORDER BY effective_date DESC, id DESC elsewhere
   }
   if (!best) return null;
@@ -124,7 +128,7 @@ export async function adsReportData(db: D1Database, from: string, to: string, le
      GROUP BY account, ${cols.map((_, i) => `k${i + 1}`).join(', ')}, date, currency`,
   ).bind(from, to).all<Record<string, unknown>>()).results;
   // Codex re-review on PR #25: held rates (jump over 3%, awaiting owner) are never usable, same as ledger conversions.
-  const rates = (await ctx.db.prepare("SELECT id, from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE effective_date < ?1 AND status <> 'held'").bind(to).all<Rate>()).results;
+  const rates = await loadAdsRates(ctx.db);
 
   const key = (r: Record<string, unknown>) => JSON.stringify([r.k0 ?? null, ...cols.map((_, i) => r['k' + (i + 1)] ?? null)]);
   const rows = new Map<string, AdsRow & { _usd: number | null; _rev: number | null }>();

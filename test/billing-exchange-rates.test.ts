@@ -105,4 +105,19 @@ describe('P1-T09-12 exchange rate reference storage',()=>{
     expect(idOnlySql('SELECT id,rate_scaled,effective_date,carried_from_date,status FROM exchange_rates')).toBe('SELECT id FROM exchange_rates');
     expect(()=>idOnlySql('SELECT * FROM x')).toThrow(/shape changed/);
   });
+  it('تدقيق ٣٣ F2: تاريخ رجعي في createExchangeRate بيتقارن بالسعر اللي بعده كمان، مش بس اللي قبله',async()=>{
+    const rev={from_currency:'EGP',to_currency:'USD'};
+    const mk=(rate_scaled:number,confirm:boolean,day:string)=>({...rev,effective_date:day,rate_scaled,confirm_large_change:confirm,source:'manual_cbe',reference:'سعر عكسي للاختبار',idempotency_key:uuid()});
+    await createExchangeRate(ctx('owner'),mk(20000,false,'2026-01-10'));
+    await createExchangeRate(ctx('owner'),mk(18000,true,'2026-01-12')); // ١٠٪ تحت ← بتأكيد
+    await rejected(()=>createExchangeRate(ctx('owner'),mk(20000,false,'2026-01-11')),'conflict'); // ٠٪ عن اللي قبله، ١١٪ عن اللي بعده
+    expect(await createExchangeRate(ctx('owner'),mk(20000,true,'2026-01-11'))).toMatchObject({rate_scaled:20000});
+  });
+  it('تدقيق ٣٣ F1: صف accepted آلي موروث خارج الحدود لنفس اليوم مبيمنعش سعر USD→EGP صالح',async()=>{
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('f1g','USD','EGP','2026-01-14',1000000,1000000,'f1gk','2026-01-14T00:00:00Z','cron:daily','open_er_api','accepted')");
+    await env.DB.prepare(g).run();
+    expect(await createExchangeRate(ctx('owner'),{...input(),confirm_large_change:false,idempotency_key:uuid()})).toMatchObject({rate_scaled:12345678});
+  });
 });

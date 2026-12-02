@@ -94,3 +94,22 @@ describe('P62-M4 same-day tie-break across sources',()=>{
     await expect(recordManualRate(c,v())).rejects.toMatchObject({code:'conflict'});
   });
 });
+describe('تدقيق ٣٣ F1/F3 manual writer',()=>{
+  const legacy=async(id:string,day:string,rate:number,source='open_er_api',status='accepted')=>{
+    const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_insert_guard'").first<{sql:string}>())!.sql;
+    await env.DB.prepare('DROP TRIGGER billing_exchange_rates_insert_guard').run();
+    await run(`INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status) VALUES('${id}','USD','EGP','${day}',${rate},1000000,'k${id}','${day}T00:00:00Z','cron:daily','${source}','${status}')`);
+    await env.DB.prepare(g).run();
+  };
+  it('F1: a legacy out-of-range ACCEPTED automatic row for the day does not block a valid manual rate',async()=>{
+    await legacy('f1garbage','2031-04-09',1_000_000);
+    expect(await recordManualRate(ctx(),v({rate:48.5}))).toMatchObject({status:'manual',rate_scaled:48_500_000});
+  });
+  it('F1: an in-range accepted automatic row still blocks the manual rate (old behaviour unchanged)',async()=>{
+    await auto('2031-04-09',48_500_000);await rejected(()=>recordManualRate(ctx(),v()),'conflict');
+  });
+  it('F3: the next-later rate for the 3% check is the latest-created row of that date, not the oldest',async()=>{
+    await auto('2031-04-08',50_000_000);await auto('2031-04-08',55_000_000,'carried'); // ids sort accepted < carried: carried is the effective one
+    expect(await recordManualRate(ctx(),v({effective_date:'2031-04-07',rate:54}))).toMatchObject({status:'manual',rate_scaled:54_000_000});
+  });
+});

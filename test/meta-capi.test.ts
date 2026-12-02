@@ -10,6 +10,7 @@ import { ulid } from '../src/shared/ulid';
 import { setMetaCapiFetcher } from '../src/modules/meta/capi';
 import { suppressionIdentities } from '../src/modules/families/opt-out';
 import { LEDGER_UPSERT_SQL, PENDING_IF_SUPPRESSED_SQL } from '../src/modules/meta/capi';
+import migration0124 from '../migrations/0124_meta_pending_removals_status.sql?raw';
 import migration0123 from '../migrations/0123_meta_pending_removals_unique.sql?raw';
 import { buildCapiEvent } from '../src/integrations/meta-capi';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
@@ -1007,6 +1008,19 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE audience_id = '700000009' AND last_error = 'deduped_by_0123' AND em_hash IS NULL")).toBe(2);
     expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE audience_id = '700000009'")).toBe(4); // مفيش حاجة اتمسحت
     await expect(ins('dup_d', h1, '2026-12-01T12:00:00.000Z').run()).rejects.toThrow(/UNIQUE/i); // الفهرس شغال
+  });
+
+  it('تدقيق ٣٣ F6: ترحيل 0124 مبيفتحش صف استنفاد قديم لو فيه صف مفتوح لنفس (جمهور، عضو) — بدل ما يكسر الفهرس الفريد', async () => {
+    const hx = '9'.repeat(64), hy = 'a'.repeat(64);
+    const ins = (id: string, mh: string, at: string, done: string | null, att: number, err: string | null) => env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at, completed_at, attempts, last_error, status) VALUES (?1, '700000010', ?2, ?2, NULL, 'upload_race_lost', ?3, ?4, ?5, ?6, 'pending')").bind(id, mh, at, done, att, err);
+    await env.DB.batch([ins('f6_old_exh', hx, '2026-11-01T09:00:00.000Z', '2026-11-01T09:05:00.000Z', 3, 'invalid_response'), ins('f6_open', hx, '2026-11-02T09:00:00.000Z', null, 0, null), ins('f6_solo_exh', hy, '2026-11-01T09:00:00.000Z', '2026-11-01T09:05:00.000Z', 3, 'invalid_response')]);
+    const stmts = migration0124.split(/;\s*\n/).map((x) => x.replace(/^--.*$/gm, '').trim()).filter((x) => /^UPDATE/i.test(x));
+    for (const stmt of stmts) await env.DB.prepare(stmt).run(); // لازم مايرميش UNIQUE
+    const st = async (id: string) => (await env.DB.prepare('SELECT status, completed_at, em_hash FROM meta_pending_removals WHERE id = ?1').bind(id).first<{ status: string; completed_at: string | null; em_hash: string | null }>())!;
+    expect(await st('f6_solo_exh')).toMatchObject({ status: 'retry_exhausted', completed_at: null }); // اتفتح من جديد
+    expect(await st('f6_old_exh')).toMatchObject({ status: 'retry_exhausted' }); // متفتحش: فيه صف مفتوح لنفس العضو
+    expect((await st('f6_old_exh')).completed_at).not.toBeNull();
+    expect((await st('f6_old_exh')).em_hash).toBe(hx); // الدليل محفوظ
   });
 
   it('تدقيق ٣٣ (b): أكتر من ٥٠٠ إزالة معلقة ← استنزاف بترتيب ثابت وتكملة بجوب تاني لحد ما الكل يتقفل', async () => {

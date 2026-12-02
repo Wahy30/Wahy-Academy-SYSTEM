@@ -89,6 +89,7 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/invoice-drafts/:id', handler:'readInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/revise', handler:'reviseInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/cancel', handler:'cancelInvoiceDraftRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/invoices/:id/void', handler:'voidInvoiceRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/confirm', handler:'confirmInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expense-categories', handler:'expenseCategoriesRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expenses', handler:'listExpenseDraftsRoute', permission:'billing.recordPayment' },

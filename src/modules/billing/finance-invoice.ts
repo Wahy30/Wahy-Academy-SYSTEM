@@ -8,7 +8,7 @@ import { conflict, sha256 } from './validation';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
 import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
-import { confirmInvoiceDraft } from './invoice-lifecycle';
+import { confirmInvoiceDraft, voidConfirmedInvoice } from './invoice-lifecycle';
 import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
 import { siblingPolicyFrom } from '../../shared/sibling-discount';
@@ -85,4 +85,13 @@ export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
   const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);
   if (d.status === 'draft') { const policy = await discountPolicy(readShim(ctx), actorArgs(ctx));enforceCap(d.discount_total, d.subtotal, policy.cap_bps);ownerOverrideGuard(ctx, d); }
   return { invoice_id: (await confirmInvoiceDraft(ctx, v)).invoice_id };
+}
+
+/** Owner-only void of a confirmed invoice with no linked payment (a paid or partly paid invoice is refused with a 409 by the lifecycle check, payments are never reversed here). The reason is required; the journal entry is reversed and the audit row is written by the lifecycle batch. */
+export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
+  if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
+  const v = body(input);
+  const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
+  if (!h) return notFound('invoice unavailable');
+  return voidConfirmedInvoice(ctx, { draft_id: h.draft_id, reason_code: v.reason_code });
 }

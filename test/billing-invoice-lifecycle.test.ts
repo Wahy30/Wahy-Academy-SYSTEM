@@ -9,6 +9,7 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { voidInvoice } from '../src/modules/billing/finance-invoice';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { postJournal } from '../src/modules/billing/ledger-posting';
@@ -141,6 +142,21 @@ describe('atomic confirmation and corrections',()=>{
     await expect(run("UPDATE invoices SET status='open' WHERE id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
     await expect(run("UPDATE invoice_lines SET amount=amount+1 WHERE invoice_id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
     const unrelated=await draft(body);await rejected(()=>confirm(unrelated));
+  });
+  it('owner-only void by invoice id: admin refused, unknown reason refused, audit row written, paid blocked',async()=>{
+    const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
+    await rejected(()=>voidInvoice(ctx(admin),r.invoice_id,{reason_code:'correction'}),'forbidden');
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'whatever'}),'validation');
+    await rejected(()=>voidInvoice(ctx(),'01ARZ3NDEKTSV4RRFFQ69G5FAV',{reason_code:'correction'}),'not_found');
+    expect(await voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'})).toEqual({invoice_id:r.invoice_id,draft_id:null});
+    expect((await rows('invoices')).find(i=>i.id===r.invoice_id)?.status).toBe('void');
+    expect((await rows('audit_log')).some(a=>a.entity==='invoices'&&a.entity_id===r.invoice_id&&a.action==='void')).toBe(true);
+    expect(await issues()).toEqual([]);
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'}));
+  });
+  it('void by invoice id is refused when a payment is linked (payments are not reversed here)',async()=>{
+    const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);await pay(f,r.invoice_id,1);
+    await rejected(()=>voidInvoice(ctx(),r.invoice_id,{reason_code:'correction'}));
   });
   it.each([1,856])('confirmed invoice with linked payment %i cannot be voided or returned; linked payment is readable',async amount=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id),p=await pay(f,r.invoice_id,amount);

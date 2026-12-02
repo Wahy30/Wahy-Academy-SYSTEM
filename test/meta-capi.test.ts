@@ -750,6 +750,46 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await removed('700000001')).toBe(200);
   });
 
+  it.each([
+    ['رد فاضي {}', '{}', 8610000],
+    ['عدد كنص "200"', '{"num_received":"200"}', 8620000],
+    ['عدد أعلى من الدفعة', '{"num_received":201}', 8630000],
+  ])('S7d: تأكيد DELETE غامض (%s) ← فشل قابل لإعادة المحاولة والدليل محفوظ (مراجعة 29 H1 + Gemini M1)', async (_label, payload, off) => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    await syncedMembers('700000001', 300, off);
+    await bulk('700000001', 200, { off: 100 });
+    const okReply = reply;
+    reply = (url) => url.endsWith('/users') ? new Response(payload, { status: 200 }) : okReply(url);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    reply = okReply;
+    expect(delCalls().length).toBeGreaterThanOrEqual(2); // اتعادت قبل الاستسلام
+    expect(await removed('700000001')).toBe(0); // ولا سطر اتميّز متمسح
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NULL AND em_hash IS NOT NULL")).toBe(500); // الدليل محفوظ لإعادة المحاولة (٣٠٠ متزامن + ٢٠٠ معلّق)
+    const run = await env.DB.prepare("SELECT status, error FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run).toMatchObject({ status: 'failed', error: 'invalid_response' });
+  });
+
+  it.each([
+    ['رد فاضي {}', '{}', 8640000],
+    ['عدد كنص "200"', '{"num_received":"200"}', 8650000],
+    ['عدد أعلى من الدفعة', '{"num_received":201}', 8660000],
+  ])('S7e: تأكيد REPLACE غامض (%s) ← الصفحة مش ناجحة ومفيش تسجيل في السجل', async (_label, payload, off) => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    await bulkEligible(200, off, true); // صفحة REPLACE واحدة من ٢٠٠ سطر
+    const okReply = reply;
+    reply = (url) => url.includes('usersreplace') ? new Response(payload, { status: 200 }) : okReply(url);
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    reply = okReply;
+    expect(calls.filter((c) => c.url.includes('usersreplace')).length).toBeGreaterThanOrEqual(2); // اتعادت
+    expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members")).toBe(0); // مفيش دفعة اتسجلت ناجحة
+    const run = await env.DB.prepare("SELECT status, error FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run!.status).toBe('failed');
+  });
+
   it('S8e: مزامنتين في نفس الوقت لنفس الجمهور ← التانية 409', async () => {
     await wipeFamilies();
     await connect({ paid_audience_id: '700000001' });

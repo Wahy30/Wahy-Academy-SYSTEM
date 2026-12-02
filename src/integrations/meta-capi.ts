@@ -120,6 +120,13 @@ export function metaCapiClient(cred: MetaCapiCredential, fetcher: Fetcher = (u, 
     }
     return json;
   }
+  // تأكيد صريح بس (مراجعة 28 H2 + مراجعة 29 H1): لازم num_received رقم صحيح من نوع number مطابق لحجم الدفعة بالظبط.
+  // null بيعدي كـ 0 والنص بيعدي كرقم مع Number()، والعدد الأعلى من الدفعة غامض برضه — كله invalid_response قابل لإعادة المحاولة والدليل بيفضل.
+  const exactAck = (r: Record<string, unknown>, batchSize: number): { received: number } => {
+    const n = r.num_received;
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n !== batchSize) throw new MetaCapiError('invalid_response', true);
+    return { received: n };
+  };
   return {
     async testDataset() {
       const r = await call('GET', cred.datasetId + '?fields=id');
@@ -138,17 +145,12 @@ export function metaCapiClient(cred: MetaCapiCredential, fetcher: Fetcher = (u, 
         payload: { schema: ['EMAIL', 'PHONE'], data: rows },
         session: { session_id: session.id, batch_seq: session.seq, last_batch_flag: session.last, estimated_num_total: session.estimatedTotal },
       });
-      // تأكيد صريح بس (مراجعة 28 H2): رد فاضي 200 مش نجاح — num_received الناقص/البايبظ = فشل قابل لإعادة المحاولة والدليل بيفضل.
-      const n = Number(r.num_received);
-      if (!Number.isSafeInteger(n)) throw new MetaCapiError('invalid_response', true);
-      return { received: n };
+      return exactAck(r, rows.length);
     },
     async removeAudienceBatch(audienceId, rows) {
       if (!ID.test(audienceId)) throw new MetaCapiError('invalid_audience', false);
       const r = await call('DELETE', audienceId + '/users', { payload: { schema: ['EMAIL', 'PHONE'], data: rows } });
-      const n = Number(r.num_received);
-      if (!Number.isSafeInteger(n)) throw new MetaCapiError('invalid_response', true);
-      return { received: n };
+      return exactAck(r, rows.length);
     },
   };
 }

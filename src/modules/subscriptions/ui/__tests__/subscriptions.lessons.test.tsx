@@ -238,6 +238,11 @@ describe('lesson actions DOM and form gates',()=>{
     expect([...host.querySelectorAll('h3')].filter(h=>h.textContent==='رابط الحصة')).toHaveLength(0);
     expect(host.querySelector('form.screen-filters input[type=url]')).toBeNull();
   });
+  it('reschedule to a past time shows the reason instead of silently doing nothing',async()=>{
+    const save=vi.fn();await render(form('reschedule',save));
+    await set('form select','family');await set('input[type=datetime-local]','2020-01-01T10:00');await submit();
+    expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')?.textContent).toContain('الموعد الجديد لازم يكون بعد دلوقتي');
+  });
   it('real reschedule form verifies old link before displaying replacement id',async()=>{
     const replacement={...later,id:'fictional-new-lesson',updated_at:version};let rows:Lesson[]=[started];const f=vi.fn(async(url:string,init?:RequestInit)=>{
       if(init?.method==='POST'){rows=[{...started,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version},replacement];return response({lesson:replacement});}

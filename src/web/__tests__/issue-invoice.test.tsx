@@ -226,11 +226,44 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await start();await click('اختيار الأسرة');
     expect(input('تاريخ الاستحقاق').value).not.toBe('2020-02-10'); // القيمة القديمة مترجعتش
   });
-  it('a corrupted/schema-changed draft loads safely as no draft (D13)',async()=>{
-    localStorage.setItem(draftKey,'{"v":99,"at":"${new Date().toISOString()}"');
+  it('a corrupted/schema-changed draft loads safely as no draft (D13/M9)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:99,at:new Date().toISOString()})); // إصدار أقدم/أحدث
     localStorage.setItem(pickKey,'not json at all');
     await start();
     expect(host.textContent).toContain('اختيار الأسرة'); // فورم سليم من غير شاشة بيضا
+  });
+  it('a shape-corrupted v1 draft (fields missing or wrong type) is dropped, field by field (M9)',async()=>{
+    const base={v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount' as const,discount:'0',saved:null,editing:true};
+    for(const mut of [{period:null},{edits:[]},{discount:5},{saved:{}},{mode:'weird'},{due:42}]){
+      localStorage.setItem(draftKey,JSON.stringify({...base,...mut}));
+      await start();await click('اختيار الأسرة');
+      expect(input('تاريخ الاستحقاق').value).not.toBe('2020-02-10'); // المسودة المكسورة مترجعتش
+      await act(async()=>root.unmount());host.remove();host=document.createElement('div');document.body.append(host);root=createRoot(host);
+      localStorage.removeItem(draftKey);localStorage.removeItem(pickKey); // تنضيف بين الجولات: الأسرة المختارة كمان بتتخزن
+    }
+  });
+  it('opening the form writes NO draft; the first real edit does (M1: a stale default period can never come back)',async()=>{
+    await start();await click('اختيار الأسرة');
+    expect(localStorage.getItem(draftKey)).toBeNull(); // مجرد الفتح مبيكتبش مسودة بالقيم الافتراضية
+    await choose(0); // أول تعديل حقيقي
+    expect(localStorage.getItem(draftKey)).not.toBeNull();
+  });
+  it('a restored draft shows a dated banner whose discard clears it (M1)',async()=>{
+    await start();await click('اختيار الأسرة');await choose(0);
+    await refresh();
+    expect(host.textContent).toContain('مسودة محفوظة على الجهاز'); // البانر واضح ومؤرخ
+    await click('تجاهلها وابدأ من جديد');
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(0);
+    expect(host.textContent).not.toContain('مسودة محفوظة على الجهاز');
+  });
+  it('a restored draft whose server draft is gone resets to a clean form with a notice (M2)',async()=>{
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:{id:'01ARZ3NDEKTSV4RRFFQ69G5FZZ',facts:{}},editing:false})); // مُعرّف بصيغة صحيحة بس مش موجود على الخادم (404)
+    await start();await click('اختيار الأسرة');
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));}); // قراءة المسودة الميتة بترجع 404
+    expect(host.textContent).toContain('لم تعد متاحة');
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect(button('معاينة الفاتورة')).toBeTruthy(); // فورم نضيف مش شاشة عالقة
   });
   it('blocked storage never crashes the form (D11)',async()=>{
     vi.stubGlobal('localStorage',{getItem:()=>{throw new Error('blocked');},setItem:()=>{throw new Error('blocked');},removeItem:()=>{},clear:()=>{},key:()=>null,length:0});

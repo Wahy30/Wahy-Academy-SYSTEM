@@ -114,6 +114,10 @@
 .billing-scroll tbody tr,.reports-desktop-reasons tbody tr,.followup-desktop tbody tr { height:60px; }
 .billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within,.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within,.followup-desktop tbody tr:hover,.followup-desktop tbody tr:focus-within { background:#F0F6F3; }
 .billing-money,.billing-unavailable-inline { white-space:normal; overflow-wrap:anywhere; }
+/* مراجعة QA موبايل (D-V1): جوه الجداول المبلغ بالعملة يفضل سطر واحد — اللف كان بيكسر «40.00 USD» على 4 سطور؛ الزيادة في العرض بتتحول لسكرول أفقي جوه الكارت */
+.billing-scroll .billing-money { white-space:nowrap; overflow-wrap:normal; }
+/* وكمان رؤوس الأعمدة — قاعدة السطر 113 فوق (white-space:normal+overflow-wrap:anywhere) كانت بتكسر «الإجمالي» نصّين */
+.billing-scroll thead th { white-space:nowrap; overflow-wrap:normal; }
 .billing-row-card dd,.reports-reason-card dd,.followup-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 .billing-row-card dl>div,.reports-reason-card dl>div,.followup-card dl>div { align-items:baseline; }
 @media(max-width:640px){

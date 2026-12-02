@@ -39,6 +39,11 @@ describe('hash-route helpers', () => {
     expect(toHash({ page: 'families', familyId: 'a b', args: { status: 'late' } })).toBe('#/families/a%20b?status=late');
     expect(toHash({ page: 'home', args: {} })).toBe('#/home');
   });
+  it('a malformed (bad-encoding) hash parses to null instead of throwing (H2)', () => {
+    expect(parseHash('#/families/%')).toBeNull();
+    expect(parseHash('#/families/%E0%A4%A')).toBeNull();
+    expect(() => parseHash('#/billing/xyz?tab=__proto__')).not.toThrow();
+  });
 });
 
 describe('session survival (C5/C15)', () => {
@@ -79,6 +84,13 @@ describe('session survival (C5/C15)', () => {
     expect(button('خروج')).toBeDefined(); // متسجلش خروج
     expect(meCalls).toBeGreaterThanOrEqual(2); // اتعمل إعادة فحص فعلية
   });
+  it('session expiry (401 on the session check) logs out but KEEPS local drafts for the same user (M3: explicit logout only wipes)', async () => {
+    localStorage.setItem('wahy.draft.issueInvoice.u.f', '{}');
+    vi.stubGlobal('fetch', baseMocks(async () => response({ error: { code: 'unauthorized' } }, 401)));
+    await render(<App />);
+    expect(host.querySelector('h1')?.textContent).toBe('سيستم وحي');
+    expect(localStorage.getItem('wahy.draft.issueInvoice.u.f')).not.toBeNull(); // انتهاء الجلسة مش بيمسح — الخروج الصريح بس (الاختبار اللي تحته)
+  });
   it('a successful logout wipes local drafts (D3)', async () => {
     localStorage.setItem('wahy.draft.issueInvoice.u.f', '{}');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -97,6 +109,40 @@ describe('session survival (C5/C15)', () => {
 });
 
 describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
+  it('boot with a hash the role cannot open lands on home with the hash replaced (H1)', async () => {
+    window.history.replaceState(null, '', '/#/users'); // المستخدمين: users.manage — المدرس ممنوع
+    const teacher = (): Me => ({ user: { id: 'fictional-teacher', name: 'معلم تجريبي', username: 'fteacher', role: 'teacher', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.teacher) });
+    vi.stubGlobal('fetch', baseMocks(async () => response(teacher())));
+    await render(<App />);
+    expect(title()).not.toBe('المستخدمين'); // مفيش شاشة مالك/إدارة اتعرضت
+    expect(window.location.hash).toBe('#/');
+  });
+  it('popstate to a forbidden page goes home (H1)', async () => {
+    const teacher = (): Me => ({ user: { id: 'fictional-teacher', name: 'معلم تجريبي', username: 'fteacher', role: 'teacher', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.teacher) });
+    vi.stubGlobal('fetch', baseMocks(async () => response(teacher())));
+    await render(<App />);
+    window.history.pushState({ who: 'fictional-teacher' }, '', '#/users');
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(title()).not.toBe('المستخدمين');
+    expect(window.location.hash).toBe('#/');
+  });
+  it('popstate to an entry tagged with a previous user goes home, never to that user\'s page (M4)', async () => {
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    await click('المستخدمين');
+    expect(title()).toBe('المستخدمين');
+    window.history.replaceState({ who: 'fictional-user-someone-else' }, '', '#/users'); // محاكاة مدخل من جلسة مستخدم سابق
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(title()).not.toBe('المستخدمين');
+    expect(window.location.hash).toBe('#/');
+  });
+  it('a malformed hash on boot shows home, not a white screen (H2)', async () => {
+    window.history.replaceState(null, '', '/#/families/%E0%A4%A');
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    expect(host.textContent).toBeTruthy(); // اتعرضت شاشة سليمة
+    expect(title()).not.toBe('الأسر');
+  });
   it('boot lands on the page named in the hash, not home', async () => {
     window.history.replaceState(null, '', '/#/users');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));

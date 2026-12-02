@@ -87,19 +87,31 @@ function PageContent({ page, me, refresh, familyId, openFamily, navigate, args =
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
+  const guarded = (r: RouteState | null): RouteState => { // H1: صفحة ممنوعة على الدور في الهاش ← الرئيسية (وحارس الريندر تحت دفاع إضافي)
+    if (r && !canOpenPage(me, r.page)) { window.history.replaceState(window.history.state, '', '#/'); return { page: 'home', args: {} }; }
+    return r ?? { page: 'home', args: {} };
+  };
   const [route, setRoute] = useState<RouteState>(() => {
     if ((isDriveReturn() || isGmailReturn()) && canOpenPage(me, 'settings')) return { page: 'settings', args: {} }; // رجوع OAuth له أولوية
-    return parseHash(window.location.hash) ?? { page: 'home', args: {} }; // الريفرش بيرجع لنفس الشاشة
+    return guarded(parseHash(window.location.hash)); // الريفرش بيرجع لنفس الشاشة
   });
   const { page, familyId, args } = route;
-  const push = (r: RouteState) => { setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState(null, '', h); };
+  const push = (r: RouteState) => { setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
   useEffect(() => { // Back/Forward: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
-    const onPop = () => setRoute(parseHash(window.location.hash) ?? { page: 'home', args: {} });
+    const onPop = () => {
+      const who = (window.history.state as { who?: unknown } | null)?.who;
+      if (typeof who === 'string' && who !== me.user.id) { // M4: رجوع لمدخل مستخدم سابق (بعد خروج/تبديل حساب) ← الرئيسية، ممنوع يوصل لشاشة المستخدم السابق
+        window.history.replaceState({ who: me.user.id }, '', '#/');
+        setRoute({ page: 'home', args: {} });
+        return;
+      }
+      setRoute(guarded(parseHash(window.location.hash)));
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [me]);
   const [menuOpen, setMenuOpen] = useState(false);
   const go = (next: Page, nextArgs?: PageArgs) => { setMenuOpen(false); navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
   const group = pageGroup(page);
@@ -125,11 +137,11 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false), [logoutFailed, setLogoutFailed] = useState(false), [bootError, setBootError] = useState(false);
   const current = useRef<Me | null | undefined>(undefined), epoch = useRef(0), logoutPending = useRef(false);
-  const commitSession = useCallback((next: Me | null) => {
+  const commitSession = useCallback((next: Me | null, opts?: { wipeDrafts?: boolean }) => {
     const old = current.current;
     if (old?.user.id !== next?.user.id || (old && next && accessKey(old) !== accessKey(next))) advanceApiSession();
-    if (old && old.user.id !== next?.user.id) window.history.replaceState(null, '', '/'); // تغيير المستخدم/الخروج بيرجع للرئيسية: مفيش بيانات شاشة المستخدم السابق (الريفرش لنفس المستخدم بيحافظ على الشاشة)
-    if (old && !next) dropAllLocalDrafts(); // الخروج/انتهاء الجلسة بيمسح المسودات المحلية (D3)
+    if (old && old.user.id !== next?.user.id) window.history.replaceState(next ? { who: next.user.id } : null, '', '/'); // تغيير المستخدم/الخروج بيرجع للرئيسية: مفيش بيانات شاشة المستخدم السابق (الريفرش لنفس المستخدم بيحافظ على الشاشة)
+    if (old && !next && opts?.wipeDrafts) dropAllLocalDrafts(); // M3 (قرار أحمد): المسح عند الخروج الصريح بس؛ انتهاء الجلسة يسيب مسودة نفس المستخدم — مفتاحها لكل مستخدم فمستخدم تاني ميشوفهاش
     current.current = next; setMe(next);
   }, []);
   // القاعدة (أحمد/Gemini C5+C15): بس الـ 401 المؤكد على فحص الجلسة هو اللي بيخرج. أي خطأ تاني (500/شبكة/timeout) ميسيبش أثر على الجلسة.
@@ -157,9 +169,9 @@ export function App() {
     markLogoutPending('staff');
     try {
       await api('POST', '/auth/logout');
-      clearLogoutPending('staff'); commitSession(null);
+      clearLogoutPending('staff'); commitSession(null, { wipeDrafts: true });
     } catch (e) {
-      if (e instanceof HttpError && e.status === 401) { clearLogoutPending('staff'); commitSession(null); } // الجلسة أصلًا منتهية
+      if (e instanceof HttpError && e.status === 401) { clearLogoutPending('staff'); commitSession(null, { wipeDrafts: true }); } // الجلسة أصلًا منتهية (خروج صريح برضه)
       else setLogoutFailed(true); // الطلب فشل ← الجلسة لسه شغالة: منعرضش «اتسجل خروجك» أبدًا
     }
     logoutPending.current = false; setLoggingOut(false);

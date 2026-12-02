@@ -19,7 +19,8 @@ export function parseHash(hash: string): RouteState | null {
   const tab = q.get('tab'), status = q.get('status');
   if (tab) args.tab = tab;
   if (status) args.status = status;
-  const familyId = segs[1] ? decodeURIComponent(segs[1]) : undefined;
+  let familyId: string | undefined;
+  if (segs[1]) { try { familyId = decodeURIComponent(segs[1]); } catch { return null; } } // هاش مكسور الترميز (لينك اتقصّ في شات مثلًا) ← null مش URIError وشاشة بيضا (مراجعة UX: H2)
   return { page: page as Page, ...(familyId ? { familyId } : {}), args };
 }
 

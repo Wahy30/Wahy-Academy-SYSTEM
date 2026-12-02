@@ -39,7 +39,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { direction: rtl; -webkit-text-size-adjust: 100%; }
 body { margin: 0; font-family: var(--font); font-size: 15px; line-height: 1.65; background: var(--page); color: var(--ink); -webkit-font-smoothing: antialiased; }
-main { padding: 1.75rem 2rem 6rem; min-width: 0; }
+main { padding: 1.75rem 2rem 7rem; min-width: 0; } /* البادينج السفلي = ارتفاع فقاعة الشات (58px) + إزاحتها + هامش، عشان آخر صف يعدي من تحتها (D-V3) */
 h1, h2, h3, h4 { color: var(--ink); margin-top: 0; line-height: 1.35; font-weight: 700; }
 h2 { font-size: 1.55rem; letter-spacing: -.01em; }
 h3 { font-size: 1.1rem; }
@@ -260,7 +260,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
   .shell.menu-open .scrim { display: block; position: fixed; inset: 0; z-index: 40; background: #0b1f1a66; }
   .menu-toggle { display: inline-flex; }
   .topbar { padding: .5rem 1rem; }
-  main { padding: 1.1rem 1rem 6rem; }
+  main { padding: 1.1rem 1rem 7rem; }
 }
 @media (max-width: 640px) {
   .who { display: none; }

@@ -4,7 +4,7 @@ import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
 import { profileProblem } from '../../../shared/academy-profile';
 import { normalizeAcademy } from '../../billing/ui/invoice/academy';
 
-const FIELDS: { key: keyof AcademyInfo; label: string; hint?: string; dir?: 'ltr'; area?: boolean }[] = [
+const FIELDS: { key: Exclude<keyof AcademyInfo, 'logo_has_name'>; label: string; hint?: string; dir?: 'ltr'; area?: boolean }[] = [
   { key: 'name', label: 'اسم الأكاديمية (عربي)' },
   { key: 'name_en', label: 'Academy name (English)', dir: 'ltr' },
   { key: 'logo_url', label: 'مسار الشعار', hint: 'مسار داخل الموقع يبدأ بـ / (الافتراضي /logo.png). رفع صورة جديدة لسه مش متاح من الشاشة.', dir: 'ltr' },
@@ -34,6 +34,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
       {FIELDS.map(f => <label key={f.key}>{f.label}{f.area
         ? <textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />
         : <input value={form[f.key]} dir={f.dir} maxLength={200} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />}{f.hint && <small>{f.hint}</small>}</label>)}
+      <label><span><input type="checkbox" checked={form.logo_has_name} disabled={!canEdit || busy} onChange={e => setForm({ ...form, logo_has_name: e.target.checked })} /> الشعار يتضمن اسم الأكاديمية</span><small>لو مفعّلة مش بيتكرر الاسم بجانب الشعار في الفاتورة.</small></label>
       {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>}
     </form>}
     {msg && <p role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}

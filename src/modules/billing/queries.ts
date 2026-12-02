@@ -77,3 +77,9 @@ export async function overdueSummaryForAssistant(db: D1Database, today: string) 
   const { results } = await db.prepare(`SELECT currency, COUNT(*) AS n, CAST(SUM(total) AS TEXT) AS total FROM invoices WHERE deleted_at IS NULL AND status IN ('open','partial') AND due_date < ?1 GROUP BY currency`).bind(today).all<{ currency: string; n: number; total: string }>();
   return results;
 }
+
+/** نقدي مدفوع (تخصيصات دفعات غير معكوسة) ومجموع المسدد (النقدي + إشعارات دائنة) لفاتورة واحدة؛ قراءة بس. */
+export async function invoiceSettlement(db:D1Database,id:string){
+  const r=await db.prepare(`SELECT COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0) AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL`).bind(id).first<{cash:number;allocated:number}>();
+  return r&&Number.isSafeInteger(r.cash)&&Number.isSafeInteger(r.allocated)?r:null;
+}

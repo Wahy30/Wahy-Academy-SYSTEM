@@ -3,8 +3,8 @@ import type { Facts, FamilyData } from './types';
 
 export type InvoiceLang = 'en' | 'ar';
 /** بيانات الأكاديمية من الإعدادات (GET /api/settings/academy). مفيش اسم أو تواصل متكتب في الكود. */
-export interface AcademyInfo { name: string; name_en: string; logo_url: string; whatsapp: string; email: string; website: string; address: string; payment_details: string; invoice_notes: string }
-export const NO_ACADEMY: AcademyInfo = { name: '', name_en: '', logo_url: '/logo.png', whatsapp: '', email: '', website: '', address: '', payment_details: '', invoice_notes: '' };
+export interface AcademyInfo { name: string; name_en: string; logo_url: string; whatsapp: string; email: string; website: string; address: string; payment_details: string; invoice_notes: string; logo_has_name: boolean }
+export const NO_ACADEMY: AcademyInfo = { name: '', name_en: '', logo_url: '/logo.png', whatsapp: '', email: '', website: '', address: '', payment_details: '', invoice_notes: '', logo_has_name: true };
 export type FooterIcon = 'whatsapp' | 'email' | 'web' | 'pin';
 /** سطر في أسفل الفاتورة: نص، وأيقونة اختيارية قبله. السطر الفاضي مش بيتبني أصلًا. */
 export interface InvoiceFooterRow { text: string; icon?: FooterIcon; title?: boolean }

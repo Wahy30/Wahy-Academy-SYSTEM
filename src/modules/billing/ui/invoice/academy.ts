@@ -1,10 +1,11 @@
 import { api } from '../../../../web/api';
 import { NO_ACADEMY, type AcademyInfo } from './invoice-image';
-const KEYS = Object.keys(NO_ACADEMY) as (keyof AcademyInfo)[];
+const KEYS = (Object.keys(NO_ACADEMY) as (keyof AcademyInfo)[]).filter(k => k !== 'logo_has_name');
 /** بيانات الأكاديمية من الإعدادات. أي قيمة مش نص بتتحول لفاضي (والفاضي مش بيظهر في المستندات). */
 export function normalizeAcademy(v: unknown): AcademyInfo {
   const o = typeof v === 'object' && v !== null ? v as Record<string, unknown> : {}, out = { ...NO_ACADEMY };
   for (const k of KEYS) { const x = o[k]; if (typeof x === 'string') out[k] = x; }
+  if (typeof o.logo_has_name === 'boolean') out.logo_has_name = o.logo_has_name;
   if (!out.logo_url.startsWith('/') || out.logo_url.startsWith('//')) out.logo_url = NO_ACADEMY.logo_url;
   return out;
 }

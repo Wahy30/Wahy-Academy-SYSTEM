@@ -4,7 +4,7 @@ import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
   lines: [{ subscription_id: 'S1', currency: 'USD', amount: 5000, discount_mode: 'amount', discount_value: 0, line_discount: 0, invoice_discount: 500 }, { subscription_id: 'S2', currency: 'USD', amount: 5000, discount_mode: 'amount', discount_value: 0, line_discount: 0, invoice_discount: 500 }] } as unknown as Facts;
-const academy: AcademyInfo = { name: 'أكاديمية تجريبية', name_en: 'Test Academy', logo_url: '/logo.png', whatsapp: '+20 100 000 0000', email: 'a@test.example', website: 'www.test.example', address: '', payment_details: '', invoice_notes: '' };
+const academy: AcademyInfo = { name: 'أكاديمية تجريبية', name_en: 'Test Academy', logo_url: '/logo.png', whatsapp: '+20 100 000 0000', email: 'a@test.example', website: 'www.test.example', address: '', payment_details: '', invoice_notes: '', logo_has_name: false };
 const data: FamilyData = { family: { id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', name: 'أسرة محمد' }, limitReached: false, subscriptions: [
   { id: 'S1', childName: 'يوسف', packageName: 'قرآن', currency: 'USD', agreedAmount: 5000, start: '2026-12-01', end: null }, { id: 'S2', childName: 'مريم', packageName: 'عربي', currency: 'USD', agreedAmount: 5000, start: '2026-12-01', end: null }] };
 

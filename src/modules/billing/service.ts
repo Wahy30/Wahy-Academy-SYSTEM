@@ -5,7 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { familyNames } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
-import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
+import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
@@ -155,5 +155,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
     FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
     WHERE l.invoice_id=?1 AND l.deleted_at IS NULL ORDER BY l.created_at,l.id`).bind(id).all<{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}>()).results;
   const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,[inv.family_id]):new Map<string,string|null>();
-  return {invoice:inv,lines,family_name:names.get(inv.family_id)??null};
+  // السداد من نفس استعلام القايمة (قراءة بس). النقدي منفصل عن الإشعارات الدائنة؛ المتبقي = الإجمالي - المسدد (null لو مش متاح، مش صفر).
+  const st=await invoiceSettlement(ctx.db,id),settled=st&&st.allocated>=0&&st.allocated<=inv.total?st.allocated:null;
+  return {invoice:inv,lines,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

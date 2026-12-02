@@ -16,6 +16,7 @@ describe('academy profile settings', () => {
     expect(cleanProfile({ name: 5 })).toBeNull();
     expect(cleanProfile({ email: '' })?.email).toBe('');
     expect(cleanProfile({})?.logo_url).toBe('/logo.png');
+    expect(cleanProfile({})?.logo_has_name).toBe(true); expect(cleanProfile({ logo_has_name: false })?.logo_has_name).toBe(false); expect(cleanProfile({ logo_has_name: 'yes' })).toBeNull();
   });
   it('any signed-in role reads it; only the owner writes; the write is audited', async () => {
     expect((await req('GET', '/settings/academy', 'sales')).status).toBe(200);

@@ -1,7 +1,8 @@
 // قواعد بيانات الأكاديمية (صافية، من غير اعتماد على السيرفر) علشان الواجهة والسيرفر يستخدموا نفس التحقق.
 export const ACADEMY_PROFILE_KEY = 'academy.profile';
-export interface AcademyProfile { name: string; name_en: string; logo_url: string; whatsapp: string; email: string; website: string; address: string; payment_details: string; invoice_notes: string }
-export const EMPTY_PROFILE: AcademyProfile = { name: '', name_en: '', logo_url: '/logo.png', whatsapp: '', email: '', website: '', address: '', payment_details: '', invoice_notes: '' };
+export interface AcademyProfile { name: string; name_en: string; logo_url: string; whatsapp: string; email: string; website: string; address: string; payment_details: string; invoice_notes: string; logo_has_name: boolean }
+export const EMPTY_PROFILE: AcademyProfile = { name: '', name_en: '', logo_url: '/logo.png', whatsapp: '', email: '', website: '', address: '', payment_details: '', invoice_notes: '', logo_has_name: true };
+const KEYS = (k: string) => k === 'logo_has_name' || (FIELDS as readonly string[]).includes(k);
 const FIELDS = ['name', 'name_en', 'logo_url', 'whatsapp', 'email', 'website', 'address', 'payment_details', 'invoice_notes'] as const;
 const LIMITS: Record<(typeof FIELDS)[number], number> = { name: 80, name_en: 80, logo_url: 200, whatsapp: 24, email: 120, website: 120, address: 200, payment_details: 400, invoice_notes: 300 };
 const SHAPE: Record<(typeof FIELDS)[number], RegExp | null> = {
@@ -16,8 +17,9 @@ const SHAPE: Record<(typeof FIELDS)[number], RegExp | null> = {
 export function cleanProfile(input: unknown): AcademyProfile | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
-  if (Object.keys(raw).some(k => !(FIELDS as readonly string[]).includes(k))) return null;
+  if (Object.keys(raw).some(k => !KEYS(k))) return null;
   const out = { ...EMPTY_PROFILE };
+  if (raw.logo_has_name !== undefined) { if (typeof raw.logo_has_name !== 'boolean') return null; out.logo_has_name = raw.logo_has_name; }
   for (const f of FIELDS) {
     if (raw[f] === undefined) continue;
     if (typeof raw[f] !== 'string') return null;
@@ -35,7 +37,8 @@ export function cleanProfile(input: unknown): AcademyProfile | null {
 export function profileProblem(input: unknown): keyof AcademyProfile | 'shape' | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return 'shape';
   const raw = input as Record<string, unknown>;
-  if (Object.keys(raw).some(k => !(FIELDS as readonly string[]).includes(k))) return 'shape';
+  if (Object.keys(raw).some(k => !KEYS(k))) return 'shape';
+  if (raw.logo_has_name !== undefined && typeof raw.logo_has_name !== 'boolean') return 'logo_has_name';
   for (const f of FIELDS) {
     const one = cleanProfile({ [f]: raw[f] });
     if (raw[f] !== undefined && one === null) return f;

@@ -35,7 +35,7 @@ describe('billing screen pilot',()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB1';
     const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Billing me={owner}/>));
-    expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-');
+    expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-');expect(host.textContent).not.toContain(draftId.slice(-6));
     expect(host.querySelector('.billing-summary')?.textContent).toContain('فواتير الصفحة1');
     const opt=[...host.querySelectorAll('option')].map(o=>o.textContent);expect(opt).toContain('مسودة');
     const sel=host.querySelector('select') as HTMLSelectElement;await act(async()=>{sel.value='draft';sel.dispatchEvent(new Event('change',{bubbles:true}));});

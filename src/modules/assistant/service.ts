@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
-import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, cutPreservingTokens, draftClean, redactNamesIn } from './prompt';
+import { NAME_PLACEHOLDER, buildDataBlock, createNameMasker, randomTokenSalt, cutPreservingTokens, draftClean, redactNamesIn } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -355,7 +355,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     console.warn('assistant chat failed closed: name source cap overflow', { user: row.user_id });
     return finish('failed', 'المساعد وقف نفسه حماية للبيانات: قائمة الأسماء عدّت الحد الآمن، فمش هنبعت أي حاجة للنموذج. الإدارة هتراجع وتفعّله تاني.');
   }
-  const masker = createNameMasker(names, ulid().slice(0, 6)); // بادئة عشوائية لكل طلب — رموز التاريخ المخزنة والرموز الحرفية في المدخل ميصادفوش خريطة الطلب ده
+  const masker = createNameMasker(names, randomTokenSalt()); // بادئة عشوائية لكل طلب — رموز التاريخ المخزنة والرموز الحرفية في المدخل ميصادفوش خريطة الطلب ده
   const past = history.reverse().flatMap((h) => { // تدقيق ٣١ High 1: التاريخ بيتبعت من النسخة الآمنة المخزنة وقت الإرسال (مترمّزة بقاموس وقتها) — اسم اتغيّر أو اتحذف بعدها مبيكشفوش
     let q: string | null = null, a: string | null = null;
     if (h.safe_history) { try { const p = JSON.parse(h.safe_history) as { q?: unknown; a?: unknown }; q = typeof p.q === 'string' ? p.q : null; a = typeof p.a === 'string' ? p.a : null; } catch { q = null; a = null; } }

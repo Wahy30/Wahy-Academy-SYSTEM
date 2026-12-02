@@ -80,6 +80,14 @@ export function redactNamesIn(value: string, names?: readonly string[]): string 
 /** ترميز قابل للعكس محليًا (H3، مراجعة ٢٨/٢٩): كل مطابقة اسم بتتبدل برمز فريد [اسم١] [اسم٢]… والخريطة بتفضل عندنا — الموديل مبيشوفش اسم أبدًا، والعرض بيتركب بعد رده. نفس قواعد المطابقة بتاعة الستر. */
 export interface NameMasker { mask(value: string): string; restore(text: string): string }
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+/** بادئة رموز عشوائية تشفيريًا لكل طلب: ٦ خانات [0-9A-Z] (تدقيق ٣٢ M4 — مفيش جزء زمني متوقع). */
+export function randomTokenSalt(): string {
+  const A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  let out = '';
+  for (const x of b) out += A[x % 36];
+  return out;
+}
 export function createNameMasker(names: readonly string[], salt = ''): NameMasker {
   const pats = namePatterns(names);
   const map = new Map<string, string>();

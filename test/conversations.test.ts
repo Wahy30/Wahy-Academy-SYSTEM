@@ -14,7 +14,7 @@ import { setFakeAssistantModel } from '../src/integrations/workers-ai';
 import { workingMinutesBetween } from '../src/modules/conversations/windows';
 import { sendBlock } from '../src/modules/conversations/guard';
 import { fakeResolver, ORIGIN } from './support/harness';
-import { DATA_OPEN, DATA_CLOSE, NAME_PLACEHOLDER, buildDataBlock, sealData, draftClean, redactNamesIn } from '../src/modules/assistant/prompt';
+import { DATA_OPEN, DATA_CLOSE, NAME_PLACEHOLDER, buildDataBlock, sealData, draftClean, redactNamesIn, randomTokenSalt } from '../src/modules/assistant/prompt';
 import { scrub } from '../src/integrations/workers-ai';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -559,5 +559,13 @@ describe('عزل بيانات برومبت المساعد (تدقيق 25)', () =
     expect(view.body).toContain('Fullparent'); // التركيب المحلي بعد رد الموديل
     expect(view.body).not.toContain(NAME_PLACEHOLDER);
     await env.DB.prepare("DELETE FROM teachers WHERE id = 't_r2'").run(); // إخلاء الفيكستشر بتاعتي بس (قاعدة مشتركة)
+  });
+});
+
+describe('بادئة رموز الأسماء (تدقيق ٣٢ M4)', () => {
+  it('عشوائية تشفيريًا: ٦ خانات [0-9A-Z] ومفيش تكرار في نفس اللحظة', () => {
+    const set = new Set<string>();
+    for (let i = 0; i < 200; i++) { const s = randomTokenSalt(); expect(s).toMatch(/^[0-9A-Z]{6}$/); set.add(s); }
+    expect(set.size).toBeGreaterThan(195);
   });
 });

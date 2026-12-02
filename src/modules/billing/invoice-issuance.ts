@@ -43,7 +43,7 @@ function normalize(input:unknown):Input{
   return {family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,idempotency_key:v.idempotency_key.toLowerCase(),lines};
 }
 const ACTOR_SQL="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
-const NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE family_id IN "+FAMILY_AND_MERGED_SQL+" AND period_start<?3 AND period_end>?2)";
+const NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE family_id IN "+FAMILY_AND_MERGED_SQL+" AND currency=?6 AND period_start<?3 AND period_end>?2)";
 const LINE_SQL="SELECT 1 FROM subscriptions WHERE id=?1 AND family_id=?2 AND currency=?3 AND deleted_at IS NULL AND start_date<?5 AND (end_date IS NULL OR end_date>?4) AND (end_date IS NULL OR end_date>start_date)";
 const byKey=(db:D1Database,key:string)=>db.prepare('SELECT r.invoice_id,r.request_hash,r.created_by,i.family_id,i.deleted_at FROM invoice_issuances r JOIN invoices i ON i.id=r.invoice_id WHERE r.idempotency_key_hash=?1').bind(key).first<Saved>();
 function replay(row:Saved,hash:string,actor:string,family:string):Receipt{
@@ -83,7 +83,7 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
 
 // Controlled replacement exception: only exact-period void ancestors in this draft's immutable lineage.
 // Ordinary issueInvoice retains its original all-status overlap rule.
-const OVERLAP_IDS_SQL="SELECT i.id FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.period_start<?3 AND i.period_end>?2";
+const OVERLAP_IDS_SQL="SELECT i.id FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.currency=?6 AND i.period_start<?3 AND i.period_end>?2";
 const DRAFT_NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS("+OVERLAP_IDS_SQL+" AND NOT EXISTS(SELECT 1 FROM invoice_drafts current JOIN invoice_drafts prior ON prior.root_id=current.root_id JOIN invoice_draft_history issued ON issued.draft_id=prior.id AND issued.status='confirmed' JOIN invoice_draft_history terminal ON terminal.draft_id=prior.id AND terminal.version=3 AND terminal.status='returned' WHERE current.id=?4 AND prior.id<>current.id AND issued.invoice_id=i.id AND (i.status,i.period_start,i.period_end,i.currency)=('void',?2,?3,current.currency) AND i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?5)) AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))))";
 /** Separate bounded-depth checks, rather than expanding reconciliation inside the lineage query.
  * Tx asserts run before writes. The caller supplies an already-persisted invoice ID.
@@ -110,11 +110,12 @@ async function guardReconciledAncestors(ctx:Ctx,ids:string[]){
 }
 async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs:string[],draftId?:string):Promise<Receipt>{
   const family=v.family_id,actor=ctx.tx.actor;
-  const periodArgs=[family,v.period_start,v.period_end];
+  // Claude (accountant) Q4: only same-currency invoices overlap; a USD and an EGP invoice for the same period are allowed. ?4 draft id, ?5 json ids, ?6 currency.
+  const periodArgs:(string|null)[]=[family,v.period_start,v.period_end,draftId??null,'[]',v.currency];
   const overlapSql=draftId===undefined?NO_OVERLAP_SQL:DRAFT_NO_OVERLAP_SQL;
   const overlaps=draftId===undefined?[]:(await ctx.db.prepare(OVERLAP_IDS_SQL+' ORDER BY i.id LIMIT 501').bind(...periodArgs).all<{id:string}>()).results;
   if(overlaps.length>500)return conflict('invoice overlap review limit 500 exceeded');
-  if(draftId!==undefined)periodArgs.push(draftId,JSON.stringify(overlaps.map(i=>i.id)));
+  if(draftId!==undefined)periodArgs[4]=JSON.stringify(overlaps.map(i=>i.id));
   if(!await ctx.db.prepare(overlapSql).bind(...periodArgs).first())return conflict('invoice period already issued');
   await guardReconciledAncestors(ctx,overlaps.map(i=>i.id));
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);

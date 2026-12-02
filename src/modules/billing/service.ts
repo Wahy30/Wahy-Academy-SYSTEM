@@ -4,6 +4,7 @@ import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { familyNames } from '../families/queries';
+import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
@@ -85,7 +86,7 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   // A19: active payment ledger is posted in the same batch as the actual receipt.
   if(ledgerActive)await stageNewPaymentLedger(ctx,paymentId,v);
   ctx.tx.emit('payment.recorded',{paymentId,familyId:v.family_id,amountMinor:v.amount,currency:v.currency});
-  return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations};
+  return {payment_id:paymentId,amount:v.amount,currency:v.currency,allocations,...(ledgerActive?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const p=ctx.auth.principal;

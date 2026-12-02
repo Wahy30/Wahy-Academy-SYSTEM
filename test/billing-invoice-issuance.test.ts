@@ -60,12 +60,18 @@ describe('invoice issuance service only',()=>{
     await issueInvoice(ctx(),{...body,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',idempotency_key:key(4)});
     expect(await rows('invoices')).toHaveLength(2);
   });
-  it('rejects overlapping legacy invoices across currencies and merged predecessors',async()=>{
+  it('rejects overlapping same-currency legacy invoices of merged predecessors',async()=>{
     const {f,body}=await fixture(),source=(await createCard('+12125550181')).family.id;
-    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','EGP',1000,0,1000,'open',?3,?3)").bind(ulid(),source,at).run();
+    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(ulid(),source,at).run();
     // Explicit committed merge lineage, before asynchronous billing merge handler catches up.
     await env.DB.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(source,f,at).run();
     await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+  });
+  it('Claude Q4: an EGP invoice for the same family and period does not block a USD invoice, but a USD one still does',async()=>{
+    const {f,body}=await fixture();
+    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','EGP',1000,0,1000,'open',?3,?3)").bind(ulid(),f,at).run();
+    const r=await issueInvoice(ctx(owner),body);expect(r).toBeTruthy();
+    await unchanged(()=>issueInvoice(ctx(owner),{...body,idempotency_key:key(9)}),'conflict');
   });
   it('rejects invalid dates/currency/totals, duplicate lines, foreign subscription and DB currency mismatch',async()=>{
     const {body}=await fixture();

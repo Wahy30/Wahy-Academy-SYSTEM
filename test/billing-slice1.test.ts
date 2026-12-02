@@ -55,7 +55,7 @@ describe('billing permissions and minimal response',()=>{
     const rt={...frt,handlersByEvent:new Map(frt.handlersByEvent)};
     rt.handlersByEvent.set('payment.recorded',(rt.handlersByEvent.get('payment.recorded')??[]).filter(h=>h.key!=='pipeline.onPaymentRecorded'));
     const r=await call(rt,'POST',path,{role:'admin',body});expect(r.status).toBe(200);const p=await r.json<any>();
-    expect(p).toEqual({payment_id:expect.any(String),amount:1750,currency:'USD',allocations:allocations.map(a=>({...a,status:a.invoice_id===k?'partial':'paid'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id))});
+    expect(p).toEqual({payment_id:expect.any(String),amount:1750,currency:'USD',allocations:allocations.map(a=>({...a,status:a.invoice_id===k?'partial':'paid'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id)),ledger_warning:expect.any(String)});
     const inv=await rows('invoices');expect(inv.find(x=>x.id===k)!.status).toBe('partial');expect(inv.find(x=>x.id===other)!.status).toBe('open');
     expect(await audits()-before).toBe(7);expect(await events()).toBe(1);
     const e=await env.DB.prepare("SELECT payload_json FROM events WHERE name='payment.recorded'").first<{payload_json:string}>();

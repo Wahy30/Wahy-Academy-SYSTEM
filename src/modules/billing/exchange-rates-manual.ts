@@ -25,8 +25,8 @@ export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate
   if(old){if(old.effective_date!==day||old.rate_scaled!==rate||old.source!=='manual_'+v.source||old.reference!==v.reference)return conflict('manual rate replay differs');return {...old,status:'manual'};}
   // Only when the automatic rate is missing: no validated automatic rate for that day.
   if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%'").bind(day).first())return conflict('an automatic rate is available for that day');
-  // The same day, rate and source twice (even with a new idempotency key) is a duplicate, not a new fact.
-  if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND rate_scaled=?2 AND source=?3 AND status='manual'").bind(day,rate,'manual_'+v.source).first())return conflict('the same rate for that day and source is already recorded');
+  // One manual rate per day and source (any value, any idempotency key): the table is append-only, so a second value would be an unreviewable silent override. Held rows are automatic holds and are not counted.
+  if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND source=?2 AND status='manual'").bind(day,'manual_'+v.source).first())return conflict('a manual rate for that day and source is already recorded: use another day or source');
   const last=await ctx.db.prepare(LAST).bind(day).first<{id:string;rate_scaled:number}>(),next=await ctx.db.prepare(NEXT).bind(day).first<{id:string;rate_scaled:number}>();
   // Compare with the nearest rate on both sides: a back-dated rate must not jump away from a later rate either.
   const far=(o:{rate_scaled:number}|null)=>!!o&&Math.abs(rate-o.rate_scaled)*100/o.rate_scaled>JUMP_PCT;
@@ -37,12 +37,12 @@ export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate
   else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day]);
   if(next)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(NEXT)})=?2`,[day,next.id]);
   else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date>?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day]);
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND rate_scaled=?2 AND source=?3 AND status='manual')",[day,rate,'manual_'+v.source]);
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND source=?2 AND status='manual')",[day,'manual_'+v.source]);
   guardActor(ctx,actor);
   const id=ulid(),at=ctx.now.toISOString(),source='manual_'+v.source;
   ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,reference) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,?6,?7,'manual',NULL,?8)",
     [id,day,rate,key,at,ctx.tx.actor,source,v.reference],{entity:'exchange_rates',entityId:id,action:'create',after:{effective_date:day,source,status:'manual',reference:v.reference}});
-  try{await ctx.tx.commit();}catch(e){if(/billing_exchange_rate_conflict|UNIQUE constraint failed: exchange_rates/i.test(String(e)))return conflict('exchange rate changed; retry exact request');throw e;}
+  try{await ctx.tx.commit();}catch(e){if(/billing_exchange_rate_conflict|UNIQUE constraint failed: exchange_rates|SQLITE_BUSY|database is locked|D1_ERROR[^\n]*(busy|locked)/i.test(String(e)))return conflict('exchange rate changed; retry exact request');throw e;}
   return {id,effective_date:day,rate_scaled:rate,source,reference:v.reference,status:'manual'};
 }
 /** Manual-rate days per month, for report flags and system health. */

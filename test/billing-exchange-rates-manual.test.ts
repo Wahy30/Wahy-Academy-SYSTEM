@@ -41,14 +41,15 @@ describe('M45 manual exchange rate',()=>{
     await rejected(()=>recordManualRate(ctx(),v({effective_date:'2031-04-07',rate:51.8})),'conflict'); // +3.6% vs the later 04-09 rate
     expect(await recordManualRate(ctx(),v({effective_date:'2031-04-07',rate:51.8,confirm_large_change:true}))).toMatchObject({status:'manual'});
   });
-  it('QA2: the same day, rate and source is refused a second time even with a new idempotency key',async()=>{
+  it('QA2/P62-M4: a second manual rate for the same day and source is refused (same or different value, new idempotency key)',async()=>{
     await recordManualRate(ctx(),v());
     await rejected(()=>recordManualRate(ctx(),v()),'conflict');
+    await rejected(()=>recordManualRate(ctx(),v({rate:48.6})),'conflict');
     expect(await recordManualRate(ctx(),v({source:'bank'}))).toMatchObject({source:'manual_bank'});
   });
-  it('QA2 race: a duplicate that appears after the read is still refused at commit (atomic, not only SELECT-then-INSERT)',async()=>{
+  it('QA2 commit-time assert (NOT a true concurrent race): with the duplicate read blinded, the committed duplicate is still refused at commit',async()=>{
     await recordManualRate(ctx(),v());
-    const c=ctx(),real=c.db,blind={prepare:(sql:string)=>{const st=real.prepare(sql);return /rate_scaled=\?2 AND source=\?3 AND status='manual'/.test(sql)?{bind:(...a:unknown[])=>({first:async()=>null,...({} as object)}),...({} as object)}:st;}} as unknown as typeof c.db;
+    const c=ctx(),real=c.db,blind={prepare:(sql:string)=>{const st=real.prepare(sql);return /source=\?2 AND status='manual'/.test(sql)?{bind:(...a:unknown[])=>({first:async()=>null,...({} as object)}),...({} as object)}:st;}} as unknown as typeof c.db;
     c.db=blind;
     const b=await snapshot();await expect(recordManualRate(c,v())).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(b);
   });
@@ -81,11 +82,15 @@ describe('M45 manual exchange rate',()=>{
     expect(await recordManualRate(ctx(),v({effective_date:'2031-04-09',rate:48.6}))).toMatchObject({status:'manual',rate_scaled:48_600_000});
   });
 });
-describe('QA3 two different manual rates on one day',()=>{
-  it('the baseline used for later rates is the latest-created row of the day (effective_date DESC, id DESC)',async()=>{
-    await recordManualRate(ctx(),v({rate:55.5}));
-    await recordManualRate(ctx(),v({rate:55.6}));
+describe('P62-M4 same-day tie-break across sources',()=>{
+  it('different sources may coexist on one day; the baseline for later rates is the latest-created row (effective_date DESC, id DESC)',async()=>{
+    await recordManualRate(ctx(),v({rate:55.5,source:'cbe'}));
+    await recordManualRate(ctx(),v({rate:55.6,source:'bank'}));
     // 57.2 is 2.88% from 55.6 (no confirmation) but 3.06% from 55.5 (would need confirmation)
     expect(await recordManualRate(ctx(),v({effective_date:'2031-04-10',rate:57.2}))).toMatchObject({rate_scaled:57_200_000,status:'manual'});
+  });
+  it('a transient D1 busy/locked error at commit becomes a clean conflict, not a raw 500',async()=>{
+    const c=ctx(),real=c.tx.commit.bind(c.tx);c.tx.commit=(async()=>{throw new Error('D1_ERROR: database is locked: SQLITE_BUSY');}) as typeof c.tx.commit;void real;
+    await expect(recordManualRate(c,v())).rejects.toMatchObject({code:'conflict'});
   });
 });

@@ -11,6 +11,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   rate_limited: 'محاولات كتير. جرّب بعد شوية.',
   internal: 'حصلت مشكلة. جرّب تاني.',
 };
+// The one server reason a 403 may map to client text (maker-checker); any other 403 text is never shown.
+export const MAKER_CHECKER_REASON = 'المنشئ لا يعتمد بنفسه';
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
@@ -45,7 +47,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       for (const listener of expiredListeners) listener();
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
-    const detail=data?.error?.message, mapped=res.status===409&&code==='conflict'&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
+    const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&detail===MAKER_CHECKER_REASON))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
     throw new HttpError(res.status, code, undefined, mapped);
   }
   if (data === null) throw new RequestError();

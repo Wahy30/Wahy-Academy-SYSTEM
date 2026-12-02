@@ -124,3 +124,12 @@ describe('إكمال الإسناد من الصرف', () => {
     expect(r.json.rows.find((x: any) => x.campaign_id === '905')).toMatchObject({ ad_account: 'usd', system: { conversations: 1 }, meta: { spend_usd_minor: 10000 } });
   });
 });
+describe('P62-M4 same-day rate tie-break', () => {
+  it('toUsdMinor uses the latest-created row (highest id) of a day regardless of row order, like every other exchange_rates reader', () => {
+    const a = { id: '01A', from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-02-01', rate_scaled: 50_000_000 };
+    const b = { id: '01B', from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-02-01', rate_scaled: 51_000_000 };
+    const want = toUsdMinor(510000, 'EGP', '2026-02-01', [b]);
+    expect(toUsdMinor(510000, 'EGP', '2026-02-01', [a, b])).toBe(want);
+    expect(toUsdMinor(510000, 'EGP', '2026-02-01', [b, a])).toBe(want);
+  });
+});

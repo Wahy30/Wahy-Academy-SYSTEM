@@ -371,3 +371,6 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 .skeleton-row { display: block; height: 2rem; border-radius: .375rem; background: linear-gradient(90deg, #e6ebe8 25%, #f2f5f3 50%, #e6ebe8 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.2s linear infinite; }
 @keyframes skeleton-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton-row { animation: none; } }
+
+/* The assistant button is fixed at the bottom corner: keep room under the page content so it never covers the last rows or buttons. */
+.content { padding-block-end: 88px; }

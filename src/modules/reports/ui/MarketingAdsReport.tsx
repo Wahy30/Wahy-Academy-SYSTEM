@@ -45,7 +45,7 @@ export function MarketingAdsReport() {
       <button type="submit">عرض</button><button type="button" className="link" onClick={reload}>تحديث</button>
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
-    {resource.status === 'ready' && (resource.data.rows.length === 0 ? <p className="reports-note">مفيش صرف ولا محادثات من إعلانات في الشهر ده. الصرف هنا من بيانات ميتا المتزامنة بس، والصرف اليدوي على مستوى الحساب مش داخل في التقرير ده.</p> : <DataTable label="مؤشرات الإعلانات للتسويق">
+    {resource.status === 'ready' && (resource.data.rows.length === 0 ? <p className="reports-note">مفيش صرف ولا محادثات من إعلانات في الشهر ده.</p> : <DataTable label="مؤشرات الإعلانات للتسويق">
       <thead><tr><th scope="col">الحملة</th><th scope="col">الصرف</th><th scope="col">محادثات</th><th scope="col">مؤهلين</th><th scope="col">تجارب (حجز / حضور)</th><th scope="col">أسر دافعة</th>
         <th scope="col">تكلفة المحادثة</th><th scope="col">تكلفة المؤهل</th><th scope="col">تكلفة التجربة (حجز / حضور)</th><th scope="col">تكلفة الأسرة الدافعة (إعلانات فقط)</th><th scope="col">ROAS أول شهر</th><th scope="col">ساعات مضافة لكل دولار</th></tr></thead>
       <tbody>{resource.data.rows.map((r, i) => line(r, r.name ?? r.campaign_id ?? 'من غير حملة', String(i)))}{line(resource.data.total, 'الإجمالي', 'total', resource.data.total.metrics.hours_added_per_dollar)}</tbody>

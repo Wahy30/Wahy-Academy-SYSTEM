@@ -50,11 +50,12 @@ function State<T>({ r, retry, children }: { r: Resource<T>; retry: () => void; c
   if (r.status === 'error') return <ErrorState message={r.message} retry={retry} />;
   return <LoadingState />;
 }
-function Kpi<T>({ id, label, sub, r, value, open, tone }: { id: string; label: string; sub: string; r: Resource<T>; value: (d: T) => ReactNode; open: () => void; tone?: string }) {
+function Kpi<T>({ id, label, sub, r, value, open, tone, why }: { id: string; label: string; sub: string; r: Resource<T>; value: (d: T) => ReactNode; open: () => void; tone?: string; why?: (d: T) => string | null }) {
+  const reason = r.status === 'ready' && why ? why(r.data) : null;
   return <button type="button" className={'kpi dash-kpi ' + (tone ?? '')} data-kpi={id} onClick={open}>
     <span className="kpi-body"><span className="kpi-label">{label}</span>
       <span className="kpi-value">{r.status === 'ready' ? value(r.data) : r.status === 'error' ? <span className="dash-unavailable">تعذر التحميل</span> : '…'}</span>
-      <span className="kpi-sub">{sub}</span></span>
+      <span className="kpi-sub">{reason ?? sub}</span></span>
   </button>;
 }
 function Panel({ title, hint, action, children, id }: { title: string; hint?: string; action?: ReactNode; children: ReactNode; id: string }) {
@@ -91,11 +92,11 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
       {overdue && <Kpi id="overdue" label="المتأخرات" sub="فواتير عدّى ميعادها والمهلة" tone="warn" r={usd.resource} open={() => onNavigate('corrections')}
         value={d => { const u = overdueSummary(d); const e = egp.resource.status === 'ready' ? overdueSummary(egp.resource.data) : null;
           return <span className="dash-money"><span data-value={u.count}>{u.count} فاتورة · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
-      {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth} tone="warn" r={hours.resource} open={() => onNavigate('reports', { tab: 'hours' })}
+      {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth} tone="warn" r={hours.resource} why={d => d.metrics.hours_churn_percent === null ? 'غير متاح: مفيش ساعات افتتاحية في الشهر ده' : null} open={() => onNavigate('reports', { tab: 'hours' })}
         value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{percentText(d.metrics.hours_churn_percent)}</span>} />}
-      {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} open={() => onNavigate('reports', { tab: 'monthly' })}
+      {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} why={d => d.current.perAttended.percent === null ? 'غير متاح: ملخص الشهر لسه ما اتحسبش، أو مفيش حاضرين يتقسم عليهم' : null} open={() => onNavigate('reports', { tab: 'monthly' })}
         value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{percentText(p)}</span>; }} />}
-      {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} open={() => onNavigate('reports', { tab: 'weekly' })}
+      {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'غير متاح: ملخص الأسبوع لسه ما اتحسبش (بيتحسب من الشغل اليومي)' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
       {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="طلاب بيدرسوا دلوقتي" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
         value={d => { return <span data-value={d.rows.length}>{d.limitReached ? '+' : ''}{d.rows.length}</span>; }} />}

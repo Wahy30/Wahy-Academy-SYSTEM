@@ -9,7 +9,7 @@ export interface InvoiceImageModel {
   lines: InvoiceImageRow[]; totals: InvoiceImageRow[]; footer: string[];
 }
 /** بيانات التواصل في أسفل الفاتورة (من أحمد). مكان واحد للتعديل. */
-export const INVOICE_FOOTER: InvoiceFooterSettings = { contact: null, payment: null, lines: ['واتساب: +20 104 3183391', 'admin@wahyacademy.online · www.wahyacademy.online'] };
+export const INVOICE_FOOTER: InvoiceFooterSettings = { contact: null, payment: null, lines: ['واتساب: \u2066+20 104 3183391\u2069', 'admin@wahyacademy.online · www.wahyacademy.online'] };
 export interface InvoiceFooterSettings { contact?: string | null; payment?: string | null; lines?: string[] }
 
 /** رقم الفاتورة المخزن مفيش غير الـ id؛ بنعرض آخر ٦ بس ('رقم …xxxxxx') والـ id الكامل مش بيتكتب في الصورة. */

@@ -29,3 +29,4 @@ import { marketingRevenue } from './marketing-revenue';
 import { marketingAds } from './marketing-ads';
 export const marketingRevenueRoute: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await marketingRevenue(ctx(c), c.req.queries())); };
 export const marketingAdsRoute: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await marketingAds(ctx(c), c.req.queries())); };
+export const revenueSeries: RouteHandler = async (c) => { c.header('Cache-Control','no-store'); return c.json(await s.revenueSeries(ctx(c), c.req.queries())); };

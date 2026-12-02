@@ -4,7 +4,7 @@ import { beforeAll,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import type { Currency } from '../src/contracts/types';
 import { authorize } from '../src/worker/rbac';
-import { monthlyRevenue } from '../src/modules/reports/service';
+import { monthlyRevenue,revenueSeries } from '../src/modules/reports/service';
 import { record } from '../src/modules/billing/service';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { createCard } from './support/families-harness';
@@ -98,4 +98,28 @@ it('P1-T09-13: a sealed payment reversal makes the month unavailable instead of 
   await expect(read('2026-09')).rejects.toMatchObject({code:'conflict'});
   await expect(read('2026-10')).rejects.toMatchObject({code:'conflict'});
   await expect(read('2026-08')).resolves.toMatchObject({month:'2026-08'});
+});
+
+it('part 74: revenue series gives 12 months per currency from the same query as the single-month report; months before the first payment are unavailable, not zero',async()=>{
+  await pay('USD',900,'2026-01-10T10:00:00.000Z');
+  await pay('EGP',800,'2026-03-05T10:00:00.000Z');
+  const auth=authorize(admin,'reports.read')!;
+  const series=await revenueSeries({db:env.DB,auth},{month:['2026-04']},new Date('2026-04-20T10:00:00.000Z'));
+  expect(series.months.map(m=>m.month)).toEqual(['2025-05','2025-06','2025-07','2025-08','2025-09','2025-10','2025-11','2025-12','2026-01','2026-02','2026-03','2026-04']);
+  expect(series.current_month_partial).toBe(true);
+  for(const m of series.months.filter(x=>x.recorded)){
+    const single=await read(m.month);
+    expect(m.currencies).toEqual(single.currencies); // chart and detail share one calculation
+  }
+  const jan=series.months.find(m=>m.month==='2026-01')!;
+  expect(jan.recorded).toBe(true);expect(jan.currencies!.find(c=>c.currency==='USD')!.net).toBeGreaterThanOrEqual(900);
+  const mar=series.months.find(m=>m.month==='2026-03')!;expect(mar.currencies!.find(c=>c.currency==='EGP')!.net).toBeGreaterThanOrEqual(800);
+  expect(series.months.find(m=>m.month==='2025-05')).toMatchObject({recorded:false,currencies:null}); // before the first recorded payment: unavailable
+});
+it('part 74: revenue series is owner/admin only, rejects future months and unknown parameters',async()=>{
+  const auth=authorize(admin,'reports.read')!,now=new Date('2026-04-20T10:00:00.000Z');
+  await expect(revenueSeries({db:env.DB,auth},{month:['2026-05']},now)).rejects.toMatchObject({code:'validation'});
+  await expect(revenueSeries({db:env.DB,auth},{from:['2026-01']},now)).rejects.toMatchObject({code:'validation'});
+  const marketing=authorize({kind:'user',userId:'u_mkt',role:'marketing'} as Principal,'reports.read');
+  if(marketing)await expect(revenueSeries({db:env.DB,auth:marketing},{},now)).rejects.toMatchObject({code:'forbidden'});
 });

@@ -1,7 +1,7 @@
 // Partial Task 10 — UNREVIEWED. Reuse only the owning modules' read-only queries.
 import { ApiError, type Authorization } from '../../contracts/api';
 import { STAGE_KEYS } from '../../contracts/types';
-import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
+import { CAIRO_TZ, cairoToday, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { readFunnelSummary } from './daily-stats';
 import { INITIAL_STAGE } from '../pipeline/keys';
@@ -143,14 +143,35 @@ export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Money logic reviewed by ChatGPT and Gemini only, not an independent human review.
-export async function monthlyRevenue(ctx:Ctx,q:Params){
+async function requireRevenueReader(ctx:Ctx){
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
   if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all'||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'billing.revenueAggregate')!=='all')throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
   const user=await getUserRef(ctx.db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+}
+export async function monthlyRevenue(ctx:Ctx,q:Params){
+  await requireRevenueReader(ctx);
   const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01';
   const to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';
   const currencies=await monthlyRevenueRows(ctx.db,zonedToUtc(from,'00:00',CAIRO_TZ).toISOString(),zonedToUtc(to,'00:00',CAIRO_TZ).toISOString());
   return {month,timezone:CAIRO_TZ,currencies};
+}
+/** Last 12 Cairo months of net revenue, one row per month and currency (USD and EGP never mixed). Every month comes from the same monthlyRevenueRows query as /reports monthlyRevenue, so a chart and its table cannot disagree. Months before the first recorded payment are marked recorded:false (unavailable, not zero). */
+const addMonths=(month:string,n:number)=>{const t=Number(month.slice(0,4))*12+Number(month.slice(5))-1+n;return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`;};
+export async function revenueSeries(ctx:Ctx,q:Params,now=new Date()){
+  await requireRevenueReader(ctx);
+  if(Object.keys(q).some(k=>k!=='month')||(q.month!==undefined&&q.month.length!==1))fail('invalid report query parameters');
+  const current=cairoToday(now).slice(0,7),end=q.month===undefined?current:monthParam(q);
+  if(end>current)fail('month cannot be in the future (Cairo)');
+  const first=(await ctx.db.prepare("SELECT MIN(paid_at) AS t FROM payments WHERE kind='payment' AND deleted_at IS NULL").first<{t:string|null}>())?.t;
+  const firstMonth=first?localDate(new Date(first),CAIRO_TZ).slice(0,7):null;
+  const months=[];
+  for(let k=-11;k<=0;k++){
+    const month=addMonths(end,k),next=addMonths(month,1);
+    const recorded=firstMonth!==null&&month>=firstMonth;
+    const currencies=recorded?await monthlyRevenueRows(ctx.db,zonedToUtc(month+'-01','00:00',CAIRO_TZ).toISOString(),zonedToUtc(next+'-01','00:00',CAIRO_TZ).toISOString()):null;
+    months.push({month,recorded,currencies});
+  }
+  return {to_month:end,timezone:CAIRO_TZ,current_month_partial:end===current,months};
 }

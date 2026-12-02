@@ -135,6 +135,19 @@ describe('sales invoice pilot',()=>{
   it('shows a distinct policy conflict instead of unavailable or empty data',async()=>{
     const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));expect(host.textContent).toContain('تعارض في السجل');expect(host.querySelector('.invoice-unavailable')).toBeNull();expect(button('اختيار الأسرة')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
   });
+  it('a preview press blocked by an uncertain save shows a visible reason',async()=>{
+    await prepared(fake({uncertainSave:true}));await click('حفظ كمسودة');
+    const back=button('رجوع للتعديل');if(back)await click('رجوع للتعديل');
+    const prep=button('معاينة الفاتورة');if(prep)await click('معاينة الفاتورة');
+    expect(host.querySelector('[role=alert]')?.textContent).toBeTruthy();
+  });
+  it('editing a saved draft locks the period inputs and a blocked preview says why',async()=>{
+    await prepared(fake());await click('حفظ كمسودة');await click('تعديل المسودة');
+    const start=input('بداية الفترة'),end=input('نهاية الفترة (غير شاملة)');
+    expect(start.disabled).toBe(true);expect(end.disabled).toBe(true);
+    await click('معاينة الفاتورة');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('سبب');
+  });
   it('blocks writes after uncertain confirmation and recovers only by reading saved status',async()=>{
     const fetch=await prepared(fake({uncertainConfirm:true}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');expect(button('تأكيد وإصدار').disabled).toBe(true);await click('مراجعة حالة المسودة من الخادم');expect(host.querySelector('.invoice-receipt')).not.toBeNull();expect(posts(fetch)).toHaveLength(2);
   });

@@ -103,7 +103,7 @@ function Editor({me,data,policy:p,back}:{me:Me;data:FamilyData;policy:Policy;bac
   // الرسالة فوق والزر تحت؛ على الموبايل كانت بتتكتب برا الشاشة والزر يبان ميت. بنوصّل المستخدم لها.
   useEffect(()=>{if(message)alertRef.current?.scrollIntoView?.({block:'center'});},[message]);
   function prepare(){
-    setMessage(null);if(locked)return;const dates=dateProblem(period.start,period.end,due);if(dates){setMessage(dates);return;}
+    setMessage(null);if(locked){setMessage(unavailable?'خدمة الفواتير غير متاحة حاليًا؛ أعد المحاولة بعد قليل.':createConflict?'فيه فاتورة أو مسودة قائمة لنفس الأسرة والفترة؛ افتحها بدل إنشاء جديدة.':'فيه عملية جارية، انتظر لحظة ثم أعد المحاولة.');return;}const dates=dateProblem(period.start,period.end,due);if(dates){setMessage(dates);return;}
     if(!currency||!chosen.length||chosen.some(s=>!eligible(s)||s.currency!==currency)){setMessage('اختر اشتراكات ضمن الفترة وبعملة واحدة.');return;}
     if(saved&&(currency!==saved.facts.currency||period.start!==saved.facts.period_start||period.end!==saved.facts.period_end||!reason)){setMessage('راجع سبب التعديل؛ لا يمكن تغيير الأسرة أو العملة أو الفترة لمسودة محفوظة.');return;}
     const value=decimalMinor(discount),lines=chosen.map(s=>({subscription_id:s.id,currency:s.currency!,amount:decimalMinor(edits[s.id]!.amount),discount:{mode:edits[s.id]!.discountMode,value:decimalMinor(edits[s.id]!.discountValue)}}));

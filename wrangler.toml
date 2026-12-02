@@ -29,7 +29,8 @@ workers_dev = true
 preview_urls = false
 
 [env.staging.triggers]
-crons = ["*/5 * * * *", "0 3 * * *"]
+# 5-min cron paused during deploy + QA to save D1 write budget (Ahmed 2 Dec 2026) - re-enable after QA.
+crons = ["0 3 * * *"]
 
 [env.staging.vars]
 APP_ENV = "staging"

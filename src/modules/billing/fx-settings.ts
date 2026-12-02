@@ -4,6 +4,7 @@ import { fields,ledgerAuth,guardActor } from './ledger-common';
 import { invalid,conflict } from './validation';
 import { FX_SOURCES } from './fx-rate-sources';
 import { fetchOne } from '../../integrations/fx-rates';
+import { cairoToday } from '../../shared/time';
 interface Row{code:string;enabled:number;updated_at:string;updated_by:string}
 const known=(v:unknown)=>typeof v==='string'&&FX_SOURCES.some(s=>s.code===v)?v:invalid('unknown rate source');
 /** The fixed list with each source's on/off state, plus the newest automatic rate facts. Owner or admin read. */
@@ -29,7 +30,7 @@ export async function setFxSourceEnabled(ctx:Ctx,input:unknown){
 /** One live fetch of one fixed source from the Worker. No DB write. */
 export async function testFxSource(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,true);const v=fields(input,['code']),code=known(v.code),s=FX_SOURCES.find(x=>x.code===code)!;
-  const r=await fetchOne(s);return {code,ok:r.ok,rate_scaled:r.rate_scaled,error:r.error??null};
+  const r=await fetchOne(s,cairoToday(ctx.now));return {code,ok:r.ok,rate_scaled:r.rate_scaled,error:r.error??null};
 }
 export async function enabledFxCodes(db:D1Database):Promise<string[]>{
   return (await db.prepare('SELECT code FROM fx_source_settings WHERE enabled=1').all<{code:string}>()).results.map(r=>r.code);

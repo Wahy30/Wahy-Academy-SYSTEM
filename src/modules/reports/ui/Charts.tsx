@@ -1,7 +1,7 @@
 // Small SVG/CSS chart parts for the owner screens. Every chart gets its numbers from the same response as its table ("عرض البيانات").
 import './reports.css';
 // Missing values are shown as «غير متاح», never as zero. Charts keep left-to-right chronology and numerals inside an RTL page.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function ChartFrame({ id, table, children }: { id: string; table: ReactNode; children: ReactNode }) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
@@ -15,6 +15,10 @@ export type Point = { label: string; value: number | null };
 const W = 600, H = 220, PT = 20, PB = 34, PR = 30;
 export function LineChart({ points, ariaLabel, format }: { points: readonly Point[]; ariaLabel: string; format: (v: number) => string }) {
   const nums = points.flatMap(p => p.value === null ? [] : [p.value]);
+  const box = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const count = points.length;
+  useEffect(() => { const el = box.current; if (!el) return; const over = el.scrollWidth > el.clientWidth + 1; setScrolls(over); if (over) el.scrollLeft = el.scrollWidth; }, [count, nums.length]);
   if (nums.length === 0) return <p className="chart-unavailable" role="status">غير متاح</p>;
   const longest = Math.max(...nums.map(v => format(v).length), format(Math.max(1, ...nums)).length, 1), PX = Math.max(44, Math.ceil(longest * 7.5) + 14);
   const max = Math.max(1, ...nums), min = Math.min(0, ...nums), n = points.length, span = max - min;
@@ -27,7 +31,7 @@ export function LineChart({ points, ariaLabel, format }: { points: readonly Poin
   const tickIdx: number[] = [];
   for (let i = n - 1; i >= 0; i--) { const j = tickIdx[tickIdx.length - 1]; if (j === undefined || x(j) - x(i) >= (tickW(i) + tickW(j)) / 2 + 6) tickIdx.push(i); }
   tickIdx.reverse();
-  return <div className="chart-line" dir="ltr">
+  return <div className="chart-line-wrap"><div className="chart-line" dir="ltr" ref={box}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} preserveAspectRatio="xMidYMid meet">
       <line className="chart-axis" x1={PX} y1={zeroY} x2={W - PR + 8} y2={zeroY} /><line className="chart-axis" x1={PX} y1={PT} x2={PX} y2={H - PB} />
       <text className="chart-tick" x={PX - 6} y={PT + 4} textAnchor="end">{format(max)}</text><text className="chart-tick" x={PX - 6} y={H - PB + 4} textAnchor="end">{min < 0 ? format(min) : 0}</text>{min < 0 && <text className="chart-tick" x={PX - 6} y={zeroY + 4} textAnchor="end">0</text>}
@@ -36,7 +40,7 @@ export function LineChart({ points, ariaLabel, format }: { points: readonly Poin
       {lastIdx >= 0 && <text className="chart-value" x={x(lastIdx)} y={y(points[lastIdx]!.value!) - 9} textAnchor="end">{format(points[lastIdx]!.value!)}</text>}
       {tickIdx.map(i => <text key={i} className="chart-tick" x={x(i)} y={H - 12} textAnchor={i === n - 1 && n > 1 ? 'end' : i === 0 && n > 1 ? 'start' : 'middle'}>{points[i]!.label}</text>)}
     </svg>
-  </div>;
+  </div>{scrolls && <p className="chart-scroll-hint" role="note">اسحب يمين وشمال لعرض باقي الشهور ↔</p>}</div>;
 }
 
 export function ProgressBar({ value, max, label, text }: { value: number; max: number; label: string; text: string }) {

@@ -164,3 +164,23 @@ describe('LineChart tick collision', () => {
     expect([...document.querySelectorAll('text.chart-tick')].map(t => t.textContent)).toEqual(expect.arrayContaining(['a', 'b']));
   });
 });
+
+describe('LineChart scroll to latest', () => {
+  it('scrolls to the end when the chart overflows and shows the hint', async () => {
+    const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth'), cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 560 });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 300 });
+    try {
+      await render(<LineChart ariaLabel="s" format={String} points={[{ label: 'a', value: 1 }, { label: 'b', value: 2 }]} />);
+      expect((document.querySelector('.chart-line') as HTMLElement).scrollLeft).toBe(560);
+      expect(document.querySelector('.chart-scroll-hint')).not.toBeNull();
+    } finally {
+      if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+      if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    }
+  });
+  it('shows no hint when nothing overflows', async () => {
+    await render(<LineChart ariaLabel="s" format={String} points={[{ label: 'a', value: 1 }]} />);
+    expect(document.querySelector('.chart-scroll-hint')).toBeNull();
+  });
+});

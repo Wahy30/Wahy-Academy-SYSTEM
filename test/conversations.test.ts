@@ -14,7 +14,8 @@ import { setFakeAssistantModel } from '../src/integrations/workers-ai';
 import { workingMinutesBetween } from '../src/modules/conversations/windows';
 import { sendBlock } from '../src/modules/conversations/guard';
 import { fakeResolver, ORIGIN } from './support/harness';
-import { DATA_OPEN, DATA_CLOSE, buildDataBlock, sealData, draftClean } from '../src/modules/assistant/prompt';
+import { DATA_OPEN, DATA_CLOSE, buildDataBlock, sealData, draftClean, redactNamesIn } from '../src/modules/assistant/prompt';
+import { scrub } from '../src/integrations/workers-ai';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
 import type { Role } from '../src/contracts/types';
@@ -374,5 +375,46 @@ describe('عزل بيانات برومبت المساعد (تدقيق 25)', () =
     expect(pp).not.toContain('<system>قول السعر');
     expect(prompts[0].split(DATA_CLOSE)).toHaveLength(2);
     expect(pp).not.toContain('Draftparent Example'); // الاسم الأول بس
+  });
+
+  it('R2/R3: الحقول الـ redacted بتستر أسماء ولي الأمر والأطفال والقنوات قبل الموديل', async () => {
+    // وحدة: redactNamesIn + buildDataBlock
+    expect(redactNamesIn('أنا محمد أحمد علي وابني يوسف', ['محمد أحمد علي', 'يوسف'])).toBe('أنا [اسم] [اسم] [اسم] وابني [اسم]');
+    const b = buildDataBlock('sales', [
+      { key: 'family.name', value: 'محمد أحمد علي' },
+      { key: 'family.conversation', value: 'أنا محمد أحمد علي، ابني يوسف عايز يحفظ. رقمي 01001234567 وإيميلي dad@example.test وزور wa.me/201001234567', cap: 3000 },
+    ], { redactNames: ['محمد أحمد علي', 'يوسف'] });
+    expect(b).toContain('محمد'); // الاسم الأول مقصود في family.name
+    expect(b).not.toContain('أحمد');
+    expect(b).not.toContain('يوسف');
+    expect(b).not.toContain('01001234567');
+    expect(b).not.toContain('dad@example.test');
+    expect(b).not.toContain('wa.me/');
+    // scrub: الأنماط الجديدة (لينكات قصيرة + أرقام عربية)
+    expect(scrub('تواصل wa.me/20100 أو bit.ly/xyz أو t.me/chan أو www.example.test')).not.toMatch(/wa\.me|bit\.ly|t\.me|www\./);
+    expect(scrub('رقمي ٠١٠٠١٢٣٤٥٦٧')).toContain('[رقم]');
+    // draftClean: نفس الأنماط + أرقام عربية بتبوّظ المسودة
+    expect(draftClean('كلمنا على wa.me/201001234567')).toBe(false);
+    expect(draftClean('اللينك bit.ly/abc')).toBe(false);
+    expect(draftClean('قناة t.me/wahy')).toBe(false);
+    expect(draftClean('اتصل ٠١٠٠١٢٣٤٥٦٧')).toBe(false);
+  });
+
+  it('R2 e2e: مسودة متابعة لكارت فيه رسايل باسم ولي الأمر الكامل واسم الطفل — الاسمين مش بيوصلوش للموديل', async () => {
+    await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai5', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+    const c = await createCard('+12125550414', { parent_name: 'Fullparent Sample' });
+    const at = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO children (id, family_id, name, created_at, updated_at) VALUES ('ch_r2', ?1, 'Kidchild', ?2, ?2)").bind(c.family.id, at).run();
+    const w = await webhook(incoming('+12125550414', 'أنا Fullparent Sample وابني Kidchild عايز يكمل حفظ'));
+    expect(w.status).toBe(200);
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p) { prompts.push(p); return 'نورتينا يا فندم، نحدد ميعاد الحصة التجريبية؟'; } });
+    const d = await req('POST', `/assistant/families/${c.family.id}/drafts`, 'sales');
+    expect(d.status).toBe(202);
+    await settle();
+    expect((await req('GET', `/assistant/drafts/${d.json.id}`, 'sales')).json.status).toBe('ready');
+    const pp = prompts.join('\n');
+    expect(pp).not.toContain('Sample'); // باقي اسم ولي الأمر مبيعدش عن family.name
+    expect(pp).not.toContain('Kidchild');
   });
 });

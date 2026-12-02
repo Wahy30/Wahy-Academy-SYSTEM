@@ -460,11 +460,25 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   }
   const [seqRaw, after] = cursor0.split(/:(.*)/s) as [string, string];
   const seq = Number(seqRaw) || 1;
-  if (seq === 1) { // فحص مبكر قبل أي مكالمة إضافة: لو الاستحقاق بهُجر (أو الاستعلام اتكسر) الإزالة المحتملة بتتوقف قبل ما يحصل أي تغيير (H3)
-    const eligibleCount = await audienceFamiliesCount(env.DB, run.audience_key);
-    const activeLedger = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).first<{ n: number }>())?.n ?? 0;
-    const potential = Math.max(0, activeLedger - eligibleCount);
-    if (potential > REMOVAL_SAFETY_MAX || (potential > REMOVAL_SAFETY_MIN && potential * 2 > Math.max(activeLedger, 1))) {
+  if (seq === 1) { // فحص مبكر دقيق قبل أي نداء لميتا (H3 + مراجعة R1): الإزالة المحتملة = أعضاء السجل النشطين اللي هاشهم مش في مجموعة المستحقين الحالية — فرق مجموعات مش فرق عدّات، فالاستحقاق الجديد مبيغطيش الإيقاف والأسر بلاقنوات بتتحسب صح
+    const activeRows = await env.DB.prepare('SELECT member_hash FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).all<{ member_hash: string }>();
+    const actives = (activeRows.results ?? []).map((r) => r.member_hash);
+    const activeLedger = actives.length;
+    if (activeLedger) {
+      const eligibleHashes = new Set<string>();
+      let cur = '';
+      for (;;) {
+        const p = await audienceFamiliesPage(env.DB, run.audience_key, cur, AUDIENCE_BATCH + 1);
+        const b = p.slice(0, AUDIENCE_BATCH);
+        for (const f of b) {
+          const h = await hashedIdentity({ email: f.email, phoneE164: f.phone });
+          if (h.em || h.ph) eligibleHashes.add(await sha256Hex((h.em ?? '') + ':' + (h.ph ?? ''))); // نفس صيغة سطر السجل بالظبط
+        }
+        if (p.length <= AUDIENCE_BATCH || !b.length) break;
+        cur = b[b.length - 1]!.family_id;
+      }
+      const potential = actives.filter((h) => !eligibleHashes.has(h)).length;
+      if (potential > REMOVAL_SAFETY_MAX || (potential > REMOVAL_SAFETY_MIN && potential * 2 > activeLedger)) {
       const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
       infra.addInfra?.(...systemAlertStatements(env.DB, {
         dedupeKey: 'meta_audience_review_required:' + run.id,
@@ -472,6 +486,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
         actor: tx.actor, now,
       }));
       return finish('failed', 0, 'review_required', 0);
+      }
     }
   }
   const page = await audienceFamiliesPage(env.DB, run.audience_key, after ?? '', AUDIENCE_BATCH + 1);

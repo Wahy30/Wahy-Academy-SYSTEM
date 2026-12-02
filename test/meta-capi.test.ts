@@ -272,6 +272,20 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     await env.DB.prepare("UPDATE families SET deleted_at = ?1, updated_at = ?1 WHERE deleted_at IS NULL AND anonymized_at IS NULL").bind(new Date().toISOString()).run();
   };
 
+  it('R1: ٨٠٠ قديم + ٨٠٠ مستحق جديد — الإيقاف مش بيتغطى بالاستحقاق الجديد: صفر نداء ميتا وreview_required', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    await bulk('700000001', 800, { off: 9500000 }); // أعضاء سجل قدامى (هاشات مالهاش أسر)
+    await bulkEligible(800, 9700000, true); // أسر مستحقة جديدة بإيميلات من غير سطور سجل
+    expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
+    await settle();
+    expect(calls.filter((x) => x.url.includes('usersreplace'))).toHaveLength(0); // ولا صفحة استبدال اتبعتت
+    expect(delCalls()).toHaveLength(0); // ولا إزالة
+    const run = await env.DB.prepare("SELECT status, error FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run).toMatchObject({ status: 'failed', error: 'review_required' });
+    await env.DB.prepare("UPDATE families SET deleted_at = ?1, updated_at = ?1 WHERE id LIKE 'bulkfam_9700%' AND deleted_at IS NULL").bind(new Date().toISOString()).run(); // إخلاء الـ ٨٠٠ بس: الاختبارات اللي بعدها بتعتمد على أسر الاختبارات الأقدم (قاعدة مشتركة)
+  });
+
   it('مفيش مستحقين خالص ← الأعضاء القدامى بيتشالوا بـ DELETE، ومفيش usersreplace فاضي', async () => {
     await connect({ paid_audience_id: '700000001' });
     for (let i = 1; i <= 3; i++) await member('700000001', i);
@@ -283,7 +297,7 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     for (const i of [1, 2, 3]) expect(gone1).toContain(hex64(i + 1000));
     expect(await removed('700000001')).toBe(3);
     const run = await env.DB.prepare("SELECT status, removed_count FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
-    expect(run).toMatchObject({ status: 'done', removed_count: 3 });
+    expect(run).toMatchObject({ status: 'empty', removed_count: 3 }); // empty مش done: صفر مستحقين = صفر إرسال (الإزالات لسه بتتسجل) — التصحيح بعد ما R1 بقى بيعزل الأسر فعلًا
   });
 
   it('استحقاق جزئي: المستحق بيتبعت، والباقي بس بيتشال', async () => {

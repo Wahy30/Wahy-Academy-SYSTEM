@@ -13,7 +13,7 @@ import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
 import { awaitingCount, inboundCount, recentMessages } from '../conversations/queries';
-import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFamily, getFamilyScoped, isAnonymized, mergePath, newFamiliesCount } from '../families/queries';
+import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, childNames, getFamily, getFamilyScoped, isAnonymized, mergePath, newFamiliesCount } from '../families/queries';
 
 export const DRAFT_JOB = 'assistant.draft';
 export const PRIORITY_JOB = 'assistant.priority';
@@ -63,7 +63,8 @@ async function familyContext(db: D1Database, familyId: string) {
   const stage = (await getLabels(db, 'stages')).find((l) => l.key === f.stage_key)?.label ?? f.stage_key;
   const msgs = (await recentMessages(db, familyId, 12)).filter((m) => m.body && m.body !== REDACTED);
   const convo = msgs.map((m) => `${m.direction === 'in' ? 'ولي الأمر' : 'الأكاديمية'}: ${scrub(m.body!).slice(0, 300)}`).join('\n');
-  return { f, stage, convo, msgCount: msgs.length };
+  const names = [f.parent_name ?? '', ...(await childNames(db, familyId))].filter(Boolean); // أسماء تتستر من الحقول الـ redacted (R2)
+  return { f, stage, convo, msgCount: msgs.length, names };
 }
 
 // ===== مسودة متابعة =====
@@ -138,7 +139,7 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
         { key: 'family.stage', value: c.stage },
         { key: 'family.next_step', value: c.f.next_step ?? '', cap: 200 },
         { key: 'family.conversation', value: c.convo, cap: 3000 },
-      ]),
+      ], { redactNames: c.names }),
     ].join('\n');
   } else {
     const stats = (job.payload as { stats?: unknown }).stats;
@@ -213,7 +214,7 @@ export async function runPriority(job: JobRecord, ctx: HandlerCtx): Promise<JobB
     'صنّف اهتمام ولي الأمر ده بحصص القرآن من إشارات المحادثة: hot (سأل عن السعر أو حدد مواعيد أو بيرد بسرعة) أو warm (مهتم بس متردد) أو cold (سكت أو مش مهتم).',
     `رد بسطر JSON بس بالشكل ده: {"priority":"hot|warm|cold","reason":"<واحد من: ${PRIORITY_REASON_KEYS.join(', ')}>"}`,
     'المرحلة والمحادثة:',
-    buildDataBlock('sales', [{ key: 'family.stage', value: c.stage }, { key: 'family.conversation', value: c.convo, cap: 3000 }]),
+    buildDataBlock('sales', [{ key: 'family.stage', value: c.stage }, { key: 'family.conversation', value: c.convo, cap: 3000 }], { redactNames: c.names }),
   ].join('\n');
   let text: string | null;
   try { text = await ask(ctx, prompt, MAX_OUT.priority); } catch (e) {

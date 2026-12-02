@@ -181,6 +181,19 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const before=await snapshot();await postMissingJournal(ctx(owner),input);expect(await snapshot()).toEqual(before);
     expect(await reversePayment(ctx(admin),reversalInput(p.payment_id,'cash_correction'))).toMatchObject({payment_reversal_id:expect.any(String)});
   });
+  it('t21: a pending refund approval reserves its lot against credit applications, cancelled or executed approvals release it',async()=>{
+    const f=await surplus(),target=await secondInvoice(f);await enable('refund');await enable('credit_application');await cap(true,REFUND_ENABLE_KEY);
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
+    const v=refundInput(f.p.payment_id,String(a.id),250,f.lot),approval=await createRefundApproval(ctx(owner),v);
+    await rejectedMessage(()=>applyCredit(ctx(admin),applicationInput(f.lot,target.i,51)),'credit lot balance exceeded');
+    const in50=applicationInput(f.lot,target.i,50),ok=await applyCredit(ctx(admin),in50);expect(ok.credit_application_id).toBeTruthy();
+    await cancelRefundApproval(ctx(owner),{approval_id:approval.approval_id,reason:'released'});
+    const v2=refundInput(f.p.payment_id,String(a.id),200,f.lot),approval2=await createRefundApproval(ctx(owner),v2);
+    await rejectedMessage(()=>applyCredit(ctx(admin),applicationInput(f.lot,target.i,51)),'credit lot balance exceeded');
+    await recordRefund(ctx(admin),{approval_id:approval2.approval_id,idempotency_key:v2.idempotency_key});
+    const stable=await snapshot();expect(await applyCredit(ctx(admin),in50)).toEqual(ok);expect(await snapshot()).toEqual(stable);
+    expect(await balance(f.f)).toMatchObject({balance:50});
+  });
   it('unallocates a multi-invoice payment to reusable credit without changing original receipts',async()=>{
     const f=await confirmed(),target=await secondInvoice(f);await enable('payment_reversal');await enable('journal_reversal');await enable('credit_application');
     const p=await record(ctx(admin),{family_id:f.f,amount:1000,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:600},{invoice_id:target.i,amount:400}]});
@@ -224,18 +237,18 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await rejected(()=>createRefundApproval(ctx(),unlinked));
     await expect(createRefundApproval(ctx(),unlinked)).rejects.toMatchObject({code:'conflict',message:'refund blocked: confirmed invoice needs a credit note first'}); // QA-I15
     const approved=await createRefundApproval(ctx(owner),v);
-    await applyCredit(ctx(admin),applicationInput(f.lot,target.i,150));
-    await rejected(()=>recordRefund(ctx(admin),{approval_id:approved.approval_id,idempotency_key:v.idempotency_key}));
-    // QA-I32: the pending 200 approval reserves the lot, so the 150 approval needs it cancelled first.
+    // t21: applications respect the pending reservation too — only 100 of the 300 lot is free.
+    await rejectedMessage(()=>applyCredit(ctx(admin),applicationInput(f.lot,target.i,101)),'credit lot balance exceeded');
+    await applyCredit(ctx(admin),applicationInput(f.lot,target.i,100));
+    // QA-I32: the pending 200 approval reserves the lot, so a 150 approval exceeds the free 100.
     await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),150,f.lot)),'refund credit unavailable');
-    await cancelRefundApproval(ctx(owner),{approval_id:approved.approval_id,reason:'amount no longer fits'});
-    const valid=refundInput(f.p.payment_id,String(a.id),150,f.lot),approval=await createRefundApproval(ctx(owner),valid),execute={approval_id:approval.approval_id,idempotency_key:valid.idempotency_key};
+    const execute={approval_id:approved.approval_id,idempotency_key:v.idempotency_key};
     await rejected(()=>recordRefund(ctx(owner),execute));
     const r=await recordRefund(ctx(admin),execute);expect(await balance(f.f)).toMatchObject({balance:0});
     const j=(await rows('journal_entries')).find(x=>x.source_type==='refund'&&x.source_id===r.refund_id)!;
     const lines=(await rows('journal_lines')).filter(l=>l.entry_id===j.id);
-    expect(lines).toHaveLength(2);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_family_credit',debit:150,credit:0}),expect.objectContaining({account_id:'la_cash',debit:0,credit:150})]));
-    expect(await readCreditOrigin(ctx(),f.lot)).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({source_type:'refund',source_id:r.refund_id,amount:-150})])});
+    expect(lines).toHaveLength(2);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_family_credit',debit:200,credit:0}),expect.objectContaining({account_id:'la_cash',debit:0,credit:200})]));
+    expect(await readCreditOrigin(ctx(),f.lot)).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({source_type:'refund',source_id:r.refund_id,amount:-200})])});
     const stable=await snapshot();expect(await recordRefund(ctx(admin),execute)).toEqual(r);expect(await snapshot()).toEqual(stable);
     await rejected(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,1)));
     await enable('payment_reversal');await rejected(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)));

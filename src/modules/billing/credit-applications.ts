@@ -8,6 +8,7 @@ import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
 import { currency,amount,correctionKey,correctionConflict,stageCorrection,creditLot,stageCreditEntry } from './correction-common';
 interface Application{id:string;origin_id:string;invoice_id:string;amount:number;currency:Currency;journal_id:string;created_by:string}
+const RESERVED_LOT="SELECT COALESCE(SUM(a.amount),0) AS s FROM refund_approvals a WHERE a.credit_lot_id=?1 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)";
 const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
 const byKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM credit_applications WHERE idempotency_key_hash=?1').bind(key).first<Application>();
 const result=(a:Application)=>({credit_application_id:a.id,journal_id:a.journal_id});
@@ -24,11 +25,13 @@ export async function applyCredit(ctx:Ctx,input:unknown){
   // Exact replay remains above this rejection; no new application to a paid invoice.
   if(i.status==='paid')return conflict('paid invoice cannot accept credit application');
   if(!Number.isSafeInteger(l.balance)||!['open','partial'].includes(i.status)||!Number.isSafeInteger(i.allocated)||i.allocated<0)return conflict('credit or invoice balance exceeded');
-  if(n>l.balance)return conflict('credit lot balance exceeded');
+  const reserved=(await ctx.db.prepare(RESERVED_LOT).bind(origin).first<{s:number}>())?.s??0;
+  if(!Number.isSafeInteger(reserved)||reserved<0||!Number.isSafeInteger(l.balance-reserved))return conflict('credit lot balance exceeded');
+  if(n>l.balance-reserved)return conflict('credit lot balance exceeded');
   if(n>i.total-i.allocated)return conflict('invoice balance exceeded');
   await guardReconciledInvoice(ctx,id,true);guardActor(ctx,actor);
   ctx.tx.assert(LIVE_FAMILY_SQL,[i.family_id]);ctx.tx.assert(MANAGED,[id]);ctx.tx.assert(ASSERT_INVOICE,[id,i.family_id,cur,i.total,i.status,i.allocated]);
-  ctx.tx.assert('SELECT 1 FROM credit_balance_lots WHERE id=?1 AND family_id=?2 AND currency=?3 AND balance>=?4',[origin,i.family_id,cur,n]);
+  ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[origin,i.family_id,cur,n]);
   const aid=ulid(),at=ctx.now.toISOString(),j=await stageCorrection(ctx,'credit_application',aid,'apply',cur,[{role:'family_credit',debit:n,credit:0},{role:'receivable',debit:0,credit:n}]);
   stageCreditEntry(ctx,'credit_application',aid,origin,cur,-n);
   ctx.tx.run('INSERT INTO credit_applications(id,origin_id,invoice_id,amount,currency,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',[aid,origin,id,n,cur,j.journal_id,key,at,ctx.tx.actor],{entity:'credit_applications',entityId:aid,action:'apply',after:{origin_id:origin,invoice_id:id,amount:n,currency:cur,journal_id:j.journal_id}});

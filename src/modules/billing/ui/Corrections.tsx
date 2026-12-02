@@ -13,7 +13,7 @@ import { canRecord, validId } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number }[] };
-type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null };
+type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; payment_id?: string | null };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
 const REFUND_REASONS = [['service_cancelled', 'الخدمة اتلغت'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
@@ -188,12 +188,12 @@ function RefundApprove({ setup }: { setup: Setup }) {
   useEffect(() => {
     setLots(null); setLotId(''); const f = lookup.facts; if (!f) return; const c = new AbortController();
     api<{ lots: CreditLot[] }>('GET', '/billing/families/' + f.payment.family_id + '/credit?currency=' + f.payment.currency, undefined, c.signal)
-      .then((r) => { if (!c.signal.aborted) setLots(r.lots.filter((l) => l.balance > 0 && l.invoice_id !== null && f.allocations.some((a) => a.invoice_id === l.invoice_id))); }).catch(() => { if (!c.signal.aborted) setLots([]); });
+      .then((r) => { if (!c.signal.aborted) setLots(r.lots.filter((l) => l.balance > 0 && (f.payment.reversed ? l.payment_id === f.payment.id && f.allocations.length === 1 : l.invoice_id !== null && f.allocations.some((a) => a.invoice_id === l.invoice_id)))); }).catch(() => { if (!c.signal.aborted) setLots([]); });
     return () => c.abort();
   }, [lookup.facts]);
-  const lot = lots?.find((l) => l.id === lotId) ?? null, lotAllocation = lot ? lookup.facts?.allocations.find((a) => a.invoice_id === lot.invoice_id) ?? null : null;
+  const lot = lots?.find((l) => l.id === lotId) ?? null, lotAllocation = lot ? (lot.payment_id ? lookup.facts?.allocations[0] ?? null : lookup.facts?.allocations.find((a) => a.invoice_id === lot.invoice_id) ?? null) : null;
   const p = lookup.facts?.payment, amount = parseMinor(amountText), left = p ? Math.min(p.amount - p.refunded, lot ? Math.min(lot.balance, lotAllocation?.amount ?? 0) : Infinity) : 0;
-  const valid = !!p && !p.reversed && amount !== null && amount > 0 && amount <= left && !!who && (!lot || !!lotAllocation);
+  const valid = !!p && (!p.reversed || (!!lot && lot.payment_id === p.id)) && amount !== null && amount > 0 && amount <= left && !!who && (!lot || !!lotAllocation);
   const split = () => { if (lot) return lotAllocation && amount !== null && amount <= lotAllocation.amount ? [{ allocation_id: lotAllocation.id, amount }] : null; let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
   const submit = async () => {
     const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتخصص على الفواتير.'); return; }
@@ -205,7 +205,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
   return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>١. موافقة على مرتجع</legend>
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
-      <label>من رصيد إشعار دائن<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} · فاتورة {l.invoice_id!.slice(-6)}</option>)}</select></label>
+      <label>من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} {l.invoice_id ? ' · فاتورة ' + l.invoice_id.slice(-6) : ' · من إلغاء فاتورة (رصيد الأسرة)'}</option>)}</select></label>
       <label>المبلغ{p ? ` (${p.currency})` : ''}<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && (amount === null || amount > left)} /></label>
       <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{REFUND_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>اللي هيسجّل المرتجع<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">اختار</option>{setup.requesters.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>

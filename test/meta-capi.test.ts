@@ -984,6 +984,21 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = '700000001' AND removed_at IS NOT NULL")).toBe(1);
   });
 
+  it('تدقيق خارجي ٦: صف نشط بهاشات فاضية + سجل معلق بالدليل ← الإزالة بتستخدم هاشات السجل المعلق، ومفيش طلب فاضي بيتبعت', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare(`INSERT INTO meta_audience_members (audience_id, member_hash, audience_key, em_hash, ph_hash, family_id, first_sent_at, last_sent_at, created_at, updated_at)
+      VALUES ('700000001', ?1, 'paid', NULL, NULL, 'fam_x', ?2, ?2, ?2, ?2)`).bind(hex('7'), at).run();
+    await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES ('pend_x', '700000001', ?1, ?2, NULL, 'upload_race_lost', ?3)").bind(hex('7'), hex('8'), at).run();
+    await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_x', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`).bind(JSON.stringify({ member_hashes: [hex('7')] }), at).run();
+    const before = calls.length;
+    await runJobs(local, frt, new Date(), 20);
+    const sent = calls.slice(before).filter((c) => c.url.endsWith('/users'));
+    expect(sent.length).toBe(1);
+    expect(sent[0]!.body.payload.data).toEqual([[hex('8'), '']]);
+  });
+
   it('تدقيق ٣٣ (c): عملية معلقة مفتوحة واحدة لكل (جمهور، عضو)، والمحاولة المعاد جدولتها بتتعدّ', async () => {
     await wipeFamilies();
     await connect({ paid_audience_id: '700000001' });

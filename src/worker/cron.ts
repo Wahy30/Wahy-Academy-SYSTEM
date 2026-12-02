@@ -97,14 +97,14 @@ export async function runDaily(env: Env, rt: Runtime, now: Date) {
       await tx.commitByRuntime();
     } catch (e) {
       failed.push(h.key);
-      await env.DB.batch(
+      try { await env.DB.batch(
         systemAlertStatements(env.DB, {
           dedupeKey: `cron_daily_failed:${h.key}:${today}`,
           title: `شغل الـ Cron اليومي فشل: ${h.key} — ${String((e as Error)?.message ?? e).slice(0, 200)}`,
           actor: 'cron:daily',
           now,
         }),
-      );
+      ); } catch (alertErr) { console.error('cron_alert_write_failed', h.key, String((alertErr as Error)?.message ?? alertErr).slice(0, 120)); } // فشل كتابة التنبيه ميوقفش باقي المهام
     }
   }
   return { today, hooks: rt.daily.length, failed };
@@ -123,14 +123,14 @@ export async function runEvery5m(env: Env, rt: Runtime, now: Date) {
       await tx.commitByRuntime();
     } catch (e) {
       failed.push(h.key);
-      await env.DB.batch(
+      try { await env.DB.batch(
         systemAlertStatements(env.DB, {
           dedupeKey: `cron_5m_failed:${h.key}:${now.toISOString().slice(0, 13)}`,
           title: `شغل الـ Cron (كل ٥ دقايق) فشل: ${h.key} — ${String((e as Error)?.message ?? e).slice(0, 200)}`,
           actor: 'cron:every5m',
           now,
         }),
-      );
+      ); } catch (alertErr) { console.error('cron_alert_write_failed', h.key, String((alertErr as Error)?.message ?? alertErr).slice(0, 120)); }
     }
   }
   return { hooks: rt.every5m.length, failed };

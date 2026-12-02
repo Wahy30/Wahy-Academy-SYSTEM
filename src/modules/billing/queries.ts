@@ -74,7 +74,7 @@ export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Pr
 
 /** للمساعد (billing.read كامل بس): الفواتير المفتوحة اللي عدّى ميعادها، مجمعة بالعملة. */
 export async function overdueSummaryForAssistant(db: D1Database, today: string) {
-  const { results } = await db.prepare(`SELECT currency, COUNT(*) AS n, CAST(SUM(total) AS TEXT) AS total FROM invoices WHERE deleted_at IS NULL AND status IN ('open','partial') AND due_date < ?1 GROUP BY currency`).bind(today).all<{ currency: string; n: number; total: string }>();
+  const { results } = await db.prepare(`SELECT i.currency AS currency, COUNT(*) AS n, CAST(SUM(MAX(i.total-${ALLOCATED},0)) AS TEXT) AS total FROM invoices i WHERE i.deleted_at IS NULL AND i.status IN ('open','partial') AND i.due_date < ?1 GROUP BY i.currency`).bind(today).all<{ currency: string; n: number; total: string }>();
   return results;
 }
 

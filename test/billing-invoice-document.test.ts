@@ -9,6 +9,7 @@ import type { Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { overdueSummaryForAssistant } from '../src/modules/billing/queries';
 import { ulid } from '../src/shared/ulid';
 import { createCard,frt,resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
@@ -41,6 +42,13 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect((await tr.json<{lines:{child_name:string|null}[]}>()).lines.map(l=>l.child_name)).toEqual([null]);
   expect(((await (await doc(inv.invoice_id,'owner')).json<{lines:{child_name:string}[]}>()).lines[0]).child_name).toBe('Fake Child');
   expect((await doc(ulid())).status).toBe(404);expect((await doc('bad')).status).toBe(400);
+  // audit #13: the assistant's overdue total is the remaining balance, not the invoice total
+  expect((await overdueSummaryForAssistant(env.DB,'2026-06-01')).map(r=>[r.n,Number(r.total)])).toEqual([[1,900]]);
+  const pid=ulid();
+  await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',300,'USD',?3,?4,?4,?3,?3,'user:u_admin')",pid,b.family_id,at,'a'.repeat(64));
+  await run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',300,'partial',?4,?4,'user:u_admin')",ulid(),pid,inv.invoice_id,at);
+  await run("UPDATE invoices SET status='partial' WHERE id=?1",inv.invoice_id);
+  expect((await overdueSummaryForAssistant(env.DB,'2026-06-01')).map(r=>[r.n,Number(r.total)])).toEqual([[1,600]]);
   // a draft (second, unconfirmed, other period) returns its status and no image data
   const d2=await createInvoiceDraft(ctx(),{...b,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'} as never);
   const rd=await doc(d2.draft_id);expect(rd.status).toBe(200);expect(await rd.json()).toEqual({draft:{status:'draft',invoice_id:null}});

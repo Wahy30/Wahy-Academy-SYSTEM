@@ -34,6 +34,7 @@ export interface UserRow {
   /** migration 0009: بيزيد مع أي إلغاء جلسات. */
   auth_version: number;
   active: number;
+  updated_at: string;
 }
 
 interface SessionRow {
@@ -275,7 +276,7 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   // المالك والإدارة: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
   if (needsMfa(user) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
 
-  clearFailures(tx, uKey, now);
+  if (!needsMfa(user)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
   const stage: SessionStage = !needsMfa(user) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
   const session = await createSession(tx, c.req.raw, user.id, user.auth_version, stage, null, now);
   if (stage === 'full') markLogin(tx, user.id, now);
@@ -401,10 +402,11 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
   const at = now.toISOString();
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (s.stage === 'full') assertLiveMfaSession(tx, s, now);
+  tx.expect('users', user.id, user.updated_at); // السر المعلق اتبدّل بعد التحقق ← conflict بدل تفعيل قيمة غير اللي اتأكدت (تدقيق خارجي ١٢)
   tx.run(
     `UPDATE users SET totp_secret_enc = totp_pending_enc, totp_pending_enc = NULL, totp_last_step = ?2, updated_at = ?3
-      WHERE id = ?1 AND totp_pending_enc IS NOT NULL`,
-    [user.id, step, at],
+      WHERE id = ?1 AND totp_pending_enc = ?4`,
+    [user.id, step, at, user.totp_pending_enc],
     { entity: 'users', entityId: user.id, action: 'totp_enabled', after: { totp_enabled: true } },
   );
   clearFailures(tx, await usernameKey(user.username), now);

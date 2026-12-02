@@ -643,10 +643,15 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
   for (const m of members.results ?? []) entries.set(m.audience_id + ':' + m.member_hash, { ...m, pendings: [] });
   for (const p of pendingRows) {
     const k = p.audience_id + ':' + p.member_hash, e = entries.get(k);
-    if (e) e.pendings.push({ id: p.id, attempts: p.attempts, audience_id: p.audience_id, member_hash: p.member_hash });
+    if (e) { e.pendings.push({ id: p.id, attempts: p.attempts, audience_id: p.audience_id, member_hash: p.member_hash }); e.em_hash = p.em_hash ?? e.em_hash; e.ph_hash = p.ph_hash ?? e.ph_hash; } // الدليل المحفوظ في السجل المعلق أولى من هاشات فاضية في الدفتر النشط
     else entries.set(k, { audience_id: p.audience_id, member_hash: p.member_hash, em_hash: p.em_hash, ph_hash: p.ph_hash, pendings: [{ id: p.id, attempts: p.attempts, audience_id: p.audience_id, member_hash: p.member_hash }] });
   }
-  const list = [...entries.values()];
+  const all = [...entries.values()];
+  const list = all.filter((m) => m.em_hash || m.ph_hash); // طلب إزالة بدون أي هاش مش بيتبعت ومش بيتعلّم تأكيد
+  for (const m of all) if (!m.em_hash && !m.ph_hash) {
+    tx.run('UPDATE meta_audience_members SET remove_error = ?3, updated_at = ?4 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
+      [m.audience_id, m.member_hash, 'no_identity_evidence', at], { entity: 'meta_audience_members', entityId: m.audience_id + ':' + m.member_hash, action: 'remove_failed' });
+  }
   if (!list.length) return { cursor: 'done', done: true };
   const s = await readCapi(env.DB);
   const client = s ? await capiClient(env, s) : null;

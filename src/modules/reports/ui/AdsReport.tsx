@@ -4,6 +4,7 @@ import { api, type Me } from '../../../web/api';
 import { DataTable, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { todayInCairo } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
+import { MarketingAdsReport } from './MarketingAdsReport';
 
 type Metric = { value: number | null; small_sample: boolean; reason: string | null };
 interface Row {
@@ -23,6 +24,11 @@ function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) 
 }
 const monthStart = () => todayInCairo().slice(0, 8) + '01';
 export function AdsReport({ me }: { me: Me }) {
+  // التسويق ليه شاشته (أرقام إعلانية بس) — التقرير الكامل ملوش غير المالك والإدارة (الخادم بيرد 403 لغيرهم).
+  if (me.user.role === 'marketing') return <MarketingAdsReport />;
+  return <FullAdsReport me={me} />;
+}
+function FullAdsReport({ me }: { me: Me }) {
   const [q, setQ] = useState(() => ({ from: monthStart(), to: todayInCairo(), level: 'campaign' }));
   const [draft, setDraft] = useState(q);
   const { resource, reload } = useResource<Report>(canReadAdsReport(me) ? JSON.stringify(q) : null, s => api('GET', '/reports/ads?' + new URLSearchParams(q), undefined, s));

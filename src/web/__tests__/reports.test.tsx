@@ -39,6 +39,21 @@ describe('reports dashboard pilot',()=>{
     expect(reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname)).toEqual(['/api/reports/funnel','/api/reports/hours','/api/reports/stop-reasons']);
     expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/'))).toBe(true);
   });
+  it('cxn39: marketing ads tab consumes /reports/marketing-ads (never /reports/ads) and shows ad-only metrics with small-sample hiding',async()=>{
+    const actor=me('marketing'),cnt=(v:number|null,s=false)=>({value:v,small_sample:s}),met=(v:number|null,s=false,reason:string|null=null)=>({value:v,small_sample:s,reason});
+    const row={campaign_id:'C1',name:'حملة تجريبية',spend:{native_minor:5000,currency:'USD',usd_minor:5000},counts:{conversations:cnt(30),qualified:cnt(12),trials_booked:cnt(null,true),trials_attended:cnt(null,true),paid_families:cnt(11)},metrics:{cost_per_conversation:met(167),cost_per_qualified_lead:met(417),cost_per_trial_booked:met(null,true),cost_per_trial_attended:met(null,true),cost_per_paying_family_ads_only:met(455),roas_first_month:met(2.5)}};
+    const fetch=vi.fn(async(url:string)=>{
+      if(url==='/api/auth/me')return response(actor);
+      const u=new URL(url,'https://fictional.invalid');
+      if(u.pathname==='/api/reports/marketing-ads')return response({month:u.searchParams.get('month'),closed:true,k:10,rows:[row],total:{...row,campaign_id:null,name:null,metrics:{...row.metrics,hours_added_per_dollar:met(0.5)}},note:'x'});
+      return backend(url);
+    });
+    vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Reports me={actor} initialTab="ads"/>));
+    const paths=reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname);
+    expect(paths).toContain('/api/reports/marketing-ads');expect(paths).not.toContain('/api/reports/ads');
+    expect(host.textContent).toContain('حملة تجريبية');expect(host.textContent).toContain('عينة صغيرة');expect(host.textContent).toContain('$1.67');
+    expect(host.textContent).not.toContain('CAC');
+  });
   it.each([true,false])('renders all Arabic stage labels with catalog available=%s',async available=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>!available&&url.startsWith('/api/settings/labels/')?response({error:{code:'internal'}},500):backend(url)));
     await act(async()=>root.render(<Reports me={me('marketing')}/>));

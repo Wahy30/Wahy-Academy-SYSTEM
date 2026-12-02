@@ -1,5 +1,5 @@
 import './billing.css';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
@@ -68,13 +68,16 @@ export function FinanceSettings({ me }: { me: Me }) {
 }
 /** Staging only (host staging.*; the API also refuses outside APP_ENV=staging): the owner opens the parent portal as a fake family, no email, portal switch untouched. */
 export function PortalPreview({ me }: { me: Me }) {
-  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
-  if (me.user.role !== 'owner' || !window.location.hostname.startsWith('staging.')) return null;
-  const open = async () => { setBusy(true); setErr(null); try { await api('POST', '/portal/preview', {}); window.location.assign('/portal'); } catch (e) { setErr(errorText(e)); setBusy(false); } };
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [list, setList] = useState<{ id: string; name: string | null; invoices: number }[]>([]), [pick, setPick] = useState('');
+  const show = me.user.role === 'owner' && window.location.hostname.startsWith('staging.');
+  useEffect(() => { if (!show) return; const c = new AbortController(); api<{ families: { id: string; name: string | null; invoices: number }[] }>('GET', '/portal/preview-families', undefined, c.signal).then(r => { if (!c.signal.aborted) setList(r.families); }).catch(() => {}); return () => c.abort(); }, [show]);
+  if (!show) return null;
+  const open = async () => { setBusy(true); setErr(null); try { await api('POST', '/portal/preview', pick ? { family_id: pick } : {}); window.location.assign('/portal'); } catch (e) { setErr(errorText(e)); setBusy(false); } };
   return <section className="billing-panel" aria-label="معاينة بوابة ولي الأمر">
     <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
-    <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين.</p>
+    <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
     {err && <p role="alert" className="billing-notice">{err}</p>}
+    <label>أسرة التجربة<select value={pick} onChange={e => setPick(e.target.value)}><option value="">أنسب أسرة تلقائيًا (عليها فواتير)</option>{list.map(f => <option key={f.id} value={f.id}>{(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}</option>)}</select></label>
     <button type="button" className="primary-action" disabled={busy} onClick={() => void open()}>افتح معاينة البوابة</button>
   </section>;
 }

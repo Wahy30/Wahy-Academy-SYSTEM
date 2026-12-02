@@ -83,6 +83,14 @@ export async function endPreviewSessionOnStaffLogout(c: C): Promise<string | nul
   }
   return clearCookie();
 }
+/** Staging only, owner only: the fake families (example.com / example.test) the owner can open the portal as. Names only, no email or phone. */
+export const previewFamilies: RouteHandler = async (c) => {
+  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'not found');
+  const p = c.var.auth?.principal;
+  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner only');
+  const rows = (await c.env.DB.prepare("SELECT f.id, f.parent_name AS name, (SELECT COUNT(*) FROM invoices i WHERE i.family_id = f.id AND i.status <> 'void') AS invoices FROM families f WHERE f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND (lower(f.email) LIKE '%@example.com' OR lower(f.email) LIKE '%@example.test') ORDER BY invoices DESC, f.id LIMIT 60").all<{ id: string; name: string | null; invoices: number }>()).results;
+  return c.json({ families: rows });
+};
 export const previewAsFamily: RouteHandler = async (c) => {
   if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'not found');
   const p = c.var.auth?.principal;

@@ -81,3 +81,16 @@ it('audit names the revoked session (not the new one) and the logout revoke writ
   expect(lg.results.length).toBe(1);
   expect(lg.results[0]!.after_json).toContain('staff_logout');
 });
+it('preview family list: owner on staging only, fake example families only, names without contact data', async () => {
+  await resetFamilies();
+  await createCard('+12125550993', { email: 'list.fake@example.test', parent_name: 'Fake Lister' });
+  await createCard('+12125550994', { email: 'real.person@gmail.com', parent_name: 'Real Person' });
+  const get = (e: Env, role: Role | null) => call(frt, 'GET', '/api/portal/preview-families', { role: role ?? undefined, envOverride: e });
+  expect((await get(prod, 'owner')).status).toBe(404);
+  for (const role of ['admin', 'sales', 'coordinator', 'marketing', 'teacher'] as Role[]) expect([401, 403]).toContain((await get(staging, role)).status);
+  const r = await get(staging, 'owner');
+  expect(r.status).toBe(200);
+  const j = (await r.json()) as { families: { id: string; name: string | null; invoices: number }[] };
+  expect(j.families.map(f => f.name)).toEqual(['Fake Lister']);
+  expect(Object.keys(j.families[0]!).sort()).toEqual(['id', 'invoices', 'name']);
+});

@@ -132,7 +132,7 @@ export async function queueTest(ctx: Ctx, env: Env) {
 export async function client(env: Env, s: Stored | null): Promise<PayPalClient | null> {
   if (!s?.client_id_ciphertext || !s.secret_ciphertext || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injected) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
-  if (s.mode === 'live' && !stagingOutboundAllowed(env)) return null; // staging: PayPal live مقفول (fail-closed)
+  if (s.mode === 'live' && !stagingOutboundAllowed(env, !!injected)) return null; // staging: PayPal live مقفول (fail-closed)
   try {
     const clientId = await openIntegrationValue(env, P, 'client_id:' + s.revision, s.client_id_ciphertext);
     const secret = await openIntegrationValue(env, P, 'secret:' + s.revision, s.secret_ciphertext);

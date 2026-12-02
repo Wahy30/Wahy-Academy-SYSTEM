@@ -217,7 +217,7 @@ function enqueueAudience(tx: HandlerTx, key: AudienceKey, audienceId: string, no
 export async function capiClient(env: Env, s: StoredCapi): Promise<MetaCapiClient | null> {
   if (!s.token_ciphertext || !s.dataset_id || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injectedFetcher) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
-  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed، مفيش CAPI/audience حقيقي
+  if (!stagingOutboundAllowed(env, !!injectedFetcher)) return null; // fail-closed خارج الإنتاج، مفيش CAPI/audience حقيقي
   let token: string;
   try { token = await openIntegrationValue(env, ID, 'token:' + s.revision, s.token_ciphertext); } catch { return null; }
   try { return metaCapiClient({ accessToken: token, datasetId: s.dataset_id, graphVersion: s.graph_version }, injectedFetcher); } catch { return null; }

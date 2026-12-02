@@ -188,7 +188,7 @@ export async function storedClient(env: Env): Promise<{ client: RespondioClient;
   let token: string;
   try { token = await openIntegrationValue(env, ID, 'api_token', s.api_token_ciphertext); } catch { return null; }
   if (env.APP_ENV === 'local' && !injectedFetcher) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
-  if (!stagingOutboundAllowed(env)) return null; // staging: fail-closed، مفيش WhatsApp حقيقي
+  if (!stagingOutboundAllowed(env, !!injectedFetcher)) return null; // fail-closed خارج الإنتاج، مفيش WhatsApp حقيقي
   return { client: respondioClient({ apiToken: token, channelId: s.channel_id }, injectedFetcher), stored: s };
 }
 

@@ -153,6 +153,28 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     expect(title()).toBe('المستخدمين'); // الرابط اتحافظ عليه
     expect((window.history.state as { who?: string } | null)?.who).toBe('fictional-user-a');
   });
+  it('boot with a page+tab the role cannot read goes home, hash replaced (B2/B4: #/reports?tab=ads as sales)', async () => {
+    window.history.replaceState(null, '', '/#/reports?tab=ads');
+    const sales = (): Me => ({ user: { id: 'fictional-sales', name: 'مبيعات تجريبي', username: 'fsales', role: 'sales', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.sales) });
+    vi.stubGlobal('fetch', baseMocks(async () => response(sales())));
+    await render(<App />);
+    // المبيعات reports.read=team مش all: الصفحة نفسها مقفولة له — ومفيش دور يفتح التقارير من غير قراءة الإعلانات (owner/admin/marketing بس)، فسيناريو التاب الممنوع مش موجود أصلًا عند الطرف (B2 اتأكد إنه مش بق).
+    expect(title()).toBe('الرئيسية');
+    expect(window.location.hash).toBe('#/');
+  });
+  it('real history.back() to a previous entry re-tagged as another user bounces home (M4/C1, real traversal)', async () => {
+    window.history.replaceState(null, '', '/');
+    vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
+    await render(<App />);
+    await click('المستخدمين');
+    expect(window.location.hash).toBe('#/users'); // entry1: who=a
+    await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 20)); }); // entry0: who=a
+    window.history.replaceState({ who: 'fictional-user-b' }, '', window.location.href); // نفس المدخل اتسرق/اتبصّى من مستخدم تاني
+    await act(async () => { window.history.forward(); await new Promise((r) => setTimeout(r, 20)); }); // entry1
+    await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 20)); }); // رجوع حقيقي للمدخل الأجنبي
+    expect(title()).not.toBe('المستخدمين');
+    expect(window.location.hash).toBe('#/');
+  });
   it('a malformed hash on boot shows home, not a white screen (H2)', async () => {
     window.history.replaceState(null, '', '/#/families/%E0%A4%A');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));

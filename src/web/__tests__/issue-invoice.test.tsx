@@ -246,6 +246,12 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await start();await click('اختيار الأسرة');
     expect(host.textContent).not.toContain('اتغير من وقت ما اتخزنت المسودة');
   });
+  it('a truncated (unparseable JSON) draft loads safely as no draft (A6: the raw JSON.parse failure path)',async()=>{
+    localStorage.setItem(draftKey,'{"v":1,"at":"2026-12-02T08:00:00.000Z","per'); // JSON مكسور أصلًا
+    await start();await click('اختيار الأسرة');
+    expect(input('تاريخ الاستحقاق').value).toBe(''); // مفيش استرجاع
+    expect(host.textContent).not.toContain('مسودة محفوظة على الجهاز');
+  });
   it('a corrupted/schema-changed draft loads safely as no draft (D13/M9)',async()=>{
     localStorage.setItem(draftKey,JSON.stringify({v:99,at:new Date().toISOString()})); // إصدار أقدم/أحدث
     localStorage.setItem(pickKey,'not json at all');

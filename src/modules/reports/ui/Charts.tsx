@@ -23,6 +23,10 @@ export function LineChart({ points, ariaLabel, format }: { points: readonly Poin
   points.forEach((p, i) => { if (p.value === null) { if (cur.length) segments.push(cur.join(' ')); cur = []; } else cur.push(`${x(i).toFixed(1)},${y(p.value).toFixed(1)}`); });
   if (cur.length) segments.push(cur.join(' '));
   const lastIdx = (() => { for (let i = n - 1; i >= 0; i--) if (points[i]!.value !== null) return i; return -1; })();
+  const tickW = (i: number) => points[i]!.label.length * 7 + 8;
+  const tickIdx: number[] = [];
+  for (let i = n - 1; i >= 0; i--) { const j = tickIdx[tickIdx.length - 1]; if (j === undefined || x(j) - x(i) >= (tickW(i) + tickW(j)) / 2 + 6) tickIdx.push(i); }
+  tickIdx.reverse();
   return <div className="chart-line" dir="ltr">
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} preserveAspectRatio="xMidYMid meet">
       <line className="chart-axis" x1={PX} y1={zeroY} x2={W - PR + 8} y2={zeroY} /><line className="chart-axis" x1={PX} y1={PT} x2={PX} y2={H - PB} />
@@ -30,7 +34,7 @@ export function LineChart({ points, ariaLabel, format }: { points: readonly Poin
       {segments.map((s, i) => <polyline key={i} className="chart-path" points={s} fill="none" />)}
       {points.map((p, i) => p.value === null ? null : <circle key={i} className="chart-dot" cx={x(i)} cy={y(p.value)} r={4} tabIndex={0} aria-label={`${p.label}: ${format(p.value)}`}><title>{`${p.label}: ${format(p.value)}`}</title></circle>)}
       {lastIdx >= 0 && <text className="chart-value" x={x(lastIdx)} y={y(points[lastIdx]!.value!) - 9} textAnchor="end">{format(points[lastIdx]!.value!)}</text>}
-      {points.map((p, i) => i % 2 === 0 || i === n - 1 ? <text key={i} className="chart-tick" x={x(i)} y={H - 12} textAnchor={i === n - 1 && n > 1 ? 'end' : i === 0 && n > 1 ? 'start' : 'middle'}>{p.label}</text> : null)}
+      {tickIdx.map(i => <text key={i} className="chart-tick" x={x(i)} y={H - 12} textAnchor={i === n - 1 && n > 1 ? 'end' : i === 0 && n > 1 ? 'start' : 'middle'}>{points[i]!.label}</text>)}
     </svg>
   </div>;
 }

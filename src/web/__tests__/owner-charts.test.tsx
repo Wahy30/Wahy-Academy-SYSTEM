@@ -148,3 +148,19 @@ describe('LineChart axis margin', () => {
     expect(axis).not.toBeNull();
   });
 });
+
+describe('LineChart tick collision', () => {
+  it('drops ticks that would overlap and keeps the last one', async () => {
+    const pts = Array.from({ length: 14 }, (_, i) => ({ label: `${String((i % 12) + 1).padStart(2, '0')}/26`, value: i + 1 }));
+    await render(<LineChart ariaLabel="t" format={String} points={pts} />);
+    const ticks = [...document.querySelectorAll('text.chart-tick')].filter(t => /\//.test(t.textContent ?? ''));
+    expect(ticks.length).toBeLessThan(14);
+    expect(ticks[ticks.length - 1]!.textContent).toBe('02/26');
+    const xs = ticks.map(t => Number(t.getAttribute('x')));
+    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(5 * 7 + 8);
+  });
+  it('shows every label when there is room', async () => {
+    await render(<LineChart ariaLabel="t" format={String} points={[{ label: 'a', value: 1 }, { label: 'b', value: 2 }]} />);
+    expect([...document.querySelectorAll('text.chart-tick')].map(t => t.textContent)).toEqual(expect.arrayContaining(['a', 'b']));
+  });
+});

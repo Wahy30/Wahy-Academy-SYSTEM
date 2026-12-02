@@ -288,17 +288,18 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
     // كارت تاني لسه ممنوع على نفس القناة وبيشارك نفس الرقم/الإيميل ← الـ hash ده بيفضل مكبوت (مراجعة Gemini N1 على جزء ٣٩).
     const flagCol = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
     const others = (await db.prepare(
-      `SELECT DISTINCT f.id FROM families f
-         JOIN families g ON g.id = f.id OR g.merged_into_id = f.id
-        WHERE f.${flagCol} = 1 AND f.id <> ?1 AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL
-         AND ((?2 IS NOT NULL AND g.email IS NOT NULL AND lower(trim(g.email)) = lower(trim(?2)))
+      `WITH RECURSIVE chain(fid, root) AS (
+         SELECT id, id FROM families WHERE ${flagCol} = 1 AND id <> ?1 AND deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL
+         UNION ALL SELECT f.id, c.root FROM families f JOIN chain c ON f.merged_into_id = c.fid)
+       SELECT DISTINCT chain.root AS id FROM chain JOIN families g ON g.id = chain.fid
+        WHERE ((?2 IS NOT NULL AND g.email IS NOT NULL AND lower(trim(g.email)) = lower(trim(?2)))
            OR EXISTS (SELECT 1 FROM family_contacts c WHERE c.family_id = g.id AND c.phone_e164 IN (SELECT value FROM json_each(?3))))`,
     ).bind(id, before.email, JSON.stringify(phones)).all<{ id: string }>()).results;
     const keep = new Set<string>();
     for (const o of others) {
       for (const i of await cardSuppressionIdentities(db, [o.id])) keep.add(i.kind + ':' + i.hash);
       // الكارت الناتج من دمج: هويات الكروت المندمجة فيه (وصفوف الكبت اللي كتبها) لسه مطلوبة.
-      const merged = (await db.prepare('SELECT id FROM families WHERE merged_into_id = ?1').bind(o.id).all<{ id: string }>()).results.map((r) => r.id);
+      const merged = (await db.prepare(MERGED_CHAIN_SQL).bind(o.id).all<{ id: string }>()).results.map((r) => r.id);
       if (merged.length) for (const i of await cardSuppressionIdentities(db, merged)) keep.add(i.kind + ':' + i.hash);
     }
     const liftIds = [...(await suppressionMatchIdentities({ email: before.email, phones })), ...own].filter((i) => !keep.has(i.kind + ':' + i.hash));

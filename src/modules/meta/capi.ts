@@ -453,8 +453,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
       return finish(sent0 === 0 ? 'empty' : 'done', sent0, null, run.removed_count ?? 0);
     }
     try {
-      const r = await client.removeAudienceBatch(run.audience_id, rem.map((m) => [m.em_hash ?? '', m.ph_hash ?? '']));
-      if (r.received < rem.length) throw new MetaCapiError('partial_remove', true);
+      await client.removeAudienceBatch(run.audience_id, rem.map((m) => [m.em_hash ?? '', m.ph_hash ?? ''])); // exactAck في العميل بيضمن التطابق أو يرمي invalid_response
     } catch (e) {
       const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
       if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);
@@ -520,8 +519,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   try {
     if (rows.length) { // usersreplace بصفوف فاضية ممنوع حتى في آخر صفحة (ذيل من غير قنوات اتصال) — جلسة ميتا بتنقضي والسجل هو المرجع
       const total = seq === 1 ? await audienceFamiliesCount(env.DB, run.audience_key) : run.families_sent + rows.length;
-      const ack = await client.replaceAudienceBatch(run.audience_id, rows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) });
-      if (ack.received < rows.length) throw new MetaCapiError('partial_upload', true); // تأكيد ناقص = ممنوع تسجيل الدفعة كلها ناجحة (مراجعة 28 H2)
+      await client.replaceAudienceBatch(run.audience_id, rows.map((r) => [r.em, r.ph]), { id: run.session_id, seq, last, estimatedTotal: Math.max(total, 1) }); // exactAck بيضمن التطابق أو يرمي — مفيش تسجيل جزئي
     }
   } catch (e) {
     const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
@@ -574,8 +572,7 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
   for (const m of list) byAudience.set(m.audience_id, [...(byAudience.get(m.audience_id) ?? []), m]); // S6: الإزالة لجمهور السطر نفسه حتى لو الإعدادات اتغيرت — طلب الخصوصية ميتأجلش
   for (const [audId, list] of byAudience) {
     try {
-      const r = await client.removeAudienceBatch(audId, list.map((m) => [m.em_hash ?? '', m.ph_hash ?? '']));
-      if (r.received < list.length) throw new MetaCapiError('partial_remove', true);
+      await client.removeAudienceBatch(audId, list.map((m) => [m.em_hash ?? '', m.ph_hash ?? ''])); // exactAck في العميل بيضمن التطابق أو يرمي invalid_response
     } catch (e) {
       const err = e instanceof MetaCapiError ? e : new MetaCapiError('network', true);
       if (err.retryable && job.attempts < 3) throw new Error('meta audience remove failed: ' + err.code);

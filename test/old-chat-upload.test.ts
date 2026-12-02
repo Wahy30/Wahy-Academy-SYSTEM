@@ -69,7 +69,7 @@ describe('historical archive owner-only transport',()=>{
   });
   it('reserves daily quota atomically, defers unavailable provider and resumes next UTC day with a stub',async()=>{
     const run=vi.fn(async(_model:string,_input:{prompt:string;max_tokens:number})=>({response:'schedule_interest'}));
-    const stub={...env,APP_ENV:'staging' as const,OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}};
+    const stub={...env,APP_ENV:'staging' as const,STAGING_OUTBOUND_ENABLED:'yes',OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}};
     const cfg=await req('PATCH',settings,'owner',{provider:'workers_ai',daily_neurons:50},stub);expect(cfg.status).toBe(200);
     const staged=await req('POST',root,'owner',await body(),stub);expect(staged.status).toBe(202);
     const [a,b]=staged.json.rows,day1=new Date('2026-11-28T12:00:00Z'),day2=new Date('2026-11-29T12:00:00Z');
@@ -88,12 +88,19 @@ describe('historical archive owner-only transport',()=>{
   it('does not call a real service; mock binding gets only boolean signals, output is validated',async()=>{
     const raw='Fictional child Example, +12025550101 fake@example.test asks price.';
     const run=vi.fn(async(_model:string,_input:{prompt:string;max_tokens:number})=>({response:'price_question'}));
-    const stub={...env,APP_ENV:'staging' as const,OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}};
+    const stub={...env,APP_ENV:'staging' as const,STAGING_OUTBOUND_ENABLED:'yes',OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}};
     const config={provider:'workers_ai' as const,daily_neurons:100};
     expect(providerClassifier({...stub,OLD_CHAT_REAL_ENABLED:undefined},config)).toBeNull();
     expect(await providerClassifier(stub,config)!.classify(raw)).toEqual({category:'price_question',priority:'warm'});
     const prompt=run.mock.calls[0]![1].prompt;for(const x of [raw,'Example','12025550101','fake@example.test'])expect(prompt).not.toContain(x);
     expect(await providerClassifier(stub,config)!.classify('ماتتواصلوش مرة تانية')).toEqual({category:'opt_out',priority:'cold'});expect(run).toHaveBeenCalledTimes(1);
     run.mockResolvedValueOnce({response:'arbitrary output'});await expect(providerClassifier(stub,config)!.classify(raw)).rejects.toThrow('old chat classifier failed');
+  });
+  it('fail-closed على حارس الإرسال المشترك: مفتاحا old-chat مفتوحين والمحول موجود لكن STAGING_OUTBOUND_ENABLED غايب ← صفر استدعاء للمحول (مراجعة 29 #3)',async()=>{
+    const run=vi.fn(async(_model:string,_input:{prompt:string;max_tokens:number})=>({response:'schedule_interest'}));
+    const stub={...env,APP_ENV:'staging' as const,OLD_CHAT_REAL_ENABLED:'yes',OLD_CHAT_FREE_PLAN_CONFIRMED:'yes',AI:{run}}; // من غير STAGING_OUTBOUND_ENABLED
+    const config={provider:'workers_ai' as const,daily_neurons:100};
+    expect(providerClassifier(stub,config)).toBeNull(); // الحارس المشترك بيغطي المصنف كمان
+    expect(run).not.toHaveBeenCalled();
   });
 });

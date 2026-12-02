@@ -33,6 +33,20 @@ export function packageLabel(key: string | null | undefined, lang: InvoiceLang, 
   const m = /^m(\d{1,3})_w(\d{1,2})$/.exec(key);
   return m ? m[1] + ' min × ' + m[2] + ' per week' : undefined;
 }
+/** canvas: بعض المتصفحات (iOS) مش بتحترم علامات العزل، فنشيل علامة العزل الخارجية ونضبط c.direction صراحة (رقم واتساب / اسم مختلط). */
+export function splitIsolate(t: string, base: 'ltr' | 'rtl'): { text: string; dir: 'ltr' | 'rtl' } {
+  const first = t.charAt(0), last = t.charAt(t.length - 1);
+  if ((first === '\u2066' || first === '\u2067' || first === '\u2068') && last === '\u2069') {
+    const inner = t.slice(1, -1);
+    if (!/[\u2066-\u2069]/.test(inner)) {
+      if (first === '\u2066') return { text: inner, dir: 'ltr' };
+      if (first === '\u2067') return { text: inner, dir: 'rtl' };
+      const m = /[A-Za-z\u0600-\u06FF]/.exec(inner);
+      return { text: inner, dir: m ? (m[0] < '\u0600' ? 'ltr' : 'rtl') : base };
+    }
+  }
+  return { text: t, dir: base };
+}
 const isolateLtr = (t: string) => '\u2066' + t + '\u2069';
 /** أسفل الفاتورة كله من إعدادات الأكاديمية؛ أي حقل فاضي مش بيظهر. */
 export function buildFooter(a: AcademyInfo, lang: InvoiceLang): InvoiceFooterRow[] {
@@ -131,7 +145,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       if (typeof paid === 'number' && Number.isSafeInteger(paid) && paid >= 0) extra.push({ label: T.paid, value: m(paid) });
       extra.push({ label: T.amountDue, value: m(rem) });
     }
-    asOf = T.asOf + ' ' + dmy(date) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
+    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + dmy(date) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
   }
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency),
@@ -173,7 +187,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   c.fillStyle = '#B8892F'; c.fillRect(0, 170, W, 8);
   // كل الإحداثيات مكتوبة للتخطيط العربي (RTL). الإنجليزي نفس التخطيط متعاكس يمين/شمال.
   const X = (x: number) => rtl ? x : W - x, flip = (a: CanvasTextAlign): CanvasTextAlign => rtl || a === 'center' ? a : a === 'right' ? 'left' : 'right';
-  const text = (t: string, x: number, y: number, size: number, color: string, weight = '400', align: CanvasTextAlign = 'right', max = W - 2 * PAD) => { let sz = size; c.font = weight + ' ' + sz + 'px ' + FONT; while (sz > 18 && c.measureText(t).width > max) { sz -= 2; c.font = weight + ' ' + sz + 'px ' + FONT; } c.fillStyle = color; c.textAlign = flip(align); c.fillText(t, X(x), y); };
+  const text = (t: string, x: number, y: number, size: number, color: string, weight = '400', align: CanvasTextAlign = 'right', max = W - 2 * PAD) => { const sp = splitIsolate(t, rtl ? 'rtl' : 'ltr'); t = sp.text; c.direction = sp.dir; let sz = size; c.font = weight + ' ' + sz + 'px ' + FONT; while (sz > 18 && c.measureText(t).width > max) { sz -= 2; c.font = weight + ' ' + sz + 'px ' + FONT; } c.fillStyle = color; c.textAlign = flip(align); c.fillText(t, X(x), y); c.direction = rtl ? 'rtl' : 'ltr'; };
   // اللوجو شفاف (كريمي وذهبي): بيترسم مباشرة على الشريط الأخضر بنسبته الأصلية، من غير مربع أبيض
   const LH = 136, LW = logo ? Math.round(LH * (logo.naturalWidth || 1) / (logo.naturalHeight || 1)) : 0;
   if (logo) c.drawImage(logo, rtl ? W - PAD - LW : PAD, 17, LW, LH);
@@ -217,9 +231,9 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   for (const f of model.footer) {
     if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? '#172B26' : '#5A6B66', f.title ? '700' : '400', 'center'); y += 44; continue; }
     // أيقونة + نص في مجموعة واحدة متوسطة السطر
-    c.font = '400 26px ' + FONT; const tw = Math.min(c.measureText(f.text).width, W - 2 * PAD - ICON - 16), total = ICON + 14 + tw, x0 = (W - total) / 2;
+    const sp = splitIsolate(f.text, rtl ? 'rtl' : 'ltr'); c.direction = sp.dir; c.font = '400 26px ' + FONT; const tw = Math.min(c.measureText(sp.text).width, W - 2 * PAD - ICON - 16), total = ICON + 14 + tw, x0 = (W - total) / 2;
     drawIcon(c, f.icon, x0, y - ICON + 6);
-    c.font = '400 26px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = 'left'; c.fillText(f.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16);
+    c.font = '400 26px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = 'left'; c.fillText(sp.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16); c.direction = rtl ? 'rtl' : 'ltr';
     y += 44;
   }
   if (model.asOf) { text(model.asOf, W / 2, y, 24, '#5A6B66', '400', 'center'); y += 44; }

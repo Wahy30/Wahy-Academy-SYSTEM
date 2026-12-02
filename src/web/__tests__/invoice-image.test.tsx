@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { buildStoredInvoiceModel, renderInvoicePng, buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
+import { buildStoredInvoiceModel, splitIsolate, renderInvoicePng, buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
 import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
@@ -94,6 +94,8 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(unpaid.balance).toMatchObject({ kind: 'unpaid', pill: 'Unpaid', overdue: 'Overdue', amount: 'USD 60.00'.length ? expect.any(String) : '' });
   expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
   expect(unpaid.asOf).toBe('Payment status as of 20/02/2027 12:30 Cairo time');
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).asOf).toBeUndefined(); // paid: no as-of line
+  expect(b({ status: 'void' }).asOf).toBeUndefined();
   expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }).balance).toMatchObject({ kind: 'partial', pill: 'Partially paid' });
   expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }).balance?.overdue).toBeUndefined();
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).balance).toMatchObject({ kind: 'paid', pill: 'Paid' });
@@ -105,3 +107,10 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe('غير مسدّدة');
   expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });
+
+it('phone, email and site keep LTR order; mixed names follow the first strong letter', () => {
+    expect(splitIsolate('\u2066+201043183391\u2069', 'rtl')).toEqual({ text: '+201043183391', dir: 'ltr' });
+    expect(splitIsolate('\u2068QA-أحمد\u2069', 'rtl')).toEqual({ text: 'QA-أحمد', dir: 'ltr' });
+    expect(splitIsolate('\u2068أحمد QA\u2069', 'ltr')).toEqual({ text: 'أحمد QA', dir: 'rtl' });
+    expect(splitIsolate('plain', 'rtl')).toEqual({ text: 'plain', dir: 'rtl' });
+  });

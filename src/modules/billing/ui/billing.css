@@ -36,10 +36,10 @@
 /* QA على 02k: الجدول (٧٤١px) أوسع من الغلاف (٦٣٠px) عند 1024 ← سكرول داخلي.
    تحت 1100px: شيل الـ min-width وضيّق الحشو عشان الجدول يدخل الغلاف، وخلية الحالة تفضل nowrap. */
 @media (max-width: 1100px) {
-  .billing-scroll table { min-width: 0; }
-  .billing-scroll td, .billing-scroll th { padding: .5rem .45rem; font-size: .8rem; }
-  .billing-scroll .cell-status { min-width: 5.5rem; }
-  .billing-scroll .cell-id { max-width: 7rem; }
+  .billing-scroll.overdue-table table { min-width: 0; }
+  .billing-scroll.overdue-table td, .billing-scroll.overdue-table th { padding: .5rem .45rem; font-size: .8rem; }
+  .billing-scroll.overdue-table .cell-status { min-width: 5.5rem; }
+  .billing-scroll.overdue-table .cell-id { max-width: 7rem; }
 }
 .billing-scroll tbody tr:hover { background: #fcf9f2; }
 .billing-money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: #2e342b; display: inline-block; letter-spacing: .015em; }

@@ -24,6 +24,7 @@ export const lookup: RouteHandler = async (c) => c.json(await s.lookupPhone(ctx(
 export const get: RouteHandler = async (c) => c.json(await s.getCard(ctx(c), p(c, 'id')));
 export const create: RouteHandler = async (c) => c.json(await s.createFamily(ctx(c), await body(c)), 201);
 export const update: RouteHandler = async (c) => c.json(await s.updateFamily(ctx(c), p(c, 'id'), await body(c)));
+export const backfillOptOutSuppression: RouteHandler = async (c) => c.json(await s.backfillOptOutSuppression(ctx(c)));
 export const optOut: RouteHandler = async (c) => c.json(await s.setOptOut(ctx(c), p(c, 'id'), await body(c)));
 
 export const addContact: RouteHandler = async (c) => c.json(await s.addContact(ctx(c), p(c, 'id'), await body(c)), 201);

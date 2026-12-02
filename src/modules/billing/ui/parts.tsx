@@ -11,7 +11,7 @@ export function Result<T>({resource,reload,children}:{resource:Resource<T>;reloa
   if(resource.status==='ready')return <>{children(resource.data)}</>;
   return <LoadingState/>;
 }
-export function Table({label,children}:{label:string;children:ReactNode}){return <div className="billing-scroll" role="region" aria-label={label} tabIndex={0}><DataTable label={label}>{children}</DataTable></div>;}
+export function Table({label,children,className}:{label:string;children:ReactNode;className?:string}){return <div className={'billing-scroll'+(className?' '+className:'')} role="region" aria-label={label} tabIndex={0}><DataTable label={label}>{children}</DataTable></div>;}
 // CSS selects exactly one presentation; both use the same row values and actions.
 export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode};
 function RowId({value,mobile=false}:{value:string;mobile?:boolean}){return <bdi className={'billing-id '+(mobile?'billing-full-id':'billing-truncated-id')} dir="ltr" title={value}>{value}</bdi>;}

@@ -11,7 +11,8 @@ export const EVENT_NAMES = [
   'family.prioritySuggested', // مرحلة ٢
   'family.merged', // مهمة ٣: كل وحدة فيها family_id تنقل صفوفها من source لـ target
   'family.mergeAuditRedaction', // post-commit erasure cleanup for a delayed merge
-  'family.anonymized', // مهمة ٣: كل وحدة تمسح البيانات الشخصية عندها للأسرة دي
+  'family.anonymized',
+  'families.optOutSuppressionBackfilled', // مهمة ٣: كل وحدة تمسح البيانات الشخصية عندها للأسرة دي
   'trial.booked',
   'trial.rescheduled',
   'trial.attended',
@@ -86,6 +87,7 @@ export interface EventPayloads {
   'family.prioritySuggested': { familyId: Ulid; priority: 'hot' | 'warm' | 'cold'; /** مفتاح من PRIORITY_REASON_KEYS (مفيش نص حر في الأحداث). */ reason: string };
   'family.merged': { targetFamilyId: Ulid; sourceFamilyId: Ulid };
   'family.anonymized': { familyId: Ulid };
+  'families.optOutSuppressionBackfilled': { at: IsoDateTime; families: number; rows: number; unrecoverableAnonymized: number };
   'family.mergeAuditRedaction': { familyId: Ulid; unit: 'subscriptions' | 'pipeline' | 'trials' };
   'trial.booked': { trialId: Ulid; familyId: Ulid; childId: Ulid; teacherId: Ulid; startsAt: IsoDateTime };
   'trial.rescheduled': { trialId: Ulid; familyId: Ulid; newTrialId: Ulid };

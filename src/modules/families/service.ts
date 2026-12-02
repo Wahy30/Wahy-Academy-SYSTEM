@@ -285,6 +285,37 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   return getCard(ctx, id);
 }
 
+/** م1112/P1: ملء رجعي لسجل الكبت للكروت اللي اتمنعت قبل وجود السجل (ترحيل 0118).
+ * Job وليس SQL لأن الهاش محتاج sha256. بيكتب لكل كارت ممنوع (غير مخفي) كل هوياته الحية،
+ * وبيعدّ الكروت المخفية الممنوعة اللي ميقدرش يسترجع هوياتها (رقمها/إيميلها اتمسحوا). */
+export async function backfillOptOutSuppression(ctx: Ctx) {
+  const { db, tx, now } = ctx;
+  const at = now.toISOString();
+  const flagged = (
+    await db
+      .prepare(`SELECT id, contact_opt_out, ads_opt_out, email FROM families WHERE (contact_opt_out = 1 OR ads_opt_out = 1) AND anonymized_at IS NULL AND deleted_at IS NULL`)
+      .all<{ id: string; contact_opt_out: number; ads_opt_out: number; email: string | null }>()
+  ).results;
+  let rows = 0;
+  for (const f of flagged) {
+    const phones = (
+      await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL').bind(f.id).all<{ phone_e164: string }>()
+    ).results.map((r) => r.phone_e164);
+    const ids = await suppressionIdentities({ email: f.email, phones });
+    if (f.contact_opt_out === 1) { writeSuppression(tx, 'messages', ids, f.id, at); rows += ids.length; }
+    if (f.ads_opt_out === 1) { writeSuppression(tx, 'ads', ids, f.id, at); rows += ids.length; }
+  }
+  const unrecoverable = (
+    await db
+      .prepare(`SELECT COUNT(*) AS n FROM families WHERE (contact_opt_out = 1 OR ads_opt_out = 1) AND anonymized_at IS NOT NULL`)
+      .first<{ n: number }>()
+  )!.n;
+  // تسجيل التشغيل كحدث (جدول settings ملك موديول core — الحارس بيمنع الكتابة فيه من هنا).
+  tx.emit('families.optOutSuppressionBackfilled', { at, families: flagged.length, rows, unrecoverableAnonymized: unrecoverable });
+  await commit(tx);
+  return { families: flagged.length, rows, unrecoverable_anonymized: unrecoverable };
+}
+
 // ---------- الأرقام ----------
 
 export async function addContact(ctx: Ctx, familyId: string, input: Input) {

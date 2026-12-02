@@ -37,7 +37,7 @@ export function writeSuppression(tx: TxLike, channel: OptOutChannel, ids: readon
        ON CONFLICT (channel, identity_kind, identity_hash) DO UPDATE SET lifted_at = NULL,
          reason = CASE WHEN opt_out_suppression.reason = 'erasure' THEN 'erasure' ELSE excluded.reason END`,
       [rowId, channel, idn.kind, idn.hash, familyId, reason, at, tx.actor],
-      { entity: 'opt_out_suppression', entityId: rowId, action: 'suppress', after: { channel, identity_kind: idn.kind, identity_hash: idn.hash, family_id: familyId, reason } },
+      { entity: 'opt_out_suppression', entityId: rowId, action: 'suppress', after: { channel, identity_kind: idn.kind, identity_hash: idn.hash, family_id: familyId, reason_requested: reason, note: 'صف erasure موجود بيفضل erasure مهما كان المطلوب' } },
     );
   }
 }

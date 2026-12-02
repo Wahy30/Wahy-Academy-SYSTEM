@@ -190,3 +190,32 @@ describe('تشديدات مراجعة م112 (S7: تعديل الإيميل)', ()
     expect(await flags(b.family.id)).toMatchObject({ contact_opt_out: 1 });
   });
 });
+
+describe('تشديدات مراجعة م112 (P1: الملء الرجعي)', () => {
+  it('كارت قديم متعلّم عليه المنع قبل وجود السجل ← بعد الملء الرجعي كارت جديد بنفس الرقم يبدأ ممنوع (S1)', async () => {
+    const c = await createCard('+12125550210', { email: 'fake.legacy@example.test' });
+    // محاكاة كارت قديم: العلم مرفوع يدويًا من غير صفوف كبت.
+    await env.DB.prepare('UPDATE families SET contact_opt_out = 1, contact_opt_out_at = ?2 WHERE id = ?1').bind(c.family.id, new Date().toISOString()).run();
+    expect((await supRows()).results.length).toBe(0);
+    const r = await req('POST', '/families/backfill-opt-out-suppression', 'admin', {});
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ families: 1, unrecoverable_anonymized: 0 });
+    expect((r.json as { rows: number }).rows).toBe(2); // رقم + إيميل
+    // إعادة التشغيل idempotent.
+    const r2 = await req('POST', '/families/backfill-opt-out-suppression', 'admin', {});
+    expect((r2.json as { rows: number }).rows).toBe(2);
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(c.family.id).run();
+    const c2 = await createCard('+12125550210', { email: 'fake.legacy@example.test' });
+    expect(await flags(c2.family.id)).toMatchObject({ contact_opt_out: 1, ads_opt_out: 0 }); // رسايل بس — العلم الأصلي رسايل
+  });
+
+  it('كارت مخفي متعلّم عليه المنع قبل التشديد بيتعدّ كغير قابل للاسترجاع', async () => {
+    const x = await createCard('+12125550211', { email: 'fake.gone@example.test' });
+    await env.DB.prepare("UPDATE families SET contact_opt_out = 1, anonymized_at = ?2, email = NULL, portal_auth_version = portal_auth_version + 1 WHERE id = ?1").bind(x.family.id, new Date().toISOString()).run();
+    await env.DB.prepare('DELETE FROM family_contacts WHERE family_id = ?1').bind(x.family.id).run();
+    const r = await req('POST', '/families/backfill-opt-out-suppression', 'admin', {});
+    expect(r.status).toBe(200);
+    expect((r.json as { unrecoverable_anonymized: number }).unrecoverable_anonymized).toBe(1);
+    expect((r.json as { rows: number }).rows).toBe(0);
+  });
+});

@@ -61,7 +61,7 @@ async function creditFixture(phone:string){
 const expenseVoid=(expense_id:string)=>voidExpense(c(),{expense_id,expected_version:2,reason_code:'correction'});
 async function expense(){
  const e=await createExpense(c(),{expense:{category_code:'software',currency:'USD',amount:1000,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:key()});
- await confirmExpense(c(),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});return e.expense_id;
+ await confirmExpense(oc(),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});return e.expense_id; // maker/checker (م83): owner confirms admin's draft
 }
 async function payrollDraft(teacher_id:string,currency:'USD'|'EGP'='USD',creator:Principal=owner){
  return (await createPayroll(ctx(creator,env.DB,jan),{payroll:{category_code:'teacher_pay',currency,amount:1000,period_start:'2026-01-01',period_end:day,teacher_id},idempotency_key:key()})).payroll_id;
@@ -390,7 +390,7 @@ it.sequential('AC-23 OBSERVED control: managed invoice confirmation with a clock
  await observedClosedJan(async()=>{
   // Generic conflict also covers duplicate causes; this pins the message,
   // not proof that the closed-period cause is isolated from duplicate causes.
-  const err=await rejection(()=>confirmInvoiceDraft(c(),{draft_id:draft.draft_id}));expect(err.message).toContain('invoice confirmation conflicts with existing records');
+  const err=await rejection(()=>confirmInvoiceDraft(c(),{draft_id:draft.draft_id}));expect(err.message).toContain('this or a later accounting period is closed; reopen that period first');
   expect(await stmt('SELECT status FROM invoice_draft_state WHERE draft_id=?1',draft.draft_id).first()).toEqual({status:'draft'});
  });
  const confirmed=await confirmInvoiceDraft(c(),{draft_id:draft.draft_id});expect(await posted('invoice',confirmed.invoice_id)).toHaveLength(1);

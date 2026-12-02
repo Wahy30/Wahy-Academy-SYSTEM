@@ -3,7 +3,8 @@ import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,ledgerAuth,guardActor } from './ledger-common';
+import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
+import { ApiError } from '../../contracts/api';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
@@ -36,6 +37,18 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','deferral_reason']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await expenseState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed');
+  // t21: the creator or last editor cannot confirm their own draft (sole-owner exception OFF in ledger-common).
+  const draftAuthor="SELECT created_by FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='draft'";
+  const editor=await ctx.db.prepare(draftAuthor).bind(id,version).first<{created_by:string}>();
+  const creator=await ctx.db.prepare('SELECT created_by FROM expenses WHERE id=?1').bind(id).first<{created_by:string}>();
+  if(!editor||!creator)return conflict('expense draft changed');
+  let soleOwner=false;
+  if(creator.created_by===ctx.tx.actor||editor.created_by===ctx.tx.actor){
+    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
+    soleOwner=await guardDistinctConfirmer(ctx,creator.created_by,editor.created_by);
+  }
+  ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='draft' AND created_by=?3",[id,version,editor.created_by]);
+  ctx.tx.assert("SELECT 1 FROM expenses WHERE id=?1 AND created_by=?2",[id,creator.created_by]);
   if(reason!==null)requireAccountingReason('expense_defer',reason);
   await enabledSource(ctx,'expense');const today=cairoToday(ctx.now);
   if(e.expense_date>today)return conflict('expense date is in the future');
@@ -43,7 +56,7 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
   const day=reason===null?e.expense_date:await deferralDay(ctx,e.expense_date),category=await expenseCategory(ctx,e.category_code);
   guardActor(ctx,actor);guardExpense(ctx,e);
   const j=await stageExpenseAccrual(ctx,'expense',id,'confirm',day,e.currency,e.amount,category);
-  stageExpenseHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason);
+  stageExpenseHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason,soleOwner);
   try{await ctx.tx.commit();}catch(err){if(!expenseConflict(err))throw err;const winner=await expenseState(ctx.db,id);if(winner?.status==='confirmed'&&winner.version===version+1&&winner.posting_date===day&&winner.reason_code===reason){await ledgerAuth(ctx);return readReplay(ctx,winner);}return conflict('expense confirmation changed');}
   return {expense_id:id,version:version+1,journal_id:j.journal_id};
 }

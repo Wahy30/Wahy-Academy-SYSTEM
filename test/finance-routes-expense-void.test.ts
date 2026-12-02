@@ -22,7 +22,7 @@ const e = (id: string, a = '') => '/billing/expenses/' + id + (a ? '/' + a : '')
 async function confirmed() {
   await setSource('expense', true);
   const id = (await ok<{ expense_id: string }>(http('POST', '/billing/expenses', { role: 'admin', body: { expense: facts(), idempotency_key: uuid() } }))).expense_id;
-  const c = await ok<{ version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'admin', body: { expense_id: id, expected_version: 1, deferral_reason: null } }));
+  const c = await ok<{ version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'owner', body: { expense_id: id, expected_version: 1, deferral_reason: null } }));
   return { id, version: c.version, journal_id: c.journal_id };
 }
 describe('QA-I33: void a confirmed expense with a reason (reversing entry)', () => {

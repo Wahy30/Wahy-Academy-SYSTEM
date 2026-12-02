@@ -21,8 +21,8 @@ function ctx(p:Principal=admin):Ctx{return {db:env.DB,now,auth:authorize(p,'bill
 const stmt=(s:string,...a:unknown[])=>env.DB.prepare(s).bind(...a);
 const run=(s:string,...a:unknown[])=>stmt(s,...a).run();
 const snap=()=>Promise.all(['expense_history','payroll_history','ad_spend_entries','ad_spend_postings','journal_entries','journal_lines','audit_log','events'].map(async t=>(await stmt('SELECT * FROM '+t+' ORDER BY id').all()).results));
-async function reject(table:string,index:number,value:unknown,operation:(c:Ctx)=>Promise<unknown>){
- const c=ctx(),write=c.tx.run.bind(c.tx);let changed=0;
+async function reject(table:string,index:number,value:unknown,operation:(c:Ctx)=>Promise<unknown>,p:Principal=admin){
+ const c=ctx(p),write=c.tx.run.bind(c.tx);let changed=0;
  c.tx.run=(sql,params,audit)=>{if(sql.startsWith('INSERT INTO '+table+'(')){changed++;const a=[...params];a[index]=value;return write(sql,a,audit);}return write(sql,params,audit);};
  const before=await snap();await expect(operation(c)).rejects.toMatchObject({code:'conflict'});expect(changed).toBe(1);expect(await snap()).toEqual(before);
 }
@@ -56,8 +56,8 @@ it('A20 DB guards reject cross-operation, numeric and null reasons without parti
 
  await run("INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,'2026-01',?2,'user:u_owner')",ulid(),at);
  const e2=await expense(),p2=await payroll(),ed={expense_id:e2,expected_version:1,deferral_reason:'late_expense'},pd={payroll_id:p2,expected_version:1,deferral_reason:'late_salary'};
- await reject('expense_history',14,'late_salary',c=>confirmExpense(c,ed));await reject('payroll_history',13,'late_expense',c=>confirmPayroll(c,pd));
- await confirmExpense(ctx(),ed);await confirmPayroll(ctx(),pd);
+ await reject('expense_history',14,'late_salary',c=>confirmExpense(c,ed),owner);await reject('payroll_history',13,'late_expense',c=>confirmPayroll(c,pd));
+ await confirmExpense(ctx(owner),ed);await confirmPayroll(ctx(),pd);
  const ev={expense_id:e2,expected_version:2,reason_code:'correction'},pv={payroll_id:p2,expected_version:2,reason_code:'incorrect_calculation'};
  await reject('expense_history',14,'retired_category',c=>voidExpense(c,ev));await reject('payroll_history',13,'late_salary',c=>voidPayroll(c,pv));await voidExpense(ctx(),ev);await voidPayroll(ctx(),pv);
  const a=(await createAdSpendAccount(ctx(),{platform:'meta',platform_account_id:'fake_'+ulid(),currency:'USD',sync_start_date:null,active:true})).account_id;

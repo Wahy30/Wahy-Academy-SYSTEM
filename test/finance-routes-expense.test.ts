@@ -86,15 +86,15 @@ describe('EXP-01..06', () => {
     const id = await draft(), body = { expense_id: id, expected_version: 1, deferral_reason: null };
     await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body: { ...body, deferral_reason: 'late_expense' } }), 400, 'validation');
     await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body: { expense_id: id, expected_version: 1 } }), 400, 'validation');
-    await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body }), 409, 'conflict');
+    await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'owner', body }), 409, 'conflict');
     await setSource('expense', true);
-    const r = await ok<{ expense_id: string; version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'admin', body }));
+    const r = await ok<{ expense_id: string; version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'owner', body }));
     expect(r).toEqual({ expense_id: id, version: 2, journal_id: expect.any(String) });
     const stable = await business();expect(await ok(http('POST', e(id, 'confirm'), { role: 'admin', body }))).toEqual(r);expect(await business()).toEqual(stable);
     expect(await ok(http('GET', e(id), { role: 'admin' }))).toMatchObject({ payment_status: 'unpaid', paid_amount: 0, outstanding: 1000, expense: { status: 'confirmed', journal_id: r.journal_id, posting_date: today() } });
     await expectError(snapshot, () => http('POST', e(id, 'cancel'), { role: 'admin', body: { expense_id: id, expected_version: 2, reason_code: 'duplicate' } }), 409, 'conflict');
     const locked = await draft();await closeMonth();
-    await expectError(snapshot, () => http('POST', e(locked, 'confirm'), { role: 'admin', body: { expense_id: locked, expected_version: 1, deferral_reason: null } }), 409, 'conflict');
+    await expectError(snapshot, () => http('POST', e(locked, 'confirm'), { role: 'owner', body: { expense_id: locked, expected_version: 1, deferral_reason: null } }), 409, 'conflict');
   });
   it('cancel: approved reason only, draft only, version+1, no posting', async () => {
     const id = await draft();

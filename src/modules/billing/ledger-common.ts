@@ -32,6 +32,9 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false){
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";
+// Ahmed has NOT confirmed the sole-owner self-approval exception as a rule; keep it OFF.
+// The maker/checker database triggers (0107, 0109) have no exception path either - enabling this needs new migrations.
+export const SOLE_OWNER_SELF_APPROVAL=false;
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // D8 extends the original creator-only comparison (base ledger-common.ts:31–32); sole-owner exception unchanged.
 export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string,lastEditor:string):Promise<boolean>{

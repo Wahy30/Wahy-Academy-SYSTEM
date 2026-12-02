@@ -94,7 +94,34 @@ async function enable(source_type='expense'){
   await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s!.updated_at});
 }
 const confirmInput=(expense_id:string,expected_version=1,deferral_reason:string|null=null)=>({expense_id,expected_version,deferral_reason});
-const confirm=(id:string)=>confirmExpense(ctx(),confirmInput(id));
+const confirm=(id:string)=>confirmExpense(ctx(owner),confirmInput(id));
+// t21: maker/checker on expense confirm (sole-owner exception constant is OFF).
+it('the creator cannot confirm their own expense; a different owner/admin can',async()=>{
+  await enable();
+  const id=await draft(),v=confirmInput(id); // draft() creates as admin
+  await expect(confirmExpense(ctx(admin),v)).rejects.toMatchObject({code:'forbidden'});
+  expect(await readExpense(ctx(),id)).toMatchObject({expense:{status:'draft'}});
+  await expect(confirmExpense(ctx(owner),v)).resolves.toMatchObject({expense_id:id,version:2});
+});
+it('the last editor cannot confirm even when someone else created the draft, and the database refuses a same-actor confirm row',async()=>{
+  await enable();
+  const id=await draft(); // creator: admin
+  await reviseExpense(ctx(owner),{expense_id:id,expected_version:1,expense:facts('software','USD',900)}); // last editor: owner
+  await expect(confirmExpense(ctx(owner),confirmInput(id,2))).rejects.toMatchObject({code:'forbidden'});
+  await expect(confirmExpense(ctx(admin),confirmInput(id,2))).rejects.toMatchObject({code:'forbidden'}); // admin is the creator
+  // Isolate the maker/checker trigger from the earlier 0041/0042 insert guards, which fire first.
+  // Real draft journal rows satisfy the journal_id foreign key; the guard on journal_entries stays active and accepts them.
+  const guards=(await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='expense_history' AND name<>'billing_expense_confirm_maker_checker' AND sql LIKE '%BEFORE INSERT%'").all<{name:string;sql:string}>()).results;
+  await env.DB.batch(guards.map(g=>env.DB.prepare('DROP TRIGGER '+g.name)));
+  const j1=ulid(),j2=ulid(),other=await draft(); // other creator: admin
+  await reviseExpense(ctx(owner),{expense_id:other,expected_version:1,expense:facts('software','USD',900)}); // other last editor: owner
+  await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,'expense',?2,'confirm',?3,'USD',NULL,'draft',NULL,?4,'user:u_admin',?4)",j1,id,day,at);
+  await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,'expense',?2,'confirm',?3,'USD',NULL,'draft',NULL,?4,'user:u_admin',?4)",j2,other,day,at);
+  try{
+    await expect(run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,created_at,created_by) VALUES(?1,?2,3,'confirmed','software','USD',100,?3,'x','y',?5,'fv_software_1',?3,?4,'user:u_admin')",ulid(),id,day,at,j1)).rejects.toThrow(/billing_expense_confirm_maker_checker/); // creator
+    await expect(run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,created_at,created_by) VALUES(?1,?2,3,'confirmed','software','USD',100,?3,'x','y',?5,'fv_software_1',?3,?4,'user:u_owner')",ulid(),other,day,at,j2)).rejects.toThrow(/billing_expense_confirm_maker_checker/); // last editor
+  }finally{await env.DB.batch(guards.map(g=>env.DB.prepare(g.sql)));}
+});
 const payInput=(expense_id:string,amount:number,currency='USD',payment_date=day)=>({expense_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(expense_id:string,expected_version=2)=>({expense_id,expected_version,reason_code:'correction'});
 const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
@@ -149,8 +176,8 @@ describe('Phase E2 expense accounting',()=>{
   it('closed original month requires explicit deferral, waits for open month and reuses the first open month rule',async()=>{
     await enable();await enable('expense_payment');await close('2026-01');
     const id=await draft(),v=confirmInput(id,1,'late_expense');
-    await rejected(()=>confirm(id));await rejected(()=>confirmExpense(ctx(),v));expect(await readExpense(ctx(),id)).toMatchObject({expense:{status:'draft'},payment_status:'not_payable'});
-    const r=await confirmExpense(ctx(admin,env.DB,feb),v);
+    await rejected(()=>confirm(id));await rejected(()=>confirmExpense(ctx(owner),v));expect(await readExpense(ctx(),id)).toMatchObject({expense:{status:'draft'},payment_status:'not_payable'});
+    const r=await confirmExpense(ctx(owner,env.DB,feb),v);
     expect(await readExpense(ctx(),id)).toMatchObject({expense:{status:'confirmed',expense_date:day,posting_date:'2026-02-01',reason_code:'late_expense',journal_id:r.journal_id}});
     await rejected(()=>confirmExpense(ctx(admin,env.DB,feb),{...v,deferral_reason:'other'}));
     await rejected(()=>recordExpensePayment(ctx(admin,env.DB,feb),payInput(id,100,'USD',day)));
@@ -166,7 +193,7 @@ describe('Phase E2 expense accounting',()=>{
     try{await expect(confirm(id)).rejects.toThrow(/test expense confirm rollback/);expect(await snapshot()).toEqual(before);}finally{await run('DROP TRIGGER test_expense_confirm_fail');}
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let winner:Awaited<ReturnType<typeof confirmExpense>>|undefined,stable:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{winner=await confirm(id);stable=await snapshot();return real.batch(stmts);};
-    expect(await confirmExpense(ctx(admin,proxy),confirmInput(id))).toEqual(winner);expect(winner).toBeDefined();expect(await snapshot()).toEqual(stable);
+    expect(await confirmExpense(ctx(owner,proxy),confirmInput(id))).toEqual(winner); // owner confirms: admin createdexpect(winner).toBeDefined();expect(await snapshot()).toEqual(stable);
     expect((await rows('journal_entries')).filter(j=>j.source_type==='expense'&&j.source_id===id)).toHaveLength(1);expect(await issues()).toEqual([]);
   });
   it('payment races cannot exceed the posted amount, and a payment racing with void prevents reversal',async()=>{
@@ -202,8 +229,8 @@ describe('Phase E2 expense accounting',()=>{
     const mar=new Date('2026-03-15T12:00:00.000Z');await enable();await close('2026-01');await close('2026-02',feb);
     const id=await draft(),v=confirmInput(id,1,'late_expense'),real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await reopen('2026-02',mar);stable=await snapshot();return real.batch(stmts);};
-    await expect(confirmExpense(ctx(admin,proxy,mar),v)).rejects.toMatchObject({code:'conflict'});expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
-    await confirmExpense(ctx(admin,env.DB,mar),v);expect(await readExpense(ctx(),id)).toMatchObject({expense:{posting_date:'2026-02-01'}});expect(await issues()).toEqual([]);
+    await expect(confirmExpense(ctx(owner,proxy,mar),v)).rejects.toMatchObject({code:'conflict'});expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);
+    await confirmExpense(ctx(owner,env.DB,mar),v);expect(await readExpense(ctx(),id)).toMatchObject({expense:{posting_date:'2026-02-01'}});expect(await issues()).toEqual([]);
   });
 });
 
@@ -222,8 +249,8 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
     await rejectedMessage(()=>confirmExpense(ctx(),confirmInput(id)),'expense draft changed');
     await rejectedMessage(()=>cancelExpense(ctx(),{expense_id:id,expected_version:1,reason_code:'correction'}),'expense draft changed');
     const earlier=new Date('2026-01-13T12:00:00.000Z');
-    await rejectedMessage(()=>confirmExpense(ctx(admin,env.DB,earlier),confirmInput(id,2)),'expense date is in the future');
-    await confirmExpense(ctx(),confirmInput(id,2));await enable('journal_reversal');
+    await rejectedMessage(()=>confirmExpense(ctx(owner,env.DB,earlier),confirmInput(id,2)),'expense date is in the future');
+    await confirmExpense(ctx(owner),confirmInput(id,2));await enable('journal_reversal');
     await rejectedMessage(()=>voidExpense(ctx(),voidInput(id,2)),'confirmed expense unavailable for void');
   });
   it('rejects missing explicit deferral, payment into a closed period, and void into a closed or earlier day',async()=>{
@@ -233,7 +260,7 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
     await rejectedMessage(()=>confirm(pending),'expense period locked; explicit deferral required');
     await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,100)),'expense payment period locked');
     await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'expense void period locked or unavailable');
-    await confirmExpense(ctx(admin,env.DB,feb),confirmInput(pending,1,'late_expense'));
+    await confirmExpense(ctx(owner,env.DB,feb),confirmInput(pending,1,'late_expense'));
     await voidExpense(ctx(admin,env.DB,feb),voidInput(id));
     expect(await issues()).toEqual([]);
   });
@@ -286,7 +313,7 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
     const revision={expense_id:target,expected_version:1,expense:facts(c.code,'USD',1200)};
     await expect(reviseExpense(ctx(admin,proxy),revision)).rejects.toMatchObject({code:'conflict',message:'expense changed; retry exact request'});
     expect(stable).toBeDefined();expect(await snapshot()).toEqual(stable);expect(await readExpenseDraft(ctx(),target)).toMatchObject({version:1,amount:1000});
-    await reviseExpense(ctx(),revision);await confirmExpense(ctx(),confirmInput(target,2));
+    await reviseExpense(ctx(),revision);await confirmExpense(ctx(owner),confirmInput(target,2));
     await rejectedMessage(()=>createExpense(ctx(),input(facts('not_a_category'))),'expense category unavailable');
   });
   it('payment snapshot assertion rejects a concurrent payment even when both would fit',async()=>{

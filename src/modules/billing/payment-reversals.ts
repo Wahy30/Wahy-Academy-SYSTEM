@@ -3,7 +3,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
-import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
 import { ApiError } from '../../contracts/api';
 import { conflict,invalid } from './validation';
 import { invoiceRows,ASSERT_INVOICE } from './queries';
@@ -31,9 +31,8 @@ async function result(db:D1Database,r:Reversal){
 function same(r:Reversal,id:string,cur:Currency,mode:Mode,why:string,written:string,key:string,actor:string){
   if(r.payment_id!==id||r.currency!==cur||r.mode!==mode||r.reason_code!==why||r.reversal_reason!==written||r.idempotency_key_hash!==key||r.created_by!==actor)return conflict('payment reversal replay differs');
 }
-// Ahmed has NOT confirmed the sole-owner exception as a rule; keep it off until he does.
-// The 0107 database trigger has no exception path either - enabling this requires a new migration.
-export const SOLE_OWNER_SELF_APPROVAL=false;
+// t21: the recorder cannot reverse their own payment. Sole-owner exception constant lives in ledger-common (OFF).
+export { SOLE_OWNER_SELF_APPROVAL };
 export async function reversePayment(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payment_id','currency','mode','reason_code','reversal_reason','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
   const mode=v.mode,why=v.reason_code,written=v.reversal_reason;

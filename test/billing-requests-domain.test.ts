@@ -149,7 +149,7 @@ describe('0023 database constraints independently of domain',()=>{
   });
   it('unique replay key, no family reassignment, financial fact rewrite, soft-delete or physical delete',async()=>{
     const {f}=await fixture(),g=await family(),id=await insertRaw(f);
-    await expect(insertRaw(f)).rejects.toThrow(/UNIQUE/);
+    await expect(insertRaw(f)).rejects.toThrow(/UNIQUE|billing_payment_request_immutable/); // the 0102 no_replace guard fires before the UNIQUE error; the duplicate is still refused
     for(const [set,value] of [['amount=?2',101],['family_id=?2',g],['currency=?2','EGP'],['deleted_at=?2',at],['created_by=?2',decided],['request_hash=?2','c'.repeat(64)],['idempotency_key_hash=?2','d'.repeat(64)],['txn_ref_hash=?2','e'.repeat(64)],['paid_at=?2','2026-01-14T12:00:00.000Z']] as const)await expect(update(id,set,value)).rejects.toThrow(/append_only/);
     await expect(env.DB.prepare('DELETE FROM payment_requests WHERE id=?1').bind(id).run()).rejects.toThrow(/append_only/);
     expect(await requestRow(id)).toMatchObject({status:'pending',amount:100,family_id:f});

@@ -139,3 +139,11 @@ Additional prose citation corrections (not counted as table rows):
 - توسيع مدى تعريف journal_lines.
 - تضمين تعريف period_locks.
 - other في privacy registry يعني غير شخصي، وليس بالضرورة نوع SQL غير نصي.
+
+## Added after migrations 0115 to 0125 (part 58)
+- opt_out_suppression: hashes only (phone or email identity hash, optionally keyed with the SUPPRESSION_PEPPER secret), plus a free-text `evidence` field. Kept on erasure on purpose, so an erased person is not messaged or targeted again. Owner has not yet decided this retention. Registry class: other.
+- meta_audience_members: hashes only (member, email, phone) and the family id. Privacy removals are sent to Meta by the CAPI job; the row is the ledger of what was sent. Registry class: other.
+- meta_pending_removals: hashes only, no family id. Holds removals Meta has not confirmed. Not in the registry (no family reference).
+- password_reset_codes: code hash and issuer, no family data.
+- families.ads_opt_out, ads_opt_out_at, portal_auth_version: flags and a counter, not personal.
+- Open item: `opt_out_suppression.evidence` is free text and is not cleared on erasure. Decide whether to null it on anonymize.

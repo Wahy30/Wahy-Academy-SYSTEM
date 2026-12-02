@@ -156,3 +156,5 @@ Legacy suppression hashes (audit-29 medium 6): rows written before the canonical
 
 Verifying the opt-out backfill ran: the backfill is a manual owner/admin call (`POST /families/backfill-opt-out-suppression`) and is never assumed. After running it, check for a `families.optOutSuppressionBackfilled` row in `events` (`SELECT at, payload_json FROM events WHERE name='families.optOutSuppressionBackfilled' ORDER BY at DESC LIMIT 1`). The payload carries `families`, `rows`, `skipped`, `unrecoverableAnonymized` and `unhashable` counts. No such row means the backfill has not run and legacy-flagged cards are not yet covered.
 Decision 14 (open): a non-blocking log of Gmail imports that match no identity, for periodic review. Not implemented. Blocking such imports is not recommended because it would stop every new parent import.
+
+Merge chains: a merge asserts that both cards are live and canonical (not already merged), so a card is never merged into a card that is itself merged. The chain CTEs use UNION (not UNION ALL) as a cycle safeguard. The system is single-tenant (one academy), so there is no cross-tenant case for these lookups.

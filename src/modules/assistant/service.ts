@@ -340,13 +340,15 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   const id = (job.payload as { chatId?: unknown } | null)?.chatId;
   if (typeof id !== 'string') return { cursor: 'invalid', done: true };
   const db = ctx.env.DB;
-  const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, u.role FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string }>();
+  const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, u.role, u.active, u.deleted_at AS user_deleted_at FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string; active: number; user_deleted_at: string | null }>();
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
   const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
-    ctx.tx.run(`UPDATE assistant_chats SET status = ?2, answer = ?3, updated_at = ?4, safe_history = ?5 WHERE id = ?1 AND status = 'pending'`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: status });
+    ctx.tx.run(`UPDATE assistant_chats SET status = ?2, answer = ?3, updated_at = ?4, safe_history = ?5 WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: status });
     return { cursor: status, done: true };
   };
+  // audit-28: الحساب لازم يكون لسه فعّال وقت التنفيذ (مش وقت السؤال) — حساب معطّل مبيستهلكش نداء ولا قراءة بدور.
+  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب مش فعّال دلوقتي.');
   const { results: history } = await db.prepare(`SELECT question, answer, safe_history FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string; safe_history: string | null }>();
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.

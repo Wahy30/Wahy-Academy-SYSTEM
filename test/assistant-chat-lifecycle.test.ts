@@ -1,0 +1,58 @@
+// audit-28 متوسط: شات المساعد المتأخر بعد تعطيل الحساب، والمسح أثناء التنفيذ. بيانات وهمية.
+import { env } from 'cloudflare:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runOutbox } from '../src/worker/outbox';
+import { runJobs } from '../src/worker/jobs';
+import { b64url } from '../src/shared/crypto';
+import { setFakeAssistantModel } from '../src/integrations/workers-ai';
+import { frt, req as baseReq, resetFamilies } from './support/families-harness';
+import type { Env } from '../src/worker/env';
+import type { Role } from '../src/contracts/types';
+
+const local: Env = { ...env, APP_ENV: 'local', INTEGRATION_ENC_KEY: b64url(new Uint8Array(32).fill(43)) };
+const req = (method: string, path: string, role: Role | null, body?: unknown) => baseReq(method, path, role, body, local);
+const settle = async () => { for (let i = 0; i < 4; i++) { await runOutbox(local, frt, new Date()); await runJobs(local, frt, new Date(), 20); } };
+
+beforeEach(async () => {
+  await resetFamilies();
+  await env.DB.prepare("DELETE FROM settings WHERE key LIKE 'integrations.ai%'").run();
+  await env.DB.prepare("INSERT INTO settings (id, key, value_json, created_at, updated_at) VALUES ('st_ai_lc', 'integrations.ai_enabled', '1', ?1, ?1)").bind(new Date().toISOString()).run();
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('network forbidden'));
+});
+afterEach(async () => {
+  setFakeAssistantModel(undefined);
+  await env.DB.prepare('UPDATE users SET active = 1').run();
+  vi.restoreAllMocks();
+});
+
+describe('دورة حياة شات المساعد', () => {
+  it('حساب اتعطل بعد ما السؤال اتحط في الطابور ← مفيش نداء للموديل والصف بيفشل', async () => {
+    const model = vi.fn(async () => '{"tool":"none"}');
+    setFakeAssistantModel({ complete: model });
+    // السؤال بيتحط في الطابور بدون ما نسيب الـ job يشتغل: صف pending + job في الطابور، وبعدين الحساب يتعطل.
+    const uid = (await env.DB.prepare("SELECT id FROM users WHERE role = 'teacher' LIMIT 1").first<{ id: string }>())!.id;
+    const at = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, status, created_at, updated_at) VALUES ('chat_lc1', ?1, 'إزاي أكتب تقرير؟', 'pending', ?2, ?2)").bind(uid, at),
+      env.DB.prepare("INSERT INTO jobs (id, type, payload_json, cursor, status, progress, attempts, created_at, created_by, updated_at) VALUES ('job_lc1', 'assistant.chat', '{\"chatId\":\"chat_lc1\"}', NULL, 'queued', 0, 0, ?1, ?2, ?1)").bind(at, uid),
+      env.DB.prepare('UPDATE users SET active = 0 WHERE id = ?1').bind(uid),
+    ]);
+    await settle();
+    expect(model).not.toHaveBeenCalled();
+    const row = await env.DB.prepare("SELECT status, answer FROM assistant_chats WHERE 1=1").first<{ status: string; answer: string | null }>();
+    expect(row?.status).toBe('failed');
+  });
+
+  it('مسح الشات أثناء تنفيذ الرد ← نص الرد مبيتكتبش تاني على الصف المحذوف', async () => {
+    setFakeAssistantModel({ async complete(p) {
+      if (!p.endsWith('JSON:')) await req('POST', '/assistant/chat/clear', 'teacher', {}); // المستخدم مسح الشات وقت الرد
+      return p.endsWith('JSON:') ? '{"tool":"none"}' : 'رد خاص بالمستخدم';
+    } });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال خاص' })).status).toBe(202);
+    await settle();
+    const rows = (await env.DB.prepare("SELECT answer, question, deleted_at FROM assistant_chats WHERE 1=1").all<{ answer: string | null; question: string; deleted_at: string | null }>()).results;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.deleted_at).not.toBeNull();
+    expect(rows[0]!.answer).toBeNull();
+  });
+});

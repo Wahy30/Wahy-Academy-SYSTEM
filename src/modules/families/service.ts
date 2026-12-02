@@ -290,7 +290,7 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
     const others = (await db.prepare(
       `WITH RECURSIVE chain(fid, root) AS (
          SELECT id, id FROM families WHERE ${flagCol} = 1 AND id <> ?1 AND deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL
-         UNION ALL SELECT f.id, c.root FROM families f JOIN chain c ON f.merged_into_id = c.fid)
+         UNION SELECT f.id, c.root FROM families f JOIN chain c ON f.merged_into_id = c.fid)
        SELECT DISTINCT chain.root AS id FROM chain JOIN families g ON g.id = chain.fid
         WHERE ((?2 IS NOT NULL AND g.email IS NOT NULL AND lower(trim(g.email)) = lower(trim(?2)))
            OR EXISTS (SELECT 1 FROM family_contacts c WHERE c.family_id = g.id AND c.phone_e164 IN (SELECT value FROM json_each(?3))))`,

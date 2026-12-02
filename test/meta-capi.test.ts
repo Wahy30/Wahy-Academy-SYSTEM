@@ -279,8 +279,7 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     await bulkEligible(800, 9700000, true); // أسر مستحقة جديدة بإيميلات من غير سطور سجل
     expect((await req('POST', '/meta/capi/audiences/paid/sync', 'owner', {})).status).toBe(202);
     await settle();
-    expect(calls.filter((x) => x.url.includes('usersreplace'))).toHaveLength(0); // ولا صفحة استبدال اتبعتت
-    expect(delCalls()).toHaveLength(0); // ولا إزالة
+    expect(calls.filter((x) => x.url.includes('usersreplace') || x.url.endsWith('/users') || x.url.endsWith('/events'))).toHaveLength(0); // R1-05: صفر نداء تعديل لميتا على الإطلاق (usersreplace/DELETE users/events)
     const run = await env.DB.prepare("SELECT status, error FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
     expect(run).toMatchObject({ status: 'failed', error: 'review_required' });
     await env.DB.prepare("UPDATE families SET deleted_at = ?1, updated_at = ?1 WHERE id LIKE 'bulkfam_9700%' AND deleted_at IS NULL").bind(new Date().toISOString()).run(); // إخلاء الـ ٨٠٠ بس: الاختبارات اللي بعدها بتعتمد على أسر الاختبارات الأقدم (قاعدة مشتركة)
@@ -317,8 +316,34 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
     expect(gone).toContain(hex64(1011)); expect(gone).toContain(hex64(1012));
     expect(gone).not.toContain(em);
     expect(await removed('700000001')).toBe(2);
-    const run = await env.DB.prepare("SELECT status, removed_count FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
-    expect(run).toMatchObject({ status: 'done', removed_count: 2 });
+    const run = await env.DB.prepare("SELECT status, removed_count, preflight_active_count FROM meta_audience_runs ORDER BY started_at DESC LIMIT 1").first<any>();
+    expect(run).toMatchObject({ status: 'done', removed_count: 2, preflight_active_count: 3 }); // اللقطة اتخزنت وقت الفحص (R1-02)
+  });
+
+  const manualRun = async (stale: number) => { // تشغيل يدوي عند مرحلة الإزالة بلقطة فحص 170 — محاكاة تضخم المقام بإدخالات التشغيل
+    const startedAt = new Date(Date.now() - 3600000).toISOString();
+    const runId = ulid(), jobId = 'job_' + ulid();
+    await env.DB.prepare(`INSERT INTO meta_audience_runs (id, audience_key, audience_id, job_id, session_id, status, families_sent, started_at, preflight_active_count, created_at, updated_at) VALUES (?1, 'paid', '700000001', ?2, 7, 'running', 80, ?3, 170, ?3, ?3)`).bind(runId, jobId, startedAt).run();
+    await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES (?1, 'meta.audienceSync', ?2, 'rem:', 'queued', 0, ?3, ?3)`).bind(jobId, JSON.stringify({ run_id: runId }), new Date().toISOString()).run();
+    await bulk('700000001', stale, { off: 8800000 }); // معلقين (last_sent_at أقدم من بداية التشغيل)
+    await bulk('700000001', 400, { stale: false, off: 8900000 }); // "اتبعتوا في التشغيل" — المقام الحالي 490+
+    await runJobs(local, frt, new Date(), 5);
+    return env.DB.prepare('SELECT status, error, removed_count FROM meta_audience_runs WHERE id = ?1').bind(runId).first<any>();
+  };
+
+  it('R1-02/H-02: مقام وقف الإزالة من لقطة الفحص (170) مش العدد المتضخم (490+) — 90 معلق × 2 > 170 ← وقف وصفر DELETE', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const run = await manualRun(90);
+    expect(delCalls()).toHaveLength(0); // بالمقام المتضخم (490) كان هيكمل — اللقطة وقفته
+    expect(run).toMatchObject({ status: 'failed', error: 'review_required' });
+  });
+
+  it('R1-02 ضابط موجب: نفس اللقطة (170) مع 80 معلق (160 ≤ 170) ← الإزالة بتكمل عادي', async () => {
+    await connect({ paid_audience_id: '700000001' });
+    const run = await manualRun(80);
+    expect(delCalls().length).toBeGreaterThan(0);
+    expect(await removed('700000001')).toBe(80);
+    expect(run).toMatchObject({ status: 'done', removed_count: 80 });
   });
 
   it('فشل الإزالة المؤقت بيتراجع ويتعاد؛ الدائم ← run فاشلة والأعضاء مستنيين', async () => {

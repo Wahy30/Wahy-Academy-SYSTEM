@@ -8,7 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
-import { buildDataBlock, draftClean, redactNamesIn } from './prompt';
+import { NAME_PLACEHOLDER, buildDataBlock, draftClean, redactNamesIn } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -62,9 +62,27 @@ async function familyContext(db: D1Database, familyId: string) {
   if (!f || f.anonymized_at || f.deleted_at) return null;
   const stage = (await getLabels(db, 'stages')).find((l) => l.key === f.stage_key)?.label ?? f.stage_key;
   const msgs = (await recentMessages(db, familyId, 12)).filter((m) => m.body && m.body !== REDACTED);
-  const names = [f.parent_name ?? '', ...(await childNames(db, familyId))].filter(Boolean); // أسماء تتستر من الحقول الـ redacted (R2)
+  const names = [ // أسماء تتستر من الحقول الـ redacted (R2): الأهل + الأطفال + سلسلة الدمج (R2-06: الرسايل الأديمة) + المعلمين والموظفين (R2-02)
+    f.parent_name ?? '',
+    ...(await childNames(db, familyId)),
+    ...(await mergedFamilyNames(db, familyId)),
+    ...(await academyStaffNames(db)),
+  ].filter(Boolean);
   const convo = msgs.map((m) => `${m.direction === 'in' ? 'ولي الأمر' : 'الأكاديمية'}: ${scrub(redactNamesIn(m.body!, names)).slice(0, 300)}`).join('\n'); // R2: الستر قبل الاقتطاع عشان الاسم ميترمّلش على الحافة
   return { f, stage, convo, msgCount: msgs.length, names };
+}
+
+/** أسماء الأهل والأطفال في سلسلة الدمج — رسايل ما قبل الدمج/تصحيح الاسم لسه فيها الاسم الأديم (R2-06). */
+async function mergedFamilyNames(db: D1Database, familyId: string): Promise<string[]> {
+  const parents = await db.prepare(`SELECT parent_name FROM families WHERE id IN ${FAMILY_AND_MERGED_SQL} AND parent_name IS NOT NULL`).bind(familyId).all<{ parent_name: string }>();
+  const kids = await db.prepare(`SELECT name FROM children WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND deleted_at IS NULL`).bind(familyId).all<{ name: string | null }>();
+  return [...parents.results.map((r) => r.parent_name), ...kids.results.map((r) => r.name ?? '')].filter(Boolean);
+}
+/** أسماء المعلمين والموظفين — المحادثات العادية بتذكرهم بالاسم (R2-02). */
+async function academyStaffNames(db: D1Database): Promise<string[]> {
+  const u = await db.prepare('SELECT name FROM users WHERE deleted_at IS NULL').all<{ name: string }>();
+  const t = await db.prepare('SELECT name FROM teachers WHERE deleted_at IS NULL').all<{ name: string }>();
+  return [...u.results.map((r) => r.name), ...t.results.map((r) => r.name)].filter(Boolean);
 }
 
 // ===== مسودة متابعة =====
@@ -127,9 +145,11 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
     return { cursor: status, done: true };
   };
   let prompt: string;
+  let parentFirst = '';
   if (d.kind === 'followup') {
     const c = d.family_id ? await familyContext(ctx.env.DB, d.family_id) : null;
     if (!c) return finish('failed', null);
+    parentFirst = firstName(c.f.parent_name);
     prompt = [
       'أنت مساعد لفريق مبيعات أكاديمية وحي لتعليم القرآن والتجويد أونلاين. اكتب مسودة رسالة واتساب قصيرة (٣ جمل بحد أقصى) بالعربي المهذب لمتابعة ولي الأمر.',
       'الهدف: حجز حصة تجريبية أو الخطوة الجاية. ممنوع وعود بأسعار أو خصومات. ممنوع تخترع معلومات. اكتب الرسالة نفسها بس من غير مقدمة.',
@@ -152,8 +172,12 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
       if (job.attempts < 4) throw new Error('assistant budget exhausted or disabled');
       return finish('failed', null);
     }
-    // المسودة اللي فيها لينك/تليفون/إيميل/سعر أو خصم (ممنوعات التعليمات) مبتتعرضش: failed بدل ready.
-    if (d.kind === 'followup' && !draftClean(text)) return finish('failed', null);
+    if (d.kind === 'followup') {
+      const body = text.split(NAME_PLACEHOLDER).join(parentFirst || 'ولي الأمر'); // R2-01: الاسم الحقيقي بيتركب محليًا بعد رد الموديل — مبيوصلش للموديل أبدًا
+      // المسودة اللي فيها لينك/تليفون/إيميل/سعر أو خصم (ممنوعات التعليمات) مبتتعرضش: failed بدل ready.
+      if (!draftClean(body)) return finish('failed', null);
+      return finish('ready', body);
+    }
     return finish('ready', text);
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 4) return finish('failed', null);
@@ -163,7 +187,7 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
 
 // ===== ملخص الأسبوع (أرقام مجمعة بس — مفيش بيانات أسر) =====
 const weeklyPrompt = (stats: Record<string, number>) =>
-  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالعربي في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }])}`;
+  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالعربي في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }], { redactNames: [] })}`; // أرقام مجمعة بس — مفيش نص حر يتستر
 export const weeklySummaryDaily: DailyHook = async (ctx) => {
   if (weekdayOf(ctx.today) !== 6) return; // السبت الصبح: ملخص الأسبوع اللي فات (من السبت للجمعة)
   const b = await budget(ctx.env.DB, ctx.now);
@@ -316,7 +340,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   try {
     const route = await ask(ctx, [
       'سياق المستخدم والسؤال:',
-      buildDataBlock(row.role as Role, [...past.slice(-1).map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })), { key: 'staff.chat_text', value: `السؤال: ${question}`, cap: 1000 }]),
+      buildDataBlock(row.role as Role, [...past.slice(-1).map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })), { key: 'staff.chat_text', value: `السؤال: ${question}`, cap: 1000 }], { redactNames: [] }), // نص حر بلا سياق أسرة: scrub بس — ستر الأسماء هنا محتاج مصدر أسماء للنص الحر (فجوة موثقة، R2-03)
       'JSON:',
     ].join('\n'), 60, [
       'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
@@ -348,7 +372,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       ...(toolResult ? [{ key: 'system.tool_result', value: 'بيانات من السيستم (بصلاحية المستخدم):\n' + toolResult, cap: 2000 }] : []),
       ...past.map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })),
       { key: 'staff.chat_text', value: question, cap: 1000 },
-    ]),
+    ], { redactNames: [] }), // زي خطوة التوجيه: scrub بس (فجوة موثقة، R2-03)
   ].filter(Boolean).join('\n');
   try {
     const text = await ask(ctx, prompt, MAX_OUT.chat, system);

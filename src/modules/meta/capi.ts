@@ -398,7 +398,7 @@ export async function runCapiSend(_job: JobRecord, ctx: HandlerCtx): Promise<Job
 }
 
 // ===== الجماهير =====
-interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number; removed_count?: number; started_at: string }
+interface RunRow { id: string; audience_key: AudienceKey; audience_id: string; job_id: string; session_id: number; status: string; families_sent: number; removed_count?: number; preflight_active_count?: number | null; started_at: string }
 /** دفعة: ٢٠٠ أسرة بالترتيب (cursor = آخر id + رقم الدفعة). أول دفعة بتبدأ session الاستبدال، والأخيرة بتقفله. */
 export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, at = now.toISOString();
@@ -421,7 +421,8 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   // مرحلة الإزالة: بعد آخر صفحة استحقاق، أي عضو في السجل last_sent_at أقدم من بداية التشغيل ده بيتشال من ميتا (opt-out/تخفي/قفل بيفضلوا مستهدَفين لولاه).
   if (cursor0.startsWith('rem:')) {
     const afterHash = cursor0.slice(4);
-    const ledgerTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).first<{ n: number }>())?.n ?? 0; // المقام: الأعضاء النشطين بس (H3)
+    const ledgerNow = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).first<{ n: number }>())?.n ?? 0; // المقام: الأعضاء النشطين بس (H3)
+    const ledgerTotal = run.preflight_active_count ?? ledgerNow; // R1-02/H-02: المقام مربوط بلقطة الفحص المبكر (قبل أي إدخال) — صفوف التشغيل الجديدة مبتخففش نسبة الإزالة
     const pendingTotal = (await env.DB.prepare('SELECT COUNT(*) AS n FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL AND last_sent_at < ?2').bind(run.audience_id, run.started_at).first<{ n: number }>())?.n ?? 0;
     if (pendingTotal > REMOVAL_SAFETY_MAX || (pendingTotal > REMOVAL_SAFETY_MIN && pendingTotal * 2 > ledgerTotal)) { // وقف أمان ضد مسح الجمهور كله بغلطة
       const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
@@ -462,7 +463,7 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
   const seq = Number(seqRaw) || 1;
   if (seq === 1) { // فحص مبكر دقيق قبل أي نداء لميتا (H3 + مراجعة R1): الإزالة المحتملة = أعضاء السجل النشطين اللي هاشهم مش في مجموعة المستحقين الحالية — فرق مجموعات مش فرق عدّات، فالاستحقاق الجديد مبيغطيش الإيقاف والأسر بلاقنوات بتتحسب صح
     const activeRows = await env.DB.prepare('SELECT member_hash FROM meta_audience_members WHERE audience_id = ?1 AND removed_at IS NULL').bind(run.audience_id).all<{ member_hash: string }>();
-    const actives = (activeRows.results ?? []).map((r) => r.member_hash);
+    const actives = [...new Set((activeRows.results ?? []).map((r) => r.member_hash))]; // R1-01: ازدواج صريح — الـ PK بيمنعه، والـ Set بيقفل الحساب على الهويات مش الصفوف
     const activeLedger = actives.length;
     if (activeLedger) {
       const eligibleHashes = new Set<string>();
@@ -488,6 +489,8 @@ export async function runAudienceSync(job: JobRecord, ctx: HandlerCtx): Promise<
       return finish('failed', 0, 'review_required', 0);
       }
     }
+    tx.run(`UPDATE meta_audience_runs SET preflight_active_count = ?2, updated_at = ?3 WHERE id = ?1 AND status = 'running'`, [run.id, activeLedger, at],
+      { entity: 'meta_audience_runs', entityId: run.id, action: 'progress', after: { preflight_active_count: activeLedger } }); // اللقطة اللي بتربط مرحلة الإزالة بالفحص المعتمد (R1-02)
   }
   const page = await audienceFamiliesPage(env.DB, run.audience_key, after ?? '', AUDIENCE_BATCH + 1);
   const batch = page.slice(0, AUDIENCE_BATCH), last = page.length <= AUDIENCE_BATCH;

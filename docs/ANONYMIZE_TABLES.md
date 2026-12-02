@@ -146,4 +146,4 @@ Additional prose citation corrections (not counted as table rows):
 - meta_pending_removals: hashes only, no family id. Holds removals Meta has not confirmed. Not in the registry (no family reference).
 - password_reset_codes: code hash and issuer, no family data.
 - families.ads_opt_out, ads_opt_out_at, portal_auth_version: flags and a counter, not personal.
-- Open item: `opt_out_suppression.evidence` is free text and is not cleared on erasure. Decide whether to null it on anonymize.
+- `opt_out_suppression.evidence` is free text and is now set to NULL on anonymize (part 59). The hash rows stay.

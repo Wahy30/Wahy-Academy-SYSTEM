@@ -929,6 +929,8 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     );
     writeSuppression(tx, 'messages', suppressionIds, id, at, 'erasure');
     writeSuppression(tx, 'ads', suppressionIds, id, at, 'erasure');
+    // evidence is free text and may name the person: erase it, keep the hash rows (the suppression itself must survive erasure).
+    tx.run(`UPDATE opt_out_suppression SET evidence = NULL, updated_at = ?2, updated_by = ?3 WHERE family_id IN ${family} AND evidence IS NOT NULL`, [id, at, tx.actor], { entity: 'opt_out_suppression', entityId: id, action: 'anonymize', after: { cleared: ['evidence'] } });
     eraseImportRows(tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,

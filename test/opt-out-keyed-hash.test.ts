@@ -49,3 +49,14 @@ it('pepper موجود بس غلط (قصير أو مش base64) بيرمي خطأ 
   expect(() => setSuppressionPepper('')).not.toThrow();
   expect(() => setSuppressionPepper(PEPPER)).not.toThrow();
 });
+
+it('الإخفاء بيمسح evidence (نص حر) من صفوف الكبت بتاعة الأسرة، والهاش والكبت نفسهم بيفضلوا', async () => {
+  const a = await createCard('+12125550405', { email: 'fake.p10d@example.test' });
+  expect((await req('POST', `/families/${a.family.id}/opt-out`, 'admin', { opt_out: true, channel: 'ads', expected_updated_at: a.family.updated_at })).status).toBe(200);
+  await env.DB.prepare("UPDATE opt_out_suppression SET evidence = 'Fake free text with a name' WHERE family_id = ?1").bind(a.family.id).run();
+  const fresh = (await env.DB.prepare('SELECT updated_at FROM families WHERE id = ?1').bind(a.family.id).first<{ updated_at: string }>())!.updated_at;
+  expect((await req('POST', `/families/${a.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: fresh })).status).toBe(200);
+  const rows = (await env.DB.prepare('SELECT evidence, identity_hash FROM opt_out_suppression WHERE family_id = ?1').bind(a.family.id).all<{ evidence: string | null; identity_hash: string }>()).results;
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every((r) => r.evidence === null && r.identity_hash.length === 64)).toBe(true);
+});

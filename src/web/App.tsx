@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { advanceApiSession, api, onSessionExpired, ROLE_LABELS, type Me } from './api';
+import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
+import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
 import { accessKey, can, canOpenPage, type Page } from './access';
 import { Navigation, pageGroup, pageLabel } from './Navigation';
 import { Home } from './Home';
@@ -111,7 +112,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   </div>;
 }
 export function App() {
-  const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false);
+  const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const current = useRef<Me | null | undefined>(undefined), epoch = useRef(0), logoutPending = useRef(false);
   const commitSession = useCallback((next: Me | null) => {
     const old = current.current;
@@ -126,16 +127,27 @@ export function App() {
   useEffect(() => {
     const off = onSessionExpired(() => { epoch.current++; commitSession(null); });
     const focus = () => { if (current.current) refresh(); };
-    window.addEventListener('focus', focus); refresh();
+    window.addEventListener('focus', focus);
+    if (hasLogoutPending()) void logout(); else refresh(); // خروج معلّق من محاولة فاشلة ← يتعاد قبل عرض أي بيانات
     return () => { epoch.current++; off(); window.removeEventListener('focus', focus); };
   }, [refresh, commitSession]);
   const logout = async () => {
     if (logoutPending.current) return;
-    logoutPending.current = true; epoch.current++; advanceApiSession(); setLoggingOut(true);
-    await api('POST', '/auth/logout').catch(() => null);
-    commitSession(null); logoutPending.current = false; setLoggingOut(false);
+    logoutPending.current = true; epoch.current++; advanceApiSession(); setLoggingOut(true); setLogoutFailed(false);
+    markLogoutPending();
+    try {
+      await api('POST', '/auth/logout');
+      clearLogoutPending(); commitSession(null);
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 401) { clearLogoutPending(); commitSession(null); } // الجلسة أصلًا منتهية
+      else setLogoutFailed(true); // الطلب فشل ← الجلسة لسه شغالة: منعرضش «اتسجل خروجك» أبدًا
+    }
+    logoutPending.current = false; setLoggingOut(false);
   };
   if (loggingOut) return <main role="status">جاري تسجيل الخروج…</main>;
+  if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
+    <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>
+    <button type="button" onClick={() => setLogoutFailed(false)}>البقاء مسجلًا</button></main>;
   if (me === undefined) return <main role="status">جاري التحميل…</main>;
   if (me === null) return <Login onDone={refresh} />;
   return <SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} />;

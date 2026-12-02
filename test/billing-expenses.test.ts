@@ -165,6 +165,17 @@ it('a raw voided row at a skipped version is refused by version continuity, so t
   await voidExpense(ctx(),v); // creator voids at v3
   await expect(run("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,4,'voided','software','USD',1000,?3,'x','y',NULL,'fv_software_1',?3,'correction',?4,'user:u_admin')",ulid(),id,day,at)).rejects.toThrow(/billing_expense_history_transition|billing_expense_conflict/);
 });
+// Gemini contradiction case 2: an earlier (non-latest) editor may confirm today; only creator + last editor are blocked. Decision point for the owner.
+it('an earlier editor of the draft can confirm when they are neither creator nor last editor (current t21 behavior)',async()=>{
+  await enable();
+  await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES('u_admin2','Fake second admin','u_admin2','x','admin',1,?1,?1),('u_admin3','Fake third admin','u_admin3','x','admin',1,?1,?1)",at);
+  const admin2:Principal={kind:'user',userId:'u_admin2',role:'admin'},admin3:Principal={kind:'user',userId:'u_admin3',role:'admin'};
+  const id=await draft(); // creator: admin (v1 draft)
+  await reviseExpense(ctx(admin2),{expense_id:id,expected_version:1,expense:{...facts(),amount:1100}}); // earlier editor (v2 draft)
+  await reviseExpense(ctx(admin3),{expense_id:id,expected_version:2,expense:{...facts(),amount:1200}}); // last editor (v3 draft)
+  await expect(confirmExpense(ctx(admin3),confirmInput(id,3))).rejects.toMatchObject({code:'forbidden'}); // last editor cannot confirm
+  await expect(confirmExpense(ctx(admin2),confirmInput(id,3))).resolves.toMatchObject({expense_id:id,version:4}); // earlier editor CAN confirm today
+});
 it('void replay by the confirmer after someone else voided is the read-only replay and writes nothing',async()=>{
   await enable();await enable('journal_reversal');
   const id=await draft();await confirm(id); // creator: admin, confirmer: owner

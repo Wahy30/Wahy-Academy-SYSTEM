@@ -865,10 +865,47 @@ describe('إزالة أعضاء الجمهور (خصوصية)', () => {
       await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_pend_cap_${i}', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`)
         .bind(JSON.stringify({ member_hashes: [hex('c')], remove_attempt: 3 }), at).run(); // عداد الجوب على الحد — مفيش إعادة مجدولة
     await runJobs(local, frt, new Date(), 30);
-    const row = await env.DB.prepare("SELECT attempts, completed_at, last_error FROM meta_pending_removals WHERE id = 'pend_cap'").first<{ attempts: number; completed_at: string | null; last_error: string | null }>();
-    expect(row).toMatchObject({ attempts: 3, last_error: 'invalid_response' }); // ٣ محاولات وبس
-    expect(row!.completed_at).not.toBeNull(); // السجل اتقفل — مفيش إعادة لا نهائية
+    const row = await env.DB.prepare("SELECT attempts, completed_at, last_error, status, em_hash FROM meta_pending_removals WHERE id = 'pend_cap'").first<{ attempts: number; completed_at: string | null; last_error: string | null; status: string; em_hash: string | null }>();
+    expect(row).toMatchObject({ attempts: 3, last_error: 'invalid_response', status: 'retry_exhausted' }); // ٣ محاولات وبس
+    expect(row!.completed_at).toBeNull(); // استنفاد المحاولات ≠ إزالة مؤكدة: الصف مفتوح وهاشاته محفوظة، ومبيتستنزفش تاني من نفسه
+    expect(row!.em_hash).toBe(hex('d'));
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND dedupe_key = 'meta_pending_remove_gave_up:pend_cap'")).toBe(1); // تنبيه واحد على الصف
+  });
+
+  it('audit-26-45 H1: استنفاد المحاولات مبيقفلش الإزالة — retry_exhausted، وإعادة تفعيل المالك بتتأكد من ميتا فبس بعدها confirmed_removed', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hex = (c: string) => c.repeat(64);
+    await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at) VALUES ('pend_ex', '700000001', ?1, ?2, NULL, 'suppression_race', ?3)")
+      .bind(hex('e'), hex('f'), at).run();
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":2}', { status: 200 }) : defaultReply()(url);
+    for (const i of [1, 2, 3])
+      await env.DB.prepare(`INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_pend_ex_${i}', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)`)
+        .bind(JSON.stringify({ member_hashes: [hex('e')], remove_attempt: 3 }), at).run();
+    await runJobs(local, frt, new Date(), 30);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE id = 'pend_ex' AND status = 'retry_exhausted' AND completed_at IS NULL AND em_hash IS NOT NULL")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND title LIKE '%POST /meta/capi/retry%' AND dedupe_key = 'meta_pending_remove_gave_up:pend_ex'")).toBe(1); // التنبيه فيه أمر الإعادة
+    await runJobs(local, frt, new Date(Date.now() + 3_600_000), 30); // مفيش استنزاف تلقائي بعد الاستنفاد
+    expect(await n("SELECT attempts AS n FROM meta_pending_removals WHERE id = 'pend_ex'")).toBe(3);
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":1}', { status: 200 }) : defaultReply()(url);
+    expect((await req('POST', '/meta/capi/retry', 'owner', {})).status).toBe(202);
+    await runJobs(local, frt, new Date(), 30);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE id = 'pend_ex' AND status = 'confirmed_removed' AND completed_at IS NOT NULL AND em_hash IS NULL")).toBe(1);
+  });
+
+  it('audit-26-45 H1: استنفاد عدد كبير ← ملخص تنبيه واحد مش تنبيه لكل صف', async () => {
+    await wipeFamilies();
+    await connect({ paid_audience_id: '700000001' });
+    const at = new Date().toISOString(), hx = (i: number) => i.toString(16).padStart(64, '0');
+    for (let i = 1; i <= 6; i++)
+      await env.DB.prepare("INSERT INTO meta_pending_removals (id, audience_id, member_hash, em_hash, ph_hash, reason, created_at, attempts) VALUES (?4, '700000001', ?1, ?2, NULL, 'suppression_race', ?3, 2)")
+        .bind(hx(i), hx(i + 100), at, 'pend_m' + i).run();
+    reply = (url) => url.endsWith('/700000001/users') ? new Response('{"num_received":0}', { status: 200 }) : defaultReply()(url);
+    await env.DB.prepare("INSERT INTO jobs (id, type, payload_json, cursor, status, attempts, created_at, updated_at) VALUES ('job_pend_mass', 'meta.audienceRemove', ?1, '', 'queued', 0, ?2, ?2)").bind(JSON.stringify({ drain_pending: true, remove_attempt: 3 }), at).run();
+    await runJobs(local, frt, new Date(), 30);
+    expect(await n("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE status = 'retry_exhausted'")).toBe(6);
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND dedupe_key LIKE 'meta_pending_remove_gave_up_batch:%'")).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'system_alert' AND dedupe_key LIKE 'meta_pending_remove_gave_up:%'")).toBe(0);
   });
 
   it('تدقيق ٣١ High LIKELY: كبت إعلاني اتسجل أثناء رفع الدفعة ← العضو ميتسجلش نشط وإزالة تعويضية بتتجدول بالدليل', async () => {

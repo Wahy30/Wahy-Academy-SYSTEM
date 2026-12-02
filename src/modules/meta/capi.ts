@@ -183,13 +183,19 @@ export async function queueCapiTest(ctx: CapiCtx, env: Env) {
 /** إعادة إرسال الأحداث اللي فشلت (بعد تصليح التوكن مثلًا). الأقدم من ٧ أيام هتتخطى وقت الإرسال. */
 export async function retryFailed(ctx: CapiCtx, env: Env) {
   await owner(ctx, true);
+  const ex = await ctx.db.prepare("SELECT COUNT(*) AS n FROM meta_pending_removals WHERE status = 'retry_exhausted' AND completed_at IS NULL").first<{ n: number }>();
+  if (ex?.n) { // إعادة تفعيل إزالات الخصوصية اللي استنفدت محاولاتها (بعد تصليح الربط): بتتحاول من جديد وميتا هي اللي بتأكد
+    ctx.tx.run("UPDATE meta_pending_removals SET status = 'pending', attempts = 0, last_error = NULL WHERE status = 'retry_exhausted' AND completed_at IS NULL",
+      [], { entity: 'meta_pending_removals', entityId: 'exhausted', action: 'rearm', after: { rows: ex.n } });
+    ctx.tx.enqueueJob(AUDIENCE_REMOVE_JOB, { drain_pending: true });
+  }
   const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM meta_events WHERE status = 'failed' AND deleted_at IS NULL").first<{ n: number }>();
   if (n?.n) {
     ctx.tx.run("UPDATE meta_events SET status = 'queued', attempts = 0, next_attempt_at = NULL, last_error = NULL, updated_at = ?1 WHERE status = 'failed' AND deleted_at IS NULL",
       [ctx.now.toISOString()], { entity: 'meta_events', entityId: 'failed', action: 'retry', after: { rows: n.n } });
     ctx.tx.enqueueJob(CAPI_SEND_JOB, {});
-    await ctx.tx.commit();
   }
+  if (ex?.n || n?.n) await ctx.tx.commit();
   return view(env, ctx.db, await readCapi(ctx.db));
 }
 
@@ -310,7 +316,7 @@ async function mergedFamilyIds(db: D1Database, id: string): Promise<string[]> {
 // ===== كل ٥ دقايق: لو فيه أحداث مستنية والربط شغال ← job إرسال (واحد بس في نفس الوقت) =====
 /** تدقيق ٣٣ H1: مطابقة دورية — أي سجل إزالة معلق مفتوح من غير جوب إزالة شغال بيتجدول له استنزاف (سجل معلق عمره ما يستنى جوب مش جاي). */
 export const pendingRemovalKick: PeriodicHook = async ({ env, tx }) => {
-  const open = await env.DB.prepare('SELECT 1 FROM meta_pending_removals WHERE completed_at IS NULL LIMIT 1').first();
+  const open = await env.DB.prepare("SELECT 1 FROM meta_pending_removals WHERE completed_at IS NULL AND status = 'pending' LIMIT 1").first();
   if (!open) return;
   const active = await env.DB.prepare("SELECT 1 FROM jobs WHERE type = ?1 AND status IN ('queued', 'running') AND deleted_at IS NULL LIMIT 1").bind(AUDIENCE_REMOVE_JOB).first();
   if (active) return;
@@ -630,15 +636,15 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
   // تدقيق ٣٢ H1: سجل الإزالات المعلقة بيتستنزف مهما كانت حالة الدفتر — الدليل محفوظ فيه (الجمهور + الهاشات المرفوعة)
   // تدقيق ٣٣ (b): ترتيب ثابت وحد ٥٠٠ — لو الدفعة كاملة بنجدول جوب استنزاف تاني بعد الجولة دي.
   const PENDING_PAGE = 500;
-  const pendingRows = (await env.DB.prepare('SELECT id, audience_id, member_hash, em_hash, ph_hash, attempts FROM meta_pending_removals WHERE completed_at IS NULL ORDER BY created_at, id LIMIT ?1').bind(PENDING_PAGE).all<{ id: string; audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; attempts: number }>()).results;
+  const pendingRows = (await env.DB.prepare("SELECT id, audience_id, member_hash, em_hash, ph_hash, attempts FROM meta_pending_removals WHERE completed_at IS NULL AND status = 'pending' ORDER BY created_at, id LIMIT ?1").bind(PENDING_PAGE).all<{ id: string; audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; attempts: number }>()).results;
   // تدقيق ٣٣ (a): عملية إزالة واحدة لكل (جمهور، عضو) — لو الدفتر النشط بيطابق، سجل الإزالة المعلق بيتربط بنفس العملية وبيتقفل معاها (مش بيتساب مفتوح).
-  interface Entry { audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; pendings: { id: string; attempts: number }[] }
+  interface Entry { audience_id: string; member_hash: string; em_hash: string | null; ph_hash: string | null; pendings: { id: string; attempts: number; audience_id: string; member_hash: string }[] }
   const entries = new Map<string, Entry>();
   for (const m of members.results ?? []) entries.set(m.audience_id + ':' + m.member_hash, { ...m, pendings: [] });
   for (const p of pendingRows) {
     const k = p.audience_id + ':' + p.member_hash, e = entries.get(k);
-    if (e) e.pendings.push({ id: p.id, attempts: p.attempts });
-    else entries.set(k, { audience_id: p.audience_id, member_hash: p.member_hash, em_hash: p.em_hash, ph_hash: p.ph_hash, pendings: [{ id: p.id, attempts: p.attempts }] });
+    if (e) e.pendings.push({ id: p.id, attempts: p.attempts, audience_id: p.audience_id, member_hash: p.member_hash });
+    else entries.set(k, { audience_id: p.audience_id, member_hash: p.member_hash, em_hash: p.em_hash, ph_hash: p.ph_hash, pendings: [{ id: p.id, attempts: p.attempts, audience_id: p.audience_id, member_hash: p.member_hash }] });
   }
   const list = [...entries.values()];
   if (!list.length) return { cursor: 'done', done: true };
@@ -654,17 +660,13 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
     return { cursor: 'done', done: true };
   }
   // مراجعة جزء ٢٦ N1: حد استسلام ٣ محاولات والسجل بيتقفل بتنبيه مالك واحد (dedupe على رقم الصف) — بيتطبق على كل فشل (نهائي أو معاد جدولته).
-  const failPending = (p: { id: string; attempts: number }, code: string): void => {
-    tx.run('UPDATE meta_pending_removals SET attempts = attempts + 1, last_error = ?2, completed_at = CASE WHEN attempts + 1 >= 3 THEN ?3 ELSE completed_at END WHERE id = ?1 AND completed_at IS NULL',
-      [p.id, code, at], { entity: 'meta_pending_removals', entityId: p.id, action: 'remove_failed' });
-    if (p.attempts + 1 >= 3) {
-      const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
-      infra.addInfra?.(...systemAlertStatements(env.DB, {
-        dedupeKey: 'meta_pending_remove_gave_up:' + p.id,
-        title: `إزالة خصوصية معلقة من جمهور ميتا فشلت نهائيًا بعد ٣ محاولات (${code}) — العضو لسه نشط عند ميتا وتدخل المالك مطلوب`,
-        actor: tx.actor, now,
-      }));
-    }
+  const gaveUp: { id: string; audience_id: string; member_hash: string; code: string }[] = [];
+  const failPending = (p: { id: string; attempts: number; audience_id: string; member_hash: string }, code: string): void => {
+    // استنفاد المحاولات ≠ اكتمال الإزالة: الصف بيفضل مفتوح (completed_at فاضي) بحالة retry_exhausted وهاشاته محفوظة لحد تأكيد من ميتا أو إعادة تفعيل من المالك.
+    // التحديث مشروط بقيمة المحاولات اللي اتقرت: معالجة متداخلة ببيانات قديمة مبتزودش العدّاد ولا تقفل الصف من غير تنبيه.
+    tx.run("UPDATE meta_pending_removals SET attempts = attempts + 1, last_error = ?2, status = CASE WHEN attempts + 1 >= 3 THEN 'retry_exhausted' ELSE status END WHERE id = ?1 AND status = 'pending' AND completed_at IS NULL AND attempts = ?3",
+      [p.id, code, p.attempts], { entity: 'meta_pending_removals', entityId: p.id, action: 'remove_failed' });
+    if (p.attempts + 1 >= 3) gaveUp.push({ id: p.id, audience_id: p.audience_id, member_hash: p.member_hash, code }); // التنبيه بعد الحلقة: واحد لكل صف، أو ملخص واحد لو كتير
   };
   const byAudience = new Map<string, typeof list>();
   for (const m of list) byAudience.set(m.audience_id, [...(byAudience.get(m.audience_id) ?? []), m]); // S6: الإزالة لجمهور السطر نفسه حتى لو الإعدادات اتغيرت — طلب الخصوصية ميتأجلش
@@ -695,9 +697,23 @@ export async function runAudienceRemove(job: JobRecord, ctx: HandlerCtx): Promis
     for (const m of list) {
       tx.run('UPDATE meta_audience_members SET removed_at = ?3, em_hash = NULL, ph_hash = NULL, updated_at = ?3 WHERE audience_id = ?1 AND member_hash = ?2 AND removed_at IS NULL',
         [audId, m.member_hash, at], { entity: 'meta_audience_members', entityId: audId + ':' + m.member_hash, action: 'removed' });
-      for (const p of m.pendings) tx.run('UPDATE meta_pending_removals SET completed_at = ?2, em_hash = NULL, ph_hash = NULL WHERE id = ?1 AND completed_at IS NULL',
+      for (const p of m.pendings) tx.run("UPDATE meta_pending_removals SET completed_at = ?2, status = 'confirmed_removed', em_hash = NULL, ph_hash = NULL WHERE id = ?1 AND completed_at IS NULL",
         [p.id, at], { entity: 'meta_pending_removals', entityId: p.id, action: 'removed' });
     }
+  }
+  if (gaveUp.length) { // تنبيه مالك لا بيتقفل تلقائيًا: الصف مفتوح بحالة retry_exhausted وهاشاته محفوظة لحد تأكيد ميتا
+    const infra = tx as typeof tx & { addInfra?: (...stmts: D1PreparedStatement[]) => void };
+    const how = 'للإعادة: المالك يضغط «إعادة إرسال الفاشل» في إعدادات ميتا (POST /meta/capi/retry)';
+    if (gaveUp.length <= 5) for (const g of gaveUp) infra.addInfra?.(...systemAlertStatements(env.DB, {
+      dedupeKey: 'meta_pending_remove_gave_up:' + g.id,
+      title: `إزالة خصوصية معلقة من جمهور ميتا ${g.audience_id} فشلت بعد ٣ محاولات (${g.code}) ولسه مش مؤكدة — العضو (${g.member_hash.slice(0, 12)}) لسه ممكن يكون عند ميتا. ${how}`,
+      actor: tx.actor, now,
+    }));
+    else infra.addInfra?.(...systemAlertStatements(env.DB, {
+      dedupeKey: 'meta_pending_remove_gave_up_batch:' + at.slice(0, 13),
+      title: `${gaveUp.length} إزالة خصوصية معلقة من جماهير ميتا فشلت بعد ٣ محاولات (آخر خطأ ${gaveUp[0]!.code}) ولسه مش مؤكدة. ${how}`,
+      actor: tx.actor, now,
+    }));
   }
   if (pendingRows.length >= PENDING_PAGE) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { drain_pending: true }); // (b) فيه تكملة: الدفعة كاملة
   if (deferred.hashes.length) tx.enqueueJob(AUDIENCE_REMOVE_JOB, { member_hashes: deferred.hashes, remove_attempt: attempt + 1 }); // المسموم بس اللي بيتعاد — نجاحات الجولة دي محفوظة

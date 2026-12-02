@@ -41,19 +41,36 @@ export function buildFamilyBody(me: Me,d: FamilyDraft,labels: FamilyLabels,staff
   } catch { return null; }
   return body;
 }
+/** أول حقل غلط بالاسم (للرسالة)؛ نفس شروط buildFamilyBody بالترتيب. */
+export function familyProblem(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: readonly Staff[],original?: Family,now = Date.now()): string | null {
+  if(!original||d.parent_name!==(original.parent_name??'')){try{normalizedText(d.parent_name,'parent_name',120,true);}catch{return 'اسم ولي الأمر';}}
+  if (!d.next_step.trim()) return 'الخطوة الجاية';
+  if (!labels.sources.some(s=>s.key===d.source_key)) return 'مصدر الأسرة';
+  if (!assignmentAllowed(me,d.assignee_id,staff,original?.assignee_id)) return 'المسؤول';
+  if (d.priority && !(PRIORITIES as readonly string[]).includes(d.priority)) return 'الأولوية';
+  const dateChanged = !original || d.next_step_at !== cairoDateTimeInput(original.next_step_at);
+  const next = dateChanged ? cairoInputToUtc(d.next_step_at) : original?.next_step_at;
+  if (!next || (dateChanged && Date.parse(next) < now-3600000)) return 'موعد الخطوة الجاية';
+  if (d.timezone_mode==='manual') { if (!d.timezone.trim()) return 'المنطقة الزمنية'; try { new Intl.DateTimeFormat('en',{timeZone:d.timezone.trim()}); } catch { return 'المنطقة الزمنية'; } }
+  if (!original) {
+    if (!d.contacts.length || d.contacts.length>5 || d.primary<0 || d.primary>=d.contacts.length) return 'أرقام التواصل';
+    try { const ph=d.contacts.map(c=>normalizedPhone(c.phone)); if (new Set(ph).size!==ph.length) return 'أرقام التواصل (رقم متكرر)'; } catch { return 'رقم الهاتف'; }
+  }
+  return null;
+}
 export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { me: Me; labels: FamilyLabels; original?: Family; busy: boolean; onSave: (body: Record<string,unknown>) => void; onCancel: () => void }) {
-  const [draft,setDraft]=useState(()=>familyDraft(me,original)),[invalid,setInvalid]=useState(false);
+  const [draft,setDraft]=useState(()=>familyDraft(me,original)),[invalid,setInvalid]=useState<string|null>(null);
   const staff=useResource(canLoadStaff(me)?'staff':null,s=>staffList(me,s));
   const people=staff.resource.status==='ready'?staff.resource.data:[];
   let autoZone=original?.timezone_source==='auto'?original.timezone:null;
   if(!original){try{autoZone=phoneDefaults(normalizedPhone(draft.contacts[draft.primary]?.phone??'')).timezone;}catch{autoZone=null;}}
-  const change=<K extends keyof FamilyDraft,>(key: K,value: FamilyDraft[K])=>{setDraft(d=>({...d,[key]:value}));setInvalid(false);};
+  const change=<K extends keyof FamilyDraft,>(key: K,value: FamilyDraft[K])=>{setDraft(d=>({...d,[key]:value}));setInvalid(null);};
   const updatePhone=(i:number,patch:Partial<PhoneDraft>)=>change('contacts',draft.contacts.map((c,j)=>j===i?{...c,...patch}:c));
   const removePhone=(i:number)=>{setDraft(d=>({...d,contacts:d.contacts.filter((_,j)=>j!==i),primary:d.primary===i?0:d.primary>i?d.primary-1:d.primary}));};
-  function submit(e: FormEvent) { e.preventDefault(); if(busy)return; const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
+  function submit(e: FormEvent) { e.preventDefault(); if(busy)return; const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(familyProblem(me,draft,labels,people,original)??'');return;} onSave(body); }
   return <form className="card sales-form" onSubmit={submit} autoComplete="off">
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
-    {invalid&&<ErrorState message="راجع الحقول المطلوبة والأرقام والموعد والمسؤول."/>}
+    {invalid!==null&&<ErrorState message={invalid?"راجع الحقل ده: "+invalid+".":"راجع الحقول المطلوبة والأرقام والموعد والمسؤول."}/>}
     <fieldset disabled={busy}><div className="sales-fields">
       <label>اسم ولي الأمر<input required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/></label>
       <label>البريد الإلكتروني<input type="email" dir="ltr" maxLength={200} value={draft.email} onChange={e=>change('email',e.target.value)}/></label>

@@ -10,6 +10,7 @@ import { getUserRef } from '../core/queries';
 import { firstTouchCte } from './acquisition';
 import { monthParam,type Ctx } from './service';
 import { effectiveRate } from '../billing/ratio-currency';
+import { cashCorrectedExists,POSTED_NOW } from './cash-corrected';
 import { smallSampleK } from './small-sample';
 export const MIN_FAMILIES=20; // default; the live threshold comes from settings (floor 10), see small-sample.ts
 export interface RevenueRow{level:'month'|'campaign';campaign_id:string|null;currency:'USD'|'EGP';paying_families:number|null;small_sample:boolean;net_minor:number|null;egp_rate:{rate_scaled:number;effective_date:string}|null}
@@ -18,7 +19,7 @@ export interface RevenueRow{level:'month'|'campaign';campaign_id:string|null;cur
 // D1 rejects wide compound SELECTs, so payments, refunds and legacy refunds are three small statements merged below.
 const SRC="SELECT r.family_id AS root,XX.currency,XX.amount,COALESCE(t.campaign_id,'unattributed') AS campaign FROM ";
 // مراجعة cxn39: إيصال اتصحح نقدًا (cash_correction منشور بإيصاله) مبيتعدّش إيراد ولا أسرة دافعة — نفس شرط payment-facts.ts. to_credit بيحتفظ بالنقد فمبيتشالش.
-const CASH_CORRECTED=" AND NOT EXISTS(SELECT 1 FROM payment_reversals pr JOIN payment_reversal_receipts ps ON ps.id=pr.id JOIN journal_entries pj ON pr.journal_id=pj.id AND pr.id=pj.source_id AND pr.currency=pj.currency AND pr.mode='cash_correction' AND pj.source_type='payment_reversal' AND pj.posting_kind='cash_correction' AND pj.status='posted' AND pj.reversal_of IS NULL WHERE pr.payment_id=p.id AND pr.currency=p.currency)";
+const CASH_CORRECTED=" AND NOT "+cashCorrectedExists(POSTED_NOW);
 const PAY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='payment' AND p.paid_at>=?1 AND p.paid_at<?2"+CASH_CORRECTED;
 const REF_SRC="refunds rf JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rf.created_at>=?1 AND rf.created_at<?2";
 const LEGACY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='refund' AND p.paid_at>=?1 AND p.paid_at<?2";

@@ -38,6 +38,7 @@ const postedRefund="j.source_type='refund' AND j.posting_kind='refund'";
 const currency="p.currency IN ('USD','EGP')";
 const correctionLink="r.journal_id=j.id AND r.id=j.source_id AND r.currency=j.currency AND r.mode='cash_correction'";
 const originalLink="p.id=j.source_id AND p.currency=j.currency AND p.kind='payment'";
+import { cashCorrectedExists } from './cash-corrected';
 const firstSql=FAMILY_ROOTS_CTE+`,
  ranked AS (
  SELECT m.family_id AS family_root_id,p.currency,p.id AS payment_id,p.paid_at,p.amount AS amount_minor,
@@ -47,9 +48,7 @@ const firstSql=FAMILY_ROOTS_CTE+`,
  WHERE p.deleted_at IS NULL AND ${currency} AND typeof(p.amount)='integer' AND p.amount BETWEEN 1 AND 9007199254740991
  AND p.paid_at<?1 AND length(p.paid_at)=24 AND strftime('%Y-%m-%dT%H:%M:%fZ',p.paid_at) IS p.paid_at
  AND (SELECT COUNT(*) FROM journal_entries x WHERE x.source_type='payment' AND x.source_id=p.id AND x.status='posted' AND x.reversal_of IS NULL AND x.posted_at<?1 AND x.posting_date<=?2)=1
- AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id
-   JOIN journal_entries j ON ${correctionLink} AND ${correction} AND ${posted}
-   WHERE r.payment_id=p.id AND r.currency=p.currency AND r.original_journal_id=(SELECT o.id FROM journal_entries o WHERE o.source_type='payment' AND o.source_id=p.id AND o.posting_kind='record' AND o.reversal_of IS NULL AND o.currency=p.currency))
+ AND NOT ${cashCorrectedExists(posted)}
  )
  SELECT family_root_id,currency,payment_id,paid_at,amount_minor FROM ranked WHERE rn=1 ORDER BY family_root_id,currency`;
 function checkRoot(row:{family_root_id:string;currency:Currency}){

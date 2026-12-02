@@ -6,6 +6,7 @@
 // - CAC = (الصرف + تكلفة المبيعات) ÷ الأسر المدفوعة. تكلفة المبيعات أوتوماتيك من مرتبات أقسام الاكتساب المؤكدة (salesCostByCurrency)،
 //   الجنيه بسعر صرف آخر يوم في الشهر. أي شهر في الفترة من غير مرتبات مؤكدة ← unavailable.
 import { DIRECTION_BOUNDS } from '../billing/exchange-rates';
+import { cashCorrectedExists, POSTED_NOW } from './cash-corrected';
 import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import { STAGE_KEYS } from '../../contracts/types';
@@ -108,7 +109,7 @@ export async function adsReportData(db: D1Database, from: string, to: string, le
          EXISTS (SELECT 1 FROM trials t JOIN family_roots r ON r.id = t.family_id WHERE r.family_id = c.family_id AND t.deleted_at IS NULL) AS booked,
          EXISTS (SELECT 1 FROM trials t JOIN family_roots r ON r.id = t.family_id WHERE r.family_id = c.family_id AND t.deleted_at IS NULL AND t.status = 'attended') AS attended,
          (SELECT p.amount || ':' || p.currency || ':' || substr(p.paid_at, 1, 10) FROM payments p JOIN family_roots r ON r.id = p.family_id
-            WHERE r.family_id = c.family_id AND p.kind = 'payment' AND p.deleted_at IS NULL ORDER BY p.paid_at, p.id LIMIT 1) AS first_payment
+            WHERE r.family_id = c.family_id AND p.kind = 'payment' AND p.deleted_at IS NULL AND NOT ${cashCorrectedExists(POSTED_NOW)} ORDER BY p.paid_at, p.id LIMIT 1) AS first_payment
        FROM cohort c)
      SELECT ${cols.map((_, i) => `k${i + 1}`).join(', ')}, k0, MAX(name) AS name, COUNT(*) AS conversations, SUM(qualified) AS qualified, SUM(booked) AS booked, SUM(attended) AS attended,
        COUNT(first_payment) AS paid, json_group_array(first_payment) AS payments

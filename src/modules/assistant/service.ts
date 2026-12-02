@@ -8,6 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, weekdayOf, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { AiUnavailable, assistantModel, estimateNeurons, scrub } from '../../integrations/workers-ai';
 import { runTool, TOOL_LIST } from './tools';
+import { buildDataBlock, draftClean } from './prompt';
 import type { Role } from '../../contracts/types';
 import { getLabels } from '../core/labels';
 import { PRIORITY_REASON_KEYS } from '../families/keys';
@@ -131,10 +132,13 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
     prompt = [
       'أنت مساعد لفريق مبيعات أكاديمية وحي لتعليم القرآن والتجويد أونلاين. اكتب مسودة رسالة واتساب قصيرة (٣ جمل بحد أقصى) بالعربي المهذب لمتابعة ولي الأمر.',
       'الهدف: حجز حصة تجريبية أو الخطوة الجاية. ممنوع وعود بأسعار أو خصومات. ممنوع تخترع معلومات. اكتب الرسالة نفسها بس من غير مقدمة.',
-      `اسم ولي الأمر الأول: ${firstName(d.family_id ? c.f.parent_name : null) || 'غير معروف'}`,
-      `المرحلة الحالية: ${c.stage}`,
-      `الخطوة الجاية المكتوبة: ${scrub(c.f.next_step ?? '').slice(0, 200)}`,
-      c.convo ? `آخر الرسايل:\n${c.convo}` : 'مفيش رسايل مسجلة.',
+      'اسم ولي الأمر الأول / المرحلة / الخطوة الجاية / آخر الرسايل:',
+      buildDataBlock('sales', [
+        { key: 'family.name', value: c.f.parent_name ?? '' },
+        { key: 'family.stage', value: c.stage },
+        { key: 'family.next_step', value: c.f.next_step ?? '', cap: 200 },
+        { key: 'family.conversation', value: c.convo, cap: 3000 },
+      ]),
     ].join('\n');
   } else {
     const stats = (job.payload as { stats?: unknown }).stats;
@@ -147,6 +151,8 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
       if (job.attempts < 4) throw new Error('assistant budget exhausted or disabled');
       return finish('failed', null);
     }
+    // المسودة اللي فيها لينك/تليفون/إيميل/سعر أو خصم (ممنوعات التعليمات) مبتتعرضش: failed بدل ready.
+    if (d.kind === 'followup' && !draftClean(text)) return finish('failed', null);
     return finish('ready', text);
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 4) return finish('failed', null);
@@ -156,7 +162,7 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
 
 // ===== ملخص الأسبوع (أرقام مجمعة بس — مفيش بيانات أسر) =====
 const weeklyPrompt = (stats: Record<string, number>) =>
-  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالعربي في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. ممنوع تخترع أرقام.\n${JSON.stringify(stats)}`;
+  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالعربي في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }])}`;
 export const weeklySummaryDaily: DailyHook = async (ctx) => {
   if (weekdayOf(ctx.today) !== 6) return; // السبت الصبح: ملخص الأسبوع اللي فات (من السبت للجمعة)
   const b = await budget(ctx.env.DB, ctx.now);
@@ -206,8 +212,8 @@ export async function runPriority(job: JobRecord, ctx: HandlerCtx): Promise<JobB
   const prompt = [
     'صنّف اهتمام ولي الأمر ده بحصص القرآن من إشارات المحادثة: hot (سأل عن السعر أو حدد مواعيد أو بيرد بسرعة) أو warm (مهتم بس متردد) أو cold (سكت أو مش مهتم).',
     `رد بسطر JSON بس بالشكل ده: {"priority":"hot|warm|cold","reason":"<واحد من: ${PRIORITY_REASON_KEYS.join(', ')}>"}`,
-    `المرحلة: ${c.stage}`,
-    `المحادثة:\n${c.convo}`,
+    'المرحلة والمحادثة:',
+    buildDataBlock('sales', [{ key: 'family.stage', value: c.stage }, { key: 'family.conversation', value: c.convo, cap: 3000 }]),
   ].join('\n');
   let text: string | null;
   try { text = await ask(ctx, prompt, MAX_OUT.priority); } catch (e) {
@@ -307,10 +313,13 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
   try {
-    const route = await ask(ctx, [...past.slice(-1), `السؤال: ${question}`, 'JSON:'].join('\n'), 60, [
+    const route = await ask(ctx, [
       'اختار أداة واحدة من القائمة تجيب البيانات اللازمة للرد على سؤال مستخدم سيستم أكاديمية وحي. رد بسطر JSON واحد بس من غير أي كلام تاني، بالشكل {"tool":"اسم","args":{}}، أو {"tool":"none"} لو السؤال عن طريقة استخدام السيستم ومش محتاج بيانات.',
       'الأدوات:', TOOL_LIST,
-    ].join('\n'));
+      'سياق المستخدم والسؤال:',
+      buildDataBlock(row.role as Role, [...past.slice(-1).map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })), { key: 'staff.chat_text', value: `السؤال: ${question}`, cap: 1000 }]),
+      'JSON:',
+    ].join('\n'), 60);
     const m = route?.match(/\{[\s\S]*\}/);
     if (m) {
       const pick = JSON.parse(m[0]) as { tool?: unknown; args?: unknown };
@@ -326,12 +335,19 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   // خطوة ٢: الرد من نتيجة الأداة بس.
   const system = [
     'أنت «مساعد وحي»، مساعد ذكي جوه سيستم إدارة أكاديمية وحي. رد بالعربي المصري البسيط والمهذب، باختصار وبشكل منظم (نقط قصيرة لو فيه أكتر من معلومة). متكررش نفس الجملة.',
-    'ممنوع تخترع أرقام أو أسماء أو بيانات مش مكتوبة في «بيانات من السيستم». مبتقدرش تعمل أي تغيير أو تبعت أي رسالة؛ بتقرا وتشرح بس. لو البيانات مش كفاية قول كده واقترح الشاشة اللي فيها التفاصيل. معندكش تليفونات أو إيميلات.',
+    'ممنوع تخترع أرقام أو أسماء أو بيانات مش مكتوبة في بلوك البيانات. مبتقدرش تعمل أي تغيير أو تبعت أي رسالة؛ بتقرا وتشرح بس. لو البيانات مش كفاية قول كده واقترح الشاشة اللي فيها التفاصيل. معندكش تليفونات أو إيميلات.',
     SYSTEM_GUIDE,
-    `دور المستخدم: ${ROLE_AR[row.role] ?? row.role}.${row.page ? ` الصفحة المفتوحة: ${scrub(row.page)}.` : ''} النهارده بتوقيت القاهرة: ${cairoDay(ctx.now)}.`,
-    toolResult ? `بيانات من السيستم (بصلاحية المستخدم):\n${toolResult}` : 'بيانات من السيستم: مفيش بيانات اتجابت للسؤال ده.',
+    `دور المستخدم: ${ROLE_AR[row.role] ?? row.role}. النهارده بتوقيت القاهرة: ${cairoDay(ctx.now)}.`,
   ].join('\n');
-  const prompt = [...past, question].join('\n\n');
+  const prompt = [
+    toolResult ? '' : 'بيانات من السيستم: مفيش بيانات اتجابت للسؤال ده.',
+    buildDataBlock(row.role as Role, [
+      ...(row.page ? [{ key: 'system.page', value: row.page, cap: 100 }] : []),
+      ...(toolResult ? [{ key: 'system.tool_result', value: 'بيانات من السيستم (بصلاحية المستخدم):\n' + toolResult, cap: 2000 }] : []),
+      ...past.map((t) => ({ key: 'staff.chat_text', value: t, cap: 700 })),
+      { key: 'staff.chat_text', value: question, cap: 1000 },
+    ]),
+  ].filter(Boolean).join('\n');
   try {
     const text = await ask(ctx, prompt, MAX_OUT.chat, system);
     if (text === null) return finish('failed', null);

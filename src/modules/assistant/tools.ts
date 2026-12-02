@@ -45,9 +45,10 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
       if (!rows.length) return `مفيش كارت باسم «${name}» في الكروت اللي تقدر تشوفها.`;
       const stages = await getLabels(db, 'stages');
       const out: string[] = [];
+      const firstOnly = (n: string | null) => (n ?? '').trim().split(/\s+/)[0]?.slice(0, 30) ?? '';
       for (const f of rows) {
-        const kids = await childNames(db, f.id);
-        out.push(`- ${f.parent_name ?? 'بدون اسم'} | المرحلة: ${stages.find((l) => l.key === f.stage_key)?.label ?? f.stage_key} | الأولوية: ${f.priority ?? '—'} | الخطوة الجاية: ${f.next_step ?? '—'} (${f.next_step_at ? f.next_step_at.slice(0, 16).replace('T', ' ') + ' UTC' : 'من غير ميعاد'}) | الأطفال: ${kids.join('، ') || '—'} | المسؤول: ${f.assignee_id === user.id ? 'أنت' : 'حد تاني'}${f.contact_opt_out ? ' | طالبة عدم التواصل' : ''}`);
+        const kids = (await childNames(db, f.id)).map(firstOnly).filter(Boolean);
+        out.push(`- ${firstOnly(f.parent_name) || 'بدون اسم'} | المرحلة: ${stages.find((l) => l.key === f.stage_key)?.label ?? f.stage_key} | الأولوية: ${f.priority ?? '—'} | الخطوة الجاية: ${f.next_step ?? '—'} (${f.next_step_at ? f.next_step_at.slice(0, 16).replace('T', ' ') + ' UTC' : 'من غير ميعاد'}) | الأطفال: ${kids.join('، ') || '—'} | المسؤول: ${f.assignee_id === user.id ? 'أنت' : 'حد تاني'}${f.contact_opt_out ? ' | طالبة عدم التواصل' : ''}`);
       }
       return out.join('\n');
     }

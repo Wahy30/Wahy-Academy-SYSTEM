@@ -15,6 +15,10 @@ export const FIELD_POLICY=Object.freeze({
   'teacher.phone':blocked,'teacher.email':blocked,'staff.phone':blocked,'staff.email':blocked,
   'family.personal_notes':blocked,'student.personal_notes':blocked,'teacher.personal_notes':blocked,'staff.personal_notes':blocked,
   'security.password':blocked,'security.secret':blocked,
+  'family.conversation':{default:'redacted',ceiling:'redacted'},'family.next_step':{default:'redacted',ceiling:'redacted'},
+  'family.stage':{default:'full',ceiling:'full'},'staff.role_label':{default:'full',ceiling:'full'},'staff.chat_text':{default:'redacted',ceiling:'redacted'},
+  'system.page':{default:'redacted',ceiling:'redacted'},'system.tool_result':{default:'redacted',ceiling:'redacted'},
+  'report.summary':{default:'full',ceiling:'full'},
 } as const satisfies Record<string,FieldRule>);
 for(const rule of Object.values(FIELD_POLICY))Object.freeze(rule);
 export type FieldKey=keyof typeof FIELD_POLICY;

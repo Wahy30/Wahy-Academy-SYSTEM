@@ -22,7 +22,7 @@ import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive,reviseFinancialCategory } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
-import { isPeriodLocked } from '../src/modules/billing/ledger-posting';
+import { isPeriodLocked,postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
@@ -645,6 +645,23 @@ describe('Codex PR #22 review fixes',()=>{
     const original=(await journal('payment',p))!;
     await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error','سبب كتابي كافي',?3,?4,?5,?6,'user:u_admin')",ulid(),p,original.id,ulid(),'x'.repeat(64),at)).rejects.toThrow(/billing_payment_reversal_distinct_actor/);
     await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error',NULL,?3,?4,?5,?6,'user:u_owner')",ulid(),p,original.id,ulid(),'x'.repeat(64),at)).rejects.toThrow(/billing_payment_reversal_reason/);
+  });
+  it('the database refuses a reversal when the payment recorder is unknown (NULL created_by) (A1)',async()=>{
+    await enable('payment_reversal');
+    const {f,bank}=await bankPayment();
+    // Raw imported payment with no recorder; no actor guard covers payments INSERT (0022 leaves created_by nullable).
+    const p=ulid(),recv=await acct2('receivable');
+    await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,created_by,updated_at,account_id) VALUES(?1,?2,'payment',300,'EGP',?3,?4,?5,NULL,?3,NULL,?3,?6)",p,f.f,at,'a'.repeat(64),'b'.repeat(64),bank);
+    const j=await postJournal(ctx(owner),{source_type:'payment',source_id:p,posting_kind:'record',posting_date:day,currency:'EGP',reversal_of:null,lines:[
+      {account_id:bank,category_version_id:null,currency:'EGP',debit:300,credit:0,reverses_line_id:null},
+      {account_id:recv,category_version_id:null,currency:'EGP',debit:0,credit:300,reverses_line_id:null},
+    ]});
+    // Isolate the distinct-actor trigger from the other 0038/0051/0093 insert guards, which fire first.
+    const guards=(await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='payment_reversals' AND name<>'billing_payment_reversal_distinct_actor' AND sql LIKE '%BEFORE INSERT%'").all<{name:string;sql:string}>()).results;
+    await env.DB.batch(guards.map(g=>env.DB.prepare('DROP TRIGGER '+g.name)));
+    try{
+      await expect(run("INSERT INTO payment_reversals(id,payment_id,amount,currency,mode,reason_code,reversal_reason,original_journal_id,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,300,'EGP','cash_correction','recording_error','سبب كتابي كافي',?3,?3,?4,?5,'user:u_owner')",ulid(),p,j.journal_id,'c'.repeat(64),at)).rejects.toThrow(/billing_payment_reversal_distinct_actor/);
+    }finally{await env.DB.batch(guards.map(g=>env.DB.prepare(g.sql)));}
   });
   it('a cash_correction reversal credits the same account that received the payment',async()=>{
     await enable('payment_reversal');

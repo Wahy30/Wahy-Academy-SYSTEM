@@ -40,6 +40,8 @@ export async function reversePayment(ctx:Ctx,input:unknown){
   if(typeof written!=='string'||written.trim().length<8)return invalid('written reversal reason required');
   const p=await livePayment(ctx,id,cur),existing=await byKey(ctx.db,key)??await byPayment(ctx.db,id);
   if(existing){same(existing,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,existing);}
+  // A1: the recorder must be known before any actor comparison (payments.created_by is nullable since 0022).
+  if(typeof p.created_by!=='string'||!p.created_by.trim())return conflict('payment recorder unknown');
   // t21: the recorder cannot reverse their own payment. Sole-owner exception is OFF (see above).
   if(ctx.tx.actor===p.created_by){
     if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','مسجل السداد لا يعكسه بنفسه');

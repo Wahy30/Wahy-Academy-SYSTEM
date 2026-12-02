@@ -48,13 +48,31 @@ it('no_replace guards block duplicate keys and pass fresh rows (predicates)', as
   expect(await blocked('core_stage_history_no_replace', { id: 's2', family_id: 'f1', prev_id: null }, sh)).toBe(true); // chain key
   expect(await blocked('core_stage_history_no_replace', { id: 's1', family_id: 'f2', prev_id: 'x' }, sh)).toBe(true); // id
   expect(await blocked('core_stage_history_no_replace', { id: 's2', family_id: 'f2', prev_id: null }, sh)).toBe(false);
-  const pr = { payment_requests: rel({ id: 'p1', idempotency_key_hash: 'k1', confirmed_payment_id: null }) };
-  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k1', confirmed_payment_id: null }, pr)).toBe(true); // idem key
-  expect(await blocked('billing_payment_requests_no_replace', { id: 'p1', idempotency_key_hash: 'k2', confirmed_payment_id: null }, pr)).toBe(true); // id
-  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null }, pr)).toBe(false);
-  const pr2 = { payment_requests: rel({ id: 'p1', idempotency_key_hash: 'k1', confirmed_payment_id: 'pay1' }) };
-  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: 'pay1' }, pr2)).toBe(true); // confirmed payment
-  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null }, pr2)).toBe(false);
+  const pr = { payment_requests: rel({ id: 'p1', idempotency_key_hash: 'k1', confirmed_payment_id: null, txn_ref_hash: null }) };
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k1', confirmed_payment_id: null, txn_ref_hash: null }, pr)).toBe(true); // idem key
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p1', idempotency_key_hash: 'k2', confirmed_payment_id: null, txn_ref_hash: null }, pr)).toBe(true); // id
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null, txn_ref_hash: null }, pr)).toBe(false);
+  const pr2 = { payment_requests: rel({ id: 'p1', idempotency_key_hash: 'k1', confirmed_payment_id: 'pay1', txn_ref_hash: null }) };
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: 'pay1', txn_ref_hash: null }, pr2)).toBe(true); // confirmed payment
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null, txn_ref_hash: null }, pr2)).toBe(false);
+  const pr3 = { payment_requests: rel({ id: 'p1', idempotency_key_hash: 'k1', confirmed_payment_id: null, txn_ref_hash: 't1' }) };
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null, txn_ref_hash: 't1' }, pr3)).toBe(true); // txn_ref_hash (#37)
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null, txn_ref_hash: 't2' }, pr3)).toBe(false);
+  expect(await blocked('billing_payment_requests_no_replace', { id: 'p2', idempotency_key_hash: 'k2', confirmed_payment_id: null, txn_ref_hash: null }, pr3)).toBe(false); // NULL txn ref never blocks
   // an empty table never blocks
   expect(await blocked('core_stage_history_no_replace', { id: 's1', family_id: 'f1', prev_id: null }, { stage_history: empty('id', 'family_id', 'prev_id', 'merged_from_family_id', 'deleted_at') })).toBe(false);
+});
+
+// Codex review of PR #37 (relayed 2:14 AM, verified at tip): the 0102 guard misses the 0064 txn_ref_hash unique
+// index, so INSERT OR REPLACE with a fresh id + key but the same non-null txn ref silently replaces the row.
+it('INSERT OR REPLACE cannot overwrite a payment_requests row via a shared txn_ref_hash (#37)', async () => {
+  const { resetFamilies, createCard } = await import('./support/families-harness');
+  await resetFamilies();
+  const fam = (await createCard('+12025550112')).family.id;
+  const at = '2026-01-01T00:00:00.000Z', H = 'a'.repeat(64), R1 = 'b'.repeat(64), R2 = 'c'.repeat(64), K1 = 'd'.repeat(64), K2 = 'e'.repeat(64);
+  const cols = "(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at)";
+  await stmt("INSERT INTO payment_requests " + cols + " VALUES (?1,?2,100,'USD',?3,?4,?5,?6,'pending',?3,'user:u_admin',?3)", P + '_pr1', fam, at, K1, R1, H).run();
+  await expect(stmt("INSERT OR REPLACE INTO payment_requests " + cols + " VALUES (?1,?2,100,'USD',?3,?4,?5,?6,'pending',?3,'user:u_admin',?3)", P + '_pr2', fam, at, K2, R2, H).run()).rejects.toThrow(/billing_payment_request_immutable/);
+  const first = await stmt('SELECT id FROM payment_requests WHERE id=?1', P + '_pr1').first();
+  expect(first?.id).toBe(P + '_pr1');
 });

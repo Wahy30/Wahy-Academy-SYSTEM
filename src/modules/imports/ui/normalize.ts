@@ -97,7 +97,7 @@ export function buildPreview(sheets:Sheet[],selections:Selections,now=new Date()
     const errors=mappingIssues(s.mapping,sheet);if(errors.length){issues.push(...errors.map(code=>({field:kind,code})));continue;}
     for(let i=s.mapping.headerRow;i<sheet.data.length;i++){const r=sheet.data[i]!;if(r.every(blank))continue;rows.push(normalizeRow(s.mapping,r,i+1,now));}
   }
-  if(!rows.length||rows.length>LIMITS.rows)issues.push({field:'workbook',code:'workbook_limit'});
+  if(!rows.length)issues.push({field:'workbook',code:'workbook_empty'});else if(rows.length>LIMITS.rows)issues.push({field:'workbook',code:'workbook_limit'});
   const byKey=new Map(rows.map(r=>[r.kind+':'+r.row_number,r]));
   for(const r of rows){const refs=r.kind==='children'?[['families','family_row_number']]:r.kind==='subscriptions'?[['children','child_row_number'],['teachers','teacher_row_number']]:[];
     for(const [kind,field] of refs){if(has(r.cells,field!)){const target=byKey.get(kind+':'+r.cells[field!]);if(!target||target.issues.length)r.issues.push({field:field!,code:'dependency_failed'});}}

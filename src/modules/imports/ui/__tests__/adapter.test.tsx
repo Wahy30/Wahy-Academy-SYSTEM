@@ -90,3 +90,15 @@ test('G13/G14: subscription mapping requires both conversion choices before prev
   expect(mappingIssues({...m,dateFormat:''},sheet)).toEqual(['conversion_required']);
   expect(mappingIssues({...m,moneyUnit:'',dateFormat:''},sheet)).toEqual(['conversion_required']);
 });
+test('G113: empty data gets workbook_empty, a real single data row is fine',()=>{
+  const headersOnly:Sheet={sheet:'Example',data:[['Name','Gender','Limit']]};
+  const p1=buildPreview([headersOnly],{teachers:{sheetIndex:0,mapping:teacher()}},now);
+  expect(p1.issues).toContainEqual({field:'workbook',code:'workbook_empty'});
+  expect(p1.issues).not.toContainEqual({field:'workbook',code:'workbook_limit'});
+  const blankRow:Sheet={sheet:'Example',data:[['Name','Gender','Limit'],[null,null,null]]};
+  const p2=buildPreview([blankRow],{teachers:{sheetIndex:0,mapping:teacher()}},now);
+  expect(p2.issues).toContainEqual({field:'workbook',code:'workbook_empty'});
+  const p3=buildPreview([teacherSheet],{teachers:{sheetIndex:0,mapping:teacher()}},now);
+  expect(p3.issues).toEqual([]);
+  expect(p3.rows).toHaveLength(1);
+});

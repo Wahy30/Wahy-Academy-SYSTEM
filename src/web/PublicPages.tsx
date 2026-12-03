@@ -1,8 +1,9 @@
 // المرحلة ٤: صفحات عامة لولي الأمر (من غير حساب موظف): إلغاء إيميلات المتابعة، وبوابة ولي الأمر.
-// الأهالي في أمريكا ← الصفحات دي إنجليزي. التوكن بيتشال من شريط العنوان أول ما الصفحة تفتح.
+// اللغة الافتراضية عربي (إلا لو المتصفح إنجليزي أو اختيار محفوظ يقول غير كده) — القارئ الأول هو ولي الأمر. التوكن بيتشال من شريط العنوان أول ما الصفحة تفتح.
 import { useEffect, useState } from 'react';
 import { addDays } from '../shared/time';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
+import { moneyText } from '../modules/billing/ui/money';
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; json: any }> {
   try {
@@ -34,45 +35,61 @@ const Shell = ({ children, ar = false, extra }: { children: React.ReactNode; ar?
     <header className="sidebar-brand"><img src={b.logo_url} alt="" /><div><strong>{b.name_en || b.name || 'Wahy Academy'}</strong></div>{extra}</header>{children}</main>;
 };
 
+type Lang = 'en' | 'ar';
+const LANG_KEY = 'wahy_portal_lang';
+// الافتراضي عربي: اختيار محفوظ يكسب، وإلا المتصفح الإنجليزي إنجليزي وأي حاجة تانية عربي (قاعدة المراجعة 4).
+const readLang = (): Lang => {
+  try { const v = localStorage.getItem(LANG_KEY); if (v === 'ar' || v === 'en') return v; } catch { /* وضع خاص: مفيش اختيار محفوظ */ }
+  let nav = ''; try { nav = typeof navigator === 'undefined' ? '' : String(navigator.language ?? ''); } catch { nav = ''; }
+  return /^en([-_]|$)/i.test(nav) ? 'en' : 'ar';
+};
+const pickLang = (l: Lang, set: (l: Lang) => void) => { set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* الوضع الخاص: الاختيار مش بيتفتكر */ } };
+// لغة واتجاه الوسم <html> بيتبعوا لغة النص المعروض (قارئات الشاشة والمتصفح)، وبيرجعوا زي ما كانوا عند مغادرة الصفحة.
+function useDocumentLang(lang: Lang) {
+  useEffect(() => {
+    const d = document.documentElement, prev = { lang: d.getAttribute('lang'), dir: d.getAttribute('dir') };
+    d.setAttribute('lang', lang); d.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    return () => { for (const [k, v] of Object.entries(prev)) { if (v === null) d.removeAttribute(k); else d.setAttribute(k, v); } };
+  }, [lang]);
+}
+const LangSwitch = ({ lang, set }: { lang: Lang; set: (l: Lang) => void }) =>
+  <button type="button" className="lang-switch" data-lang-switch lang={lang === 'ar' ? 'en' : 'ar'} onClick={() => pickLang(lang === 'ar' ? 'en' : 'ar', set)}>{lang === 'ar' ? 'English' : 'العربية'}</button>;
+
+const UNSUB = {
+  en: { ask: 'Stop follow-up emails from Wahy Academy?', btn: 'Unsubscribe', done: 'You will not receive follow-up emails from us anymore. Messages about your existing classes and payments may still reach you.', bad: 'This link is not valid. Reply to any of our emails and we will remove you by hand.' },
+  ar: { ask: 'مش عايز تستلم رسايل متابعة من أكاديمية وحي؟', btn: 'إلغاء الاشتراك', done: 'مش هتوصلك رسايل متابعة تاني. ممكن لسه توصلك رسايل عن حصصك ومدفوعاتك.', bad: 'الرابط ده مش شغّال. ردّ على أي إيميل مننا وهنلغي اشتراكك بإيدينا.' },
+} as const;
 export function Unsubscribe() {
   const [t] = useState(takeToken), [state, setState] = useState<'ready' | 'busy' | 'done' | 'bad'>(t ? 'ready' : 'bad');
+  const [lang, setLang] = useState<Lang>(readLang), u = UNSUB[lang];
+  useDocumentLang(lang);
   const go = async () => { setState('busy'); const r = await post('/email/unsubscribe', { t }); setState(r.ok ? 'done' : 'bad'); };
-  return <Shell>
-    {state === 'done' ? <p role="status">You will not receive follow-up emails from us anymore. Messages about your existing classes and payments may still reach you.</p>
-      : state === 'bad' ? <p role="alert">This link is not valid. Reply to any of our emails and we will remove you by hand.</p>
-      : <><p>Stop follow-up emails from Wahy Academy?</p><button type="button" disabled={state === 'busy'} onClick={() => void go()}>Unsubscribe</button></>}
+  return <Shell ar={lang === 'ar'} extra={<LangSwitch lang={lang} set={setLang} />}>
+    {state === 'done' ? <p role="status">{u.done}</p>
+      : state === 'bad' ? <p role="alert">{u.bad}</p>
+      : <><p>{u.ask}</p><button type="button" disabled={state === 'busy'} onClick={() => void go()}>{u.btn}</button></>}
   </Shell>;
 }
 
 type MeView = { parent_first_name: string; timezone: string | null; children: { first_name: string }[]; lessons: { starts_at: string; duration_min: number; child: string; teacher: string }[];
   invoices: { period_start: string; period_end: string; due_date: string | null; currency: string; total: number; balance: number; pay_url: string | null }[];
   reports: { month: string; child: string; memorized_from: string | null; memorized_to: string | null; rating: number | null; surah_completed: boolean }[] };
-const money = (minor: number, c: string) => (c === 'USD' ? '$' : c + ' ') + (minor / 100).toFixed(2);
-
-const LANG_KEY = 'wahy_portal_lang';
-type Lang = 'en' | 'ar';
-const readLang = (): Lang => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } };
 const TXT = {
   en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
     badlink: 'This link is not valid or has expired. Request a new one.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
     sent: 'If this email is registered with us, a sign-in link is on its way. The link works once and lasts 30 minutes.', hello: 'Assalamu alaikum', kids: 'Children', noKids: 'No children registered.',
-    lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', balance: 'balance', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
+    lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', total: 'Total', paid: 'Paid', remaining: 'remaining', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
-  ar: { loading: 'جاري التحميل…', off: 'صفحة الأسرة غير متاحة حتى الآن.', error: 'حدث خطأ. حاول مرة أخرى.', outFail: 'تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مرة أخرى.', retry: 'إعادة المحاولة', stay: 'ابقَ مسجّلًا',
-    badlink: 'الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.', email: 'البريد الإلكتروني', send: 'أرسل لي رابطًا', signin: 'اكتب البريد الإلكتروني الذي سجّلته لدى الأكاديمية، وسنرسل لك رابط دخول.',
-    sent: 'إذا كان هذا البريد مسجّلًا لدينا فسيصلك رابط دخول. الرابط يعمل مرة واحدة لمدة ٣٠ دقيقة.', hello: 'السلام عليكم', kids: 'الأبناء', noKids: 'لا يوجد أبناء مسجّلون.',
-    lessons: 'الحصص القادمة', noLessons: 'لا توجد حصص في الأسبوعين القادمين.', with: 'مع', min: 'دقيقة', invoices: 'الفواتير', from: 'من', to: 'إلى', balance: 'المتبقي', due: 'الاستحقاق', pay: 'الدفع عبر PayPal', noInv: 'لا مبالغ مستحقة. شكرًا لك!',
-    reports: 'تقارير التقدّم', memFrom: 'الحفظ من', memTo: 'إلى', rating: 'التقييم', surah: 'أتمّ سورة', noRep: 'لا توجد تقارير بعد.', out: 'تسجيل الخروج', switchTo: 'English', locale: 'ar-u-nu-latn' },
+  ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
+    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
+    sent: 'لو الإيميل ده متسجّل عندنا هيوصلك رابط دخول. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.', hello: 'السلام عليكم يا', kids: 'الأولاد', noKids: 'مفيش أولاد متسجّلين لسه.',
+    lessons: 'الحصص الجاية', noLessons: 'مفيش حصص في الأسبوعين الجايين.', with: 'مع', min: 'دقيقة', invoices: 'الفواتير', from: 'من', to: 'إلى', total: 'قيمة الفاتورة', paid: 'المدفوع', remaining: 'المتبقي', due: 'الاستحقاق', pay: 'ادفع بـ PayPal', noInv: 'مفيش مبالغ مستحقة عليك دلوقتي. شكرًا ليك!',
+    reports: 'تقارير التقدم', memFrom: 'حفظ من', memTo: 'إلى', rating: 'التقييم', surah: 'خلّص سورة', noRep: 'لسه مفيش تقارير.', out: 'تسجيل الخروج', switchTo: 'English', locale: 'ar-u-nu-latn' },
 } as const;
 
 export function Portal() {
   const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(readLang), t = TXT[lang];
-  useEffect(() => { // the page language and direction follow the choice for screen readers and the browser; restored when leaving the portal
-    const d = document.documentElement, prev = { lang: d.getAttribute('lang'), dir: d.getAttribute('dir') };
-    d.setAttribute('lang', lang); d.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
-    return () => { for (const [k, v] of Object.entries(prev)) { if (v === null) d.removeAttribute(k); else d.setAttribute(k, v); } };
-  }, [lang]);
-  const pick = (l: Lang) => { setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode: the choice just is not remembered */ } };
+  useDocumentLang(lang);
   const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState('');
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const load = async () => {
@@ -108,9 +125,16 @@ export function Portal() {
   };
   const tz = view?.timezone ?? undefined;
   const day = (d: string | null) => { if (!d) return ''; try { return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long' }).format(new Date(d + 'T00:00:00.000Z')); } catch { return d; } }; // Gemini 123: نفس الشكل الطويل «20 فبراير 2027»
-  const when = (iso: string) => { try { return new Date(iso).toLocaleString(t.locale, { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
+  // الحصص: «الخميس 3 ديسمبر، 8:30 ص» — من غير فواصل زايدة، وبأرقام لاتينية في العربي (ar-u-nu-latn في locale).
+  const when = (iso: string) => {
+    try {
+      const parts = new Intl.DateTimeFormat(t.locale, { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).formatToParts(new Date(iso));
+      const g = (k: string) => parts.find((x) => x.type === k)?.value ?? '';
+      return `${g('weekday')} ${g('day')} ${g('month')}${lang === 'ar' ? '،' : ','} ${g('hour')}:${g('minute')} ${g('dayPeriod')}`;
+    } catch { return iso; }
+  };
   const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>;
-  return <Shell ar={lang === 'ar'} extra={<button type="button" className="lang-switch" data-lang-switch lang={lang === 'ar' ? 'en' : 'ar'} onClick={() => pick(lang === 'ar' ? 'en' : 'ar')}>{t.switchTo}</button>}>
+  return <Shell ar={lang === 'ar'} extra={<LangSwitch lang={lang} set={setLang} />}>
     {state === 'loading' && <p role="status">{t.loading}</p>}
     {state === 'off' && <p>{t.off}</p>}
     {state === 'error' && <p role="alert">{t.error}</p>}
@@ -127,7 +151,7 @@ export function Portal() {
       <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>
       <section><h2>{t.kids}</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>{t.noKids}</p>}</section>
       <section><h2>{t.lessons}</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}><bdi>{when(l.starts_at)}</bdi> · <bdi>{l.child}</bdi>{l.teacher ? <> · {t.with} <bdi>{l.teacher}</bdi></> : null} · <bdi>{l.duration_min}</bdi> {t.min}</li>)}</ul> : <p>{t.noLessons}</p>}</section>
-      <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi>{day(i.period_start)}</bdi> {t.to} <bdi>{day(addDays(i.period_end, -1))}</bdi> · {t.balance} <bdi dir="ltr">{money(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi>{day(i.due_date)}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
+      <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi>{day(i.period_start)}</bdi> {t.to} <bdi>{day(addDays(i.period_end, -1))}</bdi> · {t.total} <bdi dir="ltr">{moneyText(i.total, i.currency)}</bdi> · {t.paid} <bdi dir="ltr">{moneyText(i.total - i.balance, i.currency)}</bdi> · {t.remaining} <bdi dir="ltr">{moneyText(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi>{day(i.due_date)}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
       <section><h2>{t.reports}</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi dir="ltr">{r.month}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · {t.memFrom} <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> {t.memTo} <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · {t.rating} <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ` · ${t.surah}` : ''}</li>)}</ul> : <p>{t.noRep}</p>}</section>
       {logoutFailed && <p role="alert">{t.outFail}</p>}
       <button type="button" disabled={logoutBusy} onClick={() => void out()}>{t.out}</button>

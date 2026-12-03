@@ -142,6 +142,9 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3050 }, 'ar').balance?.voidNotice).toContain('أُضيف 30.50 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
   expect(b({ status: 'void', returned_as_credit: 3000 }).balance?.voidNotice).toContain("30.00 USD was added to the family's credit balance for this invoice.");
   expect(voided.totals.map(t => t.label)).toEqual(['إجمالي الفاتورة']);
+  // م218 (فييكستشر QA-Fin-11): فاتورة 40.00 USD ملغاة، رصيد 40.00 USD + جزء اتصحح نقدي ← الجملة بـ 40.00 USD مش مخفية؛ والرقم اللي فوق إجمالي الفاتورة (رصيد على دفعتين) برضه بيتعرض، البانّي مش حارس.
+  expect(b({ status: 'void', subtotal: 4000, total: 4000, lines: [{ amount: 4000, discount_amount: 0, child_name: 'Child', package_key: 'm30_w2' }], returned_as_credit: 4000 }, 'ar').balance?.voidNotice).toContain('أُضيف 40.00 USD إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(b({ status: 'void', returned_as_credit: 12000 }, 'ar').balance?.voidNotice).toContain('أُضيف 120.00 USD');
   expect(b({ status: 'void', returned_as_credit: 0 }, 'ar').balance?.voidNotice).not.toContain('أُضيف');
   expect(b({ status: 'void', returned_as_credit: null }, 'ar').balance?.voidNotice).not.toContain('أُضيف');
   expect(labels({ status: 'void', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 })).toEqual(['Invoice total']);

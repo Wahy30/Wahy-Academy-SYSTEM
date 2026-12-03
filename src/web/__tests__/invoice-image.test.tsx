@@ -73,6 +73,27 @@ it('shows per-line gross and discount, handles three children with a line discou
   expect(() => buildInvoiceImageModel({ ...f, discount_total: 1200 } as Facts, d, '01JABCDEFGHJKMNPQRSTVW1234')).toThrow('totals');
 });
 
+it('م219: a void invoice draws a «ملغاة»/Void chip in the header and wraps the notice at a readable size; a non-void invoice draws neither', async () => {
+  const drawn: { t: string; font: string }[] = []; let font = '';
+  const ctx = new Proxy({ measureText: (t: string) => ({ width: t.length * 14 }), fillText: (t: string) => { drawn.push({ t, font }); }, roundRect() {}, drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, fill() {}, stroke() {}, fillRect() {} } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : () => {}, set: (t, k, v) => { if (k === 'font') font = String(v); t[k as string] = v; return true; } });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => cb(new Blob(['x'])));
+  vi.stubGlobal('Path2D', class {});
+  const render = async (o: Record<string, unknown>, lang: 'en' | 'ar') => { drawn.length = 0; await renderInvoicePng(buildStoredInvoiceModel(stored(o.status === 'void' ? o : { credit_applied: 0, credit_note_reduction: 0, ...o }) as never, {}, { lang, now: NOW }), null); return drawn.slice(); };
+  const ar = await render({ status: 'void', void_reason: 'correction', returned_as_credit: 4000 }, 'ar');
+  expect(ar.some(d => d.t === 'ملغاة')).toBe(true);
+  const en = await render({ status: 'void', returned_as_credit: 4000 }, 'en');
+  expect(en.some(d => d.t === 'Void')).toBe(true);
+  // الإشعار الطويل بيلتف على أكتر من سطر بدل ما يتصغّر: كل سطور الإشعار بحجم 38px
+  const notice = ar.filter(d => /ملغاة ولا يوجد|رصيد الأسرة|السبب/.test(d.t) && d.t !== 'ملغاة');
+  expect(notice.length).toBeGreaterThan(1);
+  expect(notice.every(d => d.font.includes('38px'))).toBe(true);
+  expect(ar.map(d => d.t).join(' ').replace(/[\u00a0\u2066\u2069]/g, c => c === '\u00a0' ? ' ' : '')).toContain('40.00 USD'); // بدون NBSP/isolate
+  const open = await render({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar');
+  expect(open.some(d => d.t === 'ملغاة')).toBe(false);
+  expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'en')).some(d => d.t === 'Void')).toBe(false);
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
 it('logo_has_name: with a logo the header does not repeat the academy name; off shows it; no logo always shows it', async () => {
   const drawn: string[] = [];
   const ctx = new Proxy({ measureText: (t: string) => ({ width: t.length * 10 }), fillText: (t: string) => { drawn.push(t); }, roundRect() {}, drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, fill() {}, stroke() {}, fillRect() {} } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : () => {}, set: (t, k, v) => { t[k as string] = v; return true; } });
@@ -136,15 +157,15 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   expect(() => b({ status: 'paid', paid_amount: 0, remaining: 0 })).toThrow('balance unavailable');
   // فاتورة ملغاة رجع جزء من نقديها كرصيد: الجملة بتسمي المبلغ المتحول بالظبط بنفس moneyText بتاع باقي الصورة (أرقام لاتينية + نقطتين + ISO)، ومفيش صفوف مبالغ تانية. صفر أو null = مفيش جملة أصلًا.
   const voided = b({ status: 'void', returned_as_credit: 6000 }, 'ar');
-  expect(voided.balance?.voidNotice).toContain('أُضيف 60.00 USD إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(voided.balance?.voidNotice).toContain('أُضيف \u206660.00 USD\u2069 إلى رصيد الأسرة عن هذه الفاتورة.');
   expect(voided.balance?.voidNotice).not.toContain('رجع للأسرة');
-  expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3000 }, 'ar').balance?.voidNotice).toContain('أُضيف 30.00 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
-  expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3050 }, 'ar').balance?.voidNotice).toContain('أُضيف 30.50 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
-  expect(b({ status: 'void', returned_as_credit: 3000 }).balance?.voidNotice).toContain("30.00 USD was added to the family's credit balance for this invoice.");
+  expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3000 }, 'ar').balance?.voidNotice).toContain('أُضيف \u206630.00 EGP\u2069 إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3050 }, 'ar').balance?.voidNotice).toContain('أُضيف \u206630.50 EGP\u2069 إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(b({ status: 'void', returned_as_credit: 3000 }).balance?.voidNotice).toContain("\u206630.00 USD\u2069 was added to the family's credit balance for this invoice.");
   expect(voided.totals.map(t => t.label)).toEqual(['إجمالي الفاتورة']);
   // م218 (فييكستشر QA-Fin-11): فاتورة 40.00 USD ملغاة، رصيد 40.00 USD + جزء اتصحح نقدي ← الجملة بـ 40.00 USD مش مخفية؛ والرقم اللي فوق إجمالي الفاتورة (رصيد على دفعتين) برضه بيتعرض، البانّي مش حارس.
-  expect(b({ status: 'void', subtotal: 4000, total: 4000, lines: [{ amount: 4000, discount_amount: 0, child_name: 'Child', package_key: 'm30_w2' }], returned_as_credit: 4000 }, 'ar').balance?.voidNotice).toContain('أُضيف 40.00 USD إلى رصيد الأسرة عن هذه الفاتورة.');
-  expect(b({ status: 'void', returned_as_credit: 12000 }, 'ar').balance?.voidNotice).toContain('أُضيف 120.00 USD');
+  expect(b({ status: 'void', subtotal: 4000, total: 4000, lines: [{ amount: 4000, discount_amount: 0, child_name: 'Child', package_key: 'm30_w2' }], returned_as_credit: 4000 }, 'ar').balance?.voidNotice).toContain('أُضيف \u206640.00 USD\u2069 إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(b({ status: 'void', returned_as_credit: 12000 }, 'ar').balance?.voidNotice).toContain('أُضيف \u2066120.00 USD\u2069');
   expect(b({ status: 'void', returned_as_credit: 0 }, 'ar').balance?.voidNotice).not.toContain('أُضيف');
   expect(b({ status: 'void', returned_as_credit: null }, 'ar').balance?.voidNotice).not.toContain('أُضيف');
   expect(labels({ status: 'void', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 })).toEqual(['Invoice total']);

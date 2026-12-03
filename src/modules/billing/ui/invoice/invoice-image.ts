@@ -127,7 +127,8 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 export interface StoredInvoice { void_reason?: string | null; returned_as_credit?: number | null; id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
   family_name: string | null; status?: string; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
 // م216: جملة تحويل الرصيد بتسمي المبلغ المتحول بالظبط. المبلغ بنفس moneyText بتاع باقي الصورة حرفيًا (أرقام لاتينية + نقطتين عشريتين + كود ISO) — قاعدة المالك إن كل رقم في المستند بشكل واحد. صفر أو null = الجملة مبتتقالش.
-const creditSentence = (n: number, cur: 'USD' | 'EGP', lang: InvoiceLang) => lang === 'ar' ? 'أُضيف ' + moneyText(n, cur) + ' إلى رصيد الأسرة عن هذه الفاتورة.' : moneyText(n, cur) + " was added to the family's credit balance for this invoice.";
+// م219: المبلغ وحدة LTR معزولة (bidi isolate) عشان يطلع «40.00 USD» في العربي والإنجليزي، بنفس moneyText.
+const creditSentence = (n: number, cur: 'USD' | 'EGP', lang: InvoiceLang) => lang === 'ar' ? 'أُضيف ' + isolateLtr(moneyText(n, cur)) + ' إلى رصيد الأسرة عن هذه الفاتورة.' : isolateLtr(moneyText(n, cur)) + " was added to the family's credit balance for this invoice.";
 const VOID_WHY: Record<string, Record<InvoiceLang, string>> = { correction: { ar: 'السبب: تصحيح.', en: 'Reason: correction.' }, duplicate: { ar: 'السبب: فاتورة مكررة.', en: 'Reason: duplicate invoice.' }, service_cancelled: { ar: 'السبب: الخدمة اتلغت.', en: 'Reason: service cancelled.' }, other: { ar: 'السبب: سبب آخر.', en: 'Reason: other.' } };
 export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, opt: BuildOptions = {}): InvoiceImageModel {
   const ok = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n);
@@ -209,7 +210,18 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   let y = 250;
   if (model.balance) {
     const b = model.balance;
-    if (b.voidNotice) { c.fillStyle = '#F3F4F6'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 120, 16); c.fill(); text(b.voidNotice, W / 2, 272, 34, '#4B5563', '700', 'center'); }
+    if (b.voidNotice) {
+      // م219: ختم «ملغاة» أحمر في رأس الصورة تحت العنوان، وإشعار الإلغاء بخط أكبر بيلتف على سطرين-تلاتة بدل ما يتصغّر (المعاينة 306px كانت بتنزّله لـ ~7px).
+      const chipW = 170, chipX = rtl ? PAD : W - PAD - chipW;
+      c.fillStyle = '#B42318'; c.beginPath(); c.roundRect(chipX, 116, chipW, 44, 22); c.fill();
+      text(b.pill, rtl ? chipX + chipW / 2 : W - (chipX + chipW / 2), 148, 30, '#FFFFFF', '700', 'center', chipW - 24);
+      const SZ = 38, MAXW = W - 2 * PAD - 48; c.font = '700 ' + SZ + 'px ' + FONT;
+      const words = b.voidNotice.replace(/\u2066[^\u2069]*\u2069/g, m => m.replace(/ /g, '\u00a0')).split(' '), lines: string[] = [];
+      let cur = ''; for (const w of words) { const nx = cur ? cur + ' ' + w : w; if (cur && c.measureText(nx.replace(/[\u2066-\u2069]/g, '')).width > MAXW) { lines.push(cur); cur = w; } else cur = nx; } if (cur) lines.push(cur);
+      const LHT = 50, boxH = Math.min(190, 36 + lines.length * LHT);
+      c.fillStyle = '#F3F4F6'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, boxH, 16); c.fill();
+      lines.forEach((ln, i) => text(ln, W / 2, 200 + 22 + SZ + i * LHT, SZ, '#374151', '700', 'center', W));
+    }
     else {
       c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
       text(b.amountLabel, W - PAD - 24, 246, 28, '#5A6B66'); text(ltr(b.amount), W - PAD - 24, 312, 56, '#004335', '700', 'right', 520);

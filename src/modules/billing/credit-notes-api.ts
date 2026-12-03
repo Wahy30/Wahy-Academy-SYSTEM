@@ -7,6 +7,8 @@ import { financeCtx, noQuery, notFound, pathId, readShim } from './finance-auth'
 import { cancelCreditNote, confirmCreditNote, createCreditNote, creditReasonCodes, readFamilyCredit } from './credit-notes';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
+import { isCreditNoteNumberRace } from './correction-common';
+import { ApiError } from '../../contracts/api';
 
 const SETTLED = "(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
 const NOTES = "SELECT n.id,n.reference,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.debt_reduction,h.credit_amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id) WHERE n.invoice_id=?1 ORDER BY n.created_at,n.id LIMIT 50";
@@ -26,13 +28,12 @@ export const invoiceCredit: RouteHandler = async (c) => {
 };
 export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createCreditNote(ctx, await readJson(c.req.raw))); };
 // 0140: نفس نمط إعادة المحاولة بتاع إصدار الفاتورة عند تعارض الفهرس الفريد على رقم الإشعار.
-const isCreditNoteNumberRace = (e: unknown) => /UNIQUE constraint failed.*(uq_credit_notes_journal_reference|credit_notes\.journal)/i.test(String(e));
 export const confirmCreditNoteRoute: RouteHandler = async (c) => {
   noQuery(c); const id = pathId(c); await empty(c);
   for (let attempt = 0; ; attempt++) {
     const ctx = await financeCtx(c, 'C');
     try { return c.json(await confirmCreditNote(ctx, id)); }
-    catch (e) { if (attempt < 2 && isCreditNoteNumberRace(e)) continue; throw e; }
+    catch (e) { if (!isCreditNoteNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'credit confirmation changed'); }
   }
 };
 export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await cancelCreditNote(ctx, id)); };

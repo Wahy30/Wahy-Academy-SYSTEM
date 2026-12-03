@@ -7,7 +7,7 @@ import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
 import type { Ctx } from './service';
-import { currency,amount,correctionKey,correctionConflict,stageCorrection } from './correction-common';
+import { currency,amount,correctionKey,correctionConflict,isCreditNoteNumberRace,stageCorrection } from './correction-common';
 export const CREDIT_REASON_KEY='finance.credit_note_reason_codes';
 const DEFAULT_REASONS=['correction','service_cancelled','other']; // unconfirmed
 interface Note{id:string;invoice_id:string;amount:number;currency:Currency;reason_code:string;created_at:string;created_by:string;status:'draft'|'confirmed'|'cancelled';version:number;debt_reduction:number;credit_amount:number;journal_id:string|null}
@@ -94,11 +94,14 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   const cnMax=await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,11) AS INTEGER)) AS m FROM credit_notes WHERE reference LIKE ?1").bind(cnPrefix+'%').first<{m:number|null}>();
   const cnRef=cnPrefix+String((cnMax?.m??0)+1).padStart(5,'0');
   ctx.tx.run('UPDATE credit_notes SET reference=?2 WHERE id=?1 AND reference IS NULL',[id,cnRef],{entity:'credit_notes',entityId:id,action:'update',before:{reference:null},after:{reference:cnRef}});
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM credit_notes WHERE journal='RINV' AND reference=?2 AND id<>?1)",[id,cnRef]);
   history(ctx,id,'confirmed',debt,credit,j.journal_id,soleOwner);
   const status=i.allocated+debt===i.total?'paid':'partial';
   if(status!==i.status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,ctx.now.toISOString(),i.status],{entity:'invoices',entityId:i.id,action:'credit_note',before:{status:i.status},after:{status,credit_note_id:id}});
-  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byId(ctx.db,id);if(winner?.status==='confirmed'){await ledgerAuth(ctx);await liveInvoice(ctx,n.invoice_id,n.currency);return result(winner);}return conflict('credit confirmation changed');}
+  try{await ctx.tx.commit();}catch(e){
+    // 0140 (دوت 11:43 م، نقطة ٣): تعارض رقم الإشعار (فهرس فريد) لازم يطلع للمسار يعيد المحاولة برقم جديد،
+    // مش يتلف كـ«credit confirmation changed» من أول محاولة (بقية التعارضات زي ما هي تحت).
+    if(isCreditNoteNumberRace(e))throw e;
+    if(!correctionConflict(e))throw e;const winner=await byId(ctx.db,id);if(winner?.status==='confirmed'){await ledgerAuth(ctx);await liveInvoice(ctx,n.invoice_id,n.currency);return result(winner);}return conflict('credit confirmation changed');}
   return {credit_note_id:id,debt_reduction:debt,credit_amount:credit,journal_id:j.journal_id};
 }
 export async function readFamilyCredit(ctx:Ctx,input:unknown){

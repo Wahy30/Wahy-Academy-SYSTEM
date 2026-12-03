@@ -11,6 +11,8 @@ import * as sp from './staff-payroll';
 import { listStaffMembers } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
 import { code as ledgerCode } from './ledger-common';
+import { isInvoiceNumberRace } from './correction-common';
+import { ApiError } from '../../contracts/api';
 
 // ── Invoice (gate I) ──
 export const invoiceDiscountPolicy: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.invoicePolicy(ctx)); };
@@ -28,13 +30,13 @@ export const returnToDraftRoute: RouteHandler = async (c) => {
   return c.json(await inv.returnToDraft(ctx, id, payload));
 };
 // 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.
-const isInvoiceNumberRace = (e: unknown) => /UNIQUE constraint failed.*(uq_invoices_journal_reference|invoices\.journal)/i.test(String(e));
+// 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.
 export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
   noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   for (let attempt = 0; ; attempt++) {
     const ctx = await financeCtx(c, 'I');
     try { return c.json(await inv.confirmDraft(ctx, id, payload)); }
-    catch (e) { if (attempt < 2 && isInvoiceNumberRace(e)) continue; throw e; }
+    catch (e) { if (!isInvoiceNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'invoice issuance conflicts with existing records'); }
   }
 };
 

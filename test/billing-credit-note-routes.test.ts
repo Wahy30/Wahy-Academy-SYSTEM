@@ -51,6 +51,26 @@ describe('credit note routes', () => {
     expect(refund.status).toBe(200);
     expect((await req('GET', `/billing/families/${f}/credit?currency=USD`, 'owner')).json.balance).toBe(0);
   });
+  it('دوت 11:43 م (نقطة ٣): تعارض الرقم (فهرس فريد) بيتعاد عليه بمحاولة جديدة بترتيب جديد', async () => {
+    const { f, id } = await invoice((await createCard('+12025550170')).family.id);
+    const pay = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1000 }] });
+    expect(pay.status).toBe(200);
+    const note = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: id, amount: 300, currency: 'USD', reason_code: 'service_cancelled', idempotency_key: crypto.randomUUID() });
+    expect(note.status).toBe(200);
+    // نفس اللحظة اللي حد تاني حجز فيها نفس الرقم: أول batch بيرجع خطأ الفهرس الفريد على (journal,reference) — الـ batch كله بيترفض.
+    const real = env.DB;
+    let batches = 0;
+    const losingOnce = new Proxy(real as unknown as Record<string, unknown>, { get: (t, k) => {
+      const v = (t as Record<string, unknown>)[k as string];
+      if (k !== 'batch') return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      return async (stmts: unknown[]) => { if (++batches === 1) throw new Error('UNIQUE constraint failed: credit_notes.journal, credit_notes.reference'); return (real as unknown as { batch(s: unknown[]): Promise<unknown> }).batch(stmts); };
+    } });
+    const confirmed = await req('POST', `/billing/credit-notes/${note.json.credit_note_id}/confirm`, 'owner', {}, { DB: losingOnce as never });
+    expect(confirmed.status, JSON.stringify(confirmed.json) + ' batches=' + batches).toBe(200);
+    expect(batches).toBe(2); // محاولة فشلت بتعارض الرقم + محاولة تانية نجحت
+    expect(confirmed.json).toMatchObject({ credit_note_id: note.json.credit_note_id, credit_amount: 300 });
+    expect((await req('GET', `/billing/invoices/${id}/credit`, 'admin')).json.notes[0].reference).toMatch(/^RINV\/\d{4}\/\d{5}$/);
+  });
   it('an invoice with a confirmed credit note or an applied credit cannot be voided', async () => {
     // Gemini 34: الإلغاء كان بيمشي على OPEN_STATES ويسيب الرصيد/الإشعار معلق على فاتورة ملغاة.
     // (أ) فاتورة مدفوعة نقدًا + إشعار دائن مؤكد: حارس عكس الدفعة بيوقفها الأول — رسالة التصحيح.

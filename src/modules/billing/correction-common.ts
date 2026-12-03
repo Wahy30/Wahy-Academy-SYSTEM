@@ -51,3 +51,8 @@ export function stageCreditEntry(ctx:Ctx,type:'credit_note'|'payment_reversal'|'
   const lot=ulid();ctx.tx.run('INSERT INTO credit_ledger(id,source_type,source_id,origin_id,currency,amount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',[lot,type,id,origin,cur,value,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_ledger',entityId:lot,action:'create',after:{source_type:type,source_id:id,origin_id:origin,currency:cur,amount:value}});
   return lot;
 }
+
+/** 0140 (دوت 11:43 م، نقطة ٣): تعارض رقم الإشعار/الفاتورة بيظهر كخطأ فهرس فريد — والفهرس هو الضمان الصارم.
+ *  المسار بيعيد المحاولة عليه (ومحتاج tx جديد بعد فشل الـ batch)، فالخدمة لازم تسيبه يطلع مش تبلعه كتعارض تصحيح. */
+export const isCreditNoteNumberRace=(e:unknown)=>/UNIQUE constraint failed.*(uq_credit_notes_journal_reference|credit_notes\.journal)/i.test(String(e));
+export const isInvoiceNumberRace=(e:unknown)=>/UNIQUE constraint failed.*(uq_invoices_journal_reference|invoices\.journal)/i.test(String(e));

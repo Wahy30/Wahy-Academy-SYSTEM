@@ -230,6 +230,17 @@ export class TxImpl implements Tx {
     return this.commitByRuntime();
   }
 
+  /**
+   * بعد ما الـ batch كله يفشل (مفيش أي كتابة ولا audit ولا حدث) — تصفير يسمح بمحاولة تانية في نفس الطلب.
+   * 0140 (دوت 11:43 م، نقطة ٣): إعادة المحاولة عند تعارض رقم عابر محتاجة tx جديد، والطلب عنده tx واحد.
+   */
+  resetAfterFailedCommit(): void {
+    if (!this.done) return;
+    this.done = false;
+    this.stmts.length = 0; this.guards.length = 0; this.eventIds.length = 0; this.jobIds.length = 0;
+    this.writes = 0; this.audits = 0;
+  }
+
   /** للـ dispatcher والـ jobs runner والـ Cron بس. */
   async commitByRuntime(): Promise<{ eventIds: Ulid[] }> {
     if (this.done) throw new TxError('tx already committed');
@@ -238,7 +249,7 @@ export class TxImpl implements Tx {
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {
-      if (isGuardViolation(e)) throw new ApiError('conflict', 'record changed since you loaded it; reload');
+      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', 'record changed since you loaded it; reload'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
       throw e;

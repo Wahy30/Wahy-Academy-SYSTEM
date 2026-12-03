@@ -134,7 +134,6 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   if(reference===null){
     const m=await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,10) AS INTEGER)) AS m FROM (SELECT reference FROM invoices WHERE reference LIKE ?1 UNION ALL SELECT reference FROM invoice_drafts WHERE reference LIKE ?1)").bind(prefix+'%').first<{m:number|null}>();
     reference=prefix+String((m?.m??0)+1).padStart(5,'0');
-    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE reference=?1) AND NOT EXISTS(SELECT 1 FROM invoice_drafts WHERE reference=?1)",[reference]);
   // الرقم الموروث بيتثبت جوه معاملة الإصدار نفسها؛ إعادة الإصدار في سنة مختلفة عن سنة الرقم ممنوعة برسالة واضحة (أصرم من أودو).
   }else if(!reference.startsWith(prefix))return conflict('invoice year must match its number');
   // الحجز بتحديث واحد جوه معاملة الإصدار: الإدخال بلا رقم ثم UPDATE يربط الرقم بالصف؛ الفهرس الفريد (journal, reference) ضمان صارم،

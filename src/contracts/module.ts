@@ -84,6 +84,8 @@ export interface Tx {
   /** زي assert بس بيتنفذ بعد كل كتابات الـ batch (حالة بعد التعديل): لو مرجعش صف ← الـ batch كله يتلغي. */
   assertAfter(selectSql: string, params: readonly unknown[]): Tx;
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;
+  /** بعد فشل الـ batch كله (مفيش كتابة) — تصفير للسماح بمحاولة تانية في نفس الطلب (تعارض رقم عابر). */
+  resetAfterFailedCommit?(): void;
   /** شغل تقيل يتقسم دفعات بالـ Cron (CLAUDE.md §٥). */
   enqueueJob(type: string, payload?: unknown): Ulid;
   /** عدد الكتابات المستنية commit. */

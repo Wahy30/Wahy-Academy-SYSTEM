@@ -47,6 +47,29 @@ it('reset link opens the recovery form even when a staff session is already open
     expect(calls).not.toContain('/api/auth/logout');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+// طلب أحمد ٣ ديسمبر (رِلي المنسق 1:37): إيميل مش مسجل ← تنبيه صريح، ومسجل ← «هيوصلك كود استعادة»
+it('forgot-password: unregistered email gets an explicit alert, a registered one gets the recovery-code note', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', '/');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/auth/me') return response({ error: { code: 'unauthorized' } }, 401);
+    if (url === '/api/auth/password-reset/request') return response({ ok: true, registered: false });
+    throw new Error('unexpected ' + url);
+  }));
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const forgot = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('نسيت كلمة السر'))!;
+    await act(async () => forgot.click());
+    const email = host.querySelector('input[type="email"]')!;
+    await act(async () => { (email as HTMLInputElement).value = 'ghost@example.test'; email.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(host.textContent).toContain('الإيميل ده مش مسجل عندنا');
+    expect(host.textContent).not.toContain('هيوصلك كود استعادة');
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
 it('pasting the reset link into a tab that is already open on the sign-in page (hash-only navigation, no reload) opens the recovery form', async () => {
   const { host, root } = await open('');
   try {

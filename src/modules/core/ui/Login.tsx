@@ -46,8 +46,11 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         setPassword('');
         go(r);
       } else if (step === 'forgot') {
-        await api('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
-        setForgotSent(true); // رد محايد دايمًا — مفيش كشف إن الإيميل مسجل ولا لأ
+        // «=== false» مش «!»: لو الـ API لسه قديم (مفيهوش الحقل) نرجع للسلوك المحايد بدل تنبيه غلط على كل إيميل
+        const r = await api<{ ok: boolean; registered?: boolean }>('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
+        // بقرار أحمد ٣ ديسمبر: إيميل مش مسجل ← تنبيه صريح بدل الرد المحايد
+        if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا في قاعدة البيانات. اتأكد من الإيميل أو كلم الإدارة.'); return; }
+        setForgotSent(true);
       } else if (step === 'reset') {
         await api('POST', '/auth/password-reset/redeem', { username, code: resetCode, password: newPassword, ...(code ? { totp: code } : {}) });
         setNewPassword('');
@@ -98,7 +101,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         {step === 'forgot' && (
           <>
             {forgotSent ? (
-              <p className="note">لو الإيميل ده مسجل لحساب عندنا، بعتناله كود استعادة صالح ٣٠ دقيقة. افتح إيميلك وارجع اكتب الكود هنا.</p>
+              <p className="note">هيوصلك كود استعادة صالح ٣٠ دقيقة على الإيميل ده. افتح إيميلك وارجع اكتب الكود هنا.</p>
             ) : (
               <label>
                 الإيميل المسجل على حسابك

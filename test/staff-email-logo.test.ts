@@ -73,9 +73,9 @@ describe('م185: staff email', () => {
   it('forgot-password: neutral reply, code emailed, code redeems, cooldown blocks a second send', async () => {
     await linkGmail(local);
     const spy = vi.fn(google); setGmailFetcher(spy);
-    expect((await req('POST', '/auth/password-reset/request', null, { email: 'nobody@example.test' })).json).toEqual({ ok: true }); // رد محايد لإيميل مش مسجل
+    expect((await req('POST', '/auth/password-reset/request', null, { email: 'nobody@example.test' })).json).toEqual({ ok: true, registered: false }); // إيميل مش مسجل ← registered:false (طلب أحمد ٣ ديسمبر: تنبيه صريح)
     const before = sent.length;
-    expect((await req('POST', '/auth/password-reset/request', null, { email: 'u_admin@example.test' })).json).toEqual({ ok: true });
+    expect((await req('POST', '/auth/password-reset/request', null, { email: 'u_admin@example.test' })).json).toEqual({ ok: true, registered: true });
     await jobs(local);
     expect(sent.length).toBe(before + 1);
     expect(sent[sent.length - 1]!.to).toBe('u_admin@example.test');
@@ -83,7 +83,7 @@ describe('م185: staff email', () => {
     expect((await req('POST', '/auth/password-reset/redeem', null, { username: 'u_admin', code: 'WRONGCODE1', password: 'Fake-new-pass-99' })).status).toBe(400);
     expect((await req('POST', '/auth/password-reset/redeem', null, { username: 'u_admin', code, password: 'Fake-new-pass-99' })).status).toBe(200);
     // cooldown: طلب تاني خلال ١٠ دقايق مبيبعتش إيميل جديد
-    expect((await req('POST', '/auth/password-reset/request', null, { email: 'u_admin@example.test' })).json).toEqual({ ok: true });
+    expect((await req('POST', '/auth/password-reset/request', null, { email: 'u_admin@example.test' })).json).toEqual({ ok: true, registered: true });
     await jobs(local);
     expect(sent.length).toBe(before + 1);
   });
@@ -92,14 +92,14 @@ describe('م185: staff email', () => {
     await linkGmail(staging);
     const spy = vi.fn(google); setGmailFetcher(spy);
     // أسرة/موظف بعنوان مش في القائمة — منع نهائي من غير أي نداء للمزود
-    expect((await req('POST', '/auth/password-reset/request', null, { email: 'u_sales@example.test' }, staging)).json).toEqual({ ok: true });
+    expect((await req('POST', '/auth/password-reset/request', null, { email: 'u_sales@example.test' }, staging)).json).toEqual({ ok: true, registered: true });
     await jobs(staging);
     const blocked = await env.DB.prepare("SELECT email_status, email_error FROM password_reset_codes WHERE user_id = 'u_sales' ORDER BY created_at DESC LIMIT 1").first<{ email_status: string; email_error: string }>();
     expect(blocked).toEqual({ email_status: 'failed', email_error: 'staging_recipient_not_allowed' });
     expect(sent.filter((m) => m.to === 'u_sales@example.test').length).toBe(0);
     // عنوان مسموح (فريق/اختبار) — يوصل فعلًا
     await env.DB.prepare("INSERT INTO users (id, name, username, email, password_hash, role, active, created_at, updated_at) VALUES ('u_qa', 'Fake QA', 'u_qa', 'ahmedprofservices@gmail.com', 'x', 'admin', 1, '2026-01-01', '2026-01-01') ON CONFLICT(id) DO NOTHING").run();
-    expect((await req('POST', '/auth/password-reset/request', null, { email: 'ahmedprofservices@gmail.com' }, staging)).json).toEqual({ ok: true });
+    expect((await req('POST', '/auth/password-reset/request', null, { email: 'ahmedprofservices@gmail.com' }, staging)).json).toEqual({ ok: true, registered: true });
     await jobs(staging);
     expect(sent.filter((m) => m.to === 'ahmedprofservices@gmail.com').length).toBe(1);
   });

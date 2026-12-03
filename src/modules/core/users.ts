@@ -287,8 +287,8 @@ export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, us
 export const PASSWORD_RESET_EMAIL_JOB = 'auth.passwordResetEmail';
 const RESET_REQUEST_COOLDOWN_MS = 10 * 60_000;
 
-/** طلب عام برد محايد دائمًا: مفيش أي إشارة إن الإيميل مسجل ولا لأ (منع تعداد المستخدمين). */
-export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request, input: Record<string, unknown>, now: Date) {
+/** طلب عام. بقرار أحمد ٣ ديسمبر (رِلي المنسق 1:37): الرد بيقول registered صراحة — التنبيه الصريح مطلوب على الستيدج رغم إنه بيكشف التسجيل. */
+export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request, input: Record<string, unknown>, now: Date): Promise<'sent' | 'cooldown' | 'not_found'> {
   if (Object.keys(input).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
   if (!USER_EMAIL_RE.test(email) || email.length > 120) throw new ApiError('validation', 'enter a valid email'); // خطأ صيغة بس — مش كشف تسجيل
@@ -317,13 +317,16 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
       try {
         await tx.commit();
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'conflict') return; // طلب تاني كسب السباق — الرد بيفضل محايد {ok:true}
+        if (e instanceof ApiError && e.code === 'conflict') return 'cooldown'; // طلب تاني كسب السباق
         throw e;
       }
-      return;
+      return 'sent';
     }
+    await tx.commit();
+    return 'cooldown'; // فيه كود حديث في الطابور/اتبعت — لسه صالح
   }
   await tx.commit();
+  return 'not_found'; // مفيش حساب نشط بالإيميل ده (أو أكتر من واحد — حالة شاذة بنعاملها كأنها مش موجودة)
 }
 
 /** job: يبعت أكواد الاستعادة المستنية على إيميلات الموظفين. حارس قائمة سماح staging جوه gmailSender نفسه — بيتحقق من العنوان النهائي لحظة الإرسال. */

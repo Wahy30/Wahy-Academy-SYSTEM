@@ -17,7 +17,7 @@ function ctx(p:Principal=owner,db=env.DB):Ctx{
   return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
 }
 const run=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args).run();
-const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results;
+const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY '+(t==='staff_pay_categories'?'department_code,pay_type':'id')).all()).results;
 const snapshot=()=>Promise.all(['ledger_accounts','financial_categories','financial_category_history','financial_source_types','journal_entries','journal_lines','period_locks','audit_log','events','invoices','payments','refunds'].map(rows));
 async function unchanged(fn:()=>Promise<unknown>,code:string){const before=await snapshot();await expect(fn()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
 const enable=async(source_type='invoice')=>{
@@ -46,13 +46,13 @@ const rawFinalize=(id:string)=>run("UPDATE journal_entries SET status='posted',p
 const rawCredit=(id:string,n=1000)=>rawLine(id,{account_id:'la_tuition',category_version_id:'fv_tuition_1',debit:0,credit:n});
 // D1 state persists between tests in this runner. Restore the exact initial catalog and empty
 // journals/locks in a single test-only batch; never relax a production migration or the shared harness.
-const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
-const deleteOrder=['journal_lines','journal_entries','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types'] as const;
+const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types','staff_pay_categories'] as const;
+const deleteOrder=['staff_pay_categories','journal_lines','journal_entries','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types'] as const;
 let initialCatalog: Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{initialCatalog=await Promise.all(catalogTables.map(rows));});
 beforeEach(resetFamilies);
 afterEach(async()=>{
-  const db=env.DB,names=[...deleteOrder.map(t=>'ledger_'+t+'_no_delete'),'ledger_period_actions_no_delete'];
+  const db=env.DB,names=[...deleteOrder.filter(t=>t!=='staff_pay_categories').map(t=>'ledger_'+t+'_no_delete'),'ledger_period_actions_no_delete','billing_staff_pay_categories_insert_guard','billing_staff_pay_categories_update_guard','billing_staff_pay_categories_no_delete'];
   const guards=await Promise.all(names.map(name=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
   if(guards.some(g=>!g?.sql)||initialCatalog.length!==catalogTables.length)throw Error('missing ledger fixture baseline or delete guard');
   const restore=catalogTables.flatMap((table,i)=>initialCatalog[i]!.map(row=>{

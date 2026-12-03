@@ -139,8 +139,13 @@ describe('no fake numbers', () => {
   it('م214: the conversion KPI is named by what it divides, says it can pass 100%, and the revenue entry is no longer listed as a gap', async () => {
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
     const t = host.querySelector('[data-kpi="conversion"]')?.textContent ?? '';
-    expect(t).toContain('اتحوّلوا ÷ حضروا التجربة'); expect(t).toContain('١٠٠٪'); expect(t).not.toContain('المدفوع ÷ الحاضرين');
+    expect(t).toContain('اتحوّلوا ÷ حضروا التجربة'); expect(t).not.toContain('أكتر من ١٠٠٪'); expect(t).not.toContain('المدفوع ÷ الحاضرين');
     expect(DASHBOARD_GAPS.map(g => g.label)).not.toContain('إجمالي الإيراد الشهري');
+  });
+  it('م214: over 100% the conversion KPI says why', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { const r = await backend(url); if (!url.includes('/reports/monthly')) return r; const j = await r.json() as any; j.current.event_flow_ratios.converted_per_attended.percent = 120; return response(j); }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من ١٠٠٪ — فيه تسجيل بعد التجربة');
   });
   it('م214: active subscriptions at the page limit show «N+», open tasks show the server total or the row count, never blank', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {

@@ -146,7 +146,7 @@ export const requestLogin: RouteHandler = async (c) => {
 /** job: يبعت إيميلات الدخول المستنية (Gmail بعد الطلب). */
 export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, db = env.DB, at = now.toISOString();
-  const rows = (await db.prepare("SELECT id, family_id, portal_auth_version, expires_at, updated_at FROM portal_logins WHERE status = 'queued' AND deleted_at IS NULL ORDER BY id LIMIT ?1").bind(SEND_BATCH)
+  const rows = (await db.prepare("SELECT id, family_id, portal_auth_version, expires_at, updated_at FROM portal_logins WHERE status = 'queued' AND sent_at IS NULL AND deleted_at IS NULL ORDER BY id LIMIT ?1").bind(SEND_BATCH)
     .all<{ id: string; family_id: string; portal_auth_version: number | null; expires_at: string; updated_at: string }>()).results;
   if (!rows.length) return { cursor: null, done: true, processed: 0 };
   const mark = (id: string, status: 'sent' | 'failed' | 'expired', error: string | null) =>
@@ -166,7 +166,7 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
     const owners = await db.prepare('SELECT COUNT(*) AS n FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(to).first<{ n: number }>();
     if (owners?.n !== 1) { mark(r.id, 'failed', 'address_not_unique'); continue; }
     // قراءة أخيرة للصف نفسه قبل نداء المزوّد: لو اتلغى، أو نسخته اتغيرت، أو فيه حدث تغيير إيميل لسه ما اتعالجش (نسخة الدخول بتتزوّد في معالجته) ← مفيش إرسال.
-    const still = await db.prepare("SELECT 1 AS ok FROM portal_logins l JOIN families f ON f.id = l.family_id WHERE l.id = ?1 AND l.status = 'queued' AND l.deleted_at IS NULL AND l.portal_auth_version = f.portal_auth_version AND lower(trim(f.email)) = ?2 AND f.contact_opt_out = 0 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.name = 'family.updated' AND json_extract(e.payload_json, '$.familyId') = l.family_id AND e.at >= l.created_at AND e.payload_json LIKE '%\"email\"%')").bind(r.id, to).first<{ ok: number }>();
+    const still = await db.prepare("SELECT 1 AS ok FROM portal_logins l JOIN families f ON f.id = l.family_id WHERE l.id = ?1 AND l.status = 'queued' AND l.sent_at IS NULL AND l.deleted_at IS NULL AND l.portal_auth_version = f.portal_auth_version AND lower(trim(f.email)) = ?2 AND f.contact_opt_out = 0 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.name = 'family.updated' AND json_extract(e.payload_json, '$.familyId') = l.family_id AND e.at >= l.created_at AND e.payload_json LIKE '%\"email\"%')").bind(r.id, to).first<{ ok: number }>();
     if (!still) { mark(r.id, 'expired', null); continue; }
     const vars = { parent_first_name: (f.parent_name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there', link: origin + '/portal?t=' + token };
     try {

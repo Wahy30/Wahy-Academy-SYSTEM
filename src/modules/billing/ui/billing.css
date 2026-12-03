@@ -274,3 +274,6 @@
 }
 .billing-invoice-link{display:block;padding:0;margin-top:2px;font-size:.85em}
 .billing-note{color:#5a6b66;font-size:.9em}
+.billing-danger-link{color:var(--danger);font-size:.9em}
+.open-invoice-void{margin:.6rem 0 0}
+.open-invoice-void.screen-actions{margin-top:.8rem;border-top:1px dashed var(--border);padding-top:.8rem}

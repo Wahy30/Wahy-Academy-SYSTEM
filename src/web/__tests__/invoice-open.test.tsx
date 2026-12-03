@@ -51,13 +51,36 @@ it('issued invoice with unknown balance: export is blocked with a reason, never 
 });
 const voidBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إلغاء الفاتورة');
 const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, paid_amount: paid, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+it('image dialog: defaults to Arabic for Arabic staff (Gemini 126)', { timeout: 30000 }, async () => {
+  await open(docWith('open', 0), true);
+  const ar = [...host.querySelectorAll('button')].find(b => b.textContent === 'العربية') as HTMLButtonElement | undefined;
+  const en = [...host.querySelectorAll('button')].find(b => b.textContent === 'English') as HTMLButtonElement | undefined;
+  expect(ar?.getAttribute('aria-pressed')).toBe('true');
+  expect(en?.getAttribute('aria-pressed')).toBe('false');
+});
+it('void: a small destructive link away from the save actions, and the confirm needs a reason (Gemini 125)', { timeout: 30000 }, async () => {
+  await open(docWith('open', 0), true);
+  const entry = voidBtn() as HTMLButtonElement;
+  expect(entry.className).toContain('billing-danger-link');
+  const actions = [...host.querySelectorAll('.screen-actions')].find(a => a.textContent!.includes('حفظ / مشاركة الصورة'))!;
+  expect(actions.contains(entry)).toBe(false);
+  await act(async () => entry.click());
+  const group = host.querySelector('[role="group"][aria-label="إلغاء الفاتورة"]')!;
+  expect(group).not.toBeNull();
+  const confirm = [...group.querySelectorAll('button')].find(b => b.textContent === 'تأكيد إلغاء الفاتورة') as HTMLButtonElement;
+  expect(confirm.className).toContain('billing-danger');
+  expect(confirm.disabled).toBe(true);
+  const sel = group.querySelector('select')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, sel.options[1]!.value); sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(confirm.disabled).toBe(false);
+});
 it('void button: shown to an owner on an open invoice with no payment', { timeout: 30000 }, async () => { await open(docWith('open', 0), true); expect(voidBtn()).toBeDefined(); });
 it('void button: hidden for a non-owner', { timeout: 30000 }, async () => { await open(docWith('open', 0), false); expect(voidBtn()).toBeUndefined(); });
 it('void button: shown with payments too (they are reversed first), hidden on a void invoice', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeDefined(); });
 it('void button: hidden on an already void invoice', { timeout: 30000 }, async () => { await open({ ...docWith('void', 0), remaining: 0 }, true); expect(voidBtn()).toBeUndefined(); });
 it('draft: says it is a draft, no image and no share button', async () => {
   await open({ draft: { status: 'draft', invoice_id: null, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX' } });
-  expect(host.textContent).toContain('لسه مسودة ومتصدرتش');
+  expect(host.textContent).toContain('دي مسودة محفوظة. بعد ما تحفظ التعديل راجعها وبعدين أكّد الإصدار.');
   expect(host.querySelector('img')).toBeNull();
   expect(btn()).toBeUndefined();
 });

@@ -71,7 +71,7 @@ it('opens a saved draft with its own period, due date, extra discount and lines 
     expect(field('بداية الفترة').value).toBe(want.start);
     expect(field('نهاية الفترة (غير شاملة)').value).toBe(want.end);
     expect(field('تاريخ الاستحقاق').value).toBe(want.due);
-    const extra=Array.from(h.querySelectorAll('label')).find(l=>l.textContent?.startsWith('المبلغ — الخصم الإضافي')||l.textContent?.startsWith('النسبة (%) — الخصم الإضافي'))?.querySelector('input') as HTMLInputElement;
+    const extra=Array.from(h.querySelectorAll('label')).find(l=>l.textContent?.startsWith('مبلغ الخصم الإضافي')||l.textContent?.startsWith('نسبة الخصم الإضافي'))?.querySelector('input') as HTMLInputElement;
     expect(extra.value).toBe(want.extra);
     expect(h.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(want.checked);
     await act(async()=>r.unmount());h.remove();
@@ -117,8 +117,8 @@ describe('sales invoice pilot',()=>{
     const fetch=await start();expect(host.textContent).toContain('12.50%');await choose(0);expect(input('قيمة البند (USD)').value).toBe('48.00');expect(host.textContent).toContain('من الاشتراك');
     await choose(1);expect(host.textContent).toContain('لا يمكن جمع اشتراكات بعملات مختلفة');expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(1);
     await choose(2);const amounts=Array.from(host.querySelectorAll('label')).filter(l=>l.textContent==='قيمة البند (USD)').map(l=>l.querySelector('input')!);expect(amounts.map(i=>i.value)).toEqual(['48.00','']);expect(amounts[1]?.placeholder).toBe('غير متاح');await choose(2);
-    await change(input('تاريخ الاستحقاق'),currentPeriod().end);await change(input('المبلغ — الخصم الإضافي'),'7.00');await click('معاينة الفاتورة');expect(host.textContent).toContain('إجمالي الخصم يتجاوز الحد المسموح');expect(posts(fetch)).toHaveLength(0);
-    await change(input('المبلغ — الخصم الإضافي'),'6.00');await click('معاينة الفاتورة');expect(button('حفظ كمسودة')).toBeTruthy();
+    await change(input('تاريخ الاستحقاق'),currentPeriod().end);await change(input('مبلغ الخصم الإضافي'),'7.00');await click('معاينة الفاتورة');expect(host.textContent).toContain('إجمالي الخصم يتجاوز الحد المسموح');expect(posts(fetch)).toHaveLength(0);
+    await change(input('مبلغ الخصم الإضافي'),'6.00');await click('معاينة الفاتورة');expect(button('حفظ كمسودة')).toBeTruthy();
   });
   it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
     const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);
@@ -215,8 +215,24 @@ describe('sales invoice pilot',()=>{
   it('blocks an owner-override draft for admin without a confirm POST',async()=>{
     const fetch=await prepared(fake({ownerOverride:true}));await click('حفظ كمسودة');expect(host.textContent).toContain('لا يمكن للإدارة تأكيدها');expect(button('تأكيد وإصدار').disabled).toBe(true);await click('تأكيد وإصدار');expect(posts(fetch)).toHaveLength(1);
   });
-  it('rechecks current actor cap before confirming and blocks a newly excessive discount',async()=>{
-    const fetch=await start(fake({confirmCap:500}));await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await change(input('المبلغ — الخصم الإضافي'),'6.00');await click('معاينة الفاتورة');await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('إجمالي الخصم يتجاوز الحد المسموح للحساب الحالي');expect(posts(fetch)).toHaveLength(1);expect(host.querySelector('.invoice-receipt')).toBeNull();
+  // Gemini 127/128/129: نصوص الخصم والبند الموحدة — نوع/مبلغ، قيمة البند بدل السعر المتفق عليه، ونص الحد المختصر.
+it('discount and line wording: «نوع/مبلغ …», unified «قيمة البند», short cap note',async()=>{
+  await start(fake());
+  expect(host.textContent).toContain('أقصى خصم');
+  expect(host.textContent).toContain('العادي');
+  expect(host.textContent).toContain('والمالك ليه حد تاني');
+  expect(host.textContent).not.toContain('حد الخصم:');
+  expect(host.textContent).toContain('قيمة البند:');
+  expect(host.textContent).not.toContain('السعر المتفق عليه');
+  await choose(0);
+  const labels=Array.from(host.querySelectorAll('label')).map(l=>l.textContent);
+  expect(labels.some(l=>l?.startsWith('نوع خصم البند'))).toBe(true);
+  expect(labels).toContain('مبلغ خصم البند');
+  expect(labels.some(l=>l?.startsWith('نوع الخصم الإضافي'))).toBe(true);
+  expect(labels).toContain('مبلغ الخصم الإضافي');
+});
+it('rechecks current actor cap before confirming and blocks a newly excessive discount',async()=>{
+    const fetch=await start(fake({confirmCap:500}));await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await change(input('مبلغ الخصم الإضافي'),'6.00');await click('معاينة الفاتورة');await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('إجمالي الخصم يتجاوز الحد المسموح للحساب الحالي');expect(posts(fetch)).toHaveLength(1);expect(host.querySelector('.invoice-receipt')).toBeNull();
   });
   it('maps a server confirmation 400 to safe discount validation, not an overlap conflict',async()=>{
     const fetch=await prepared(fake({confirmStatus:400}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('حد الخصم المسموح للحساب الحالي');expect(host.textContent).not.toContain('فترة متداخلة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(host.querySelector('.invoice-receipt')).toBeNull();expect(posts(fetch)).toHaveLength(2);

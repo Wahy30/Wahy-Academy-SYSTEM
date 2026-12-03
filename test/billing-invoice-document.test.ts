@@ -42,6 +42,11 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   const tr=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});expect(tr.status).toBe(200);
   expect((await tr.json<{lines:{child_name:string|null}[]}>()).lines.map(l=>l.child_name)).toEqual([null]);
   expect(((await (await doc(inv.invoice_id,'owner')).json<{lines:{child_name:string}[]}>()).lines[0]).child_name).toBe('Fake Child');
+  // Dot 11: الـ API نفسه مبيخرجش علامة الستر «[REDACTED]» خام — بتتحول لتسمية عربية آمنة قبل ما توصل لأي عميل (صورة/PDF/معاينة)
+  await run("UPDATE children SET name='[REDACTED]' WHERE id=?1",(await env.DB.prepare('SELECT child_id AS id FROM subscriptions WHERE id=?1').bind(b.lines[0].subscription_id).first<{id:string}>())!.id);
+  const erased=await (await doc(inv.invoice_id)).json<{lines:{child_name:string}[]}>();
+  expect(erased.lines[0]!.child_name).toBe('مخفي بطلب صاحبه');
+  expect(JSON.stringify(erased)).not.toContain('[REDACTED]');
   expect((await doc(ulid())).status).toBe(404);expect((await doc('bad')).status).toBe(400);
   // audit #13: the assistant's overdue total is the remaining balance, not the invoice total
   expect((await overdueSummaryForAssistant(env.DB,'2026-06-01')).map(r=>[r.n,Number(r.total)])).toEqual([[1,900]]);

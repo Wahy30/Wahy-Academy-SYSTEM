@@ -106,6 +106,7 @@ export function Portal() {
     setLogoutBusy(false);
   };
   const tz = view?.timezone ?? undefined;
+  const day = (d: string | null) => { if (!d) return ''; try { return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long' }).format(new Date(d + 'T00:00:00.000Z')); } catch { return d; } }; // Gemini 123: نفس الشكل الطويل «20 فبراير 2027»
   const when = (iso: string) => { try { return new Date(iso).toLocaleString(t.locale, { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
   const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>;
   return <Shell ar={lang === 'ar'} extra={<button type="button" className="lang-switch" data-lang-switch lang={lang === 'ar' ? 'en' : 'ar'} onClick={() => pick(lang === 'ar' ? 'en' : 'ar')}>{t.switchTo}</button>}>
@@ -125,7 +126,7 @@ export function Portal() {
       <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>
       <section><h2>{t.kids}</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>{t.noKids}</p>}</section>
       <section><h2>{t.lessons}</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}><bdi>{when(l.starts_at)}</bdi> · <bdi>{l.child}</bdi>{l.teacher ? <> · {t.with} <bdi>{l.teacher}</bdi></> : null} · <bdi>{l.duration_min}</bdi> {t.min}</li>)}</ul> : <p>{t.noLessons}</p>}</section>
-      <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi dir="ltr">{i.period_start}</bdi> {t.to} <bdi dir="ltr">{i.period_end}</bdi> · {t.balance} <bdi dir="ltr">{money(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi dir="ltr">{i.due_date}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
+      <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi>{day(i.period_start)}</bdi> {t.to} <bdi>{day(i.period_end)}</bdi> · {t.balance} <bdi dir="ltr">{money(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi>{day(i.due_date)}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
       <section><h2>{t.reports}</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi dir="ltr">{r.month}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · {t.memFrom} <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> {t.memTo} <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · {t.rating} <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ` · ${t.surah}` : ''}</li>)}</ul> : <p>{t.noRep}</p>}</section>
       {logoutFailed && <p role="alert">{t.outFail}</p>}
       <button type="button" disabled={logoutBusy} onClick={() => void out()}>{t.out}</button>

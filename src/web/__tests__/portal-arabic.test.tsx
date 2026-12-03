@@ -26,6 +26,9 @@ it('is English LTR by default with a visible language switch and no Arabic UI te
   expect(main.getAttribute('dir')).toBe('ltr'); expect(main.getAttribute('lang')).toBe('en');
   const text = main.textContent ?? '';
   for (const w of ['Upcoming lessons', 'Invoices', 'Progress reports', 'No reports yet', 'Sign out', 'balance', 'min']) expect(text).toContain(w);
+  expect(text).toContain('3 December 2026');
+  expect(text).toContain('10 December 2026');
+  expect(text).not.toContain('2026-12-03'); // مفيش تاريخ ISO خام
   for (const w of ['الحصص القادمة', 'الفواتير', 'تسجيل الخروج', 'دقيقة']) expect(text).not.toContain(w);
   expect(switchBtn(el).textContent).toBe('العربية');
   await act(async () => root.unmount()); el.remove();
@@ -36,6 +39,9 @@ it('the switch flips to Arabic RTL, remembers the choice, and flips back', async
   expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('rtl');
   expect(localStorage.getItem('wahy_portal_lang')).toBe('ar');
   expect(switchBtn(a.el).textContent).toBe('English');
+  // Gemini 123: تواريخ الفواتير في البوابة بنفس الشكل الطويل — عربي مع العربي وإنجليزي مع الإنجليزي
+  expect(a.el.textContent).toContain('3 ديسمبر 2026');
+  expect(a.el.textContent).toContain('10 ديسمبر 2026');
   await act(async () => a.root.unmount()); a.el.remove();
   const b = await mount(); // a fresh visit remembers Arabic
   expect(b.main.getAttribute('lang')).toBe('ar');

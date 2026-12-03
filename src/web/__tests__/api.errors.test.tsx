@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, errorText, HttpError, RequestError } from '../api';
 import { labelFor, loadLabels } from '../labels';
-import { cairoInputToUtc, formatInstant } from '../format';
+import { cairoInputToUtc, formatDate, formatInstant } from '../format';
 const response = (body: unknown, status: number) => new Response(JSON.stringify(body), { status });
 const SECRET = 'FICTIONAL_PRIVATE_SENTINEL';
 afterEach(() => vi.unstubAllGlobals());
@@ -60,6 +60,10 @@ describe('fixed API errors', () => {
   it('rejects_instant_without_explicit_timezone', () => {
     expect(formatInstant('2026-04-24T01:30')).toBe('—');
     expect(formatInstant('2026-04-23T22:30:00.000Z')).not.toBe('—');
+    // Gemini 123: شكل تاريخ واحد في كل مكان — «20 فبراير 2027»
+    expect(formatDate('2027-02-20')).toBe('20 فبراير 2027');
+    expect(formatInstant('2027-02-20T10:30:00.000Z')).toContain('20 فبراير 2027');
+    expect(formatDate('not-a-date')).toBe('—');
   });
   it('rejects_duplicate_catalog_keys', async () => {
     const label = { key: 'new_conversation', label: 'تجريبي', default_label: 'تجريبي', customized: true };

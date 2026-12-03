@@ -13,7 +13,7 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.restoreAllMocks
 it('builds the image model from a stored invoice: names, package label, per-line discount, totals, no full id', () => {
   const m = buildStoredInvoiceModel(base, PACKAGE_LABELS, { lang: 'ar' });
   expect(m.family).toBe('أسرة محمد');
-  expect(m.period).toBe('من 01/11/2026 إلى 30/11/2026');
+  expect(m.period).toBe('من 1 نوفمبر 2026 إلى 30 نوفمبر 2026');
   expect(buildStoredInvoiceModel(base, PACKAGE_LABELS).lines[0]!.sub).toBe('30 min × 2 per week');
   expect(m.lines.map(l => l.value)).toEqual(['45.00 USD', '45.00 USD']);
   expect(m.lines[0]).toMatchObject({ label: 'يوسف', sub: PACKAGE_LABELS.m30_w2, discount: '−5.00 USD' });

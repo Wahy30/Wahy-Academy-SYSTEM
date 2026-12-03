@@ -67,15 +67,15 @@ export const invoiceReference = (id: string) => 'INV-' + id.slice(-8);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** DD/MM/YYYY بأرقام غربية من تاريخ yyyy-mm-dd. */
 export const dmy = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : 'غير متاح';
+/** Gemini 123: شكل تاريخ واحد طويل بلغة المستند — «20 فبراير 2027» / «20 February 2027». */
+export const longDate = (d: string, lang: InvoiceLang) => /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long' }).format(new Date(d + 'T00:00:00.000Z')) : 'غير متاح';
 const addDay = (d: string, n: number) => { const t = new Date(d + 'T00:00:00.000Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** وقت الإصدار من الـ ULID المخزن (أول ١٠ حروف = ميلي ثانية)؛ بيتعرض بتوقيت القاهرة. مفيش حقل تاريخ إصدار منفصل متخزن. */
-export function issueDate(id: string): string {
+export function issueDate(id: string, lang: InvoiceLang = 'en'): string {
   let ms = 0; for (const ch of id.slice(0, 10).toUpperCase()) { const v = B32.indexOf(ch); if (v < 0) return 'غير متاح'; ms = ms * 32 + v; }
   if (!Number.isFinite(ms) || ms < 1e12 || ms > 4e12) return 'غير متاح';
-  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(new Date(ms));
-  const g = (t: string) => p.find(x => x.type === t)?.value ?? '';
-  return g('day') + '/' + g('month') + '/' + g('year');
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'long' }).format(new Date(ms));
 }
 const iso = (t: string) => '\u2068' + t + '\u2069'; // الأسماء: اتجاه تلقائي
 const ltr = (t: string) => '\u2066' + t + '\u2069'; // الأرقام والمبالغ: LTR معزول (علشان علامة الناقص تفضل قبل الرقم) // عزل اتجاه الاسم/الرقم عن باقي السطر (RTL/LTR مختلط)
@@ -97,10 +97,10 @@ export function validateInvoiceExport(facts: Facts, data: FamilyData): void {
 
 const addDays = addDay;
 function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: string | null, ps: string, pe: string, due: string, currency: string) {
-  const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id);
-  const range = lang === 'ar' ? 'من ' + dmy(ps) + ' إلى ' + dmy(addDays(pe, -1)) : dmy(ps) + ' – ' + dmy(addDays(pe, -1));
+  const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id, lang);
+  const range = lang === 'ar' ? 'من ' + longDate(ps, lang) + ' إلى ' + longDate(addDays(pe, -1), lang) : longDate(ps, lang) + ' – ' + longDate(addDays(pe, -1), lang);
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: nameOr(family, T), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: dmy(due).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: nameOr(family, T), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -142,11 +142,11 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
     else {
       if (typeof rem !== 'number' || !Number.isSafeInteger(rem) || rem < 0 || rem > inv.total) throw new Error('balance unavailable');
       const kind = rem === 0 ? 'paid' : rem < inv.total ? 'partial' : 'unpaid', late = rem > 0 && /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date < date;
-      balance = { kind, pill: kind === 'paid' ? T.paidFull : kind === 'partial' ? T.partly : T.unpaid, ...(late ? { overdue: T.overdue } : {}), amountLabel: T.amountDue, amount: m(rem), dueLabel: T.due, due: dmy(inv.due_date).replace('غير متاح', T.na) };
+      balance = { kind, pill: kind === 'paid' ? T.paidFull : kind === 'partial' ? T.partly : T.unpaid, ...(late ? { overdue: T.overdue } : {}), amountLabel: T.amountDue, amount: m(rem), dueLabel: T.due, due: longDate(inv.due_date, lang).replace('غير متاح', T.na) };
       if (typeof paid === 'number' && Number.isSafeInteger(paid) && paid >= 0) extra.push({ label: T.paid, value: m(paid) });
       extra.push({ label: T.amountDue, value: m(rem) });
     }
-    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + dmy(date) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
+    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
   }
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency),

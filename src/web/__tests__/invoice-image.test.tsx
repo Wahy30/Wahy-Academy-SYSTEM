@@ -18,8 +18,8 @@ it('builds the image model from stored facts only, with names and no full ids', 
 });
 it('English is the default language; Arabic is the second copy with the same numbers', () => {
   const id = '01JABCDEFGHJKMNPQRSTVW1234', en = buildInvoiceImageModel(facts, data, id, { academy }), ar = buildInvoiceImageModel(facts, data, id, { lang: 'ar', academy });
-  expect(en.lang).toBe('en'); expect(en.title).toBe('Subscription Invoice'); expect(en.academy).toBe('Test Academy'); expect(en.period).toBe('01/12/2026 – 31/12/2026');
-  expect(ar.title).toBe('فاتورة اشتراك'); expect(ar.academy).toBe('أكاديمية تجريبية'); expect(ar.period).toBe('من 01/12/2026 إلى 31/12/2026');
+  expect(en.lang).toBe('en'); expect(en.title).toBe('Subscription Invoice'); expect(en.academy).toBe('Test Academy'); expect(en.period).toBe('1 December 2026 – 31 December 2026');
+  expect(ar.title).toBe('فاتورة اشتراك'); expect(ar.academy).toBe('أكاديمية تجريبية'); expect(ar.period).toBe('من 1 ديسمبر 2026 إلى 31 ديسمبر 2026');
   expect(en.totals.map(t => t.value)).toEqual(ar.totals.map(t => t.value)); expect(en.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
   expect(packageLabel('m30_w2', 'en', {})).toBe('30 min × 2 per week'); expect(packageLabel('x', 'en', {})).toBeUndefined();
   expect(invoiceFileName(id)).toBe('Wahy_INV-STVW1234-EN.png'); expect(invoiceFileName(id, 'pdf', 'ar')).toBe('Wahy_INV-STVW1234-AR.pdf');
@@ -44,7 +44,7 @@ it('hides the discount parts when there is no discount', () => {
 it('issue date comes from the stored id time in Cairo, never today, and is unavailable for a malformed id', () => {
   // 2026-12-02T22:30:00Z = 03/12/2026 بتوقيت القاهرة (بعد منتصف الليل)
   const B = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; let ms = Date.parse('2026-12-02T22:30:00Z'), t = ''; for (let i = 0; i < 10; i++) { t = B[ms % 32] + t; ms = Math.floor(ms / 32); }
-  expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS').issued).toBe('03/12/2026');
+  expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS').issued).toBe('3 December 2026');
   expect(buildInvoiceImageModel(facts, data, '!!').issued).toBe('N/A');
   expect(buildInvoiceImageModel(facts, data, 'X').reference).toBe('INV-X');
 });
@@ -58,8 +58,8 @@ it('refuses to build when family, currency or totals do not match', () => {
   expect(m.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
   expect(m.footer[0]!.text).toBe('This is a subscription invoice, not a payment receipt');
   expect(m.reference).toBe('INV-STVW1234');
-  expect(m.period).toBe('01/12/2026 – 31/12/2026'); // النهاية المخزنة غير شاملة ← آخر يوم خدمة
-  expect(m.due).toBe('09/12/2026');
+  expect(m.period).toBe('1 December 2026 – 31 December 2026'); // النهاية المخزنة غير شاملة ← آخر يوم خدمة
+  expect(m.due).toBe('9 December 2026');
 });
 it('shows per-line gross and discount, handles three children with a line discount and a long family name', () => {
   const f = { ...facts, subtotal: 15000, total: 13700, discount_total: 1300, invoice_discount: 1000,
@@ -94,7 +94,7 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   const unpaid = b({ status: 'open', paid_amount: 0, remaining: 6000 });
   expect(unpaid.balance).toMatchObject({ kind: 'unpaid', pill: 'Unpaid', overdue: 'Overdue', amount: 'USD 60.00'.length ? expect.any(String) : '' });
   expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
-  expect(unpaid.asOf).toBe('Payment status as of 20/02/2027 12:30 Cairo time');
+  expect(unpaid.asOf).toBe('Payment status as of 20 February 2027 12:30 Cairo time');
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).asOf).toBeUndefined(); // paid: no as-of line
   expect(b({ status: 'void' }).asOf).toBeUndefined();
   expect(b({ status: 'void', void_reason: 'duplicate' }).balance?.voidNotice).toContain('Reason: duplicate invoice.');

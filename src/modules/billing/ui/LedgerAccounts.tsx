@@ -19,7 +19,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
     try { await op(); setNotice({ ok: true, text: ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); reload(); }
   }
   const create = () => run(async () => { await api('POST', '/billing/ledger/accounts', { code, label: name.trim(), account_type: type, active: true, ...(type === 'asset' && cashType ? { is_cash_type: true } : {}) }); setCode(''); setName(''); setCashType(false); }, 'الحساب اتضاف.');
-  const toggle = (a: AccountRow) => run(() => api('POST', '/billing/ledger/accounts/' + encodeURIComponent(a.account_id), { label: a.label, active: !a.active, expected_updated_at: a.updated_at }), a.active ? 'الحساب اتعطّل.' : 'الحساب اتشغّل.');
+  const toggle = (a: AccountRow) => run(() => api('POST', '/billing/ledger/accounts/' + encodeURIComponent(a.account_id), { label: a.label, active: !a.active, expected_updated_at: a.updated_at }), a.active ? 'الحساب اتوقف.' : 'الحساب اشتغل.');
   const canAdd = validCode(code) && name.trim().length > 0 && name.trim().length <= 120;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (كاش، بنك، بوابة دفع، محافظ). مفيش مسح: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
@@ -27,7 +27,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
     <section className="billing-panel" aria-label="الحسابات">
       <Result resource={resource} reload={reload}>{(r) => <Table label="الحسابات المالية">
         <thead><tr><th scope="col">الكود</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.code}</td><td>{a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'تعطيل' : 'تشغيل'}</button></td></tr>)}</tbody>
+        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.code}</td><td>{a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
       </Table>}</Result>
     </section>
     <section className="billing-panel" aria-label="إضافة حساب">

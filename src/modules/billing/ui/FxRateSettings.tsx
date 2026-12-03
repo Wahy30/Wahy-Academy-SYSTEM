@@ -39,7 +39,7 @@ export function FxRateSettings({ me }: { me: Me }) {
           <thead><tr><th scope="col">المصدر</th><th scope="col">الحالة</th><th scope="col">تجربة</th></tr></thead>
           <tbody>{d.sources.map((s) => <tr key={s.code}>
             <td>{s.label}{s.attribution && <><br /><a href={s.attribution.url} target="_blank" rel="noopener noreferrer">{s.attribution.text}</a></>}</td>
-            <td>{s.enabled ? 'نشط' : 'غير نشط'} <button type="button" disabled={busy || !s.updated_at} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')}>{s.enabled ? 'تعطيل' : 'تشغيل'}</button></td>
+            <td>{s.enabled ? 'نشط' : 'غير نشط'} <button type="button" disabled={busy || !s.updated_at} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')}>{s.enabled ? 'إقفال' : 'تشغيل'}</button></td>
             <td><button type="button" onClick={() => void test(s.code)}>جرّب الاتصال</button> <span role="status">{tests[s.code]}</span></td>
           </tr>)}</tbody>
         </Table>

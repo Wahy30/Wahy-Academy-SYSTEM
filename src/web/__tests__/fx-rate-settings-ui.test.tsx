@@ -26,7 +26,7 @@ describe('fx rate settings screen', () => {
     const a = host.querySelector('a[href="https://www.exchangerate-api.com"]') as HTMLAnchorElement;
     expect(a.textContent).toBe('Rates By Exchange Rate API'); expect(a.rel).toContain('noopener');
     expect(host.textContent).toContain('1 USD = 48.5 EGP');
-    await act(async () => ([...host.querySelectorAll('button')].find((b) => b.textContent === 'تعطيل') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('button')].find((b) => b.textContent === 'إقفال') as HTMLButtonElement).click());
     let post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/fx-sources/enable'); expect(JSON.parse(String(post[1]!.body))).toEqual({ code: 'open_er_api', enabled: false, expected_updated_at: 'T1' });
     fetch.mockClear();

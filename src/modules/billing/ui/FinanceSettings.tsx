@@ -45,7 +45,7 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'general.backup_keep_count': { label: 'عدد النسخ اللي تفضل على Drive', kind: 'int', hint: 'الأقدم بيتنقل لسلة Drive.' },
 };
 const ORDER = Object.keys(META);
-const MODES = [['0', 'مقفول'], ['1', 'نسبة'], ['2', 'مبلغ ثابت']] as const;
+const MODES = [['0', 'غير نشط'], ['1', 'نسبة'], ['2', 'مبلغ ثابت']] as const;
 const SCOPES = [['1', 'كل طفل بعد الأعلى سعرًا'], ['2', 'كل الأطفال']] as const;
 const TOGGLE = [['0', 'غير نشط'], ['1', 'نشط']] as const;
 const choices = (k: Kind) => k === 'mode' ? MODES : k === 'scope' ? SCOPES : TOGGLE;

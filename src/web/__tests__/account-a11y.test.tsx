@@ -26,7 +26,7 @@ it.each([true,false])('account: Arabic password and enrollment field names (MFA 
     expect(fields().every(el=>el.required&&el.type==='password')).toBe(true);
     expect(transport).not.toHaveBeenCalled();
     if(!enabled){
-      const enroll=Array.from(host.querySelectorAll('button')).find(b=>b.textContent?.trim()==='تفعيل');
+      const enroll=Array.from(host.querySelectorAll('button')).find(b=>b.textContent?.trim()==='تفعيل التحقق بخطوتين');
       expect(enroll).toBeDefined();await act(async()=>enroll!.click());
       expectArabicControlNames(host,3);expect(names()).toEqual([...passwords,'الكود']);
       expect(fields().map(el=>el.placeholder)).toEqual([...passwords,'الكود']);

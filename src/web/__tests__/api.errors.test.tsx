@@ -51,7 +51,7 @@ describe('fixed API errors', () => {
     const label = { key: 'new_conversation', label: 'اسم مرحلة تجريبي مخصص', default_label: 'محادثة جديدة', customized: true };
     vi.stubGlobal('fetch', vi.fn(async () => response({ labels: [label] }, 200)));
     const labels = await loadLabels('stages');
-    expect(labelFor(labels, label.key)).toBe(label.label); expect(labelFor(labels, SECRET)).toBe('غير معروف');
+    expect(labelFor(labels, label.key)).toBe(label.label); expect(labelFor(labels, SECRET)).toBe('غير محدد');
   });
   it('rejects_nonexistent_cairo_wall_time', () => {
     expect(cairoInputToUtc('2026-04-24T00:30')).toBeNull();

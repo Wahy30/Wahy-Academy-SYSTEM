@@ -45,10 +45,10 @@ export function MetaCapi() {
     {d && <>
       {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على السيرفر لسه. الحفظ مقفول لحد وقتها.</p>}
       <dl className="meta-connection-status">
-        <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? d.test_error}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
+        <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? 'مشكلة غير معروفة'}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
         <div><dt>الأحداث</dt><dd>اتبعت {d.events.sent} · مستني {d.events.queued} · اتخطى {d.events.skipped} · فشل {d.events.failed}{d.events.last_sent_at && ` — آخر إرسال ${formatInstant(d.events.last_sent_at)}`}</dd></div>
         {d.test_event_code && <div><dt>وضع الاختبار</dt><dd>الأحداث بتروح لـ Test Events في Events Manager بس (الكود {d.test_event_code}). امسح الكود عشان التشغيل الفعلي.</dd></div>}
-        {d.audiences.map(a => <div key={a.key}><dt>{AUD[a.key]}</dt><dd>{RUN[a.status] ?? a.status} · {a.families_sent} أسرة · {formatInstant(a.finished_at ?? a.started_at)}{a.error && ` — ${ERR[a.error] ?? a.error}`}</dd></div>)}
+        {d.audiences.map(a => <div key={a.key}><dt>{AUD[a.key]}</dt><dd>{RUN[a.status] ?? 'غير معروف'} · {a.families_sent} أسرة · {formatInstant(a.finished_at ?? a.started_at)}{a.error && ` — ${ERR[a.error] ?? 'مشكلة غير معروفة'}`}</dd></div>)}
       </dl>
       <p className="hint">التوكن مبيظهرش تاني بعد الحفظ. سيب الخانة فاضية عشان تحتفظ بالقديم. {d.has_token ? 'التوكن محفوظ.' : ''}</p>
       <form className="meta-connection-form" onSubmit={save} autoComplete="off">

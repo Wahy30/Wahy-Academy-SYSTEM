@@ -27,7 +27,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
     <section className="billing-panel" aria-label="الحسابات">
       <Result resource={resource} reload={reload}>{(r) => <Table label="الحسابات المالية">
         <thead><tr><th scope="col">الكود</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.code}</td><td>{a.label}</td><td>{TYPES[a.account_type] ?? a.account_type}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'شغال' : 'موقوف'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
+        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.code}</td><td>{a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'شغال' : 'موقوف'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
       </Table>}</Result>
     </section>
     <section className="billing-panel" aria-label="إضافة حساب">

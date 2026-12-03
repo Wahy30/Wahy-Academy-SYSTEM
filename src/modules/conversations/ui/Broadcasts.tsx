@@ -77,7 +77,7 @@ export function Broadcasts({ me }: { me: Me }) {
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
         <DataTable label="الإرسالات" mobileCards><thead><tr><th>الشريحة</th><th>الرسالة</th><th>الحالة</th><th>اتبعت / اتستبعد / فشل</th><th>تاريخ الإنشاء</th><th></th></tr></thead>
           <tbody>{items(list.resource.data).map(b => <tr key={b.id}><td data-label="الشريحة">{b.segment_name}</td><td data-label="الرسالة">{b.template_step_key ? `قالب ${b.template_step_key}` : <bdi dir="auto">{(b.body ?? '').slice(0, 60)}</bdi>}</td>
-            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? b.status}</StatusBadge></td><td data-label="النتيجة">{b.sent_count} / {b.skipped_count} / {b.failed_count} من {b.recipients_count}</td><td data-label="تاريخ الإنشاء">{formatInstant(b.created_at)}</td>
+            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? 'غير معروف'}</StatusBadge></td><td data-label="النتيجة">{b.sent_count} / {b.skipped_count} / {b.failed_count} من {b.recipients_count}</td><td data-label="تاريخ الإنشاء">{formatInstant(b.created_at)}</td>
             <td><button type="button" className="link" onClick={() => setOpen(open === b.id ? null : b.id)}>{open === b.id ? 'قفل' : 'تفاصيل'}</button></td></tr>)}</tbody></DataTable>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
     </section>
@@ -87,7 +87,7 @@ export function Broadcasts({ me }: { me: Me }) {
 
 function PreviewBox({ p }: { p: Preview }) {
   const skipped = Object.entries(p.skipped);
-  return <div className="convo-preview" role="status"><p><b>{p.sendable}</b> هيتبعتلهم من <b>{p.total}</b>.{p.truncated && ` (الشريحة أكبر من ${p.max} — أول ${p.max} بس)`}</p>
+  return <div className="convo-preview" role="status"><p>{p.total===0?'الشريحة دي فاضية: مفيش حد يتبعتله.':p.sendable===0?`مفيش حد هيتبعتله من ${p.total}.`:`${p.sendable} هيتبعتلهم من ${p.total}.`}{p.truncated && ` (الشريحة أكبر من ${p.max}، هنعرض أول ${p.max} بس)`}</p>
     {skipped.length > 0 && <ul>{skipped.map(([k, v]) => <li key={k}>{v.label || blockText(k)}: {v.count}</li>)}</ul>}</div>;
 }
 
@@ -99,7 +99,7 @@ function BroadcastDetail({ id, approver, act, busy }: { id: string; approver: bo
   const b = resource.data, url = '/conversations/broadcasts/' + encodeURIComponent(id);
   return <div className="convo-detail">
     {b.preview && <PreviewBox p={b.preview} />}
-    {b.breakdown.length > 0 && <ul>{b.breakdown.map((r, i) => <li key={i}>{R_STATUS[r.status] ?? r.status}{r.label && ` — ${r.label}`}: {r.n}</li>)}</ul>}
+    {b.breakdown.length > 0 && <ul>{b.breakdown.map((r, i) => <li key={i}>{R_STATUS[r.status] ?? 'غير معروف'}{r.label && ` — ${r.label}`}: {r.n}</li>)}</ul>}
     {approver && <div className="screen-actions">
       {b.status === 'draft' && <button type="button" className="primary-action" disabled={busy} onClick={() => { if (window.confirm('الموافقة وبدء الإرسال؟')) void act('POST', url + '/approve', { expected_updated_at: b.updated_at }, 'اتوافق عليها. الإرسال بيمشي بدفعات.').then(reload); }}>موافقة وإرسال</button>}
       {(b.status === 'draft' || b.status === 'approved' || b.status === 'sending') && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', url + '/cancel', {}, 'اتلغى الإرسال.').then(reload)}>إلغاء</button>}

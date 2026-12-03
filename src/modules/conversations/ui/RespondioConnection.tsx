@@ -42,7 +42,7 @@ export function RespondioConnection() {
     {d && <>
       {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على السيرفر لسه (بيتحط مرة واحدة وقت النشر). الحفظ مقفول لحد وقتها.</p>}
       <dl className="meta-connection-status">
-        <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? d.test_error}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
+        <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? 'مشكلة غير معروفة'}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
         <div><dt>آخر رسالة وصلت</dt><dd>{d.last_webhook_at ? formatInstant(d.last_webhook_at) : 'لسه مفيش'}</dd></div>
         <div><dt>آخر طلب اترفض (توقيع غلط)</dt><dd>{d.last_webhook_rejected_at ? formatInstant(d.last_webhook_rejected_at) : 'مفيش'}</dd></div>
         <div><dt>رابط الـ webhook</dt><dd><bdi dir="ltr">{origin + d.webhook_path}</bdi></dd></div>

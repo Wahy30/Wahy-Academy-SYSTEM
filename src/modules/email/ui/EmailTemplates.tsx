@@ -16,7 +16,7 @@ export function EmailTemplates() {
     <h3 id="email-tpl-h">نصوص الإيميلات</h3>
     <p className="hint">المتغيرات: {'{parent_first_name}'} {'{amount}'} {'{link}'} {'{due_date}'} {'{unsubscribe_link}'}. أهالي أمريكا بيتكلموا إنجليزي غالبًا، فالنصوص الافتراضية إنجليزي.</p>
     <ul className="plain-list">{list.map((t) => <li key={t.template_key}>
-      <strong>{NAMES[t.template_key] ?? t.template_key}</strong> {t.category === 'marketing' ? '(تسويقي)' : '(خدمي)'} · <span dir="ltr">{t.subject}</span>{' '}
+      <strong>{NAMES[t.template_key] ?? 'قالب بدون اسم'}</strong> {t.category === 'marketing' ? '(تسويقي)' : '(خدمي)'} · <span dir="ltr">{t.subject}</span>{' '}
       {open !== t.template_key && <button type="button" className="billing-secondary" onClick={() => { setOpen(t.template_key); setDraft({ subject: t.subject, body: t.body }); }}>تعديل</button>}
       {open === t.template_key && <div className="drive-fields">
         <label>العنوان<input dir="ltr" value={draft.subject} maxLength={150} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>

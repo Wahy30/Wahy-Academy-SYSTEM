@@ -46,7 +46,7 @@ export function BackupSettings({ me }: { me: Me }) {
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <dl className="backup-status">
       <dt>ربط Google Drive</dt><dd>{link.linked ? `مربوط${link.linked_at ? ' من ' + formatInstant(link.linked_at) : ''} · الملفات في فولدر «Wahy Academy Backups»` : link.linking ? 'بنكمل الربط…' : 'لسه مش مربوط'}</dd>
-      <dt>آخر نسخة</dt><dd>{d.last ? `${STATE[d.last.status] ?? d.last.status}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</dd>
+      <dt>آخر نسخة</dt><dd>{d.last ? `${STATE[d.last.status] ?? 'غير معروف'}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</dd>
       {d.last?.error && <><dt>سبب الفشل</dt><dd>{d.last.error}</dd></>}
     </dl>}
     {d && d.can_link && link.source !== 'secrets' && <div className="drive-link">

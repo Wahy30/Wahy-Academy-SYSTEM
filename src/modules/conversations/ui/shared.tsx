@@ -37,7 +37,7 @@ export const SEND_BLOCK_TEXT: Record<string, string> = {
   staging_recipient_not_allowed: 'ممنوع على staging: الرقم مش في قائمة السماح المعتمدة. متعيدش المحاولة؛ بلّغ المسؤول.',
   production_outbound_disabled: 'العملية دي متقفلة على staging وبشتغل في الإنتاج بس.',
 };
-export const blockText = (k: string | null | undefined) => (k ? SEND_BLOCK_TEXT[k] ?? k : '');
+export const blockText = (k: string | null | undefined) => (k ? SEND_BLOCK_TEXT[k] ?? 'سبب غير معروف' : '');
 export const CATEGORY_LABELS: Record<string, string> = { marketing: 'تسويقي', utility: 'خدمي', service: 'خدمة عملاء' };
 export const MESSAGE_STATUS: Record<string, string> = { received: 'وصلت', queued: 'في الطابور', sent: 'اتبعتت', failed: 'فشلت', blocked: 'ممنوعة' };
 export interface Template { id: string; step_key: string; category: string; provider_name: string | null; language: string; body: string; active: number; updated_at: string }

@@ -36,7 +36,7 @@ export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund approval already used': 'المرتجع ده اتسجل خلاص، فمينفعش تلغي الموافقة.',
   'refund payment unavailable or currency mismatch': 'الدفعة مش متاحة للمرتجع أو العملة مختلفة.',
 };
-const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? k;
+const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? 'سبب غير معروف';
 
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;

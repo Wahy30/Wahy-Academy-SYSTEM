@@ -34,7 +34,7 @@ export function FxRateSettings({ me }: { me: Me }) {
     <Result resource={resource} reload={reload}>{(d) => <>
       <section className="billing-panel" aria-label="المصادر">
         <h3>المصادر (قائمة ثابتة)</h3>
-        <p className="hint">{d.last_rate ? 'آخر سعر: ' + d.last_rate.effective_date + ' — 1 USD = ' + showRate(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? d.last_rate.status) + ')' : 'مفيش سعر لسه.'}</p>
+        <p className="hint">{d.last_rate ? 'آخر سعر: ' + d.last_rate.effective_date + ' — 1 USD = ' + showRate(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'غير معروف') + ')' : 'مفيش سعر لسه.'}</p>
         <Table label="مصادر سعر الصرف">
           <thead><tr><th scope="col">المصدر</th><th scope="col">الحالة</th><th scope="col">تجربة</th></tr></thead>
           <tbody>{d.sources.map((s) => <tr key={s.code}>

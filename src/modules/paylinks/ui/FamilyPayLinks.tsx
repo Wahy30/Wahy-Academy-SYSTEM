@@ -6,6 +6,7 @@ import { formatInstant } from '../../../web/format';
 
 type Link = { id: string; invoice_id: string; amount: number; currency: string; status: string; url: string | null; error: string | null; expires_at: string; paid_at: string | null; created_at: string };
 type View = { enabled: boolean; links: Link[]; invoices: { id: string; due_date: string | null; period_start: string | null; balance: number }[] };
+const ERR: Record<string, string> = { not_found_at_provider: 'الرابط مش موجود عند مزود الدفع' };
 const STATUS: Record<string, string> = { creating: 'بيتعمل…', open: 'مفتوح', paid: 'اتدفع (مستني تأكيد الإدارة)', cancelling: 'بيتلغي…', cancelled: 'اتلغى', expired: 'خلص وقته', failed: 'فشل', external: 'محتاج مراجعة' };
 const usd = (minor: number) => '$' + (minor / 100).toFixed(2);
 
@@ -23,7 +24,7 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
     <h3 id={'paylinks-' + familyId}>رابطات الدفع</h3>
     {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <button type="button" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))}>اعمل رابط دفع</button></li>)}</ul>}
     {d.links.length > 0 && <ul className="plain-list">{d.links.map((l) => <li key={l.id}>
-      {usd(l.amount)} · {STATUS[l.status] ?? l.status}{l.error && l.status !== 'open' ? ` (${l.error})` : ''} · {formatInstant(l.created_at)}
+      {usd(l.amount)} · {STATUS[l.status] ?? 'غير معروف'}{l.error && l.status !== 'open' ? ` (${ERR[l.error] ?? 'حصلت مشكلة في الرابط'})` : ''} · {formatInstant(l.created_at)}
       {l.status === 'open' && l.url && <> <button type="button" className="billing-secondary" onClick={() => copy(l.url!)}>انسخ الرابط</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel'))}>إلغاء</button></>}
     </li>)}</ul>}
     {notice && <p role="status" className="billing-notice">{notice}</p>}

@@ -9,10 +9,10 @@ import { canChangePeriodLock } from './ledger-reports-client';
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
 const on = (v: unknown) => (v === 1 || v === true ? 'شغال' : 'مقفول');
 export function describeEvent(e: AuditEvent): string {
-  if (e.entity === 'financial_source_types') return `مصدر «${e.source_code ?? '؟'}»: ${e.action === 'create' ? 'اتسجّل' : `${on(e.before?.active)} ← ${on(e.after?.active)}`}`;
-  if (e.entity === 'period_lock_actions') { const p = String(e.after?.period ?? e.before?.period ?? '؟'), reason = typeof e.after?.reason === 'string' ? ` · السبب: ${e.after.reason}` : ''; return `${e.action === 'close' ? 'إقفال' : 'فتح'} شهر ${p}${reason}`; }
-  if (e.entity === 'ledger_accounts') return `حساب «${e.account_code ?? '؟'}»: ${e.action === 'create' ? 'اتضاف' : 'اتعدّل'}`;
-  return e.entity + ' ' + e.action;
+  if (e.entity === 'financial_source_types') return `مصدر «${e.source_code ?? 'غير معروف'}»: ${e.action === 'create' ? 'اتسجّل' : e.action === 'deactivate' ? 'اتقفل' : `${on(e.before?.active)} ← ${on(e.after?.active)}`}`;
+  if (e.entity === 'period_lock_actions') { const p = String(e.after?.period ?? e.before?.period ?? 'غير معروف'), reason = typeof e.after?.reason === 'string' ? ` · السبب: ${e.after.reason}` : ''; return `${e.action === 'close' ? 'إقفال' : 'فتح'} شهر ${p}${reason}`; }
+  if (e.entity === 'ledger_accounts') { const a = e.action === 'create' ? 'اتضاف' : e.action === 'update' ? 'اتعدّل' : e.action === 'deactivate' ? 'اتقفل' : 'عملية أخرى'; return `حساب «${e.account_code ?? 'غير معروف'}»: ${a}`; }
+  return 'تغيير في الحسابات';
 }
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' });
 export function LedgerAudit({ me }: { me: Me }) {

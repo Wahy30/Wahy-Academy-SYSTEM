@@ -5,6 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
 
+const TEST: Record<string, string> = { testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'فشل الاتصال' };
 type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number> };
 const RETURN_FLAG = 'wahy.gmailLink';
 /** جوجل رجّع المتصفح هنا بعد صفحة الموافقة على Gmail (مش Drive — كل ربط ليه علامته). */
@@ -46,7 +47,7 @@ export function GmailConnection() {
     {d && <dl className="backup-status">
       <dt>الحالة</dt><dd>{d.linked ? `مربوط${d.linked_at ? ' من ' + formatInstant(d.linked_at) : ''} · بيبعت من ${d.from_address}` : d.linking ? 'بنكمل الربط…' : 'مش مربوط'}</dd>
       <dt>الإيميلات</dt><dd>{Object.entries(d.emails ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
-      {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{d.test_status}{d.test_error ? ' · ' + d.test_error : ''}</dd></>}
+      {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'غير معروف'}{d.test_error ? ' · مشكلة غير معروفة' : ''}</dd></>}
     </dl>}
     {d?.error && <p role="alert" className="billing-notice">{d.error}</p>}
     {d && (!d.client_saved || edit) && <div className="drive-link">

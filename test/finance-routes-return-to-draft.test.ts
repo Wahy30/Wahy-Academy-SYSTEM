@@ -18,8 +18,9 @@ async function cleanup() {
 beforeEach(async () => { await cleanup(); await resetFamilies(); await setSource('invoice', true); await setSource('journal_reversal', true); });
 afterEach(cleanup);
 
+let seq = 0;
 async function confirmedInvoice() {
-  const f = (await createCard('+12125550181')).family.id, t = ulid(), child = ulid(), sub = ulid();
+  const f = (await createCard('+1212555018' + String(seq++ % 10))).family.id, t = ulid(), child = ulid(), sub = ulid();
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)", t, at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)", child, f, at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", sub, child, f, t, at);
@@ -43,11 +44,34 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     expect(row.reason).toBe(REASON);
     expect(JSON.parse(row.after_json)).toMatchObject({ status: 'void', reason_code: 'other', reason_text: REASON });
   });
-  it('admin is refused, and a missing or short reason is refused in Arabic', async () => {
+  it('admin (financial permission) can return, sales is refused by the gate, and a missing or short reason is refused in Arabic', async () => {
     const { invoice_id } = await confirmedInvoice();
-    await expectError(snapshot, () => ret(invoice_id, 'admin', { reason: REASON }), 403, 'forbidden');
-    await expectError(snapshot, () => ret(invoice_id, 'owner', {}), 400, 'validation');
-    await expectError(snapshot, () => ret(invoice_id, 'owner', { reason: 'آه' }), 400, 'validation');
+    await expectError(snapshot, () => http('POST', '/billing/invoices/' + invoice_id + '/return-to-draft', { role: 'sales', body: { reason: REASON } }), 403, 'forbidden');
+    const r = await ok<{ draft_id: string; replay: boolean }>(ret(invoice_id, 'admin', { reason: REASON }));
+    expect(r.replay).toBe(false);
+    const second = await confirmedInvoice();
+    await expectError(snapshot, () => ret(second.invoice_id, 'owner', {}), 400, 'validation');
+    await expectError(snapshot, () => ret(second.invoice_id, 'owner', { reason: 'آه' }), 400, 'validation');
+  });
+  it('a never-issued draft id gets the Arabic "still a draft" message with its repair step', async () => {
+    const f = (await createCard('+1212555018' + String(seq++ % 10))).family.id, t = ulid(), child = ulid(), sub = ulid();
+    await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)", t, at);
+    await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)", child, f, at);
+    await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", sub, child, f, t, at);
+    const draft = (await ok<{ draft_id: string }>(http('POST', '/billing/invoice-drafts', { role: 'admin', body: { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'bps', value: 500 }, lines: [{ subscription_id: sub, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 100 } }], idempotency_key: uuid() } }))).draft_id;
+    const res = await ret(draft, 'owner', { reason: REASON });
+    expect(res.status).toBe(409);
+    const msg = ((await res.json()) as { error: { message: string } }).error.message;
+    expect(msg).toContain('لسه مسودة'); expect(msg).toContain('شاشة الإصدار');
+  });
+  it('an anonymized family gets the Arabic anonymized message instead of the generic unavailable one', async () => {
+    const { f, invoice_id } = await confirmedInvoice();
+    // mimic the real anonymization: personal fields cleared, otherwise the 0010 guard aborts later cleanup updates on the row
+    await run("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,portal_auth_version=portal_auth_version+1,updated_at=?2 WHERE id=?1", f, at);
+    const res = await ret(invoice_id, 'owner', { reason: REASON });
+    expect(res.status).toBe(409);
+    const msg = ((await res.json()) as { error: { message: string } }).error.message;
+    expect(msg).toContain('مجهّلة'); expect(msg).not.toContain('unavailable');
   });
   it('second call replays the same replacement draft', async () => {
     const { invoice_id } = await confirmedInvoice();

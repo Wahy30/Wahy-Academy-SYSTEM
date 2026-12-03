@@ -8,7 +8,7 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 
-export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
 // مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل التغييرات المحاسبية»):
 // كل سطر يبدأ بالكيان والكود بعد الاسم معزول LTR؛ الانتقالات «من … إلى …»؛ الاسم وقت الحدث من لقطة الحدث فقط —
 // لو مش متسجل، الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»، مش اسم القاموس الحالي.
@@ -33,7 +33,8 @@ export function describeEvent(e: AuditEvent): string {
   }
   if (e.entity === 'period_lock_actions') {
     const m = periodMonthText(String(e.after?.period ?? e.before?.period ?? ''));
-    const reason = typeof e.after?.reason === 'string' ? ` السبب: ${e.after.reason}.` : '';
+    const why = typeof e.reason === 'string' && e.reason ? e.reason : typeof e.after?.reason === 'string' ? e.after.reason : null;
+    const reason = why ? ` السبب: ${why}.` : '';
     return e.action === 'close' ? `اتقفل شهر ${m} للترحيل.${reason}` : `اتفتح شهر ${m} للترحيل من جديد.${reason}`;
   }
   if (e.entity === 'ledger_accounts') {

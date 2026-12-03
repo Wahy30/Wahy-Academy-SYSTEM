@@ -106,17 +106,34 @@ export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
  *  any live payment allocation, applied credit, confirmed credit note, pending payment request, live PayPal link,
  *  locked original or reversal month. Repeating the same call after success reopens the same replacement draft. */
 export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown) {
-  if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
+  // قرار المنسق (رِلي 6:31 م): الإرجاع لمسودة للمالك أو أمين الحسابات، مش المالك بس — الحراسات والسبب الإجباري والتدقيق بيمنعوا سوء الاستخدام.
+  const role = actorArgs(ctx)[1];
+  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'الإرجاع لمسودة للمالك أو أمين الحسابات بس.');
   const v = body(input), why = v.reason;
   if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'لازم تكتب سبب الإرجاع (من ٣ حروف لـ٣٠٠ حرف). السبب هيظهر في سجل التغييرات.');
   const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
-  if (!h) return notFound('invoice unavailable');
-  // replay: the 'returned' history row carries no invoice_id, so it is found through the confirmed draft; an already-returned invoice reopens the same replacement draft instead of failing
-  const ret = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE draft_id=?1 AND status='returned'").bind(h.draft_id).first();
-  if (ret) {
-    const next = await ctx.db.prepare('SELECT id FROM invoice_drafts WHERE parent_id=?1 ORDER BY created_at DESC, id DESC LIMIT 1').bind(h.draft_id).first<{ id: string }>();
-    if (next) return { invoice_id: invoiceId, draft_id: next.id, replay: true };
+  // replay أولًا: صف returned مش شايل invoice_id فبيتلاقى من خلال المسودة المؤكدة؛ وفاتورة اترجعت قبل كده بتفتح نفس المسودة البديلة بدل ما تفشل — حتى لو حالتها void دلوقتي.
+  if (h) {
+    const ret = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE draft_id=?1 AND status='returned'").bind(h.draft_id).first();
+    if (ret) {
+      const next = await ctx.db.prepare('SELECT id FROM invoice_drafts WHERE parent_id=?1 ORDER BY created_at DESC, id DESC LIMIT 1').bind(h.draft_id).first<{ id: string }>();
+      if (next) return { invoice_id: invoiceId, draft_id: next.id, replay: true };
+    }
   }
+  const inv = await ctx.db.prepare('SELECT status,family_id FROM invoices WHERE id=?1').bind(invoiceId).first<{ status: string; family_id: string }>();
+  if (inv && inv.status === 'void') return conflict('الفاتورة دي ملغاة أصلًا — مفيش إصدار شغّال يترجّع. لو محتاج تعدّل، أصدر فاتورة جديدة من شاشة الإصدار.');
+  if (!h) {
+    if (!inv) {
+      const d = await ctx.db.prepare('SELECT id FROM invoice_drafts WHERE id=?1').bind(invoiceId).first();
+      if (d) return conflict('الفاتورة دي لسه مسودة، ما اتصدرتش أصلًا — عدّلها من شاشة الإصدار على طول، مفيش حاجة تترجّع.');
+    }
+    return notFound('invoice unavailable');
+  }
+  const fam = await ctx.db.prepare('SELECT deleted_at, merged_into_id, anonymized_at FROM families WHERE id=?1').bind(inv!.family_id).first<{ deleted_at: string | null; merged_into_id: string | null; anonymized_at: string | null }>();
+  if (!fam || fam.deleted_at !== null || fam.merged_into_id !== null || fam.anonymized_at !== null)
+    return conflict(fam && fam.anonymized_at !== null
+      ? 'أسرة الفاتورة دي مجهّلة بطلب صاحبها، ومينفعش ترجع الفاتورة لمسودة لأن مفيش أسرة شغالة تتفتح ليها المسودة.'
+      : 'أسرة الفاتورة دي مش شغالة (اتحذفت أو اتدمجت في أسرة تانية)، ومينفعش ترجع الفاتورة لمسودة. لو الدمج هو السبب، راجع الفاتورة من كارت الأسرة الجديدة.');
   const guards: { sql: string; msg: string }[] = [
     { sql: "SELECT 1 FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id) LIMIT 1",
       msg: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها دفعة مسجلة. لو الإلغاء مطلوب، استخدم «إلغاء الفاتورة» من نفس الشاشة — هيعكس الدفعة لرصيد الأسرة الأول.' },
@@ -133,11 +150,17 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
   const original = await ctx.db.prepare("SELECT posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(invoiceId).first<{ posting_date: string }>();
   if (original && await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(original.posting_date.slice(0, 7)).first())
     return conflict('مش هينفع ترجع الفاتورة لمسودة لأن شهر إصدارها اتقفل محاسبيًا. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.');
-  const r = await returnInvoiceToDraft(ctx, { draft_id: h.draft_id, reason_code: 'other', reason_text: why.trim() }, [
-    { sql: "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL)", args: [invoiceId] },
-    { sql: "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payment_request_allocations a JOIN payment_requests q ON q.id=a.request_id AND q.currency=a.currency WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND q.status='pending')", args: [invoiceId] },
-  ]);
-  return { invoice_id: invoiceId, draft_id: r.draft_id, replay: false };
+  try {
+    const r = await returnInvoiceToDraft(ctx, { draft_id: h.draft_id, reason_code: 'other', reason_text: why.trim() }, [
+      { sql: "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL)", args: [invoiceId] },
+      { sql: "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payment_request_allocations a JOIN payment_requests q ON q.id=a.request_id AND q.currency=a.currency WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND q.status='pending')", args: [invoiceId] },
+    ]);
+    return { invoice_id: invoiceId, draft_id: r.draft_id, replay: false };
+  } catch (e) {
+    // الخاسر في تزامن نداءين: المسودة المؤكدة بقيت returned قبل ما تصله المعاملة — رسالة عربية واضحة بدل النص الإنجليزي العام (ملاحظة QA، رِلي المنسق 6:31 م)
+    if (e instanceof ApiError && e.message === 'confirmed draft unavailable') return conflict('حد تاني عدّل الفاتورة دي في نفس اللحظة. حدّث الصفحة وجرّب تاني.');
+    throw e;
+  }
 }
 
 export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {

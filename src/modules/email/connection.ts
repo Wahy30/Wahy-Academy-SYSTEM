@@ -80,9 +80,11 @@ async function stagingAllowlist(db: D1Database): Promise<Set<string>> {
   try { const p = extra ? JSON.parse(extra.value_json) : []; if (Array.isArray(p)) more = p.filter((x): x is string => typeof x === 'string').map((x) => x.trim().toLowerCase()).filter((x) => EMAIL_RE.test(x)); } catch { /* قيمة معطوبة = مفيش إضافات */ }
   return new Set([...STAGING_EMAIL_ALLOWLIST, ...more]);
 }
-function allowlistWrap(client: GmailClient, allow: Set<string>): GmailClient {
+function allowlistWrap(client: GmailClient, db: D1Database): GmailClient {
   return {
     async send(m) {
+      // قراءة جديدة لكل رسالة: لو السماح اتسحب في نص دفعة، الرسايل اللي بعدها بتتمنع فورًا.
+      const allow = await stagingAllowlist(db);
       const to = (m.to ?? '').trim().toLowerCase();
       if (!allow.has(to)) throw new GmailError('recipient_not_allowed', false); // منع نهائي — المسجل يسبب staging_recipient_not_allowed وبيقفل، مفيش sent ولا retry
       return client.send(m);
@@ -100,7 +102,7 @@ export async function gmailSender(env: Env): Promise<{ client: GmailClient; from
     const clientSecret = await openIntegrationValue(env, P, 'client_secret:' + r.revision, r.client_secret_ciphertext);
     const refreshToken = await openIntegrationValue(env, P, 'refresh:' + r.revision, r.refresh_token_ciphertext);
     const client = gmailClient({ clientId: r.client_id, clientSecret, refreshToken }, injected);
-    return { client: env.APP_ENV === 'staging' ? allowlistWrap(client, await stagingAllowlist(env.DB)) : client, fromAddress: r.from_address, fromName: r.from_name };
+    return { client: env.APP_ENV === 'staging' ? allowlistWrap(client, env.DB) : client, fromAddress: r.from_address, fromName: r.from_name };
   } catch { return null; }
 }
 
@@ -244,6 +246,22 @@ export async function runGmailLink(job: JobRecord, ctx: HandlerCtx): Promise<Job
   }
 }
 
+/** مسار مُدقّق لإضافة مستلمي QA على staging (Dot: المفتاح كان بيتكتب من غير مسار). المالك بس، before/after في التدقيق. */
+export const stagingAllowlistSave: RouteHandler = async (c) => {
+  await owner(c);
+  const b = await body(c, ['addresses']);
+  const list: unknown = b.addresses;
+  if (!Array.isArray(list) || list.length > 20 || list.some((x: unknown) => typeof x !== 'string' || !EMAIL_RE.test((x as string).trim().toLowerCase()) || (x as string).trim().length > 120)) invalid('expected up to 20 valid email addresses');
+  const clean = [...new Set((list as string[]).map((x) => x.trim().toLowerCase()))];
+  const db = c.env.DB, at = new Date().toISOString(), tx = c.var.tx;
+  const beforeRow = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();
+  const before = beforeRow ? JSON.parse(beforeRow.value_json) : [];
+  tx.run('INSERT INTO settings(id,key,value_json,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?4) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,deleted_at=NULL',
+    [ulid(), 'email.staging_allowlist_extra', JSON.stringify(clean), at, tx.actor],
+    { entity: 'settings', entityId: 'email.staging_allowlist_extra', action: 'update', before: { addresses: before }, after: { addresses: clean } });
+  return c.json({ addresses: clean });
+};
+
 export async function runGmailTest(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const p = job.payload as { revision?: unknown } | null;
   const r = await readGmail(ctx.env.DB);
@@ -255,7 +273,7 @@ export async function runGmailTest(job: JobRecord, ctx: HandlerCtx): Promise<Job
     try {
       await s.client.send({ fromAddress: s.fromAddress, fromName: s.fromName, to: s.fromAddress, subject: 'Wahy system: email test', text: 'This is a test email from the Wahy system settings. No action needed.' });
       status = 'connected';
-    } catch (e) { error = reason(e); }
+    } catch (e) { error = e instanceof GmailError && e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : reason(e); } // نفس سبب باقي المسارات
   }
   ctx.tx.assert('SELECT 1 FROM gmail_credentials WHERE id=?1 AND revision=?2 AND test_job_id=?3', [ID, r.revision, job.id]);
   ctx.tx.run('UPDATE gmail_credentials SET test_status=?2, test_error=?3, tested_at=?4, updated_at=?4 WHERE id=?1', [ID, status, error, ctx.now.toISOString()],

@@ -4,7 +4,7 @@ import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { PUBLIC_GUARDED } from '../../contracts/permissions';
 import { signedLinkGuard } from '../../worker/signed-links';
 import * as api from './api';
-import { GMAIL_LINK_JOB, GMAIL_TEST_JOB, runGmailLink, runGmailTest } from './connection';
+import { GMAIL_LINK_JOB, GMAIL_TEST_JOB, runGmailLink, runGmailTest, stagingAllowlistSave } from './connection';
 import { EMAIL_SEND_JOB, emailKick, followupDaily, onFamilyAnonymized, onFamilyMerged, onInvoiceOverdue, onPaylinkOpened, runSend } from './service';
 
 export const def: ModuleDef = {
@@ -15,6 +15,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/email/connection/start', handler: 'gmailLinkStart', permission: 'settings.manage' },
     { method: 'POST', path: '/email/connection/finish', handler: 'gmailLinkFinish', permission: 'settings.manage' },
     { method: 'POST', path: '/email/connection/test', handler: 'gmailTest', permission: 'settings.manage' },
+    { method: 'POST', path: '/email/allowlist-extra', handler: 'stagingAllowlistSave', permission: 'settings.manage' },
     { method: 'DELETE', path: '/email/connection', handler: 'gmailUnlink', permission: 'settings.manage' },
     { method: 'GET', path: '/email/templates', handler: 'templatesList', permission: 'settings.manage' },
     { method: 'PATCH', path: '/email/templates/:key', handler: 'templateUpdate', permission: 'settings.manage' },

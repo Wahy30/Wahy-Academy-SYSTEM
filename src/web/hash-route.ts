@@ -2,7 +2,7 @@
 // وBack/Forward بيتنقلوا جوه التطبيق بدل ما يخرجوا منه أو يوصلوا لشاشة الدخول (طلب أحمد ٣).
 import { PAGES, type Page } from './access';
 
-export type PageArgs = { tab?: string; status?: string; basis?: string };
+export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string };
 export type RouteState = { page: Page; familyId?: string; args: PageArgs };
 const KNOWN = new Set<string>(PAGES.map((p) => p.key));
 
@@ -20,6 +20,7 @@ export function parseHash(hash: string): RouteState | null {
   if (tab) args.tab = tab;
   if (status) args.status = status;
   if (q.get('basis') === 'first_conversation') args.basis = 'first_conversation';
+  const draft = q.get('draft'); if (draft) args.draft = draft; // مسودة محددة في شاشة الإصدار (Gemini 121)
   let familyId: string | undefined;
   if (segs[1]) { try { familyId = decodeURIComponent(segs[1]); } catch { return null; } } // هاش مكسور الترميز (رابط اتقصّ في شات مثلًا) ← null مش URIError وشاشة بيضا (مراجعة UX: H2)
   return { page: page as Page, ...(familyId ? { familyId } : {}), args };
@@ -32,6 +33,7 @@ export function toHash(route: RouteState): string {
   if (route.args.tab) q.set('tab', route.args.tab);
   if (route.args.status) q.set('status', route.args.status);
   if (route.args.basis) q.set('basis', route.args.basis);
+  if (route.args.draft) q.set('draft', route.args.draft);
   const s = q.toString();
   return s ? h + '?' + s : h;
 }

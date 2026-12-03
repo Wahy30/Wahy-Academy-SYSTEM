@@ -160,7 +160,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   // السداد من نفس استعلام القايمة (قراءة بس). النقدي منفصل عن الإشعارات الدائنة؛ المتبقي = الإجمالي - المسدد (null لو مش متاح، مش صفر).
   const st=await invoiceSettlement(ctx.db,id),settled=st&&st.allocated>=0&&st.allocated<=inv.total?st.allocated:null;
   // اسم الطفل نفس قاعدة اسم الأسرة: لمستخدم بشري owner/admin بس (رموز الخدمة والأدوار التانية ترجع null).
-  const human=p.kind==='user'&&(p.role==='owner'||p.role==='admin'),shown=human?lines:lines.map(l=>({...l,child_name:null}));
+  const human=p.kind==='user'&&(p.role==='owner'||p.role==='admin'),shown=human?lines.map(l=>({...l,child_name:l.child_name==='[REDACTED]'?'مخفي بطلب صاحبه':l.child_name})):lines.map(l=>({...l,child_name:null})); // القيمة المخزنة «[REDACTED]» ممنوع تخرج من الـ API خام — التسمية العربية الآمنة بتتكتب هنا (Dot 11)
   const voidReason=inv.status==='void'?(await ctx.db.prepare("SELECT v.reason_code AS r FROM invoice_draft_history c JOIN invoice_draft_history v ON v.draft_id=c.draft_id AND v.status IN ('voided','returned') WHERE c.invoice_id=?1 AND c.status='confirmed' ORDER BY v.version DESC LIMIT 1").bind(id).first<{r:string|null}>())?.r??null:null;
   return {invoice:inv,void_reason:voidReason,lines:shown,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

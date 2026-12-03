@@ -40,6 +40,9 @@ function checkEmail(v: unknown): string {
   if (!USER_EMAIL_RE.test(e) || e.length > 120) throw new ApiError('validation', 'enter a valid email');
   return e;
 }
+async function emailTaken(db: D1Database, email: string, exceptId: string | null): Promise<boolean> {
+  return !!(await db.prepare('SELECT 1 AS x FROM users WHERE lower(trim(email)) = ?1 AND deleted_at IS NULL AND (?2 IS NULL OR id <> ?2) LIMIT 1').bind(email.toLowerCase(), exceptId).first());
+}
 type ViewRow = Omit<UserView, 'active' | 'totp_enabled' | 'mfa_required'> & { active: number; totp_enabled: number };
 const toView = (r: ViewRow): UserView => ({
   ...r,
@@ -86,6 +89,7 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
   const email = checkEmail(input.email);
   const exists = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
   if (exists) throw new ApiError('conflict', 'username already taken');
+  if (await emailTaken(db, email, null)) throw new ApiError('conflict', 'email already used');
   // وسباق الإنشاء المتزامن بيترجم لـ 409 مش 500 (نتيجة QA على 02k).
   const id = ulid();
   const at = now.toISOString();
@@ -118,9 +122,11 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   const name = input.name === undefined ? before.name : checkName(input.name);
   const role = input.role === undefined ? before.role : checkRole(input.role);
   const email = input.email === undefined ? before.email : checkEmail(input.email);
-  if (!email) throw new ApiError('validation', 'email required'); // حساب قديم من غير إيميل: أي تعديل يستلزم تضيفه الأول
   if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
   const active = input.active === undefined ? before.active : input.active;
+  // حساب قديم من غير إيميل: أي تعديل يستلزم تضيفه الأول — ما عدا التعطيل، لازم يفضل متاح للطوارئ (Dot على 87748b6).
+  if (!email && !(input.active === false && input.name === undefined && input.role === undefined && input.email === undefined)) throw new ApiError('validation', 'email required');
+  if (email && email !== before.email && await emailTaken(db, email, id)) throw new ApiError('conflict', 'email already used'); // الاستعادة بتحتاج تطابق حساب واحد بالظبط
   if (id === actorUserId && (role !== before.role || !active)) throw new ApiError('validation', 'you cannot change your own role or deactivate yourself');
   const losesOwner = before.role === 'owner' && before.active && (role !== 'owner' || !active);
   if (losesOwner && (await activeOwners(db)) <= 1) throw new ApiError('conflict', 'at least one active owner is required');
@@ -144,6 +150,9 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
     { entity: 'users', entityId: id, action: 'update', before: { name: before.name, role: before.role, email: before.email, active: before.active }, after: { name, role, email, active } },
   );
   if (role !== before.role || active !== before.active) revokeAllSessions(tx, id, now);
+  // الكود بيتبعت على العنوان المسجل وقت الإرسال — لو العنوان اتغير، أي كود قديم لازم يبطل (ربط الكود بالعنوان).
+  if (email !== before.email) tx.run('UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL', [id, at],
+    { entity: 'password_reset_codes', entityId: id, action: 'revoke_previous', after: { reason: 'email_changed' } });
   await tx.commit();
   const after = (await getUserView(db, id))!;
   if (after.updated_at !== at) throw new ApiError('conflict', 'user changed concurrently; reload');
@@ -277,13 +286,13 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
   const users = (await db.prepare('SELECT id FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string }>()).results;
   if (users.length === 1) {
     const u = users[0]!;
+    const cutoff = new Date(now.getTime() - RESET_REQUEST_COOLDOWN_MS).toISOString();
     const recent = await db.prepare("SELECT 1 AS x FROM password_reset_codes WHERE user_id = ?1 AND email_status IN ('queued','sent') AND created_at > ?2")
-      .bind(u.id, new Date(now.getTime() - RESET_REQUEST_COOLDOWN_MS).toISOString()).first();
+      .bind(u.id, cutoff).first();
     if (!recent) {
       const codeId = ulid(), expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MIN * 60_000).toISOString();
-      tx.run('UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL', [u.id, at], {
-        entity: 'password_reset_codes', entityId: u.id, action: 'revoke_previous',
-      });
+      // فحص الانتظار ذري مع الكتابة: طلبان متزامران ← واحد بس اللي بيكتب (Dot على 87748b6). والأكواد السابقة مش بتتلغي غير بعد ما كود جديد يتسلّم فعلًا (في الـ job).
+      tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM password_reset_codes WHERE user_id = ?1 AND email_status IN ('queued','sent') AND created_at > ?2)", [u.id, cutoff]);
       // الكود نفسه بيتولد جوه الـ job وقت الإرسال؛ هنا hash عشوائي محدش يعرفه — مفيش كود بنص صريح في القاعدة أبدًا.
       tx.run(
         `INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, issuer_session_id, issuer_ip_hash, created_at, expires_at, email_status)
@@ -293,6 +302,13 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
       );
       tx.enqueueJob(PASSWORD_RESET_EMAIL_JOB, {});
       tx.emit('auth.resetCodeIssued', { codeId, userId: u.id, issuedBy: u.id });
+      try {
+        await tx.commit();
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'conflict') return; // طلب تاني كسب السباق — الرد بيفضل محايد {ok:true}
+        throw e;
+      }
+      return;
     }
   }
   await tx.commit();
@@ -322,6 +338,9 @@ export async function runSendPasswordReset(_job: JobRecord, ctx: HandlerCtx): Pr
     try {
       await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: 'كود استعادة كلمة السر — أكاديمية وحي', text: `أهلاً،\n\nطلبت استعادة كلمة السر لحسابك في نظام أكاديمية وحي.\n\nاسم المستخدم: ${u.username}\nكود الاستعادة: ${code}\nولينك جاهز يعبي البيانات: ${link}\n\nالكود صالح ٣٠ دقيقة وبيشتغل مرة واحدة، ولو حسابك عليه تحقق بخطوتين هيتطلب بعد الكود.\nلو أنت ما طلبتش كده تجاهل الإيميل — كلمة سرك مش هتتغير.` });
       mark(r.id, 'sent', null);
+      // التسليم اتأكد — الأكواد الأقدم (اليدوية والإيميلية) بتتلغي دلوقتي بس، مش قبل الإرسال (Dot: ممنوع إلغاء كود شغال قبل ما البديل يوصل).
+      tx.run('UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND id <> ?3 AND used_at IS NULL AND revoked_at IS NULL', [r.user_id, at, r.id],
+        { entity: 'password_reset_codes', entityId: r.user_id, action: 'revoke_previous', after: { reason: 'delivered_newer' } });
     } catch (e) {
       if (e instanceof GmailError && e.code === 'recipient_not_allowed') mark(r.id, 'failed', 'staging_recipient_not_allowed'); // منع نهائي بسبب واضح — بلا إعادة محاولة وبلا تسجيل sent
       else mark(r.id, 'failed', e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');

@@ -25,7 +25,7 @@ it('refuses a stored invoice whose lines do not add up to its totals', () => {
   expect(() => buildStoredInvoiceModel({ ...base, total: 9100, discount_total: 900 }, PACKAGE_LABELS)).toThrow();
   expect(() => buildStoredInvoiceModel({ ...base, lines: [] }, PACKAGE_LABELS)).toThrow();
 });
-async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: string) => void, me: unknown = {}) {
+async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: string, draftId: string) => void, me: unknown = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc, canVoid: () => canVoid }));
   vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
@@ -69,7 +69,7 @@ it('draft: offers opening the issue screen for the draft family, and the button 
   const b = [...host.querySelectorAll('button')].find(b => b.textContent === 'فتح شاشة إصدار الفاتورة') as HTMLButtonElement | undefined;
   expect(b).toBeDefined();
   await act(async () => b!.click());
-  expect(onEditDraft).toHaveBeenCalledWith('01JFAMABCDEFGHJKMNPQRSTVWX');
+  expect(onEditDraft).toHaveBeenCalledWith('01JFAMABCDEFGHJKMNPQRSTVWX',base.id);
 });
 it('draft: no editor button for a user who cannot open the issue screen', async () => {
   const onEditDraft = vi.fn();

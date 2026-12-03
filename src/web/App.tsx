@@ -46,7 +46,7 @@ import { Tasks } from '../modules/tasks/ui/Tasks';
 
 /** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
 export type { PageArgs } from './hash-route';
-function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
+function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -73,7 +73,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'fxSettings': return <FxRateSettings me={me} />;
     case 'ledgerAudit': return <LedgerAudit me={me} />;
     case 'corrections': return <Corrections me={me} />;
-    case 'issueInvoice': return <IssueInvoice me={me} initialFamilyId={familyId} />;
+    case 'issueInvoice': return <IssueInvoice me={me} initialFamilyId={familyId} initialDraftId={args.draft} />;
     case 'expenses': return <Expenses me={me} />;
     case 'payroll': return <Payroll me={me} />;
     case 'payrollRead': return <Payroll me={me} mode="read" />;
@@ -102,7 +102,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const push = (r: RouteState) => { setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
-  const openDraftEditor = (id: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد ٢:٢٠ ص)
+  const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد ٢:٢٠ ص) — بمُعرّف المسودة نفسه (Gemini 121)
   useEffect(() => { // Back/Forward: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
     const onPop = () => {
       const who = (window.history.state as { who?: unknown } | null)?.who;

@@ -3,7 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
-export { gmailClientSave, gmailLinkStart, gmailLinkFinish, gmailUnlink, gmailTest } from './connection';
+export { gmailClientSave, gmailLinkStart, gmailLinkFinish, gmailUnlink, gmailTest, stagingAllowlistSave } from './connection';
 export { unsubscribe } from './service';
 import { gmailStatus } from './connection';
 

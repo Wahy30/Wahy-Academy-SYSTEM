@@ -59,7 +59,8 @@ export const readStaffPayrollRoute: RouteHandler = async (c) => { const ctx = aw
 export const createStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.createStaffPayroll(ctx, await readJson(c.req.raw)), 201); };
 export const reviseStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.reviseStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
 export const cancelStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.cancelStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
-export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); const q = noQuery(c, ['department']); return c.json(await listStaffMembers(ctx, q.department?.[0])); };
+// قائمة الأعضاء خدمة أقسام أصلية (ledgerAuth/billing) — ctx مثل باقي مسارات القراءة؛ صلاحية المسار payroll.read.
+export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); const q = noQuery(c, ['department']); return c.json({ members: await listStaffMembers(ctx, q.department?.[0]) }); };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
 export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};

@@ -13,6 +13,7 @@ import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
 
 // قرارات المنسق (رِلي 3:21:01 م): بند 4 — نطاق مستقل payroll.* بدل billing.recordPayment؛ بند 2 — الأدمن مسودة بس (إنشاء/تعديل/إلغاء/قراءة)، والاعتماد/العكس/الصرف للمالك والمحاسب في م230.
+// قرار المنسق 3:26:36 م: م230 يمشي بالمالك بس للاعتماد/العكس/الصرف — دور «accountant» مش موجود في ROLES وإضافته مؤجلة لصف م233 لحد وجود محاسب فعلي.
 function staffScope(ctx:Ctx,permission:'payroll.read'|'payroll.manage'){if(ctx.auth.permission!==permission||ctx.auth.scope!=='all')throw new ApiError('forbidden','staff payroll scope is not supported');}
 async function staffPayrollWrite(ctx:Ctx){
   staffScope(ctx,'payroll.manage');
@@ -106,11 +107,14 @@ export async function listStaffPayroll(ctx:Ctx,raw:unknown){
   const v=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Record<string,unknown>;
   const unknownField=Object.keys(v).find(k=>!['limit','cursor','month','department'].includes(k));
   if(unknownField)return invalid('invalid staff payroll query');
-  let limit=50;if(v.limit!==undefined){if(typeof v.limit!=='number'||!Number.isSafeInteger(v.limit)||v.limit<1||v.limit>100)return invalid('invalid staff payroll limit');limit=v.limit;}
+  // قيم HTTP بتيجي مصفوفات نصوص من noQuery؛ مستوى الخدمة بيبعت قيم مباشرة — بنوحّد الاتنين.
+  const one=(x:unknown)=>Array.isArray(x)?x[0]:x;
+  let limit=50;
+  if(v.limit!==undefined){const s=String(one(v.limit));if(!/^[1-9][0-9]{0,2}$/.test(s)||Number(s)>100)return invalid('invalid staff payroll limit');limit=Number(s);}
   const where:string[]=[],args:unknown[]=[];
-  if(v.month!==undefined){if(typeof v.month!=='string'||!/^\d{4}-\d{2}$/.test(v.month))return invalid('invalid staff payroll month');where.push("substr(s.period_start,1,7)=?");args.push(v.month);}
-  if(v.department!==undefined){where.push('s.department_code=?');args.push(code(v.department));}
-  if(v.cursor!==undefined){where.push('s.payroll_id<?');args.push(sourceId(v.cursor));}
+  if(v.month!==undefined){const m=one(v.month);if(typeof m!=='string'||!/^\d{4}-\d{2}$/.test(m))return invalid('invalid staff payroll month');where.push("substr(s.period_start,1,7)=?");args.push(m);}
+  if(v.department!==undefined){where.push('s.department_code=?');args.push(code(one(v.department)));}
+  if(v.cursor!==undefined){where.push('s.payroll_id<?');args.push(sourceId(one(v.cursor)));}
   const r=await ctx.db.prepare(`SELECT s.*, CASE WHEN m.anonymized_at IS NOT NULL THEN NULL WHEN u.name IS NOT NULL THEN u.name ELSE m.display_label END AS member_label FROM staff_payroll_state s JOIN staff_members m ON m.id=s.staff_member_id LEFT JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.payroll_id DESC LIMIT ?`).bind(...args,limit+1).all<StaffPayrollRow>();
   const page=r.results.slice(0,limit);
   return {payrolls:page.map(e=>({...e,reason_code:historyReason('payroll',e.status,e.reason_code)})),next_cursor:r.results.length>limit?page[page.length-1]!.payroll_id:null};

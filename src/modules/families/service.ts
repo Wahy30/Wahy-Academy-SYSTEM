@@ -151,6 +151,8 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push('f.id IN (SELECT family_id FROM family_contacts WHERE phone_e164 = ?)');
     params.push(phone(q.phone));
   }
+  // بند 5 من دفعة الأرقام (رِلي المنسق): إجمالي حقيقي بنفس الفلاتر من غير مؤشر الصفحة، زي المهام.
+  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (q.cursor !== undefined) {
     if (!isUlid(q.cursor)) fail('مؤشر الصفحة غير صالح');
@@ -172,6 +174,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     // Gemini 134: أسرة مخفية الهوية بتفضل في القائمة، و next_step المخزن «[REDACTED]» ممنوع يخرج خام — نفس تسمية الستر المعتمدة.
     families: results.map((r) => ({ ...r, next_step: maskRedacted((r as { next_step?: string | null }).next_step), out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1 })),
     next_cursor: results.length === limit ? results[results.length - 1]!.id : null,
+    total,
   };
 }
 

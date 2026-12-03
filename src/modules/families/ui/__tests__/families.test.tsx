@@ -38,7 +38,7 @@ describe('families sales guards',()=>{
       if(u.pathname==='/api/users')return response({users:staff});
       if(u.pathname==='/api/families/lookup')return response(duplicate);
       if(u.pathname==='/api/families/lost')return response({families:[{...current.family,lost_reason:'assignee_inactive'},{...family({id:'fictional-outside',parent_name:'أسرة خارج النطاق',assignee_id:other}),lost_reason:'next_step_overdue'}]});
-      if(u.pathname==='/api/families'&&init?.method==='GET')return u.searchParams.has('cursor')?response({families:[family({id:'fictional-next',parent_name:'أسرة ثانية'})],next_cursor:null}):response({families:[current.family],next_cursor:listCursor});
+      if(u.pathname==='/api/families'&&init?.method==='GET')return u.searchParams.has('cursor')?response({families:[family({id:'fictional-next',parent_name:'أسرة ثانية'})],next_cursor:null,total:2}):response({families:[current.family],next_cursor:listCursor,total:2});
       if(u.pathname==='/api/families/'+id&&init?.method==='GET')return response(current);
       return response({error:{code:'not_found',message:hidden}},404);
     });vi.stubGlobal('fetch',transport);
@@ -170,6 +170,7 @@ describe('families sales guards',()=>{
     listCursor='fictional-cursor';await render('sales');await click('الصفحة التالية');
     expect(requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('cursor'))).toEqual([null,'fictional-cursor']);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
+    expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');
   });
   it('lost_list_uses_server_reasons_and_sales_scope',async()=>{
     await render('sales');await click('عملاء يحتاجون متابعة');expect(requests('GET','/api/families/lost')).toHaveLength(1);

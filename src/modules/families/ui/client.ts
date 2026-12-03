@@ -14,7 +14,7 @@ export interface Child { id: string; name: string | null; birth_year: number | n
 export interface Answer { id: string; question_key: string; answer: string; updated_at: string }
 export interface Objection { id: string; objection_key: string; note: string | null; at: string }
 export interface FamilyCard { family: Family; contacts: Contact[]; children: Child[]; qualification_answers: Answer[]; objections: Objection[] }
-export interface FamilyPage { families: FamilySummary[]; next_cursor: string | null }
+export interface FamilyPage { families: FamilySummary[]; next_cursor: string | null; total?: number }
 export interface LostFamily { id:string; parent_name:string|null; source_key:string; stage_key:string; next_step:string; next_step_at:string; assignee_id:string; lost_reason:'next_step_overdue'|'assignee_inactive' }
 export interface Lookup { exists: boolean; family_id: string | null; phone_e164: string }
 export interface Staff { id: string; name: string; role: Role; active: boolean }

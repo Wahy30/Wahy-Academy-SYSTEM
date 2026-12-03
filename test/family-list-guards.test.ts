@@ -14,6 +14,9 @@ it('rejects malformed and empty family cursors, accepts the cursor returned by p
   expect(first.json.families.map((x:{id:string})=>x.id)).toEqual([ids[0]]);expect(first.json.next_cursor).toBe(ids[0]);
   const second=await req('GET','/families?limit=1&cursor='+first.json.next_cursor,'admin');expect(second.status).toBe(200);
   expect(second.json.families.map((x:{id:string})=>x.id)).toEqual([ids[1]]);
+  // بند 5 من دفعة الأرقام: إجمالي حقيقي بنفس الفلاتر — المؤشر مبيأثرش، وفلتر المرحلة بيأثر.
+  expect(first.json.total).toBe(2);expect(second.json.total).toBe(2);
+  const filtered=await req('GET','/families?stage=no_such_stage','admin');expect(filtered.status).toBe(200);expect(filtered.json.total).toBe(0);expect(filtered.json.families).toEqual([]);
 });
 
 const lookup=(phone:string)=>req('GET','/families/lookup?phone='+encodeURIComponent(phone),'admin');

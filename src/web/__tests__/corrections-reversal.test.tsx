@@ -129,6 +129,6 @@ describe('overdue table invoice id (QA على 02l)', () => {
     const wrap = host.querySelector('.overdue-table .screen-table-scroll');
     expect(wrap?.classList.contains('mobile-cards')).toBe(true);
     const labels = Array.from(host.querySelectorAll('.overdue-table tbody tr:first-child td')).map((td) => td.getAttribute('data-label'));
-    expect(labels).toEqual(['الأسرة', 'الاستحقاق', 'الإجمالي', 'المسدد', 'الباقي', 'الحالة', 'الفاتورة']);
+    expect(labels).toEqual(['الأسرة', 'الاستحقاق', 'الإجمالي', 'المسدد', 'المتبقي', 'الحالة', 'الفاتورة']);
   });
 });

@@ -93,7 +93,7 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o) as never, {}, { lang, now: NOW });
   const unpaid = b({ status: 'open', paid_amount: 0, remaining: 6000 });
   expect(unpaid.balance).toMatchObject({ kind: 'unpaid', pill: 'Unpaid', overdue: 'Overdue', amount: 'USD 60.00'.length ? expect.any(String) : '' });
-  expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
   expect(unpaid.asOf).toBe('Payment status as of 20 February 2027 12:30 Cairo time');
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).asOf).toBeUndefined(); // paid: no as-of line
   expect(b({ status: 'void' }).asOf).toBeUndefined();
@@ -127,9 +127,9 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   expect(labels(noteOnly)).toEqual(['Invoice total', 'Reduced by credit note', 'Amount due']);
   expect(labels(noteOnly, 'ar')).toContain('مخصوم بإشعار دائن');
   const cashOnly = { status: 'paid', paid_amount: 6000, credit_applied: 0, credit_note_reduction: 0, remaining: 0 };
-  expect(labels(cashOnly)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
-  expect(labels({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000 })).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
-  expect(labels({ status: 'paid', paid_amount: 0, remaining: 0 })).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(labels(cashOnly)).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
+  expect(labels({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000 })).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
+  expect(labels({ status: 'paid', paid_amount: 0, remaining: 0 })).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
   expect(labels({ status: 'void', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 })).toEqual(['Invoice total']);
   expect(() => b({ status: 'partial', paid_amount: 1000, credit_applied: 4000, credit_note_reduction: 0, remaining: 4000 })).toThrow('balance unavailable');
 });

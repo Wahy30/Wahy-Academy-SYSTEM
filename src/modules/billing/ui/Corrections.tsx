@@ -65,14 +65,14 @@ function OverdueSection({ me }: { me: Me }) {
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
-      <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">الباقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? '—'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date)}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="الباقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{'فاتورة '+shortId(i.id)}</bdi></td></tr>)}</tbody></Table></>}</Result>
+      <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">المتبقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? '—'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date)}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{'فاتورة '+shortId(i.id)}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 
 /** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
 export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSummary> }) {
-  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · الباقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}</p>;
+  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}</p>;
 }
 
 function usePaymentLookup() {
@@ -91,7 +91,7 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()}>هات بيانات الدفعة</button></div></div>
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
-    {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {shortId(a.invoice_id)}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · الباقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
+    {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {shortId(a.invoice_id)}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
 }
 
 function ReversalSection() {

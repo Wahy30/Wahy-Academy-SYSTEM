@@ -148,7 +148,8 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       const known = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= inv.total;
       const cash = known(paid) ? paid : null, credit = known(inv.credit_applied) ? inv.credit_applied : null, note = known(inv.credit_note_reduction) ? inv.credit_note_reduction : null;
       const creditShown = (credit ?? 0) > 0 || (note ?? 0) > 0;
-      if (cash !== null && (cash > 0 || !creditShown)) extra.push({ label: creditShown ? T.paidCash : T.paid, value: m(cash) });
+      // Gemini 36: التسمية ثابتة «مدفوع نقدًا» مهما ظهر جنبها — السطر مايغيّرش اسمه حسب سطور تانية.
+      if (cash !== null && (cash > 0 || !creditShown)) extra.push({ label: T.paidCash, value: m(cash) });
       if (credit !== null && credit > 0) extra.push({ label: T.creditSettled, value: m(credit) });
       if (note !== null && note > 0) extra.push({ label: T.creditNote, value: m(note) });
       // الأرصدة لازم تجمع للإجمالي، وإلا الصورة بتطبع أرقام مش متماسكة — نفس مبدأ سطر «balance unavailable» فوق.

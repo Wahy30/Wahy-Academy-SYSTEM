@@ -50,6 +50,9 @@ describe('credit notes and linked refund', () => {
     const sec = host.querySelector('[aria-labelledby="refund-h"]')!;
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="01J..."]')!, PAY));
     await act(async () => buttons(sec, 'هات بيانات الدفعة')[0]!.click());
+    // زر «موافقة جديدة» هو اللي بيولّد مفتاح الثبات صراحة (دوت round70 ثانيًا) — من غيره مفيش زر اعتماد، والضغط عليه بيفضي الحقول فبيتحصل قبل تعبئتها.
+    expect(buttons(sec, 'وافق على المرتجع')).toHaveLength(0);
+    await act(async () => buttons(sec, 'موافقة جديدة')[0]!.click());
     const selects = sec.querySelectorAll<HTMLSelectElement>('select');
     await act(async () => setValue(selects[0]!, LOT));
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '40'));
@@ -57,6 +60,11 @@ describe('credit notes and linked refund', () => {
     expect(buttons(sec, 'وافق على المرتجع')[0]!.disabled).toBe(true); // 40 > lot balance 30
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '30'));
     await act(async () => buttons(sec, 'وافق على المرتجع')[0]!.click());
-    expect(posted('/billing/refund-approvals')[0]!.body).toMatchObject({ payment_id: PAY, amount: 3000, credit_lot_id: LOT, allocations: [{ allocation_id: ALLOC, amount: 3000 }], requester_user_id: 'fictional-admin' });
+    const sent = posted('/billing/refund-approvals')[0]!.body;
+    expect(sent).toMatchObject({ payment_id: PAY, amount: 3000, credit_lot_id: LOT, allocations: [{ allocation_id: ALLOC, amount: 3000 }], requester_user_id: 'fictional-admin' });
+    expect(sent.idempotency_key).toBeTruthy();
+    // بعد النجاح الكود ظاهر والإرسال مقفول، وموافقة تانية محتاجة «موافقة جديدة».
+    expect(buttons(sec, 'وافق على المرتجع')).toHaveLength(0);
+    expect(buttons(sec, 'موافقة جديدة')).toHaveLength(1);
   });
 });

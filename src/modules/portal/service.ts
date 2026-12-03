@@ -146,8 +146,8 @@ export const requestLogin: RouteHandler = async (c) => {
 /** job: يبعت إيميلات الدخول المستنية (Gmail بعد الطلب). */
 export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, db = env.DB, at = now.toISOString();
-  const rows = (await db.prepare("SELECT id, family_id, expires_at, updated_at FROM portal_logins WHERE status = 'queued' AND deleted_at IS NULL ORDER BY id LIMIT ?1").bind(SEND_BATCH)
-    .all<{ id: string; family_id: string; expires_at: string; updated_at: string }>()).results;
+  const rows = (await db.prepare("SELECT id, family_id, portal_auth_version, expires_at, updated_at FROM portal_logins WHERE status = 'queued' AND deleted_at IS NULL ORDER BY id LIMIT ?1").bind(SEND_BATCH)
+    .all<{ id: string; family_id: string; portal_auth_version: number | null; expires_at: string; updated_at: string }>()).results;
   if (!rows.length) return { cursor: null, done: true, processed: 0 };
   const mark = (id: string, status: 'sent' | 'failed' | 'expired', error: string | null) =>
     tx.run(`UPDATE portal_logins SET status = ?2, error = ?3, sent_at = CASE WHEN ?2 = 'sent' THEN ?4 ELSE sent_at END, updated_at = ?4 WHERE id = ?1 AND status = 'queued'`,
@@ -156,10 +156,18 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
   for (const r of rows) {
     if (r.expires_at <= at) { mark(r.id, 'expired', null); continue; }
     if (!sender || !origin || !tpl || !(await enabled(db))) { mark(r.id, 'failed', 'not_configured'); continue; }
-    const f = await db.prepare('SELECT parent_name, email FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(r.family_id).first<{ parent_name: string | null; email: string | null }>();
+    // MAIL-T27 (Dot): الحالة اللي بتهم بتتقرا وقت التنفيذ مش وقت الجدولة — نسخة الدخول، ملكية العنوان لكارت واحد، وعدم الاشتراك في «ماتتواصلوش».
+    const f = await db.prepare('SELECT parent_name, email, portal_auth_version, contact_opt_out FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(r.family_id).first<{ parent_name: string | null; email: string | null; portal_auth_version: number; contact_opt_out: number | null }>();
     const to = f?.email?.trim().toLowerCase() ?? '';
     const token = await signLink(env, 'portal_login', r.id);
     if (!f || !EMAIL_RE.test(to) || !token) { mark(r.id, 'failed', 'no_email'); continue; }
+    if (r.portal_auth_version !== f.portal_auth_version) { mark(r.id, 'expired', null); continue; }
+    if (f.contact_opt_out) { mark(r.id, 'failed', 'contact_opt_out'); continue; }
+    const owners = await db.prepare('SELECT COUNT(*) AS n FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(to).first<{ n: number }>();
+    if (owners?.n !== 1) { mark(r.id, 'failed', 'address_not_unique'); continue; }
+    // قراءة أخيرة للصف نفسه قبل نداء المزوّد: لو اتلغى، أو نسخته اتغيرت، أو فيه حدث تغيير إيميل لسه ما اتعالجش (نسخة الدخول بتتزوّد في معالجته) ← مفيش إرسال.
+    const still = await db.prepare("SELECT 1 AS ok FROM portal_logins l JOIN families f ON f.id = l.family_id WHERE l.id = ?1 AND l.status = 'queued' AND l.deleted_at IS NULL AND l.portal_auth_version = f.portal_auth_version AND lower(trim(f.email)) = ?2 AND f.contact_opt_out = 0 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.name = 'family.updated' AND json_extract(e.payload_json, '$.familyId') = l.family_id AND e.at >= l.created_at AND e.payload_json LIKE '%\"email\"%')").bind(r.id, to).first<{ ok: number }>();
+    if (!still) { mark(r.id, 'expired', null); continue; }
     const vars = { parent_first_name: (f.parent_name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there', link: origin + '/portal?t=' + token };
     try {
       await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(tpl.body, vars) });

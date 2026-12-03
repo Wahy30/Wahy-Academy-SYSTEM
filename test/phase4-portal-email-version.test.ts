@@ -126,3 +126,43 @@ it('T1.3: a case-only email change keeps links and sessions alive', async () => 
   await patchEmail(c.family.id, 'Case.Parent@example.test');
   expect((await portal('GET', '/portal/me', undefined, sessionCookie)).status).toBe(200);
 });
+// MAIL-T27 (Dot): the state that matters is read at send time. A row still queued when the email changes, with the job running
+// before the cancellation event is processed, must reach the provider zero times.
+// the request route runs its send job right after the reply, so the queued state is built directly: a login row + a queued job, exactly what the route writes.
+const queueOnly = async (email: string) => {
+  const f = (await env.DB.prepare('SELECT id, portal_auth_version FROM families WHERE lower(trim(email)) = ?1').bind(email).first<{ id: string; portal_auth_version: number }>())!;
+  const at = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO portal_logins (id, family_id, portal_auth_version, status, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, 'queued', ?4, ?5, 'test', ?5)").bind(ulid(), f.id, f.portal_auth_version, new Date(Date.now() + 1_800_000).toISOString(), at).run();
+  await env.DB.prepare("INSERT INTO jobs (id, type, payload_json, cursor, status, progress, attempts, created_at, created_by, updated_at) VALUES (?1, 'portal.sendLogin', NULL, NULL, 'queued', 0, 0, ?2, 'test', ?2)").bind(ulid(), at).run();
+};
+const runSendOnly = async () => { for (let i = 0; i < 3; i++) await runJobs(local, frt, new Date(), 20); };
+const loginStatus = async (familyId: string) => (await env.DB.prepare('SELECT status, error FROM portal_logins WHERE family_id = ?1 ORDER BY id DESC LIMIT 1').bind(familyId).first<{ status: string; error: string | null }>());
+it('MAIL-T27: email changed while the link is still queued, job runs before the cancellation event → zero provider calls', async () => {
+  await enable(true); await linkGmail(); mails.length = 0;
+  const c = await createCard('+1212600' + String(++seq).padStart(4, '0'), { email: 'queued.parent@example.test', parent_name: 'Queued Fake' });
+  await env.DB.prepare("UPDATE jobs SET status='done' WHERE status='pending'").run().catch(() => undefined);
+  await queueOnly('queued.parent@example.test');
+  await patchEmail(c.family.id, 'moved.parent@example.test');
+  await runSendOnly(); // the outbox (cancellation event) has NOT run yet
+  expect(mails).toHaveLength(0);
+  expect((await loginStatus(c.family.id))?.status).not.toBe('sent');
+});
+it('MAIL-T27: a family that opted out of contact after the link was queued gets no email', async () => {
+  await enable(true); await linkGmail(); mails.length = 0;
+  const c = await createCard('+1212610' + String(++seq).padStart(4, '0'), { email: 'optout.parent@example.test', parent_name: 'OptOut Fake' });
+  await queueOnly('optout.parent@example.test');
+  await env.DB.prepare('UPDATE families SET contact_opt_out = 1 WHERE id = ?1').bind(c.family.id).run();
+  await runSendOnly();
+  expect(mails).toHaveLength(0);
+  expect(await loginStatus(c.family.id)).toMatchObject({ status: 'failed', error: 'contact_opt_out' });
+});
+it('MAIL-T27: an address that now belongs to two cards gets no email', async () => {
+  await enable(true); await linkGmail(); mails.length = 0;
+  const a = await createCard('+1212620' + String(++seq).padStart(4, '0'), { email: 'shared.parent@example.test', parent_name: 'Shared A' });
+  await queueOnly('shared.parent@example.test');
+  const b = await createCard('+1212630' + String(++seq).padStart(4, '0'), { email: 'other.parent@example.test', parent_name: 'Shared B' });
+  await env.DB.prepare("UPDATE families SET email = 'shared.parent@example.test', portal_auth_version = portal_auth_version + 1 WHERE id = ?1").bind(b.family.id).run();
+  await runSendOnly();
+  expect(mails).toHaveLength(0);
+  expect(await loginStatus(a.family.id)).toMatchObject({ status: 'failed', error: 'address_not_unique' });
+});

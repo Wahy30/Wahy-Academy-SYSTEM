@@ -119,6 +119,8 @@ describe('INV-04/05 revise + cancel', () => {
     const r = await ok<{ draft_id: string }>(http('POST', p(id, 'revise'), { role: 'admin', body: { draft_id: id, reason_code: 'correction', draft: draft({ due_date: '2026-01-09' }) } }));
     expect(r.draft_id).not.toBe(id);
     expect((await ok<{ status: string }>(http('GET', p(id), { role: 'admin' }))).status).toBe('superseded');
+    // ChatGPT 22 DRAFT-M05: المسودة القديمة (superseded) ممنوع إصدارها — التأكيد بيرفض.
+    await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 409, 'conflict');
     expect(await ok(http('GET', p(r.draft_id), { role: 'admin' }))).toMatchObject({ status: 'draft', due_date: '2026-01-09', family_id: f });
     await expectError(snapshot, () => http('POST', p(id, 'revise'), { role: 'admin', body: { reason_code: 'correction', draft: draft() } }), 409, 'conflict');
     await expectError(snapshot, () => http('POST', p(ulid(), 'revise'), { role: 'admin', body: { reason_code: 'correction', draft: draft() } }), 404, 'not_found');

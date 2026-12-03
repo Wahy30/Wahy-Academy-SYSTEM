@@ -19,7 +19,7 @@ const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
 function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput}}={}){
-  let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null;
+  let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null,revisedConfirmed=false;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
@@ -36,7 +36,8 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
       const {draft:input,reason_code}=JSON.parse(String(init?.body));if(typeof reason_code!=='string')return response({error:{code:'validation'}},400);
       const p=preview(input as DraftInput,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);revisedFacts=p.facts;return response({draft_id:revised});
     }
-    if(revisedFacts&&u.pathname==='/api/billing/invoice-drafts/'+revised&&method==='GET')return response({...revisedFacts,id:revised,status:'draft',version:1,invoice_id:null,standard_cap_bps:1250,owner_override:0});
+    if(revisedFacts&&u.pathname==='/api/billing/invoice-drafts/'+revised&&method==='GET')return response({...revisedFacts,id:revised,status:revisedConfirmed?'confirmed':'draft',version:revisedConfirmed?2:1,invoice_id:revisedConfirmed?invoice:null,standard_cap_bps:1250,owner_override:0});
+    if(revisedFacts&&u.pathname==='/api/billing/invoice-drafts/'+revised+'/confirm'&&method==='POST'){if(revisedConfirmed)return response({invoice_id:invoice});revisedConfirmed=true;return response({invoice_id:invoice});}
     if(options.seedDraft&&u.pathname==='/api/billing/invoice-drafts/'+options.seedDraft.id&&method==='GET'){const p=preview(options.seedDraft.input,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);return response({...p.facts,id:options.seedDraft.id,status:revisedFacts?'superseded':'draft',version:revisedFacts?4:3,invoice_id:null,standard_cap_bps:1250,owner_override:0});}
     if(u.pathname==='/api/billing/invoice-drafts/'+draft&&method==='GET'){
       if(!facts&&options.confirmedInitially){const canned=preview({family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]},capPolicy);if(canned.ok)facts=canned.facts;} // فاتورة «اتأكدت من مكان تاني»: الخادم عنده بياناتها حتى لو الجهاز ده معملش حفظ
@@ -109,7 +110,29 @@ it('after a revision the browser hash follows the new draft id, so a reload reop
   expect(h.textContent).toContain('المسودة المحفوظة');
   expect(window.location.hash).toContain('draft='+revised);
   expect(window.location.hash).not.toContain('draft='+draft);
-  await act(async()=>r.unmount());h.remove();window.location.hash='';vi.unstubAllGlobals();
+  // ChatGPT 22 DRAFT-AT01: اتساق الجلسة — مُعرّف الخادم = المسودة المحفوظة المعروضة = مُعامل الرابط.
+  expect(h.querySelector('bdi[title="'+revised+'"]')).not.toBeNull();
+  expect(h.querySelector('bdi[title="'+draft+'"]')).toBeNull();
+  // الإصدار مرة واحدة: بعد التأكيد مفيش زرار إصدار تاني — الشاشة بتعرض الإيصال.
+  await act(async()=>btn('تأكيد وإصدار').click());
+  expect(h.querySelector('.invoice-receipt')).not.toBeNull();
+  expect(Array.from(h.querySelectorAll('button')).some(b=>b.textContent==='تأكيد وإصدار')).toBe(false);
+  await act(async()=>r.unmount());h.remove();
+  // DRAFT-AT02: ريلود فعلي بالهاش الجديد بعد المراجعة (قبل الإصدار) بيفتح المسودة المعدّلة، من غير «المسودة لم تعد متاحة».
+  vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seed}}));
+  const h3=document.createElement('div');document.body.append(h3);const r3=createRoot(h3);
+  await act(async()=>r3.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+  await act(async()=>{const s=Array.from(h3.querySelectorAll('select')).find(x=>x.querySelector('option')?.textContent==='اختر السبب')!;Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')!.set!.call(s,'correction');s.dispatchEvent(new Event('change',{bubbles:true}));});
+  await act(async()=>Array.from(h3.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent==='معاينة الفاتورة')!.click());
+  await act(async()=>Array.from(h3.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent==='حفظ تعديل المسودة')!.click());
+  expect(h3.textContent).toContain('المسودة المحفوظة');
+  await act(async()=>r3.unmount());h3.remove();
+  window.location.hash='#/issueInvoice/'+family+'?draft='+revised;
+  const h2=document.createElement('div');document.body.append(h2);const r2=createRoot(h2);
+  await act(async()=>r2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={revised}/>));
+  expect(h2.textContent).toContain('تعديل مسودة فاتورة');
+  expect(h2.textContent).not.toContain('المسودة لم تعد متاحة');
+  await act(async()=>r2.unmount());h2.remove();window.location.hash='';vi.unstubAllGlobals();
 });
 describe('sales invoice pilot',()=>{
   let host:HTMLDivElement,root:Root;

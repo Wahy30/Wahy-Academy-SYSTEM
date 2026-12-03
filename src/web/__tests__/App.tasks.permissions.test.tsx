@@ -127,6 +127,21 @@ describe('task workspace permissions, requests and session fences',()=>{
     row={...task,scope:'teacher',family_id:null,teacher_id:teacherId,family_name:null};
     await act(async()=>button('تحديث المهام')!.click());
     expect(host.textContent).toContain('بدون أسرة');
+    // Dot 28: نفس البدائل في عرض التفاصيل نفسه، مش القائمة بس.
+    await click('متابعة');
+    expect(host.textContent).toContain('بدون أسرة');
+    expect(button('فتح ملف الأسرة')).toBeUndefined();
+    await click('رجوع للمهام');
+    row={...task,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    await click('متابعة');
+    expect(host.textContent).toContain('أسرة بدون اسم');
+    await click('رجوع للمهام');
+    row={...task,scope:'system',family_id:null,teacher_id:null,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    expect(host.textContent).toContain('بدون أسرة');
+    await click('متابعة');
+    expect(host.textContent).toContain('بدون أسرة');
   });
   it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');

@@ -167,14 +167,35 @@ it('acknowledgment never decides a request; the separate review keeps the differ
 
 it('two independent equal receipts: recording one with acknowledgment leaves the other pending request open',async()=>{
   // حالة QA: إيصالين مستقلين بنفس المبلغ والتقسيم — تسجيل واحد منهم ميرفضش طلب التاني تلقائيًا.
-  const {body}=await fixture(),id=await create(body);
+  const {body,i}=await fixture(),id=await create(body);
   const first=await post(direct,{...other(body),duplicate_ack:false});expect(first.status).toBe(409);
   const paid=await post(direct,{...other(body),duplicate_ack:true});expect(paid.status).toBe(200);
-  expect(await row(id)).toMatchObject({status:'pending',superseded_payment_id:null});
+  // ChatGPT 22 PAYMENT-H02 ٣ب: الاعتراف المالي مضبوط — دفعة واحدة، تخصيص واحد، مفيش قرار على الطلب.
   expect(await receiptCount()).toEqual({n:1,amount:300});
+  expect(await env.DB.prepare('SELECT COUNT(*) AS n,SUM(amount) AS amount FROM payment_allocations').first()).toEqual({n:1,amount:300});
+  expect(await row(id)).toEqual({status:'pending',reason_code:null,reason_note:null,confirmed_payment_id:null,superseded_payment_id:null});
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='reject'").bind(id).first()).toEqual({n:0});
+  // الطلب المعلق مش فلوس مستلمة: المتبقي على الفاتورة ٧٠٠ (١٠٠٠ − ٣٠٠ مسجلة بس).
+  expect(await env.DB.prepare("SELECT total-(SELECT COALESCE(SUM(amount),0) FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL) AS balance FROM invoices WHERE id=?1").bind(i).first()).toEqual({balance:700});
   // الطلب لسه قابل للمراجعة: تأكيده دلوقتي محتاج إقرار لأن فيه دفعة مطابقة متسجلة.
   await denied(()=>confirm(id),'possible duplicate');
-  expect((await confirm(id,{duplicate_ack:true})).status).toBe(200);expect(await receiptCount()).toEqual({n:2,amount:600});
+  expect((await confirm(id,{duplicate_ack:true})).status).toBe(200);
+  // التسوية النهائية: بالظبط الإيصالين الحقيقيين، من غير تكرار ولا فقدان.
+  expect(await receiptCount()).toEqual({n:2,amount:600});
+  expect(await row(id)).toMatchObject({status:'confirmed'});
+});
+
+it('one acknowledgment never resolves multiple matching pending requests',async()=>{
+  // ChatGPT 22 PAY-AT03: إقرار واحد ميحسمش أكتر من طلب مطابق — الاتنين يفضلوا معلقين للمراجعة المنفصلة.
+  const {body}=await fixture(),a=await create(body),b=await create(other(body));
+  const paid=await post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6),duplicate_ack:true});expect(paid.status).toBe(200);
+  expect(await receiptCount()).toEqual({n:1,amount:300});
+  expect(await row(a)).toMatchObject({status:'pending',superseded_payment_id:null});
+  expect(await row(b)).toMatchObject({status:'pending',superseded_payment_id:null});
+  // كل طلب بيتقرر لوحده بصلاحية صريحة: رفض a مش بيأثر على b.
+  expect((await post(requests+'/'+a+'/reject',{reason_code:'duplicate'})).status).toBe(200);
+  expect(await row(a)).toMatchObject({status:'rejected'});
+  expect(await row(b)).toMatchObject({status:'pending'});
 });
 
 // I13 (QA على staging): قسطين متساويين لنفس الفاتورة اللسه مفتوحة ميحتاجوش ack — الحارس للتكرار الحقيقي بس.

@@ -51,7 +51,7 @@ const decide=(id:string,action:Decision='confirm',role:Manager='admin',db=env.DB
 async function create(input:unknown){const r=await post(input);expect(r.status).toBe(200);const v=await r.json<View>();expect(v).toEqual({request_id:expect.any(String),status:'pending'});return v.request_id;}
 async function decision(id:string,action:Decision='confirm',role:Manager='admin'){
   const r=await decide(id,action,role);expect(r.status).toBe(200);
-  const v=await r.json<View>();const {ledger_warning:_w,...core}=v;expect(core).toEqual({request_id:id,status:action==='confirm'?'confirmed':'rejected',confirmed_payment_id:action==='confirm'?expect.any(String):null});return v;
+  const v=await r.json<View>();const {ledger_warning:_w,...core}=v;expect(core).toEqual({request_id:id,status:action==='confirm'?'confirmed':'rejected',confirmed_payment_id:action==='confirm'?expect.any(String):null,...(action==='confirm'?{confirmed_payment_reference:expect.any(String)}:{})});return v;
 }
 async function direct(input:unknown){const r=await call(frt,'POST',paymentPath,{role:'admin',body:input});expect(r.status).toBe(200);return r.json<PaymentView>();}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

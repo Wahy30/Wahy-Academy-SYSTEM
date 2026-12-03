@@ -127,7 +127,7 @@ describe('E2b mine authorization and ownership',()=>{
     const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',allocations:[{invoice_id:i,amount:100,invoice_reference:null}]};
     expect(all.rows).toEqual([
       {...common,id:id(2),status:'pending',decided_at:null,reason_code:null,confirmed_payment_id:null},
-      {...common,id:id(4),status:'confirmed',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:c.confirmed_payment_id},
+      {...common,id:id(4),status:'confirmed',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:c.confirmed_payment_id,confirmed_payment_reference:expect.any(String)},
       {...common,id:id(6),status:'rejected',decided_at:expect.any(String),reason_code:'no_proof',confirmed_payment_id:null}
     ]);
     expect(JSON.stringify(all)).not.toMatch(/txn_ref|request_hash|idempotency_key_hash|decided_by/);

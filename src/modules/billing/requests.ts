@@ -25,8 +25,16 @@ interface RequestRow {
   id:string;family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key_hash:string;request_hash:string;txn_ref_hash:string|null;
   status:Status;created_by:string;decided_by:string|null;decided_at:string|null;reason_code:string|null;confirmed_payment_id:string|null;
 }
-interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null;ledger_warning?:string}
-const view=(r:RequestRow):RequestView=>({request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id});
+interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;ledger_warning?:string}
+// رقم الدفعة المقروء (PAY/YYYY/NNNNN) بدل المعرّف الداخلي؛ بيتحسب من جدول المدفوعات.
+async function paymentReference(db:Ctx['db'],id:string|null):Promise<string|null>{
+  if(!id)return null;
+  return (await db.prepare('SELECT reference FROM payments WHERE id=?1').bind(id).first<{reference:string|null}>())?.reference??null;
+}
+async function view(db:Ctx['db'],r:RequestRow):Promise<RequestView>{
+  const reference=await paymentReference(db,r.confirmed_payment_id);
+  return {request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id,...(reference?{confirmed_payment_reference:reference}:{})};
+}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 function requireRequestScope(ctx:Ctx){
   const a=ctx.auth;
@@ -45,16 +53,16 @@ async function noExistingPayment(ctx:Ctx,key:string,ref:string|null){
   if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict();
   ctx.tx.assert(NO_PAYMENT,[key,ref]);
 }
-function requestReplay(r:RequestRow,fingerprint:string,createdBy:string):RequestView{
+async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string):Promise<RequestView>{
   if(r.request_hash!==fingerprint||r.created_by!==createdBy)return conflict('idempotency key already used for a different payment request');
-  return view(r);
+  return view(db,r);
 }
 function isConflict(e:unknown){
   return ledgerConflict(e)||/billing_payment_deferral_conflict|UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict|rejection_conflict)/i.test(String(e));
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
-  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
+  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(ctx.db,existing,fingerprint,createdBy);
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(ctx.auth.scope==='own'){
@@ -81,7 +89,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   try{await ctx.tx.commit();}catch(e){
     if(!isConflict(e))throw e;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(winner,fingerprint,createdBy);
+    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(ctx.db,winner,fingerprint,createdBy);
     return conflict('payment request conflicts with existing records');
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};
@@ -122,11 +130,11 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,reason_note=?7,updated_at=?4 WHERE id=?1 AND status='pending'",
     [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId,...(decision==='reject'?{has_reason_note:note!==null}:{})}});
   try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict(REJECTION_CONFLICT);if(note!==null&&/family_anonymized/i.test(String(e)))return conflict('payment request conflicts with existing records');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
-  return {request_id:id,status,confirmed_payment_id:paymentId,...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
+  return {...await view(ctx.db,{...r,status,confirmed_payment_id:paymentId}),...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
 }
 
 // Financial list is for human administrators only. Explicit projection never exposes internal hashes.
-type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null};
+type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null;confirmed_payment_reference:string|null};
 export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
   const p=ctx.auth.principal;
@@ -146,7 +154,7 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
-  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
+  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,(SELECT p2.reference FROM payments p2 WHERE p2.id=payment_requests.confirmed_payment_id) AS confirmed_payment_reference,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Preserve creator status history, but apply live family scope to details and family filters.
   const p=ctx.auth.principal, assignee=creator!==null&&p.kind==='user'&&p.role==='sales'?p.userId:null;
@@ -162,5 +170,5 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Apply the existing visibility rule to the new superseded payment link and generated note too.
-  return {rows:page.map(({family_visible,superseded_payment_id,system_note,...r})=>family_visible?{...r,...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  return {rows:page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>family_visible?{...r,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

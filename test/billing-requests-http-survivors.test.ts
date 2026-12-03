@@ -31,8 +31,9 @@ function tableScan(table:'payment_requests'|'payment_request_allocations'){
   const real=env.DB,proxy=Object.create(real) as D1Database;proxy.batch=real.batch.bind(real);
   let reads=0;
   proxy.prepare=(sql:string)=>{
-    const target=' FROM '+table+' WHERE ';
-    if(sql.startsWith('SELECT ')&&sql.includes(target)){reads++;return real.prepare(sql.replace(target,' FROM '+table+' NOT INDEXED WHERE '));}
+    // الجدول بقى بييجي مع alias وjoin، فبنحط NOT INDEXED بعد اسم الجدول وبعد الـ alias لو موجود.
+    const re=new RegExp(' FROM '+table+'(?: (?!LEFT|JOIN|WHERE|IN\\b|ORDER)([a-z]+))?');
+    if(sql.startsWith('SELECT ')&&re.test(sql)){reads++;return real.prepare(sql.replace(re,(_m,alias)=>alias?' FROM '+table+' '+alias+' NOT INDEXED':' FROM '+table+' NOT INDEXED'));}
     return real.prepare(sql);
   };
   return {db:proxy,reads:()=>reads};
@@ -69,14 +70,14 @@ describe('E2 HTTP ordering independent of insertion and index scan order',()=>{
   });
   it('ORDER BY request_id,invoice_id: raw reverse allocation insertion returns ascending invoice IDs',async()=>{
     const f=(await createCard('+12125550181')).family.id,r=id(10);
-    const expected=[{invoice_id:id(101),amount:20},{invoice_id:id(102),amount:30},{invoice_id:id(103),amount:50}];
+    const expected=[{invoice_id:id(101),amount:20,invoice_reference:null},{invoice_id:id(102),amount:30,invoice_reference:null},{invoice_id:id(103),amount:50,invoice_reference:null}];
     for(const a of expected)await invoice(f,a.invoice_id);
     await request(f,10,100);
     const insertion=[expected[2]!,expected[0]!,expected[1]!];
     for(const [n,a] of insertion.entries())await allocation(r,a.invoice_id,200+n,a.amount);
     // Control: a scan without ORDER BY returns the deliberately unsorted allocation sequence.
     const control=(await env.DB.prepare('SELECT invoice_id,amount FROM payment_request_allocations NOT INDEXED WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([r])).all<Allocation>()).results;
-    expect(control).toEqual(insertion);expect(control).not.toEqual(expected);
+    expect(control).toEqual(insertion.map(({invoice_id,amount})=>({invoice_id,amount})));expect(control).not.toEqual(expected);
     const ordinary=await page();expect(ordinary.rows).toHaveLength(1);expect(ordinary.rows[0]!.allocations).toEqual(expected);
     const scan=tableScan('payment_request_allocations'),p=await page('?limit=1',scan.db);
     expect(p.rows).toHaveLength(1);expect(p.rows[0]!.id).toBe(r);expect(p.rows[0]!.allocations).toEqual(expected);expect(p.next_cursor).toBeNull();expect(scan.reads()).toBe(1);

@@ -122,6 +122,8 @@ function ReversalSection() {
 
 // Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
 type NoteRow = { id: string; reference: string | null; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
+/** القيمة المعروضة لما الفاتورة ملهاش رقم مخزّن — ممنوع نعرض المعرّف الداخلي مكانه. */
+const UNAVAILABLE_REF = 'غير متاح';
 type InvoiceCredit = { invoice: { id: string; reference?: string | null; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
 const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'الخدمة اتلغت', other: 'سبب تاني' };
 const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
@@ -143,8 +145,9 @@ function CreditNoteSection({ me }: { me: Me }) {
   const [amountText, setAmount] = useState(''), [reason, setReason] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const load = async (typed = id.trim()) => {
     setError(null);
-    // 0140 (أحمد 12:48 ص): الخانة بتقبل رقم الفاتورة (INV/YYYY/NNNNN أو INV-XXXXXXXX) أو المعرّف الداخلي،
-    // وبعد الجلب بتعرض رقم الفاتورة — المعرّف الداخلي مبيظهرش للموظف.
+    // 0140 (أحمد 12:48 ص + 1:06 ص): الخانة بتقبل رقم الفاتورة أو المعرّف الداخلي، لكن بعد الجلب بتعرض رقم الفاتورة بس،
+    // والمعرّف الداخلي مبيظهرش ولا كمثال ولا كقيمة محفوظة؛ ولو الفاتورة بلا رقم مخزّن تظهر «غير متاح» مش المُدخل القديم.
+    if (typed === UNAVAILABLE_REF && data) { setBusy(true); try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + data.invoice.id + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } return; }
     if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
     setBusy(true);
     try {
@@ -156,7 +159,7 @@ function CreditNoteSection({ me }: { me: Me }) {
         invoiceId = hit.id!;
       }
       const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit');
-      setData(d); setId(d.invoice.reference ?? typed);
+      setData(d); setId(d.invoice.reference ?? UNAVAILABLE_REF);
       setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? '');
     } catch (e) { setData(null); setError(errorText(e)); } finally { setBusy(false); }
   };
@@ -170,7 +173,7 @@ function CreditNoteSection({ me }: { me: Me }) {
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
   return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
-      <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161 أو 01J..." /></label>
+      <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161" /></label>
         <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()}>هات بيانات الفاتورة</button></div></div>
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}

@@ -33,11 +33,11 @@ describe('credit notes and linked refund', () => {
   it('loads an invoice, drafts a note, and only another person can confirm a draft', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const sec = host.querySelector('[aria-labelledby="credit-h"]')!;
-    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="INV/2026/00161 أو 01J..."]')!, INV));
+    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="INV/2026/00161"]')!, INV));
     await act(async () => buttons(sec, 'هات بيانات الفاتورة')[0]!.click());
     expect(sec.textContent).toContain('مسودة (مستني تأكيد)');
     // 0140 (أحمد 12:48 ص): بعد الجلب الخانة بتعرض رقم الفاتورة، والمعرّف الداخلي مبيظهرش في الشاشة.
-    expect(sec.querySelector<HTMLInputElement>('input[placeholder="INV/2026/00161 أو 01J..."]')!.value).toBe('INV/2026/00161');
+    expect(sec.querySelector<HTMLInputElement>('input[placeholder="INV/2026/00161"]')!.value).toBe('INV/2026/00161');
     expect(sec.textContent).not.toContain(INV);
     const [mine, other] = buttons(sec, 'أكّد');
     expect(mine!.disabled).toBe(true); expect(other!.disabled).toBe(false);

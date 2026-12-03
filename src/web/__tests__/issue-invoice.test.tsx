@@ -6,7 +6,7 @@ import { canOpenPage } from '../access';
 import { Navigation } from '../Navigation';
 import type { Me,Role } from '../api';
 import { IssueInvoice } from '../../modules/billing/ui/invoice/IssueInvoice';
-import { policy,saveDraft,confirmDraft } from '../../modules/billing/ui/invoice/client';
+import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing/ui/invoice/client';
 import { currentPeriod,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
@@ -112,6 +112,13 @@ describe('sales invoice pilot',()=>{
   it.each([403,404,0])('shows unavailable and no invoice form when policy fails (%s)',async status=>{
     const fetch=fake({policyStatus:status});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
     expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(host.querySelector('fieldset')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(posts(fetch)).toHaveLength(0);expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('ChatGPT M204-M01: revision also maps the specific subscription-rejection reason to Arabic',async()=>{
+    const fetch=vi.fn(async(_url:string)=>response({error:{code:'conflict',message:'subscription ended before the invoice period'}},409));
+    vi.stubGlobal('fetch',fetch);
+    const other:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
+    await expect(reviseDraft(actor('admin'),draft,other,capPolicy,'correction',new AbortController().signal)).rejects.toMatchObject({status:409,code:'conflict',safeConflictMessage:'اشتراك في الفاتورة انتهى أو اتوقف قبل الفترة دي. شيله من البنود أو غيّر الفترة.'});
+    expect(String(fetch.mock.calls[0]![0])).toContain('/billing/invoice-drafts/'+draft+'/revise');
   });
   it('uses server cap, refuses mixed currencies, and keeps missing amount blank',async()=>{
     const fetch=await start();expect(host.textContent).toContain('12.50%');await choose(0);expect(input('قيمة البند (USD)').value).toBe('48.00');expect(host.textContent).toContain('من الاشتراك');

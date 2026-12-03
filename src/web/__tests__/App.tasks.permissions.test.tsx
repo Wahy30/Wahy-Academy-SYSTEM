@@ -113,6 +113,21 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(writes()).toHaveLength(0);
     await click('رجوع للمهام');expect(host.querySelector('table')).not.toBeNull();
   });
+  it('Gemini 150: the list and the detail show the family name, with honest fallbacks',async()=>{
+    row={...task,family_name:'أسرة أحمد التجريبية'};
+    await openList();
+    expect(Array.from(host.querySelectorAll('th')).map(x=>x.textContent)).toContain('الأسرة');
+    expect(host.textContent).toContain('أسرة أحمد التجريبية');
+    await click('متابعة');
+    expect(host.textContent).toContain('أسرة أحمد التجريبية');
+    await click('رجوع للمهام');
+    row={...task,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    expect(host.textContent).toContain('أسرة بدون اسم');
+    row={...task,scope:'teacher',family_id:null,teacher_id:teacherId,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    expect(host.textContent).toContain('بدون أسرة');
+  });
   it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');
     await openList();expect(button('مهمة جديدة')).toBeUndefined();

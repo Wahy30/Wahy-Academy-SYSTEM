@@ -15,13 +15,16 @@ const unavailable='غير متاح';
 const FOLLOWUP_DAYS=['١','٣','٧','١٤','٣٠'] as const;
 const due=(value:string)=>{const label=formatInstant(value);return label==='—'?unavailable:label;};
 const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?(row.assignee_name??'مسؤول محدد'):unavailable;
+// Gemini 150: اسم الأسرة ظاهر في القائمة والتفاصيل؛ «أسرة بدون اسم» زي قائمة الأسر، و«بدون أسرة» لمهمة مدرس أو نظام من غير ربط.
+const familyName=(row:TaskView)=>row.family_name??(row.scope==='family'?'أسرة بدون اسم':'بدون أسرة');
 
 function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>void}){
   if(!rows.length)return <EmptyState/>;
   return <DataTable label="قائمة المهام" mobileCards>
-    <thead><tr><th>المهمة</th><th>النطاق</th><th>الموعد (القاهرة)</th><th>المسؤول</th><th>الحالة</th></tr></thead>
+    <thead><tr><th>المهمة</th><th>الأسرة</th><th>النطاق</th><th>الموعد (القاهرة)</th><th>المسؤول</th><th>الحالة</th></tr></thead>
     <tbody>{rows.map(row=><tr key={row.id}>
       <td data-label="المهمة">{onOpen?<button type="button" className="link" onClick={()=>onOpen(row.id)}>{taskLabel(row)}</button>:taskLabel(row)}</td>
+      <td data-label="الأسرة">{familyName(row)}</td>
       <td data-label="النطاق">{scopeLabels[row.scope]??unavailable}</td>
       <td data-label="الموعد (القاهرة)">{due(row.due_at)}</td>
       <td data-label="المسؤول">{assignee(row,me)}</td>
@@ -90,6 +93,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
         <section className="card">
           <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge>{statusLabels[row.status]}</StatusBadge></div>
           <dl className="sales-details">
+            <div><dt>الأسرة</dt><dd>{familyName(row)}</dd></div>
             <div><dt>النطاق</dt><dd>{scopeLabels[row.scope]}</dd></div>
             <div><dt>الموعد (القاهرة)</dt><dd>{due(row.due_at)}</dd></div>
             <div><dt>المسؤول</dt><dd>{assignee(row,me)}</dd></div>

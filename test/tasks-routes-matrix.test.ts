@@ -64,6 +64,17 @@ describe('tasks.read contract and row-level access',()=>{
       expect((await call(frt,'POST',url+path,{role:'owner',body:{}})).status).toBe(path?404:400);
     }
   });
+  it('Gemini 150: list and detail rows carry the family display name; system tasks carry none',async()=>{
+    const fam=(await createCard('+12125550103',{parent_name:'أسرة أحمد التجريبية'})).family.id;
+    const familyTask=await task({family:fam}), systemTask=await task({scope:'system',type:'system_alert',assignee:'role:admin'});
+    const r=await read('?status=all','owner');expect(r.status).toBe(200);
+    const j=await r.json() as {rows:{id:string;family_name?:string|null}[]};
+    expect(j.rows.find(x=>x.id===familyTask)?.family_name).toBe('أسرة أحمد التجريبية');
+    expect(j.rows.find(x=>x.id===systemTask)?.family_name??null).toBeNull();
+    const d=await read('/'+familyTask,'owner');expect(d.status).toBe(200);
+    const dj=await d.json() as {task:{family_name?:string|null}};
+    expect(dj.task.family_name).toBe('أسرة أحمد التجريبية');
+  });
   it('sales requires BOTH task and canonical family ownership; coordinator sees operational family/teacher rows only',async()=>{
     const f=await setup();
     const all=[f.mine,f.otherTask,f.assignedWrongFamily,f.assignedOther,f.queue,f.coordination,f.personal,f.system,f.finance,f.reward].sort();
@@ -137,7 +148,7 @@ describe('tasks read HTTP contract',()=>{
     const d=await detail.json() as {task:Record<string,unknown>};
     expect(d.task).toEqual(j.rows.find(x=>x.id===f.mine));
     expect(d.task).toMatchObject({id:f.mine,scope:'family',type_key:'followup',family_id:f.own,assignee_id:'u_sales',status:'open',due_at:at});
-    expect(Object.keys(d.task).sort()).toEqual(['id','scope','family_id','teacher_id','subscription_id','type_key','label','due_at','assignee_id','assignee_name','status','version'].sort());
+    expect(Object.keys(d.task).sort()).toEqual(['id','scope','family_id','family_name','teacher_id','subscription_id','type_key','label','due_at','assignee_id','assignee_name','status','version'].sort());
     expect(typeof d.task.assignee_name).toBe('string'); // اسم المسؤول النشط بس (مش id)
     expect(d.task.version).toBe(1);
     expect(j.rows.find(x=>x.id===legacy)).toMatchObject({type_key:null,assignee_id:null,assignee_name:null});

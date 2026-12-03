@@ -6,6 +6,8 @@ export interface Env {
   APP_ENV: 'local' | 'staging' | 'production';
   // Fail-closed staging outbound guard (see src/integrations/outbound-guard.ts): absent = every real third-party call blocked on staging.
   STAGING_OUTBOUND_ENABLED?: string;
+  /** short git sha للـ build، بيتحط وقت الـ deploy (`--var BUILD_SHA:...`) وبيظهر في /api/health. مش سر. */
+  BUILD_SHA?: string;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Native Workers AI binding, no API credential in D1 or the browser. Deployment opt-ins are absent by default.
   AI?: { run(model: string, inputs: { prompt: string; max_tokens: number }): Promise<unknown> };

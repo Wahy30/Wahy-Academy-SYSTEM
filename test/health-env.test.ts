@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { loginFull, PW, resetAuth, seedUser, send } from './support/auth-harness';
 
 beforeEach(resetAuth);
-const minimal = { ok: true };
+const minimal = { ok: true, build: 'unknown' };
 const full = { ok: true, env: 'staging' };
 const envOverride = { APP_ENV: 'staging' } as const;
 
@@ -18,7 +18,7 @@ it('public health returns only ok, even with a fictional invalid session', async
 it.each(['owner', 'admin'] as const)('%s with a full session keeps the environment and protected diagnostics', async role => {
   const u = await seedUser(role, { totp: true }), cookie = await loginFull(u);
   const r = await send('GET', '/health', { cookie, envOverride });
-  expect(r.status).toBe(200); expect(r.json).toEqual(full);
+  expect(r.status).toBe(200); expect(r.json).toEqual({ ...full, build: 'unknown' });
   const detail = await send('POST', '/system/health-check', { cookie, envOverride });
   expect(detail.status).toBe(200);
   expect(detail.json).toMatchObject({ ...full, db: { wrote: expect.any(String), read: expect.any(String) }, cron: { every5m: expect.any(Object), daily: expect.any(Object) }, dead_event_count: expect.any(Number) });
@@ -44,3 +44,11 @@ it('an admin awaiting MFA is not entitled to the environment', async () => {
   expect(r.status).toBe(200); expect(r.json).toEqual(minimal);
   expect((await send('POST', '/system/health-check', { cookie: pending.cookie, envOverride })).status).toBe(401);
 },120000);
+
+// الـ commit sha في /health: عام، نص عادي، وبيتحقق من الشكل (مفيش قيمة عشوائية بتتعرض).
+it('health build sha: BUILD_SHA سليم بيظهر، وغير سليم أو غايب بيبقى unknown', async () => {
+  const ok = await send('GET', '/health', { cookie: '', envOverride: { BUILD_SHA: 'abc1234def56' } } as never);
+    expect(ok.json.build).toBe('abc1234def56');
+    const bad = await send('GET', '/health', { cookie: '', envOverride: { BUILD_SHA: 'not a sha; <script>' } } as never);
+    expect(bad.json.build).toBe('unknown');
+  });

@@ -18,7 +18,9 @@ export const health: RouteHandler = async (c) => {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const p = c.var.principal;
   const ok = row?.ok === 1;
-  return c.json(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? { ok, env: c.env.APP_ENV } : { ok });
+  // الـ commit الحالي (short sha) بيتحط وقت الـ deploy من package.json؛ نص عادي، مفيش أسرار. مش متحط ← 'unknown'.
+  const build = /^[0-9a-f]{7,40}$/.test(c.env.BUILD_SHA ?? '') ? c.env.BUILD_SHA : 'unknown';
+  return c.json(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? { ok, env: c.env.APP_ENV, build } : { ok, build });
 };
 
 /** POST /api/system/health-check — system.health: audited D1 probe for authorized principals. */

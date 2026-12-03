@@ -11,7 +11,7 @@ const pctx=(p:Principal=admin,db?:never)=>({...ctx(p,db),auth:authorize(p,'payro
 beforeAll(resetFamilies, 120000);
 const member = async (department_code: string) => (await createStaffMember(ctx(admin), { department_code, active: true, user_id: null, teacher_id: null, display_label: 'Fictional ' + department_code })).id;
 const pay = async (staff_member_id: string, amount: number, currency = 'USD', period_start = '2026-02-01', period_end = '2026-02-28') =>
-  createStaffPayroll(pctx(admin), { payroll: { staff_member_id, currency, amount, period_start, period_end }, idempotency_key: crypto.randomUUID() });
+  createStaffPayroll(pctx(admin), { payroll: { staff_member_id, pay_type: 'fixed_salary', currency, amount, period_start, period_end }, idempotency_key: crypto.randomUUID() });
 
 it.sequential('بيجمع مرتبات التسويق والمبيعات بس في الشهر، والملغي مبيتحسبش، والشهر الفاضي ناقص مش صفر', async () => {
   const sales = await member('sales'), mkt = await member('marketing'), adminStaff = await member('administration');

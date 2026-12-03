@@ -7,7 +7,7 @@ import { createStaffMember } from '../src/modules/billing/departments';
 beforeAll(resetFamilies, 120000);
 const LABEL = 'Fictional Staff HTTP Label';
 const member = async (department = 'sales') => (await createStaffMember(ctx(admin), { department_code: department, active: true, user_id: null, teacher_id: null, display_label: LABEL })).id;
-const facts = (staff_member_id: string, extra: Record<string, unknown> = {}) => ({ staff_member_id, currency: 'USD', amount: 1000, period_start: '2026-01-01', period_end: '2026-01-15', ...extra });
+const facts = (staff_member_id: string, extra: Record<string, unknown> = {}) => ({ staff_member_id, pay_type: 'fixed_salary', currency: 'USD', amount: 1000, period_start: '2026-01-01', period_end: '2026-01-15', ...extra });
 
 describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
   it.each(['sales', 'marketing', 'coordinator', 'teacher'] as const)('%s cannot reach any staff payroll route', async (role) => {

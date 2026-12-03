@@ -2,7 +2,7 @@
 // Fictional staff only; no real payroll or identities.
 import { beforeAll,expect,it } from 'vitest';
 import { createStaffMember,listStaffMembers,anonymizeStaff } from '../src/modules/billing/departments';
-import { createStaffPayroll,cancelStaffPayroll } from '../src/modules/billing/staff-payroll';
+import { createStaffPayroll,cancelStaffPayroll,reviseStaffPayroll } from '../src/modules/billing/staff-payroll';
 import { module as billing } from '../src/modules/billing/module';
 import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
@@ -17,25 +17,29 @@ beforeAll(resetFamilies,120000);
 const rt=buildRuntime([billing]),label='Fake Staff Private Label',reason={reason:'erasure_request'};
 const member=async(active=false,user_id:string|null=null,teacher_id:string|null=null)=>(await createStaffMember(ctx(admin),{department_code:teacher_id?'teachers':'sales',active,user_id,teacher_id,display_label:user_id||teacher_id?null:label})).id;
 const erase=(id:string)=>anonymizeStaff(ctx(owner),id,reason);
-const payroll=(id:string)=>({payroll:{staff_member_id:id,currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15'},idempotency_key:crypto.randomUUID()});
+const payroll=(id:string)=>({payroll:{staff_member_id:id,pay_type:'fixed_salary',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15'},idempotency_key:crypto.randomUUID()});
 const financial=()=>Promise.all(['staff_payroll_documents','staff_payroll_history','payroll_documents','payroll_history','payroll_payments','journal_entries','journal_lines'].map(rows));
 const state=(id:string)=>stmt('SELECT * FROM staff_members WHERE id=?1',id).first();
 const events=async(id:string)=>(await stmt("SELECT id,payload_json FROM events WHERE name='staff.anonymized' AND json_extract(payload_json,'$.staffId')=?1",id).all<{id:string;payload_json:string}>()).results;
 
-it('rejects active staff, non-owner, unknown reason, and open drafts without writes',async()=>{
+it('rejects active staff, non-owner and unknown reason; drafts no longer block erasure (coordinator relay 3:21 PM, decision 10)',async()=>{
   const active=await member(true),inactive=await member(),draft=await createStaffPayroll(pctx(admin),payroll(inactive));
   const before=await Promise.all([state(active),state(inactive),financial(),rows('audit_log'),rows('events')]);
   await expect(erase(active)).rejects.toMatchObject({code:'conflict'});
-  await expect(erase(inactive)).rejects.toMatchObject({code:'conflict'});
   await expect(anonymizeStaff(ctx(admin),inactive,reason)).rejects.toMatchObject({code:'forbidden'});
   await expect(anonymizeStaff(ctx(owner),inactive,{reason:'Fake free text'})).rejects.toMatchObject({code:'validation'});
-  for(const [role,id,status] of [['admin',inactive,403],['owner',active,409],['owner',inactive,409]] as const){
+  for(const [role,id,status] of [['admin',inactive,403],['owner',active,409]] as const){
     const r=await call(rt,'POST','/api/billing/staff-members/'+id+'/anonymize',{role,body:reason});expect(r.status).toBe(status);
   }
   expect(await Promise.all([state(active),state(inactive),financial(),rows('audit_log'),rows('events')])).toEqual(before);
-  await cancelStaffPayroll(pctx(admin),{payroll_id:draft.payroll_id,expected_version:1,reason_code:'correction'});
-  const money=await financial();await erase(inactive);expect(await financial()).toEqual(money);
+  // بند 10: الرصيد المفتوح بس هو اللي بيمنع — المسودة لأ. الإخفاء بينجح والمسودة بتفضل قابلة للإلغاء بس.
+  await erase(inactive);
+  expect(await state(inactive)).toMatchObject({anonymized_at:mar.toISOString()});
+  expect(await stmt("SELECT status FROM staff_payroll_state WHERE staff_member_id=?1",inactive).first()).toEqual({status:'draft'});
   await expect(createStaffPayroll(pctx(admin),payroll(inactive))).rejects.toMatchObject({code:'conflict'});
+  await expect(reviseStaffPayroll(pctx(admin),{payroll_id:draft.payroll_id,expected_version:1,payroll:{...payroll(inactive).payroll,amount:1100}})).rejects.toMatchObject({code:'conflict'});
+  await cancelStaffPayroll(pctx(admin),{payroll_id:draft.payroll_id,expected_version:1,reason_code:'correction'});
+  expect(await stmt("SELECT status FROM staff_payroll_state WHERE staff_member_id=?1",inactive).first()).toEqual({status:'cancelled'});
 },120000);
 
 it('clears unlinked label, masks linked user/teacher names, retains keys and financial facts, and redacts only staff audit',async()=>{
@@ -60,10 +64,9 @@ it('clears unlinked label, masks linked user/teacher names, retains keys and fin
   for(const sql of ["UPDATE staff_members SET display_label='Fake restored',version=version+1 WHERE id=?1","UPDATE staff_members SET active=1,version=version+1 WHERE id=?1","UPDATE staff_members SET anonymized_at=NULL,version=version+1 WHERE id=?1"])await expect(run(sql,unlinked)).rejects.toThrow();
 },120000);
 
-it('fails closed if a payroll draft wins the race before erase commit',async()=>{
+it('a payroll draft racing the erase commit no longer blocks it (decision 10); the draft survives cancellable-only',async()=>{
   const id=await member(),db=competingBatch(async()=>{await createStaffPayroll(pctx(admin),payroll(id));});
-  await expect(anonymizeStaff(ctx(owner,db),id,reason)).rejects.toMatchObject({code:'conflict'});
-  expect(await state(id)).toMatchObject({anonymized_at:null,display_label:label,version:1});
-  expect(await events(id)).toEqual([]);
+  await anonymizeStaff(ctx(owner,db),id,reason);
+  expect(await state(id)).toMatchObject({anonymized_at:mar.toISOString()});
   expect(await stmt("SELECT status FROM staff_payroll_state WHERE staff_member_id=?1",id).first()).toEqual({status:'draft'});
 },120000);

@@ -57,7 +57,7 @@ export const payPayrollRoute: RouteHandler = async (c) => { const ctx = await fi
 // وcreated_by/journal_id/نسخ الربط الداخلية مبتخرجش. قرار مثبت (بند 4): الأدمن بيشوف مرتبات كل الأقسام بما فيها الملاك والإدارة، قراءة بس — متعمد مش ثغرة.
 // قرار مثبت (بند 5): staff_member_id بيفضل ظاهر — إخفاء هوية (pseudonymization) مش إخفاء كامل، وربط استحقاقات الشخص المخفي ببعضها مقبول.
 const staffPayrollOut = (r: Record<string, unknown>) => ({
-  payroll_id: r.payroll_id, version: r.version, status: r.status, staff_member_id: r.staff_member_id,
+  payroll_id: r.payroll_id, version: r.version, status: r.status, staff_member_id: r.staff_member_id, pay_type: r.pay_type,
   member_label: r.member_label ?? null, department_code: r.department_code, category_code: r.category_code,
   currency: r.currency, amount: r.amount, period_start: r.period_start, period_end: r.period_end,
   reason_code: r.reason_code, created_at: r.created_at,

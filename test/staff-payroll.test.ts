@@ -13,7 +13,7 @@ const prctx=(p:Principal=admin,db?:unknown)=>({...ctx(p,db as never),auth:author
 beforeAll(resetFamilies,120000);
 const name='Fictional Staff Private Label';
 const member=async(department_code='sales',active=true,user_id:string|null=null)=>(await createStaffMember(ctx(admin),{department_code,active,user_id,teacher_id:null,display_label:user_id===null?name:null})).id;
-const facts=(staff_member_id:string,extra:Record<string,unknown>={})=>({staff_member_id,currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15',...extra});
+const facts=(staff_member_id:string,extra:Record<string,unknown>={})=>({staff_member_id,pay_type:'fixed_salary',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15',...extra});
 const request=(payroll:ReturnType<typeof facts>)=>({payroll,idempotency_key:crypto.randomUUID()});
 const create=async(id:string,extra:Record<string,unknown>={})=>createStaffPayroll(pctx(admin),request(facts(id,extra)));
 const snapshot=()=>Promise.all(['staff_payroll_documents','staff_payroll_history','payroll_documents','payroll_history','payroll_payments','journal_entries','journal_lines','audit_log','events','jobs'].map(rows));
@@ -141,4 +141,26 @@ it.sequential('staff payroll moved to payroll.* scope (coordinator relay 3:21 PM
   expect(page.payrolls).toHaveLength(1);
   expect(page.next_cursor).toBe(page.payrolls[0]!.payroll_id);
   expect((await listStaffPayroll(prctx(admin),{month:'2026-01',cursor:page.next_cursor!})).payrolls.map(p=>p.payroll_id)).not.toContain(b.payroll_id);
+});
+
+it.sequential('0068: pay_type validation, category from (department, pay_type) mapping, and overlap scoped to (person, pay_type)', async () => {
+  const id=await member(),id2=await member('marketing');
+  for(const bad of ['','monthly','FIXED_SALARY',null,1])
+    await rejected(()=>createStaffPayroll(pctx(admin),request({...facts(id),pay_type:bad})),'validation');
+  // أنواع مختلفة لنفس الشخص في نفس الفترة مسموحة (بند 7)؛ نفس النوع متداخل ممنوع.
+  const a=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions'})));
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions',period_start:'2026-01-10',period_end:'2026-01-20'}))));
+  const b=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'commission'})));
+  expect(b.payroll_id).not.toBe(a.payroll_id);
+  expect(await readStaffPayrollDraft(prctx(admin),a.payroll_id)).toMatchObject({pay_type:'sessions'});
+  expect(await readStaffPayrollDraft(prctx(admin),b.payroll_id)).toMatchObject({pay_type:'commission'});
+  // التصنيف من جدول الربط (القسم، pay_type): حقول القسم المحفوظة بتيجي من المابينج مش من عمود القسم.
+  const row=await stmt('SELECT category_code,department_code FROM staff_payroll_state WHERE payroll_id=?1',b.payroll_id).first();
+  const mapped=await env.DB.prepare("SELECT category_code FROM staff_pay_categories WHERE department_code='sales' AND pay_type='commission'").first<{category_code:string}>();
+  expect(row).toMatchObject({department_code:'sales',category_code:mapped!.category_code});
+  // مفيش مابينج لنوع مش متزرع → تعارض مش إسقاط صامت.
+  await env.DB.prepare("DELETE FROM staff_pay_categories WHERE department_code='marketing' AND pay_type='bonus'").run();
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id2,{pay_type:'bonus'}))));
+  await env.DB.prepare("INSERT INTO staff_pay_categories(department_code,pay_type,category_code) SELECT code,'bonus',expense_category_code FROM departments WHERE code='marketing'").run();
+  await createStaffPayroll(pctx(admin),request(facts(id2,{pay_type:'bonus'})));
 });

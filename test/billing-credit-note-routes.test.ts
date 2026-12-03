@@ -3,7 +3,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { active, env, invoice, late, refundGate, run } from './support/accounting-review-2';
 import { createCard, req, resetFamilies } from './support/families-harness';
-import { buildStoredInvoiceModel } from '../src/modules/billing/ui/invoice/invoice-image';
 
 beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note', 'refund'); });
 beforeEach(async () => { await run("DELETE FROM settings WHERE key='finance.refunds_enabled'"); });
@@ -121,10 +120,8 @@ describe('credit note routes', () => {
     expect(doc.status).toBe(200);
     expect(doc.json).toMatchObject({ invoice: { status: 'void' } });
     expect(doc.json.returned_as_credit).toBe(300);
-    // نفس حمولة المستند بتدخل بانّي الصورة: الجملة بتقول 3.00 EGP بالظبط (فورمات moneyText زي باقي الصورة)، مش 5.00.
-    const model = buildStoredInvoiceModel({ ...doc.json.invoice, void_reason: doc.json.void_reason, returned_as_credit: doc.json.returned_as_credit, family_name: doc.json.family_name, paid_amount: doc.json.paid_amount, credit_applied: doc.json.credit_applied, credit_note_reduction: doc.json.credit_note_reduction, remaining: doc.json.remaining, lines: doc.json.lines } as never, {}, { lang: 'ar' });
-    expect(model.balance?.voidNotice).toContain('أُضيف 3.00 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
-    expect(model.balance?.voidNotice).not.toContain('5.00');
+    // نصّ بانّي الصورة على نفس شكل حمولة المستند ده (status void + currency EGP + returned_as_credit) في
+    // src/web/__tests__/invoice-image.test.tsx — بانّي الصورة تحت src/**/ui/** ومستبعد من tsconfig الوركر فميصحش يتستورد هنا.
   });
   it('a draft note can be cancelled, and cancel replays', async () => {
     const { id } = await invoice((await createCard('+12025550152')).family.id);

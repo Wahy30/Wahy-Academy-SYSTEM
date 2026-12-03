@@ -134,12 +134,16 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   // أي جزء مجهول يوقف الإخراج (زي حارس الجمع)
   for (const missing of ['paid_amount', 'credit_applied', 'credit_note_reduction']) expect(() => b({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000, [missing]: null })).toThrow('balance unavailable');
   expect(() => b({ status: 'paid', paid_amount: 0, remaining: 0 })).toThrow('balance unavailable');
-  // فاتورة ملغاة اتعكس نقديها: سطر واحد إن المبلغ رجع كرصيد، ومفيش صفوف مبالغ تانية
+  // فاتورة ملغاة رجع جزء من نقديها كرصيد: الجملة بتسمي المبلغ المتحول بالظبط بنفس moneyText بتاع باقي الصورة (أرقام لاتينية + نقطتين + ISO)، ومفيش صفوف مبالغ تانية. صفر أو null = مفيش جملة أصلًا.
   const voided = b({ status: 'void', returned_as_credit: 6000 }, 'ar');
-  expect(voided.balance?.voidNotice).toContain('المبلغ المدفوع رجع للأسرة كرصيد.');
+  expect(voided.balance?.voidNotice).toContain('أُضيف 60.00 USD إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(voided.balance?.voidNotice).not.toContain('رجع للأسرة');
+  expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3000 }, 'ar').balance?.voidNotice).toContain('أُضيف 30.00 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(b({ status: 'void', currency: 'EGP', returned_as_credit: 3050 }, 'ar').balance?.voidNotice).toContain('أُضيف 30.50 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
+  expect(b({ status: 'void', returned_as_credit: 3000 }).balance?.voidNotice).toContain("30.00 USD was added to the family's credit balance for this invoice.");
   expect(voided.totals.map(t => t.label)).toEqual(['إجمالي الفاتورة']);
-  expect(b({ status: 'void', returned_as_credit: 0 }, 'ar').balance?.voidNotice).not.toContain('رجع للأسرة');
-  expect(b({ status: 'void', returned_as_credit: null }, 'ar').balance?.voidNotice).not.toContain('رجع للأسرة');
+  expect(b({ status: 'void', returned_as_credit: 0 }, 'ar').balance?.voidNotice).not.toContain('أُضيف');
+  expect(b({ status: 'void', returned_as_credit: null }, 'ar').balance?.voidNotice).not.toContain('أُضيف');
   expect(labels({ status: 'void', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 })).toEqual(['Invoice total']);
   expect(() => b({ status: 'partial', paid_amount: 1000, credit_applied: 4000, credit_note_reduction: 0, remaining: 4000 })).toThrow('balance unavailable');
 });

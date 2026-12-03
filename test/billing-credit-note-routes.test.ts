@@ -3,6 +3,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { active, env, invoice, late, refundGate, run } from './support/accounting-review-2';
 import { createCard, req, resetFamilies } from './support/families-harness';
+import { buildStoredInvoiceModel } from '../src/modules/billing/ui/invoice/invoice-image';
 
 beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note', 'refund'); });
 beforeEach(async () => { await run("DELETE FROM settings WHERE key='finance.refunds_enabled'"); });
@@ -96,6 +97,34 @@ describe('credit note routes', () => {
     expect((await req('GET', `/billing/invoices/${unpaid.id}/document`, 'owner')).json).toMatchObject({ returned_as_credit: 0 });
     const open = await invoice((await createCard('+12025550157')).family.id);
     expect((await req('GET', `/billing/invoices/${open.id}/document`, 'owner')).json.returned_as_credit).toBeNull();
+  });
+  it('م216: a sealed cash correction is not promised as family credit — the void sentence counts only the to_credit part', async () => {
+    await active('payment_reversal', 'journal_reversal');
+    // فاتورة EGP 1000: دفعة 200 اتعملها تصحيح نقدي قبل الإلغاء + دفعة 300 لسه حية بترجع رصيد عند الإلغاء.
+    const one = await invoice((await createCard('+12025550158')).family.id, 'EGP');
+    const payA = await req('POST', '/billing/payments', 'admin', { family_id: one.f, amount: 200, currency: 'EGP', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: one.id, amount: 200 }] });
+    expect(payA.status).toBe(200);
+    const payB = await req('POST', '/billing/payments', 'admin', { family_id: one.f, amount: 300, currency: 'EGP', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: one.id, amount: 300 }] });
+    expect(payB.status).toBe(200);
+    // المسجل مش هو اللي بيعكس: الإداري سجّل، المالك بيصحح نقدي (بيطلع إيصال عكس بس مفيش رصيد أسرة).
+    const rev = await req('POST', '/billing/payment-reversals', 'owner', { payment_id: payA.json.payment_id as string, currency: 'EGP', mode: 'cash_correction', reason_code: 'correction', reversal_reason: 'تصحيح قيد نقدي سابق للإلغاء', idempotency_key: crypto.randomUUID() });
+    expect(rev.status).toBe(200);
+    // عكس مؤكد على فاتورة تانية تمامًا: ميُسرّبش ولا مليم لجملة الفاتورة الأولى.
+    const two = await invoice((await createCard('+12025550159')).family.id, 'EGP');
+    const payC = await req('POST', '/billing/payments', 'admin', { family_id: two.f, amount: 700, currency: 'EGP', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: two.id, amount: 700 }] });
+    expect(payC.status).toBe(200);
+    expect((await req('POST', `/billing/invoices/${two.id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'إلغاء فاتورة تانية للاختبار' })).status).toBe(200);
+    // إلغاء الفاتورة الأولى: دفعة الـ300 بس هي اللي بترجع كرصيد. الاستعلام المكسور كان بيجمع 500.
+    const voided = await req('POST', `/billing/invoices/${one.id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'إلغاء مع تحويل المتبقي لرصيد' });
+    expect(voided.status).toBe(200);
+    const doc = await req('GET', `/billing/invoices/${one.id}/document`, 'owner');
+    expect(doc.status).toBe(200);
+    expect(doc.json).toMatchObject({ invoice: { status: 'void' } });
+    expect(doc.json.returned_as_credit).toBe(300);
+    // نفس حمولة المستند بتدخل بانّي الصورة: الجملة بتقول 3.00 EGP بالظبط (فورمات moneyText زي باقي الصورة)، مش 5.00.
+    const model = buildStoredInvoiceModel({ ...doc.json.invoice, void_reason: doc.json.void_reason, returned_as_credit: doc.json.returned_as_credit, family_name: doc.json.family_name, paid_amount: doc.json.paid_amount, credit_applied: doc.json.credit_applied, credit_note_reduction: doc.json.credit_note_reduction, remaining: doc.json.remaining, lines: doc.json.lines } as never, {}, { lang: 'ar' });
+    expect(model.balance?.voidNotice).toContain('أُضيف 3.00 EGP إلى رصيد الأسرة عن هذه الفاتورة.');
+    expect(model.balance?.voidNotice).not.toContain('5.00');
   });
   it('a draft note can be cancelled, and cancel replays', async () => {
     const { id } = await invoice((await createCard('+12025550152')).family.id);

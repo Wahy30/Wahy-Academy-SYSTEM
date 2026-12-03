@@ -8,6 +8,7 @@ import { useResource } from '../../../web/useResource';
 import { shortId, useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
+import { deriveRefundApprovalKey } from './refund-key';
 import { Money, Result, Table, statusLabels } from './parts';
 import { canRecord, validId } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
@@ -199,9 +200,11 @@ function RefundApprove({ setup }: { setup: Setup }) {
   const split = () => { if (lot) return lotAllocation && amount !== null && amount <= lotAllocation.amount ? [{ allocation_id: lotAllocation.id, amount }] : null; let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
   const submit = async () => {
     const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتخصص على الفواتير.'); return; }
-    setBusy(true); setError(null); const key = crypto.randomUUID();
-    try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); setCode(key); }
-    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    setBusy(true); setError(null);
+    try {
+      const key = await deriveRefundApprovalKey({ payment_id: p.id, amount, currency: p.currency, reason_code: reason, requester_user_id: who, credit_lot_id: lot?.id ?? null, allocations });
+      await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); setCode(key);
+    } catch (e) { setError(e instanceof Error && e.message === 'secure-context-unavailable' ? 'تعذر إنشاء معرّف آمن للعملية.' : errorText(e)); } finally { setBusy(false); }
   };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
   return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>1. موافقة على مرتجع</legend>

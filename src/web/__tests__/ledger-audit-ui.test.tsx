@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
-import { LedgerAudit, describeEvent, type AuditEvent } from '../../modules/billing/ui/LedgerAudit';
+import { LedgerAudit, describeEvent, actorDisplayName, type AuditEvent } from '../../modules/billing/ui/LedgerAudit';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'] });
 const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
 const ev = (o: Partial<AuditEvent>): AuditEvent => ({ id: 'e1', at: '2026-12-01T10:00:00.000Z', actor: 'user:u_owner', actor_name: 'مالك تجريبي', entity: 'financial_source_types', action: 'update', source_code: 'expense', account_code: null, before: { active: 0 }, after: { active: 1 }, ...o });
@@ -35,6 +35,10 @@ describe('ledger audit screen', () => {
     expect(describeEvent(ev({ entity: 'invoices', action: 'payment_reversal', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'paid' }, after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعكست دفعة. الحالة اتغيّرت من مسددة إلى مفتوحة.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'credit_note', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'partial' }, after: { status: 'paid' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعمل إشعار دائن. الحالة اتغيّرت من مسددة جزئيًا إلى مسددة.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'create', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتصدرت.`);
+    // عمود «مين»: اسم أو «النظام» أو «مستخدم غير معروف» — معرّف خام ممنوع
+    expect(actorDisplayName(ev({}))).toBe('مالك تجريبي');
+    expect(actorDisplayName(ev({ actor_name: null }))).toBe('مستخدم غير معروف');
+    expect(actorDisplayName(ev({ actor: 'job:ledger-close', actor_name: null }))).toBe('النظام');
     expect(canOpenPage(me('owner'), 'ledgerAudit')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });

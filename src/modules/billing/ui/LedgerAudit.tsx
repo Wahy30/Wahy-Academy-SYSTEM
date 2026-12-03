@@ -92,6 +92,8 @@ export function describeEvent(e: AuditEvent): string {
   return 'تغيير في الحسابات';
 }
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });
+// عمود «مين» (قرار المنسق 7:26 م): الاسم لو موجود؛ فاعل النظام «النظام»؛ مستخدم بلا اسم (اتمسح أو اتخفى) «مستخدم غير معروف». معرّف خام ممنوع — موجود في audit_log لمن يتبع.
+export const actorDisplayName = (e: AuditEvent): string => e.actor_name ?? (e.actor.startsWith('user:') ? 'مستخدم غير معروف' : 'النظام');
 export function LedgerAudit({ me }: { me: Me }) {
   if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const [cursors, setCursors] = useState<string[]>([]), after = cursors.length ? cursors[cursors.length - 1]! : null;
@@ -102,7 +104,7 @@ export function LedgerAudit({ me }: { me: Me }) {
       <Result resource={resource} reload={reload}>{(r) => <>
         {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <Table label="سجل التغييرات">
           <thead><tr><th scope="col">الوقت (القاهرة)</th><th scope="col">مين</th><th scope="col">إيه اللي حصل</th></tr></thead>
-          <tbody>{r.events.map((e) => <tr key={e.id}><td>{when(e.at)}</td><td>{e.actor_name ?? e.actor}</td><td>{describeEvent(e)}</td></tr>)}</tbody>
+          <tbody>{r.events.map((e) => <tr key={e.id}><td>{when(e.at)}</td><td>{actorDisplayName(e)}</td><td>{describeEvent(e)}</td></tr>)}</tbody>
         </Table>}
         <div className="billing-pager"><button type="button" className="billing-secondary" disabled={cursors.length === 0} onClick={() => setCursors(cursors.slice(0, -1))}>السابقة</button><button type="button" className="billing-secondary" disabled={!r.next_cursor} onClick={() => setCursors([...cursors, r.next_cursor!])}>التالية</button></div>
       </>}</Result>

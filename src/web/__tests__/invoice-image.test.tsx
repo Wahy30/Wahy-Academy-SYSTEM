@@ -111,24 +111,27 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });
 
-it('FIN-47: an invoice settled from family credit shows the credit part, not a misleading paid 0.00', () => {
+it('FIN-47: the settlement rows come from explicit server parts and always foot to the total', () => {
   const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o) as never, {}, { lang, now: NOW });
-  // اتسددت كلها من الرصيد: مدفوع ٠ ومتبقي ٠ — من غير سطر الرصيد كانت الصورة هتقول «المدفوع USD 0.00» وخلاص.
-  const credit = b({ status: 'paid', paid_amount: 0, remaining: 0 });
-  expect(credit.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Settled from credit', 'Amount due']);
-  expect(credit.totals[2]!.value).toBe(credit.totals[1]!.value.replace('0.00', '60.00'));
-  expect(credit.balance).toMatchObject({ kind: 'paid', pill: 'Paid' });
-  // مختلطة: جزء نقدي وجزء رصيد — التقسيم لازم يجمع للإجمالي.
-  const mixed = b({ status: 'paid', paid_amount: 2000, remaining: 0 });
-  expect(mixed.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Settled from credit', 'Amount due']);
-  expect(mixed.totals[2]!.value).toContain('40.00');
-  // عربي: نفس السطر بنص عربي.
-  expect(b({ status: 'paid', paid_amount: 0, remaining: 0 }, 'ar').totals.map(t => t.label)).toContain('مسدد من الرصيد');
-  // مفيش رصيد مستخدم: مفيش سطر زيادة.
-  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }).totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
-  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
-  // مدفوع غير معروف: مفيش سطر مخمّن.
-  expect(b({ status: 'paid', paid_amount: null, remaining: 0 }).totals.map(t => t.label)).toEqual(['Invoice total', 'Amount due']);
+  const labels = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => b(o, lang).totals.map(t => t.label);
+  // نفس مثال المراجعة (٣٠ نقدي / ٤٠ رصيد / ٣٠ مستحق) على إجمالي ٦٠٠٠ = ١٨٠٠ / ٢٤٠٠ / ١٨٠٠.
+  const mixed = { status: 'partial', paid_amount: 1800, credit_applied: 2400, credit_note_reduction: 0, remaining: 1800 };
+  expect(labels(mixed)).toEqual(['Invoice total', 'Paid in cash', 'Settled from credit', 'Amount due']);
+  expect(b(mixed).totals.map(t => t.value)).toEqual(['60.00 USD', '18.00 USD', '24.00 USD', '18.00 USD']);
+  expect(labels(mixed, 'ar')).toEqual(['إجمالي الفاتورة', 'مدفوع نقدًا', 'مسدد من الرصيد', 'المبلغ المستحق']);
+  const fullCredit = { status: 'paid', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 };
+  expect(labels(fullCredit)).toEqual(['Invoice total', 'Settled from credit', 'Amount due']);
+  expect(b(fullCredit).balance).toMatchObject({ kind: 'paid' });
+  expect(labels(fullCredit, 'ar')).toContain('مسدد من الرصيد');
+  const noteOnly = { status: 'paid', paid_amount: 0, credit_applied: 0, credit_note_reduction: 6000, remaining: 0 };
+  expect(labels(noteOnly)).toEqual(['Invoice total', 'Reduced by credit note', 'Amount due']);
+  expect(labels(noteOnly, 'ar')).toContain('مخصوم بإشعار دائن');
+  const cashOnly = { status: 'paid', paid_amount: 6000, credit_applied: 0, credit_note_reduction: 0, remaining: 0 };
+  expect(labels(cashOnly)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(labels({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000 })).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(labels({ status: 'paid', paid_amount: 0, remaining: 0 })).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(labels({ status: 'void', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 })).toEqual(['Invoice total']);
+  expect(() => b({ status: 'partial', paid_amount: 1000, credit_applied: 4000, credit_note_reduction: 0, remaining: 4000 })).toThrow('balance unavailable');
 });
 
 it('phone, email and site keep LTR order; mixed names follow the first strong letter', () => {

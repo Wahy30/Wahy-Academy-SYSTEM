@@ -22,9 +22,9 @@ export interface InvoiceImageModel {
 }
 const TEXT = {
   ar: { na: 'غير متاح', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', creditSettled: 'مسدد من الرصيد', unpaid: 'غير مسدّدة', partly: 'مسدّدة جزئيًا', paidFull: 'مسدّدة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'مدفوع نقدًا', creditSettled: 'مسدد من الرصيد', creditNote: 'مخصوم بإشعار دائن', unpaid: 'غير مسدّدة', partly: 'مسدّدة جزئيًا', paidFull: 'مسدّدة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
   en: { na: 'N/A', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
-    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', creditSettled: 'Settled from credit', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
+    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid in cash', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
 const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
@@ -125,7 +125,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 
 /** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
 export interface StoredInvoice { void_reason?: string | null; id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
-  family_name: string | null; status?: string; paid_amount?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
+  family_name: string | null; status?: string; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
 const VOID_WHY: Record<string, Record<InvoiceLang, string>> = { correction: { ar: 'السبب: تصحيح.', en: 'Reason: correction.' }, duplicate: { ar: 'السبب: فاتورة مكررة.', en: 'Reason: duplicate invoice.' }, service_cancelled: { ar: 'السبب: الخدمة اتلغت.', en: 'Reason: service cancelled.' }, other: { ar: 'السبب: سبب آخر.', en: 'Reason: other.' } };
 export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Record<string, string>, opt: BuildOptions = {}): InvoiceImageModel {
   const ok = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n);
@@ -143,10 +143,16 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       if (typeof rem !== 'number' || !Number.isSafeInteger(rem) || rem < 0 || rem > inv.total) throw new Error('balance unavailable');
       const kind = rem === 0 ? 'paid' : rem < inv.total ? 'partial' : 'unpaid', late = rem > 0 && /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date < date;
       balance = { kind, pill: kind === 'paid' ? T.paidFull : kind === 'partial' ? T.partly : T.unpaid, ...(late ? { overdue: T.overdue } : {}), amountLabel: T.amountDue, amount: m(rem), dueLabel: T.due, due: longDate(inv.due_date, lang).replace('غير متاح', T.na) };
-      if (typeof paid === 'number' && Number.isSafeInteger(paid) && paid >= 0) extra.push({ label: T.paid, value: m(paid) });
-      // FIN-47: فاتورة اتسددت من رصيد الأسرة مش من دفعة — «المدفوع» لوحده بيبان 0.00 وده مضلل، فبنفصل الجزء اللي اتغطى من الرصيد.
-      // الجزء ده مش مخمّن: إجمالي − مدفوع − متبقي، ولو مش قادر يتحسب (مدفوع غير معروف) مفيش سطر.
-      if (typeof paid === 'number' && Number.isSafeInteger(paid) && paid >= 0 && inv.total - paid - rem > 0) extra.push({ label: T.creditSettled, value: m(inv.total - paid - rem) });
+      // FIN-47: كل جزء سداد بسطره. المبالغ بتيجي من الخادم منفصلة (نقدي / رصيد أسرة / إشعار دائن) — مش مشتقة من الفرق،
+      // عشان فاتورة اتخصمت بإشعار دائن ما تتطبعش «مسدد من الرصيد». أي جزء مش معروف (null) مبيتطبعش ومبيتحسبش.
+      const known = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= inv.total;
+      const cash = known(paid) ? paid : null, credit = known(inv.credit_applied) ? inv.credit_applied : null, note = known(inv.credit_note_reduction) ? inv.credit_note_reduction : null;
+      const creditShown = (credit ?? 0) > 0 || (note ?? 0) > 0;
+      if (cash !== null && (cash > 0 || !creditShown)) extra.push({ label: creditShown ? T.paidCash : T.paid, value: m(cash) });
+      if (credit !== null && credit > 0) extra.push({ label: T.creditSettled, value: m(credit) });
+      if (note !== null && note > 0) extra.push({ label: T.creditNote, value: m(note) });
+      // الأرصدة لازم تجمع للإجمالي، وإلا الصورة بتطبع أرقام مش متماسكة — نفس مبدأ سطر «balance unavailable» فوق.
+      if (cash !== null && credit !== null && note !== null && cash + credit + note + rem !== inv.total) throw new Error('balance unavailable');
       extra.push({ label: T.amountDue, value: m(rem) });
     }
     if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');

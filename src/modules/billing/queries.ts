@@ -81,8 +81,10 @@ export async function overdueSummaryForAssistant(db: D1Database, today: string) 
   return results;
 }
 
-/** نقدي مدفوع (تخصيصات دفعات غير معكوسة) ومجموع المسدد (النقدي + إشعارات دائنة) لفاتورة واحدة؛ قراءة بس. */
+/** نقدي مدفوع (تخصيصات دفعات غير معكوسة) وإشعارات دائنة ورصيد أسرة مطبق، ومجموعهم المسدد، لفاتورة واحدة؛ قراءة بس. */
 export async function invoiceSettlement(db:D1Database,id:string){
-  const r=await db.prepare(`SELECT COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0) AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL`).bind(id).first<{cash:number;allocated:number}>();
-  return r&&Number.isSafeInteger(r.cash)&&Number.isSafeInteger(r.allocated)?r:null;
+  // المكوّنات منفصلة (FIN-47): «مدفوع نقدًا» غير «رصيد الأسرة» غير «إشعار دائن». جمعهم في رقم واحد بيخلي الصورة تطبع
+  // «مسدد من الرصيد» لفاتورة اتخصمت بإشعار دائن، وده غلط.
+  const r=await db.prepare(`SELECT COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0) AS cash,COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0) AS creditNote,COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0) AS creditApplied,${ALLOCATED} AS allocated FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL`).bind(id).first<{cash:number;creditNote:number;creditApplied:number;allocated:number}>();
+  return r&&[r.cash,r.creditNote,r.creditApplied,r.allocated].every(Number.isSafeInteger)?r:null;
 }

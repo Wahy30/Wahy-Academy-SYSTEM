@@ -35,7 +35,9 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   const j=await r.json<{invoice:Record<string,unknown>;family_name:string;lines:Record<string,unknown>[]}>();
   expect(j.invoice).toMatchObject({id:inv.invoice_id,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',subtotal:1000,discount_total:100,total:900});
   expect(j.family_name).toBe('Fictional Parent');
-  expect(j).toMatchObject({paid_amount:0,remaining:900}); // read-only settlement: nothing paid yet, balance = total
+  // FIN-47: الخادم بيبعت مكوّنات السداد منفصلة (نقدي / رصيد أسرة / إشعار دائن) — صفر هنا لأن مفيش أي سداد،
+  // والقيمة null لو مش متاحة، مش صفر مفترض.
+  expect(j).toMatchObject({paid_amount:0,credit_applied:0,credit_note_reduction:0,remaining:900}); // read-only settlement: nothing paid yet, balance = total
   expect(j.lines).toEqual([expect.objectContaining({amount:1000,discount_amount:100,child_name:'Fake Child',package_key:'m30_w2'})]);
   expect((await doc(inv.invoice_id,'owner')).status).toBe(200);
   // service tokens never receive child names (audit #9); human admin/owner do

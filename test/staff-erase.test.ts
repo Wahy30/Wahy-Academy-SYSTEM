@@ -9,6 +9,9 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { auditStatement } from '../src/worker/tx';
 import { call } from './support/harness';
 import { env,ctx,owner,admin,resetFamilies,run,stmt,rows,teacher,competingBatch,mar } from './support/accounting-review-2';
+import { authorize } from '../src/worker/rbac';
+import type { Principal } from '../src/contracts/api';
+const pctx=(p:Principal=admin,db?:never)=>({...ctx(p,db),auth:authorize(p,'payroll.manage')!});
 
 beforeAll(resetFamilies,120000);
 const rt=buildRuntime([billing]),label='Fake Staff Private Label',reason={reason:'erasure_request'};
@@ -20,7 +23,7 @@ const state=(id:string)=>stmt('SELECT * FROM staff_members WHERE id=?1',id).firs
 const events=async(id:string)=>(await stmt("SELECT id,payload_json FROM events WHERE name='staff.anonymized' AND json_extract(payload_json,'$.staffId')=?1",id).all<{id:string;payload_json:string}>()).results;
 
 it('rejects active staff, non-owner, unknown reason, and open drafts without writes',async()=>{
-  const active=await member(true),inactive=await member(),draft=await createStaffPayroll(ctx(admin),payroll(inactive));
+  const active=await member(true),inactive=await member(),draft=await createStaffPayroll(pctx(admin),payroll(inactive));
   const before=await Promise.all([state(active),state(inactive),financial(),rows('audit_log'),rows('events')]);
   await expect(erase(active)).rejects.toMatchObject({code:'conflict'});
   await expect(erase(inactive)).rejects.toMatchObject({code:'conflict'});
@@ -30,9 +33,9 @@ it('rejects active staff, non-owner, unknown reason, and open drafts without wri
     const r=await call(rt,'POST','/api/billing/staff-members/'+id+'/anonymize',{role,body:reason});expect(r.status).toBe(status);
   }
   expect(await Promise.all([state(active),state(inactive),financial(),rows('audit_log'),rows('events')])).toEqual(before);
-  await cancelStaffPayroll(ctx(admin),{payroll_id:draft.payroll_id,expected_version:1,reason_code:'correction'});
+  await cancelStaffPayroll(pctx(admin),{payroll_id:draft.payroll_id,expected_version:1,reason_code:'correction'});
   const money=await financial();await erase(inactive);expect(await financial()).toEqual(money);
-  await expect(createStaffPayroll(ctx(admin),payroll(inactive))).rejects.toMatchObject({code:'conflict'});
+  await expect(createStaffPayroll(pctx(admin),payroll(inactive))).rejects.toMatchObject({code:'conflict'});
 },120000);
 
 it('clears unlinked label, masks linked user/teacher names, retains keys and financial facts, and redacts only staff audit',async()=>{
@@ -58,7 +61,7 @@ it('clears unlinked label, masks linked user/teacher names, retains keys and fin
 },120000);
 
 it('fails closed if a payroll draft wins the race before erase commit',async()=>{
-  const id=await member(),db=competingBatch(async()=>{await createStaffPayroll(ctx(admin),payroll(id));});
+  const id=await member(),db=competingBatch(async()=>{await createStaffPayroll(pctx(admin),payroll(id));});
   await expect(anonymizeStaff(ctx(owner,db),id,reason)).rejects.toMatchObject({code:'conflict'});
   expect(await state(id)).toMatchObject({anonymized_at:null,display_label:label,version:1});
   expect(await events(id)).toEqual([]);

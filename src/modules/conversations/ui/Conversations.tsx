@@ -5,7 +5,8 @@ import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
 import { DataTable, EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
-import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, useAct, type Template, items } from './shared';
+import { loadLabels, type Label } from '../../../web/labels';
+import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 
 interface InboxItem { family_id: string; parent_name: string | null; awaiting_since: string | null; escalated_at: string | null; window_24h_until: string | null; last_client_msg_at: string | null; last_body: string | null; last_direction: string | null; waiting_work_minutes: number | null }
@@ -51,6 +52,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
 export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; familyId: string; onClose: () => void; onOpenFamily?: (id: string) => void }) {
   const { resource, reload } = useResource<Thread>('thread:' + familyId, s => api('GET', '/conversations/' + encodeURIComponent(familyId), undefined, s));
   const templates = useResource<{ items: Template[] }>('templates', s => api('GET', '/conversations/templates', undefined, s));
+  const stageLabels = useResource<Label[]>('labels:stages', s => loadLabels('stages', s));
   const drafts = useResource<{ items: Draft[] }>('drafts:' + familyId, s => api('GET', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', undefined, s));
   const ai = useResource<AssistantStatus>('assistant-status', s => api('GET', '/assistant/status', undefined, s));
   const refresh = () => { reload(); drafts.reload(); };
@@ -96,7 +98,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
     {writable && <>
       {!t.sending_enabled && <p className="hint">الإرسال مقفول لحد ما المالك يربط respond.io ويفعّل الإرسال من الإعدادات.</p>}
       <form className="convo-send" onSubmit={send}>
-        <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{x.step_key} · {CATEGORY_LABELS[x.category] ?? x.category} · {x.language}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
+        <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
         {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <label>الرسالة<textarea value={text} maxLength={4000} rows={3} disabled={busy} onChange={e => setText(e.target.value)} /></label>}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}
         {usBlocked && <p className="hint" role="note">{blockText('us_marketing_block')}</p>}

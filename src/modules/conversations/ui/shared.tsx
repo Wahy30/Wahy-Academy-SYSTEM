@@ -38,5 +38,11 @@ export const blockText = (k: string | null | undefined) => (k ? SEND_BLOCK_TEXT[
 export const CATEGORY_LABELS: Record<string, string> = { marketing: 'تسويقي', utility: 'خدمي', service: 'خدمة عملاء' };
 export const MESSAGE_STATUS: Record<string, string> = { received: 'وصلت', queued: 'في الطابور', sent: 'اتبعتت', failed: 'فشلت', blocked: 'ممنوعة' };
 export interface Template { id: string; step_key: string; category: string; provider_name: string | null; language: string; body: string; active: number; updated_at: string }
+const LANGUAGE_LABELS: Record<string, string> = { ar: 'عربي', en: 'إنجليزي' };
+/** اسم القالب في القوايم: اسم المرحلة العربي (من labels) · الفئة · اللغة. مفيش مفاتيح خام (Gemini 92). */
+export function templateLabel(t: Template, stages?: { key: string; label: string }[] | null): string {
+  const name = stages?.find(l => l.key === t.step_key)?.label ?? 'قالب بدون اسم عربي';
+  return `${name} · ${CATEGORY_LABELS[t.category] ?? 'فئة أخرى'} · ${LANGUAGE_LABELS[t.language] ?? 'لغة أخرى'}`;
+}
 /** قراءة قائمة من رد السيرفر بأمان (رد ناقص أو غلط = قائمة فاضية). */
 export function items<T>(d: { items?: T[] } | null | undefined): T[] { return d && Array.isArray(d.items) ? d.items : []; }

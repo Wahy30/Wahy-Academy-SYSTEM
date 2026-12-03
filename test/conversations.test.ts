@@ -176,7 +176,7 @@ describe('الإرسال لشريحة', () => {
     expect(seg.status).toBe(201);
     const list = await req('GET', '/conversations/segments', 'marketing');
     const item = list.json.items.find((x: { id: string }) => x.id === seg.json.id);
-    expect(item.filter_label).toBe('حضروا تجربة ومشتركوش من 14 يوم');
+    expect(item.filter_label).toBe('حضروا تجربة ومشتركوش في آخر 14 يوم');
     const stage = await req('POST', '/conversations/segments', 'marketing', { name: 'Fake stage', filter_key: 'stage_is', params: { stage_key: 'new_conversation' } });
     expect(list.json.filters.find((f: { key: string }) => f.key === 'stage_is').label).toBe('في مرحلة معينة');
     expect(stage.status).toBe(201);

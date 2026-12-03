@@ -6,9 +6,13 @@ import { Money, Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'قائمة الدخل', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
-const ACCOUNTS: Record<string, string> = { cash: 'نقدية', bank: 'بنك', gateway: 'بوابة دفع', receivable: 'مستحقات الأسر', family_credit: 'رصيد الأسر', expense_payable: 'مصروفات مستحقة', salary_payable: 'مرتبات مستحقة' };
+export const ACCOUNTS: Record<string, string> = { cash: 'نقدية', bank: 'بنك', gateway: 'بوابة دفع', receivable: 'مستحقات الأسر', family_credit: 'رصيد الأسر', expense_payable: 'مصروفات مستحقة', salary_payable: 'مرتبات مستحقة',
+  tax_payable: 'ضرائب مستحقة', opening_equity: 'رصيد افتتاحي', tuition: 'إيراد الاشتراكات', registration: 'رسوم التسجيل', courses: 'كورسات ودروس خاصة', materials: 'كتب ومواد', other_income: 'إيرادات أخرى',
+  teacher_pay: 'مرتبات المدرسين', bonuses: 'مكافآت', training: 'تدريب', admin_pay: 'مرتبات الإدارة', commissions: 'عمولات المبيعات والإحالات', ads: 'إعلانات', marketing: 'إنتاج تسويقي', software: 'برامج ومنصات',
+  gateway_fees: 'رسوم البوابة والبنك', tax: 'مصروف ضرائب', charity: 'صدقات وزكاة', other_expense: 'مصروفات أخرى', discount: 'خصومات', returns: 'مرتجعات الاشتراكات وإشعارات دائنة', fx_clearing: 'تسوية تحويل العملة',
+  owner_current: 'الحساب الجاري للمالك', fx_difference: 'فرق تحويل العملة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
-const name = (r: ReportRow) => r.source_type && !r.account_code ? SOURCES[r.source_type] ?? r.source_type : (r.account_code && (ACCOUNTS[r.account_code] ?? r.account_code)) + (r.category_code ? ' / ' + r.category_code : '') + (r.source_type ? ' (' + (SOURCES[r.source_type] ?? r.source_type) + ')' : '');
+const name = (r: ReportRow) => r.source_type && !r.account_code ? SOURCES[r.source_type] ?? r.source_type : (r.account_code && (ACCOUNTS[r.account_code] ?? r.account_code)) + (r.category_code ? ' / ' + (ACCOUNTS[r.category_code] ?? r.category_code) : '') + (r.source_type ? ' (' + (SOURCES[r.source_type] ?? r.source_type) + ')' : '');
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => today().slice(0, 8) + '01';
 const prevMonth = () => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };

@@ -6,7 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { DataTable, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
-import { blockText, CATEGORY_LABELS, useAct, type Template, items } from './shared';
+import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 
 interface Filter { key: string; label: string; params: string[] }
@@ -64,7 +64,7 @@ export function Broadcasts({ me }: { me: Me }) {
     <section className="card"><h3>إرسال جديد</h3>
       <div className="convo-send">
         <label>الشريحة<select value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>قالب<select value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي شباكهم مفتوح بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{t.step_key} · {CATEGORY_LABELS[t.category] ?? t.category} · {t.language}</option>)}</select></label>
+        <label>قالب<select value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي شباكهم مفتوح بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>
         {!tpl && <label>الرسالة<textarea rows={3} maxLength={1024} value={text} disabled={busy} onChange={e => { setText(e.target.value); setPreview(null); }} /></label>}
         <div className="screen-actions"><button type="button" disabled={busy || !segment || !msgReady} onClick={() => void doPreview()}>معاينة</button>
           <button type="button" className="primary-action" disabled={busy || !segment || !msgReady || !preview} onClick={() => void createBroadcast()}>حفظ كمسودة</button></div>

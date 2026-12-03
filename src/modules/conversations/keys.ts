@@ -19,7 +19,7 @@ export const SEND_BLOCK_LABELS: Record<SendBlock, string> = {
 export const SEGMENT_FILTERS = ['trial_attended_not_subscribed', 'paused_since', 'stopped_since', 'stage_is'] as const;
 export type SegmentFilter = (typeof SEGMENT_FILTERS)[number];
 export const SEGMENT_FILTER_LABELS: Record<SegmentFilter, string> = {
-  trial_attended_not_subscribed: 'حضروا تجربة ومشتركوش من عدد أيام',
+  trial_attended_not_subscribed: 'حضروا تجربة ومشتركوش في آخر عدد أيام',
   paused_since: 'اشتراكهم موقوف مؤقتًا من عدد أيام',
   stopped_since: 'وقفوا الاشتراك من عدد أيام',
   stage_is: 'في مرحلة معينة',
@@ -28,7 +28,7 @@ export const SEGMENT_FILTER_LABELS: Record<SegmentFilter, string> = {
 /** وصف الفلتر برقم الأيام الفعلي: «من عدد أيام» ← «من 14 يوم» (QA-I49). من غير رقم صالح بيرجع الوصف العام. */
 export function segmentFilterText(key: SegmentFilter, params: Record<string, unknown>): string {
   const base = SEGMENT_FILTER_LABELS[key], d = params.days;
-  return typeof d === 'number' && Number.isInteger(d) && d > 0 ? base.replace('من عدد أيام', `من ${d} يوم`) : base;
+  return typeof d === 'number' && Number.isInteger(d) && d > 0 ? base.replace('عدد أيام', `${d} يوم`) : base;
 }
 
 export const SEND_JOB = 'conversations.send';

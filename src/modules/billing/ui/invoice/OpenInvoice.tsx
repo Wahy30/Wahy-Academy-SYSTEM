@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Me } from '../../../../web/api';
+import { errorText, type Me } from '../../../../web/api';
 import { canOpenPage } from '../../../../web/access';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { canVoid, invoiceDocument, voidInvoice, VOID_REASONS, type InvoiceDocument } from '../client';
@@ -25,7 +25,7 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
   const saveShare=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const out=await shareOrDownload(file.blob,file.name);setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل الصورة؛ راجع تنزيلات الجهاز وابعتها يدويًا للعميل.':'');}catch{setNote('تعذر المشاركة، حاول مرة أخرى.');}finally{sharing.current=false;}};
   const savePdf=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const {pngToPdf}=await import('./invoice-pdf');const pdf=await pngToPdf(file.blob);const out=await shareOrDownload(pdf,invoiceFileName(id,'pdf',lang),'application/pdf');setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل ملف PDF؛ راجع تنزيلات الجهاز وابعته يدويًا للعميل.':'');}catch{setNote('تعذر تجهيز ملف PDF، حاول مرة أخرى.');}finally{sharing.current=false;}};
   const [voidReason,setVoidReason]=useState(''),[voidOpen,setVoidOpen]=useState(false),[voidBusy,setVoidBusy]=useState(false),[voidText,setVoidText]=useState('');
-  const doVoid=async()=>{if(voidBusy||!voidReason||(hasPay&&voidText.trim().length<8))return;setVoidBusy(true);try{await voidInvoice(me,id,voidReason,voidText);setVoidOpen(false);setRetry(n=>n+1);setNote('الفاتورة اتلغت.');}catch(e){setNote(e instanceof Error&&e.message?e.message:'تعذر إلغاء الفاتورة.');}finally{setVoidBusy(false);}};
+  const doVoid=async()=>{if(voidBusy||!voidReason||(hasPay&&voidText.trim().length<8))return;setVoidBusy(true);try{await voidInvoice(me,id,voidReason,voidText);setVoidOpen(false);setRetry(n=>n+1);setNote('الفاتورة اتلغت.');}catch(e){setNote(errorText(e));}finally{setVoidBusy(false);}};
   const canVoidNow=draft===null&&src!==null&&canVoid(me)&&src.doc.invoice.status!=='void'&&typeof src.doc.paid_amount==='number';
   const hasPay=(src?.doc.paid_amount??0)>0;
   return <dialog ref={ref} className="screen-dialog open-invoice" aria-label="صورة الفاتورة" onCancel={e=>{e.preventDefault();onClose();}}>

@@ -51,6 +51,23 @@ describe('payment reversal form', () => {
     const post = fetch.mock.calls.find(([u, i]) => String(u).includes('/billing/payment-reversals') && i?.method === 'POST')!;
     expect(JSON.parse(String(post[1]!.body))).toMatchObject({ payment_id: PAY, currency: 'USD', mode: 'cash_correction', reason_code: 'recording_error', reversal_reason: 'قبض مسجل بالخطأ' });
   });
+  it('Dot 13: the recorder cannot reverse their own payment — the notice names that, not the generic permission text', async () => {
+    fetch.mockImplementation(async (u: string, init?: RequestInit) => {
+      const url = String(u);
+      if (url.includes('/allocations')) return json(facts(PAY));
+      if (url.includes('/billing/payment-reversals')) return json({ error: { code: 'forbidden', message: 'مسجل السداد لا يعكسه بنفسه' } }, 403);
+      if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [] });
+      if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
+      void init; return json({ families: [], teachers: [], rows: [], next_cursor: null });
+    });
+    await act(async () => root.render(<Corrections me={me} />));
+    await load(PAY);
+    await act(async () => typeInto(section().querySelector('textarea')!, 'قبض مسجل بالخطأ'));
+    await act(async () => section().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => button('اعكس الدفعة').click());
+    expect(section().textContent).toContain('مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها');
+    expect(section().textContent).not.toContain('مش مسموحلك');
+  });
   it('a confirmation does not carry over to another payment or another reason', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     await load(PAY);

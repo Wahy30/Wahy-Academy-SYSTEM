@@ -25,9 +25,9 @@ it('refuses a stored invoice whose lines do not add up to its totals', () => {
   expect(() => buildStoredInvoiceModel({ ...base, total: 9100, discount_total: 900 }, PACKAGE_LABELS)).toThrow();
   expect(() => buildStoredInvoiceModel({ ...base, lines: [] }, PACKAGE_LABELS)).toThrow();
 });
-async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: string, draftId: string) => void, me: unknown = {}) {
+async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: string, draftId: string) => void, me: unknown = {}, voidImpl?: () => Promise<void>) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc, canVoid: () => canVoid }));
+  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc, canVoid: () => canVoid, ...(voidImpl ? { voidInvoice: voidImpl } : {}) }));
   vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
   HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
@@ -78,6 +78,29 @@ it('void button: shown to an owner on an open invoice with no payment', { timeou
 it('void button: hidden for a non-owner', { timeout: 30000 }, async () => { await open(docWith('open', 0), false); expect(voidBtn()).toBeUndefined(); });
 it('void button: shown with payments too (they are reversed first), hidden on a void invoice', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeDefined(); });
 it('void button: hidden on an already void invoice', { timeout: 30000 }, async () => { await open({ ...docWith('void', 0), remaining: 0 }, true); expect(voidBtn()).toBeUndefined(); });
+async function tryVoid(err: unknown, paid = 0) {
+  await open(docWith(paid ? 'partial' : 'open', paid), true, undefined, {}, async () => { throw err; });
+  await act(async () => (voidBtn() as HTMLButtonElement).click());
+  const group = host.querySelector('[role="group"][aria-label="إلغاء الفاتورة"]')!;
+  const sel = group.querySelector('select')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, sel.options[1]!.value); sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  if (paid) { const ta = group.querySelector('textarea,input') as HTMLInputElement | HTMLTextAreaElement; await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ta), 'value')!.set!.call(ta, 'سبب مكتوب كفاية'); ta.dispatchEvent(new Event('input', { bubbles: true })); }); }
+  const confirm = [...group.querySelectorAll('button')].find(b => b.textContent === 'تأكيد إلغاء الفاتورة') as HTMLButtonElement;
+  await act(async () => confirm.click());
+}
+it('Dot 13: void refused because the owner recorded the payment shows the specific Arabic reason, not the generic permission text', { timeout: 30000 }, async () => {
+  const { HttpError } = await import('../api');
+  const msg = 'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.';
+  await tryVoid(new HttpError(403, 'forbidden', undefined, msg), 1000);
+  expect(host.textContent).toContain(msg);
+  expect(host.textContent).not.toContain('مش مسموحلك');
+});
+it('Dot 13: void refused because a payment covers another invoice shows that reason', { timeout: 30000 }, async () => {
+  const { HttpError } = await import('../api');
+  const msg = 'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من شاشة التصحيحات الأول.';
+  await tryVoid(new HttpError(409, 'conflict', undefined, msg), 1000);
+  expect(host.textContent).toContain(msg);
+});
 it('draft: says it is a draft, no image and no share button', async () => {
   await open({ draft: { status: 'draft', invoice_id: null, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX' } });
   expect(host.textContent).toContain('دي مسودة محفوظة. بعد ما تحفظ التعديل راجعها وبعدين أكّد الإصدار.');

@@ -3,7 +3,7 @@
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
-import { api, errorText, MAKER_CHECKER_REASON, type Me } from '../../../web/api';
+import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { shortId, useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
@@ -19,6 +19,7 @@ const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['d
 const REFUND_REASONS = [['service_cancelled', 'الخدمة اتلغت'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
+  [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مالك تاني يعكسها.',
   'payment must reconcile before reversal': 'الدفعة دي ملهاش قيد مرحّل في دفتر الحسابات (غالبًا اتسجلت والمصدر مقفول). المالك يرحّل القيد الناقص من «الأرصدة والتحويلات»، وبعدها يعكسها.',
   'refunded payment cannot be reversed': 'الدفعة دي عليها مرتجع، فمينفعش تتعكس.',
   'original payment period locked or unavailable': 'شهر الدفعة الأصلي مقفول أو القيد الأصلي مش متاح. افتح الشهر الأول أو راجع المالك.',

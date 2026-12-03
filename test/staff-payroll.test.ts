@@ -146,7 +146,7 @@ it.sequential('staff payroll moved to payroll.* scope (coordinator relay 3:21 PM
 it.sequential('0068: pay_type validation, category from (department, pay_type) mapping, and overlap scoped to (person, pay_type)', async () => {
   const id=await member(),id2=await member('marketing');
   for(const bad of ['','monthly','FIXED_SALARY',null,1])
-    await rejected(()=>createStaffPayroll(pctx(admin),request({...facts(id),pay_type:bad})),'validation');
+    await rejected(()=>createStaffPayroll(pctx(admin),request({...facts(id),pay_type:bad as string})),'validation');
   // أنواع مختلفة لنفس الشخص في نفس الفترة مسموحة (بند 7)؛ نفس النوع متداخل ممنوع.
   const a=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions'})));
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions',period_start:'2026-01-10',period_end:'2026-01-20'}))));

@@ -77,6 +77,15 @@ it('void: a small destructive link away from the save actions, and the confirm n
 it('void button: shown to an owner on an open invoice with no payment', { timeout: 30000 }, async () => { await open(docWith('open', 0), true); expect(voidBtn()).toBeDefined(); });
 it('void button: hidden for a non-owner', { timeout: 30000 }, async () => { await open(docWith('open', 0), false); expect(voidBtn()).toBeUndefined(); });
 it('void button: shown with payments too (they are reversed first), hidden on a void invoice', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeDefined(); });
+it('void: an invoice settled partly from credit or a credit note cannot be voided here (Gemini 35)', { timeout: 30000 }, async () => {
+  // hasPay كانت نقدي بس، ففاتورة اتسددت من الرصيد كانت بتفتح إلغاء من غير تحذير ولا سبب مكتوب — والسيرفر بيرفض دلوقتي.
+  const withCredit = (extra: Record<string, unknown>) => ({ ...docWith('partial', 0), credit_applied: 0, credit_note_reduction: 0, ...extra });
+  await open(withCredit({ credit_applied: 400 }), true);
+  expect(voidBtn()).toBeUndefined();
+  expect(host.textContent).toContain('فمينفعش تتلغي من هنا');
+  await open(withCredit({ credit_note_reduction: 400 }), true);
+  expect(voidBtn()).toBeUndefined();
+});
 it('void button: hidden on an already void invoice', { timeout: 30000 }, async () => { await open({ ...docWith('void', 0), remaining: 0 }, true); expect(voidBtn()).toBeUndefined(); });
 async function tryVoid(err: unknown, paid = 0) {
   await open(docWith(paid ? 'partial' : 'open', paid), true, undefined, {}, async () => { throw err; });

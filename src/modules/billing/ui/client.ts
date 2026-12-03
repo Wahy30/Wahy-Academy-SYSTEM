@@ -3,7 +3,7 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
-export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;paid_amount?:number|null;remaining?:number|null}
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null}
 export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null}
 export interface Allocation {invoice_id:string;amount:number}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
@@ -121,5 +121,5 @@ export const canVoid=(me:Me)=>me?.user?.role==='owner'&&writeBilling(me);
 /** إلغاء فاتورة صادرة (للمالك فقط). لو عليها دفعات السيرفر بيعكسها الأول لرصيد للأسرة (to_credit) ويحتاج سبب مكتوب. */
 export async function voidInvoice(me:Me,id:string,reason:string,reversalReason?:string):Promise<void>{
   if(!canVoid(me)||!validId(id)||!VOID_REASONS.some(r=>r[0]===reason))throw denied();
-  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason,...(reversalReason?{reversal_reason:reversalReason.trim()}:{})},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة اتغيرت أو مش متاحة للإلغاء. حدّث وجرّب تاني.','a payment on this invoice also covers another invoice':'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من شاشة التصحيحات الأول.','مسجل السداد لا يعكسه بنفسه':'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.','payment must reconcile before reversal':'الدفعة محتاجة مطابقة محاسبية قبل العكس.'});
+  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason,...(reversalReason?{reversal_reason:reversalReason.trim()}:{})},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة اتغيرت أو مش متاحة للإلغاء. حدّث وجرّب تاني.','a payment on this invoice also covers another invoice':'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من شاشة التصحيحات الأول.','مسجل السداد لا يعكسه بنفسه':'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.','payment must reconcile before reversal':'الدفعة محتاجة مطابقة محاسبية قبل العكس.','payment allocation requires reviewed correction':'الدفعة دي مرتبطة برصيد أو إشعار دائن، فمينفعش تتعكس أو تتلغي الفاتورة. اعمل التصحيح من شاشة التصحيحات.','invoice has credit applied or a credit note':'الفاتورة دي اتسدد جزء منها من رصيد الأسرة أو بإشعار دائن، فمينفعش تتلغي من هنا. اعمل التصحيح من شاشة المتأخرات والتصحيحات.'});
 }

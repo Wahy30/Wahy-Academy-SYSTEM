@@ -50,6 +50,38 @@ describe('credit note routes', () => {
     expect(refund.status).toBe(200);
     expect((await req('GET', `/billing/families/${f}/credit?currency=USD`, 'owner')).json.balance).toBe(0);
   });
+  it('an invoice with a confirmed credit note or an applied credit cannot be voided', async () => {
+    // Gemini 34: الإلغاء كان بيمشي على OPEN_STATES ويسيب الرصيد/الإشعار معلق على فاتورة ملغاة.
+    // (أ) فاتورة مدفوعة نقدًا + إشعار دائن مؤكد: حارس عكس الدفعة بيوقفها الأول — رسالة التصحيح.
+    const { f, id } = await invoice((await createCard('+12025550153')).family.id);
+    const pay = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1000 }] });
+    expect(pay.status).toBe(200);
+    const note = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: id, amount: 300, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
+    expect((await req('POST', `/billing/credit-notes/${note.json.credit_note_id}/confirm`, 'owner', {})).status).toBe(200);
+    const voided = await req('POST', `/billing/invoices/${id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'سبب مكتوب للاختبار' });
+    expect(voided.status).toBe(409);
+    expect(voided.json.error.message).toBe('payment allocation requires reviewed correction');
+    expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(id).first<{ status: string }>())!.status).toBe('paid');
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM payment_reversals').first<{ n: number }>()).toEqual({ n: 0 });
+    // (ب) فاتورة مش مدفوعة نقديًا خالص: إشعار دائن بيقلل الدين نفسه (debt_reduction) — مفيش دفعة تتلغي،
+    // فالحارس الجديد هو اللي لازم يوقف الإلغاء.
+    const second = await invoice((await createCard('+12025550154')).family.id);
+    const note2 = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: second.id, amount: 400, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
+    expect(note2.status).toBe(200);
+    const conf2 = await req('POST', `/billing/credit-notes/${note2.json.credit_note_id}/confirm`, 'owner', {});
+    expect(conf2.status).toBe(200);
+    const blocked = await req('POST', `/billing/invoices/${second.id}/void`, 'owner', { reason_code: 'correction' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.json.error.message).toBe('invoice has credit applied or a credit note');
+    expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(second.id).first<{ status: string }>())!.status).not.toBe('void');
+    // FIN-47: القايمة بترجع النقدي (صفر هنا) والمسدد (٤٠٠ إشعار) منفصلين، والمستند بيقول نفس الكلام.
+    const rows = await req('GET', '/billing/invoices?family_id=' + second.f, 'admin');
+    expect(rows.status).toBe(200);
+    expect((rows.json.rows as Record<string, unknown>[])[0]).toMatchObject({ id: second.id, paid_amount: 0, settled: 400 });
+    const doc = await req('GET', `/billing/invoices/${second.id}/document`, 'owner');
+    expect(doc.status).toBe(200);
+    expect(doc.json).toMatchObject({ paid_amount: 0, credit_applied: 0, credit_note_reduction: 400 });
+  });
   it('a draft note can be cancelled, and cancel replays', async () => {
     const { id } = await invoice((await createCard('+12025550152')).family.id);
     const note = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: id, amount: 100, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });

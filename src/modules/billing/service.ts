@@ -131,9 +131,10 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const shaped=page.map(r=>{
     const base={...r,family_name:names.get(r.family_id)??null};
     if(kind!=='invoices')return base;
-    const {allocated,...rest}=base,total=r.total!;
+    const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;
     const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;
-    return {...rest,paid_amount:Number.isSafeInteger(allocated)?allocated:null,remaining};
+    // FIN-47: paid_amount نقدي بس زي المستند، والمسدد الكلي في settled — اسمين لرقمين مختلفين، مش اسم واحد لرقمين.
+    return {...rest,paid_amount:Number.isSafeInteger(cash)?cash:null,settled:Number.isSafeInteger(allocated)?allocated:null,remaining};
   });
   return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

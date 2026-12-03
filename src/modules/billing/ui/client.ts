@@ -3,7 +3,7 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
-export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null}
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null}
 export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
 export interface Allocation {invoice_id:string;amount:number}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
@@ -53,7 +53,7 @@ export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:s
   if(!readBilling(me))throw denied();
   return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
-export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string}};
+export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string;reference?:string}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */
 export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promise<InvoiceDocument>{
   if(!readBilling(me))throw denied();if(!validId(id))throw malformed();
@@ -108,12 +108,12 @@ export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject
 }
 
 /** مسودات الفواتير المفتوحة لقايمة الفواتير. مش فواتير: مفيش رقم، وبتتعرض بحالة «مسودة» ومبتدخلش في أي إجمالي. */
-export interface DraftRow{id:string;family_id:string;family_name:string|null;due_date:string;currency:Currency;total:number}
+export interface DraftRow{id:string;family_id:string;family_name:string|null;due_date:string;currency:Currency;total:number;reference:string|null;returned:boolean;origin_invoice_id:string|null}
 export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]>{
   if(!canRecord(me))return [];
   const r=await api<{rows?:unknown}>('GET','/billing/invoice-drafts',undefined,signal);
   if(!r||!Array.isArray(r.rows))throw malformed();
-  return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total}]:[];});
+  return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total,reference:typeof o.reference==='string'&&/^INV-[A-Za-z0-9]{8}$/.test(o.reference)?o.reference:null,returned:o.returned===true,origin_invoice_id:typeof o.origin_invoice_id==='string'&&validId(o.origin_invoice_id)?o.origin_invoice_id:null}]:[];});
 }
 
 export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','الخدمة اتلغت'],['other','سبب تاني']] as const;

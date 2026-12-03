@@ -23,7 +23,7 @@ it('English is the default language; Arabic is the second copy with the same num
   expect(ar.title).toBe('فاتورة اشتراك'); expect(ar.academy).toBe('أكاديمية تجريبية'); expect(ar.period).toBe('من \u20661\u2069 ديسمبر \u20662026\u2069 إلى \u206631\u2069 ديسمبر \u20662026\u2069');
   expect(en.totals.map(t => t.value)).toEqual(ar.totals.map(t => t.value)); expect(en.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
   expect(packageLabel('m30_w2', 'en', {})).toBe('30 min × 2 per week'); expect(packageLabel('x', 'en', {})).toBeUndefined();
-  expect(invoiceFileName(id)).toBe('Wahy_INV-STVW1234-EN.png'); expect(invoiceFileName(id, 'pdf', 'ar')).toBe('Wahy_INV-STVW1234-AR.pdf');
+  expect(invoiceFileName('INV-STVW1234')).toBe('Wahy_INV-STVW1234-EN.png'); expect(invoiceFileName('INV-STVW1234', 'pdf', 'ar')).toBe('Wahy_INV-STVW1234-AR.pdf');
 });
 it('footer rows come only from academy settings; empty fields never appear and nothing is hardcoded', () => {
   const rows = buildFooter(academy, 'en');

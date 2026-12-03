@@ -62,7 +62,9 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   history(ctx,id,3,copy?'returned':'voided',null,why);
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
   ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:'open'},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
-  const replacement=next&&policy?await stageDraft(ctx,next,policy,d):null;
+  // الرقم واحد في كل مكان (أحمد 6:54 م، الشكل المتفق عليه 6:55 م): المسودة البديلة بتحمل مرجع الفاتورة الأصلية المخزن.
+  const origRef=next?((await ctx.db.prepare('SELECT reference FROM invoices WHERE id=?1').bind(d.invoice_id).first<{reference:string|null}>())?.reference??('INV-'+d.invoice_id.slice(-8))):null;
+  const replacement=next&&policy?await stageDraft(ctx,next,policy,d,origRef??undefined):null;
   await commitDraft(ctx);
   return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};
 }

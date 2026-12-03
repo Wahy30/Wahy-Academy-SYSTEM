@@ -30,9 +30,14 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
-  const cols=kind==='invoices'?`i.id,i.family_id,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated`:'i.id,i.family_id,i.kind,i.amount,i.currency,i.paid_at';
+  const CHAIN_ROOT_COL=(alias:string)=>`(SELECT dd.root_id FROM invoice_drafts dd JOIN invoice_draft_history hh ON hh.draft_id=dd.id AND hh.status='confirmed' WHERE hh.invoice_id=${alias}.id)`;
+  // أول فاتورة مؤكدة في السلسلة: لما تختلف عن الصف نفسه يبقى الصف ده بديل معاد إصدارها والشاشة بتوصّل منه للأصلية الملغاة (0137).
+  const ORIGIN=kind==='invoices'?",(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id="+CHAIN_ROOT_COL('i')+" ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id":'';
+  const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated`+ORIGIN:'i.id,i.family_id,i.kind,i.amount,i.currency,i.paid_at';
+  // أحمد 6:54 م: الأصلية الملغاة بالرجوع لمسودة ما تظهرش في القايمة كعنصر منفصل — بس بشرط وجود حامل حي للسلسلة (مسودة بديلة مفتوحة أو فاتورة معاد إصدارها)، وإلا بتفضل ظاهرة عشان مفيش صف يختفي من غير طريق. الأصلية توصلها من شاشة المسودة ومن سجل التغييرات.
+  const hideReturned=kind==='invoices'?" AND (i.status<>'void' OR NOT EXISTS(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id="+CHAIN_ROOT_COL('i')+") OR (NOT EXISTS(SELECT 1 FROM invoice_drafts dl JOIN invoice_draft_state sl ON sl.draft_id=dl.id AND sl.status='draft' WHERE dl.root_id="+CHAIN_ROOT_COL('i')+") AND NOT EXISTS(SELECT 1 FROM invoice_draft_history cl JOIN invoice_drafts dcl ON dcl.id=cl.draft_id JOIN invoices i2 ON i2.id=cl.invoice_id AND i2.status<>'void' AND i2.deleted_at IS NULL WHERE cl.status='confirmed' AND cl.invoice_id<>i.id AND dcl.root_id="+CHAIN_ROOT_COL('i')+")))":'';
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND (?1=\'\' OR i.id<?1)'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+' ORDER BY i.id DESC LIMIT ?2';
+  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND (?1=\'\' OR i.id<?1)'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+hideReturned+' ORDER BY i.id DESC LIMIT ?2';
   return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family]),...(status===null?[]:[status])).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

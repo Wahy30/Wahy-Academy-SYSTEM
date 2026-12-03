@@ -13,7 +13,7 @@ import { canRecord, validId } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_status: string; invoice_balance: number }[] };
-type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; payment_id?: string | null };
+type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; reference?: string | null; payment_id?: string | null };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
 const REFUND_REASONS = [['service_cancelled', 'الخدمة اتلغت'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
@@ -224,7 +224,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
   return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>1. موافقة على مرتجع</legend>
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
-      <label>من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} {l.invoice_id ? ' · فاتورة ' + l.invoice_id.slice(-6) : ' · من إلغاء فاتورة (رصيد الأسرة)'}</option>)}</select></label>
+      <label>من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} {l.invoice_id ? ' · فاتورة ' + (l.reference ?? 'INV-' + l.invoice_id.slice(-8)) : ' · من إلغاء فاتورة (رصيد الأسرة)'}</option>)}</select></label>
       <label>المبلغ{p ? ` (${p.currency})` : ''}<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && (amount === null || amount > left)} /></label>
       <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{REFUND_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>اللي هيسجّل المرتجع<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">اختار</option>{setup.requesters.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>

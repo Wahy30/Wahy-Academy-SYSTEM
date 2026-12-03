@@ -27,16 +27,17 @@ async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
   if (!d || !await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()) return notFound('draft unavailable');
   return d;
 }
-/** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. مش فواتير: مفيش رقم فاتورة، وبتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. */
+/** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. بتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. المسودة البديلة بتحمل مرجع فاتورتها الأصلية (0137) ومرجعها origin_invoice_id عشان الشاشة توصّلها. */
 export async function listOpenDrafts(ctx: Ctx) {
-  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
+  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
   const names = await familyNames(ctx.db, rows.map((r) => r.family_id));
-  return { rows: rows.map((r) => ({ ...r, status: 'draft' as const, family_name: names.get(r.family_id) ?? null })) };
+  return { rows: rows.map((r) => ({ ...r, status: 'draft' as const, returned: r.reference !== null, family_name: names.get(r.family_id) ?? null })) };
 }
 export async function readDraftView(ctx: Ctx, id: string) {
   const d = await liveDraft(ctx, id), lines = await draftLines(ctx.db, id);
+  const origin = (await ctx.db.prepare(`SELECT c2.invoice_id AS id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=?1 ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1`).bind(d.root_id).first<{ id: string }>())?.id ?? null;
   return {
-    id: d.id, status: d.status, version: d.version, invoice_id: d.invoice_id ?? null, standard_cap_bps: d.standard_cap_bps ?? null, owner_override: d.owner_override ?? null,
+    id: d.id, status: d.status, version: d.version, invoice_id: d.invoice_id ?? null, reference: d.reference ?? null, origin_invoice_id: d.reference === null ? null : origin, standard_cap_bps: d.standard_cap_bps ?? null, owner_override: d.owner_override ?? null,
     family_id: d.family_id, period_start: d.period_start, period_end: d.period_end, due_date: d.due_date, currency: d.currency,
     subtotal: d.subtotal, discount_mode: d.discount_mode, discount_value: d.discount_value, invoice_discount: d.invoice_discount, discount_total: d.discount_total, total: d.total, cap_bps: d.cap_bps,
     lines: lines.map((l) => ({ subscription_id: l.subscription_id, currency: l.currency, amount: l.amount, discount_mode: l.discount_mode, discount_value: l.discount_value, line_discount: l.line_discount, invoice_discount: l.invoice_discount })),

@@ -17,7 +17,7 @@ export type DraftStatus='draft'|'superseded'|'cancelled'|'confirmed'|'voided'|'r
 interface Discount{mode:DiscountMode;value:number}
 export interface DraftLine{subscription_id:string;currency:Currency;amount:number;discount_mode:DiscountMode;discount_value:number;line_discount:number;invoice_discount:number}
 export interface DraftFacts{family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_mode:DiscountMode;discount_value:number;invoice_discount:number;discount_total:number;total:number;cap_bps:number;lines:DraftLine[]}
-export interface DraftRow extends Omit<DraftFacts,'lines'>{id:string;root_id:string;parent_id:string|null;status:DraftStatus;version:number;invoice_id:string|null;standard_cap_bps:number|null;owner_override:0|1|null}
+export interface DraftRow extends Omit<DraftFacts,'lines'>{id:string;root_id:string;parent_id:string|null;reference:string|null;status:DraftStatus;version:number;invoice_id:string|null;standard_cap_bps:number|null;owner_override:0|1|null}
 const CAP_SQL="SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL";
 async function readCap(ctx:Ctx,key:string,fallback:number){
   const raw=(await ctx.db.prepare(CAP_SQL).bind(key).first<{value_json:string}>())?.value_json??null;
@@ -82,13 +82,13 @@ async function lineCauses(ctx:Ctx,v:DraftFacts){
     if(s.end_date!==null&&(s.end_date<=v.period_start||s.end_date<=s.start_date))return conflict('subscription ended before the invoice period');
   }
 }
-export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow){
+export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow,reference?:string){
   const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable');
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
   await lineCauses(ctx,v);
   const id=ulid(),root=parent?.root_id??id,at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?16,?18,?19)',[id,v.family_id,root,parent?.id??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});
+  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,reference,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?17,?19,?20)',[id,v.family_id,root,parent?.id??null,reference??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});
   for(const l of v.lines){const lid=ulid();ctx.tx.run('INSERT INTO invoice_draft_lines(id,draft_id,subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',[lid,id,l.subscription_id,l.currency,l.amount,l.discount_mode,l.discount_value,l.line_discount,l.invoice_discount,at,ctx.tx.actor],{entity:'invoice_draft_lines',entityId:lid,action:'create',after:{draft_id:id,...l}});}
   history(ctx,id,1,'draft',null,null,decision);return {draft_id:id};
 }

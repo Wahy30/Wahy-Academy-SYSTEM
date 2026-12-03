@@ -113,14 +113,14 @@ function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total
   const T = TEXT[lang];
   return [...(discount > 0 ? [{ label: T.subtotal, value: m(subtotal) }, { label: T.discounts, value: m(-discount) }] : []), { label: discount > 0 ? T.total : T.totalPlain, value: m(total), strong: true }];
 }
-export interface BuildOptions { lang?: InvoiceLang; academy?: AcademyInfo; now?: Date }
+export interface BuildOptions { lang?: InvoiceLang; academy?: AcademyInfo; now?: Date; reference?: string }
 // رِلي المنسق 2:39 م (QA): الفوتر بيطبع بتوقيت القاهرة فعلًا (en-GB + Africa/Cairo)، والتعديل هنا 12 ساعة بـ ص/م وAM/PM — التوقيت نفسه ماتغيرش.
 const cairoParts = (now: Date) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now); const g = (t: string) => p.find(x => x.type === t)?.value ?? ''; const h = Number(g('hour')), h12 = h % 12 === 0 ? 12 : h % 12; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: `${h12}:${g('minute')} ${h < 12 ? 'AM' : 'PM'}`, timeAr: `${h12}:${g('minute')} ${h < 12 ? 'ص' : 'م'}` }; };
 export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: string, opt: BuildOptions = {}): InvoiceImageModel {
   validateInvoiceExport(facts, data);
   const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, facts.currency);
   return {
-    ...shell(lang, opt.academy ?? NO_ACADEMY, id, data.family.name, facts.period_start, facts.period_end, facts.due_date, facts.currency),
+    ...shell(lang, opt.academy ?? NO_ACADEMY, id, data.family.name, facts.period_start, facts.period_end, facts.due_date, facts.currency, undefined, opt.reference),
     lines: facts.lines.map(l => {
       const s = data.subscriptions.find(x => x.id === l.subscription_id);
       const disc = l.line_discount + l.invoice_discount;
@@ -179,7 +179,8 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
 }
 
 const W = 1080, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
-export function invoiceFileName(id: string, ext: 'png' | 'pdf' = 'png', lang: InvoiceLang = 'en') { return 'Wahy_INV-' + id.slice(-8) + '-' + lang.toUpperCase() + '.' + ext; }
+// اسم الملف من المرجع المخزن (0137) — نفس الرقم اللي على الصورة، مش اشتقاق جديد من المعرف.
+export function invoiceFileName(reference: string, ext: 'png' | 'pdf' = 'png', lang: InvoiceLang = 'en') { return 'Wahy_' + reference + '-' + lang.toUpperCase() + '.' + ext; }
 
 /** أيقونات صغيرة inline (SVG paths على شبكة 24x24) بتترسم على الكانفس، فبتظهر في الـ PNG والـ PDF. من غير مكتبة ولا ملف خارجي. */
 const ICONS: Record<FooterIcon, { stroke: string[]; fill: string[]; color: string }> = {

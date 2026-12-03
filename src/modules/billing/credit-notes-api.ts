@@ -33,8 +33,9 @@ export const familyCredit: RouteHandler = async (c) => {
   if (!(CURRENCIES as readonly string[]).includes(cur as string)) return invalid('explicit supported currency required');
   const credit = await readFamilyCredit(ctx, { family_id: id, currency: cur });
   const ids = credit.lots.filter((l) => l.source_type === 'credit_note').map((l) => l.source_id);
-  const invoiceOf = new Map((await ctx.db.prepare('SELECT id,invoice_id FROM credit_notes WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids)).all<{ id: string; invoice_id: string }>()).results.map((r) => [r.id, r.invoice_id]));
+  const invoiceOf = new Map((await ctx.db.prepare('SELECT n.id,n.invoice_id,i.reference AS reference FROM credit_notes n LEFT JOIN invoices i ON i.id=n.invoice_id WHERE n.id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids)).all<{ id: string; invoice_id: string; reference: string | null }>()).results.map((r) => [r.id, r]));
   const rids = credit.lots.filter((l) => l.source_type === 'payment_reversal').map((l) => l.source_id);
   const paymentOf = new Map((await ctx.db.prepare('SELECT id,payment_id FROM payment_reversals WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(rids)).all<{ id: string; payment_id: string }>()).results.map((r) => [r.id, r.payment_id]));
-  return c.json({ ...credit, lots: credit.lots.map((l) => ({ ...l, invoice_id: l.source_type === 'credit_note' ? invoiceOf.get(l.source_id) ?? null : null, payment_id: l.source_type === 'payment_reversal' ? paymentOf.get(l.source_id) ?? null : null })) });
+  // مرجع الفاتورة المخزن (0137): شاشة التصحيحات بتعرض نفس رقم باقي الشاشات بدل اقتطاع من المعرف.
+  return c.json({ ...credit, lots: credit.lots.map((l) => ({ ...l, invoice_id: l.source_type === 'credit_note' ? invoiceOf.get(l.source_id)?.invoice_id ?? null : null, reference: l.source_type === 'credit_note' ? invoiceOf.get(l.source_id)?.reference ?? null : null, payment_id: l.source_type === 'payment_reversal' ? paymentOf.get(l.source_id) ?? null : null })) });
 };

@@ -125,8 +125,11 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
   for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
-  ctx.tx.run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10)",
-    [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
+  // الرقم واحد في كل مكان (أحمد 6:54 م): إعادة الإصدار بتوارث مرجع المسودة البديلة (= مرجع الأصلية)؛ الإصدار الجديد بياخد مرجعه من معرفه زي ما كان.
+  const draftRef=draftId===undefined?null:(await ctx.db.prepare('SELECT reference FROM invoice_drafts WHERE id=?1').bind(draftId).first<{reference:string|null}>())?.reference??null;
+  const reference=draftRef??('INV-'+invoiceId.slice(-8));
+  ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'open',?11,?12,?11)",
+    [invoiceId,family,reference,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
   for(const l of v.lines){
     const lineId=ulid();
     ctx.tx.run('INSERT INTO invoice_lines(id,invoice_id,subscription_id,currency,amount,discount_amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?7)',

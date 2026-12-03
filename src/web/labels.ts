@@ -40,9 +40,8 @@ export function labelFor(labels: readonly Label[], key: string | null | undefine
 const AUTOMATION_STEPS: Record<string, string> = { welcome_message: 'رسالة ترحيب' };
 export function nextStepLabel(v: string | null | undefined): string {
   if (!v) return '';
-  const known = AUTOMATION_STEPS[v];
-  if (known) return known;
-  return /[\u0600-\u06FF]/.test(v) ? v : 'خطوة تلقائية';
+  if (Object.hasOwn(AUTOMATION_STEPS, v)) return AUTOMATION_STEPS[v];
+  return /^[a-z][a-z0-9_]*$/.test(v) ? 'خطوة تلقائية' : v;
 }
 export function languageLabel(v: string | null | undefined): string {
   if (v === 'ar') return 'عربي';

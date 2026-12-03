@@ -109,16 +109,26 @@ export async function familyTimezones(db: D1Database, ids: string[]): Promise<Ma
   return out;
 }
 
-/** Display names for screens that list many families' records (billing). Anonymized or deleted cards give null. */
-export async function familyNames(db: D1Database, ids: readonly string[]): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
+export type FamilyNameState = 'named' | 'unnamed' | 'erased';
+/** Name + state for billing screens and the invoice image: anonymized or deleted → erased («مخفي بطلب صاحبه»), blank parent_name → unnamed («أسرة بدون اسم»). An id not found gives no entry (unknown → «غير متاح»). */
+export async function familyNameStates(db: D1Database, ids: readonly string[]): Promise<Map<string, { name: string | null; state: FamilyNameState }>> {
+  const out = new Map<string, { name: string | null; state: FamilyNameState }>();
   if (!ids.length) return out;
   const { results } = await db
-    .prepare('SELECT id, CASE WHEN anonymized_at IS NULL AND deleted_at IS NULL THEN parent_name END AS name FROM families WHERE id IN (SELECT value FROM json_each(?1))')
+    .prepare('SELECT id, parent_name, anonymized_at, deleted_at FROM families WHERE id IN (SELECT value FROM json_each(?1))')
     .bind(JSON.stringify([...new Set(ids)]))
-    .all<{ id: string; name: string | null }>();
-  for (const r of results) out.set(r.id, r.name?.trim() || null);
+    .all<{ id: string; parent_name: string | null; anonymized_at: string | null; deleted_at: string | null }>();
+  for (const r of results) {
+    if (r.anonymized_at !== null || r.deleted_at !== null) out.set(r.id, { name: null, state: 'erased' });
+    else { const name = r.parent_name?.trim() || null; out.set(r.id, { name, state: name ? 'named' : 'unnamed' }); }
+  }
   return out;
+}
+
+/** Display names for screens that list many families' records (billing). Anonymized or deleted cards give null. */
+export async function familyNames(db: D1Database, ids: readonly string[]): Promise<Map<string, string | null>> {
+  const states = await familyNameStates(db, ids);
+  return new Map([...states].map(([id, s]) => [id, s.name]));
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

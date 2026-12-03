@@ -3,8 +3,8 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
-export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null}
-export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null}
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null}
+export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
 export interface Allocation {invoice_id:string;amount:number}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
 export interface Receipt {payment_id:string;amount:number;currency:Currency;allocations:RecordedAllocation[]}
@@ -53,7 +53,7 @@ export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:s
   if(!readBilling(me))throw denied();
   return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
-export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string}};
+export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */
 export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promise<InvoiceDocument>{
   if(!readBilling(me))throw denied();if(!validId(id))throw malformed();

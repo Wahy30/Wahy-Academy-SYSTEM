@@ -3,7 +3,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
-import { familyNames } from '../families/queries';
+import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
@@ -127,9 +127,9 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names only for a human owner/admin (billing.read is granted to those two roles today; checked explicitly so a
   // later grant to another role does not leak names). Service tokens and other roles get null. Anonymized cards give null.
-  const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,page.map(r=>r.family_id)):new Map<string,string|null>();
+  const p=ctx.auth.principal,human=p.kind==='user'&&(p.role==='owner'||p.role==='admin'),fams=human?await familyNameStates(ctx.db,page.map(r=>r.family_id)):new Map<string,{name:string|null;state:string}>();
   const shaped=page.map(r=>{
-    const base={...r,family_name:names.get(r.family_id)??null};
+    const fam=fams.get(r.family_id),base={...r,family_name:human?fam?.name??null:null,family_name_state:human?fam?.state??'unknown':'unknown'};
     if(kind!=='invoices')return base;
     const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;
     const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;
@@ -157,7 +157,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
     FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
     WHERE l.invoice_id=?1 AND l.deleted_at IS NULL ORDER BY l.created_at,l.id`).bind(id).all<{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}>()).results;
-  const p=ctx.auth.principal,names=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNames(ctx.db,[inv.family_id]):new Map<string,string|null>();
+  const p=ctx.auth.principal,fams=p.kind==='user'&&(p.role==='owner'||p.role==='admin')?await familyNameStates(ctx.db,[inv.family_id]):new Map<string,{name:string|null;state:string}>();
   // السداد من نفس استعلام القايمة (قراءة بس). النقدي منفصل عن الإشعارات الدائنة؛ المتبقي = الإجمالي - المسدد (null لو مش متاح، مش صفر).
   const st=await invoiceSettlement(ctx.db,id),settled=st&&st.allocated>=0&&st.allocated<=inv.total?st.allocated:null;
   // اسم الطفل نفس قاعدة اسم الأسرة: لمستخدم بشري owner/admin بس (رموز الخدمة والأدوار التانية ترجع null).
@@ -170,5 +170,5 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const rr=inv.status==='void'?await ctx.db.prepare("SELECT COALESCE(SUM(CASE WHEN EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id AND r.mode='to_credit') THEN a.amount ELSE 0 END),0) AS n,COALESCE(SUM(a.amount),0) AS every FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL").bind(id).first<{n:number;every:number}>():null;
   const returnedOk=rr&&Number.isSafeInteger(rr.n)&&Number.isSafeInteger(rr.every)&&rr.n>=0&&rr.n<=rr.every?rr.n:null;
   if(rr&&returnedOk===null)console.error('returned_as_credit out of range',JSON.stringify({invoice_id:id,returned:rr.n,allocated:rr.every}));
-  return {invoice:inv,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:names.get(inv.family_id)??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
+  return {invoice:inv,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:fams.get(inv.family_id)?.name??null,family_name_state:fams.get(inv.family_id)?.state??'unknown',paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

@@ -219,4 +219,7 @@ it('م219: a family without a name reads «أسرة بدون اسم» / «Unname
   expect(buildStoredInvoiceModel(stored({ family_name: null }) as never, {}, { now: NOW }).family).toBe('Unnamed family');
   // الاسم المخزن «[REDACTED]» يفضل «مخفي بطلب صاحبه» — مش بيتقلب «بدون اسم»
   expect(buildStoredInvoiceModel(stored({ family_name: '[REDACTED]' }) as never, {}, { lang: 'ar', now: NOW }).family).toBe('مخفي بطلب صاحبه');
+  // حقل الحالة من الـ API: مجهولة الهوية (erased) ≠ بلا اسم فعلًا (unnamed)
+  expect(buildStoredInvoiceModel(stored({ family_name: null, family_name_state: 'erased' }) as never, {}, { lang: 'ar', now: NOW }).family).toBe('مخفي بطلب صاحبه');
+  expect(buildStoredInvoiceModel(stored({ family_name: null, family_name_state: 'unnamed' }) as never, {}, { lang: 'ar', now: NOW }).family).toBe('أسرة بدون اسم');
 });

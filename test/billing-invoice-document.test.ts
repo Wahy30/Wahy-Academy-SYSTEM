@@ -71,4 +71,22 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect(lj.rows.map(x=>x.id)).toEqual([open.draft_id]);expect(lj.rows[0]).toMatchObject({status:'draft',family_name:'Fictional Parent',total:900});
   const il=await call(frt,'GET','/api/billing/invoices',{role:'admin'});expect((await il.json<{rows:{id:string}[]}>()).rows.map(x=>x.id)).not.toContain(open.draft_id);
   expect((await call(frt,'GET','/api/billing/invoice-drafts',{role:'sales'})).status).toBe(403);
+  // family_name_state: named / unnamed / erased على المستند والقايمة، وunknown لرموز الخدمة
+  const docJ=async()=>(await doc(inv.invoice_id)).json<{family_name:string|null;family_name_state:string}>();
+  const listRow=async()=>(await (await call(frt,'GET','/api/billing/invoices',{role:'admin'})).json<{rows:{id:string;family_name:string|null;family_name_state:string}[]}>()).rows.find(r=>r.id===inv.invoice_id)!;
+  expect(await docJ()).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
+  expect(await listRow()).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
+  await run('UPDATE families SET parent_name=NULL WHERE id=?1',b.family_id);
+  expect(await docJ()).toMatchObject({family_name:null,family_name_state:'unnamed'});
+  expect(await listRow()).toMatchObject({family_name:null,family_name_state:'unnamed'});
+  await run('UPDATE families SET anonymized_at=?1 WHERE id=?2',at,b.family_id);
+  const erasedDoc=await docJ();
+  expect(erasedDoc).toMatchObject({family_name:null,family_name_state:'erased'});
+  expect(await listRow()).toMatchObject({family_name:null,family_name_state:'erased'});
+  expect(JSON.stringify(erasedDoc)).not.toContain('[REDACTED]');
+  // رموز الخدمة: لا اسم ولا حالة — «unknown» بدل ما يتسرب الفرق بين محذوف وبلا اسم
+  const svcR=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});
+  expect(await svcR.json<{family_name:string|null;family_name_state:string}>()).toMatchObject({family_name:null,family_name_state:'unknown'});
 });
+
+

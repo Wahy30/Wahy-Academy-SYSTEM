@@ -53,6 +53,30 @@ describe('billing screen pilot',()=>{
     await act(async()=>tabBtn.click());await act(async()=>{});
     expect(famCells().some(h=>h==='أسرة بدون اسم')).toBe(true);expect(famCells().some(h=>h?.includes('غير متاح'))).toBe(false);
   });
+  it('family name on cards: stored record first; erased/unnamed/unknown are three different words',async()=>{
+    const meF:Me={...owner,permissions:[...owner.permissions,'families.read']};
+    const famDir={id:family,parent_name:null,source_key:'',stage_key:'new',priority:null,next_step:'',next_step_at:'',assignee_id:'fictional-owner',out_of_market:false,contact_opt_out:false,ads_opt_out:false,timezone:null,updated_at:'2026-11-01T00:00:00.000Z'};
+    const famB='01ARZ3NDEKTSV4RRFFQ69G5FB2',famC='01ARZ3NDEKTSV4RRFFQ69G5FB3',famD='01ARZ3NDEKTSV4RRFFQ69G5FB4';
+    const inv2='01ARZ3NDEKTSV4RRFFQ69G5FC2',inv3='01ARZ3NDEKTSV4RRFFQ69G5FC3',inv4='01ARZ3NDEKTSV4RRFFQ69G5FC4';
+    const rows=[
+      {...invoice,family_name:null,family_name_state:'unnamed'},
+      {...invoice,id:inv2,family_id:famB,family_name:'اسم من سجل الفاتورة',family_name_state:'named'},
+      {...invoice,id:inv3,family_id:famC,family_name:null,family_name_state:'erased'},
+      {...invoice,id:inv4,family_id:famD,family_name:null},
+    ];
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):url.includes('/families')?response({families:[famDir],next_cursor:null}):response({rows,next_cursor:null}));
+    vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<Billing me={meF}/>));await act(async()=>{});
+    const famCells=()=>Array.from(host.querySelectorAll('.billing-family')).map(e=>e.textContent);
+    // الاسم المخزن، حتى لو الأسرة مش في صفحة الدليل المحمّلة (الباجينيشن)
+    expect(famCells()).toContain('اسم من سجل الفاتورة');
+    // مجهولة الهوية ≠ بلا اسم ≠ الدليل لسه ما اتحمّلش/مش في الصفحة
+    expect(famCells()).toContain('مخفي بطلب صاحبه');
+    // كل صف بيتعرض مرتين (جدول + كروت) في ResponsiveRows
+    expect(famCells().filter(h=>h==='أسرة بدون اسم')).toHaveLength(2);
+    expect(famCells().filter(h=>h==='غير متاح')).toHaveLength(2);
+    expect(famCells().filter(h=>h==='مخفي بطلب صاحبه')).toHaveLength(2);
+  });
   // Ahmed 2:20: the invoice title itself must be tappable — a draft opens the draft editor, an issued invoice opens its detail dialog.
   it('invoice titles are tappable: draft opens the editor, issued opens the detail dialog',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB2',spy=vi.fn();

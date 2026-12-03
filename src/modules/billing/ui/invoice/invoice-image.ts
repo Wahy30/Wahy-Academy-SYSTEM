@@ -30,7 +30,7 @@ const TEXT = {
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
 const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
 /** أسرة ملهاش اسم: «أسرة بدون اسم» (القاعدة المعتمدة، زي Corrections.tsx) — «غير متاح» ممنوعة في مستند رايح لولي أمر. الممسوح «[REDACTED]» يفضل «مخفي بطلب صاحبه». */
-const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }) => n === '[REDACTED]' ? T.hidden : n?.trim() ? n : T.fam;
+const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }, state?: string | null) => n === '[REDACTED]' || state === 'erased' ? T.hidden : n?.trim() ? n : T.fam;
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
   if (!key) return undefined;
@@ -103,11 +103,11 @@ export function validateInvoiceExport(facts: Facts, data: FamilyData): void {
 }
 
 const addDays = addDay;
-function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: string | null, ps: string, pe: string, due: string, currency: string) {
+function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: string | null, ps: string, pe: string, due: string, currency: string, familyState?: string | null) {
   const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id, lang);
   const range = lang === 'ar' ? 'من ' + longDate(ps, lang) + ' إلى ' + longDate(addDays(pe, -1), lang) : longDate(ps, lang) + ' – ' + longDate(addDays(pe, -1), lang);
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: familyOr(family, T), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: familyOr(family, T, familyState), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -132,7 +132,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 
 /** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
 export interface StoredInvoice { void_reason?: string | null; returned_as_credit?: number | null; id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
-  family_name: string | null; status?: string; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
+  family_name: string | null; family_name_state?: string | null; status?: string; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
 // م216: جملة تحويل الرصيد بتسمي المبلغ المتحول بالظبط. المبلغ بنفس moneyText بتاع باقي الصورة حرفيًا (أرقام لاتينية + نقطتين عشريتين + كود ISO) — قاعدة المالك إن كل رقم في المستند بشكل واحد. صفر أو null = الجملة مبتتقالش.
 // م219: المبلغ وحدة LTR معزولة (bidi isolate) عشان يطلع «40.00 USD» في العربي والإنجليزي، بنفس moneyText.
 const creditSentence = (n: number, cur: 'USD' | 'EGP', lang: InvoiceLang) => lang === 'ar' ? 'أُضيف ' + isolateLtr(moneyText(n, cur)) + ' إلى رصيد الأسرة عن هذه الفاتورة.' : isolateLtr(moneyText(n, cur)) + " was added to the family's credit balance for this invoice.";
@@ -169,7 +169,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
     if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + ' ' + (lang === 'ar' ? isolateLtr(time) : time) + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
   }
   return {
-    ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency),
+    ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency, inv.family_name_state),
     ...(balance ? { balance } : {}), ...(asOf ? { asOf } : {}),
     lines: inv.lines.map(l => ({ label: nameOr(l.child_name, TEXT[lang]), sub: packageLabel(l.package_key, lang, packageLabels), price: m(l.amount), ...(l.discount_amount > 0 ? { discount: m(-l.discount_amount) } : {}), value: m(l.amount - l.discount_amount) })),
     totals: [...totalsRows(lang, inv.subtotal, inv.discount_total, inv.total, m), ...extra],

@@ -154,10 +154,36 @@ async function openRet(doc: unknown, retImpl: (me: unknown, id: string, reason: 
   URL.createObjectURL ||= () => 'blob:x'; URL.revokeObjectURL ||= () => {};
   const { OpenInvoice } = await import('../../modules/billing/ui/invoice/OpenInvoice');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => { root.render(<OpenInvoice me={{ user: { role: 'owner' } } as never} id={base.id} onClose={() => {}} onEditDraft={onEditDraft} />); });
+  await act(async () => { root.render(<OpenInvoice me={{ user: { role: 'owner' }, permissions: ['billing.recordPayment'] } as never} id={base.id} onClose={() => {}} onEditDraft={onEditDraft} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 3300)); });
 }
 const retBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إرجاع لمسودة');
+// قرار المالك (رِلي المنسق 6:42 م): زر الإرجاع لمسودة للمالك أو أمين الحسابات زي السيرفر بالظبط — الشرط الحقيقي مش mocked.
+async function openRetAs(role: string, permissions: string[]) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => docWith('open', 0), returnToDraft: async () => { throw new Error('must not be called'); } }));
+  vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
+  HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+  URL.createObjectURL ||= () => 'blob:x'; URL.revokeObjectURL ||= () => {};
+  const { OpenInvoice } = await import('../../modules/billing/ui/invoice/OpenInvoice');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(<OpenInvoice me={{ user: { role }, permissions } as never} id={base.id} onClose={() => {}} onEditDraft={() => {}} />); });
+  await act(async () => { await new Promise(r => setTimeout(r, 3300)); });
+}
+it('return-to-draft button matches the server permission: visible for owner and admin, hidden for sales and the permissionless', { timeout: 30000 }, async () => {
+  await openRetAs('owner', ['billing.recordPayment']);
+  expect(retBtn()).toBeDefined();
+  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
+  await openRetAs('admin', ['billing.recordPayment']);
+  expect(retBtn()).toBeDefined();
+  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
+  await openRetAs('sales', ['billing.recordPayment']);
+  expect(retBtn()).toBeUndefined();
+  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
+  await openRetAs('admin', []);
+  expect(retBtn()).toBeUndefined();
+});
 it('unpaid issued invoice: return-to-draft asks for an Arabic reason and opens the replacement draft', { timeout: 30000 }, async () => {
   const calls: string[] = [];
   const retImpl = async (_me: unknown, _id: string, reason: string) => { calls.push(reason); return { invoice_id: base.id, draft_id: '01JDRAFTABCDEFGHJKMNPQRSTV', replay: false }; };

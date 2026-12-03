@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorText, type Me } from '../../../../web/api';
 import { canOpenPage } from '../../../../web/access';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
-import { canVoid, invoiceDocument, returnToDraft, voidInvoice, VOID_REASONS, type InvoiceDocument } from '../client';
+import { canReturn, canVoid, invoiceDocument, returnToDraft, voidInvoice, VOID_REASONS, type InvoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
 import { buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
 
@@ -37,7 +37,7 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
   const hasCredit=(src?.doc.credit_applied??0)>0||(src?.doc.credit_note_reduction??0)>0;
   const hasPay=(src?.doc.paid_amount??0)>0||hasCredit;
   const canVoidNow=draft===null&&src!==null&&canVoid(me)&&src.doc.invoice.status!=='void'&&typeof src.doc.paid_amount==='number'&&!hasCredit;
-  const canReturnNow=canVoidNow&&!hasPay;
+  const canReturnNow=draft===null&&src!==null&&canReturn(me)&&src.doc.invoice.status!=='void'&&typeof src.doc.paid_amount==='number'&&!hasPay;
   return <dialog ref={ref} className="screen-dialog open-invoice" aria-label="صورة الفاتورة" onCancel={e=>{e.preventDefault();onClose();}}>
     <h3>صورة الفاتورة</h3>
     {draft===null&&<div className="screen-actions" role="group" aria-label="لغة الفاتورة">{(['en','ar'] as const).map(l=><button key={l} type="button" className={lang===l?'primary-action':'billing-secondary'} aria-pressed={lang===l} onClick={()=>setLang(l)}>{l==='en'?'English':'العربية'}</button>)}</div>}

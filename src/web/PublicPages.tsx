@@ -38,7 +38,8 @@ const Shell = ({ children, ar = false, extra }: { children: React.ReactNode; ar?
 type Lang = 'en' | 'ar';
 const LANG_KEY = 'wahy_portal_lang';
 // الافتراضي إنجليزي إلا لو فيه اختيار محفوظ «العربية» (السلوك الأصلي — «عربي دايمًا» اترجع عنه كتغيير سلوك ومعروض على المنسق كقرار منفصل، رِلي 2:41:30 م).
-const readLang = (): Lang => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } };
+// قرار المنسق (3:00:41 م): الافتراضي عربي من أول زيارة لأي متصفح، واختيار المستخدم نفسه (عربي أو إنجليزي) يتحفظ ويكسب.
+const readLang = (): Lang => { try { const s = localStorage.getItem(LANG_KEY); return s === 'ar' || s === 'en' ? s : 'ar'; } catch { return 'ar'; } };
 const pickLang = (l: Lang, set: (l: Lang) => void) => { set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* الوضع الخاص: الاختيار مش بيتفتكر */ } };
 // لغة واتجاه الوسم <html> بيتبعوا لغة النص المعروض (قارئات الشاشة والمتصفح)، وبيرجعوا زي ما كانوا عند مغادرة الصفحة.
 function useDocumentLang(lang: Lang) {

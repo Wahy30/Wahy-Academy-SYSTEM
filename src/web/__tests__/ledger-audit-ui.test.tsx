@@ -12,10 +12,17 @@ describe('ledger audit screen', () => {
   let host: HTMLDivElement, root: Root;
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-  it('describes each kind of event with the right source and reason, and only the owner opens the page', () => {
-    expect(describeEvent(ev({}))).toBe('مصدر «ترحيل المصروفات (expense)»: من مقفول إلى نشط');
-    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('فتح شهر 2026-11 · السبب: تصحيح');
-    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('إقفال شهر 2026-11');
+  it('describes each kind of event with the Dot round-56 templates, and only the owner opens the page', () => {
+    const LRI = '\u2066', PDI = '\u2069';
+    // مقترح دوت (رِلي المنسق 3:01 م): الاسم وقت الحدث من لقطة الحدث فقط؛ تغيير حالة المصدر مش بيحفظ الاسم ← الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»
+    expect(describeEvent(ev({}))).toBe(`مصدر ${LRI}(expense)${PDI} — الاسم وقت الحدث غير مسجّل: الحالة اتغيّرت من مقفول إلى نشط.`);
+    expect(describeEvent(ev({ action: 'create', before: null, after: { code: 'expense', active: 0 } }))).toBe(`مصدر ${LRI}(expense)${PDI} — الاسم وقت الحدث غير مسجّل: اتسجّل كمصدر مقفول.`);
+    expect(describeEvent(ev({ before: null, after: { active: 1 } }))).toBe(`مصدر ${LRI}(expense)${PDI} — الاسم وقت الحدث غير مسجّل: الحالة بعد التغيير: نشط. الحالة السابقة غير متاحة.`);
+    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('اتفتح شهر نوفمبر 2026 للترحيل من جديد. السبب: تصحيح.');
+    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('اتقفل شهر نوفمبر 2026 للترحيل.');
+    expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'create', source_code: null, account_code: 'bank', before: null, after: { code: 'bank', label: 'البنك الأهلي', account_type: 'asset', active: 1, is_cash_type: 1 } }))).toBe(`حساب البنك الأهلي ${LRI}(bank)${PDI}: اتضاف كحساب أصل (كاش، بنك، محفظة)، نقدي، حالته نشط.`);
+    expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'update', source_code: null, account_code: 'bank', before: { label: 'البنك', active: 1 }, after: { label: 'البنك الأهلي', active: 0 } }))).toBe(`حساب البنك ${LRI}(bank)${PDI}: الاسم اتغيّر من «البنك» إلى «البنك الأهلي». الحالة اتغيّرت من نشط إلى غير نشط.`);
+    expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'update', source_code: null, account_code: 'bank', before: { label: 'البنك', active: 1 }, after: { label: 'البنك', active: 0 } }))).toBe(`حساب البنك ${LRI}(bank)${PDI}: الحالة اتغيّرت من نشط إلى غير نشط.`);
     expect(canOpenPage(me('owner'), 'ledgerAudit')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });
@@ -25,6 +32,6 @@ describe('ledger audit screen', () => {
     expect(fetch).not.toHaveBeenCalled(); expect(host.querySelector('table')).toBeNull();
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<LedgerAudit me={me('owner')} />));
-    expect(host.textContent).toContain('مالك تجريبي'); expect(host.textContent).toContain('مصدر «ترحيل المصروفات (expense)»');
+    expect(host.textContent).toContain('مالك تجريبي'); expect(host.textContent).toContain('الحالة اتغيّرت من مقفول إلى نشط');
   });
 });

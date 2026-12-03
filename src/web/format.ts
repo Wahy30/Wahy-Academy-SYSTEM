@@ -37,4 +37,13 @@ export function clock12Text(hhmm: string): string {
   return `${h12}:${m[2]} ${h < 12 ? 'ص' : 'م'}`;
 }
 
+/** شهر محاسبي «YYYY-MM» بيتعرض بالاسم — تحليل نصي مثبت على UTC، مفيش تحويل لحظة (مقترح دوت لسجل التغييرات). */
+export function periodMonthText(period: string, fallback = 'غير متاح'): string {
+  if (!/^\d{4}-\d{2}$/.test(period)) return fallback;
+  const d = new Date(period + '-01T00:00:00.000Z');
+  if (!Number.isFinite(d.getTime())) return fallback;
+  try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(d); }
+  catch { return fallback; }
+}
+
 export { invoicesText, overdueInvoicesText } from '../shared/arabic';

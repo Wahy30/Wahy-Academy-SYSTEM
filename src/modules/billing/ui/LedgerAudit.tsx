@@ -2,19 +2,55 @@
 import './billing.css';
 import { useState } from 'react';
 import { api, type Me } from '../../../web/api';
-import { SOURCE_LABELS } from './FinanceSettings';
+import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
+import { periodMonthText } from '../../../web/format';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
-const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'غير محدد'); // قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
-const srcName = (e: AuditEvent) => { const code = e.source_code; if (!code) return 'غير محدد'; const label = typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : (SOURCE_LABELS[code] ?? code); return `${label} (${code})`; }; // اسم المصدر وقت الحدث من before/after لو متسجل، وإلا قاموس النهارده (رِلي المنسق 2:41:30 م)
-const accName = (e: AuditEvent) => { const code = e.account_code; if (!code) return 'غير محدد'; const label = typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null; return label ? `${label} (${code})` : code; };
+// مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل التغييرات المحاسبية»):
+// كل سطر يبدأ بالكيان والكود بعد الاسم معزول LTR؛ الانتقالات «من … إلى …»؛ الاسم وقت الحدث من لقطة الحدث فقط —
+// لو مش متسجل، الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»، مش اسم القاموس الحالي.
+const LRI = '\u2066', PDI = '\u2069';
+const codeLtr = (code: string) => `${LRI}(${code})${PDI}`;
+const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'غير محدد'); // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
+const onAcc = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'غير نشط' : 'غير محدد'); // الحسابات: نشط/غير نشط
+const eventLabel = (e: AuditEvent): string | null => (typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null);
+const entityName = (e: AuditEvent, code: string | null): string => {
+  if (!code) return 'غير محدد';
+  const label = eventLabel(e);
+  return label ? `${label} ${codeLtr(code)}` : `${codeLtr(code)} — الاسم وقت الحدث غير مسجّل`;
+};
 export function describeEvent(e: AuditEvent): string {
-  if (e.entity === 'financial_source_types') return `مصدر «${srcName(e)}»: ${e.action === 'create' ? 'اتسجّل' : e.action === 'deactivate' ? 'اتقفل' : `من ${on(e.before?.active)} إلى ${on(e.after?.active)}`}`;
-  if (e.entity === 'period_lock_actions') { const p = String(e.after?.period ?? e.before?.period ?? 'غير محدد'), reason = typeof e.after?.reason === 'string' ? ` · السبب: ${e.after.reason}` : ''; return `${e.action === 'close' ? 'إقفال' : 'فتح'} شهر ${p}${reason}`; }
-  if (e.entity === 'ledger_accounts') { const a = e.action === 'create' ? 'اتضاف' : e.action === 'update' ? 'اتعدّل' : e.action === 'deactivate' ? 'اتقفل' : 'عملية أخرى'; return `حساب «${accName(e)}»: ${a}`; }
+  if (e.entity === 'financial_source_types') {
+    const head = `مصدر ${entityName(e, e.source_code)}`;
+    if (e.action === 'create') return `${head}: اتسجّل كمصدر ${on(e.after?.active)}.`;
+    const b = on(e.before?.active), a = on(e.after?.active);
+    if (b !== 'غير محدد' && a !== 'غير محدد') return `${head}: الحالة اتغيّرت من ${b} إلى ${a}.`;
+    if (a !== 'غير محدد') return `${head}: الحالة بعد التغيير: ${a}. الحالة السابقة غير متاحة.`;
+    return `${head}: الحالة اتغيّرت. تفاصيل الحالة غير متاحة.`;
+  }
+  if (e.entity === 'period_lock_actions') {
+    const m = periodMonthText(String(e.after?.period ?? e.before?.period ?? ''));
+    const reason = typeof e.after?.reason === 'string' ? ` السبب: ${e.after.reason}.` : '';
+    return e.action === 'close' ? `اتقفل شهر ${m} للترحيل.${reason}` : `اتفتح شهر ${m} للترحيل من جديد.${reason}`;
+  }
+  if (e.entity === 'ledger_accounts') {
+    if (e.action === 'create') {
+      const type = typeof e.after?.account_type === 'string' ? (TYPES[e.after.account_type] ?? 'غير محدد') : 'غير محدد';
+      const cash = e.after?.is_cash_type === 1 || e.after?.is_cash_type === true ? '، نقدي' : ''; // «نقدي» بس لو العلامة نفسها محفوظة
+      return `حساب ${entityName(e, e.account_code)}: اتضاف كحساب ${type}${cash}، حالته ${onAcc(e.after?.active)}.`;
+    }
+    const beforeLabel = typeof e.before?.label === 'string' ? e.before.label : null;
+    const afterLabel = typeof e.after?.label === 'string' ? e.after.label : null;
+    const head = `حساب ${beforeLabel !== null && e.account_code ? `${beforeLabel} ${codeLtr(e.account_code)}` : entityName(e, e.account_code)}`;
+    const b = onAcc(e.before?.active), a = onAcc(e.after?.active);
+    const statePart = b !== 'غير محدد' && a !== 'غير محدد' && b !== a ? ` الحالة اتغيّرت من ${b} إلى ${a}.` : '';
+    if (beforeLabel !== null && afterLabel !== null && beforeLabel !== afterLabel) return `${head}: الاسم اتغيّر من «${beforeLabel}» إلى «${afterLabel}».${statePart}`;
+    if (statePart) return `${head}:${statePart}`;
+    return `${head}: اتعدّل.`;
+  }
   return 'تغيير في الحسابات';
 }
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });

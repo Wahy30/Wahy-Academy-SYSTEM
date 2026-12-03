@@ -65,8 +65,9 @@ export const updateLedgerAccountRoute: RouteHandler = async (c) => {
 // ── M25: owner-only audit view (source switches, month lock/reopen, account catalog). ──
 import { readLedgerAudit } from './ledger-audit';
 export const ledgerAuditRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'L'), q = noQuery(c, ['limit', 'after']);
-  return c.json(await readLedgerAudit(ctx, { limit: page(q, 50), after: one(q, 'after') }));
+  const ctx = await financeCtx(c, 'L'), q = noQuery(c, ['limit', 'after', 'entity', 'entity_id']);
+  // فلتر الكيان (قرار أحمد 1:40 ص): نفس المسار، مفيش مسار جديد.
+  return c.json(await readLedgerAudit(ctx, { limit: page(q, 50), after: one(q, 'after'), entity: one(q, 'entity'), entity_id: one(q, 'entity_id') }));
 };
 
 // ── M8/M9/M10: owner-entered gateway fee, opening balances and internal transfers. ──

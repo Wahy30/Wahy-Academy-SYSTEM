@@ -6,6 +6,7 @@ import * as reasons from './rejection-reasons';
 import { readLedgerHealth } from './ledger-reconciliation';
 import { anonymizeStaff } from './departments';
 import { invalid, readJson } from './validation';
+import { readInvoicePage, addInvoiceNote as addNote } from './invoice-page';
 export * from './finance-api';
 export * from './corrections-api';
 export * from './credit-notes-api';
@@ -15,6 +16,9 @@ function ctx(c:C):s.Ctx{if(!c.var.auth)throw new ApiError('unauthorized','login 
 export const record:RouteHandler=async c=>c.json(await s.record(ctx(c),await readJson(c.req.raw)));
 export const invoices:RouteHandler=async c=>c.json(await s.list(ctx(c),'invoices',c.req.queries()));
 export const invoiceDocument:RouteHandler=async c=>c.json(await s.invoiceDocument(ctx(c),c.req.param('id')!),200,{'Cache-Control':'no-store'});
+// صفحة الفاتورة (التصميم #18) — قراءة واحدة، والأهلية محسوبة على السيرفر (قرار أحمد 1:40 ص).
+export const invoicePage:RouteHandler=async c=>c.json(await readInvoicePage(ctx(c),c.req.param('id')!),200,{'Cache-Control':'no-store'});
+export const addInvoiceNote:RouteHandler=async c=>c.json(await addNote(ctx(c),c.req.param('id')!,await readJson(c.req.raw)));
 export const payments:RouteHandler=async c=>c.json(await s.list(ctx(c),'payments',c.req.queries()));
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const ledgerHealth:RouteHandler=async c=>c.json(await readLedgerHealth(ctx(c)));

@@ -47,7 +47,7 @@ export async function stageCorrection(ctx:Ctx,type:string,id:string,kind:string,
 
 export interface CreditLot{id:string;source_type:string;source_id:string;family_id:string;currency:Currency;original_amount:number;balance:number}
 export const creditLot=(db:D1Database,id:string)=>db.prepare('SELECT * FROM credit_balance_lots WHERE id=?1').bind(id).first<CreditLot>();
-export function stageCreditEntry(ctx:Ctx,type:'credit_note'|'payment_reversal'|'credit_application'|'refund',id:string,origin:string|null,cur:Currency,value:number){
+export function stageCreditEntry(ctx:Ctx,type:'credit_note'|'payment_reversal'|'credit_application'|'refund'|'refund_cancellation',id:string,origin:string|null,cur:Currency,value:number){
   const lot=ulid();ctx.tx.run('INSERT INTO credit_ledger(id,source_type,source_id,origin_id,currency,amount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',[lot,type,id,origin,cur,value,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_ledger',entityId:lot,action:'create',after:{source_type:type,source_id:id,origin_id:origin,currency:cur,amount:value}});
   return lot;
 }

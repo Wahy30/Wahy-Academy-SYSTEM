@@ -7,7 +7,7 @@ import { financeCtx, noQuery, pathId, readShim } from './finance-auth';
 import { readOverdueSettings } from './overdue-planner';
 import { emitOverdueInvoices } from './overdue-service';
 import { reversePayment } from './payment-reversals';
-import { cancelRefundApproval, createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
+import { cancelRefund, cancelRefundApproval, createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
 
@@ -42,7 +42,7 @@ export const paymentAllocations: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c);
   const p = await ctx.db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.paid_at,p.kind,
       EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed,
-      COALESCE((SELECT SUM(amount) FROM refunds WHERE payment_id=p.id),0) AS refunded
+      COALESCE((SELECT SUM(amount) FROM refunds WHERE payment_id=p.id AND NOT EXISTS(SELECT 1 FROM refund_cancellations c WHERE c.refund_id=refunds.id)),0) AS refunded
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
     .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
   if (!p) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
@@ -64,3 +64,5 @@ export const refundSetup: RouteHandler = async (c) => {
 export const createRefundApprovalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createRefundApproval(ctx, await readJson(c.req.raw))); };
 export const cancelRefundApprovalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const b = (await readJson(c.req.raw)) as Record<string, unknown>; return c.json(await cancelRefundApproval(ctx, { ...b, approval_id: c.req.param('id') })); };
 export const recordRefundRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await recordRefund(ctx, await readJson(c.req.raw))); };
+// QA-I18: إلغاء مرتجع مسجل — المالك فقط (الخدمة بتقفل)، قيد عكسي مش مسح.
+export const cancelRefundRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const b = (await readJson(c.req.raw)) as Record<string, unknown>; return c.json(await cancelRefund(ctx, { ...b, refund_id: c.req.param('id') })); };

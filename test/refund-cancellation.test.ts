@@ -16,6 +16,10 @@ import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog'
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { monthlyRevenueRows } from '../src/modules/billing/queries';
 import { SQL_UNDO } from '../src/modules/reports/marketing-revenue';
+import { netCashByRootFamily } from '../src/modules/reports/payment-facts';
+import { stageJournal } from '../src/modules/billing/ledger-posting';
+import { openDay } from '../src/modules/billing/correction-common';
+import type { Currency } from '../src/contracts/types';
 import { readLedgerHealth } from '../src/modules/billing/ledger-reconciliation';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
@@ -189,4 +193,68 @@ it('late cancellation keeps the original in its month and adds the correction in
   await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refund2,at);
   expect((await stmt('SELECT COUNT(*) n FROM refund_cancellation_issues').first<{n:number}>())!.n).toBeGreaterThan(0);
   await expect(changePeriodLock(ctx(owner),{period:'2026-01',action:'close',expected_version:0,expected_locked:false})).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+},120000);
+
+// دوت round70 (رِلي 5:31:15 م): بوابة الاكتمال — مفيش أي أثر مالي (تصحيح إيراد، تراجع تسويق، تحرير تغطية، احتساب العكس) إلا بعد الاكتمال (إيصال + استرجاع للرصيدي، إيصال للكاش). الحالات الناقصة مصنوعة يدويًا: نية خام + قيد عكسي منشور بالمسار نفسه + إيصال خام.
+// عكس قيد المرتجع بنفس مسار cancelRefund: النية الأول (حارس 0038 بيشترطها بنفس الفاعل ونفس الطابع)، وبعدها stageJournal على سياق المالك.
+async function craftReversal(refundId:string){
+  const j=(await stmt("SELECT id,currency FROM journal_entries WHERE source_type='refund' AND source_id=?1 AND status='posted' AND reversal_of IS NULL",refundId).first<{id:string;currency:Currency}>())!;
+  const originals=(await stmt('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id',j.id).all<{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}>()).results;
+  const c=ctx(owner);
+  const rev=await stageJournal(c,{source_type:'journal_reversal',source_id:j.id,posting_kind:'reverse',posting_date:await openDay(c),currency:j.currency,reversal_of:j.id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
+  await c.tx.commit();
+  return rev.journal_id;
+}
+it('receipt without restore: no revenue or marketing correction, no restore, no coverage release, replay conflicts as incomplete',async()=>{
+  await setup();
+  const {f,paymentId,allocations}=await managedPayment();
+  await reversePayment(ctx(),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  const lot=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:lot.id});
+  const refundId=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const janArgs:['2026-01-01T00:00:00.000Z','2026-02-01T00:00:00.000Z']=['2026-01-01T00:00:00.000Z','2026-02-01T00:00:00.000Z'];
+  const revBefore=(await monthlyRevenueRows(env.DB,...janArgs)).find(r=>r.currency==='USD')!;
+  const undoBefore=(await env.DB.prepare(SQL_UNDO).bind(...janArgs).all<{level:string;currency:string;net:number}>()).results.find(r=>r.level==='month'&&r.currency==='USD');
+  // حالة ناقصة: نية + عكس منشور + إيصال، من غير استرجاع.
+  await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refundId,at);
+  const journalId=await craftReversal(refundId);
+  await run("INSERT INTO refund_cancellation_receipts(refund_id,journal_id,completed_by,completed_at,created_at,created_by) VALUES(?1,?2,'user:u_owner',?3,?3,'user:u_owner')",refundId,journalId,at);
+  expect(await stmt('SELECT 1 FROM credit_lot_restores WHERE refund_id=?1',refundId).first()).toBeNull();
+  // مفيش تصحيح في الإيراد الشهري ولا تراجع في التسويق: الأرقام زي ما كانت قبل الإيصال بالظبط.
+  expect((await monthlyRevenueRows(env.DB,...janArgs)).find(r=>r.currency==='USD')).toEqual(revBefore);
+  expect((await env.DB.prepare(SQL_UNDO).bind(...janArgs).all<{level:string;currency:string;net:number}>()).results.find(r=>r.level==='month'&&r.currency==='USD')).toEqual(undoBefore);
+  // الرصيد ما اترجعش (الاسترجاع مش موجود) ومشكلة المطابقة ظاهرة.
+  expect((await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots.find(l=>l.id===lot.id)!.balance).toBe(lot.balance-400);
+  expect((await stmt("SELECT issue FROM refund_cancellation_issues WHERE source_id=?1",refundId).all<{issue:string}>()).results.map(r=>r.issue)).toEqual(['receipt_without_restore']);
+  // التغطية ما اتحررتش: موافقة جديدة بـ700 على تخصيص اتخصم منه 400 (فاضل 600) مرفوضة.
+  await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:700,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:700}],credit_lot_id:lot.id})).rejects.toMatchObject({code:'conflict'});
+  // إعادة النداء conflict مش نجاح — الاكتمال شرط الريبلي.
+  await expect(cancelRefund(ctx(owner),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'conflict',message:'refund cancellation incomplete'});
+},120000);
+it('reversal without receipt: reversal excluded from net cash, coverage held, reconciliation issue shown, replay conflicts as incomplete',async()=>{
+  await setup();
+  const {f,paymentId,allocations}=await legacyPayment();
+  const refundId=await cashRefund(paymentId,allocations,300);
+  const cutoff='2026-12-31T00:00:00.000Z';
+  const netBefore=(await netCashByRootFamily(env.DB,cutoff)).find(r=>r.family_root_id===f&&r.currency==='USD');
+  // نية + عكس منشور، بلا إيصال.
+  await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refundId,at);
+  const journalId=await craftReversal(refundId);
+  expect(journalId).toBeTruthy();
+  // العكس بلا إيصال ما يتحسبش في صافي النقد.
+  const netAfter=(await netCashByRootFamily(env.DB,cutoff)).find(r=>r.family_root_id===f&&r.currency==='USD');
+  expect(netAfter).toBeDefined();
+  expect(netAfter).toEqual(netBefore);
+  expect((await stmt("SELECT issue FROM refund_cancellation_issues WHERE source_id=?1",refundId).all<{issue:string}>()).results.map(r=>r.issue)).toEqual(['cancellation_without_receipt']);
+  // التغطية محجوزة: موافقة 500 على تخصيص 600 اتخصم منه 300 مرفوضة.
+  await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:500,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:500}]})).rejects.toMatchObject({code:'conflict',message:'refund allocation already reserved'});
+  await expect(cancelRefund(ctx(owner),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'conflict',message:'refund cancellation incomplete'});
+},120000);
+it('an incomplete cancellation fences the month close at the database level, not only in the service path',async()=>{
+  await setup();
+  const {paymentId,allocations}=await legacyPayment();
+  const refundId=await cashRefund(paymentId,allocations,100,1);
+  await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refundId,at);
+  // إدخال خام مباشر (متجاوز مسار الخدمة) يتمنع بقفل القاعدة نفسه.
+  await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-02',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);
 },120000);

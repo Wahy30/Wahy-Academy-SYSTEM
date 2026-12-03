@@ -22,7 +22,7 @@ const SRC="SELECT r.family_id AS root,XX.currency,XX.amount,COALESCE(t.campaign_
 const CASH_CORRECTED=" AND NOT "+cashCorrectedExists(POSTED_NOW);
 const PAY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='payment' AND p.paid_at>=?1 AND p.paid_at<?2"+CASH_CORRECTED;
 const REF_SRC="refunds rf JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rf.created_at>=?1 AND rf.created_at<?2";
-const UNDO_SRC="refunds rf JOIN refund_cancellation_receipts rc ON rc.refund_id=rf.id JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rc.completed_at>=?1 AND rc.completed_at<?2";
+const UNDO_SRC="refunds rf JOIN refund_cancellation_receipts rc ON rc.refund_id=rf.id JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rc.completed_at>=?1 AND rc.completed_at<?2 AND (rf.credit_lot_id IS NULL OR EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=rf.id))";
 const LEGACY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='refund' AND p.paid_at>=?1 AND p.paid_at<?2";
 const q=(src:string,alias:string,families:boolean)=>firstTouchCte()+`,src AS (${SRC.replaceAll('XX',alias)}${src})
 SELECT 'month' AS level,NULL AS campaign_id,currency,${families?'COUNT(DISTINCT root)':'0'} AS families,SUM(amount) AS net FROM src GROUP BY currency

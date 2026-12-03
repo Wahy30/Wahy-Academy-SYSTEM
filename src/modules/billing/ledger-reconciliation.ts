@@ -47,9 +47,9 @@ export async function readLedgerHealth(ctx:Ctx){
       FROM journal_entries j WHERE j.currency=c.currency AND j.status='posted') AS unbalanced_journal_entries,
     (SELECT SUM(CASE WHEN NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=p.id AND a.currency=p.currency AND a.deleted_at IS NULL) THEN 1 ELSE 0 END)
       FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_without_allocation,
-    (SELECT SUM(CASE WHEN (SELECT SUM(r.amount) FROM refunds r WHERE r.payment_id=p.id AND r.currency=p.currency AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=r.id))>p.amount THEN 1 ELSE 0 END)
+    (SELECT SUM(CASE WHEN (SELECT SUM(r.amount) FROM refunds r WHERE r.payment_id=p.id AND r.currency=p.currency AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=r.id) OR (r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=r.id))))>p.amount THEN 1 ELSE 0 END)
       FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_with_excess_refunds,
-    (SELECT SUM(CASE WHEN EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p.id AND r.currency<>p.currency AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=r.id)) THEN 1 ELSE 0 END)
+    (SELECT SUM(CASE WHEN EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p.id AND r.currency<>p.currency AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=r.id) OR (r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=r.id)))) THEN 1 ELSE 0 END)
       FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_with_currency_mismatched_refunds
     FROM (${CURRENCIES.map((_,i)=>'SELECT ?'+(i+1)+' AS currency').join(' UNION ALL ')}) c`).bind(...CURRENCIES).all<Counts>()).results;
   return {by_currency:Object.fromEntries(CURRENCIES.map(currency=>{

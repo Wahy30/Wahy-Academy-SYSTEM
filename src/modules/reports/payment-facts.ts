@@ -76,7 +76,7 @@ const netSql=FAMILY_ROOTS_CTE+`,
  UNION ALL
  SELECT j.id,p.family_id,j.currency FROM journal_entries j JOIN journal_entries o ON o.id=j.reversal_of AND o.source_type='refund'
  JOIN refunds r ON r.id=o.source_id JOIN payments p ON p.id=r.payment_id AND p.currency=r.currency AND p.kind='payment'
- WHERE j.source_type='journal_reversal' AND j.status='posted' AND j.currency=o.currency AND j.posted_at<?1 AND j.posting_date<=?2
+ WHERE j.source_type='journal_reversal' AND j.status='posted' AND j.currency=o.currency AND j.posted_at<?1 AND j.posting_date<=?2 AND EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=r.id) AND (r.credit_lot_id IS NULL OR EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=r.id))
  )
  SELECT m.family_id AS family_root_id,j.currency,CAST(SUM(l.debit-l.credit) AS TEXT) AS net_cash_minor
  FROM customer_journals j LEFT JOIN family_roots m ON m.id=j.family_id

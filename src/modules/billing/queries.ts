@@ -60,7 +60,7 @@ export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Pr
         UNION ALL
         SELECT f.currency,0,CASE WHEN EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal') THEN 0 ELSE f.amount END,CASE WHEN EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal') THEN f.amount ELSE 0 END,0,0,0 FROM refunds f WHERE f.created_at>=?1 AND f.created_at<?2
         UNION ALL
-        SELECT f.currency,0,CASE WHEN EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal') THEN 0 ELSE -f.amount END,CASE WHEN EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal') THEN -f.amount ELSE 0 END,0,0,0 FROM refunds f JOIN refund_cancellation_receipts rc ON rc.refund_id=f.id WHERE rc.completed_at>=?1 AND rc.completed_at<?2
+        SELECT f.currency,0,CASE WHEN EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal') THEN 0 ELSE -f.amount END,CASE WHEN EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal') THEN -f.amount ELSE 0 END,0,0,0 FROM refunds f JOIN refund_cancellation_receipts rc ON rc.refund_id=f.id WHERE rc.completed_at>=?1 AND rc.completed_at<?2 AND (f.credit_lot_id IS NULL OR EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=f.id))
         UNION ALL
         SELECT currency,0,0,0,0,0,1 FROM payments WHERE kind='refund' AND deleted_at IS NULL AND ((paid_at>=?1 AND paid_at<?2) OR (created_at>=?1 AND created_at<?2))
         UNION ALL

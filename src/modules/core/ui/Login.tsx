@@ -5,31 +5,28 @@ type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };
 
 /** شاشة الدخول: كلمة السر ← كود 2FA (أو تفعيله أول مرة للمالك والإدارة). */
-export function Login({ onDone }: { onDone: () => void }) {
-  const [step, setStep] = useState<Step>('password');
-  const [username, setUsername] = useState('');
+export type ResetLink = { u: string; c: string };
+/** يقرا لينك الاستعادة (#reset?u=...&c=...) مرة واحدة ويمسحه من العنوان. بيتنده من App قبل أي فحص جلسة (QA-I47/I50). */
+export function takeResetLink(): ResetLink | null {
+  const h = window.location.hash;
+  if (!h.startsWith('#reset')) return null;
+  const q = new URLSearchParams(h.slice(h.indexOf('?') + 1));
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  return { u: q.get('u') ?? '', c: (q.get('c') ?? '').toUpperCase() };
+}
+export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; resetLink?: ResetLink | null; onLeave?: () => void }) {
+  const [step, setStep] = useState<Step>(resetLink ? 'reset' : 'password');
+  const [username, setUsername] = useState(resetLink?.u ?? '');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [enroll, setEnroll] = useState<{ secret: string; uri: string } | null>(null);
-  const [resetCode, setResetCode] = useState('');
+  const [resetCode, setResetCode] = useState(resetLink?.c ?? '');
   const [newPassword, setNewPassword] = useState('');
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
-
-  // لينك الاستعادة من الإيميل (#reset?u=...&c=...) يعبي اسم المستخدم والكود — وبيتمسح من العنوان فورًا.
-  useEffect(() => {
-    const h = window.location.hash;
-    if (!h.startsWith('#reset')) return;
-    const q = new URLSearchParams(h.slice(h.indexOf('?') + 1));
-    const u = q.get('u') ?? '', c = q.get('c') ?? '';
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    if (u) setUsername(u);
-    if (c) setResetCode(c.toUpperCase());
-    setStep('reset');
-  }, []);
 
   const go = (r: Next) => {
     setCode('');
@@ -43,7 +40,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     setError(null);
     setBusy(true);
     try {
-      if (step === 'reset' && done) { setDone(false); setStep('password'); return; }
+      if (step === 'reset' && done) { setDone(false); setStep('password'); onLeave?.(); return; }
       if (step === 'password') {
         const r = await api<Next>('POST', '/auth/login', { username, password });
         setPassword('');

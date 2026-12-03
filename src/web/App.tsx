@@ -7,7 +7,7 @@ import { dropAllLocalDrafts } from './local-drafts';
 import { Navigation, pageGroup, pageLabel } from './Navigation';
 import { Home } from './Home';
 import { Icon } from './icons';
-import { Login } from '../modules/core/ui/Login';
+import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
 import { isDriveReturn } from '../modules/core/ui/BackupSettings';
@@ -139,6 +139,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
 }
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false), [logoutFailed, setLogoutFailed] = useState(false), [bootError, setBootError] = useState(false);
+  const [resetLink, setResetLink] = useState<ResetLink | null>(() => takeResetLink()); // QA-I47/I50: لينك الاستعادة بيتقري قبل أي فحص جلسة ومبيتمسحش بتغيير المستخدم
   const current = useRef<Me | null | undefined>(undefined), epoch = useRef(0), logoutPending = useRef(false);
   const commitSession = useCallback((next: Me | null) => {
     const old = current.current;
@@ -179,6 +180,7 @@ export function App() {
     }
     logoutPending.current = false; setLoggingOut(false);
   };
+  if (resetLink) return <Login onDone={refresh} resetLink={resetLink} onLeave={() => setResetLink(null)} />;
   if (loggingOut) return <main role="status">جاري تسجيل الخروج…</main>;
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
     <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>

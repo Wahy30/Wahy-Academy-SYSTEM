@@ -7,15 +7,16 @@ import { Corrections } from '../../modules/billing/ui/Corrections';
 const me: Me = { user: { id: 'fictional-owner', name: 'تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'settings.manage', 'families.read', 'account.self'] };
 const PAY = '01J00000000000000000000001', PAY2 = '01J00000000000000000000002', INV = '01J00000000000000000000009', FAM = '01J00000000000000000000008';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
-const facts = (id: string, reversed = false) => ({ payment: { id, family_id: FAM, amount: 12000, currency: 'USD', paid_at: '2026-11-30T10:00:00.000Z', kind: 'payment', reversed, refunded: 0 }, allocations: [{ id: '01J00000000000000000000007', invoice_id: INV, amount: 12000 }] });
+const facts = (id: string, reversed = false) => ({ payment: { id, family_id: FAM, amount: 12000, currency: 'USD', paid_at: '2026-11-30T10:00:00.000Z', kind: 'payment', reversed, refunded: 0 }, allocations: [{ id: '01J00000000000000000000007', invoice_id: INV, amount: 12000, invoice_status: reversed ? 'open' : 'paid', invoice_balance: reversed ? 12000 : 0 }] });
 describe('payment reversal form', () => {
-  let host: HTMLDivElement, root: Root, fetch: ReturnType<typeof vi.fn>;
+  let host: HTMLDivElement, root: Root, fetch: ReturnType<typeof vi.fn>, reversed: boolean;
   beforeEach(() => {
+    reversed = false;
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     fetch = vi.fn(async (u: string, init?: RequestInit) => {
       const url = String(u);
-      if (url.includes('/allocations')) return json(facts(url.includes(PAY2) ? PAY2 : PAY));
-      if (url.includes('/billing/payment-reversals')) return json({ reversal_id: '01J00000000000000000000006' });
+      if (url.includes('/allocations')) return json(facts(url.includes(PAY2) ? PAY2 : PAY, reversed));
+      if (url.includes('/billing/payment-reversals')) { if (init?.method === 'POST') reversed = true; return json({ reversal_id: '01J00000000000000000000006' }); }
       if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [] });
       if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
       void init; return json({ families: [], teachers: [], rows: [], next_cursor: null });
@@ -50,6 +51,21 @@ describe('payment reversal form', () => {
     await act(async () => submit.click());
     const post = fetch.mock.calls.find(([u, i]) => String(u).includes('/billing/payment-reversals') && i?.method === 'POST')!;
     expect(JSON.parse(String(post[1]!.body))).toMatchObject({ payment_id: PAY, currency: 'USD', mode: 'cash_correction', reason_code: 'recording_error', reversal_reason: 'قبض مسجل بالخطأ' });
+    // ChatGPT M206-M02: رسالة نجاح خاصة بالوضع + حالة كل فاتورة متأثرة ورصيدها الفعلي بعد التحديث.
+    expect(section().textContent).toContain('اتعكست الدفعة كتصحيح نقدي مسجل في الدفاتر');
+    expect(section().textContent).not.toContain('والفواتير رجعت مفتوحة بالمبلغ ده');
+    expect(section().textContent).toContain('مفتوحة');
+  });
+  it('to_credit success says the amount became family credit, not a cash refund, and shows the resulting invoice state', async () => {
+    await act(async () => root.render(<Corrections me={me} />));
+    await load(PAY);
+    const modeSel = Array.from(section().querySelectorAll('select')).find((s) => s.querySelector('option')?.getAttribute('value') === 'cash_correction')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(modeSel, 'to_credit'); modeSel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => typeInto(section().querySelector('textarea')!, 'قبض مسجل بالخطأ'));
+    await act(async () => section().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => button('اعكس الدفعة').click());
+    expect(section().textContent).toContain('المبلغ بقى رصيد للأسرة، مش مرتجع نقدي');
+    expect(section().textContent).toContain('مفتوحة');
   });
   it('Dot 13: the recorder cannot reverse their own payment — the notice names that, not the generic permission text', async () => {
     fetch.mockImplementation(async (u: string, init?: RequestInit) => {

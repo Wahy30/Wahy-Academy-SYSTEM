@@ -10,7 +10,7 @@ import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing
 import { currentPeriod,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
-const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0';
+const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0',revised='01ARZ3NDEKTSV4RRFFQ69G5FB3';
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const uuid1='12345678-1234-4234-8234-123456789abc',uuid2='12345678-1234-4234-8234-123456789abd';
 const capPolicy:Policy={actor_role:'admin',cap_bps:1250,standard_cap_bps:1250};
@@ -19,7 +19,7 @@ const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
 function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput}}={}){
-  let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0;
+  let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
@@ -32,7 +32,12 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
       const p=preview(input as DraftInput,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);facts=p.facts;if(options.uncertainSave&&++saveCalls===1)throw new Error('FICTIONAL_PRIVATE');return response({draft_id:draft});
     }
     if(options.forbiddenDraftId&&u.pathname==='/api/billing/invoice-drafts/'+options.forbiddenDraftId&&method==='GET')return response({error:{code:'forbidden',message:'صلاحيتك مش بتكفي'}},403);
-    if(options.seedDraft&&u.pathname==='/api/billing/invoice-drafts/'+options.seedDraft.id&&method==='GET'){const p=preview(options.seedDraft.input,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);return response({...p.facts,id:options.seedDraft.id,status:'draft',version:3,invoice_id:null,standard_cap_bps:1250,owner_override:0});}
+    if(options.seedDraft&&u.pathname==='/api/billing/invoice-drafts/'+options.seedDraft.id+'/revise'&&method==='POST'){
+      const {draft:input,reason_code}=JSON.parse(String(init?.body));if(typeof reason_code!=='string')return response({error:{code:'validation'}},400);
+      const p=preview(input as DraftInput,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);revisedFacts=p.facts;return response({draft_id:revised});
+    }
+    if(revisedFacts&&u.pathname==='/api/billing/invoice-drafts/'+revised&&method==='GET')return response({...revisedFacts,id:revised,status:'draft',version:1,invoice_id:null,standard_cap_bps:1250,owner_override:0});
+    if(options.seedDraft&&u.pathname==='/api/billing/invoice-drafts/'+options.seedDraft.id&&method==='GET'){const p=preview(options.seedDraft.input,capPolicy);if(!p.ok)return response({error:{code:'validation'}},400);return response({...p.facts,id:options.seedDraft.id,status:revisedFacts?'superseded':'draft',version:revisedFacts?4:3,invoice_id:null,standard_cap_bps:1250,owner_override:0});}
     if(u.pathname==='/api/billing/invoice-drafts/'+draft&&method==='GET'){
       if(!facts&&options.confirmedInitially){const canned=preview({family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]},capPolicy);if(canned.ok)facts=canned.facts;} // فاتورة «اتأكدت من مكان تاني»: الخادم عنده بياناتها حتى لو الجهاز ده معملش حفظ
       return response(facts?{...facts,...(options.badDraft?{total:facts.total+1}:{}),id:draft,status:confirmed?'confirmed':'draft',version:confirmed?2:1,invoice_id:confirmed?invoice:null,standard_cap_bps:1250,owner_override:options.ownerOverride?1:0}:null);
@@ -87,6 +92,24 @@ it('refuses to open a draft that belongs to a different family',async()=>{
   expect(h.textContent).toContain('المسودة دي مش للأسرة دي');
   expect(h.querySelector('fieldset')).toBeNull();
   await act(async()=>r.unmount());h.remove();vi.unstubAllGlobals();
+});
+it('after a revision the browser hash follows the new draft id, so a reload reopens the revised draft',async()=>{
+  localStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValue(uuid2)});
+  window.location.hash='#/issueInvoice/'+family+'?draft='+draft;
+  const seed:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
+  const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
+  vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seed}}));
+  await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+  expect(h.textContent).toContain('تعديل مسودة فاتورة');
+  const btn=(l:string)=>Array.from(h.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===l)!;
+  const reasonSel=Array.from(h.querySelectorAll('select')).find(s=>s.querySelector('option')?.textContent==='اختر السبب')!;
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')!.set!.call(reasonSel,'correction');reasonSel.dispatchEvent(new Event('change',{bubbles:true}));});
+  await act(async()=>btn('معاينة الفاتورة').click());
+  await act(async()=>btn('حفظ تعديل المسودة').click());
+  expect(h.textContent).toContain('المسودة المحفوظة');
+  expect(window.location.hash).toContain('draft='+revised);
+  expect(window.location.hash).not.toContain('draft='+draft);
+  await act(async()=>r.unmount());h.remove();window.location.hash='';vi.unstubAllGlobals();
 });
 describe('sales invoice pilot',()=>{
   let host:HTMLDivElement,root:Root;

@@ -9,7 +9,7 @@ import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, invoiceSettlement,
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
-import { guardPossibleDuplicate,closeSupersededRequests } from './duplicates';
+import { guardPossibleDuplicate } from './duplicates';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date;appEnv?:unknown}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
@@ -105,8 +105,8 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   checkAllocationLimit(v.allocations.length,limit);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   let pending:Awaited<ReturnType<typeof guardPossibleDuplicate>>=[];
+  // الإقرار بيسجّل الدفعة المنفصلة بس — مفيش رفض تلقائي للطلبات المطابقة بدون دليل إيصال؛ الطلب يفضل معلق لمراجعة منفصلة.
   const result=await planPayment(ctx,v,identity,{duplicateAck:v.duplicate_ack,beforeWrite:async()=>{pending=await guardPossibleDuplicate(ctx,v,v.duplicate_ack===true,null,true);}});
-  await closeSupersededRequests(ctx,pending,result.payment_id);
   try{await ctx.tx.commit();}
   catch(e){
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

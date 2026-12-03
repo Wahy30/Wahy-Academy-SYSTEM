@@ -41,7 +41,7 @@ export const paymentAllocations: RouteHandler = async (c) => {
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
     .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
   if (!p) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
-  const { results } = await ctx.db.prepare('SELECT id,invoice_id,amount FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY id LIMIT 50').bind(id).all<{ id: string; invoice_id: string; amount: number }>();
+  const { results } = await ctx.db.prepare(`SELECT a.id,a.invoice_id,a.amount,i.status AS invoice_status,i.total-(${ALLOCATED}) AS invoice_balance FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.id LIMIT 50`).bind(id).all<{ id: string; invoice_id: string; amount: number; invoice_status: string; invoice_balance: number }>();
   return c.json({ payment: { ...p, reversed: p.reversed === 1 }, allocations: results });
 };
 export const reversePaymentRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await reversePayment(ctx, await readJson(c.req.raw))); };

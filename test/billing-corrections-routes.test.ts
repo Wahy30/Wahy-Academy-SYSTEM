@@ -1,7 +1,7 @@
 // Ahmed 29 Nov 2026: overdue, reversal and refund screens. Route adapters only; the services keep their own tests.
 // Fictional data and local D1 only.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { active, env, invoice, refundGate, run } from './support/accounting-review-2';
+import { active, env, invoice, refundGate, run, ulid } from './support/accounting-review-2';
 import { createCard, req, resetFamilies } from './support/families-harness';
 
 beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment'); });
@@ -31,6 +31,16 @@ describe('finance correction routes', () => {
   });
   it('payment allocations: unknown payment is 404', async () => {
     expect((await req('GET', '/billing/payments/01HZZZZZZZZZZZZZZZZZZZZZZZ/allocations', 'owner')).status).toBe(404);
+  });
+  it('payment allocations carry the resulting invoice status and balance (ChatGPT M206-M02)', async () => {
+    const { id, f } = await invoice((await createCard('+12025550142')).family.id);
+    const pay = ulid(), alloc = ulid(), at = '2026-03-10T12:00:00.000Z';
+    await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,created_by,updated_at) VALUES(?1,?2,'payment',300,'USD',?3,?4,?5,NULL,?3,'user:u_admin',?3)", pay, f, at, 'a'.repeat(63) + '1', 'b'.repeat(63) + '2');
+    await run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at) VALUES(?1,?2,?3,'USD',300,'partial',?4,?4)", alloc, pay, id, at);
+    await run("UPDATE invoices SET status='partial' WHERE id=?1", id);
+    const r = await req('GET', '/billing/payments/' + pay + '/allocations', 'admin');
+    expect(r.status).toBe(200);
+    expect(r.json.allocations).toEqual([expect.objectContaining({ id: alloc, invoice_id: id, amount: 300, invoice_status: 'partial', invoice_balance: 700 })]);
   });
   it('refund setup lists the other owner/admin and whether refunds are switched on', async () => {
     const off = await req('GET', '/billing/refund-setup', 'admin');

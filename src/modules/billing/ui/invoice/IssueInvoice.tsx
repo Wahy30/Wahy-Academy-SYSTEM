@@ -15,6 +15,7 @@ import { InvoiceReceipt } from './InvoiceReceipt';
 import { siblingLineDiscounts } from '../../../../shared/sibling-discount';
 import type { Discount,DraftInput,DraftView,Facts,FamilyData,InvoiceSubscription,LineEdit,Policy,Reason } from './types';
 import { loadLocalDraft,storeLocalDraft,dropLocalDraft } from '../../../../web/local-drafts';
+import { parseHash,toHash } from '../../../../web/hash-route';
 function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير غير متاحة</h3><p>تعذر الوصول إلى البيانات المطلوبة أو الخدمة غير مفعّلة لحسابك حاليًا. لم يتم افتراض أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
 const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'تكرار',service_cancelled:'إلغاء الخدمة',other:'سبب آخر'};
 function ReadFailure({code,message,retry}:{code:ApiErrorCode;message:string;retry:()=>void}){return ['forbidden','not_found','csrf','unauthorized','internal'].includes(code)?<Unavailable retry={retry}/>:<ErrorState message={code==='conflict'?RECORD_CONFLICT:message} retry={retry}/>;}
@@ -144,7 +145,9 @@ function Editor({me,data,policy:p,back,fromDraft}:{me:Me;data:FamilyData;policy:
       if(attempt.current.review!==snapshot)throw new Error('invoice attempt facts changed');
       return await saveDraft(me,attempt.current.review.input,p,attempt.current.key,s);
     }catch(e){conflictMessage=invoiceConflictMessage(e);throw e;}});
-    if(result.status==='success'){attempt.current=null;setSaved({id:result.data,facts:snapshot.facts});setEditing(false);setReview(null);setReason('');return;}
+    if(result.status==='success'){attempt.current=null;setSaved({id:result.data,facts:snapshot.facts});setEditing(false);setReview(null);setReason('');
+      if(previous&&previous.id!==result.data){const current=parseHash(window.location.hash);if(current?.args.draft===previous.id)window.history.replaceState(window.history.state,'',toHash({...current,args:{...current.args,draft:result.data}}));} // المراجعة بتنشئ مسودة جديدة: الهاش يتبع المُعرّف الجديد وإلا الريفرش يفتح القديمة الملغاة (Dot/Codex)
+      return;}
     if(!previous&&result.status==='uncertain'&&attempt.current){setMessage('نتيجة حفظ المسودة غير مؤكدة. يمكنك إعادة نفس محاولة الحفظ بنفس المفتاح والبيانات دون تغييرها.');return;}
     if(!previous&&result.status==='error'&&result.code==='conflict'){setCreateConflict(true);setMessage(conflictMessage??CREATE_CONFLICT);return;}
     if(!previous&&result.status==='error'){if(retry){setCreateConflict(true);setMessage('تعذر استرداد نتيجة محاولة الحفظ السابقة. راجع السجل المحاسبي قبل إنشاء مسودة أخرى.');if(['forbidden','not_found','csrf'].includes(result.code))setUnavailable(true);return;}attempt.current=null;}

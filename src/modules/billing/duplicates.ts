@@ -1,7 +1,5 @@
 import type { Ctx,PaymentFacts } from './service';
-import { ApiError } from '../../contracts/api';
 import { conflict } from './validation';
-import { guardRejectionReason } from './request-rejection';
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Seven elapsed UTC days since recording, inclusive. Exact total and complete allocation set;
@@ -26,17 +24,4 @@ export async function guardPossibleDuplicate(ctx:Ctx,v:PaymentFacts,ack:boolean,
   // Guard even an empty result, and bind an acknowledgment to the exact observed set.
   ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(json_array(kind,id,created_by)) FROM ('+sql+'))=?7',[...params,JSON.stringify(results.map(x=>[x.kind,x.id,x.created_by]))]);
   return results.filter(x=>x.kind==='request');
-}
-export async function closeSupersededRequests(ctx:Ctx,matches:Match[],paymentId:string){
-  if(!matches.length)return;
-  const note='superseded by payment '+paymentId,at=ctx.now.toISOString(),actor=ctx.tx.actor,p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||actor!=='user:'+p.userId)throw new ApiError('forbidden','request actor mismatch');
-  // Preserve maker/checker even for automatic rejection. No payment is committed if closure is not permitted.
-  if(matches.some(r=>r.created_by===actor))throw new ApiError('forbidden','cannot decide own payment request');
-  await guardRejectionReason(ctx,'duplicate',note);
-  for(const r of matches){
-    ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND created_by<>?2",[r.id,actor]);
-    ctx.tx.run("UPDATE payment_requests SET status='rejected',decided_by=?2,decided_at=?3,reason_code='duplicate',reason_note=?4,superseded_payment_id=?5,updated_at=?3 WHERE id=?1 AND status='pending'",
-      [r.id,actor,at,note,paymentId],{entity:'payment_requests',entityId:r.id,action:'reject',before:{status:'pending'},after:{status:'rejected',decided_by:actor,reason_code:'duplicate',has_reason_note:true,superseded_payment_id:paymentId,duplicate_ack:true}});
-  }
 }

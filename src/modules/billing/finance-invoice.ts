@@ -121,7 +121,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
     { sql: "SELECT 1 FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id) LIMIT 1",
       msg: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها دفعة مسجلة. لو الإلغاء مطلوب، استخدم «إلغاء الفاتورة» من نفس الشاشة — هيعكس الدفعة لرصيد الأسرة الأول.' },
     { sql: 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1',
-      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن في رصيد أسرة متطبّق عليها. الرصيد المتطبّق مش بيتفك تلقائيًا — راجع الحسابات لفك التخصيص الأول.' },
+      msg: 'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.' },
     { sql: "SELECT 1 FROM credit_notes n JOIN credit_note_history x ON x.note_id=n.id WHERE n.invoice_id=?1 AND x.status='confirmed' LIMIT 1",
       msg: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها إشعار دائن مؤكد. التصحيح في الحالة دي بيتعمل بمسار التصحيحات من شاشة التصحيحات.' },
     { sql: "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1",

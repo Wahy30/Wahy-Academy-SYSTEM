@@ -82,7 +82,7 @@ it('void: an invoice settled partly from credit or a credit note cannot be voide
   const withCredit = (extra: Record<string, unknown>) => ({ ...docWith('partial', 0), credit_applied: 0, credit_note_reduction: 0, ...extra });
   await open(withCredit({ credit_applied: 400 }), true);
   expect(voidBtn()).toBeUndefined();
-  expect(host.textContent).toContain('فمينفعش تتلغي من هنا');
+  expect(host.textContent).toContain('مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.');
   await open(withCredit({ credit_note_reduction: 400 }), true);
   expect(voidBtn()).toBeUndefined();
 });
@@ -142,4 +142,46 @@ it('PDF writer: valid single A4 page embedding the JPEG with a correct xref tabl
   const offs = [...txt.slice(xr).matchAll(/(\d{10}) 00000 n/g)].map(m => Number(m[1]));
   expect(offs).toHaveLength(5); offs.forEach((o, i) => expect(txt.slice(o, o + 7)).toBe(`${i + 1} 0 obj`));
   expect(() => buildImagePdf(new Uint8Array([1, 2, 3, 4]), 10, 10)).toThrow();
+});
+
+// return-to-draft button (queue item 1): unpaid issued invoice only, Arabic reason required, success opens the replacement draft
+async function openRet(doc: unknown, retImpl: (me: unknown, id: string, reason: string) => Promise<{ invoice_id: string; draft_id: string; replay: boolean }>, onEditDraft?: (familyId: string, draftId: string) => void) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc, canVoid: () => true, returnToDraft: retImpl }));
+  vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
+  HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+  URL.createObjectURL ||= () => 'blob:x'; URL.revokeObjectURL ||= () => {};
+  const { OpenInvoice } = await import('../../modules/billing/ui/invoice/OpenInvoice');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(<OpenInvoice me={{ user: { role: 'owner' } } as never} id={base.id} onClose={() => {}} onEditDraft={onEditDraft} />); });
+  await act(async () => { await new Promise(r => setTimeout(r, 3300)); });
+}
+const retBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إرجاع لمسودة');
+it('unpaid issued invoice: return-to-draft asks for an Arabic reason and opens the replacement draft', { timeout: 30000 }, async () => {
+  const calls: string[] = [];
+  const retImpl = async (_me: unknown, _id: string, reason: string) => { calls.push(reason); return { invoice_id: base.id, draft_id: '01JDRAFTABCDEFGHJKMNPQRSTV', replay: false }; };
+  const edits: string[] = [];
+  await openRet(docWith('open', 0), retImpl, (fam, draft) => edits.push(fam + '|' + draft));
+  expect(retBtn()).toBeDefined();
+  await act(async () => { retBtn()!.click(); });
+  const input = host.querySelector('.open-invoice-void input') as HTMLInputElement;
+  const confirm = [...host.querySelectorAll('button')].find(b => b.textContent === 'تأكيد الإرجاع لمسودة') as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'غلط في بند الاشتراك'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => { confirm.click(); });
+  expect(calls).toEqual(['غلط في بند الاشتراك']);
+  expect(edits).toEqual(['01JFAMABCDEFGHJKMNPQRSTVWX|01JDRAFTABCDEFGHJKMNPQRSTV']);
+});
+it('paid or void invoice: no return-to-draft button; credit hint uses the agreed wording', { timeout: 30000 }, async () => {
+  await openRet(docWith('paid', 500), async () => { throw new Error('must not be called'); });
+  expect(retBtn()).toBeUndefined();
+  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
+  await openRet(docWith('void', 0), async () => { throw new Error('must not be called'); });
+  expect(retBtn()).toBeUndefined();
+  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
+  await openRet({ ...docWith('open', 0), credit_applied: 100 }, async () => { throw new Error('must not be called'); });
+  expect(retBtn()).toBeUndefined();
+  expect(host.textContent).toContain('مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.');
+  expect(host.textContent).not.toContain('شاشة المتأخرات والتصحيحات');
 });

@@ -131,4 +131,22 @@ describe('overdue table invoice id (QA على 02l)', () => {
     const labels = Array.from(host.querySelectorAll('.overdue-table tbody tr:first-child td')).map((td) => td.getAttribute('data-label'));
     expect(labels).toEqual(['الأسرة', 'الاستحقاق', 'الإجمالي', 'المسدد', 'المتبقي', 'الحالة', 'الفاتورة']);
   });
+  it('Dot 39 item 4: «المسدد» يعرض قيمة غير صفرية لصف مسدد جزئيًا وصفرًا لصف غير مسدد، والمتبقي بجانبه', async () => {
+    const INV2 = '01HZZZZZZZZZZZZZZZZZZ00002';
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+      const url = String(u);
+      if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [
+        { id: INV, family_id: FAM, due_date: '2026-11-20', total: 4000, allocated: 1500, balance: 2500, currency: 'USD', marked: false },
+        { id: INV2, family_id: FAM, due_date: '2026-11-21', total: 3000, allocated: 0, balance: 3000, currency: 'USD', marked: true }] });
+      if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
+      return json({ families: [{ id: FAM, parent_name: 'أسرة وهمية' }], teachers: [], rows: [], next_cursor: null });
+    }));
+    await act(async () => root.render(<Corrections me={me} />));
+    const rows = Array.from(host.querySelectorAll('.overdue-table tbody tr'));
+    const cell = (r: Element, l: string) => r.querySelector('td[data-label="' + l + '"]')!.textContent!.replace(/[^0-9٠-٩]/g, '');
+    expect(rows).toHaveLength(2);
+    expect(cell(rows[0], 'المسدد')).not.toBe(cell(rows[1], 'المسدد'));
+    expect(cell(rows[0], 'المسدد')).not.toMatch(/^[0٠]+$/);
+    expect(cell(rows[1], 'المسدد')).toMatch(/^[0٠]+$/);
+  });
 });

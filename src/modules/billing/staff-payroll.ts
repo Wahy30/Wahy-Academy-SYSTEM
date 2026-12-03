@@ -5,7 +5,7 @@ import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
 import { ApiError } from '../../contracts/api';
-import { fields,sourceId,code,date,guardActor,ledgerConflict } from './ledger-common';
+import { fields,sourceId,code,date,label,guardActor,ledgerConflict } from './ledger-common';
 import { amount,currency,correctionKey } from './correction-common';
 import { payrollDay,payrollVersion } from './payroll';
 import { expenseCategory } from './expenses';
@@ -32,11 +32,11 @@ async function staffPayrollRead(ctx:Ctx){
 export const STAFF_PAY_TYPES=['sessions','fixed_salary','commission','bonus'] as const;
 export type StaffPayType=typeof STAFF_PAY_TYPES[number];
 const payType=(v:unknown):StaffPayType=>{if(typeof v!=='string'||!(STAFF_PAY_TYPES as readonly string[]).includes(v))return invalid('invalid staff payroll pay type');return v as StaffPayType;};
-export interface StaffPayrollInput{staff_member_id:string;pay_type:StaffPayType;currency:Currency;amount:number;period_start:string;period_end:string}
+export interface StaffPayrollInput{staff_member_id:string;pay_type:StaffPayType;currency:Currency;amount:number;period_start:string;period_end:string;source_ref:string|null}
 interface Membership{staff_member_version:number;department_code:string;department_version:number;counts_as_acquisition_cost:number;category_code:string}
 export type StaffPayrollFacts=StaffPayrollInput&Membership;
 export interface StaffPayrollState extends StaffPayrollFacts{id:string;payroll_id:string;version:number;status:'draft'|'cancelled'|'confirmed'|'voided';journal_id:string|null;category_version_id:string|null;posting_date:string|null;reason_code:string|null;created_at:string;created_by:string}
-const INPUT=['staff_member_id','pay_type','currency','amount','period_start','period_end'] as const;
+const INPUT=['staff_member_id','pay_type','currency','amount','period_start','period_end','source_ref'] as const;
 const CONFIG=['staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code'] as const;
 const STATE='SELECT * FROM staff_payroll_state WHERE payroll_id=?1';
 export const staffPayrollState=(db:D1Database,id:string)=>db.prepare(STATE).bind(id).first<StaffPayrollState>();
@@ -44,9 +44,13 @@ const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM staff_p
 const isConflict=(e:unknown)=>ledgerConflict(e)||/billing_staff_payroll_(conflict|immutable)|UNIQUE constraint failed: staff_payroll_/i.test(String(e));
 async function commit(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(isConflict(e))return conflict('staff payroll changed; reload');throw e;}}
 function input(ctx:Ctx,raw:unknown):StaffPayrollInput{
-  const v=fields(raw,INPUT),period_start=date(v.period_start),period_end=payrollDay(ctx,v.period_end);
+  // source_ref اختياري (كودكس 1): بيتملى null لو غايب عشان يفضل الشكل ثابت للتكرار والمقارنة.
+  const o=raw!==null&&typeof raw==='object'&&!Array.isArray(raw)?{...(raw as Record<string,unknown>)}:raw;
+  if(o!==null&&typeof o==='object'&&!Object.prototype.hasOwnProperty.call(o,'source_ref'))(o as Record<string,unknown>).source_ref=null;
+  const v=fields(o,INPUT),period_start=date(v.period_start),period_end=payrollDay(ctx,v.period_end);
   if(period_start>period_end||period_start.slice(0,7)!==period_end.slice(0,7))return invalid('invalid staff payroll month');
-  return {staff_member_id:sourceId(v.staff_member_id),pay_type:payType(v.pay_type),currency:currency(v.currency),amount:amount(v.amount),period_start,period_end};
+  const source_ref=v.source_ref===null?null:label(v.source_ref);
+  return {staff_member_id:sourceId(v.staff_member_id),pay_type:payType(v.pay_type),currency:currency(v.currency),amount:amount(v.amount),period_start,period_end,source_ref};
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Department and category are derived from the canonical staff identity, not supplied by the client.
@@ -60,14 +64,16 @@ async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFac
 }
 // Design §3 and teacher 0043:93–96/payroll-ledger.ts:42–45: for staff reserve open drafts too, without altering teachers.
 // مراجعة جيميناي 7 (رِلي المنسق 3:39:47 م): التداخل على sessions/fixed_salary بس، وصفوف NULL القديمة wildcard. bonus/commission: idempotency + منع التكرار الدقيق.
-const OVERLAP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND period_start<=?3 AND period_end>=?4 AND (pay_type IS NULL OR (pay_type=?5 AND ?5 IN ('sessions','fixed_salary')))";
-const EXACT_DUP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND pay_type=?3 AND period_start=?4 AND period_end=?5 AND amount=?6";
+// كودكس 2 (رِلي المنسق 3:59:22 م): wildcard الـNULL القديم على sessions/fixed_salary بس — مفيش حاجة بتمنع تعدد المكافآت/العمولات غير منع التكرار الدقيق.
+const OVERLAP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND period_start<=?3 AND period_end>=?4 AND ?5 IN ('sessions','fixed_salary') AND (pay_type IS NULL OR pay_type=?5)";
+// كودكس 1: التكرار الدقيق بالعملة ومرجع المصدر (NULL-safe IS) — عمولتين بنفس القيمة من دفعتين مختلفتين مسموحين.
+const EXACT_DUP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND pay_type=?3 AND period_start=?4 AND period_end=?5 AND amount=?6 AND currency=?7 AND source_ref IS ?8";
 async function guardOverlap(ctx:Ctx,id:string,f:StaffPayrollInput){
   const args=[f.staff_member_id,id,f.period_end,f.period_start,f.pay_type];
   if(await ctx.db.prepare(OVERLAP).bind(...args).first())return conflict('staff payroll period overlaps open document');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+OVERLAP+')',args);
   if(f.pay_type==='bonus'||f.pay_type==='commission'){
-    const dupArgs=[f.staff_member_id,id,f.pay_type,f.period_start,f.period_end,f.amount];
+    const dupArgs=[f.staff_member_id,id,f.pay_type,f.period_start,f.period_end,f.amount,f.currency,f.source_ref??null];
     if(await ctx.db.prepare(EXACT_DUP).bind(...dupArgs).first())return conflict('staff payroll duplicates an open document');
     ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+EXACT_DUP+')',dupArgs);
   }
@@ -76,8 +82,8 @@ function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM st
 function stageHistory(ctx:Ctx,id:string,version:number,status:'draft'|'cancelled',f:StaffPayrollFacts,reason:string|null=null){
   if(!Number.isSafeInteger(version)||version<1)return conflict('staff payroll version exhausted');
   const h=ulid();
-  ctx.tx.run('INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,pay_type,currency,amount,period_start,period_end,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)',
-    [h,id,version,status,f.staff_member_id,f.staff_member_version,f.department_code,f.department_version,f.counts_as_acquisition_cost,f.category_code,f.pay_type,f.currency,f.amount,f.period_start,f.period_end,reason,ctx.now.toISOString(),ctx.tx.actor],
+  ctx.tx.run('INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,pay_type,currency,amount,period_start,period_end,source_ref,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)',
+    [h,id,version,status,f.staff_member_id,f.staff_member_version,f.department_code,f.department_version,f.counts_as_acquisition_cost,f.category_code,f.pay_type,f.currency,f.amount,f.period_start,f.period_end,f.source_ref,reason,ctx.now.toISOString(),ctx.tx.actor],
     {entity:'staff_payroll_history',entityId:h,action:status,after:{payroll_id:id,version,status,category_code:f.category_code,pay_type:f.pay_type,currency:f.currency,amount:f.amount,period_start:f.period_start,period_end:f.period_end,reason_code:reason}});
 }
 function replay(e:StaffPayrollState,v:StaffPayrollInput,actor:string){

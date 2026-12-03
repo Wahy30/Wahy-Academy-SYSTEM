@@ -8,6 +8,8 @@ ALTER TABLE staff_payroll_history ADD COLUMN pay_type TEXT;
 -- بند 5: استثناء المالك الوحيد علامة تاريخية على صف الاعتماد نفسه، نطاقها مرتبات العاملين بس.
 ALTER TABLE staff_payroll_history ADD COLUMN sole_owner_exception INTEGER CHECK(sole_owner_exception IS NULL OR sole_owner_exception IN (0,1));
 -- كودكس 3 (رِلي المنسق 3:44:36 م): أثر الاعتماد يفضل ظاهر على آخر حالة حتى بعد الإبطال — مش مدفون في النسخ القديمة بس.
+-- كودكس 1 (رِلي المنسق 3:59:22 م): مرجع المصدر الاختياري (مثلًا رقم الدفعة اللي طلعت منها العمولة) بيفرق بين مستحقين بنفس القيمة من مصدرين مختلفين.
+ALTER TABLE staff_payroll_history ADD COLUMN source_ref TEXT;
 ALTER TABLE staff_payroll_history ADD COLUMN confirmed_at TEXT;
 ALTER TABLE staff_payroll_history ADD COLUMN confirmed_by TEXT;
 -- 2) جدول الربط (القسم، pay_type) ← التصنيف — مصدر الحقيقة الوحيد للتصنيف (مراجعة 5)، ومُدار بنسخ زي 0066 (مراجعة 6): مالك بس، مفيش حذف، التصنيف مصروف نشط مش ads ولا teacher_pay. الـaudit على تغييراته مع مسار الصيانة في م230/م231.
@@ -29,6 +31,7 @@ INSERT INTO staff_pay_categories(department_code,pay_type,category_code,version,
  SELECT d.code,'commission','commissions',1,'2026-01-01T00:00:00.000Z','system:unconfirmed_seed','2026-01-01T00:00:00.000Z','system:unconfirmed_seed' FROM departments d WHERE d.code='sales' AND d.payroll_backend='staff'
  UNION ALL
  SELECT d.code,'fixed_salary',d.expense_category_code,1,'2026-01-01T00:00:00.000Z','system:unconfirmed_seed','2026-01-01T00:00:00.000Z','system:unconfirmed_seed' FROM departments d WHERE d.code='marketing' AND d.payroll_backend='staff';
+-- أقسام المتابعة والتنسيق والإشراف مش متزرعة هنا عمدًا (fail closed، كودكس 3 رِلي المنسق 3:59:22 م): مسوداتهم هترفض لحد ما يتعملهم ربط صريح من مسار صيانة الربط اللي بيطلع مع م230/م231 — مش تزريع تلقائي، عشان ميبقاش فيه تصنيف متخمن.
 -- 4) ترايجرات جدول الربط (مراجعة 6).
 CREATE TRIGGER billing_staff_pay_categories_insert_guard BEFORE INSERT ON staff_pay_categories
 WHEN NEW.version<>1 OR NEW.created_by<>NEW.updated_by OR NEW.created_at<>NEW.updated_at
@@ -70,10 +73,10 @@ BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 -- مراجعة 7: التداخل على sessions و fixed_salary بس، وصفوف NULL القديمة wildcard متداخلة مع أي نوع. bonus/commission مسموح منهم أكتر من واحد، وحمايتهم idempotency + منع التكرار الدقيق.
 DROP TRIGGER IF EXISTS billing_staff_payroll_overlap;
 CREATE TRIGGER billing_staff_payroll_overlap BEFORE INSERT ON staff_payroll_history
-WHEN NEW.status IN ('draft','confirmed') AND EXISTS(SELECT 1 FROM staff_payroll_state h WHERE h.staff_member_id=NEW.staff_member_id AND h.payroll_id<>NEW.payroll_id AND h.status IN ('draft','confirmed') AND h.period_start<=NEW.period_end AND h.period_end>=NEW.period_start AND (h.pay_type IS NULL OR (h.pay_type=NEW.pay_type AND NEW.pay_type IN ('sessions','fixed_salary'))))
+WHEN NEW.status IN ('draft','confirmed') AND EXISTS(SELECT 1 FROM staff_payroll_state h WHERE h.staff_member_id=NEW.staff_member_id AND h.payroll_id<>NEW.payroll_id AND h.status IN ('draft','confirmed') AND h.period_start<=NEW.period_end AND h.period_end>=NEW.period_start AND ((NEW.pay_type IS NULL) OR (NEW.pay_type IN ('sessions','fixed_salary') AND (h.pay_type IS NULL OR h.pay_type=NEW.pay_type))))
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 CREATE TRIGGER billing_staff_payroll_exact_dup BEFORE INSERT ON staff_payroll_history
-WHEN NEW.status IN ('draft','confirmed') AND NEW.pay_type IN ('bonus','commission') AND EXISTS(SELECT 1 FROM staff_payroll_state h WHERE h.staff_member_id=NEW.staff_member_id AND h.payroll_id<>NEW.payroll_id AND h.status IN ('draft','confirmed') AND h.pay_type=NEW.pay_type AND h.period_start=NEW.period_start AND h.period_end=NEW.period_end AND h.amount=NEW.amount)
+WHEN NEW.status IN ('draft','confirmed') AND NEW.pay_type IN ('bonus','commission') AND EXISTS(SELECT 1 FROM staff_payroll_state h WHERE h.staff_member_id=NEW.staff_member_id AND h.payroll_id<>NEW.payroll_id AND h.status IN ('draft','confirmed') AND h.pay_type=NEW.pay_type AND h.period_start=NEW.period_start AND h.period_end=NEW.period_end AND h.amount=NEW.amount AND h.currency=NEW.currency AND h.source_ref IS NEW.source_ref)
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 CREATE INDEX idx_staff_payroll_member_type_period ON staff_payroll_history(staff_member_id,pay_type,period_start,period_end);
 -- بند 1+2 (3:26:36 م): الاعتماد والعكس للمالك فقط في الترايجر زي الخدمة. الأدمن مسودة/إلغاء بس. المحاسب يتضاف في م233 لما يبقى فيه محاسب فعلي.

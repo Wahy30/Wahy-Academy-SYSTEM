@@ -89,8 +89,8 @@ it.sequential('inclusive period reservations across currencies, distinct staff, 
   const cols='id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,created_at,created_by';
   const raw=(version:number,dept='sales',start='2026-01-16',end='2026-01-20')=>run('INSERT INTO staff_payroll_history('+cols+') SELECT ?2,payroll_id,?3,status,staff_member_id,staff_member_version,?4,department_version,counts_as_acquisition_cost,category_code,currency,amount,?5,?6,created_at,created_by FROM staff_payroll_state WHERE payroll_id=?1',a.payroll_id,ulid(),version,dept,start,end);
   await expect(raw(3)).rejects.toThrow(/billing_staff_payroll_conflict/);
-  // كودكس 1: نسخة draft جديدة من غير pay_type (شكل إدخال الوركر القديم) مسموحة فترة الانتقال — بس نسخة وحدة صح؛ تكرار نفس النسخة ممنوع.
-  await raw(2);
+  // كودكس 1: نسخة draft جديدة من غير pay_type (شكل إدخال الوركر القديم) مسموحة فترة الانتقال — بس نسخة وحدة صح؛ تكرار نفس النسخة ممنوع. النافذة 21–31 عشان متتداخلش مع مسودة EGP (كودكس 2: صف NULL جديد بيتعامل بدلالات 0067 وبيمنع التداخل مع أي نوع).
+  await raw(2,'marketing','2026-01-21','2026-01-31');
   await expect(raw(2,'marketing','2026-01-01','2026-01-15')).rejects.toThrow(/billing_staff_payroll_conflict/);
   await expect(raw(4)).rejects.toThrow(/billing_staff_payroll_conflict/);
   await cancelStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:2,reason_code:'duplicate'});expect(await create(id,{currency:'EGP'})).toMatchObject({version:1});
@@ -161,6 +161,11 @@ it.sequential('0131 (Gemini review, coordinator relay 3:39 PM): mapping-seeded t
   const b1=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500})));
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500}))));
   const b2=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:700})));
+  // كودكس 1: نفس المبلغ بس من مرجع مصدر مختلف مسموح (عمولتين من دفعتين)، ونفس المرجع ممنوع؛ والعملة جزء من المقارنة.
+  const b3=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:'payment_A'})));
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:'payment_A'}))));
+  await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:'payment_B'})));
+  expect(b3.payroll_id).toBeDefined();
   expect(new Set([a.payroll_id,b1.payroll_id,b2.payroll_id]).size).toBe(3);
   expect(await readStaffPayrollDraft(prctx(admin),a.payroll_id)).toMatchObject({pay_type:'sessions',category_code:'marketing'});
   // تصنيف مختلف عن الربط مرفوض من الترايجر نفسه (إدخال SQL مباشر، مش الخدمة): marketing+fixed_salary لازم category 'marketing' مش 'admin_pay'.

@@ -39,6 +39,8 @@ export const SOLE_OWNER_SELF_APPROVAL=false;
 // D8 extends the original creator-only comparison (base ledger-common.ts:31–32); sole-owner exception unchanged.
 export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string,lastEditor:string):Promise<boolean>{
   if(createdBy!==ctx.tx.actor&&lastEditor!==ctx.tx.actor)return false;
+  // كودكس (رِلي المنسق 3:59:22 م): الاستثناء يتقرأ جوه الدالة نفسها مش عند المتصلين. لما يتفعل، مسار مرتبات العاملين (م230) هيسجله على صف الاعتماد؛ إشعارات الدائن والمدفوعات تريجراتها مافيهاش مسار استثناء فبترفض عند القاعدة أصلًا — سلوكهم مش بيتغير بالقراءة دي.
+  if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
   ctx.tx.assert(SOLE_OWNER,[p.userId]);return true;

@@ -39,8 +39,9 @@ describe('دورة حياة شات المساعد', () => {
     ]);
     await settle();
     expect(model).not.toHaveBeenCalled();
-    const row = await env.DB.prepare("SELECT status, answer FROM assistant_chats WHERE 1=1").first<{ status: string; answer: string | null }>();
+    const row = await env.DB.prepare("SELECT status, answer, failure_reason FROM assistant_chats WHERE 1=1").first<{ status: string; answer: string | null; failure_reason: string | null }>();
     expect(row?.status).toBe('failed');
+    expect(row?.failure_reason).toBe('inactive');
     const usage = await env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS c, COALESCE(SUM(neurons), 0) AS n FROM assistant_usage').first<{ c: number; n: number }>();
     expect(usage).toEqual({ c: 0, n: 0 }); // السؤال المتخطي مبيتحسبش على الحد اليومي (الشحن بيحصل مع نداء الموديل بس)
   });
@@ -78,8 +79,37 @@ describe('دورة حياة شات المساعد', () => {
       const t = new Date(Date.now() + (i + 1) * 3_600_000);
       await runOutbox(local, frt, t); await runJobs(local, frt, t, 20);
     }
-    const row = await env.DB.prepare('SELECT status FROM assistant_chats').first<{ status: string }>();
+    const row = await env.DB.prepare('SELECT status, failure_reason FROM assistant_chats').first<{ status: string; failure_reason: string | null }>();
     expect(row?.status).toBe('failed');
+    expect(row?.failure_reason).toBe('unavailable');
+  });
+
+  // سبب الفشل كود من قائمة ثابتة بس — مفيش أي نص من السؤال أو الرد في العمود.
+  it('الذكاء الاصطناعي مقفول ← failed بسبب ai_disabled من غير نداء، والعمود كود بس', async () => {
+    const model = vi.fn(async () => 'x');
+    setFakeAssistantModel({ complete: model });
+    // صف pending + job في الطابور، والذكاء الاصطناعي بيتقفل قبل ما الـ job يشتغل.
+    const uid = (await env.DB.prepare("SELECT id FROM users WHERE role = 'teacher' LIMIT 1").first<{ id: string }>())!.id;
+    const at = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO assistant_chats (id, user_id, question, status, created_at, updated_at) VALUES ('chat_lc9', ?1, 'سؤال سري جدًا', 'pending', ?2, ?2)").bind(uid, at),
+      env.DB.prepare("INSERT INTO jobs (id, type, payload_json, cursor, status, progress, attempts, created_at, created_by, updated_at) VALUES ('job_lc9', 'assistant.chat', '{\"chatId\":\"chat_lc9\"}', NULL, 'queued', 0, 0, ?1, ?2, ?1)").bind(at, uid),
+      env.DB.prepare("UPDATE settings SET value_json = '0' WHERE key = 'integrations.ai_enabled'"),
+    ]);
+    await settle();
+    expect(model).not.toHaveBeenCalled();
+    const row = await env.DB.prepare('SELECT status, failure_reason FROM assistant_chats').first<{ status: string; failure_reason: string | null }>();
+    expect(row).toEqual({ status: 'failed', failure_reason: 'ai_disabled' });
+    expect(row!.failure_reason).toMatch(/^[a-z_]+$/);
+  });
+
+  it('سؤال نجح ← failure_reason فاضي', async () => {
+    setFakeAssistantModel({ complete: async () => '{"tool":"none"}' });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'سؤال' })).status).toBe(202);
+    await settle();
+    const row = await env.DB.prepare('SELECT status, failure_reason FROM assistant_chats').first<{ status: string; failure_reason: string | null }>();
+    expect(row?.status).toBe('ready');
+    expect(row?.failure_reason).toBeNull();
   });
 
   it('الحد اليومي: الشحن المرحّل من نداء التوجيه بيتحسب في فحص نداء الرد (نفس الـ job)', async () => {

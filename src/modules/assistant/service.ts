@@ -42,6 +42,9 @@ function charge(tx: HandlerTx, now: Date, neurons: number) {
 const stagedNeurons = new WeakMap<object, number>();
 // شات: الشحن بيتأجل لحد نجاح الرد (مفيش شحن لسؤال انتهى failed من غير رد) — flushDeferred بيتنده من finish('ready').
 const deferredCharges = new WeakMap<object, number[]>();
+/** سبب فشل سؤال الشات: كود من قائمة ثابتة بس (مفيش نص). ask() بتسجله قبل ما ترجع null. */
+export type ChatFailureReason = 'inactive' | 'names_overflow' | 'ai_disabled' | 'budget' | 'no_model' | 'unavailable' | 'no_answer';
+const askReasons = new WeakMap<object, ChatFailureReason>();
 // الشحن شرطي في نفس المعاملة: بيتكتب بس لو الصف لسه pending وغير ممسوح وصاحبه فعّال (نفس شرط UPDATE الـ finish) — شات اتمسح أو حساب اتعطل أثناء النداء مبيتشحنش.
 function flushDeferred(ctx: HandlerCtx, chatId: string) {
   const day = cairoDay(ctx.now), at = ctx.now.toISOString();
@@ -57,9 +60,10 @@ async function ask(ctx: HandlerCtx, prompt: string, maxOut: number, system?: str
   const b = await budget(ctx.env.DB, ctx.now);
   const chars = prompt.length + (system?.length ?? 0);
   const cost = estimateNeurons(chars, maxOut);
-  if (!b.enabled || b.used + (stagedNeurons.get(ctx.tx) ?? 0) + cost > b.limit) return null;
+  if (!b.enabled) { askReasons.set(ctx.tx, 'ai_disabled'); return null; }
+  if (b.used + (stagedNeurons.get(ctx.tx) ?? 0) + cost > b.limit) { askReasons.set(ctx.tx, 'budget'); return null; }
   const model = assistantModel(ctx.env);
-  if (!model) return null;
+  if (!model) { askReasons.set(ctx.tx, 'no_model'); return null; }
   const text = await model.complete(prompt, maxOut, system);
   // الشحن بعد نجاح النداء بس (نداء فشل = مفيش شحن) وبيتكتب في نفس معاملة الـ job مع الـ finish، فمفيش شحن من غير نتيجة ولا العكس.
   const actual = estimateNeurons(chars, Math.min(maxOut, Math.ceil(text.length / 3)));
@@ -363,20 +367,21 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, u.role, u.active, u.deleted_at AS user_deleted_at FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string; active: number; user_deleted_at: string | null }>();
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
-  const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null): JobBatchResult => {
+  const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null, reason: ChatFailureReason | null = null): JobBatchResult => {
+    const why: ChatFailureReason | null = status === 'failed' ? (reason ?? askReasons.get(ctx.tx) ?? 'no_answer') : null; // سبب بس، مفيش محتوى
     if (status === 'ready') flushDeferred(ctx, row.id); else deferredCharges.delete(ctx.tx); // سياسة: سؤال انتهى failed مبيتشحنش على الحد اليومي
-    ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe], { entity: 'assistant_chats', entityId: row.id, action: 'finish', after: { requested_status: status, note: 'الحالة الفعلية في الصف: بتفشل لو الحساب اتعطل قبل الكتابة' } });
+    ctx.tx.run(`UPDATE assistant_chats SET status = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?2 ELSE 'failed' END, answer = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?3 ELSE NULL END, updated_at = ?4, safe_history = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?5 ELSE NULL END, failure_reason = CASE WHEN (EXISTS (SELECT 1 FROM users u WHERE u.id = assistant_chats.user_id AND u.active = 1 AND u.deleted_at IS NULL)) THEN ?6 ELSE 'inactive' END WHERE id = ?1 AND status = 'pending' AND deleted_at IS NULL`, [row.id, status, answer, at, safe, why], { entity: 'assistant_chats', entityId: row.id, action: 'finish', after: { requested_status: status, failure_reason: why, note: 'الحالة الفعلية في الصف: بتفشل لو الحساب اتعطل قبل الكتابة' } });
     return { cursor: status, done: true };
   };
   // audit-28: الحساب لازم يكون لسه فعّال وقت التنفيذ (مش وقت السؤال) — حساب معطّل مبيستهلكش نداء ولا قراءة بدور.
-  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب مش فعّال دلوقتي.');
+  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب مش فعّال دلوقتي.', null, 'inactive');
   const { results: history } = await db.prepare(`SELECT question, answer, safe_history FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string; safe_history: string | null }>();
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.
   const { names, overflow } = await chatNames(db);
   if (overflow) { // قائمة الأسماء مكتظة: فشل مغلق من غير أي استدعاء للموديل، بسبب واضح للمستخدم وتنبيه في اللوج (الافتراضي الأأمن لحد قرار المالك — بند قرار موثق)
     console.warn('assistant chat failed closed: name source cap overflow', { user: row.user_id });
-    return finish('failed', 'المساعد وقف نفسه حماية للبيانات: قائمة الأسماء عدّت الحد الآمن، فمش هنبعت أي حاجة للنموذج. الإدارة هتراجع وتفعّله تاني.');
+    return finish('failed', 'المساعد وقف نفسه حماية للبيانات: قائمة الأسماء عدّت الحد الآمن، فمش هنبعت أي حاجة للنموذج. الإدارة هتراجع وتفعّله تاني.', null, 'names_overflow');
   }
   const masker = createNameMasker(names, randomTokenSalt()); // بادئة عشوائية لكل طلب — رموز التاريخ المخزنة والرموز الحرفية في المدخل ميصادفوش خريطة الطلب ده
   const past = history.reverse().flatMap((h) => { // تدقيق ٣١ High 1: التاريخ بيتبعت من النسخة الآمنة المخزنة وقت الإرسال (مترمّزة بقاموس وقتها) — اسم اتغيّر أو اتحذف بعدها مبيكشفوش
@@ -409,7 +414,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       }
     }
   } catch (e) {
-    if (e instanceof AiUnavailable) { if (job.attempts >= 2) return finish('failed', null); throw e; } // نفس سياسة خطوة الرد: بعد المحاولات الصف بيتقفل failed
+    if (e instanceof AiUnavailable) { if (job.attempts >= 2) return finish('failed', null, null, 'unavailable'); throw e; } // نفس سياسة خطوة الرد: بعد المحاولات الصف بيتقفل failed
     toolResult = '';
   }
   // خطوة ٢: الرد من نتيجة الأداة بس.
@@ -436,7 +441,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     const display = masker.restore(text).replace(/\[(?:[0-9A-Z]{6})?اسم[٠-٩0-9]+\]/g, '[اسم]');
     return finish('ready', display, buildSafeHistory(question, masker.mask(scrub(text)))); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
   } catch (e) {
-    if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null);
+    if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null, null, 'unavailable');
     throw e;
   }
 }

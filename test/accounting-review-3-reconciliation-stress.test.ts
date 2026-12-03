@@ -41,7 +41,8 @@ const views=[
   ['ledger_expense_issues','expense','invalid_source'],
   ['ledger_expense_payment_issues','expense_payment','amount_mismatch'],
   ['ledger_payroll_accrual_issues','payroll_accrual','invalid_source'],
-  ['ledger_payroll_payment_issues','payroll_payment','amount_mismatch']
+  ['ledger_payroll_payment_issues','payroll_payment','amount_mismatch'],
+  ['refund_cancellation_issues','refund_cancellation','cancellation_without_receipt']
 ] as const satisfies readonly (readonly [string,string,LegacyIssue['issue']])[];
 type View=(typeof views)[number];
 type Fixture=LegacyIssue&{view_name:string;currency:'USD'|'EGP';amount:number;ordinal:number};
@@ -140,6 +141,9 @@ async function detector(v:View,data:Fixture[],extraIssue=false){
       relations=[cte(root,"SELECT id,id AS "+foreign+",id AS journal_id,currency,'2026-01-15' AS payment_date FROM fixture"),
         cte(history,"SELECT id AS "+foreign+",'confirmed' AS status,currency,'2026-01-14' AS posting_date FROM fixture"),journal('pay','','CASE WHEN bad=1 THEN \'2026-01-14\' ELSE \'2026-01-15\' END')];break;
     }
+    case 'refund_cancellation':
+      relations=[cte('refund_cancellations','SELECT id AS refund_id FROM fixture'),cte('refund_cancellation_receipts','SELECT id AS refund_id FROM fixture WHERE bad=0'),
+        empty('refunds','id,credit_lot_id'),empty('credit_lot_restores','refund_id')];break;
     default:throw Error('unhandled installed detector '+type);
   }
   await run("CREATE TABLE "+detectorFeed+"(id TEXT PRIMARY KEY,currency TEXT NOT NULL,amount INTEGER NOT NULL,bad INTEGER NOT NULL)");
@@ -229,7 +233,7 @@ it('R3-11A mixed all 12 sources: stable global tuple order, complete counts and 
     await counts(data,'mixed');
     for(const limit of pageSizes)await sweep(expected,limit,'mixed '+limit);
     const first=await reconcileLedger(ctx(owner),{limit:100,after:null});
-    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(1213);
+    expect(first.next_cursor).not.toBeNull();expect(expected.length).toBe(views.length*101+1);
     // An issue in the final source is not on the first page. It independently
     // blocks close when all other output rows have been resolved.
     const last=data.find(x=>compare(project(x),expected[expected.length-1]!)===0)!;

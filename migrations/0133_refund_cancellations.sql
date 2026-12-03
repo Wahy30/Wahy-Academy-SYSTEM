@@ -98,6 +98,10 @@ UNION ALL
 SELECT 'refund_cancellation',x.refund_id,'receipt_without_restore' FROM refund_cancellation_receipts x JOIN refunds r ON r.id=x.refund_id WHERE r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=x.refund_id)
 UNION ALL
 SELECT 'refund_cancellation',z.refund_id,'restore_without_receipt' FROM credit_lot_restores z WHERE NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=z.refund_id);
+-- قفل الشهر يتمنع بأي إلغاء ناقص، زي كل عروض المطابقة (قفل خام على مستوى القاعدة حتى لو اتجاوز مسار الخدمة).
+CREATE TRIGGER ledger_period_refund_cancellation_reconciled BEFORE INSERT ON period_lock_actions
+WHEN NEW.action='close' AND EXISTS(SELECT 1 FROM refund_cancellation_issues)
+BEGIN SELECT RAISE(ABORT,'ledger_reconciliation_conflict'); END;
 -- المرتجع المكتمل إلغاؤه مش التزام: يتشال من عرض الحقائق (ومنها المشاكل وقفل الشهر)، ومجاميع التغطية بدونه. الإخفاء بالإيصال مش بمجرد صف الإلغاء.
 DROP VIEW ledger_legacy_refund_facts;
 CREATE VIEW ledger_legacy_refund_facts AS

@@ -12,7 +12,7 @@ import { isPeriodLocked,stageJournal,type LedgerStageCtx } from './ledger-postin
 export const LEGACY_TYPES=['invoice','payment','refund'] as const;
 export type LegacyType=(typeof LEGACY_TYPES)[number];
 export interface LegacyDocument{source_type:LegacyType;source_id:string;posting_kind:string;currency:Currency;instant:string;amount:number;gross:number;discount:number;valid:number}
-export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'}
+export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'|'cancellation_without_receipt'|'receipt_without_restore'|'restore_without_receipt'}
 interface ExpectedLine{account_id?:string|null;role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
 interface Mapping{account_id:string;category_version_id:string|null}
 export function legacyType(v:unknown):LegacyType{if(!LEGACY_TYPES.includes(v as LegacyType))return invalid('unsupported legacy source type');return v as LegacyType;}

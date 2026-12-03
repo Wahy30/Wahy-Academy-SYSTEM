@@ -19,7 +19,8 @@ async function check(model:Model,USD:Counts,EGP:Counts){
     journal_lines(entry_id,currency,debit,credit) AS (${model.lines}),
     payments(id,currency,kind,amount,deleted_at) AS (${model.payments??'SELECT NULL,NULL,NULL,NULL,NULL WHERE 0'}),
     payment_allocations(payment_id,currency,deleted_at) AS (${model.allocations??'SELECT NULL,NULL,NULL WHERE 0'}),
-    refunds(payment_id,currency,amount) AS (${model.refunds??'SELECT NULL,NULL,NULL WHERE 0'}) `;
+    refunds(id,payment_id,currency,amount) AS (${model.refunds??'SELECT NULL,NULL,NULL,NULL WHERE 0'}),
+    refund_cancellation_receipts(refund_id) AS (SELECT NULL WHERE 0) `;
   const db=new Proxy(real,{get(target,key){
     if(key==='prepare')return (sql:string)=>{
       if(sql.includes('FROM journal_entries')&&sql.includes('FROM payments')&&sql.includes('FROM refunds')){queries++;return target.prepare(cte+sql);}
@@ -63,6 +64,6 @@ it('LH-05: mismatch counts distinct live payments by payment currency, independe
     journals:'SELECT NULL,NULL,NULL,NULL WHERE 0',lines:'SELECT NULL,NULL,NULL,NULL WHERE 0',
     payments:"VALUES ('usd','USD','payment',100,NULL),('usd-clean','USD','payment',100,NULL),('egp','EGP','payment',100,NULL),('deleted','EGP','payment',100,'deleted'),('legacy','EGP','refund',100,NULL)",
     allocations:"VALUES ('usd','USD',NULL),('usd-clean','USD',NULL),('egp','EGP',NULL)",
-    refunds:"VALUES ('usd','EGP',1),('usd','EGP',2),('usd','USD',60),('usd','USD',50),('usd-clean','USD',100),('egp','USD',999),('egp','EGP',90),('deleted','USD',999),('legacy','USD',999),('orphan','USD',999)"
+    refunds:"VALUES ('r1','usd','EGP',1),('r2','usd','EGP',2),('r3','usd','USD',60),('r4','usd','USD',50),('r5','usd-clean','USD',100),('r6','egp','USD',999),('r7','egp','EGP',90),('r8','deleted','USD',999),('r9','legacy','USD',999),('r10','orphan','USD',999)"
   },{...paymentOnly,payments_with_excess_refunds:1,payments_with_currency_mismatched_refunds:1},{...paymentOnly,payments_with_currency_mismatched_refunds:1});
 });

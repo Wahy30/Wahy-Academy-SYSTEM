@@ -3,7 +3,7 @@
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
-import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, type Me } from '../../../web/api';
+import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { shortId, useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
@@ -182,11 +182,24 @@ function RefundSection({ me }: { me: Me }) {
       <RefundRecord setup={d} onDone={reload} />
     </>}</Result></section>;
 }
+// دوت round70 (ثانيًا، رِلي 5:31:15 م): المفتاح ما يتولّدش عند الفتح/التحديث — زر «موافقة جديدة» هو اللي بيولّده صراحة. قفل إرسال متزامن جوه المعالج، وعند النتيجة غير المؤكدة المفتاح والبيانات بيفضلوا كما هما فإعادة المحاولة بنفس المفتاح آمنة.
+export function useRefundApproval() {
+  const [key, setKey] = useState<string | null>(null), [busy, setBusy] = useState(false), [done, setDone] = useState<string | null>(null);
+  const inflight = useRef(false);
+  const begin = () => { if (inflight.current) return null; const k = crypto.randomUUID(); setKey(k); setDone(null); return k; };
+  const submit = async (call: (key: string) => Promise<void>): Promise<'ok' | 'error' | 'locked'> => {
+    if (inflight.current || !key || done) return 'locked';
+    inflight.current = true; setBusy(true);
+    try { await call(key); setDone(key); return 'ok'; }
+    catch { return 'error'; }
+    finally { inflight.current = false; setBusy(false); }
+  };
+  return { key, busy, done, begin, submit };
+}
 function RefundApprove({ setup }: { setup: Setup }) {
   const lookup = usePaymentLookup(), [amountText, setAmount] = useState(''), [reason, setReason] = useState('service_cancelled'), [who, setWho] = useState('');
-  // مفتاح ثبات واحد لكل فتحة نموذج: يتولّد عند الفتح ويفضل ثابت خلال محاولات الإرسال، ويتجدد بفتحة جديدة (دوت على 90d5c7b رِلي 5:15:47 م).
-  const [key]=useState(()=>crypto.randomUUID());
-  const [code, setCode] = useState<string | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const approval = useRefundApproval(), key = approval.key, code = approval.done, busy = approval.busy;
+  const [error, setError] = useState<string | null>(null);
   // Credit lots (from confirmed credit notes) on this payment's invoices: a confirmed invoice is refunded only from one of them.
   const [lots, setLots] = useState<CreditLot[] | null>(null), [lotId, setLotId] = useState('');
   useEffect(() => {
@@ -201,10 +214,12 @@ function RefundApprove({ setup }: { setup: Setup }) {
   const split = () => { if (lot) return lotAllocation && amount !== null && amount <= lotAllocation.amount ? [{ allocation_id: lotAllocation.id, amount }] : null; let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
   const submit = async () => {
     const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتخصص على الفواتير.'); return; }
-    setBusy(true); setError(null);
-    try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: key, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); setCode(key); }
-    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    setError(null);
+    let failed: unknown = null;
+    const out = await approval.submit(async (k) => { try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); } catch (e) { failed = e; throw e; } });
+    if (out === 'error') setError(failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هما: أعد المحاولة بنفس البيانات، ولو متأكد إنها ما اتسجلتش اضغط «موافقة جديدة».' : errorText(failed));
   };
+  const fresh = () => { setAmount(''); setWho(''); setLotId(''); setError(null); approval.begin(); };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
   return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>1. موافقة على مرتجع</legend>
     <PaymentLookup lookup={lookup} />
@@ -216,7 +231,9 @@ function RefundApprove({ setup }: { setup: Setup }) {
     </div>
     {error && <p role="alert" className="billing-notice">{error}</p>}
     {code && <p role="status" className="billing-notice">اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></p>}
-    <div className="billing-form-footer"><button type="submit" disabled={busy || !valid || !!code}>وافق على المرتجع</button></div>
+    <div className="billing-form-footer">{!key || code
+      ? <button type="button" disabled={busy} onClick={fresh}>موافقة جديدة</button>
+      : <button type="submit" disabled={busy || !valid}>وافق على المرتجع</button>}</div>
   </fieldset></form>;
 }
 function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {

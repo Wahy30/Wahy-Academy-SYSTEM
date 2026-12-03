@@ -9,7 +9,7 @@ export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM p
 export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;reference:string|null}
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null}
 // invoice_reference: رقم الفاتورة المقروء بدل المعرّف الداخلي (أحمد 1:11 ص).
-export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid';invoice_reference:string|null}
+export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid';invoice_reference?:string|null}
 export interface PaymentView{payment_id:string;reference:string|null;amount:number;currency:Currency;allocations:AllocationView[];ledger_warning?:string}
 // Settlement includes confirmed credit-note debt reductions (cash receipts remain separate).
 const CASH="COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)";
@@ -23,7 +23,9 @@ export async function byKey(db:D1Database,hash:string){
   return db.prepare('SELECT id,family_id,reference,amount,currency,request_hash,deleted_at FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
 }
 export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
-  const allocations=(await db.prepare('SELECT a.invoice_id,a.amount,a.invoice_status_after AS status,i.reference AS invoice_reference FROM payment_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.invoice_id LIMIT 51').bind(p.id).all<AllocationView>()).results;
+  // رقم الفاتورة المقروء بيتبعت بس لما يكون موجود: فاتورة من غير رقم مسجّل بتظهر «غير متاح» في الشاشة،
+  // والقايمة مابتتغيرش شكلها لصفوف قديمة (كل الفواتير الصادرة عندها رقم من 0137/0139).
+  const allocations=(await db.prepare('SELECT a.invoice_id,a.amount,a.invoice_status_after AS status,i.reference AS invoice_reference FROM payment_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.invoice_id LIMIT 51').bind(p.id).all<AllocationView>()).results.map(({invoice_reference,...a})=>invoice_reference?{...a,invoice_reference}:a);
   const posted=await db.prepare("SELECT 1 FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted' LIMIT 1").bind(p.id).first();
   return {payment_id:p.id,reference:p.reference??null,amount:p.amount,currency:p.currency,allocations,...(posted?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }

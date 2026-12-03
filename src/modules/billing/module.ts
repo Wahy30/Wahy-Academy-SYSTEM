@@ -39,6 +39,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/credit-notes', handler:'createCreditNoteRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes/:id/confirm', handler:'confirmCreditNoteRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes/:id/cancel', handler:'cancelCreditNoteRoute', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/credit-applications', handler:'applyCreditRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/families/:id/credit', handler:'familyCredit', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.recordPayment' },

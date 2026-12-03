@@ -141,7 +141,8 @@ it('part 74: revenue series is owner/admin only, rejects future months and unkno
 it('revenue series isolates one unsupported month: that month is unavailable with a reason, other months keep real numbers',async()=>{
   const p=await pay('USD',700,'2026-11-10T10:00:00.000Z');
   const cols=(await env.DB.prepare("SELECT name FROM pragma_table_info('payments')").all<{name:string}>()).results.map(c=>c.name);
-  const sel=cols.map(c=>c==='id'?"id||'_legacy'":c==='kind'?"'refund'":c==='idempotency_key_hash'?"substr(replace(idempotency_key_hash,'a','b'),1,63)||'f'":c).join(',');
+  // الصف القديم المستنسخ مش بيعدي من مسار الترقيم: journal='PAY' وreference NULL (0141) — NULL في الفهرس الفريد مبيتعارضش.
+  const sel=cols.map(c=>c==='id'?"id||'_legacy'":c==='kind'?"'refund'":c==='idempotency_key_hash'?"substr(replace(idempotency_key_hash,'a','b'),1,63)||'f'":c==='journal'?"'PAY'":c==='reference'?'NULL':c).join(',');
   await env.DB.prepare(`INSERT INTO payments(${cols.join(',')}) SELECT ${sel} FROM payments WHERE id=?1`).bind(p.payment_id).run();
   const s=await revenueSeries({db:env.DB,auth:authorize(owner,'reports.read')!},{month:['2026-12']});
   const nov=s.months.find(m=>m.month==='2026-11')!,dec=s.months.find(m=>m.month==='2026-12')!;

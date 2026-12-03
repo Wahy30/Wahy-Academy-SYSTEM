@@ -53,7 +53,8 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
     // Uniform error: sales cannot use this route to read another family's invoice details or balance.
     if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||i.allocated<0
       ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0))||a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation');
-    return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',invoice_reference:i.reference??null};
+    // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
+    return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',...(i.reference?{invoice_reference:i.reference}:{})};
   });
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
   for(const a of allocations){const i=byId.get(a.invoice_id)!;ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);}

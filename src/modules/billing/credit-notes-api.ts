@@ -5,6 +5,7 @@ import type { RouteHandler } from '../../contracts/module';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { financeCtx, noQuery, notFound, pathId, readShim } from './finance-auth';
 import { cancelCreditNote, confirmCreditNote, createCreditNote, creditReasonCodes, readFamilyCredit } from './credit-notes';
+import { applyCredit } from './credit-applications';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
 import { isCreditNoteNumberRace } from './correction-common';
@@ -27,6 +28,8 @@ export const invoiceCredit: RouteHandler = async (c) => {
   return c.json({ invoice: { ...i, managed: i.managed === 1 }, credited, creditable: Math.max(i.total - credited, 0), notes, reasons: await creditReasonCodes(ctx.db) });
 };
 export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createCreditNote(ctx, await readJson(c.req.raw))); };
+/** تطبيق رصيد الأسرة على فاتورة (صفحة الفاتورة، التصميم #18): نفس خدمة applyCredit بحراسها — قراءة الرصيد من اللوت وحد المتبقي. */
+export const applyCreditRoute: RouteHandler = async (c) => { const ctx = readShim(await financeCtx(c, 'C')); noQuery(c); return c.json(await applyCredit(ctx, await readJson(c.req.raw))); };
 // 0140: نفس نمط إعادة المحاولة بتاع إصدار الفاتورة عند تعارض الفهرس الفريد على رقم الإشعار.
 export const confirmCreditNoteRoute: RouteHandler = async (c) => {
   noQuery(c); const id = pathId(c); await empty(c);

@@ -103,6 +103,12 @@ const BLOCKERS:[string,string][]=[
   ["SELECT 1 FROM payments p JOIN payments l ON l.kind='refund' AND l.family_id=p.family_id WHERE p.id=?1",'refund blocked: family has a legacy refund record'],
 ];
 const MANAGED="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') JOIN invoice_draft_history h ON h.invoice_id=a.invoice_id AND h.status='confirmed'";
+// دوت round62 بند 1 (رِلي المنسق 4:34:10 م): الغطاء على مستوى التخصيص — المسجل منه (غير الملغي) + المعلّق في موافقات تانية. الحارسان billing_refund_approval_guard/billing_refund_insert_guard (0135) هما القفل، وده تسمية السبب قبل الخطأ العام (نمط QA-I15) + assert وقت الاعتماد.
+const ALLOCATION_COVER="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.payment_id=?2 AND a.deleted_at IS NULL AND json_extract(j.value,'$.amount')>a.amount-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refunds r,json_each(r.allocations_json) x WHERE r.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refund_cancellations rc WHERE rc.refund_id=r.id)),0)-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refund_approvals pa,json_each(pa.allocations_json) x WHERE pa.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refunds rr WHERE rr.approval_id=pa.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations pc WHERE pc.approval_id=pa.id)),0)";
+async function checkAllocationCover(ctx:Ctx,v:ApprovalFacts){
+  if(await ctx.db.prepare(ALLOCATION_COVER).bind(v.allocations_json,v.payment_id).first())return conflict('refund allocation already reserved');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+ALLOCATION_COVER+')',[v.allocations_json,v.payment_id]);
+}
 async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
   const reversalLot=v.credit_lot_id!==null&&!!await ctx.db.prepare("SELECT 1 FROM credit_ledger WHERE id=?1 AND source_type='payment_reversal'").bind(v.credit_lot_id).first();
   for(const [sql,message] of BLOCKERS)if(!(reversalLot&&message==='refund blocked: payment already reversed')&&await ctx.db.prepare(sql).bind(v.payment_id).first())return conflict(message);
@@ -116,7 +122,7 @@ export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   const role=await authorizeRefund(ctx),v=await normalizeApproval(input);await requireOther(ctx,v.requester_actor);
   const p=await livePayment(ctx,v.payment_id,v.currency),existing=await approvalByKey(ctx.db,v.idempotency_key_hash);
   if(existing)return sameApproval(existing,v,ctx.tx.actor);
-  await refundBlocker(ctx,v);await checkCreditRefund(ctx,v,p);guard(ctx,role,p,v.requester_actor);
+  await refundBlocker(ctx,v);await checkCreditRefund(ctx,v,p);await checkAllocationCover(ctx,v);guard(ctx,role,p,v.requester_actor);
   const approvalId=ulid(),at=ctx.now.toISOString();
   ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
     [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor,v.credit_lot_id],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor}});

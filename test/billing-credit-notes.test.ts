@@ -164,6 +164,29 @@ describe('Phase D2 settlement and credit consumption',()=>{
     expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({outstanding:0});
     await rejected(()=>voidConfirmedInvoice(ctx(),correction(target.d)));expect(await issues()).toEqual([]);
   });
+  it('Dot 39 item 2: credit-only invoice (no cash payment at all) cannot be voided, with the credit-specific reason',async()=>{
+    const f=await surplus(),target=await secondInvoice(f);await enable('credit_application');await enable('journal_reversal');
+    await applyCredit(ctx(admin),applicationInput(f.lot,target.i,200));
+    expect((await rows('payment_allocations')).filter(x=>x.invoice_id===target.i)).toEqual([]);
+    const before=await snapshot();
+    await rejectedMessage(()=>voidConfirmedInvoice(ctx(),correction(target.d)),'invoice has credit applied or a credit note');
+    expect(await snapshot()).toEqual(before);expect(await issues()).toEqual([]);
+  });
+  it('Dot 39 item 3: credit applied after the void check but before the write blocks the void (no cancellation)',async()=>{
+    const f=await surplus(),target=await secondInvoice(f);await enable('credit_application');await enable('journal_reversal');
+    const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
+    let raced=false;
+    proxy.batch=async stmts=>{
+      raced=true;
+      await applyCredit(ctx(admin),applicationInput(f.lot,target.i,200));
+      return real.batch(stmts);
+    };
+    await expect(voidConfirmedInvoice(ctx(undefined,proxy),correction(target.d))).rejects.toMatchObject({code:'conflict'});
+    expect(raced).toBe(true);
+    expect((await rows('invoices')).find(x=>x.id===target.i)!.status).not.toBe('void');
+    expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({applications:[{amount:200}]});
+    expect(await issues()).toEqual([]);
+  });
   it('QA-I26: a payment recorded while the payment source was off has no journal, so its reversal is refused and nothing is written',async()=>{
     const f=await confirmed('USD',false);await enable('payment_reversal');await enable('journal_reversal');
     const p=await record(ctx(admin),{family_id:f.f,amount:300,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:f.i,amount:300}]});

@@ -44,8 +44,8 @@ function unpaidGuard(inv:string,fam:string,after?:string[]):{sql:string;args:str
 async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[]){
   const actor=await ledgerAuth(ctx,false,!!after),v=fields(input,['draft_id','reason_code']),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable');
-  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(unpaidGuard(d.invoice_id,d.family_id,after).sql).bind(...unpaidGuard(d.invoice_id,d.family_id,after).args).first())return conflict('invoice has a linked payment or is unavailable');
   if(!await ctx.db.prepare(CREDIT_CLEAR).bind(d.invoice_id).first())return conflict('invoice has credit applied or a credit note');
+  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(unpaidGuard(d.invoice_id,d.family_id,after).sql).bind(...unpaidGuard(d.invoice_id,d.family_id,after).args).first())return conflict('invoice has a linked payment or is unavailable');
   await guardReconciledInvoice(ctx,d.invoice_id,true);
   const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing');

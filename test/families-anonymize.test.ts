@@ -24,6 +24,16 @@ describe('الستر في القائمة (Gemini 134)', () => {
     expect(JSON.stringify(row)).not.toContain(REDACTED);
     expect(row!.next_step).toBe('مخفي بطلب صاحبه');
   });
+
+  it('تفاصيل الأسرة المخفية: next_step بيتعرض «مخفي بطلب صاحبه» مش «[REDACTED]» خام', async () => {
+    const card = await createCard('+12125550221', { notes: 'x' });
+    const id = card.family.id;
+    await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: card.family.updated_at });
+    const detail = await req('GET', `/families/${id}`, 'admin');
+    expect(detail.status).toBe(200);
+    expect(detail.json.family.next_step).toBe('مخفي بطلب صاحبه');
+    expect(JSON.stringify(detail.json.family)).not.toContain(REDACTED);
+  });
 });
 
 describe('route الإخفاء: الإدارة بس', () => {

@@ -804,6 +804,12 @@ describe('M47 CSV import (template format)',()=>{
     expect(r.rows[3]!.problems).toContain('payment_id must be a ULID');expect(await n()).toBe(before);
     await expect(previewCsv(ctx(owner),{csv:'wrong,header\n1,2'})).rejects.toMatchObject({code:'validation'});
   });
+  it('FIN-41: a malformed month (2026-13-99) is a row problem, never a 500; good rows still preview',async()=>{
+    const csv=[H,'conversion,2026-13-99,BANK-009,bank,cash,100,4800,,','conversion,2026-01-10,BANK-010,bank,cash,100,4800,,'].join('\n');
+    const r=await previewCsv(ctx(owner),{csv});
+    expect({valid:r.valid,invalid:r.invalid}).toEqual({valid:1,invalid:1});
+    expect(r.rows[0]!.problems).toEqual(['date must be YYYY-MM-DD']);
+  });
   it('applies one row at a time, refuses a file with any invalid row, and a repeated row never posts twice',async()=>{
     const good=[H,'conversion,2026-01-10,BANK-001,bank,cash,100.00,4800.00,,'].join('\n'),bad=good+'\nconversion,2026-01-10,BANK-002,nope,cash,1,1,,';
     await expect(applyCsvRow(ctx(owner),{csv:bad,line:2})).rejects.toMatchObject({code:'validation'});expect(await n()).toBe(0);
@@ -811,7 +817,7 @@ describe('M47 CSV import (template format)',()=>{
     await expect(applyCsvRow(ctx(owner),{csv:good,line:9})).rejects.toMatchObject({code:'validation'});
     expect(await applyCsvRow(ctx(owner),{csv:good,line:2})).toEqual({line:2,reference:'BANK-001',status:'posted'});
     expect(await n()).toBe(2);// one journal per currency
-    await applyCsvRow(ctx(owner),{csv:good,line:2});expect(await n()).toBe(2);
+    expect(await applyCsvRow(ctx(owner),{csv:good,line:2})).toEqual({line:2,reference:'BANK-001',status:'already_applied'});expect(await n()).toBe(2); // FIN-42: إعادة التطبيق بتقول «مطبّق قبل كده» مش «posted»
     const e=await env.DB.prepare("SELECT j.currency,SUM(l.debit)-SUM(l.credit) AS d FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id WHERE j.source_type='fx_conversion' GROUP BY j.currency").all<{d:number}>();
     expect(e.results.map(x=>x.d)).toEqual([0,0]);
   });

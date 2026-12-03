@@ -90,4 +90,19 @@ describe('ledger treasury screen', () => {
     const posts = fetch.mock.calls.filter((c) => String(c[0]).endsWith('/apply')).map((c) => JSON.parse(String(c[1]!.body)).line);
     expect(posts).toEqual([2, 3]);
   });
+
+  it('FIN-42: a row that was already applied is reported as such, not as newly posted', async () => {
+    const pre = { rows: [{ line: 2, reference: 'R1', kind: 'conversion', problems: [] }, { line: 3, reference: 'R2', kind: 'conversion', problems: [] }], valid: 2, invalid: 0 };
+    const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json(String(u).includes('preview') ? pre : { line: JSON.parse(String(init!.body)).line === 2 ? 2 : 3, status: JSON.parse(String(init!.body)).line === 2 ? 'posted' : 'already_applied' }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const sec = host.querySelector('section[aria-label="استيراد ملف"]')!;
+    const btn = (t: string) => [...sec.querySelectorAll('button')].find((b) => b.textContent === t) as HTMLButtonElement | undefined;
+    await act(async () => { const ta = sec.querySelector('textarea')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ta, 'kind,date\n1'); ta.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => btn('معاينة')!.click());
+    await act(async () => btn('تسجيل كل الصفوف')!.click());
+    const text = host.textContent ?? '';
+    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده — مفيش قيود مكررة.');
+    expect(text).not.toContain('اتسجّلت الصفوف.');
+  });
 });

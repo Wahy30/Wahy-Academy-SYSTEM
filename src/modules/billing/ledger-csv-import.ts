@@ -29,7 +29,7 @@ export async function rowId(key:string):Promise<string>{
   for(let i=0;i<26;i++)out+=B32[parseInt(h.slice(i*2,i*2+2),16)%32];
   return '0'+out.slice(1);
 }
-const realDay=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+const realDay=(d:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;const t=new Date(d+'T00:00:00Z').getTime();return !Number.isNaN(t)&&new Date(t).toISOString().slice(0,10)===d;}; // FIN-41: شهر ١٣/٠٠ كان بيرمي RangeError ← 500؛ التاريخ البايبقى مشكلة سطر مش سقوط المعاينة
 export function readRows(text:string):CsvRow[]{
   if(typeof text!=='string'||text.length>MAX_BYTES)return invalid('csv too large');
   const all=parseCsv(text.replace(/^\uFEFF/,''));
@@ -66,7 +66,10 @@ export async function applyCsvRow(ctx:Ctx,input:unknown){
   if(pre.invalid>0)return invalid('fix the invalid rows first; nothing was posted');
   const r=pre.rows.find(x=>x.line===line);
   if(!r)return invalid('line not found');
-  if(r.kind==='conversion')await convertCurrency(ctx,{conversion_id:await rowId('conversion:'+r.reference),usd_account_id:await accountId(ctx,r.usd_account),egp_account_id:await accountId(ctx,r.egp_account),usd_amount:r.usd_amount,egp_amount:r.egp_amount,posting_date:r.date});
+  // FIN-42: إعادة تطبيق نفس السطر مابتكررش القيد، فمينفعش الرد يقول «posted» تاني — بنقول «already_applied».
+  const convId=await rowId('conversion:'+r.reference),srcType=r.kind==='conversion'?'fx_conversion':'gateway_fee',srcId=r.kind==='conversion'?convId:r.payment_id;
+  const already=!!await ctx.db.prepare('SELECT 1 FROM journal_entries WHERE source_type=?1 AND source_id=?2 LIMIT 1').bind(srcType,srcId).first();
+  if(r.kind==='conversion')await convertCurrency(ctx,{conversion_id:convId,usd_account_id:await accountId(ctx,r.usd_account),egp_account_id:await accountId(ctx,r.egp_account),usd_amount:r.usd_amount,egp_amount:r.egp_amount,posting_date:r.date});
   else await recordGatewayFee(ctx,{payment_id:r.payment_id,amount:r.fee_amount});
-  return {line:r.line,reference:r.reference,status:'posted'};
+  return {line:r.line,reference:r.reference,status:already?'already_applied':'posted'};
 }

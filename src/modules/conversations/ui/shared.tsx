@@ -33,6 +33,9 @@ export const SEND_BLOCK_TEXT: Record<string, string> = {
   opt_out_or_closed: 'بطاقة الأسرة اتقفل أو طلب عدم التواصل',
   not_connected: 'respond.io مش مربوط',
   template_unlinked: 'القالب مش مربوط باسم في respond.io',
+  // Dot 19: منع بيئة staging (م202) كان بيطلع رمز خام للموظف — لازم عربي واضح يقول إن المنع مقصود وإن إعادة المحاولة مش هتنجح.
+  staging_recipient_not_allowed: 'ممنوع على staging: الرقم مش في قائمة السماح المعتمدة. متعيدش المحاولة؛ بلّغ المسؤول.',
+  production_outbound_disabled: 'العملية دي متقفلة على staging وبشتغل في الإنتاج بس.',
 };
 export const blockText = (k: string | null | undefined) => (k ? SEND_BLOCK_TEXT[k] ?? k : '');
 export const CATEGORY_LABELS: Record<string, string> = { marketing: 'تسويقي', utility: 'خدمي', service: 'خدمة عملاء' };

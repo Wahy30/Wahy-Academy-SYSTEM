@@ -13,7 +13,7 @@ import { assignee, bool, childFields, contactsInput, email, expected, fail, me, 
 export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
 import { isUlid, ulid } from '../../shared/ulid';
-import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
+import { maskRedacted, redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
 import { cardSuppressionIdentities, isSuppressed, liftSuppression, suppressionIdentities, suppressionMatchIdentities, writeSuppression, type OptOutChannel } from './opt-out';
 import { getUserRef, settingNumber } from '../core/queries';
 import {
@@ -72,6 +72,7 @@ function contactView(c: ContactRow, phones: boolean) {
 function familyView(f: FamilyRow) {
   return {
     ...f,
+    next_step: maskRedacted(f.next_step), // Gemini 134: تفاصيل أسرة مخفية مفيهاش «[REDACTED]» خام
     out_of_market: f.out_of_market === 1,
     contact_opt_out: f.contact_opt_out === 1,
     ads_opt_out: f.ads_opt_out === 1,
@@ -169,7 +170,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     .all<{ id: string; out_of_market: number; contact_opt_out: number }>();
   return {
     // Gemini 134: أسرة مخفية الهوية بتفضل في القائمة، و next_step المخزن «[REDACTED]» ممنوع يخرج خام — نفس تسمية الستر المعتمدة.
-    families: results.map((r) => ({ ...r, next_step: (r as { next_step?: string | null }).next_step === REDACTED ? 'مخفي بطلب صاحبه' : (r as { next_step?: string | null }).next_step, out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1 })),
+    families: results.map((r) => ({ ...r, next_step: maskRedacted((r as { next_step?: string | null }).next_step), out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1 })),
     next_cursor: results.length === limit ? results[results.length - 1]!.id : null,
   };
 }

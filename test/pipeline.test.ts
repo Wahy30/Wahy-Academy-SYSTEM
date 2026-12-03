@@ -360,6 +360,17 @@ describe('Kanban — نقل الكارت (صلاحيات + optimistic check)', (
 });
 
 describe('الدمج والإخفاء', () => {
+  it('Gemini 134 (البورد): كارت الأسرة المخفية مفيهوش «[REDACTED]» خام — next_step بيتعرض «مخفي بطلب صاحبه»', async () => {
+    const a = await createCard('+12125550285');
+    await req('POST', `/families/${a.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: a.family.updated_at });
+    const r = await req('GET', '/pipeline/board?stage=new_conversation', 'admin');
+    expect(r.status).toBe(200);
+    const card = (r.json.columns as any[]).flatMap((c) => c.cards).find((c: any) => c.id === a.family.id);
+    expect(card).toBeDefined();
+    expect(card.next_step).toBe('مخفي بطلب صاحبه');
+    expect(JSON.stringify(card)).not.toContain('[REDACTED]');
+  });
+
   it('family.merged ← انتقالات source بتتنقل لـ target (مرة واحدة)، و target بياخد المرحلة الأبعد بسطر دمج', async () => {
     const t = await createCard('+12125550280');
     const s = await createCard('+12125550281');

@@ -11,6 +11,9 @@ import { PERSONAL_FIELDS } from './personal-fields';
 
 export { PERSONAL_FIELDS };
 export const REDACTED = '[REDACTED]';
+// تسمية الستر المعتمدة (Gemini 134): أي قيمة مخزنة «[REDACTED]» ممنوع تخرج خام من أي API — بتتعرض «مخفي بطلب صاحبه».
+export const REDACTED_DISPLAY = 'مخفي بطلب صاحبه';
+export const maskRedacted = (v: string | null | undefined): string | null => (v === REDACTED ? REDACTED_DISPLAY : v ?? null);
 /** سطور audit في الـ batch الواحد (حد الـ CPU/الـ batch). أكتر من كده ← كذا تصريح ورا بعض. */
 export const REDACTION_CHUNK = 100;
 

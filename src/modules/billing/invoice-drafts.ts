@@ -71,10 +71,22 @@ export function guardDraft(ctx:Ctx,d:DraftRow){
 export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null,decision?:DiscountDecision){
   const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
 }
+/** FIN-37: نفس شروط trigger billing_draft_line_insert_guard_3، لكن بتسمّي السبب الحقيقي لكل بند بدل رسالة التعارض العامة. الـ trigger يفضل خط الدفاع الأخير. */
+async function lineCauses(ctx:Ctx,v:DraftFacts){
+  for(const l of v.lines){
+    const s=await ctx.db.prepare('SELECT family_id,currency,start_date,end_date,deleted_at FROM subscriptions WHERE id=?1').bind(l.subscription_id).first<{family_id:string;currency:string;start_date:string;end_date:string|null;deleted_at:string|null}>();
+    if(!s||s.deleted_at!==null)return conflict('subscription unavailable');
+    if(s.family_id!==v.family_id)return conflict('subscription does not belong to this family');
+    if(s.currency!==v.currency)return conflict('subscription currency differs from the draft currency');
+    if(s.start_date>=v.period_end)return conflict('subscription starts after the invoice period');
+    if(s.end_date!==null&&(s.end_date<=v.period_start||s.end_date<=s.start_date))return conflict('subscription ended before the invoice period');
+  }
+}
 export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow){
   const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable');
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
+  await lineCauses(ctx,v);
   const id=ulid(),root=parent?.root_id??id,at=ctx.now.toISOString();
   ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?16,?18,?19)',[id,v.family_id,root,parent?.id??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});
   for(const l of v.lines){const lid=ulid();ctx.tx.run('INSERT INTO invoice_draft_lines(id,draft_id,subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',[lid,id,l.subscription_id,l.currency,l.amount,l.discount_mode,l.discount_value,l.line_discount,l.invoice_discount,at,ctx.tx.actor],{entity:'invoice_draft_lines',entityId:lid,action:'create',after:{draft_id:id,...l}});}

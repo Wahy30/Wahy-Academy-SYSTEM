@@ -80,3 +80,12 @@ it('document html lang/dir follow the portal language and are restored on leavin
   await act(async () => a.root.unmount()); a.el.remove();
   expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
 });
+it('Dot 18: the invoice period shows the last service day, same as the invoice image (not the stored end date)', async () => {
+  const { el, root, main } = await mount();
+  expect(main.textContent).toContain('2 January 2027'); // 3 Jan نهاية مخزنة ← آخر يوم خدمة 2 Jan
+  expect(main.textContent).not.toContain('3 January 2027');
+  await act(async () => switchBtn(el).click());
+  expect(el.textContent).toContain('2 يناير 2027');
+  expect(el.textContent).not.toContain('3 يناير 2027');
+  await act(async () => root.unmount()); el.remove();
+});

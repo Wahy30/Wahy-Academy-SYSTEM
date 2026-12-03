@@ -29,7 +29,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const recon = useResource('reconciliations:' + me.user.id + ':' + period, (s) => api<{ period: string; accounts: Recon[] }>('GET', '/billing/ledger/reconciliations?period=' + period, undefined, s));
   async function run(op: () => Promise<unknown>, ok: string) {
     setBusy(true); setNotice(null);
-    try { await op(); setNotice({ ok: true, text: ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); openings.reload(); recon.reload(); }
+    // FIN-42: العملية ممكن ترجّع نص أدق من الرسالة الافتراضية.
+    try { const done = await op(); setNotice({ ok: true, text: typeof done === 'string' ? done : ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); openings.reload(); recon.reload(); }
   }
   const zeroOk = (v: string) => /^\s*[0٠]([.٫][0٠]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
   const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt), cu = parseMinor(cUa), ce = parseMinor(cEa), w = parseMinor(wAmt);
@@ -126,7 +127,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         {csvPre && <>
           <p role="status">{csvPre.valid} صف سليم و{csvPre.invalid} فيه مشكلة.</p>
           {csvPre.rows.filter((x) => x.problems.length > 0).map((x) => <p key={x.line} role="alert">سطر {x.line} ({x.reference}): {x.problems.join('، ')}</p>)}
-          <button type="button" disabled={busy || csvPre.invalid > 0 || csvPre.valid === 0} onClick={() => void run(async () => { for (const x of csvPre.rows) await api('POST', '/billing/ledger/csv-import/apply', { csv, line: x.line }); setCsv(''); setCsvPre(null); }, 'اتسجّلت الصفوف.')}>تسجيل كل الصفوف</button>
+          <button type="button" disabled={busy || csvPre.invalid > 0 || csvPre.valid === 0} onClick={() => void run(async () => { let posted = 0, already = 0; for (const x of csvPre.rows) { const r = await api<{ status: string }>('POST', '/billing/ledger/csv-import/apply', { csv, line: x.line }); if (r.status === 'already_applied') already++; else posted++; } setCsv(''); setCsvPre(null); const ar = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n === 2 ? few : n >= 3 && n <= 10 ? many : one}`; return posted === 0 ? 'كل الصفوف كانت مطبّقة قبل كده — مفيش قيود جديدة.' : already === 0 ? (posted === 1 ? 'اتسجّل صف واحد.' : `اتسجّل ${posted} صفوف.`) : `${ar(posted, 'صف جديد', 'صفين جداد', 'صفوف جداد')} و${ar(already, 'صف كان مطبّق قبل كده', 'صفين كانوا مطبّقين قبل كده', 'صفوف كانت مطبّقة قبل كده')} — مفيش قيود مكررة.`; }, 'اتسجّلت الصفوف.')}>تسجيل كل الصفوف</button>
         </>}
       </section>
     </>}</Result>

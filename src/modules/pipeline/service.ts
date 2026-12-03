@@ -8,6 +8,7 @@ import { STAGE_KEYS, type StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { getLabels } from '../core/labels';
 import { boardCardsStatement, countByStage, getFamilyScoped, nonAnonymizedFamilyIds, stageCachePage, type BoardCardRow } from '../families/queries';
+import { maskRedacted } from '../../worker/audit-redaction';
 import { EVENT_ONLY_STAGES, REASONS_BY_STAGE } from './keys';
 import { computeStage, computeStages, hasReached, historyOf } from './queries';
 
@@ -52,7 +53,7 @@ function cardView(f: BoardCardRow, version: { stage_key: StageKey; last_history_
     // ولحظات بعد النقل ممكن يختلفوا لحد ما الحدث يتنفذ ← cache_pending، والواجهة تحط الكارت في stage_key.
     stage_key: version.stage_key,
     cache_pending: version.stage_key !== f.stage_key,
-    next_step: f.next_step,
+    next_step: maskRedacted(f.next_step), // Gemini 134: «[REDACTED]» ممنوع يطلع خام على البورد
     next_step_at: f.next_step_at,
     assignee_id: f.assignee_id,
     out_of_market: f.out_of_market === 1,

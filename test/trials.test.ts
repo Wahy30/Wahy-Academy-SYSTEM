@@ -815,6 +815,17 @@ describe('الصلاحيات (CLAUDE.md §١١)', () => {
   });
 });
 
+describe('اسم الطفل في قائمة التجارب (أحمد 1:11 ص)', () => {
+  it('الإدارة والتنسيق والمبيعات يشوفوا اسم الطفل · التسويق لأ', async () => {
+    const t = await teacher();
+    const f = await family('+12125550901');
+    await booked(f.childId, t, at('19:00'));
+    expect((await req('GET', '/trials', 'admin')).json.trials[0].child_name).toBe('Fake Child');
+    expect((await req('GET', '/trials', 'coordinator')).json.trials[0].child_name).toBe('Fake Child');
+    expect((await req('GET', '/trials', 'marketing')).json.trials[0].child_name).toBeNull();
+  });
+});
+
 describe('الدمج والإخفاء للتجارب والمهام', () => {
   it('دمج ← التجارب والمهام بتتنقل للكارت النهائي · إخفاء ← خطة المدرس وعنوان المهمة بيتمسحوا', async () => {
     const t = await teacher();

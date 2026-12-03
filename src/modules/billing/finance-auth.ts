@@ -22,6 +22,8 @@ export const GATES = {
   AR: { route: ['adSpend.read'], grants: ['adSpend.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** V: void / return-to-draft of an issued invoice (Ahmed option A, 1:06 ص) — explicit permission, owner + admin. */
+  V: { route: ['billing.voidInvoice'], grants: ['billing.read', 'billing.recordPayment', 'billing.voidInvoice'], roles: ['owner', 'admin'], ownerOnly: false },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },

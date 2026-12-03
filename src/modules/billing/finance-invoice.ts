@@ -2,14 +2,15 @@ import { familyNames } from '../families/queries';
 // Sales invoice routes INV-01..06 (docs/CLAUDE-CODE-API-REQUESTS.md §3). Pilot only, owner unconfirmed; fictional data in tests.
 // Thin adapters over invoice-drafts/invoice-lifecycle: no SQL money logic here, no issueInvoice, no generic journal posting.
 import { ApiError } from '../../contracts/api';
+import { scopeFor } from '../../contracts/permissions';
+import type { Role } from '../../contracts/types';
 import type { Ctx } from './service';
 import { LIVE_FAMILY_SQL } from './queries';
 import { conflict, sha256 } from './validation';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
 import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
-import { confirmInvoiceDraft, voidConfirmedInvoice, returnInvoiceToDraft } from './invoice-lifecycle';
-import { reversePayment } from './payment-reversals';
+import { confirmInvoiceDraft, returnInvoiceToDraft } from './invoice-lifecycle';
 import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
 import { siblingPolicyFrom } from '../../shared/sibling-discount';
@@ -137,7 +138,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
       : 'أسرة الفاتورة دي مش شغالة (اتحذفت أو اتدمجت في أسرة تانية)، ومينفعش ترجع الفاتورة لمسودة. لو الدمج هو السبب، راجع الفاتورة من كارت الأسرة الجديدة.');
   const guards: { sql: string; msg: string }[] = [
     { sql: "SELECT 1 FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id) LIMIT 1",
-      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها دفعة مسجلة. لو الإلغاء مطلوب، استخدم «إلغاء الفاتورة» من نفس الشاشة — هيعكس الدفعة لرصيد الأسرة الأول.' },
+      msg: 'مش هينفع تلغي الفاتورة أو ترجعها لمسودة لأن عليها دفعة سارية. اعكس الدفعة الأول من شاشة المدفوعات بموظف مخوّل (بترجع رصيد للأسرة)، وبعدها ارجع الفاتورة لمسودة أو الغيها.' },
     { sql: 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1',
       msg: 'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.' },
     { sql: "SELECT 1 FROM credit_notes n JOIN credit_note_history x ON x.note_id=n.id WHERE n.invoice_id=?1 AND x.status='confirmed' LIMIT 1",
@@ -166,21 +167,14 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
   }
 }
 
+/** الخيار أ (قرار أحمد، التصميم المقفول #18): مفيش إلغاء مباشر للفاتورة الصادرة.
+ *  المسار المعتمد: إرجاع لمسودة (بيعكس قيد الإصدار ويحوّل الأصل لـ void ويفتح مسودة بديلة)، وبعدها إلغاء البديلة.
+ *  الفاتورة اللي عليها دفعة سارية بتتعكس الدفعة الأول من شاشة المدفوعات بموظف مخوّل تاني، وبعدها الإرجاع يبقى متاح. */
 export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
-  if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
-  const v = body(input);
-  const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
-  if (!h) return notFound('invoice unavailable');
-  const live = (await ctx.db.prepare("SELECT p.id AS payment_id, p.currency, (SELECT COUNT(DISTINCT a2.invoice_id) FROM payment_allocations a2 WHERE a2.payment_id=p.id AND a2.deleted_at IS NULL) AS invoices FROM payments p WHERE p.kind='payment' AND EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=p.id AND a.invoice_id=?1 AND a.deleted_at IS NULL) AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) ORDER BY p.id").bind(invoiceId).all<{ payment_id: string; currency: string; invoices: number }>()).results;
-  if (live.length) {
-    if (live.some(p => p.invoices !== 1)) return conflict('a payment on this invoice also covers another invoice');
-    const why = v.reversal_reason;
-    if (typeof why !== 'string' || why.trim().length < 8) throw new ApiError('validation', 'written reversal reason required');
-    if (live.length > 20) return conflict('too many payments on this invoice to void in one step');
-    for (const p of live) await reversePayment(ctx, { payment_id: p.payment_id, currency: p.currency, mode: 'to_credit', reason_code: 'other', reversal_reason: 'إلغاء الفاتورة: ' + why.trim(), idempotency_key: crypto.randomUUID() }, true);
-    // every payment on the invoice is reversed in this batch, so the invoice goes back to open before it is voided (the void guards require it)
-    const cur = await ctx.db.prepare('SELECT status FROM invoices WHERE id=?1').bind(invoiceId).first<{ status: string }>();
-    if (cur && cur.status !== 'open') ctx.tx.run("UPDATE invoices SET status='open',updated_at=?2 WHERE id=?1 AND status=?3", [invoiceId, ctx.now.toISOString(), cur.status], { entity: 'invoices', entityId: invoiceId, action: 'payment_reversal', before: { status: cur.status }, after: { status: 'open' } });
-  }
-  return voidConfirmedInvoice(ctx, { draft_id: h.draft_id, reason_code: v.reason_code }, live.map(p => p.payment_id));
+  const role = actorArgs(ctx)[1] as Role;
+  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'إلغاء الفاتورة للمالك أو أمين الحسابات بصلاحية إلغاء صريحة بس.');
+  body(input);
+  const issued = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first();
+  if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.');
+  throw notFound('invoice unavailable');
 }

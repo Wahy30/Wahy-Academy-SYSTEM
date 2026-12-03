@@ -40,6 +40,8 @@ export const PERMISSIONS = [
   // الفواتير والمدفوعات
   'billing.read',
   'billing.recordPayment',
+  // الخيار أ (قرار أحمد، 1:06 ص): إلغاء/إرجاع فاتورة صادرة صلاحية صريحة — المالك والإدارة بس، ومفيش إلغاء مباشر للصادرة.
+  'billing.voidInvoice',
   'billing.revenueAggregate',
   // أجور المدرسين والمصاريف
   'payroll.read',

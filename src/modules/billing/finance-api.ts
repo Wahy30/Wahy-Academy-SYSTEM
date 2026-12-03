@@ -22,11 +22,11 @@ export const readInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = aw
 export const reviseInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.reviseDraft(ctx, id, await readJson(c.req.raw))); };
 export const cancelInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.cancelDraft(ctx, id, await readJson(c.req.raw))); };
 export const voidInvoiceRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   return c.json(await inv.voidInvoice(ctx, id, payload));
 };
 export const returnToDraftRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   return c.json(await inv.returnToDraft(ctx, id, payload));
 };
 // 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.

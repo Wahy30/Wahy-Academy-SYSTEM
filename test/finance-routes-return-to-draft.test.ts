@@ -53,13 +53,14 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     await expectError(snapshot, () => ret(second.invoice_id, 'owner', {}), 400, 'validation');
     await expectError(snapshot, () => ret(second.invoice_id, 'owner', { reason: 'آه' }), 400, 'validation');
   });
-  it('a voided invoice gets the Arabic "already void" message with its repair step (QA: third message coverage)', async () => {
+  it('a returned (void) invoice replays its replacement draft instead of creating another (QA: message coverage)', async () => {
     const { invoice_id } = await confirmedInvoice();
-    await ok(http('POST', '/billing/invoices/' + invoice_id + '/void', { role: 'owner', body: { reason_code: 'duplicate' } }));
+    // الخيار أ: الإلغاء بقى إرجاع لمسودة (مفيش إلغاء مباشر للصادرة).
+    await ok(ret(invoice_id, 'owner', { reason: REASON }));
+    // الخيار أ: الفاتورة الملغاة (المرجعة) ما بتترجعش تاني — النداء التاني بيعيد نفس المسودة البديلة (replay) ومابيعملش واحدة جديدة.
     const res = await ret(invoice_id, 'owner', { reason: REASON });
-    expect(res.status).toBe(409);
-    const msg = ((await res.json()) as { error: { message: string } }).error.message;
-    expect(msg).toContain('ملغاة أصلًا'); expect(msg).toContain('شاشة الإصدار');
+    expect(res.status).toBe(200);
+    expect((await res.json()) as { replay?: boolean }).toMatchObject({ replay: true });
   });
   it('two concurrent calls: one wins or replays, the loser never leaks an English conflict message', async () => {
     const { invoice_id } = await confirmedInvoice();
@@ -114,7 +115,7 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const res = await ret(invoice_id, 'owner', { reason: REASON });
     expect(res.status).toBe(409);
     const body = await res.json() as { error: { message: string } };
-    expect(body.error.message).toContain('دفعة مسجلة');
+    expect(body.error.message).toContain('اعكس الدفعة الأول');
     expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(invoice_id).first<{ status: string }>())!.status).not.toBe('void');
   });
   it('a locked issue month blocks the return with the Arabic guard', async () => {

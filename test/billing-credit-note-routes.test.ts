@@ -7,6 +7,9 @@ import { createCard, req, resetFamilies } from './support/families-harness';
 beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note', 'refund'); });
 beforeEach(async () => { await run("DELETE FROM settings WHERE key='finance.refunds_enabled'"); });
 const Z = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+/** الخيار أ (قرار أحمد): مفيش إلغاء مباشر للصادرة — إرجاع لمسودة (بيعكس قيد الإصدار ويحوّل الأصل لـ void). */
+const retire = (invoiceId: string) => req('POST', `/billing/invoices/${invoiceId}/return-to-draft`, 'owner', { reason: 'إلغاء الفاتورة في الاختبار' });
+const reverse = (paymentId: string, mode: string, currency = 'USD') => req('POST', '/billing/payment-reversals', 'owner', { payment_id: paymentId, currency, mode, reason_code: 'correction', reversal_reason: 'إلغاء الفاتورة في الاختبار', idempotency_key: crypto.randomUUID() });
 
 describe('credit note routes', () => {
   it.each(['sales', 'marketing', 'coordinator', 'teacher'] as const)('%s cannot open any credit note route', async (role) => {
@@ -81,9 +84,9 @@ describe('credit note routes', () => {
     expect(pay.status).toBe(200);
     const note = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: id, amount: 300, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
     expect((await req('POST', `/billing/credit-notes/${note.json.credit_note_id}/confirm`, 'owner', {})).status).toBe(200);
-    const voided = await req('POST', `/billing/invoices/${id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'سبب مكتوب للاختبار' });
+    const voided = await retire(id);
     expect(voided.status).toBe(409);
-    expect(voided.json.error.message).toBe('payment allocation requires reviewed correction');
+    expect(voided.json.error.message).toContain('اعكس الدفعة الأول');
     expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(id).first<{ status: string }>())!.status).toBe('paid');
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM payment_reversals').first<{ n: number }>()).toEqual({ n: 0 });
     // (ب) فاتورة مش مدفوعة نقديًا خالص: إشعار دائن بيقلل الدين نفسه (debt_reduction) — مفيش دفعة تتلغي،
@@ -93,9 +96,9 @@ describe('credit note routes', () => {
     expect(note2.status).toBe(200);
     const conf2 = await req('POST', `/billing/credit-notes/${note2.json.credit_note_id}/confirm`, 'owner', {});
     expect(conf2.status).toBe(200);
-    const blocked = await req('POST', `/billing/invoices/${second.id}/void`, 'owner', { reason_code: 'correction' });
+    const blocked = await retire(second.id);
     expect(blocked.status).toBe(409);
-    expect(blocked.json.error.message).toBe('invoice has credit applied or a credit note');
+    expect(blocked.json.error.message).toContain('إشعار دائن مؤكد');
     expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(second.id).first<{ status: string }>())!.status).not.toBe('void');
     // FIN-47: القايمة بترجع النقدي (صفر هنا) والمسدد (٤٠٠ إشعار) منفصلين، والمستند بيقول نفس الكلام.
     const rows = await req('GET', '/billing/invoices?family_id=' + second.f, 'admin');
@@ -110,12 +113,14 @@ describe('credit note routes', () => {
     const paidOne = await invoice((await createCard('+12025550155')).family.id);
     const pay = await req('POST', '/billing/payments', 'admin', { family_id: paidOne.f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: paidOne.id, amount: 1000 }] });
     expect(pay.status).toBe(200);
-    const voided = await req('POST', `/billing/invoices/${paidOne.id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'سبب مكتوب للاختبار' });
+    // الخيار أ: الدفعة تتعكس الأول (رصيد للأسرة)، وبعدها الإرجاع لمسودة هو اللي بيحوّل الفاتورة لملغاة.
+    expect((await reverse(pay.json.payment_id as string, 'to_credit')).status).toBe(200);
+    const voided = await retire(paidOne.id);
     expect(voided.status).toBe(200);
     const doc = await req('GET', `/billing/invoices/${paidOne.id}/document`, 'owner');
     expect(doc.json).toMatchObject({ invoice: { status: 'void' }, remaining: 0, paid_amount: 0, returned_as_credit: 1000 });
     const unpaid = await invoice((await createCard('+12025550156')).family.id);
-    expect((await req('POST', `/billing/invoices/${unpaid.id}/void`, 'owner', { reason_code: 'correction' })).status).toBe(200);
+    expect((await retire(unpaid.id)).status).toBe(200);
     expect((await req('GET', `/billing/invoices/${unpaid.id}/document`, 'owner')).json).toMatchObject({ returned_as_credit: 0 });
     const open = await invoice((await createCard('+12025550157')).family.id);
     expect((await req('GET', `/billing/invoices/${open.id}/document`, 'owner')).json.returned_as_credit).toBeNull();
@@ -135,9 +140,11 @@ describe('credit note routes', () => {
     const two = await invoice((await createCard('+12025550159')).family.id, 'EGP');
     const payC = await req('POST', '/billing/payments', 'admin', { family_id: two.f, amount: 700, currency: 'EGP', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: two.id, amount: 700 }] });
     expect(payC.status).toBe(200);
-    expect((await req('POST', `/billing/invoices/${two.id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'إلغاء فاتورة تانية للاختبار' })).status).toBe(200);
+    expect((await reverse(payC.json.payment_id as string, 'to_credit', 'EGP')).status).toBe(200);
+    expect((await retire(two.id)).status).toBe(200);
     // إلغاء الفاتورة الأولى: دفعة الـ300 بس هي اللي بترجع كرصيد. الاستعلام المكسور كان بيجمع 500.
-    const voided = await req('POST', `/billing/invoices/${one.id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'إلغاء مع تحويل المتبقي لرصيد' });
+    expect((await reverse(payB.json.payment_id as string, 'to_credit', 'EGP')).status).toBe(200);
+    const voided = await retire(one.id);
     expect(voided.status).toBe(200);
     const doc = await req('GET', `/billing/invoices/${one.id}/document`, 'owner');
     expect(doc.status).toBe(200);
@@ -153,7 +160,7 @@ describe('credit note routes', () => {
     const reverse = async (payment_id: string, mode: string) => { const r = await req('POST', '/billing/payment-reversals', 'owner', { payment_id, currency: 'USD', mode, reason_code: 'correction', reversal_reason: 'سبب مكتوب للاختبار م218', idempotency_key: crypto.randomUUID() }); expect(r.status).toBe(200); };
     await reverse(await pay(1000), 'to_credit');
     await reverse(await pay(1000), 'cash_correction');
-    expect((await req('POST', `/billing/invoices/${inv.id}/void`, 'owner', { reason_code: 'correction' })).status).toBe(200);
+    expect((await retire(inv.id)).status).toBe(200);
     const doc = await req('GET', `/billing/invoices/${inv.id}/document`, 'owner');
     expect(doc.status).toBe(200);
     expect(doc.json.returned_as_credit).toBe(1000);
@@ -166,7 +173,7 @@ describe('credit note routes', () => {
       expect(r.status).toBe(200);
       expect((await req('POST', '/billing/payment-reversals', 'owner', { payment_id: r.json.payment_id as string, currency: 'USD', mode: 'to_credit', reason_code: 'correction', reversal_reason: 'سبب مكتوب للاختبار م218', idempotency_key: crypto.randomUUID() })).status).toBe(200);
     }
-    expect((await req('POST', `/billing/invoices/${inv.id}/void`, 'owner', { reason_code: 'correction' })).status).toBe(200);
+    expect((await retire(inv.id)).status).toBe(200);
     expect((await req('GET', `/billing/invoices/${inv.id}/document`, 'owner')).json.returned_as_credit).toBe(2000);
   });
   it('a draft note can be cancelled, and cancel replays', async () => {

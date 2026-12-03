@@ -23,10 +23,12 @@ describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
     const read = await req('GET', `/billing/staff-payroll/${pid}`, 'owner');
     expect(read.status).toBe(200);
     expect(read.json).toMatchObject({ payroll_id: pid, status: 'draft', amount: 1000, currency: 'USD' });
+    for (const k of ['created_by', 'journal_id', 'category_version_id', 'department_version', 'staff_member_version', 'counts_as_acquisition_cost', 'posting_date', 'id']) expect(read.json[k], k).toBeUndefined();
     const list = await req('GET', '/billing/staff-payroll?month=2026-01&department=sales', 'admin');
     expect(list.status).toBe(200);
     expect(list.json.payrolls.map((p: { payroll_id: string }) => p.payroll_id)).toContain(pid);
     expect(list.json.payrolls.find((p: { payroll_id: string }) => p.payroll_id === pid).member_label).toBe(LABEL);
+    expect(list.json.payrolls.find((p: { payroll_id: string }) => p.payroll_id === pid).created_by).toBeUndefined();
     expect((await req('GET', '/billing/staff-payroll?month=2026-03', 'admin')).json.payrolls).toEqual([]);
     const revised = await req('PATCH', `/billing/staff-payroll/${pid}`, 'admin', { expected_version: 1, payroll: facts(id, { amount: 1400 }) });
     expect(revised.status).toBe(200);

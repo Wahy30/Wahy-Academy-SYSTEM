@@ -53,9 +53,18 @@ export const revisePayrollRoute: RouteHandler = async (c) => { const ctx = await
 export const confirmPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.confirmPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const cancelPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.cancelPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const payPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.payPayrollRoute(ctx, id, await readJson(c.req.raw))); };
+// م229/مراجعة جيميناي (رِلي المنسق 3:28:57 م): إسقاط الأعمدة على مستوى المسار — الواجهة تشوف الحقول دي بس،
+// وcreated_by/journal_id/نسخ الربط الداخلية مبتخرجش. قرار مثبت (بند 4): الأدمن بيشوف مرتبات كل الأقسام بما فيها الملاك والإدارة، قراءة بس — متعمد مش ثغرة.
+// قرار مثبت (بند 5): staff_member_id بيفضل ظاهر — إخفاء هوية (pseudonymization) مش إخفاء كامل، وربط استحقاقات الشخص المخفي ببعضها مقبول.
+const staffPayrollOut = (r: Record<string, unknown>) => ({
+  payroll_id: r.payroll_id, version: r.version, status: r.status, staff_member_id: r.staff_member_id,
+  member_label: r.member_label ?? null, department_code: r.department_code, category_code: r.category_code,
+  currency: r.currency, amount: r.amount, period_start: r.period_start, period_end: r.period_end,
+  reason_code: r.reason_code, created_at: r.created_at,
+});
 // ── Staff payroll (م229: مسار المسودات بس — الاعتماد/العكس/الصرف للمالك والمحاسب في م230؛ scope payroll.* بند 4 من رِلي المنسق 3:21:01 م) ──
-export const listStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); return c.json(await sp.listStaffPayroll(ctx, noQuery(c, ['limit', 'cursor', 'month', 'department']))); };
-export const readStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); noQuery(c); return c.json(await sp.readStaffPayrollDraft(ctx, pathId(c))); };
+export const listStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); const r = await sp.listStaffPayroll(ctx, noQuery(c, ['limit', 'cursor', 'month', 'department'])); return c.json({ payrolls: r.payrolls.map((p) => staffPayrollOut(p as unknown as Record<string, unknown>)), next_cursor: r.next_cursor }); };
+export const readStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); noQuery(c); return c.json(staffPayrollOut((await sp.readStaffPayrollDraft(ctx, pathId(c))) as unknown as Record<string, unknown>)); };
 export const createStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.createStaffPayroll(ctx, await readJson(c.req.raw)), 201); };
 export const reviseStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.reviseStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
 export const cancelStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.cancelStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };

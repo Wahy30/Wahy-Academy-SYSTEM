@@ -156,6 +156,36 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
     expect((await redeem({ username: t.username, code: manual.json.code, password: 'fake-NewPassword-9' })).status).toBe(200);
   });
 
+  it('آخر إرسال فشل ← الرد فيه send_issue بدل وعد الوصول (رِلي المنسق 2:20:45)', async () => {
+    const t = await seedUser('teacher', { email: 'dot55-sendissue@example.com' });
+    await env.DB.prepare(`INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, created_at, expires_at, email_status) VALUES (?1, ?2, ?3, ?2, ?4, ?5, 'failed')`)
+      .bind(`01DOT55FAILED${t.id.slice(-12)}`, t.id, 'deadbeef', new Date(Date.now() - 60_000).toISOString(), new Date(Date.now() + 30 * 60_000).toISOString()).run();
+    const r = await send('POST', '/auth/password-reset/request', { body: { email: 'dot55-sendissue@example.com' }, ip: '203.0.113.55' });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ ok: true, registered: true, send_issue: true });
+  });
+
+  it('مفيش فشل سابق ← الرد مفيهوش send_issue (الشكل القديم ثابت)', async () => {
+    await seedUser('teacher', { email: 'dot55-clean@example.com' });
+    const r = await send('POST', '/auth/password-reset/request', { body: { email: 'dot55-clean@example.com' }, ip: '203.0.113.56' });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ ok: true, registered: true });
+  });
+
+  it('rate limit على طلبات الكود من نفس الـ IP: ٥ في ٥ دقايق والسادس 429 (رِلي المنسق 2:20:45)', async () => {
+    const ip = '203.0.113.57';
+    for (let i = 0; i < 5; i++) {
+      const r = await send('POST', '/auth/password-reset/request', { body: { email: `ghost-${i}@example.test` }, ip });
+      expect(r.status).toBe(200);
+    }
+    const sixth = await send('POST', '/auth/password-reset/request', { body: { email: 'ghost-6@example.test' }, ip });
+    expect(sixth.status).toBe(429);
+    expect(sixth.json?.error?.code).toBe('rate_limited');
+    // قفل منفصل: الدخول من نفس الـ IP مش متقفل
+    const login = await send('POST', '/auth/login', { body: { username: 'nobody', password: 'x' }, ip });
+    expect(login.status).not.toBe(429);
+  });
+
   it('تغيير الإيميل بيلغي الكود المعلّق وبيسحبه من الطابور', async () => {
     const cookie = await ownerCookie();
     const t = await seedUser('teacher', { email: 'dot36-old@example.com' });

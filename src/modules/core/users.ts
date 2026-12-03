@@ -9,7 +9,7 @@ import { verifyTotp } from '../../shared/totp';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
-import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, revokeAllSessions, usernameKey, type UserRow } from './auth';
+import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
 import { GmailError } from '../../integrations/gmail';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { gmailSender, siteOrigin } from '../email/connection';
@@ -288,10 +288,16 @@ export const PASSWORD_RESET_EMAIL_JOB = 'auth.passwordResetEmail';
 const RESET_REQUEST_COOLDOWN_MS = 10 * 60_000;
 
 /** طلب عام. بقرار أحمد ٣ ديسمبر (رِلي المنسق 1:37): الرد بيقول registered صراحة — التنبيه الصريح مطلوب على الستيدج رغم إنه بيكشف التسجيل. */
-export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request, input: Record<string, unknown>, now: Date): Promise<'sent' | 'cooldown' | 'not_found'> {
+export interface ResetRequestResult { status: 'sent' | 'cooldown' | 'not_found'; sendIssue: boolean }
+
+export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request, input: Record<string, unknown>, now: Date): Promise<ResetRequestResult> {
   if (Object.keys(input).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
   if (!USER_EMAIL_RE.test(email) || email.length > 120) throw new ApiError('validation', 'enter a valid email'); // خطأ صيغة بس — مش كشف تسجيل
+  // رِلي المنسق 2:20:45 (Dot round55): الرد الصريح بيكشف وجود حساب لأي حد بيضرب الـ API، فكل طلب بيتحسب على الـ IP — ٥ في ٥ دقايق ← قفل ٥ دقايق (مفتاح منفصل عن قفل الدخول).
+  const resetKey = await resetIpKey(req);
+  await assertNotLocked(db, [resetKey], now);
+  recordFailure(tx, [resetKey], now, 'password_reset_request');
   const at = now.toISOString();
   const users = (await db.prepare('SELECT id, role FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string; role: Role }>()).results;
   if (users.length === 1) {
@@ -300,6 +306,9 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
     const recent = await db.prepare("SELECT 1 AS x FROM password_reset_codes WHERE user_id = ?1 AND email_status IN ('queued','sent') AND created_at > ?2")
       .bind(u.id, cutoff).first();
     if (!recent) {
+      // رِلي المنسق 2:20:45 (Dot round55): لو آخر محاولة إرسال قبل كده فشلت، الواجهة متوعدش بالوصول — بتقول إن الإرسال فيه مشكلة.
+      const last = await db.prepare('SELECT email_status AS s FROM password_reset_codes WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1').bind(u.id).first<{ s: string | null }>();
+      const sendIssue = last?.s === 'failed';
       const codeId = ulid(), expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MIN * 60_000).toISOString();
       // فحص الانتظار ذري مع الكتابة: طلبان متزامران ← واحد بس اللي بيكتب (Dot على 87748b6). والأكواد السابقة مش بتتلغي غير بعد ما كود جديد يتسلّم فعلًا (في الـ job).
       tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM password_reset_codes WHERE user_id = ?1 AND email_status IN ('queued','sent') AND created_at > ?2)", [u.id, cutoff]);
@@ -317,16 +326,16 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
       try {
         await tx.commit();
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'conflict') return 'cooldown'; // طلب تاني كسب السباق
+        if (e instanceof ApiError && e.code === 'conflict') return { status: 'cooldown', sendIssue: false }; // طلب تاني كسب السباق
         throw e;
       }
-      return 'sent';
+      return { status: 'sent', sendIssue };
     }
     await tx.commit();
-    return 'cooldown'; // فيه كود حديث في الطابور/اتبعت — لسه صالح
+    return { status: 'cooldown', sendIssue: false }; // فيه كود حديث في الطابور/اتبعت — لسه صالح
   }
   await tx.commit();
-  return 'not_found'; // مفيش حساب نشط بالإيميل ده (أو أكتر من واحد — حالة شاذة بنعاملها كأنها مش موجودة)
+  return { status: 'not_found', sendIssue: false }; // مفيش حساب نشط بالإيميل ده (أو أكتر من واحد — حالة شاذة بنعاملها كأنها مش موجودة)
 }
 
 /** job: يبعت أكواد الاستعادة المستنية على إيميلات الموظفين. حارس قائمة سماح staging جوه gmailSender نفسه — بيتحقق من العنوان النهائي لحظة الإرسال. */

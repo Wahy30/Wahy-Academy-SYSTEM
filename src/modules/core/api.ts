@@ -156,7 +156,7 @@ export const authRedeemResetCode: RouteHandler = async (c) => {
 /** «نسيت كلمة السر»: رد محايد دائمًا؛ لو الإيميل مسجل لموظف واحد نشط يتبعتله كود على إيميله (job). */
 export const authRequestPasswordReset: RouteHandler = async (c) => {
   const r = await requestPasswordReset(c.env.DB, c.var.tx, c.req.raw, await body(c), new Date());
-  return c.json({ ok: true, registered: r !== 'not_found' });
+  return c.json(r.status === 'not_found' ? { ok: true, registered: false } : r.sendIssue ? { ok: true, registered: true, send_issue: true } : { ok: true, registered: true });
 };
 export const usersReset2fa: RouteHandler = async (c) => {
   await requireHumanForOwner(c, c.req.param('id')!);

@@ -13,9 +13,9 @@ describe('ledger audit screen', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   it('describes each kind of event with the right source and reason, and only the owner opens the page', () => {
-    expect(describeEvent(ev({}))).toBe('مصدر «ترحيل المصروفات (expense)»: غير نشط ← نشط');
-    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('فتح شهر نوفمبر 2026 · السبب: تصحيح');
-    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('إقفال شهر نوفمبر 2026');
+    expect(describeEvent(ev({}))).toBe('مصدر «ترحيل المصروفات (expense)»: من مقفول إلى نشط');
+    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('فتح شهر 2026-11 · السبب: تصحيح');
+    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('إقفال شهر 2026-11');
     expect(canOpenPage(me('owner'), 'ledgerAudit')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });

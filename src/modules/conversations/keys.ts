@@ -21,7 +21,7 @@ export type SegmentFilter = (typeof SEGMENT_FILTERS)[number];
 export const SEGMENT_FILTER_LABELS: Record<SegmentFilter, string> = {
   trial_attended_not_subscribed: 'حضروا تجربة ومشتركوش في آخر عدد أيام',
   paused_since: 'اشتراكهم موقوف مؤقتًا من عدد أيام',
-  stopped_since: 'اشتراكهم موقوف نهائيًا من عدد أيام',
+  stopped_since: 'وقفوا الاشتراك من عدد أيام',
   stage_is: 'في مرحلة معينة',
 };
 

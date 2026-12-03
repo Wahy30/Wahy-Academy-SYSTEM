@@ -70,6 +70,29 @@ it('forgot-password: unregistered email gets an explicit alert, a registered one
     expect(host.textContent).not.toContain('هيوصلك كود استعادة');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+// رِلي المنسق 2:20:45 (Dot round55): لو آخر إرسال فشل، الواجهة تقول إن الإرسال فيه مشكلة بدل «بعتنالك الكود»
+it('forgot-password: send_issue response shows the sending-problem note instead of the delivery promise', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', '/');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/auth/me') return response({ error: { code: 'unauthorized' } }, 401);
+    if (url === '/api/auth/password-reset/request') return response({ ok: true, registered: true, send_issue: true });
+    throw new Error('unexpected ' + url);
+  }));
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const forgot = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('نسيت كلمة السر'))!;
+    await act(async () => forgot.click());
+    const email = host.querySelector('input[type="email"]')!;
+    await act(async () => { (email as HTMLInputElement).value = 'staff@example.test'; email.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(host.textContent).toContain('إرسال الإيميل فيه مشكلة');
+    expect(host.textContent).not.toContain('بعتنالك كود استعادة');
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
 it('pasting the reset link into a tab that is already open on the sign-in page (hash-only navigation, no reload) opens the recovery form', async () => {
   const { host, root } = await open('');
   try {

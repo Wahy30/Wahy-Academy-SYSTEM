@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { can } from '../../../web/access';
-import { monthText, todayInCairo } from '../../../web/format';
+import { todayInCairo } from '../../../web/format';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
 import { loadMonthly, loadWeekly, previousMonth, type PeriodFunnel, type Ratio } from './client';
@@ -35,7 +35,7 @@ export function MonthlyReport({me}:{me:Me}){
   const name=(key:string)=>labels.resource.status==='ready'&&labels.resource.data.some(l=>l.key===key)?labelFor(labels.resource.data,key):key;
   return <><header className="reports-panel-heading"><h3>تقرير المالك الشهري</h3><p>شهر كامل مقارنة بالشهر اللي قبله: الفانل والساعات وأسباب التوقف.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={data.reload}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period month={r.month}/>
-      <section className="reports-subsection"><h3>الفانل — <bdi>{monthText(r.month)}</bdi></h3><FunnelSummary p={r.current}/></section>
+      <section className="reports-subsection"><h3>الفانل — <bdi>{r.month}</bdi></h3><FunnelSummary p={r.current}/></section>
       <section className="reports-subsection"><h3>الفانل — الشهر اللي فات <bdi>{r.previousMonth}</bdi></h3><FunnelSummary p={r.previous}/></section>
       <section className="reports-subsection"><h3>الساعات</h3>{r.current.hours===null?<p className="reports-notice">بيانات الساعات أكبر من حد القراءة الآمن؛ غير متاحة.</p>:
         <div className="reports-metric-grid">

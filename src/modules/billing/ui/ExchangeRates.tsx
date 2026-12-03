@@ -2,7 +2,6 @@
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, HttpError, type Me } from '../../../web/api';
-import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
@@ -43,7 +42,7 @@ export function ExchangeRates({ me }: { me: Me }) {
       <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : <Table label="أسعار الصرف">
         <thead><tr><th scope="col">ساري من</th><th scope="col">السعر</th><th scope="col">اتسجل</th></tr></thead>
-        <tbody>{r.rates.map((x) => <tr key={x.id}><td><bdi>{formatDate(x.effective_date)}</bdi></td><td dir="ltr">1 {x.from_currency} = {showRate(x.rate_scaled, x.rate_scale)} {x.to_currency}</td><td><bdi>{formatInstant(x.created_at)}</bdi></td></tr>)}</tbody>
+        <tbody>{r.rates.map((x) => <tr key={x.id}><td dir="ltr">{x.effective_date}</td><td dir="ltr">1 {x.from_currency} = {showRate(x.rate_scaled, x.rate_scale)} {x.to_currency}</td><td dir="ltr">{x.created_at.slice(0, 10)}</td></tr>)}</tbody>
       </Table>}</Result>
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">

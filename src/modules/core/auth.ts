@@ -109,6 +109,8 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
 const keyHash = (k: string) => sha256Hex(`login:${k}`);
 export const usernameKey = (username: string) => keyHash(`u:${username.trim().toLowerCase()}`);
 export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
+/** مفتاح منفصل لطلبات «نسيت كلمة السر» (رِلي المنسق 2:20:45 — Dot round55): العداد بتاعها مايقفلش الدخول ولا العكس. */
+export const resetIpKey = (req: Request) => keyHash(`reset-ip:${clientIp(req)}`);
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');

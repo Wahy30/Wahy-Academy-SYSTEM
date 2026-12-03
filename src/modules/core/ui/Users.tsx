@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 import { DataTable } from '../../../web/components';
-import { formatInstant } from '../../../web/format';
 
 interface User {
   id: string;
@@ -16,7 +15,7 @@ interface User {
   updated_at: string;
 }
 const ROLES = Object.keys(ROLE_LABELS) as Role[];
-const fmt = (iso: string | null) => formatInstant(iso, undefined, 'لم يدخل بعد');
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }) : 'لم يدخل بعد');
 const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب — ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
 
 /** شاشة المستخدمين — المالك بس (users.manage). الـ API هو اللي بيمنع، مش الواجهة. */

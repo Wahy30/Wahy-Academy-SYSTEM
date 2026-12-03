@@ -38,7 +38,7 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       <thead><tr><th>الباقة</th><th>البيع</th><th>السعر الشهري</th><th>يبدأ من</th><th>حالة السعر</th><th>إجراءات</th></tr></thead>
       <tbody>{packages.map((p) => { const list = rows.filter((r) => r.package_id === p.id); return <tr key={p.id} aria-label={packageName(p)}>
         <td><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></td>
-        <td>{p.active ? <StatusBadge>نشط</StatusBadge> : <StatusBadge>غير نشط</StatusBadge>}</td>
+        <td>{p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
         <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر</span>}</td>
         <td>{list.map((r) => <div key={r.id}><bdi dir="ltr">{r.effective_from}</bdi></div>)}</td>
         <td>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</td>

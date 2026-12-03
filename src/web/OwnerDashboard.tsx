@@ -97,7 +97,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
         value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{percentText(p)}</span>; }} />}
       {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر 7 أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'غير متاح: ملخص الأسبوع لسه ما اتحسبش (بيتحسب من الشغل اليومي). التجارب المحجوزة نفسها شوفها في صفحة التجارب.' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
-      {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="اشتراكات نشطة (بتشمل اللي بتبدأ قريب)" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
+      {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="اشتراكات سارية (بتشمل اللي بتبدأ قريب)" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
         value={d => { return <span data-value={d.rows.length}>{d.rows.length}{d.limitReached ? '+' : ''}</span>; }} />}
       {tasks && <Kpi id="open-tasks" label="مهام مفتوحة" sub="محتاجة حد يخلّصها" tone="warn" r={openTasks.resource} open={() => onNavigate('tasks')}
         value={d => { return <span data-value={typeof d.total === 'number' ? d.total : d.rows.length}>{typeof d.total === 'number' ? d.total : (d.next_cursor ? d.rows.length + '+' : d.rows.length)}</span>; }} />}

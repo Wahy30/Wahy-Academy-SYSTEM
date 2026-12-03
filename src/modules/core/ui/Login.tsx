@@ -27,6 +27,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
   const [busy, setBusy] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
+  const [forgotSendIssue, setForgotSendIssue] = useState(false);
 
   const go = (r: Next) => {
     setCode('');
@@ -47,9 +48,10 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         go(r);
       } else if (step === 'forgot') {
         // «=== false» مش «!»: لو الـ API لسه قديم (مفيهوش الحقل) نرجع للسلوك المحايد بدل تنبيه غلط على كل إيميل
-        const r = await api<{ ok: boolean; registered?: boolean }>('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
+        const r = await api<{ ok: boolean; registered?: boolean; send_issue?: boolean }>('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
         // إيميل مش مسجل ← تنبيه صريح بدل الرد المحايد
         if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا في قاعدة البيانات. اتأكد من الإيميل أو كلم الإدارة.'); return; }
+        setForgotSendIssue(r.send_issue === true); // آخر إرسال فشل ← متوعدش بالوصول
         setForgotSent(true); setDone(false); setStep('reset');
       } else if (step === 'reset') {
         await api('POST', '/auth/password-reset/redeem', { username, code: resetCode, password: newPassword, ...(code ? { totp: code } : {}) });
@@ -106,7 +108,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         )}
         {step === 'reset' && !done && (
           <>
-            <p className="note">{forgotSent ? 'بعتنالك كود استعادة صالح 30 دقيقة. اكتبه تحت مع كلمة السر الجديدة.' : 'كود الاستعادة بيتبعت على إيميلك وصالح 30 دقيقة. لو اللينك جابك هنا، اسم المستخدم والكود متعبّيين لوحدهم.'}</p>
+            <p className="note">{forgotSent ? (forgotSendIssue ? 'سجلنا طلبك، بس إرسال الإيميل فيه مشكلة عندنا دلوقتي. لو الكود ماوصلكش، كلم الإدارة.' : 'بعتنالك كود استعادة صالح 30 دقيقة. اكتبه تحت مع كلمة السر الجديدة.') : 'كود الاستعادة بيتبعت على إيميلك وصالح 30 دقيقة. لو اللينك جابك هنا، اسم المستخدم والكود متعبّيين لوحدهم.'}</p>
             <label>
               اسم المستخدم
               <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />

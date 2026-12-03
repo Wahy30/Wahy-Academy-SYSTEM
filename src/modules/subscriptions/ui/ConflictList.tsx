@@ -5,7 +5,7 @@ import { CONFLICT_STATUSES, validConflictQuery } from './validation';
 import { TimeSide } from './TimeSide';
 import type { ConflictQuery, ConflictResolution, ConflictStatus, LessonConflict, Limited } from './types';
 // TODO(owner): no server label catalog for these keys yet; confirm display labels.
-export const conflictStatuses:Record<ConflictStatus,string>={open:'مفتوح',resolved:'اتحل',cancelled:'اتلغت'};
+export const conflictStatuses:Record<ConflictStatus,string>={open:'مفتوح',resolved:'اتحل',cancelled:'اتلغى'};
 export const conflictReasons:Record<LessonConflict['reason_key'],string>={teacher_busy:'المدرس مشغول',child_busy:'الطفل مشغول',both_busy:'المدرس والطفل مشغولين',teacher_unavailable:'خارج إتاحة المدرس'};
 export const conflictResolutions:Record<ConflictResolution,string>={makeup:'تعويض',regenerated:'إعادة توليد',dismissed:'تجاهل',subscription_closed:'الاشتراك اتقفل',family_anonymized:'إخفاء هوية الأسرة'};
 export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:ConflictQuery)=>void}){

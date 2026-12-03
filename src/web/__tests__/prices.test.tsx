@@ -25,7 +25,7 @@ describe('packages and prices screen', () => {
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Prices me={me('admin')} />));
     expect(host.textContent).toContain('30 دقيقة × 2 في الأسبوع');
-    expect(host.textContent).toContain('غير نشط');
+    expect(host.textContent).toContain('موقوفة');
     expect(buttons('تأكيد السعر')).toHaveLength(0);
     expect(buttons('سحب')).toHaveLength(1);
     const [pkg, currency] = Array.from(host.querySelectorAll('select'));

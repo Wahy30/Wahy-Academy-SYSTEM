@@ -1,4 +1,4 @@
-// بند 2 من round62 (رِلي المنسق 4:47:39 م، تنفيذ معتمد 5:06:17 م): مفتاح اعتماد مرتجع حتمي من محتوى الطلب — نفس المفتاح بعد timeout بيرجع نفس approval_id، ومفتاح مختلف بنفس التغطية بيتمنع بحارس 0135. بيانات وهمية فقط.
+// بند 2 من round62 (رِلي المنسق 4:47:39 م) بعد تصحيح دوت على 90d5c7b (رِلي 5:15:47 م): مفتاح الاعتماد يتولّد مرة واحدة عند فتح نموذج المرتجع (مش من المحتوى) — إعادة الإرسال بعد timeout بترجع نفس الاعتماد، وفتحة جديدة بنفس البيانات بتاخد مفتاح جديد واعتماد جديد مسموح. بيانات وهمية فقط.
 import { env } from 'cloudflare:test';
 import { beforeAll,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -8,7 +8,6 @@ import { def } from '../src/modules/billing/module';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { createRefundApproval,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
-import { deriveRefundApprovalKey,type RefundApprovalKeyInput } from '../src/modules/billing/ui/refund-key';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
@@ -34,31 +33,19 @@ async function legacyPayment(){
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1 ORDER BY amount DESC',payment.payment_id).all<{id:string;amount:number}>()).results;
   return {paymentId:payment.payment_id,allocations};
 }
-const base:RefundApprovalKeyInput={payment_id:'pay_1',amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',credit_lot_id:null,allocations:[{allocation_id:'al_1',amount:300}]};
 
-it('deriveRefundApprovalKey: deterministic, and every fact in the formula changes the key',async()=>{
-  expect(await deriveRefundApprovalKey(base)).toBe(await deriveRefundApprovalKey(base));
-  expect(await deriveRefundApprovalKey(base)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  // ترتيب التخصيصات مش مؤثر (ترتيب قياسي).
-  expect(await deriveRefundApprovalKey({...base,allocations:[{allocation_id:'al_2',amount:100},{allocation_id:'al_1',amount:200}]})).toBe(await deriveRefundApprovalKey({...base,amount:300,allocations:[{allocation_id:'al_1',amount:200},{allocation_id:'al_2',amount:100}]}));
-  for(const v of [{amount:301},{reason_code:'other'},{requester_user_id:'u_owner'},{credit_lot_id:'lot_1'},{currency:'EGP'},{payment_id:'pay_2'},{allocations:[{allocation_id:'al_1',amount:299}]}] as Partial<RefundApprovalKeyInput>[]){
-    expect(await deriveRefundApprovalKey({...base,...v})).not.toBe(await deriveRefundApprovalKey(base));
-  }
-});
-
-it('same key after a timeout returns the same approval_id; a different key with the same cover is blocked by the 0135 guard',async()=>{
+it('retry after timeout with the same mount key returns the same approval; a fresh form session with the same facts gets a new approval',async()=>{
   await setup();
   const {paymentId,allocations}=await legacyPayment();
-  // الاعتماد الأول بيغطي التخصيص 600 كله — أي اعتماد تاني على نفس التخصيص بيتجاوز الغطاء.
-  const input={payment_id:paymentId,amount:600,currency:'USD',reason_code:'service_cancelled' as const,requester_user_id:'u_admin',credit_lot_id:null,allocations:[{allocation_id:allocations[0]!.id,amount:600}]};
-  const key=await deriveRefundApprovalKey(input);
-  const body={payment_id:paymentId,amount:600,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key,allocations:[{allocation_id:allocations[0]!.id,amount:600}]};
+  // فتحة أولى: مفتاح واحد، إرسال ثم timeout ثم إعادة بنفس المفتاح.
+  const mountKey=crypto.randomUUID();
+  const body={payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:mountKey,allocations:[{allocation_id:allocations[0]!.id,amount:300}]};
   const first=await createRefundApproval(ctx(),body);
-  // المحاولة الأولى اتسجلت بس الرد ضاع (timeout): إعادة الإرسال بنفس المفتاح بترجع نفس الاعتماد، مش اعتماد تاني.
-  const retry=await createRefundApproval(ctx(),body);
-  expect(retry).toEqual(first);
+  expect(await createRefundApproval(ctx(),body)).toEqual(first);
   expect((await stmt('SELECT COUNT(*) n FROM refund_approvals WHERE payment_id=?1',paymentId).first<{n:number}>())!.n).toBe(1);
-  // مفتاح مختلف (سبب مختلف) بنفس التغطية الكاملة: حارس حجز التخصيص 0135 بيمنعه.
-  const otherKey=await deriveRefundApprovalKey({...input,amount:100,reason_code:'other',allocations:[{allocation_id:allocations[0]!.id,amount:100}]});
-  await expect(createRefundApproval(ctx(),{...body,amount:100,reason_code:'other',idempotency_key:otherKey,allocations:[{allocation_id:allocations[0]!.id,amount:100}]})).rejects.toMatchObject({code:'conflict'});
+  // فتحة جديدة بنفس البيانات بالظبط: مفتاح جديد = اعتماد جديد مسموح (الغطاء 600 لسه فيه 300).
+  const second=await createRefundApproval(ctx(),{...body,idempotency_key:crypto.randomUUID()});
+  expect(second.approval_id).not.toBe(first.approval_id);
+  // وحارس التغطية بيقبض لو الفتحة الجديدة هتتجاوز الغطاء.
+  await expect(createRefundApproval(ctx(),{...body,amount:600,idempotency_key:crypto.randomUUID(),allocations:[{allocation_id:allocations[0]!.id,amount:600}]})).rejects.toMatchObject({code:'conflict'});
 },120000);

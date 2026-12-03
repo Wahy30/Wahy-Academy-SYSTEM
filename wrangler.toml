@@ -1,6 +1,6 @@
 # Worker (API) — Hono على Cloudflare Workers.
 # الإعدادات اللي فوق = local dev (wrangler dev / Vitest). staging و production تحت.
-# مفيش أي IDs حقيقية هنا: كل *_ID placeholder والمالك يحطها (شوف DEPLOY.md).
+# IDs الـ D1 الحقيقية متسجلة هنا (staging و production) — الـ id مش سر، عادي يتكتب في git (شوف DEPLOY.md).
 name = "wahy-api"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-20"

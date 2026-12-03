@@ -12,7 +12,7 @@
 ### ٠. Scaffold `[Claude]` (سهلة)
 Pages + Worker (Hono) + D1 + بيئتين (staging/production) + Vitest + أول migration.
 - **تمام:** المشروع بيتنشر على staging، الـ API بيقرا ويكتب في D1، `npm test` و`npm run typecheck` شغالين.
-- **حالة النشر (١ ديسمبر ٢٠٢٦):** آخر نشر من `main` عند `b1c6376`، وآخر migration `0092` على staging وproduction. التفاصيل في `DEPLOY.md`.
+- **حالة النشر كما كانت في ١ ديسمبر ٢٠٢٦ (snapshot بتاريخه، مش الحالة الحالية):** آخر نشر من `main` عند `b1c6376`، وآخر migration مطبقة ساعتها `0092` على staging وproduction. من ساعتها: staging بقى بينشر من فرع `instinct/staging-2026-12-01`، وآخر migration مطبقة على staging `0140` (٣ ديسمبر ٢٠٢٦ ١١:٣٥ م) — ولسه متطبقتش على production. التفاصيل في `DEPLOY.md`.
 - **حالة النشر (٣٠ نوفمبر ٢٠٢٦، حسب أحمد — الأساس):** ✅ production متنشر: Pages `wahy-ui` على https://system.wahyacademy.online + Worker `wahy-api-production` على `/api/*` (`/api/health` = ok) + D1 `wahy-production` فيها بيانات. التفاصيل في `DEPLOY.md`.
 
 ### ١. الأساس — العقود والأحداث والصلاحيات `[Claude]` (صعبة)
@@ -31,7 +31,7 @@ auth منقول من الداشبورد + 2FA (TOTP) + الأدوار الستة
   - استرجاع لحظة معينة بـ D1 Time Travel على staging بيشتغل (خطوة تحقق مكتوبة). export الـ Google Drive بيتضاف لما المالك يجهزه.
 - **مطلوب قبل أي نشر** (من مراجعة PR #3):
   - قياس CPU تسجيل الدخول على staging: PBKDF2 بـ 100,000 iteration (أقصى حد workerd) ممكن يعدّي ~10ms CPU في الخطة المجانية. لو عدّى: نقرر (iterations أقل بقرار، أو حل تاني) قبل production.
-  - تشغيل `scripts/verify-restore-staging.sh` أول مرة وتسجيل النتيجة في `docs/BACKUP.md` (**لسه متشغلتش على staging** (staging متنشر ومحدّث لـ 0092 دلوقتي، فممكن تتشغل)).
+  - تشغيل `scripts/verify-restore-staging.sh` أول مرة وتسجيل النتيجة في `docs/BACKUP.md` (**لسه متشغلتش على staging** — staging كان متنشر ومحدّث لـ 0092 في ١ ديسمبر ٢٠٢٦، فالتشغيل كان ممكن ساعتها؛ الحالة الحالية للـ migrations على staging اتخطت 0092 بكتير).
 - TODO (مهمة تنظيف بالـ jobs — بعدين): صفوف `login_attempts` القديمة و`user_sessions` المنتهية مبتتمسحش. محتاجة job تنظيف بدفعات على الـ Cron اليومي.
 
 ### ٣. families — كارت العميل `[جاهزة]` (سهلة · الدمج متوسطة)

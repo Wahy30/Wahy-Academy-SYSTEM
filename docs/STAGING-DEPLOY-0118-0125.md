@@ -6,11 +6,11 @@ Staging only. Needs a fresh explicit GO from the coordinator for this deploy. No
 1. CI green on the exact tip (run on that commit), clean working tree at that tip.
 2. Record the D1 Time Travel bookmark (read-only) and write it in the deploy note with the UTC time:
    `npx wrangler d1 time-travel info wahy-staging --env staging`
-3. Confirm 0118 to 0124 are not in staging's d1_migrations: `npx wrangler d1 migrations list DB --remote --env staging`.
+3. Confirm 0118 to 0125 are not in staging's d1_migrations: `npx wrangler d1 migrations list DB --remote --env staging`.
 4. Confirm SUPPRESSION_PEPPER is NOT set (the keyed hash stays off). Setting it needs its own GO and an offline backup of the value first.
 
 ## Apply (after GO)
-5. `npm run db:migrate:staging` (applies 0118 to 0125 in order). If the tool refuses because of hand-applied rows, add the d1_migrations rows manually, never edit an applied migration.
+5. `npm run db:migrate:staging` (applies 0118 to 0125 in order). If the tool refuses because of hand-applied rows, **do not** insert `d1_migrations` rows by hand: that marks a migration applied without running it and leaves the environment missing columns. Instead check compatibility (does the code deployed there already need the new columns?) and fix the bookkeeping with the owner before retrying; never edit an applied migration.
 6. Deploy the Worker and Pages from the clean tip only.
 
 ## Verify

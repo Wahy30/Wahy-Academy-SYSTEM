@@ -6,15 +6,16 @@ export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Historical recorded payment, not outstanding balance; a refund does not reopen acquisition cadence.
 export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;
-export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number}
+export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;reference:string|null}
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null}
-export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid'}
+// invoice_reference: رقم الفاتورة المقروء بدل المعرّف الداخلي (أحمد 1:11 ص).
+export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid';invoice_reference:string|null}
 export interface PaymentView{payment_id:string;amount:number;currency:Currency;allocations:AllocationView[];ledger_warning?:string}
 // Settlement includes confirmed credit-note debt reductions (cash receipts remain separate).
 const CASH="COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)";
 const ALLOCATED="(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
 export async function invoiceRows(db:D1Database,ids:string[]){
-  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
+  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
 }
 // Check the actual balance and family/status at commit time, not only a possibly same-millisecond timestamp.
 export const ASSERT_INVOICE=`SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.currency=?3 AND i.total=?4 AND i.status=?5 AND i.deleted_at IS NULL AND ${ALLOCATED}=?6`;
@@ -22,7 +23,7 @@ export async function byKey(db:D1Database,hash:string){
   return db.prepare('SELECT id,family_id,amount,currency,request_hash,deleted_at FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
 }
 export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
-  const allocations=(await db.prepare('SELECT invoice_id,amount,invoice_status_after AS status FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY invoice_id LIMIT 51').bind(p.id).all<AllocationView>()).results;
+  const allocations=(await db.prepare('SELECT a.invoice_id,a.amount,a.invoice_status_after AS status,i.reference AS invoice_reference FROM payment_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.invoice_id LIMIT 51').bind(p.id).all<AllocationView>()).results;
   const posted=await db.prepare("SELECT 1 FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted' LIMIT 1").bind(p.id).first();
   return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations,...(posted?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }

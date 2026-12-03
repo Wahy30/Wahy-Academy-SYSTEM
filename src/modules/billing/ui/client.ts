@@ -5,7 +5,7 @@ export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
 export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null}
 export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
-export interface Allocation {invoice_id:string;amount:number}
+export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
 export interface Receipt {payment_id:string;amount:number;currency:Currency;allocations:RecordedAllocation[]}
 export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;allocations:Allocation[]}

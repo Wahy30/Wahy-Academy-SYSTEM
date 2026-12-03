@@ -155,9 +155,9 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,limit);
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const visibleIds=page.filter(r=>r.family_visible).map(r=>r.id);
-  const allocations=visibleIds.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string}>()).results:[];
-  const byRequest=new Map<string,AllocationInput[]>();
-  for(const {request_id,invoice_id,amount} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount});byRequest.set(request_id,a);}
+  const allocations=visibleIds.length?(await ctx.db.prepare('SELECT a.request_id,a.invoice_id,a.amount,i.reference AS invoice_reference FROM payment_request_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.deleted_at IS NULL AND a.request_id IN (SELECT value FROM json_each(?1)) ORDER BY a.request_id,a.invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string;invoice_reference:string|null}>()).results:[];
+  const byRequest=new Map<string,(AllocationInput&{invoice_reference:string|null})[]>();
+  for(const {request_id,invoice_id,amount,invoice_reference} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount,invoice_reference});byRequest.set(request_id,a);}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

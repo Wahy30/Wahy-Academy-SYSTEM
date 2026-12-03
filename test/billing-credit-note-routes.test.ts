@@ -22,6 +22,8 @@ describe('credit note routes', () => {
     const { f, id } = await invoice((await createCard('+12025550151')).family.id);
     const pay = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1000 }] });
     expect(pay.status).toBe(200);
+    // أحمد 1:11 ص: التخصيص بيرجّع رقم الفاتورة المقروء، مش المعرّف الداخلي.
+    expect(pay.json.allocations).toEqual([{ invoice_id: id, amount: 1000, status: 'paid', invoice_reference: expect.stringMatching(/^INV\//) }]);
     const paymentId = pay.json.payment_id as string;
     const before = await req('GET', `/billing/invoices/${id}/credit`, 'admin');
     expect(before.status).toBe(200);

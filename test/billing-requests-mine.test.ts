@@ -124,7 +124,7 @@ describe('E2b mine authorization and ownership',()=>{
     const c=await confirmed.json<{confirmed_payment_id:string}>();
     const rejected=await call(frt,'POST',path+'/'+id(6)+'/reject',{role:'owner',body:{reason_code:'no_proof'}});expect(rejected.status).toBe(200);
     const foreign=await call(frt,'POST',path+'/'+id(3)+'/reject',{role:'admin',body:{reason_code:'duplicate'}});expect(foreign.status).toBe(200);
-    const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',allocations:[{invoice_id:i,amount:100}]};
+    const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',allocations:[{invoice_id:i,amount:100,invoice_reference:null}]};
     expect(all.rows).toEqual([
       {...common,id:id(2),status:'pending',decided_at:null,reason_code:null,confirmed_payment_id:null},
       {...common,id:id(4),status:'confirmed',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:c.confirmed_payment_id},

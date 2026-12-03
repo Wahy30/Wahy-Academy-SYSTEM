@@ -28,6 +28,23 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
   const [forgotSendIssue, setForgotSendIssue] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+
+  // عدّاد إعادة الإرسال: 10 دقايق مطابق لكول داون السيرفر (RESET_REQUEST_COOLDOWN_MS) — السيرفر بيرد محايد لو اتطلب قبلها (رِلي المنسق 3:06:12 م)
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setInterval(() => setResendIn((s) => (s > 1 ? s - 1 : 0)), 1000);
+    return () => clearInterval(t);
+  }, [resendIn > 0]);
+
+  // طلب كود الاستعادة (أول مرة أو إعادة إرسال): «=== false» مش «!» — لو الـ API قديم (مفيهوش الحقل) نرجع للسلوك المحايد بدل تنبيه غلط على كل إيميل
+  async function requestReset(email: string): Promise<boolean> {
+    const r = await api<{ ok: boolean; registered?: boolean; send_issue?: boolean }>('POST', '/auth/password-reset/request', { email });
+    if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا في قاعدة البيانات. اتأكد من الإيميل أو كلم الإدارة.'); return false; }
+    setForgotSendIssue(r.send_issue === true); // آخر إرسال فشل ← متوعدش بالوصول
+    setResendIn(600);
+    return true;
+  }
 
   const go = (r: Next) => {
     setCode('');
@@ -47,11 +64,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         setPassword('');
         go(r);
       } else if (step === 'forgot') {
-        // «=== false» مش «!»: لو الـ API لسه قديم (مفيهوش الحقل) نرجع للسلوك المحايد بدل تنبيه غلط على كل إيميل
-        const r = await api<{ ok: boolean; registered?: boolean; send_issue?: boolean }>('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
-        // إيميل مش مسجل ← تنبيه صريح بدل الرد المحايد
-        if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا في قاعدة البيانات. اتأكد من الإيميل أو كلم الإدارة.'); return; }
-        setForgotSendIssue(r.send_issue === true); // آخر إرسال فشل ← متوعدش بالوصول
+        if (!(await requestReset(forgotEmail.trim()))) return; // إيميل مش مسجل ← تنبيه صريح بدل الرد المحايد
         setForgotSent(true); setDone(false); setStep('reset');
       } else if (step === 'reset') {
         await api('POST', '/auth/password-reset/redeem', { username, code: resetCode, password: newPassword, ...(code ? { totp: code } : {}) });
@@ -147,6 +160,12 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
               عندي كود استعادة كلمة سر
             </button>
           </>
+        )}
+        {step === 'reset' && !done && forgotSent && (
+          <button type="button" className="invoice-secondary" disabled={busy || resendIn > 0}
+            onClick={() => { setError(null); setBusy(true); void requestReset(forgotEmail.trim()).catch((e2) => setError(errorText(e2))).finally(() => setBusy(false)); }}>
+            {resendIn > 0 ? `ابعت الكود تاني بعد ${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, '0')}` : 'ابعت الكود تاني'}
+          </button>
         )}
         {(step === 'reset' && !done || step === 'forgot') && (
           <button type="button" className="invoice-secondary" onClick={() => { setError(null); setStep('password'); }}>

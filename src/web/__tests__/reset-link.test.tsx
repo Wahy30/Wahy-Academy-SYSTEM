@@ -93,6 +93,40 @@ it('forgot-password: send_issue response shows the sending-problem note instead 
     expect(host.textContent).not.toContain('بعتنالك كود استعادة');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+it('forgot-password: a registered email moves to the code form with a resend button on a 10-minute cooldown, and resend hits the same endpoint again', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', '/');
+  let calls = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/auth/me') return response({ error: { code: 'unauthorized' } }, 401);
+    if (url === '/api/auth/password-reset/request') { calls++; return response({ ok: true, registered: true }); }
+    throw new Error('unexpected ' + url);
+  }));
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const forgot = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('نسيت كلمة السر'))!;
+    await act(async () => forgot.click());
+    const email = host.querySelector('input[type="email"]')!;
+    await act(async () => { (email as HTMLInputElement).value = 'staff@example.test'; email.dispatchEvent(new Event('input', { bubbles: true })); });
+    vi.useFakeTimers(); // قبل الـ submit عشان تايمر العدّاد يتسجل تحت التايمرات الوهمية
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await act(async () => {}); // flush وعود الـ fetch
+    expect(host.textContent).toContain('كود الاستعادة'); // خانة الكود ظاهرة في نفس الصفحة (رِلي المنسق 3:06:12 م)
+    const resend = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('ابعت الكود تاني'))!;
+    expect(resend.disabled).toBe(true);
+    expect(resend.textContent).toContain('10:00'); // عدّاد مطابق لكول داون السيرفر (RESET_REQUEST_COOLDOWN_MS = 10 دقايق)
+    await act(async () => { vi.advanceTimersByTime(601_000); });
+    const resend2 = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('ابعت الكود تاني'))!;
+    expect(resend2.disabled).toBe(false);
+    expect(resend2.textContent).toBe('ابعت الكود تاني');
+    await act(async () => resend2.click());
+    await act(async () => {}); // flush وعود إعادة الإرسال
+    expect(calls).toBe(2);
+    vi.useRealTimers();
+  } finally { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); }
+});
 it('pasting the reset link into a tab that is already open on the sign-in page (hash-only navigation, no reload) opens the recovery form', async () => {
   const { host, root } = await open('');
   try {

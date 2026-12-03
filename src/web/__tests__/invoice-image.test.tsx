@@ -111,6 +111,26 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });
 
+it('FIN-47: an invoice settled from family credit shows the credit part, not a misleading paid 0.00', () => {
+  const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o) as never, {}, { lang, now: NOW });
+  // اتسددت كلها من الرصيد: مدفوع ٠ ومتبقي ٠ — من غير سطر الرصيد كانت الصورة هتقول «المدفوع USD 0.00» وخلاص.
+  const credit = b({ status: 'paid', paid_amount: 0, remaining: 0 });
+  expect(credit.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Settled from credit', 'Amount due']);
+  expect(credit.totals[2]!.value).toBe(credit.totals[1]!.value.replace('0.00', '60.00'));
+  expect(credit.balance).toMatchObject({ kind: 'paid', pill: 'Paid' });
+  // مختلطة: جزء نقدي وجزء رصيد — التقسيم لازم يجمع للإجمالي.
+  const mixed = b({ status: 'paid', paid_amount: 2000, remaining: 0 });
+  expect(mixed.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Settled from credit', 'Amount due']);
+  expect(mixed.totals[2]!.value).toContain('40.00');
+  // عربي: نفس السطر بنص عربي.
+  expect(b({ status: 'paid', paid_amount: 0, remaining: 0 }, 'ar').totals.map(t => t.label)).toContain('مسدد من الرصيد');
+  // مفيش رصيد مستخدم: مفيش سطر زيادة.
+  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }).totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).totals.map(t => t.label)).toEqual(['Invoice total', 'Amount paid', 'Amount due']);
+  // مدفوع غير معروف: مفيش سطر مخمّن.
+  expect(b({ status: 'paid', paid_amount: null, remaining: 0 }).totals.map(t => t.label)).toEqual(['Invoice total', 'Amount due']);
+});
+
 it('phone, email and site keep LTR order; mixed names follow the first strong letter', () => {
     expect(splitIsolate('\u2066+201043183391\u2069', 'rtl')).toEqual({ text: '+201043183391', dir: 'ltr' });
     expect(splitIsolate('\u2068QA-أحمد\u2069', 'rtl')).toEqual({ text: 'QA-أحمد', dir: 'ltr' });

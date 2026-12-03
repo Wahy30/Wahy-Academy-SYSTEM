@@ -26,7 +26,7 @@ export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentVie
   const posted=await db.prepare("SELECT 1 FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted' LIMIT 1").bind(p.id).first();
   return {payment_id:p.id,amount:p.amount,currency:p.currency,allocations,...(posted?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null){
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
@@ -37,8 +37,10 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
   // أحمد 6:54 م: الأصلية الملغاة بالرجوع لمسودة ما تظهرش في القايمة كعنصر منفصل — بس بشرط وجود حامل حي للسلسلة (مسودة بديلة مفتوحة أو فاتورة معاد إصدارها)، وإلا بتفضل ظاهرة عشان مفيش صف يختفي من غير طريق. الأصلية توصلها من شاشة المسودة ومن سجل التغييرات.
   const hideReturned=kind==='invoices'?" AND (i.status<>'void' OR NOT EXISTS(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id="+CHAIN_ROOT_COL('i')+") OR (NOT EXISTS(SELECT 1 FROM invoice_drafts dl JOIN invoice_draft_state sl ON sl.draft_id=dl.id AND sl.status='draft' WHERE dl.root_id="+CHAIN_ROOT_COL('i')+") AND NOT EXISTS(SELECT 1 FROM invoice_draft_history cl JOIN invoice_drafts dcl ON dcl.id=cl.draft_id JOIN invoices i2 ON i2.id=cl.invoice_id AND i2.status<>'void' AND i2.deleted_at IS NULL WHERE cl.status='confirmed' AND cl.invoice_id<>i.id AND dcl.root_id="+CHAIN_ROOT_COL('i')+")))":'';
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND (?1=\'\' OR i.id<?1)'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+hideReturned+' ORDER BY i.id DESC LIMIT ?2';
-  return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family]),...(status===null?[]:[status])).all<{id:string}>()).results;
+  // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
+  const refIdx=(family===null?3:4)+(status===null?0:1);
+  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND (?1=\'\' OR i.id<?1)'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+(ref===null?'':' AND i.reference=?'+refIdx)+hideReturned+' ORDER BY i.id DESC LIMIT ?2';
+  return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family]),...(status===null?[]:[status]),...(ref===null?[]:[ref])).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Until the integrator approves the historical cutover, do not introduce API spend into the legacy store for a currency already represented in Billing.

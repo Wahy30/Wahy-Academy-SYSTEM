@@ -121,7 +121,8 @@ describe('overdue table invoice id (QA على 02l)', () => {
     await act(async () => root.render(<Corrections me={me} />));
     const cell = host.querySelector('.overdue-table .cell-id')!;
     expect(cell.textContent).toBe("فاتورة INV-00000009");
-    expect(cell.getAttribute('title')).toBe(INV);
+    // 0140 (أحمد 12:48 ص): الـtitle بيرجّع رقم الفاتورة الكامل (للاقتطاع) مش المعرّف الداخلي — المعرّف مايتعرضش للموظف.
+    expect(cell.getAttribute('title')).toBe('INV-00000009');
     expect(cell.getAttribute('dir')).toBe('ltr');
   });
   it('390: جدول المتأخرات كروت مكدّسة (mobile-cards) وكل خلية عليها data-label — مفيش سكرول أفقي', async () => {

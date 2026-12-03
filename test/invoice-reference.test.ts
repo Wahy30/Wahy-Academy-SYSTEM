@@ -86,6 +86,21 @@ it('cancelling the replacement draft brings the voided original back into the li
   expect(row.status).toBe('void');expect(row.reference).toBe(await storedRef(inv.invoice_id));
 });
 
+// 0140 (أحمد 12:48 ص): الشاشة بتقبل رقم الفاتورة بدل المعرّف الداخلي — القايمة بتتفلتر بالرقم المخزّن.
+it('the invoice list can be looked up by the stored reference instead of the internal id',async()=>{
+  const b=await fixture(),d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
+  const ref=await storedRef(inv.invoice_id);
+  const hit=await call(frt,'GET','/api/billing/invoices?reference='+encodeURIComponent(ref),{role:'admin'});
+  expect(hit.status).toBe(200);
+  expect(((await hit.json()) as {rows:{id:string;reference:string}[]}).rows).toMatchObject([{id:inv.invoice_id,reference:ref}]);
+  // رقم مش موجود: نتيجة فاضية (مش خطأ)، عشان الشاشة تقول «مفيش فاتورة بالرقم ده».
+  const miss=await call(frt,'GET','/api/billing/invoices?reference='+encodeURIComponent('INV/2099/99999'),{role:'admin'});
+  expect(miss.status).toBe(200);expect(((await miss.json()) as {rows:unknown[]}).rows).toEqual([]);
+  // أي شكل تاني للرقم = 400 (مش بحث حر في المعرّفات).
+  expect((await call(frt,'GET','/api/billing/invoices?reference=nope',{role:'admin'})).status).toBe(400);
+  expect((await call(frt,'GET','/api/billing/payments?reference='+encodeURIComponent(ref),{role:'admin'})).status).toBe(400);
+});
+
 // مرآة rollback-0137.sql المسلّم للمنسق + تراجع 0140 — لو الملف اتغير حدّث الاختبار ده. لازم يفضل آخر اختبار في الملف: بيسقط الأعمدة.
 // تراجع 0140 أولًا بالترتيب العكسي: الـ view والفهرسين بيستخدموا reference/journal، وحارس الإشعارات المتراخي بيرجع لصيغة 0037 الصارمة.
 it('rollback drops the additive columns cleanly',async()=>{

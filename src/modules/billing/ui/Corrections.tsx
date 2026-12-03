@@ -9,7 +9,7 @@ import { useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
-import { canRecord, validId } from './client';
+import { canRecord, validId, validInvoiceReference } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number }[] };
@@ -66,7 +66,7 @@ function OverdueSection({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">المتبقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'غير محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'غير محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 
@@ -122,7 +122,7 @@ function ReversalSection() {
 
 // Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
 type NoteRow = { id: string; reference: string | null; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
-type InvoiceCredit = { invoice: { id: string; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
+type InvoiceCredit = { invoice: { id: string; reference?: string | null; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
 const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'الخدمة اتلغت', other: 'سبب تاني' };
 const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
 export const MAKER_CHECKER_TEXT = 'اللي عمل المسودة مينفعش يأكدها بنفسه. لازم مالك أو أدمن تاني يأكدها.';
@@ -141,11 +141,24 @@ export const CREDIT_CONFLICTS: Readonly<Record<string, string>> = {
 function CreditNoteSection({ me }: { me: Me }) {
   const [id, setId] = useState(''), [data, setData] = useState<InvoiceCredit | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const [amountText, setAmount] = useState(''), [reason, setReason] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const load = async (invoiceId = id.trim()) => {
+  const load = async (typed = id.trim()) => {
     setError(null);
-    if (!validId(invoiceId)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
+    // 0140 (أحمد 12:48 ص): الخانة بتقبل رقم الفاتورة (INV/YYYY/NNNNN أو INV-XXXXXXXX) أو المعرّف الداخلي،
+    // وبعد الجلب بتعرض رقم الفاتورة — المعرّف الداخلي مبيظهرش للموظف.
+    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
     setBusy(true);
-    try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setData(null); setError(errorText(e)); } finally { setBusy(false); }
+    try {
+      let invoiceId = typed;
+      if (!validId(typed)) {
+        const found = await api<{ rows?: { id?: string }[] }>('GET', '/billing/invoices?limit=1&reference=' + encodeURIComponent(typed));
+        const hit = Array.isArray(found?.rows) ? found.rows.find((r) => validId(r?.id)) : undefined;
+        if (!hit) { setData(null); setError('مفيش فاتورة بالرقم ده. راجع الرقم من «الفواتير والمدفوعات».'); return; }
+        invoiceId = hit.id!;
+      }
+      const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit');
+      setData(d); setId(d.invoice.reference ?? typed);
+      setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? '');
+    } catch (e) { setData(null); setError(errorText(e)); } finally { setBusy(false); }
   };
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true); setNotice(null);
@@ -157,7 +170,7 @@ function CreditNoteSection({ me }: { me: Me }) {
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
   return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
-      <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="01J..." /></label>
+      <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161 أو 01J..." /></label>
         <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()}>هات بيانات الفاتورة</button></div></div>
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}

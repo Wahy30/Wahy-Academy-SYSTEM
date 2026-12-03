@@ -39,7 +39,7 @@ async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: stri
 }
 const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ / مشاركة الصورة') as HTMLButtonElement | undefined;
 it('past issued invoice: shows the image and enables save/share', { timeout: 15000 }, async () => {
-  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, paid_amount: 0, remaining: base.total, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: base.total, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
   expect(btn()?.disabled).toBe(false);
   expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).not.toBeNull();
 });
@@ -50,7 +50,7 @@ it('issued invoice with unknown balance: export is blocked with a reason, never 
   expect(host.textContent).toContain('رصيد الفاتورة غير متاح');
 });
 const voidBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إلغاء الفاتورة');
-const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, paid_amount: paid, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, paid_amount: paid, credit_applied: 0, credit_note_reduction: 0, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
 it('image dialog: defaults to Arabic for Arabic staff (Gemini 126)', { timeout: 30000 }, async () => {
   await open(docWith('open', 0), true);
   const ar = [...host.querySelectorAll('button')].find(b => b.textContent === 'العربية') as HTMLButtonElement | undefined;

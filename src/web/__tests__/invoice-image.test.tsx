@@ -90,10 +90,10 @@ it('logo_has_name: with a logo the header does not repeat the academy name; off 
 const stored = (o: Record<string, unknown>) => ({ id: '01JABCDEFGHJKMNPQRSTVW1234', period_start: '2027-02-01', period_end: '2027-03-01', due_date: '2027-02-10', currency: 'USD' as const, subtotal: 6000, discount_total: 0, total: 6000, family_name: 'Fictional Family', lines: [{ amount: 6000, discount_amount: 0, child_name: 'Child', package_key: 'm30_w2' }], ...o });
 const NOW = new Date('2027-02-20T10:30:00Z');
 it('balance card: status is backed by the record, overdue is extra, void replaces the card, unknown balance blocks the export', () => {
-  const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o) as never, {}, { lang, now: NOW });
+  const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o.status === 'void' ? o : { credit_applied: 0, credit_note_reduction: 0, ...o }) as never, {}, { lang, now: NOW });
   const unpaid = b({ status: 'open', paid_amount: 0, remaining: 6000 });
   expect(unpaid.balance).toMatchObject({ kind: 'unpaid', pill: 'Unpaid', overdue: 'Overdue', amount: 'USD 60.00'.length ? expect.any(String) : '' });
-  expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
+  expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount due']); // م214: الصف الصفري مبيتطبعش
   expect(unpaid.asOf).toBe('Payment status as of 20 February 2027 12:30 Cairo time');
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).asOf).toBeUndefined(); // paid: no as-of line
   expect(b({ status: 'void' }).asOf).toBeUndefined();
@@ -116,9 +116,9 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   const labels = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => b(o, lang).totals.map(t => t.label);
   // نفس مثال المراجعة (٣٠ نقدي / ٤٠ رصيد / ٣٠ مستحق) على إجمالي ٦٠٠٠ = ١٨٠٠ / ٢٤٠٠ / ١٨٠٠.
   const mixed = { status: 'partial', paid_amount: 1800, credit_applied: 2400, credit_note_reduction: 0, remaining: 1800 };
-  expect(labels(mixed)).toEqual(['Invoice total', 'Paid in cash', 'Settled from credit', 'Amount due']);
+  expect(labels(mixed)).toEqual(['Invoice total', 'Paid', 'Settled from credit', 'Amount due']);
   expect(b(mixed).totals.map(t => t.value)).toEqual(['60.00 USD', '18.00 USD', '24.00 USD', '18.00 USD']);
-  expect(labels(mixed, 'ar')).toEqual(['إجمالي الفاتورة', 'مدفوع نقدًا', 'مسدد من الرصيد', 'المبلغ المستحق']);
+  expect(labels(mixed, 'ar')).toEqual(['إجمالي الفاتورة', 'المدفوع', 'مسدد من الرصيد', 'المبلغ المستحق']);
   const fullCredit = { status: 'paid', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 };
   expect(labels(fullCredit)).toEqual(['Invoice total', 'Settled from credit', 'Amount due']);
   expect(b(fullCredit).balance).toMatchObject({ kind: 'paid' });
@@ -127,9 +127,19 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   expect(labels(noteOnly)).toEqual(['Invoice total', 'Reduced by credit note', 'Amount due']);
   expect(labels(noteOnly, 'ar')).toContain('مخصوم بإشعار دائن');
   const cashOnly = { status: 'paid', paid_amount: 6000, credit_applied: 0, credit_note_reduction: 0, remaining: 0 };
-  expect(labels(cashOnly)).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
-  expect(labels({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000 })).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
-  expect(labels({ status: 'paid', paid_amount: 0, remaining: 0 })).toEqual(['Invoice total', 'Paid in cash', 'Amount due']);
+  expect(labels(cashOnly)).toEqual(['Invoice total', 'Paid', 'Amount due']);
+  expect(labels(cashOnly, 'ar')).toEqual(['إجمالي الفاتورة', 'المدفوع', 'المبلغ المستحق']); // م214: مفيش «مدفوع نقدًا» ولا «من الرصيد»
+  expect(JSON.stringify(b(cashOnly, 'ar').totals)).not.toContain('نقدًا');
+  expect(labels({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000 })).toEqual(['Invoice total', 'Amount due']);
+  // أي جزء مجهول يوقف الإخراج (زي حارس الجمع)
+  for (const missing of ['paid_amount', 'credit_applied', 'credit_note_reduction']) expect(() => b({ status: 'open', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 6000, [missing]: null })).toThrow('balance unavailable');
+  expect(() => b({ status: 'paid', paid_amount: 0, remaining: 0 })).toThrow('balance unavailable');
+  // فاتورة ملغاة اتعكس نقديها: سطر واحد إن المبلغ رجع كرصيد، ومفيش صفوف مبالغ تانية
+  const voided = b({ status: 'void', returned_as_credit: 6000 }, 'ar');
+  expect(voided.balance?.voidNotice).toContain('المبلغ المدفوع رجع للأسرة كرصيد.');
+  expect(voided.totals.map(t => t.label)).toEqual(['إجمالي الفاتورة']);
+  expect(b({ status: 'void', returned_as_credit: 0 }, 'ar').balance?.voidNotice).not.toContain('رجع للأسرة');
+  expect(b({ status: 'void', returned_as_credit: null }, 'ar').balance?.voidNotice).not.toContain('رجع للأسرة');
   expect(labels({ status: 'void', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 })).toEqual(['Invoice total']);
   expect(() => b({ status: 'partial', paid_amount: 1000, credit_applied: 4000, credit_note_reduction: 0, remaining: 4000 })).toThrow('balance unavailable');
 });

@@ -82,6 +82,21 @@ describe('credit note routes', () => {
     expect(doc.status).toBe(200);
     expect(doc.json).toMatchObject({ paid_amount: 0, credit_applied: 0, credit_note_reduction: 400 });
   });
+  it('م214: the document of a voided invoice reports how much cash went back to the family as credit, and nothing for an unpaid one', async () => {
+    await active('payment_reversal', 'journal_reversal');
+    const paidOne = await invoice((await createCard('+12025550155')).family.id);
+    const pay = await req('POST', '/billing/payments', 'admin', { family_id: paidOne.f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: paidOne.id, amount: 1000 }] });
+    expect(pay.status).toBe(200);
+    const voided = await req('POST', `/billing/invoices/${paidOne.id}/void`, 'owner', { reason_code: 'correction', reversal_reason: 'سبب مكتوب للاختبار' });
+    expect(voided.status).toBe(200);
+    const doc = await req('GET', `/billing/invoices/${paidOne.id}/document`, 'owner');
+    expect(doc.json).toMatchObject({ invoice: { status: 'void' }, remaining: 0, paid_amount: 0, returned_as_credit: 1000 });
+    const unpaid = await invoice((await createCard('+12025550156')).family.id);
+    expect((await req('POST', `/billing/invoices/${unpaid.id}/void`, 'owner', { reason_code: 'correction' })).status).toBe(200);
+    expect((await req('GET', `/billing/invoices/${unpaid.id}/document`, 'owner')).json).toMatchObject({ returned_as_credit: 0 });
+    const open = await invoice((await createCard('+12025550157')).family.id);
+    expect((await req('GET', `/billing/invoices/${open.id}/document`, 'owner')).json.returned_as_credit).toBeNull();
+  });
   it('a draft note can be cancelled, and cancel replays', async () => {
     const { id } = await invoice((await createCard('+12025550152')).family.id);
     const note = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: id, amount: 100, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });

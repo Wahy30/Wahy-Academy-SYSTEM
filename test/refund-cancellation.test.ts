@@ -7,7 +7,7 @@ import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/billing/module';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
-import { readFamilyCredit } from '../src/modules/billing/credit-notes';
+import { createCreditNote,confirmCreditNote,readFamilyCredit } from '../src/modules/billing/credit-notes';
 import { applyCredit } from '../src/modules/billing/credit-applications';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
@@ -261,4 +261,38 @@ it('an incomplete cancellation fences the month close at the database level, not
   await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refundId,at);
   // إدخال خام مباشر (متجاوز مسار الخدمة) يتمنع بقفل القاعدة نفسه.
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-02',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);
+},120000);
+
+it('0135 dynamic: a raw approval insert exceeding only the allocation cover is aborted by the installed trigger while an in-cover twin succeeds (receipt without restore still counts)',async()=>{
+  await setup();
+  // تركيبة بتوصل فعلًا لتريجر الغطاء من غير ما فحص رصيد اللوت يخنق الفرق: فاتورة 2000 عليها دفعتين 600+600 (تخصيصين)، وإشعار دائن بكامل قيمتها بيدّي لوت 1200 (المدفوع 1200). المرتجع 200 من اللوت على التخصيص الأول: رصيد اللوت 1000 بيسمح بأي مبلغ، فالرافض الوحيد الممكن هو غطاء التخصيص (400 بالبوابة الجديدة مقابل 600 بالقديمة).
+  const f=(await createCard('+1214555'+String(++phone).padStart(4,'0'))).family.id,t=ulid(),child=ulid(),sub=ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Cairo teacher','male',600,?2,?2)",t,at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Cairo child',?3,?3)",child,f,at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',2000,'USD','2026-01-01','Africa/Cairo',?5,?5)",sub,child,f,t,at);
+  const discount={mode:'amount',value:0},d=await createInvoiceDraft(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount,lines:[{subscription_id:sub,currency:'USD',amount:2000,discount}]});
+  const invoiceId=(await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id})).invoice_id;
+  const payment=await record(ctx(owner),{family_id:f,amount:600,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoiceId,amount:600}]});
+  await record(ctx(owner),{family_id:f,amount:600,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoiceId,amount:600}]});
+  const a2=(await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment.payment_id).first<{id:string}>())!.id;
+  const n1=await createCreditNote(ctx(),{invoice_id:invoiceId,amount:2000,currency:'USD',reason_code:'correction',idempotency_key:key()});
+  await confirmCreditNote(ctx(owner),n1.credit_note_id);
+  const lot=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
+  expect(lot.balance).toBe(1200);
+  // مرتجع 200 من اللوت على التخصيص الأول، ثم حالة ناقصة مصنوعة: إيصال بلا استرجاع.
+  const k0=key(),a0=await createRefundApproval(ctx(owner),{payment_id:payment.payment_id,amount:200,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k0,allocations:[{allocation_id:a2,amount:200}],credit_lot_id:lot.id});
+  const refundId=(await recordRefund(ctx(admin),{approval_id:a0.approval_id,idempotency_key:k0})).refund_id;
+  await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refundId,at);
+  const journalId=await craftReversal(refundId);
+  await run("INSERT INTO refund_cancellation_receipts(refund_id,journal_id,completed_by,completed_at,created_at,created_by) VALUES(?1,?2,'user:u_owner',?3,?3,'user:u_owner')",refundId,journalId,at);
+  const rawApproval=(id:string,amount:number,hash:string)=>run("INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,?3,'USD','other',?4,?5,?6,'user:u_owner','user:u_admin',?7)",id,payment.payment_id,amount,JSON.stringify([{allocation_id:a2,amount}]),hash,at,lot.id);
+  // المفرّق 450: غطاء التخصيص 400 بالبوابة الجديدة (المرتجع ناقص الإتمام لسه محسوب) → إجهاض فعلي من التريجر. بالشرط القديم (الإيصال لوحده يحرر) كان الغطاء هيبقى 600 ويعدّي.
+  await expect(rawApproval(ulid(),450,'1'.padStart(64,'0'))).rejects.toThrow(/billing_refund/);
+  // مرجع 400 = الغطاء بالظبط: ينجح — يثبت إن كل الحراس التانية بتعدّي الشكل ده وإن الرفض فوق من بوابة الغطاء وحدها.
+  await rawApproval(ulid(),400,'2'.padStart(64,'0'));
+  // مطابقة النص على التريجرين اللي اتعدلوا في a65bd04 مع بعض.
+  for(const name of ['billing_refund_approval_guard','billing_refund_insert_guard']){
+    const sql=(await stmt("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1",name).first<{sql:string}>())!.sql;
+    expect(sql,name+' keeps the completion clause').toContain('credit_lot_restores');
+  }
 },120000);

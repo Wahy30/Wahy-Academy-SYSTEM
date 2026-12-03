@@ -32,7 +32,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
     // FIN-42: العملية ممكن ترجّع نص أدق من الرسالة الافتراضية.
     try { const done = await op(); setNotice({ ok: true, text: typeof done === 'string' ? done : ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); openings.reload(); recon.reload(); }
   }
-  const zeroOk = (v: string) => /^\s*[00]([.٫][00]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
+  const zeroOk = (v: string) => /^\s*[٠0]([.٫][٠0]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
   const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt), cu = parseMinor(cUa), ce = parseMinor(cEa), w = parseMinor(wAmt);
   const name = (id: string) => accounts.resource.status === 'ready' ? accounts.resource.data.accounts.find((a) => a.account_id === id)?.label ?? id : id;
   const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.label}</option>)}</>;

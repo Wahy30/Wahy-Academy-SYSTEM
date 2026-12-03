@@ -127,7 +127,7 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   const unpaid = b({ status: 'open', paid_amount: 0, remaining: 6000 });
   expect(unpaid.balance).toMatchObject({ kind: 'unpaid', pill: 'Unpaid', overdue: 'Overdue', amount: 'USD 60.00'.length ? expect.any(String) : '' });
   expect(unpaid.totals.map(t => t.label)).toEqual(['Invoice total', 'Amount due']); // م214: الصف الصفري مبيتطبعش
-  expect(unpaid.asOf).toBe('Payment status as of 20 February 2027 12:30 Cairo time');
+  expect(unpaid.asOf).toBe('Payment status as of 20 February 2027, 12:30 PM Cairo time');
   expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }).asOf).toBeUndefined(); // paid: no as-of line
   expect(b({ status: 'void' }).asOf).toBeUndefined();
   expect(b({ status: 'void', void_reason: 'duplicate' }).balance?.voidNotice).toContain('Reason: duplicate invoice.');

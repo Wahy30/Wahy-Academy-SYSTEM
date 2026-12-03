@@ -138,7 +138,7 @@ export function AddManualAdAccount({onAdded, reload}: {
     {open && <form onSubmit={save} className="billing-fields">
       <label>معرّف حساب Meta المصري
         <input dir="ltr" inputMode="numeric" maxLength={36} required value={id}
-          pattern="(act_)?[0-90-9]{8,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>
+          pattern="(act_)?[0-9٠-٩]{8,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>
       </label>
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
       <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>

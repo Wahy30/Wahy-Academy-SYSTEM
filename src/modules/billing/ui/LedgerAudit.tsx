@@ -8,11 +8,11 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
-const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : 'مقفول');
-const srcName = (code: string | null) => code ? `${SOURCE_LABELS[code] ?? code} (${code})` : 'غير محدد';
+const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'غير محدد'); // قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
+const srcName = (e: AuditEvent) => { const code = e.source_code; if (!code) return 'غير محدد'; const label = typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : (SOURCE_LABELS[code] ?? code); return `${label} (${code})`; }; // اسم المصدر وقت الحدث من before/after لو متسجل، وإلا قاموس النهارده (رِلي المنسق 2:41:30 م)
 const accName = (e: AuditEvent) => { const code = e.account_code; if (!code) return 'غير محدد'; const label = typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null; return label ? `${label} (${code})` : code; };
 export function describeEvent(e: AuditEvent): string {
-  if (e.entity === 'financial_source_types') return `مصدر «${srcName(e.source_code)}»: ${e.action === 'create' ? 'اتسجّل' : e.action === 'deactivate' ? 'اتقفل' : `من ${on(e.before?.active)} إلى ${on(e.after?.active)}`}`;
+  if (e.entity === 'financial_source_types') return `مصدر «${srcName(e)}»: ${e.action === 'create' ? 'اتسجّل' : e.action === 'deactivate' ? 'اتقفل' : `من ${on(e.before?.active)} إلى ${on(e.after?.active)}`}`;
   if (e.entity === 'period_lock_actions') { const p = String(e.after?.period ?? e.before?.period ?? 'غير محدد'), reason = typeof e.after?.reason === 'string' ? ` · السبب: ${e.after.reason}` : ''; return `${e.action === 'close' ? 'إقفال' : 'فتح'} شهر ${p}${reason}`; }
   if (e.entity === 'ledger_accounts') { const a = e.action === 'create' ? 'اتضاف' : e.action === 'update' ? 'اتعدّل' : e.action === 'deactivate' ? 'اتقفل' : 'عملية أخرى'; return `حساب «${accName(e)}»: ${a}`; }
   return 'تغيير في الحسابات';

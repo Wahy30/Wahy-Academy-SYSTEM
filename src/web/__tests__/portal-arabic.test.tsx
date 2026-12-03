@@ -1,4 +1,4 @@
-// Parent portal: Arabic RTL by default for everyone (a stored choice is the only override), a visible language switch remembered in localStorage, names and numbers isolated so mixed Arabic/English lines keep their order, readable brand text.
+// Parent portal: English by default unless a stored «العربية» choice (السلوك الأصلي — «عربي دايمًا» اترجع عنه كتغيير سلوك ومعروض كقرار منفصل، رِلي المنسق 2:41:30 م)، a visible language switch remembered in localStorage, names and numbers isolated so mixed Arabic/English lines keep their order, readable brand text.
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -22,51 +22,58 @@ const mount = async (navLang = 'en-US') => {
   return { el, root, main: el.querySelector('main')! };
 };
 const switchBtn = (el: HTMLElement) => Array.from(el.querySelectorAll('button')).find((b) => b.getAttribute('data-lang-switch') !== null)!;
-it('an English browser also defaults to Arabic RTL; the switch still gives English LTR with no Arabic UI text', async () => {
-  const { el, root, main } = await mount('en-US');
-  expect(main.getAttribute('dir')).toBe('rtl'); expect(main.getAttribute('lang')).toBe('ar'); // الافتراضي عربي للكل
+it('an Arabic browser also defaults to English LTR; the switch gives Arabic RTL with no English UI text', async () => {
+  const { el, root, main } = await mount('ar-EG');
+  expect(main.getAttribute('dir')).toBe('ltr'); expect(main.getAttribute('lang')).toBe('en'); // الافتراضي إنجليزي للكل (مفيش اختيار محفوظ)
   await act(async () => switchBtn(el).click());
-  expect(main.getAttribute('dir')).toBe('ltr'); expect(main.getAttribute('lang')).toBe('en');
+  expect(main.getAttribute('dir')).toBe('rtl'); expect(main.getAttribute('lang')).toBe('ar');
+  const text = main.textContent ?? '';
+  for (const w of ['الحصص الجاية', 'الفواتير', 'تسجيل الخروج', 'دقيقة']) expect(text).toContain(w);
+  for (const w of ['Upcoming lessons', 'Invoices', 'Progress reports', 'Sign out']) expect(text).not.toContain(w);
+  expect(switchBtn(el).textContent).toBe('English');
+  await act(async () => root.unmount()); el.remove();
+});
+it('the default English view has long English dates and no raw ISO', async () => {
+  const { el, root, main } = await mount('en-US');
   const text = main.textContent ?? '';
   for (const w of ['Upcoming lessons', 'Invoices', 'Progress reports', 'No reports yet', 'Sign out', 'remaining', 'Total', 'Settled or credited', 'min']) expect(text).toContain(w);
   expect(text).toContain('3 December 2026');
   expect(text).toContain('10 December 2026');
   expect(text).toContain('Thursday 3 December, 10:00 AM'); // الحصص من غير فواصل زايدة
   expect(text).not.toContain('2026-12-03'); // مفيش تاريخ ISO خام
-  for (const w of ['الحصص الجاية', 'الفواتير', 'تسجيل الخروج', 'دقيقة']) expect(text).not.toContain(w);
   expect(switchBtn(el).textContent).toBe('العربية');
   await act(async () => root.unmount()); el.remove();
 });
-it('defaults to Arabic RTL for any browser, and a stored choice always wins', async () => {
+it('defaults to English LTR for any browser, and a stored «العربية» choice always wins', async () => {
   const a = await mount('ar-EG');
-  expect(a.main.getAttribute('dir')).toBe('rtl'); expect(a.main.getAttribute('lang')).toBe('ar');
-  expect(a.main.textContent).toContain('السلام عليكم يا');
-  expect(switchBtn(a.el).textContent).toBe('English');
+  expect(a.main.getAttribute('dir')).toBe('ltr'); expect(a.main.getAttribute('lang')).toBe('en');
   await act(async () => a.root.unmount()); a.el.remove();
   localStorage.clear();
-  const fr = await mount('fr-FR'); // أي لغة متصفح ← عربي
-  expect(fr.main.getAttribute('lang')).toBe('ar');
+  const fr = await mount('fr-FR'); // أي لغة متصفح ← إنجليزي
+  expect(fr.main.getAttribute('lang')).toBe('en');
   await act(async () => fr.root.unmount()); fr.el.remove();
-  localStorage.setItem('wahy_portal_lang', 'en'); // اختيار محفوظ يكسب على المتصفح العربي
-  const b = await mount('ar-EG');
-  expect(b.main.getAttribute('lang')).toBe('en');
+  localStorage.setItem('wahy_portal_lang', 'ar'); // اختيار محفوظ يكسب
+  const b = await mount('en-US');
+  expect(b.main.getAttribute('lang')).toBe('ar');
+  expect(b.main.textContent).toContain('السلام عليكم يا');
+  expect(switchBtn(b.el).textContent).toBe('English');
   await act(async () => b.root.unmount()); b.el.remove();
 });
-it('the switch flips to English LTR, remembers the choice, and flips back', async () => {
-  const a = await mount(); // الافتراضي عربي
+it('the switch flips to Arabic RTL, remembers the choice, and flips back', async () => {
+  const a = await mount(); // الافتراضي إنجليزي
+  expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('ltr');
+  await act(async () => switchBtn(a.el).click());
   expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('rtl');
+  expect(localStorage.getItem('wahy_portal_lang')).toBe('ar');
+  expect(switchBtn(a.el).textContent).toBe('English');
   // Gemini 123: تواريخ الفواتير في البوابة بنفس الشكل الطويل — عربي مع العربي وإنجليزي مع الإنجليزي
   expect(a.el.textContent).toContain('3 ديسمبر 2026');
   expect(a.el.textContent).toContain('10 ديسمبر 2026');
-  await act(async () => switchBtn(a.el).click());
-  expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('ltr');
-  expect(localStorage.getItem('wahy_portal_lang')).toBe('en');
-  expect(switchBtn(a.el).textContent).toBe('العربية');
   await act(async () => a.root.unmount()); a.el.remove();
-  const b = await mount(); // a fresh visit remembers English
-  expect(b.main.getAttribute('lang')).toBe('en');
+  const b = await mount(); // a fresh visit remembers Arabic
+  expect(b.main.getAttribute('lang')).toBe('ar');
   await act(async () => switchBtn(b.el).click());
-  expect(b.el.querySelector('main')!.getAttribute('dir')).toBe('rtl'); expect(localStorage.getItem('wahy_portal_lang')).toBe('ar');
+  expect(b.el.querySelector('main')!.getAttribute('dir')).toBe('ltr'); expect(localStorage.getItem('wahy_portal_lang')).toBe('en');
   await act(async () => b.root.unmount()); b.el.remove();
 });
 it('a partly settled invoice (family credit / credit note) shows «المسدَّد أو المخصوم» as total minus remaining', async () => {
@@ -104,7 +111,7 @@ it('renders Arabic RTL with isolated names and no English UI text', async () => 
   expect(isolated).toEqual(expect.arrayContaining(['QA-خديجة', 'يوسف', '45']));
   await act(async () => root.unmount()); el.remove();
 });
-it('the unsubscribe page is Arabic by default with matching html lang, an English switch, and Arabic bad-link text', async () => {
+it('the unsubscribe page is English by default with matching html lang, an Arabic switch, and English bad-link text', async () => {
   document.documentElement.setAttribute('lang', 'ar'); document.documentElement.setAttribute('dir', 'rtl');
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
   vi.stubGlobal('location', { ...window.location, pathname: '/unsubscribe', search: '?t=abc', hostname: 'staging.wahyacademy.online' });
@@ -112,14 +119,14 @@ it('the unsubscribe page is Arabic by default with matching html lang, an Englis
   const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
   await act(async () => root.render(<Unsubscribe />));
   const main = el.querySelector('main')!;
-  expect(main.getAttribute('dir')).toBe('rtl'); expect(main.getAttribute('lang')).toBe('ar');
-  expect(document.documentElement.getAttribute('lang')).toBe('ar'); // html lang مطابق للنص
-  expect(main.textContent).toContain('مش عايز تستلم رسايل متابعة من أكاديمية وحي؟');
-  expect(main.textContent).toContain('إلغاء الاشتراك');
+  expect(main.getAttribute('dir')).toBe('ltr'); expect(main.getAttribute('lang')).toBe('en');
+  expect(document.documentElement.getAttribute('lang')).toBe('en'); // html lang مطابق للنص
+  expect(main.textContent).toContain('Stop follow-up emails from Wahy Academy?');
   await act(async () => switchBtn(el).click());
-  expect(el.querySelector('main')!.getAttribute('lang')).toBe('en');
-  expect(document.documentElement.getAttribute('lang')).toBe('en');
-  expect(el.textContent).toContain('Stop follow-up emails from Wahy Academy?');
+  expect(el.querySelector('main')!.getAttribute('lang')).toBe('ar');
+  expect(document.documentElement.getAttribute('lang')).toBe('ar');
+  expect(el.textContent).toContain('مش عايز تستلم رسايل متابعة من أكاديمية وحي؟');
+  expect(el.textContent).toContain('إلغاء الاشتراك');
   await act(async () => root.unmount()); el.remove();
   expect(document.documentElement.getAttribute('lang')).toBe('ar'); // رجع زي ما كان بعد المغادرة
   vi.unstubAllGlobals(); localStorage.clear();
@@ -128,7 +135,7 @@ it('the unsubscribe page is Arabic by default with matching html lang, an Englis
   vi.stubGlobal('navigator', { ...window.navigator, language: 'ar-EG' });
   const el2 = document.createElement('div'); document.body.append(el2); const root2 = createRoot(el2);
   await act(async () => root2.render(<Unsubscribe />));
-  expect(el2.textContent).toContain('الرابط ده مش شغّال. ردّ على أي إيميل مننا وهنلغي اشتراكك بإيدينا.');
+  expect(el2.textContent).toContain('This link is not valid. Reply to any of our emails and we will remove you by hand.');
   await act(async () => root2.unmount()); el2.remove();
 });
 it('brand text is not white on the light public page', () => {
@@ -138,15 +145,16 @@ it('brand text is not white on the light public page', () => {
 it('document html lang/dir follow the portal language and are restored on leaving the portal', async () => {
   document.documentElement.setAttribute('lang', 'en'); document.documentElement.setAttribute('dir', 'ltr');
   const a = await mount();
-  expect(document.documentElement.getAttribute('lang')).toBe('ar'); expect(document.documentElement.getAttribute('dir')).toBe('rtl'); // الافتراضي عربي
+  expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr'); // الافتراضي إنجليزي
   await act(async () => switchBtn(a.el).click());
-  expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+  expect(document.documentElement.getAttribute('lang')).toBe('ar'); expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   await act(async () => a.root.unmount()); a.el.remove();
   expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
 });
 it('Dot 18: the invoice period shows the last service day, same as the invoice image (not the stored end date)', async () => {
+  localStorage.setItem('wahy_portal_lang', 'ar');
   const { el, root, main } = await mount();
-  expect(main.textContent).toContain('2 يناير 2027'); // 3 Jan نهاية مخزنة ← آخر يوم خدمة 2 Jan (الافتراضي عربي)
+  expect(main.textContent).toContain('2 يناير 2027'); // 3 Jan نهاية مخزنة ← آخر يوم خدمة 2 Jan (هنا باختيار محفوظ عربي)
   expect(main.textContent).not.toContain('3 يناير 2027');
   await act(async () => switchBtn(el).click());
   expect(el.textContent).toContain('2 January 2027');

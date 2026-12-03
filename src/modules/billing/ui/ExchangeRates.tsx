@@ -5,6 +5,7 @@ import { api, errorText, HttpError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
+import { formatDate } from '../../../web/format';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -15,6 +16,8 @@ export function scaleRate(text: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 export const showRate = (scaled: number, scale: number) => { const s = String(scaled).padStart(7, '0'), cut = s.length - Math.log10(scale); return (s.slice(0, cut) + '.' + s.slice(cut)).replace(/0+$/, '').replace(/\.$/, '.0'); };
+/** تثبيت عدد المنازل العشرية جوه العمود (رِلي المنسق 2:39:42 م — مراجعة الفلوس): كل الصفوف بتتعبّى لأطول كسور ظاهر، من غير ما رقم يفقد دقته. */
+export const alignRates = (rows: readonly RateRow[]) => { const texts = rows.map((x) => showRate(x.rate_scaled, x.rate_scale)); const maxFrac = texts.reduce((m, t) => Math.max(m, (t.split('.')[1] ?? '').length), 0); return texts.map((t) => { const [w, f = ''] = t.split('.'); return w + '.' + f.padEnd(maxFrac, '0'); }); };
 const today = () => new Date().toISOString().slice(0, 10);
 // رسائل التعارض المسموح عرضها من الخادم (قائمة بيضاء — نص الخادم الخام ميتعرضش أبدًا)
 const JUMP_CONFLICT = 'rate differs from the last rate by more than 3%: explicit confirmation required';
@@ -42,7 +45,7 @@ export function ExchangeRates({ me }: { me: Me }) {
       <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : <Table label="أسعار الصرف">
         <thead><tr><th scope="col">ساري من</th><th scope="col">السعر</th><th scope="col">اتسجل</th></tr></thead>
-        <tbody>{r.rates.map((x) => <tr key={x.id}><td dir="ltr">{x.effective_date}</td><td dir="ltr">1 {x.from_currency} = {showRate(x.rate_scaled, x.rate_scale)} {x.to_currency}</td><td dir="ltr">{x.created_at.slice(0, 10)}</td></tr>)}</tbody>
+        <tbody>{(() => { const aligned = alignRates(r.rates); return r.rates.map((x, i) => <tr key={x.id}><td>{formatDate(x.effective_date)}</td><td dir="ltr">1 {x.from_currency} = {aligned[i]} {x.to_currency}</td><td title="يوم التسجيل بتوقيت UTC (قرار موثق: «اتسجل» يوم UTC مش لحظة القاهرة — رِلي المنسق 2:41:30 م)">{formatDate(x.created_at.slice(0, 10))}</td></tr>); })()}</tbody>
       </Table>}</Result>
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">

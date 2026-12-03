@@ -27,4 +27,14 @@ export function cairoInputToUtc(value: string): string | null {
   catch { return null; }
 }
 
+/** نص ساعة «HH:MM» (24 ساعة) بيتعرض 12 ساعة بـ ص/م — تحليل نصي بس، مفيش تحويل لحظة ولا توقيت متصفح (رِلي المنسق 2:32 م: التجارب والحصص 12 ساعة). نص مش مفهوم بيرجع زي ما هو. */
+export function clock12Text(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(hhmm.trim());
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  if (h > 23) return hhmm;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m[2]} ${h < 12 ? 'ص' : 'م'}`;
+}
+
 export { invoicesText, overdueInvoicesText } from '../shared/arabic';

@@ -2,11 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { useResource } from '../../../web/useResource';
 import { DataTable, EmptyState, ErrorState, LoadingState } from '../../../web/components';
 import type { Me } from '../../../web/api';
-import { formatDate } from '../../../web/format';
+import { clock12Text, formatDate } from '../../../web/format';
 import { isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { DEFAULT_AVAILABILITY_TZ, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS } from '../keys';
 import { getOccurrences, inTeacherScope, type LocalSide, type Profile } from './client';
-function TimeSide({side}:{side:LocalSide}){return <>{formatDate(side.date)} <span dir="ltr">{side.start} – {side.end}</span>{side.end_date!==side.date&&<> · {formatDate(side.end_date)}</>}</>;}
+function TimeSide({side}:{side:LocalSide}){return <>{formatDate(side.date)} <span dir="ltr">{clock12Text(side.start)} – {clock12Text(side.end)}</span>{side.end_date!==side.date&&<> · {formatDate(side.end_date)}</>}</>;}
 export function AvailabilityPreview({me,profile}:{me:Me;profile:Profile}){
   const [from,setFrom]=useState(()=>localDate(new Date(),profile.availability[0]?.tz??DEFAULT_AVAILABILITY_TZ)),[days,setDays]=useState(String(OCCURRENCES_DEFAULT_DAYS)),[tz,setTz]=useState(''),[query,setQuery]=useState<{from:string;days:number;tz:string}|null>(null),[invalid,setInvalid]=useState(false);
   const {resource,reload}=useResource(query&&inTeacherScope(me,profile.teacher)?JSON.stringify(query):null,s=>getOccurrences(me,profile.teacher,query!.from,query!.days,query!.tz,s));

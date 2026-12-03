@@ -99,13 +99,13 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     await act(async()=>pending.resolve(response({error:{code:'internal'}},500)));expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للتعديل')?.disabled).toBe(true);writeOverride=undefined;await click('إعادة نفس الطلب');expect(writes()).toHaveLength(2);expect(body(writes()[1]!)).toEqual(body(writes()[0]!));expect(button('مراجعة الاعتماد')).toBeDefined();
   });
   it.each([{kind:'closed_period'} as const,{kind:'overlap',period_start:'2026-01-20',period_end:'2026-02-01'} as const])('shows designed confirmation block $kind',async b=>{
-    rows=[draft];block=b;await render();await click('عرض التفاصيل');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain(b.kind==='closed_period'?'الفترة المحاسبية مغلقة':'2026-01-20');expect(writes()).toHaveLength(0);
+    rows=[draft];block=b;await render();await click('عرض التفاصيل');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain(b.kind==='closed_period'?'الفترة المحاسبية مغلقة':'20 يناير 2026');expect(writes()).toHaveLength(0);
   });
   it('renders exact neutral Arabic for unknown 409 without leaking raw server detail',async()=>{
     const raw='FICTIONAL_PRIVATE_UNKNOWN_409';await render();await click('+ استحقاق جديد');await fill();await click('مراجعة المسودة');writeOverride=async()=>response({error:{code:'conflict',message:raw}},409);await click('حفظ المسودة');expect(host.textContent).toContain('تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.');expect(host.textContent).not.toContain(raw);expect(button('مراجعة الاعتماد')).toBeUndefined();expect(writes()).toHaveLength(1);
   });
   it('reloads actual block after a concurrent conflict without displaying raw error text',async()=>{
-    rows=[draft];await render();await click('عرض التفاصيل');await click('مراجعة الاعتماد');writeOverride=async()=>{block={kind:'overlap',period_start:'2026-01-15',period_end:'2026-02-02'};return response({error:{code:'conflict',message:'private raw text'}},409);};await click('اعتماد الاستحقاق');expect(host.textContent).toContain('2026-01-15');expect(host.textContent).not.toContain('private raw text');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);
+    rows=[draft];await render();await click('عرض التفاصيل');await click('مراجعة الاعتماد');writeOverride=async()=>{block={kind:'overlap',period_start:'2026-01-15',period_end:'2026-02-02'};return response({error:{code:'conflict',message:'private raw text'}},409);};await click('اعتماد الاستحقاق');expect(host.textContent).toContain('15 يناير 2026');expect(host.textContent).not.toContain('private raw text');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);
   });
   it('revises draft using expected version and cancels with an explicit reason',async()=>{
     rows=[draft];await render();await click('عرض التفاصيل');await click('تعديل المسودة');await change('المبلغ','5000');await click('مراجعة المسودة');await click('حفظ المسودة');expect(body(writes()[0]!)).toEqual({payroll_id:id,expected_version:1,payroll:{...facts,amount:500000}});

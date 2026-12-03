@@ -15,8 +15,8 @@ const unavailable='غير متاح';
 const FOLLOWUP_DAYS=['1','3','7','14','30'] as const;
 const due=(value:string)=>formatInstant(value);
 const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?(row.assignee_name??'مسؤول محدد'):unavailable;
-// Gemini 150: اسم الأسرة ظاهر في القائمة والتفاصيل؛ «أسرة بدون اسم» زي قائمة الأسر، و«بدون أسرة» لمهمة مدرس أو نظام من غير ربط.
-const familyName=(row:TaskView)=>row.family_name??(row.scope==='family'?'أسرة بدون اسم':'بدون أسرة');
+// Gemini 150: اسم الأسرة ظاهر في القائمة والتفاصيل؛ «أسرة بدون اسم» زي قائمة الأسر، و«غير مرتبطة بأسرة» لمهمة مدرس أو نظام (D2 — المعيار غياب الربط scope مش غياب الاسم، رِلي المنسق 2:41:30 م).
+const familyName=(row:TaskView)=>row.family_name??(row.scope==='family'?'أسرة بدون اسم':'غير مرتبطة بأسرة');
 
 function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>void}){
   if(!rows.length)return <EmptyState/>;

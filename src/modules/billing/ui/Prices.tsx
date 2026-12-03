@@ -6,6 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { EmptyState, StatusBadge } from '../../../web/components';
 import { Money, Result } from './parts';
 import { parseMinor } from './money';
+import { formatDate } from '../../../web/format';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 
 const STATE_LABEL = { current: 'ساري', scheduled: 'هيبدأ', past: 'قديم' } as const;
@@ -40,7 +41,7 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
         <td><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></td>
         <td>{p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
         <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر</span>}</td>
-        <td>{list.map((r) => <div key={r.id}><bdi dir="ltr">{r.effective_from}</bdi></div>)}</td>
+        <td>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</td>
         <td>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</td>
         <td><div className="screen-actions">
           {list.map((r) => <span key={r.id} className="screen-actions">

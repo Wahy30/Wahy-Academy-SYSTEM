@@ -114,7 +114,8 @@ function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total
   return [...(discount > 0 ? [{ label: T.subtotal, value: m(subtotal) }, { label: T.discounts, value: m(-discount) }] : []), { label: discount > 0 ? T.total : T.totalPlain, value: m(total), strong: true }];
 }
 export interface BuildOptions { lang?: InvoiceLang; academy?: AcademyInfo; now?: Date }
-const cairoParts = (now: Date) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now); const g = (t: string) => p.find(x => x.type === t)?.value ?? ''; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: g('hour') + ':' + g('minute') }; };
+// رِلي المنسق 2:39 م (QA): الفوتر بيطبع بتوقيت القاهرة فعلًا (en-GB + Africa/Cairo)، والتعديل هنا 12 ساعة بـ ص/م وAM/PM — التوقيت نفسه ماتغيرش.
+const cairoParts = (now: Date) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now); const g = (t: string) => p.find(x => x.type === t)?.value ?? ''; const h = Number(g('hour')), h12 = h % 12 === 0 ? 12 : h % 12; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: `${h12}:${g('minute')} ${h < 12 ? 'AM' : 'PM'}`, timeAr: `${h12}:${g('minute')} ${h < 12 ? 'ص' : 'م'}` }; };
 export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: string, opt: BuildOptions = {}): InvoiceImageModel {
   validateInvoiceExport(facts, data);
   const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, facts.currency);
@@ -166,7 +167,8 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       if (cash + credit + note + rem !== inv.total) throw new Error('balance unavailable');
       extra.push({ label: T.amountDue, value: m(rem) });
     }
-    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + ' ' + (lang === 'ar' ? isolateLtr(time) : time) + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
+    const { timeAr } = cairoParts(opt.now ?? new Date());
+    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + (lang === 'ar' ? '، ' + isolateLtr(timeAr) + ' بتوقيت القاهرة' : ', ' + time + ' Cairo time');
   }
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency, inv.family_name_state),

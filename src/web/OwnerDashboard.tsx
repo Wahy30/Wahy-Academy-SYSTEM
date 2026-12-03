@@ -8,7 +8,7 @@ import { ROLE_LABELS } from './api';
 import { canOpenPage, type Page } from './access';
 import type { PageArgs } from './App';
 import { useResource, type Resource } from './useResource';
-import { formatDate, formatInstant, todayInCairo } from './format';
+import { formatDate, formatInstant, invoicesText, todayInCairo } from './format';
 import { useDirectory } from './directory';
 import { EmptyState, ErrorState, LoadingState } from './components';
 import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, previousMonth, type HealthStatus } from '../modules/reports/ui/client';
@@ -91,7 +91,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
     <section className="dash-kpis" aria-label="أرقام سريعة">
       {overdue && <Kpi id="overdue" label="المتأخرات" sub="فواتير عدّى ميعادها والمهلة" tone="warn" r={usd.resource} open={() => onNavigate('corrections')}
         value={d => { const u = overdueSummary(d); const e = egp.resource.status === 'ready' ? overdueSummary(egp.resource.data) : null;
-          return <span className="dash-money"><span data-value={u.count}>{u.count} فاتورة · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
+          return <span className="dash-money"><span data-value={u.count}>{invoicesText(u.count)} · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
       {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth + ' · من ساعات بداية الشهر بس (اشتراكات بدأت وتوقفت جواه خارج المعدل)'} tone="warn" r={hours.resource} why={d => d.metrics.hours_churn_percent === null ? 'غير متاح: مفيش ساعات افتتاحية في الشهر ده' : null} open={() => onNavigate('reports', { tab: 'hours' })}
         value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{percentText(d.metrics.hours_churn_percent)}</span>} />}
       {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} why={d => d.current.perAttended.percent === null ? 'غير متاح: ملخص الشهر لسه ما اتحسبش، أو مفيش حاضرين يتقسم عليهم' : null} open={() => onNavigate('reports', { tab: 'monthly' })}

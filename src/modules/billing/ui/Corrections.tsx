@@ -6,7 +6,7 @@ import type { Currency } from '../../../contracts/types';
 import { api, errorText, MAKER_CHECKER_REASON, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { shortId, useDirectory } from '../../../web/directory';
-import { formatDate } from '../../../web/format';
+import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { Money, Result, Table } from './parts';
 import { canRecord, validId } from './client';
@@ -55,7 +55,7 @@ function OverdueSection({ me }: { me: Me }) {
   const dir = useDirectory(me, families, false);
   const mark = async () => {
     setBusy(true); setNotice(null);
-    try { const r = await api<{ event_ids: string[] }>('POST', '/billing/overdue/emit', { currency }); setNotice({ ok: true, text: r.event_ids.length ? `اتسجلت ${r.event_ids.length} فاتورة متأخرة، والمهام هتطلع للمسؤولين.` : 'كل المتأخرات متسجلة قبل كده.' }); reload(); }
+    try { const r = await api<{ event_ids: string[] }>('POST', '/billing/overdue/emit', { currency }); setNotice({ ok: true, text: r.event_ids.length ? `اتسجلت ${overdueInvoicesText(r.event_ids.length)}، والمهام هتطلع للمسؤولين.` : 'كل المتأخرات متسجلة قبل كده.' }); reload(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <section className="billing-panel" aria-labelledby="overdue-h">
@@ -71,7 +71,7 @@ function OverdueSection({ me }: { me: Me }) {
 
 /** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
 export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSummary> }) {
-  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{summary.count} فاتورة متأخرة · الباقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}</p>;
+  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · الباقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}</p>;
 }
 
 function usePaymentLookup() {
@@ -89,7 +89,7 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
   return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="01J..." /></label>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()}>هات بيانات الدفعة</button></div></div>
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
-    {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {lookup.facts!.allocations.length} فاتورة{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}</>;
+    {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}</>;
 }
 
 function ReversalSection() {

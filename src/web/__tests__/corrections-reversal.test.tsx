@@ -36,7 +36,7 @@ describe('payment reversal form', () => {
     await act(async () => root.render(<Corrections me={me} />));
     const input = await load(PAY);
     expect(input.value).toBe(PAY);
-    expect(section().textContent).toContain('متخصصة على 1 فاتورة');
+    expect(section().textContent).toContain('متخصصة على فاتورة واحدة');
     const submit = button('اعكس الدفعة');
     expect(submit.disabled).toBe(true);
     const written = section().querySelector('textarea')!;

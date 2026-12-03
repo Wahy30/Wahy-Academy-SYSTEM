@@ -39,7 +39,8 @@ describe('credit note routes', () => {
     expect((await req('POST', `/billing/credit-notes/${noteId}/confirm`, 'admin', {})).status).toBe(403);
     const confirmed = await req('POST', `/billing/credit-notes/${noteId}/confirm`, 'owner', {});
     expect(confirmed.status).toBe(200); expect(confirmed.json).toMatchObject({ credit_note_id: noteId, debt_reduction: 0, credit_amount: 300 });
-    expect((await req('GET', `/billing/invoices/${id}/credit`, 'admin')).json).toMatchObject({ credited: 300, creditable: 700, notes: [{ id: noteId, status: 'confirmed', credit_amount: 300 }] });
+    // 0140 (ملاحظة دوت 11:43 م): رقم الإشعار لازم يرجع في الاستجابة — الشاشة كانت بتعرض المبلغ والسبب بس.
+    expect((await req('GET', `/billing/invoices/${id}/credit`, 'admin')).json).toMatchObject({ credited: 300, creditable: 700, notes: [{ id: noteId, status: 'confirmed', credit_amount: 300, reference: expect.stringMatching(/^RINV\/\d{4}\/\d{5}$/) }] });
     const credit = await req('GET', `/billing/families/${f}/credit?currency=USD`, 'owner');
     expect(credit.status).toBe(200); expect(credit.json).toMatchObject({ balance: 300, lots: [{ source_type: 'credit_note', source_id: noteId, invoice_id: id, balance: 300 }] });
     // Linked refund from that lot: owner approves for admin, admin records with the same one-time code.

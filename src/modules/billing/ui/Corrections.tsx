@@ -8,7 +8,7 @@ import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
-import { Money, Result, Table, noInvoiceReference, statusLabels } from './parts';
+import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
 import { canRecord, validId } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
@@ -121,7 +121,7 @@ function ReversalSection() {
 }
 
 // Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
-type NoteRow = { id: string; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
+type NoteRow = { id: string; reference: string | null; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
 type InvoiceCredit = { invoice: { id: string; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
 const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'الخدمة اتلغت', other: 'سبب تاني' };
 const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
@@ -161,8 +161,8 @@ function CreditNoteSection({ me }: { me: Me }) {
         <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()}>هات بيانات الفاتورة</button></div></div>
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
-      {data && data.notes.length > 0 && <Table label="الإشعارات الدائنة على الفاتورة"><thead><tr><th scope="col">المبلغ</th><th scope="col">السبب</th><th scope="col">الحالة</th><th scope="col">اتشال من الدين</th><th scope="col">بقى رصيد</th><th scope="col">إجراء</th></tr></thead>
-        <tbody>{data.notes.map((n) => { const mine = n.created_by === 'user:' + me.user.id; return <tr key={n.id}><td><Money amount={n.amount} currency={n.currency} /></td><td>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</td><td>{NOTE_STATUS[n.status]}</td><td>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : 'لسه ما اتأكدش'}</td><td>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : 'لسه ما اتأكدش'}</td>
+      {data && data.notes.length > 0 && <Table label="الإشعارات الدائنة على الفاتورة"><thead><tr><th scope="col">الرقم</th><th scope="col">المبلغ</th><th scope="col">السبب</th><th scope="col">الحالة</th><th scope="col">اتشال من الدين</th><th scope="col">بقى رصيد</th><th scope="col">إجراء</th></tr></thead>
+        <tbody>{data.notes.map((n) => { const mine = n.created_by === 'user:' + me.user.id; return <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</td><td>{NOTE_STATUS[n.status]}</td><td>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : 'لسه ما اتأكدش'}</td><td>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : 'لسه ما اتأكدش'}</td>
           <td>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</td></tr>; })}</tbody></Table>}
       {i?.managed && <><div className="billing-fields">
         <label>مبلغ الإشعار ({i.currency})<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && !canCreate} /></label>

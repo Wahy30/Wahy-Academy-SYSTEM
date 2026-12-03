@@ -9,7 +9,7 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
 
 const SETTLED = "(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
-const NOTES = "SELECT n.id,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.debt_reduction,h.credit_amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id) WHERE n.invoice_id=?1 ORDER BY n.created_at,n.id LIMIT 50";
+const NOTES = "SELECT n.id,n.reference,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.debt_reduction,h.credit_amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id) WHERE n.invoice_id=?1 ORDER BY n.created_at,n.id LIMIT 50";
 const empty = async (c: Parameters<RouteHandler>[0]) => { const v = await readJson(c.req.raw); if (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) return; return invalid('no body fields allowed'); };
 
 /** One invoice's credit position: is it confirmed (managed), what is already credited, its notes, and the allowed reasons. */

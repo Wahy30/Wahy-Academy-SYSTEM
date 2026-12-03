@@ -11,6 +11,7 @@ import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
 import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, revokeAllSessions, usernameKey, type UserRow } from './auth';
 import { GmailError } from '../../integrations/gmail';
+import { ROLE_GRANTS } from '../../contracts/permissions';
 import { gmailSender, siteOrigin } from '../email/connection';
 
 export const PASSWORD_MIN = 10;
@@ -149,10 +150,13 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
     [id, name, role, email, active ? 1 : 0, at, before.updated_at],
     { entity: 'users', entityId: id, action: 'update', before: { name: before.name, role: before.role, email: before.email, active: before.active }, after: { name, role, email, active } },
   );
-  if (role !== before.role || active !== before.active) revokeAllSessions(tx, id, now);
-  // الكود بيتبعت على العنوان المسجل وقت الإرسال — لو العنوان اتغير، أي كود قديم لازم يبطل (ربط الكود بالعنوان).
-  if (email !== before.email) tx.run('UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL', [id, at],
-    { entity: 'password_reset_codes', entityId: id, action: 'revoke_previous', after: { reason: 'email_changed' } });
+  if (role !== before.role || active !== before.active) {
+    revokeAllSessions(tx, id, now);
+    // Dot 36: تغيير الدور أو التعطيل/التنشيط بيلغي الأكواد المعلقة كمان — كود قديم مايعودش ينفع بعد ما الحساب يرجع.
+    tx.run(CANCEL_CODES, [id, at], { entity: 'password_reset_codes', entityId: id, action: 'revoke_previous', after: { reason: role !== before.role ? 'role_changed' : 'account_state_changed' } });
+  }
+  // الكود بيتبعت على العنوان المسجل وقت الإرسال — لو العنوان اتغير، أي كود قديم لازم يبطل ويخرج من الطابور.
+  if (email !== before.email) tx.run(CANCEL_CODES, [id, at], { entity: 'password_reset_codes', entityId: id, action: 'revoke_previous', after: { reason: 'email_changed' } });
   await tx.commit();
   const after = (await getUserView(db, id))!;
   if (after.updated_at !== at) throw new ApiError('conflict', 'user changed concurrently; reload');
@@ -164,6 +168,8 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
    - الكود بيظهر مرة واحدة لحظة الإصدار وبيتخزن hash بس. صلاحيته ٣٠ دقيقة (افتراضي أأمن، قابل للمراجعة)، وكود واحد نشط لكل مستخدم.
    - كل إصدار بيرفع تنبيه لطابور الإدارة. الاسترداد من نفس IP/جلسة المصدر بيتعلّم وبيترفع تنبيه تاني.
    - مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم كود الـ TOTP كمان. كلمة السر القديمة بتموت فورًا مع قفل كل الجلسات. */
+/** إلغاء الأكواد المعلقة + سحبها من طابور الإرسال في نفس البيان. الكود الملغي ماينفعش يتبعت ولا يتسترد. */
+const CANCEL_CODES = "UPDATE password_reset_codes SET revoked_at = ?2, email_status = CASE WHEN email_status = 'queued' THEN 'cancelled' ELSE email_status END WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL";
 const RESET_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // من غير محارف متشابهة (0/O و 1/I/L)
 export const RESET_CODE_TTL_MIN = 30;
 const resetCodeHash = (code: string) => sha256Hex(`password-reset:${code.trim().toUpperCase()}`);
@@ -178,7 +184,7 @@ export interface IssuedResetCode { code: string; expires_at: string }
 export async function issueResetCode(db: D1Database, tx: Tx, issuerId: string, issuerSessionId: string | null, req: Request, id: string, now: Date): Promise<IssuedResetCode> {
   if (!(await getUserView(db, id))) throw new ApiError('not_found', 'user not found');
   const at = now.toISOString(), codeId = ulid(), code = generateResetCode(), expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MIN * 60_000).toISOString();
-  tx.run(`UPDATE password_reset_codes SET revoked_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL`, [id, at], {
+  tx.run(CANCEL_CODES, [id, at], {
     entity: 'password_reset_codes', entityId: id, action: 'revoke_previous',
   });
   tx.run(
@@ -203,7 +209,9 @@ export async function redeemResetCode(db: D1Database, tx: Tx, env: Env, req: Req
   const user = username ? await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL AND active = 1`).bind(username).first<UserRow>() : null;
   if (!user) return fail('bad_reset_code');
   const row = await db
-    .prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`)
+    // Dot 36: الكود لازم يكون اتسلّم فعلًا. قبل كده كان بياخد الأحدث غير المستخدم حتى لو لسه في الطابور أو فشل إرساله،
+    // فكود جديد معلق كان بيحجب كود قديم سليم. الأكواد اليدوية (email_status فاضي) مقبولة زي ما هي.
+    .prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL AND (email_status IS NULL OR email_status = 'sent') ORDER BY created_at DESC LIMIT 1`)
     .bind(user.id)
     .first<{ id: string; code_hash: string; issued_by: string; issuer_session_id: string | null; issuer_ip_hash: string | null; expires_at: string }>();
   if (!row || row.expires_at <= now.toISOString()) return fail('bad_reset_code');
@@ -270,6 +278,8 @@ export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, us
     action: 'password_change',
   });
   revokeAllSessions(tx, userId, now, sessionId);
+  // Dot 36: كلمة سر اتغيرت ← أي كود استعادة معلق بيسقط، وإلا كود قديم يفتح الحساب تاني.
+  tx.run(CANCEL_CODES, [userId, now.toISOString()], { entity: 'password_reset_codes', entityId: userId, action: 'revoke_previous', after: { reason: 'password_changed' } });
   await tx.commit();
 }
 
@@ -283,7 +293,7 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
   if (!USER_EMAIL_RE.test(email) || email.length > 120) throw new ApiError('validation', 'enter a valid email'); // خطأ صيغة بس — مش كشف تسجيل
   const at = now.toISOString();
-  const users = (await db.prepare('SELECT id FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string }>()).results;
+  const users = (await db.prepare('SELECT id, role FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string; role: Role }>()).results;
   if (users.length === 1) {
     const u = users[0]!;
     const cutoff = new Date(now.getTime() - RESET_REQUEST_COOLDOWN_MS).toISOString();
@@ -295,9 +305,11 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
       tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM password_reset_codes WHERE user_id = ?1 AND email_status IN ('queued','sent') AND created_at > ?2)", [u.id, cutoff]);
       // الكود نفسه بيتولد جوه الـ job وقت الإرسال؛ هنا hash عشوائي محدش يعرفه — مفيش كود بنص صريح في القاعدة أبدًا.
       tx.run(
-        `INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, issuer_session_id, issuer_ip_hash, created_at, expires_at, email_status)
-         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 'queued')`,
-        [codeId, u.id, await resetCodeHash(ulid()), u.id, await sha256Hex(`reset-ip:${req.headers.get('CF-Connecting-IP') ?? 'unknown'}`), at, expiresAt],
+        `INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, issuer_session_id, issuer_ip_hash, created_at, expires_at, email_status, original_address, permission_snapshot)
+         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 'queued', ?8, ?9)`,
+        [codeId, u.id, await resetCodeHash(ulid()), u.id, await sha256Hex(`reset-ip:${req.headers.get('CF-Connecting-IP') ?? 'unknown'}`), at, expiresAt,
+          // Dot 36: لقطة وقت الطابور — العنوان اللي الكود هيتوجّه له والصلاحيات اللي كانت للحساب ساعتها. تدقيق بس، مفيش قراءة ليها في مسار الإرسال.
+          email, JSON.stringify({ role: u.role, permissions: ROLE_GRANTS[u.role] })],
         { entity: 'password_reset_codes', entityId: codeId, action: 'issue', after: { user_id: u.id, issued_by: u.id, self_service: true, expires_at: expiresAt } },
       );
       tx.enqueueJob(PASSWORD_RESET_EMAIL_JOB, {});
@@ -317,7 +329,8 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
 /** job: يبعت أكواد الاستعادة المستنية على إيميلات الموظفين. حارس قائمة سماح staging جوه gmailSender نفسه — بيتحقق من العنوان النهائي لحظة الإرسال. */
 export async function runSendPasswordReset(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, db = env.DB, at = now.toISOString();
-  const rows = (await db.prepare("SELECT id, user_id, expires_at FROM password_reset_codes WHERE email_status = 'queued' ORDER BY created_at LIMIT 10").all<{ id: string; user_id: string; expires_at: string }>()).results;
+  // Dot 36: إعادة فحص وقت الإرسال — صف اتلغى بعد ما اتقرأ مايتنفعش يتبعت، والفحص بيتكرر جوه الـ batch كمان.
+  const rows = (await db.prepare("SELECT id, user_id, expires_at FROM password_reset_codes WHERE email_status = 'queued' AND revoked_at IS NULL AND used_at IS NULL ORDER BY created_at LIMIT 10").all<{ id: string; user_id: string; expires_at: string }>()).results;
   if (!rows.length) return { cursor: null, done: true, processed: 0 };
   const mark = (id: string, status: 'sent' | 'failed', error: string | null) =>
     tx.run(`UPDATE password_reset_codes SET email_status = ?2, email_error = ?3, email_sent_at = CASE WHEN ?2 = 'sent' THEN ?4 ELSE email_sent_at END WHERE id = ?1 AND email_status = 'queued'`,
@@ -332,7 +345,7 @@ export async function runSendPasswordReset(_job: JobRecord, ctx: HandlerCtx): Pr
     if (!sender || !origin) { mark(r.id, 'failed', 'not_configured'); continue; }
     const code = generateResetCode();
     // الكود بيتخزن hash بس في نفس الـ batch اللي بيتبعت فيه — نفس ضمان إصدار المالك.
-    tx.assert("SELECT 1 FROM password_reset_codes WHERE id = ?1 AND email_status = 'queued'", [r.id]);
+    tx.assert("SELECT 1 FROM password_reset_codes WHERE id = ?1 AND email_status = 'queued' AND revoked_at IS NULL AND used_at IS NULL", [r.id]);
     tx.run('UPDATE password_reset_codes SET code_hash = ?2 WHERE id = ?1', [r.id, await resetCodeHash(code)], { entity: 'password_reset_codes', entityId: r.id, action: 'email_code' });
     const link = origin + '/#reset?u=' + encodeURIComponent(u.username) + '&c=' + code;
     try {

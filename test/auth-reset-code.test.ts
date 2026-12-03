@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runOutbox } from '../src/worker/outbox';
+import { runJobBatch } from '../src/worker/jobs';
 import { codeFor, loginFull, PW, resetAuth, rt, seedUser, send } from './support/auth-harness';
 
 beforeEach(async () => {
@@ -123,5 +124,98 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
     const teacherCookie = await loginFull(t);
     const other = await seedUser('sales');
     expect((await issue(teacherCookie, other.id)).status).toBe(403);
+  });
+});
+
+// Dot 36 (مراجعة أمنية ٣ ديسمبر): دورة حياة الكود — الكود المعلق مايحجبش كود متسلّم، والإلغاء بيسحب من الطابور،
+// وتغيير الدور/التعطيل/كلمة السر بيلغي الأكواد المعلقة. كل الاختبارات دي اتكتبت بعد الكود (مش red-first).
+describe('Dot 36 — دورة حياة كود الاستعادة', () => {
+  const patch = (cookie: string, id: string, body: Record<string, unknown>) => send('PATCH', `/users/${id}`, { body, cookie });
+  const requestReset = (email: string) => send('POST', '/auth/password-reset/request', { body: { email } });
+  const codeRow = (userId: string) => env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1`).bind(userId).first<{ id: string; email_status: string | null; revoked_at: string | null; email_sent_at: string | null; code_hash: string }>();
+
+  it('كود جديد لسه في الطابور مايحجبش كود قديم متسلّم', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher', { email: 'dot36-shadow@example.com' });
+    const manual = await issue(cookie, t.id);
+    expect((await requestReset('dot36-shadow@example.com')).status).toBe(200);
+    const queued = await codeRow(t.id);
+    expect(queued?.email_status).toBe('queued');
+    // الكود القديم المتسلّم لسه شغال رغم إن فيه صف أحدث معلّق فوقه
+    expect((await redeem({ username: t.username, code: manual.json.code, password: 'fake-NewPassword-9' })).status).toBe(200);
+  });
+
+  it('صف إرساله فشل مايحجبش كود قديم متسلّم', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher', { email: 'dot36-failed@example.com' });
+    const manual = await issue(cookie, t.id);
+    const row = await codeRow(t.id);
+    await env.DB.prepare(`INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, created_at, expires_at, email_status) VALUES (?1, ?2, ?3, ?2, ?4, ?5, 'failed')`)
+      .bind(`01DOT36FAILED${t.id.slice(-12)}`, t.id, 'deadbeef', new Date(Date.now() + 60_000).toISOString(), new Date(Date.now() + 30 * 60_000).toISOString()).run();
+    expect(row).toBeTruthy();
+    expect((await redeem({ username: t.username, code: manual.json.code, password: 'fake-NewPassword-9' })).status).toBe(200);
+  });
+
+  it('تغيير الإيميل بيلغي الكود المعلّق وبيسحبه من الطابور', async () => {
+    const cookie = await ownerCookie();
+    const t = await seedUser('teacher', { email: 'dot36-old@example.com' });
+    expect((await requestReset('dot36-old@example.com')).status).toBe(200);
+    expect((await patch(cookie, t.id, { email: 'dot36-new@example.com' })).status).toBe(200);
+    const row = await codeRow(t.id);
+    expect(row?.email_status).toBe('cancelled');
+    expect(row?.revoked_at).toBeTruthy();
+  });
+
+  it('تغيير الدور أو التعطيل بيلغي الأكواد المعلقة', async () => {
+    const cookie = await ownerCookie();
+    const roleChange = await seedUser('sales', { email: 'dot36-role@example.com' });
+    const issued = await issue(cookie, roleChange.id);
+    expect(issued.status).toBe(200);
+    expect((await patch(cookie, roleChange.id, { role: 'teacher' })).status).toBe(200);
+    expect((await codeRow(roleChange.id))?.revoked_at).toBeTruthy();
+    expect((await redeem({ username: roleChange.username, code: issued.json.code, password: 'fake-NewPassword-9' })).status).toBe(400);
+
+    const off = await seedUser('sales', { email: 'dot36-off@example.com' });
+    expect((await issue(cookie, off.id)).status).toBe(200);
+    expect((await patch(cookie, off.id, { active: false })).status).toBe(200);
+    expect((await codeRow(off.id))?.revoked_at).toBeTruthy();
+  });
+
+  it('تغيير كلمة السر بيلغي أي كود استعادة معلق', async () => {
+    const t = await seedUser('teacher', { email: 'dot36-pw@example.com' });
+    const own = await loginFull(t);
+    expect((await requestReset('dot36-pw@example.com')).status).toBe(200);
+    expect((await send('POST', '/auth/password', { body: { current: PW, next: 'fake-NewPassword-9' }, cookie: own })).status).toBe(200);
+    const row = await codeRow(t.id);
+    expect(row?.email_status).toBe('cancelled');
+    expect(row?.revoked_at).toBeTruthy();
+  });
+
+  it('صف الطابور بياخد لقطة العنوان والصلاحيات وقت الإدخال (0129)', async () => {
+    const t = await seedUser('sales', { email: 'dot36-snap@example.com' });
+    expect((await requestReset('dot36-snap@example.com')).status).toBe(200);
+    const row = await env.DB.prepare(`SELECT original_address, permission_snapshot FROM password_reset_codes WHERE user_id = ?1`).bind(t.id)
+      .first<{ original_address: string | null; permission_snapshot: string | null }>();
+    expect(row?.original_address).toBe('dot36-snap@example.com');
+    const snap = JSON.parse(row!.permission_snapshot!) as { role: string; permissions: Record<string, string> };
+    expect(snap.role).toBe('sales');
+    expect(snap.permissions['users.manage']).toBeUndefined();
+    expect(Object.keys(snap.permissions).length).toBeGreaterThan(0);
+  });
+
+  it('الـ job مابيبعتش صف اتلغى بعد ما دخل الطابور', async () => {
+    const t = await seedUser('teacher', { email: 'dot36-job@example.com' });
+    expect((await requestReset('dot36-job@example.com')).status).toBe(200);
+    const before = await codeRow(t.id);
+    expect(before?.email_status).toBe('queued');
+    // سحب الكود (revoked) مع إنه لسه في الطابور — الحالة اللي كان بيحصل فيها إرسال بعد الإلغاء قبل الإصلاح
+    await env.DB.prepare(`UPDATE password_reset_codes SET revoked_at = ?2 WHERE id = ?1`).bind(before!.id, new Date().toISOString()).run();
+    const job = await env.DB.prepare(`SELECT id FROM jobs WHERE type = 'auth.passwordResetEmail' ORDER BY created_at DESC LIMIT 1`).first<{ id: string }>();
+    expect(job).toBeTruthy();
+    await runJobBatch(env, rt, job!.id, new Date());
+    const after = await codeRow(t.id);
+    expect(after?.email_status).toBe('queued'); // الـ job مالمسش الصف خالص — لا sent ولا failed
+    expect(after?.email_sent_at).toBeNull();
+    expect(after?.code_hash).toBe(before!.code_hash);
   });
 });

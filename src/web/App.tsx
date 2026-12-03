@@ -160,6 +160,11 @@ export function App() {
         else if (!current.current) setBootError(true); // أول تحميل وفشل غير 401 ← إعادة محاولة، مش شاشة دخول
       });
   }, [commitSession]);
+  useEffect(() => { // لينك استعادة اتفتح في تاب مفتوح أصلًا: تغيير الهاش بس من غير reload (QA-I47/I50)
+    const onHash = () => { const l = takeResetLink(); if (l) setResetLink(l); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   useEffect(() => {
     const off = onSessionExpired(() => { refresh(); }); // 401 من نداء بيانات ← إعادة فحص الجلسة، مش خروج فوري (C15)
     const focus = () => { if (current.current) refresh(); };
@@ -180,7 +185,7 @@ export function App() {
     }
     logoutPending.current = false; setLoggingOut(false);
   };
-  if (resetLink) return <Login onDone={refresh} resetLink={resetLink} onLeave={() => setResetLink(null)} />;
+  if (resetLink) return <Login key={'reset:' + resetLink.u + ':' + resetLink.c} onDone={refresh} resetLink={resetLink} onLeave={() => setResetLink(null)} />;
   if (loggingOut) return <main role="status">جاري تسجيل الخروج…</main>;
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
     <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>

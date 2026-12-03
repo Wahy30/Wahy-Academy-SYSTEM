@@ -47,3 +47,13 @@ it('reset link opens the recovery form even when a staff session is already open
     expect(calls).not.toContain('/api/auth/logout');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+it('pasting the reset link into a tab that is already open on the sign-in page (hash-only navigation, no reload) opens the recovery form', async () => {
+  const { host, root } = await open('');
+  try {
+    expect(values(host)).not.toContain('qa_email1');
+    await act(async () => { window.history.replaceState(null, '', '/#reset?u=qa_email1&c=abcd-efgh'); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    expect(values(host)).toContain('qa_email1');
+    expect(values(host)).toContain('ABCD-EFGH');
+    expect(window.location.hash).toBe('');
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});

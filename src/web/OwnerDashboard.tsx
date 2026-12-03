@@ -37,7 +37,6 @@ export const canSeeOwnerDashboard = (me: Me) => me.user.role === 'owner' || me.u
 
 /** الويدجتس اللي في تصميم Stitch والسيستم مش قادر يغذيها برقم حقيقي له شاشة تفاصيل. بتظهر من غير أرقام. */
 export const DASHBOARD_GAPS: readonly { label: string; why: string }[] = [
-  { label: 'إجمالي الإيراد الشهري', why: 'مفيش تقرير إيراد بالشهر في السيستم لسه؛ فيه قائمة الدفعات بس، وجمعها هنا هيبقى حساب منفصل عن أي شاشة.' },
   { label: 'مسار الإيرادات الشهرية مقابل الهدف', why: 'مفيش هدف شهري متسجل، ولا سلسلة إيراد شهرية من السيستم.' },
   { label: 'عملات غير الدولار والجنيه (ريال، درهم، يورو)', why: 'السيستم بيسجل USD وEGP بس، ومبيجمعش العملات في رقم واحد.' },
 ];
@@ -94,14 +93,14 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
           return <span className="dash-money"><span data-value={u.count}>{invoicesText(u.count)} · {u.balance === null ? 'غير متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'غير متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
       {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth + ' · من ساعات بداية الشهر بس (اشتراكات بدأت وتوقفت جواه خارج المعدل)'} tone="warn" r={hours.resource} why={d => d.metrics.hours_churn_percent === null ? 'غير متاح: مفيش ساعات افتتاحية في الشهر ده' : null} open={() => onNavigate('reports', { tab: 'hours' })}
         value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{percentText(d.metrics.hours_churn_percent)}</span>} />}
-      {period && <Kpi id="conversion" label="المدفوع ÷ الحاضرين" sub={'الشهر اللي فات ' + monthlyMonth} r={monthly.resource} why={d => d.current.perAttended.percent === null ? 'غير متاح: ملخص الشهر لسه ما اتحسبش، أو مفيش حاضرين يتقسم عليهم' : null} open={() => onNavigate('reports', { tab: 'monthly' })}
+      {period && <Kpi id="conversion" label="اتحوّلوا ÷ حضروا التجربة" sub={'الشهر اللي فات ' + monthlyMonth + ' · النسبة ممكن تعدّي ١٠٠٪ لأن اللي اتحوّلوا مش لازم يكونوا نفس اللي حضروا في الشهر'} r={monthly.resource} why={d => d.current.perAttended.percent === null ? 'غير متاح: ملخص الشهر لسه ما اتحسبش، أو مفيش حاضرين يتقسم عليهم' : null} open={() => onNavigate('reports', { tab: 'monthly' })}
         value={d => { const p = d.current.perAttended.percent; return <span data-value={numberText(p)}>{percentText(p)}</span>; }} />}
       {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر ٧ أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'غير متاح: ملخص الأسبوع لسه ما اتحسبش (بيتحسب من الشغل اليومي). التجارب المحجوزة نفسها شوفها في صفحة التجارب.' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
       {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="اشتراكات سارية (بتشمل اللي بتبدأ قريب)" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
-        value={d => { return <span data-value={d.rows.length}>{d.limitReached ? '+' : ''}{d.rows.length}</span>; }} />}
+        value={d => { return <span data-value={d.rows.length}>{d.rows.length}{d.limitReached ? '+' : ''}</span>; }} />}
       {tasks && <Kpi id="open-tasks" label="مهام مفتوحة" sub="محتاجة حد يخلّصها" tone="warn" r={openTasks.resource} open={() => onNavigate('tasks')}
-        value={d => { return <span data-value={d.total ?? d.rows.length}>{d.total !== undefined ? d.total : (d.next_cursor ? '+' : '') + d.rows.length}</span>; }} />}
+        value={d => { return <span data-value={typeof d.total === 'number' ? d.total : d.rows.length}>{typeof d.total === 'number' ? d.total : (d.next_cursor ? d.rows.length + '+' : d.rows.length)}</span>; }} />}
     </section>
 
     <div className="dash-grid">
@@ -116,13 +115,13 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
 
       {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<button type="button" className="link" onClick={() => onNavigate('tasks')}>كل المهام</button>}>
         <State r={openTasks.resource} retry={openTasks.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش مهام مفتوحة." /> :
-          <ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>}</State>
+          <><ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>{d.rows.length > 6 && <p className="hint" data-showing>بيعرض أول ٦ من {numberText(d.rows.length)}{d.next_cursor ? '+' : ''} مهمة.</p>}</>}</State>
       </Panel>}
 
       {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات المتوقفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<button type="button" className="link" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</button>}>
         <State r={paused.resource} retry={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات متوقفة مؤقتًا." /> :
           <div className="screen-table-scroll"><table aria-label="اشتراكات محتاجة متابعة"><thead><tr><th>الأسرة</th><th>الطفل</th><th>منطقة الجدول</th><th>الرجوع المتوقع</th><th>المتفق عليه</th></tr></thead>
-            <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? '—'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? '—'}</bdi></td><td dir="ltr">{r.schedule_tz}</td><td>{formatDate(r.pause_return_date)}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : '—'}</td></tr>)}</tbody></table></div>}</State>
+            <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? 'طفل بدون اسم'}</bdi></td><td dir="ltr">{r.schedule_tz || 'غير محدد'}</td><td>{formatDate(r.pause_return_date)}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : 'غير محدد'}</td></tr>)}</tbody></table>{d.rows.length > 8 && <p className="hint" data-showing>بيعرض أول ٨ من {numberText(d.rows.length)}{d.limitReached ? '+' : ''} اشتراك.</p>}</div>}</State>
       </Panel>}
 
       {health && <Panel id="dash-health-h" title="تنبيهات النظام" hint="الـ Cron والأحداث والمهام المجدولة" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>

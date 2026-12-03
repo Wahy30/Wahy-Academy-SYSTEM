@@ -18,7 +18,7 @@ function FunnelSummary({p}:{p:PeriodFunnel}){
       <Metric label="أسر دخلت مرحلة تجربة محجوزة" value={f.entered.trial_booked} unit="أسرة" sample={f.stageSamples.trial_booked}/>
       <Metric label="أسر حضرت التجربة" value={f.entered.trial_attended} unit="أسرة" sample={f.stageSamples.trial_attended}/>
       <Metric label="أسر دخلت مدفوع أو نشط" value={f.converted} unit="أسرة" sample={f.convertedSample} tone="positive"/>
-      <RatioMetric label="المدفوع ÷ الحاضرين" r={p.perAttended}/>
+      <RatioMetric label="اتحوّلوا ÷ حضروا التجربة" r={p.perAttended}/>
       <RatioMetric label="المدفوع ÷ المحادثات الجديدة" r={p.perNewConversation}/>
     </div>
     <p className="reports-note">نسب حركة الفترة بتاريخ الحدث، مش فوج متطابق؛ ممكن تعدي ١٠٠٪. التجديد ممكن يتحسب في المدفوع.</p></>;

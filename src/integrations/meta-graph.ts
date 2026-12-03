@@ -1,4 +1,4 @@
-import { stagingOutboundAllowed } from './outbound-guard';
+import { productionOutboundOnly } from './outbound-guard';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Read-only dormant Graph transport. No real-service test: pending deployment.
 // Explicit version/action semantics, no inferred leads, no FX, no token in URL or errors.
@@ -26,7 +26,7 @@ function mapping(env:Env):Mapping|null{
   if(!version||!/^v[1-9][0-9]{0,2}\.0$/.test(version)||!action(conversation)||!action(lead)||lead===conversation||!reportTime||!['impression','conversion','mixed'].includes(reportTime)||!windows?.length||windows.length>4||new Set(windows).size!==windows.length||windows.some(w=>!['1d_click','7d_click','28d_click','1d_view','7d_view','28d_view','1d_ev'].includes(w)))return null;
   return {version,conversation,lead,windows,reportTime};
 }
-export const metaLiveReadReady=(env:Env)=>(env.APP_ENV==='staging'||env.APP_ENV==='production')&&env.META_LIVE_READ_ENABLED==='true'&&mapping(env)!==null&&stagingOutboundAllowed(env);
+export const metaLiveReadReady=(env:Env)=>env.META_LIVE_READ_ENABLED==='true'&&mapping(env)!==null&&productionOutboundOnly(env); // Meta إنتاج-بس: staging مقفول حتى مع السويتش (Dot 14)
 export const metaLivePullReady=(env:Env)=>metaLiveReadReady(env)&&env.META_LIVE_PULL_ENABLED==='true';
 // Nonsecret deployment semantics only; a changed mapping requires a new test.
 export const metaMappingFingerprint=(env:Env)=>sha256Hex(JSON.stringify([env.APP_ENV,env.APP_ENV==='local'?'fake-v1':mapping(env)]));

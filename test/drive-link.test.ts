@@ -12,7 +12,8 @@ import type { Env } from '../src/worker/env';
 
 const rt = buildRuntime(MODULES);
 const KEY = b64url(new Uint8Array(32).fill(41)), BKEY = b64url(new Uint8Array(32).fill(42));
-const e: Env = { ...env, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes', INTEGRATION_ENC_KEY: KEY, BACKUP_ENC_KEY: BKEY, GDRIVE_CLIENT_ID: undefined, GDRIVE_CLIENT_SECRET: undefined, GDRIVE_REFRESH_TOKEN: undefined, GDRIVE_FOLDER_ID: undefined };
+// منطق الربط بيتجرب كإنتاج (Drive إنتاج-بس بعد Dot 14 — الحارس ليه اختباره)
+const e: Env = { ...env, APP_ENV: 'production', INTEGRATION_ENC_KEY: KEY, BACKUP_ENC_KEY: BKEY, GDRIVE_CLIENT_ID: undefined, GDRIVE_CLIENT_SECRET: undefined, GDRIVE_REFRESH_TOKEN: undefined, GDRIVE_FOLDER_ID: undefined };
 const CLIENT = '123456789-fictionalclientabc.apps.googleusercontent.com', SECRET = 'GOCSPX-fictional-secret-1';
 const req = (method: string, path: string, body?: unknown, over: Partial<Parameters<typeof call>[3]> = {}) => call(rt, method, '/api/settings/backup' + path, { role: 'owner', body, envOverride: e, ...over });
 const row = () => env.DB.prepare("SELECT * FROM drive_credentials WHERE id='gdrive'").first<Record<string, string | null>>();

@@ -13,3 +13,9 @@ export const stagingOutboundAllowed = (env: Pick<Env, 'APP_ENV' | 'STAGING_OUTBO
   if (env.APP_ENV === 'local') return injected; // اختبارات بس، مع fetch وهمي — مفيش اتصال حقيقي
   return false; // بيئة مجهولة أو متغير متكتب غلط = ممنوع الإرسال (fail-closed)
 };
+
+// قناة «إنتاج-بس» (Dot 14 / ChatGPT 15، ٣ ديسمبر): Meta (CAPI/audience/live read) وPayPal live وGoogle Drive
+// مابتوصلش لأي طرف حقيقي من staging أبدًا — حتى مع STAGING_OUTBOUND_ENABLED='yes'.
+// السويتش بيفتح بس القنوات اللي ليها قائمة سماح لكل رسالة (الإيميل وواتساب). local: الاختبارات بس مع fetch وهمي.
+export const productionOutboundOnly = (env: Pick<Env, 'APP_ENV'>, injected = false): boolean =>
+  env.APP_ENV === 'production' || (env.APP_ENV === 'local' && injected);

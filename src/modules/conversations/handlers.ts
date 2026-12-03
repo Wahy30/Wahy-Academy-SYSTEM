@@ -98,6 +98,8 @@ export async function runLifecycle(job: JobRecord, ctx: HandlerCtx): Promise<Job
   try {
     await conn.client.updateLifecycle(contact.phone_e164, label);
   } catch (e) {
+    // منع قائمة سماح staging: نهائي بسبب واضح، والتسجيل من غير الرقم نفسه (Dot 15).
+    if (e instanceof RespondioError && e.code === 'recipient_not_allowed') return { cursor: 'staging_recipient_not_allowed', done: true };
     if (e instanceof RespondioError && !e.retryable) return { cursor: 'rejected:' + e.code, done: true };
     throw new Error('respond.io lifecycle update failed');
   }

@@ -6,7 +6,7 @@ import { buildRuntime } from '../src/worker/registry';
 import { MODULES } from '../src/worker/modules';
 import { runJobs } from '../src/worker/jobs';
 import { b64url } from '../src/shared/crypto';
-import { setRespondioFetcher, storedClient, STAGING_WHATSAPP_ALLOWLIST } from '../src/modules/conversations/connection';
+import { setRespondioFetcher, stagingWhatsAppWrap, storedClient, STAGING_WHATSAPP_ALLOWLIST } from '../src/modules/conversations/connection';
 import { call, count } from './support/harness';
 import { resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -83,6 +83,35 @@ it('staging: قائمة السماح — إرسال واتساب لأرقام أ
   // الرقمين المسموحين بيوصلوا فعلًا
   for (const phone of STAGING_WHATSAPP_ALLOWLIST) await c!.client.sendMessage(phone, { type: 'text', text: 'x' });
   expect(calls.filter((x) => x.includes('/message'))).toHaveLength(2);
+});
+
+it('staging: مزامنة المرحلة (updateLifecycle) ورا نفس قائمة السماح — رقم غريب بيتمنع نهائيًا من غير ما respond.io يتنادى (Dot 15)', async () => {
+  const staging: Env = { ...local, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes' };
+  expect((await request('POST', path, { api_token: token, channel_id: 77, sending_enabled: true, lifecycle_sync: true }, { envOverride: staging })).status).toBe(200);
+  const c = await storedClient(staging);
+  expect(c).not.toBeNull();
+  await expect(c!.client.updateLifecycle('+20155550100', 'مشترك')).rejects.toMatchObject({ code: 'recipient_not_allowed', retryable: false });
+  expect(calls.filter((x) => x.includes('/lifecycle/'))).toHaveLength(0); // صفر نداءات خارجية
+  await c!.client.updateLifecycle('+201043183391', 'مشترك');
+  expect(calls.filter((x) => x.includes('/lifecycle/update'))).toHaveLength(1);
+});
+
+it('production: القائمة المثبتة staging-only — عميل الإنتاج من غير wrap، وأي رقم بيعدي (محاكاة وضع الإنتاج)', async () => {
+  const prod: Env = { ...local, APP_ENV: 'production' };
+  expect((await request('POST', path, { api_token: token, channel_id: 77, sending_enabled: true, lifecycle_sync: true }, { envOverride: prod })).status).toBe(200);
+  const c = await storedClient(prod);
+  expect(c).not.toBeNull();
+  await c!.client.sendMessage('+20155550100', { type: 'text', text: 'x' });
+  await c!.client.updateLifecycle('+20155550100', 'مشترك');
+  expect(calls.filter((x) => x.includes('/message'))).toHaveLength(1);
+  expect(calls.filter((x) => x.includes('/lifecycle/update'))).toHaveLength(1);
+});
+
+it('قائمة فاضية بتمنع كل حاجة — حتى رقمي QA (القاعدة default-deny)', async () => {
+  const base = { sendMessage: async () => ({ messageId: '1' }), updateLifecycle: async () => {} } as never;
+  const wrapped = stagingWhatsAppWrap(base, []);
+  await expect(wrapped.sendMessage('+201043183391', { type: 'text', text: 'x' })).rejects.toMatchObject({ code: 'recipient_not_allowed' });
+  await expect(wrapped.updateLifecycle('+201043183391', 'x')).rejects.toMatchObject({ code: 'recipient_not_allowed' });
 });
 
 it('اختبار الاتصال job بعد الطلب (مفيش اتصال جوه الطلب)، والنتيجة بتظهر في الحالة؛ الفصل بيمسح القيم', async () => {

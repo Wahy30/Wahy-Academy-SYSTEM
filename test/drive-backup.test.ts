@@ -9,7 +9,8 @@ import type { JobRecord } from '../src/contracts/module';
 import { req, resetFamilies } from './support/families-harness';
 
 const KEY = b64url(crypto.getRandomValues(new Uint8Array(32)));
-const configured = { ...env, APP_ENV: 'staging' as const, STAGING_OUTBOUND_ENABLED: 'yes', GDRIVE_CLIENT_ID: 'fake-client', GDRIVE_CLIENT_SECRET: 'fake-secret', GDRIVE_REFRESH_TOKEN: 'fake-refresh', GDRIVE_FOLDER_ID: 'rootFolder000001', BACKUP_ENC_KEY: KEY };
+// منطق النسخ نفسه بيتجرب كأنه إنتاج (Drive بقى إنتاج-بس — حارس staging ليه اختباره في staging-outbound-guard)
+const configured = { ...env, APP_ENV: 'production' as const, GDRIVE_CLIENT_ID: 'fake-client', GDRIVE_CLIENT_SECRET: 'fake-secret', GDRIVE_REFRESH_TOKEN: 'fake-refresh', GDRIVE_FOLDER_ID: 'rootFolder000001', BACKUP_ENC_KEY: KEY };
 type File = { id: string; name: string; parent: string; folder: boolean; body: string; trashed: boolean };
 let files: File[] = [], calls: string[] = [];
 function fakeDrive() {
@@ -106,7 +107,7 @@ describe('google drive backup', () => {
     expect(r.json.missing).toContain('BACKUP_ENC_KEY');
     for (const role of ['admin', 'sales', 'marketing', 'coordinator', 'teacher'] as const) expect((await req('GET', '/settings/backup', role)).status).toBe(403); // QA-I39: owner-only
     expect((await req('POST', '/settings/backup/run', 'owner', {})).status).toBe(409);
-    const ok = await req('GET', '/settings/backup', 'owner', undefined, { APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes', GDRIVE_CLIENT_ID: 'x', GDRIVE_CLIENT_SECRET: 'y', GDRIVE_REFRESH_TOKEN: 'z', GDRIVE_FOLDER_ID: 'rootFolder000001', BACKUP_ENC_KEY: KEY });
+    const ok = await req('GET', '/settings/backup', 'owner', undefined, { APP_ENV: 'production', GDRIVE_CLIENT_ID: 'x', GDRIVE_CLIENT_SECRET: 'y', GDRIVE_REFRESH_TOKEN: 'z', GDRIVE_FOLDER_ID: 'rootFolder000001', BACKUP_ENC_KEY: KEY });
     expect(ok.json).toMatchObject({ configured: true, missing: [] });
     expect(JSON.stringify(ok.json)).not.toMatch(/rootFolder|"x"|"y"|"z"/);
   });

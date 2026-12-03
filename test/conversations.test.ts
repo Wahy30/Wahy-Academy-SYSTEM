@@ -10,6 +10,7 @@ import { runJobs } from '../src/worker/jobs';
 import { b64url } from '../src/shared/crypto';
 import { signRespondioBody } from '../src/integrations/respondio';
 import { setRespondioFetcher } from '../src/modules/conversations/connection';
+import { runLifecycle } from '../src/modules/conversations/handlers';
 import { setFakeAssistantModel } from '../src/integrations/workers-ai';
 import { workingMinutesBetween } from '../src/modules/conversations/windows';
 import { sendBlock } from '../src/modules/conversations/guard';
@@ -132,6 +133,19 @@ describe('الإرسال وحارس الشباك', () => {
     expect(m1).toMatchObject({ status: 'failed', error_code: 'staging_recipient_not_allowed' });
     const m2 = await env.DB.prepare("SELECT status FROM message_log WHERE family_id = ?1 AND direction = 'out'").bind(allowedF.family.id).first<any>();
     expect(m2!.status).toBe('sent');
+  });
+
+  it('staging: job مزامنة المرحلة بيتمنع لرقم برّا القائمة — صفر نداءات لـ respond.io وتسجيل staging_recipient_not_allowed من غير الرقم (Dot 15)', async () => {
+    const staging: Env = { ...local, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes' };
+    const r = await baseReq('POST', '/conversations/connection', 'owner', { api_token: 'fictional-token-abc', webhook_key: HOOK, business_number: '+201000000009', sending_enabled: true, lifecycle_sync: true }, staging);
+    expect(r.status).toBe(200);
+    const blockedF = await createCard('+201000005181'), allowedF = await createCard('+201043183391');
+    const bad = await runLifecycle({ payload: { familyId: blockedF.family.id, stageKey: 'subscribed' } } as never, { env: staging } as never);
+    expect(bad).toMatchObject({ cursor: 'staging_recipient_not_allowed', done: true });
+    expect(sent.filter((x) => x.url.includes('/lifecycle/'))).toHaveLength(0); // صفر نداءات خارجية
+    const good = await runLifecycle({ payload: { familyId: allowedF.family.id, stageKey: 'subscribed' } } as never, { env: staging } as never);
+    expect(good).toMatchObject({ cursor: 'synced', done: true });
+    expect(sent.filter((x) => x.url.includes('/lifecycle/update'))).toHaveLength(1);
   });
 
   it('حارس الإرسال: opt-out ← مفيش رقم ← نص برّا الشباك ← تسويقي لـ +1 برّا الشباك', () => {

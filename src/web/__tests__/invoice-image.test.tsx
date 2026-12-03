@@ -117,3 +117,17 @@ it('phone, email and site keep LTR order; mixed names follow the first strong le
     expect(splitIsolate('\u2068أحمد QA\u2069', 'ltr')).toEqual({ text: 'أحمد QA', dir: 'rtl' });
     expect(splitIsolate('plain', 'rtl')).toEqual({ text: 'plain', dir: 'rtl' });
   });
+
+it('erased names never print the raw marker on the invoice image model (stored or facts)', () => {
+  const d2 = { ...data, family: { ...data.family, name: '[REDACTED]' }, subscriptions: [{ ...data.subscriptions[0]!, childName: '[REDACTED]' }, data.subscriptions[1]!] } as unknown as FamilyData;
+  for (const lang of ['ar', 'en'] as const) {
+    const m = buildInvoiceImageModel(facts, d2, '01JABCDEFGHJKMNPQRSTVW1234', { lang });
+    expect(m.lines[0]!.label).toBe('مخفي بطلب صاحبه');
+    expect(m.family).toBe('مخفي بطلب صاحبه');
+    expect(JSON.stringify(m)).not.toContain('[REDACTED]');
+  }
+  const s = buildStoredInvoiceModel(stored({ family_name: '[REDACTED]', lines: [{ amount: 6000, discount_amount: 0, child_name: '[REDACTED]', package_key: 'm30_w2' }] }) as never, {}, { now: NOW });
+  expect(s.lines[0]!.label).toBe('مخفي بطلب صاحبه');
+  expect(s.family).toBe('مخفي بطلب صاحبه');
+  expect(JSON.stringify(s)).not.toContain('[REDACTED]');
+});

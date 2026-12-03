@@ -10,6 +10,7 @@ import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { overdueSummaryForAssistant } from '../src/modules/billing/queries';
+import { runTool } from '../src/modules/assistant/tools';
 import { ulid } from '../src/shared/ulid';
 import { createCard,frt,resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
@@ -44,6 +45,10 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect((await doc(ulid())).status).toBe(404);expect((await doc('bad')).status).toBe(400);
   // audit #13: the assistant's overdue total is the remaining balance, not the invoice total
   expect((await overdueSummaryForAssistant(env.DB,'2026-06-01')).map(r=>[r.n,Number(r.total)])).toEqual([[1,900]]);
+  // Dot round 10: المساعد كان بيكوّن «1 فاتورة» — الجمع العربي الصح من نفس دالة الواجهة
+  const overdueText=await runTool(env.DB,{id:'u_owner',role:'owner'},'overdue',{},now);
+  expect(overdueText).toContain('فاتورة واحدة متأخرة');
+  expect(overdueText).not.toMatch(/\d+ فاتورة/);
   const pid=ulid();
   await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at,created_by) VALUES(?1,?2,'payment',300,'USD',?3,?4,?4,?3,?3,'user:u_admin')",pid,b.family_id,at,'a'.repeat(64));
   await run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',300,'partial',?4,?4,'user:u_admin')",ulid(),pid,inv.invoice_id,at);

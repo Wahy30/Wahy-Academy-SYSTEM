@@ -26,15 +26,4 @@ export function cairoInputToUtc(value: string): string | null {
   catch { return null; }
 }
 
-/** عدد الفواتير بالجمع العربي الصح: 1 فاتورة واحدة، 2 فاتورتين، 3-10 فواتير، 11+ فاتورة (Gemini 83). */
-export function invoicesText(n: number): string {
-  if (n === 1) return 'فاتورة واحدة';
-  if (n === 2) return 'فاتورتين';
-  if (n >= 3 && n <= 10) return `${n} فواتير`;
-  return `${n} فاتورة`;
-}
-
-/** نفس الجمع مع الصفة «متأخرة» (فاتورتين متأخرتين). */
-export function overdueInvoicesText(n: number): string {
-  return n === 2 ? 'فاتورتين متأخرتين' : `${invoicesText(n)} متأخرة`;
-}
+export { invoicesText, overdueInvoicesText } from '../shared/arabic';

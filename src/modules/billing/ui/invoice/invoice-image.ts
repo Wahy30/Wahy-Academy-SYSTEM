@@ -21,11 +21,13 @@ export interface InvoiceImageModel {
   asOf?: string;
 }
 const TEXT = {
-  ar: { na: 'غير متاح', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
+  ar: { na: 'غير متاح', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
     subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', unpaid: 'غير مسدّدة', partly: 'مسدّدة جزئيًا', paidFull: 'مسدّدة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
-  en: { na: 'N/A', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
+  en: { na: 'N/A', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
     subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
+/** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
+const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
   if (!key) return undefined;
@@ -98,7 +100,7 @@ function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: stri
   const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id);
   const range = lang === 'ar' ? 'من ' + dmy(ps) + ' إلى ' + dmy(addDays(pe, -1)) : dmy(ps) + ' – ' + dmy(addDays(pe, -1));
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: family ?? na, reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: dmy(due).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: nameOr(family, T), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: dmy(due).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -115,7 +117,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
       const s = data.subscriptions.find(x => x.id === l.subscription_id);
       const disc = l.line_discount + l.invoice_discount;
       const sub = lang === 'en' ? packageLabel(s?.packageKey, 'en', {}) : s?.packageName ?? undefined;
-      return { label: s?.childName ?? TEXT[lang].na, sub, price: m(l.amount), ...(disc > 0 ? { discount: m(-disc) } : {}), value: m(l.amount - l.line_discount - l.invoice_discount) };
+      return { label: nameOr(s?.childName, TEXT[lang]), sub, price: m(l.amount), ...(disc > 0 ? { discount: m(-disc) } : {}), value: m(l.amount - l.line_discount - l.invoice_discount) };
     }),
     totals: totalsRows(lang, facts.subtotal, facts.discount_total, facts.total, m),
   };
@@ -149,7 +151,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency),
     ...(balance ? { balance } : {}), ...(asOf ? { asOf } : {}),
-    lines: inv.lines.map(l => ({ label: l.child_name ?? TEXT[lang].na, sub: packageLabel(l.package_key, lang, packageLabels), price: m(l.amount), ...(l.discount_amount > 0 ? { discount: m(-l.discount_amount) } : {}), value: m(l.amount - l.discount_amount) })),
+    lines: inv.lines.map(l => ({ label: nameOr(l.child_name, TEXT[lang]), sub: packageLabel(l.package_key, lang, packageLabels), price: m(l.amount), ...(l.discount_amount > 0 ? { discount: m(-l.discount_amount) } : {}), value: m(l.amount - l.discount_amount) })),
     totals: [...totalsRows(lang, inv.subtotal, inv.discount_total, inv.total, m), ...extra],
   };
 }

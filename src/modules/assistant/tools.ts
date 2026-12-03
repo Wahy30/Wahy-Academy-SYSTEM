@@ -11,6 +11,7 @@ import { subscriptionCountsForAssistant } from '../subscriptions/queries';
 import { monthlyRevenueRows, overdueSummaryForAssistant } from '../billing/queries';
 import { listTaskRows } from '../tasks/queries';
 import { awaitingCount } from '../conversations/queries';
+import { overdueInvoicesText } from '../../shared/arabic';
 
 export const TOOL_LIST = [
   'find_family {"name": "جزء من اسم ولي الأمر"} — حالة أسرة: المرحلة، الأولوية، الخطوة الجاية، الأطفال',
@@ -78,7 +79,7 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
     case 'overdue': {
       if (scopeFor(user.role, 'billing.read') !== 'all') return DENIED;
       const rows = await overdueSummaryForAssistant(db, today);
-      return rows.length ? rows.map((r) => `${r.n} فاتورة متأخرة بإجمالي ${(Number(r.total) / 100).toFixed(2)} ${r.currency}`).join('، ') : 'مفيش فواتير متأخرة.';
+      return rows.length ? rows.map((r) => `${overdueInvoicesText(r.n)} بإجمالي ${(Number(r.total) / 100).toFixed(2)} ${r.currency}`).join('، ') : 'مفيش فواتير متأخرة.';
     }
     case 'my_tasks': {
       const a = auth(user.id, user.role, 'tasks.read'); if (!a) return DENIED;

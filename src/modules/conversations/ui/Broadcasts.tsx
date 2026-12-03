@@ -50,12 +50,12 @@ export function Broadcasts({ me }: { me: Me }) {
     <section className="card"><h3>الشرائح</h3>
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState message={segs.resource.message} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
-        <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> — {s.filter_label.replace('N', String(s.params.days ?? ''))}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
+        <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> — {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
           {approver && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('مسح الشريحة؟')) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتمسحت الشريحة.'); }}>مسح</button>}</li>)}</ul>)}
       <form className="convo-send" onSubmit={createSegment}>
         <label>اسم الشريحة<input value={name} maxLength={80} required disabled={busy} onChange={e => setName(e.target.value)} /></label>
         <label>الفلتر<select value={filter} required disabled={busy} onChange={e => setFilter(e.target.value)}><option value="">اختار</option>{filters.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
-        {f?.params.includes('days') && <label>عدد الأيام (N)<input dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} onChange={e => setDays(e.target.value)} /></label>}
+        {f?.params.includes('days') && <label>عدد الأيام{days.trim() ? ` (${days.trim()})` : ''}<input dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} onChange={e => setDays(e.target.value)} /></label>}
         {f?.params.includes('stage_key') && <label>المرحلة<select value={stage} required disabled={busy} onChange={e => setStage(e.target.value)}><option value="">اختار</option>{stages.resource.status === 'ready' && stages.resource.data.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
         <button type="submit" disabled={busy || !f || !name.trim()}>حفظ الشريحة</button>
       </form>

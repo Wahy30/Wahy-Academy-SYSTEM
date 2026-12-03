@@ -25,6 +25,12 @@ export const SEGMENT_FILTER_LABELS: Record<SegmentFilter, string> = {
   stage_is: 'في مرحلة معينة',
 };
 
+/** وصف الفلتر برقم الأيام الفعلي: «من عدد أيام» ← «من 14 يوم» (QA-I49). من غير رقم صالح بيرجع الوصف العام. */
+export function segmentFilterText(key: SegmentFilter, params: Record<string, unknown>): string {
+  const base = SEGMENT_FILTER_LABELS[key], d = params.days;
+  return typeof d === 'number' && Number.isInteger(d) && d > 0 ? base.replace('من عدد أيام', `من ${d} يوم`) : base;
+}
+
 export const SEND_JOB = 'conversations.send';
 export const TEST_JOB = 'conversations.testConnection';
 export const BROADCAST_JOB = 'conversations.broadcast';

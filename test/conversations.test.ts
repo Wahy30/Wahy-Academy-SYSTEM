@@ -171,6 +171,16 @@ describe('«مستني رد» والتصعيد', () => {
 });
 
 describe('الإرسال لشريحة', () => {
+  it('QA-I49: الشريحة المحفوظة بتعرض رقم الأيام الفعلي في وصف الفلتر', async () => {
+    const seg = await req('POST', '/conversations/segments', 'marketing', { name: 'Fake trial days', filter_key: 'trial_attended_not_subscribed', params: { days: 14 } });
+    expect(seg.status).toBe(201);
+    const list = await req('GET', '/conversations/segments', 'marketing');
+    const item = list.json.items.find((x: { id: string }) => x.id === seg.json.id);
+    expect(item.filter_label).toBe('حضروا تجربة ومشتركوش من 14 يوم');
+    const stage = await req('POST', '/conversations/segments', 'marketing', { name: 'Fake stage', filter_key: 'stage_is', params: { stage_key: 'new_conversation' } });
+    expect(list.json.filters.find((f: { key: string }) => f.key === 'stage_is').label).toBe('في مرحلة معينة');
+    expect(stage.status).toBe(201);
+  });
   it('معاينة بالعدد والأسباب ← المبيعات متقدرش توافق ← الإدارة بتوافق ← دفعات من غير تكرار', async () => {
     const a = await createCard('+201000000101');
     await createCard('+201000000102');

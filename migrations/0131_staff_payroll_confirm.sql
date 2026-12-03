@@ -7,6 +7,9 @@
 ALTER TABLE staff_payroll_history ADD COLUMN pay_type TEXT;
 -- بند 5: استثناء المالك الوحيد علامة تاريخية على صف الاعتماد نفسه، نطاقها مرتبات العاملين بس.
 ALTER TABLE staff_payroll_history ADD COLUMN sole_owner_exception INTEGER CHECK(sole_owner_exception IS NULL OR sole_owner_exception IN (0,1));
+-- كودكس 3 (رِلي المنسق 3:44:36 م): أثر الاعتماد يفضل ظاهر على آخر حالة حتى بعد الإبطال — مش مدفون في النسخ القديمة بس.
+ALTER TABLE staff_payroll_history ADD COLUMN confirmed_at TEXT;
+ALTER TABLE staff_payroll_history ADD COLUMN confirmed_by TEXT;
 -- 2) جدول الربط (القسم، pay_type) ← التصنيف — مصدر الحقيقة الوحيد للتصنيف (مراجعة 5)، ومُدار بنسخ زي 0066 (مراجعة 6): مالك بس، مفيش حذف، التصنيف مصروف نشط مش ads ولا teacher_pay. الـaudit على تغييراته مع مسار الصيانة في م230/م231.
 CREATE TABLE staff_pay_categories (
  department_code TEXT NOT NULL REFERENCES departments(code),
@@ -41,9 +44,9 @@ WHEN NEW.department_code<>OLD.department_code OR NEW.pay_type<>OLD.pay_type OR N
 BEGIN SELECT RAISE(ABORT,'billing_staff_pay_categories_conflict'); END;
 CREATE TRIGGER billing_staff_pay_categories_no_delete BEFORE DELETE ON staff_pay_categories
 BEGIN SELECT RAISE(ABORT,'billing_staff_pay_categories_conflict'); END;
--- 5) صحة النوع (مراجعة 1+2): مفيش NULL في أي نسخة جديدة، والنوع لازم يكون له صف ربط للقسم (draft_member/confirm_member بيفرضوا التطابق الكامل على (القسم، النوع، التصنيف)).
+-- 5) صحة النوع (مراجعة 1+2 + كودكس 1 رِلي المنسق 3:44:36 م): اخترنا «الهجرة تتسامح مع إدخال الوركر القديم فترة الانتقال» لأن نشر الوركر مش في إيدنا (نشره وكيل GitHub) ومش مضمون يتزامن مع الهجرة. الوركر القديم بيكتب مسودات وإلغاءات من غير pay_type، فـNULL مسموح في draft/cancelled بس، وممنوع في confirmed/voided (مالهمش مسار في الوركر القديم أصلًا). النوع لازم يكون له صف ربط للقسم (draft_member/confirm_member بيفرضوا التطابق الكامل على (القسم، النوع، التصنيف)) — وبيفحص بس لما pay_type مش NULL عشان مسودات الوركر القديم تفضل شغالة بنفس دلالات 0067 لحد ما الوركر الجديد ينزل.
 CREATE TRIGGER billing_staff_payroll_pay_type_required BEFORE INSERT ON staff_payroll_history
-WHEN NEW.pay_type IS NULL
+WHEN NEW.pay_type IS NULL AND NEW.status IN ('confirmed','voided')
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 -- حقائق الإلغاء والعكس بتقارن pay_type بـ IS (آمن مع NULL القديم) — مراجعة 3.
 DROP TRIGGER IF EXISTS billing_staff_payroll_cancel_facts;
@@ -57,7 +60,7 @@ BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 -- بند 6 + مراجعة 4: التصنيف في المسودة بمساواة صريحة على (القسم، pay_type، التصنيف) من جدول الربط.
 DROP TRIGGER IF EXISTS billing_staff_payroll_draft_member;
 CREATE TRIGGER billing_staff_payroll_draft_member BEFORE INSERT ON staff_payroll_history
-WHEN NEW.status='draft' AND NOT EXISTS(SELECT 1 FROM staff_members s JOIN departments d ON d.code=s.department_code
+WHEN NEW.status='draft' AND NEW.pay_type IS NOT NULL AND NOT EXISTS(SELECT 1 FROM staff_members s JOIN departments d ON d.code=s.department_code
  JOIN staff_pay_categories pc ON pc.department_code=d.code AND pc.pay_type=NEW.pay_type AND pc.category_code=NEW.category_code
  WHERE s.id=NEW.staff_member_id AND s.version=NEW.staff_member_version AND s.teacher_id IS NULL AND d.payroll_backend='staff' AND d.active=1
  AND d.code=NEW.department_code AND d.version=NEW.department_version AND d.counts_as_acquisition_cost=NEW.counts_as_acquisition_cost
@@ -78,6 +81,7 @@ CREATE TRIGGER billing_staff_payroll_settle_owner BEFORE INSERT ON staff_payroll
 WHEN NEW.status IN ('confirmed','voided') AND NOT EXISTS(SELECT 1 FROM users u WHERE 'user:'||u.id=NEW.created_by AND u.active=1 AND u.deleted_at IS NULL AND u.role='owner')
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 -- بند 5: ممنوع منشئ المسودة يعتمدها بنفسه، إلا بعلامة استثناء المالك الوحيد المتخزنة على صف الاعتماد.
+-- كودكس 2 (رِلي المنسق 3:44:36 م): فحص SOLE_OWNER_SELF_APPROVAL جوه guardDistinctConfirmer نفسه (الترايجر ده) والعلامة على صف الاعتماد نفسه — مش دالة منفصلة تتفحص في confirmPayroll بس. لما خدمة الاعتماد تتبني (م230) تحافظ على نفس المكان.
 CREATE TRIGGER billing_staff_payroll_confirm_not_own BEFORE INSERT ON staff_payroll_history
 WHEN NEW.status='confirmed' AND COALESCE(NEW.sole_owner_exception,0)=0 AND NEW.created_by=(SELECT h.created_by FROM staff_payroll_history h WHERE h.payroll_id=NEW.payroll_id AND h.version=1)
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
@@ -100,6 +104,12 @@ BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 CREATE TRIGGER billing_staff_payroll_journal_source BEFORE INSERT ON journal_entries
 WHEN NEW.source_type='staff_payroll_accrual' AND NOT EXISTS(SELECT 1 FROM staff_payroll_history h WHERE h.payroll_id=NEW.source_id AND h.status='draft' AND h.version=(SELECT MAX(x.version) FROM staff_payroll_history x WHERE x.payroll_id=h.payroll_id) AND h.currency=NEW.currency AND NEW.posting_kind='confirm' AND NEW.reversal_of IS NULL)
 BEGIN SELECT RAISE(ABORT,'ledger_post_conflict'); END;
+CREATE TRIGGER billing_staff_payroll_confirm_stamp BEFORE INSERT ON staff_payroll_history
+WHEN NEW.status='confirmed' AND (NEW.confirmed_at IS NULL OR NEW.confirmed_by IS NULL OR NEW.confirmed_at<>NEW.created_at OR NEW.confirmed_by<>NEW.created_by)
+BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
+CREATE TRIGGER billing_staff_payroll_void_keeps_confirm BEFORE INSERT ON staff_payroll_history
+WHEN NEW.status='voided' AND NOT EXISTS(SELECT 1 FROM staff_payroll_history h WHERE h.payroll_id=NEW.payroll_id AND h.version=NEW.version-1 AND h.status='confirmed' AND h.confirmed_at IS NOT NULL AND h.confirmed_at=NEW.confirmed_at AND h.confirmed_by=NEW.confirmed_by)
+BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 CREATE TRIGGER billing_staff_payroll_confirm_header BEFORE INSERT ON staff_payroll_history
 WHEN NEW.status='confirmed' AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id=NEW.journal_id AND j.source_type='staff_payroll_accrual' AND j.source_id=NEW.payroll_id AND j.posting_kind='confirm' AND j.status='posted' AND j.currency=NEW.currency AND j.posting_date=NEW.posting_date AND j.reversal_of IS NULL)
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;

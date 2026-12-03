@@ -88,9 +88,12 @@ it.sequential('inclusive period reservations across currencies, distinct staff, 
   await expect(run('INSERT OR REPLACE INTO staff_payroll_history SELECT * FROM staff_payroll_history WHERE payroll_id=?1',a.payroll_id)).rejects.toThrow(/billing_staff_payroll_conflict/);
   const cols='id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,created_at,created_by';
   const raw=(version:number,dept='sales',start='2026-01-16',end='2026-01-20')=>run('INSERT INTO staff_payroll_history('+cols+') SELECT ?2,payroll_id,?3,status,staff_member_id,staff_member_version,?4,department_version,counts_as_acquisition_cost,category_code,currency,amount,?5,?6,created_at,created_by FROM staff_payroll_state WHERE payroll_id=?1',a.payroll_id,ulid(),version,dept,start,end);
-  await expect(raw(3)).rejects.toThrow(/billing_staff_payroll_conflict/);await expect(raw(2)).rejects.toThrow(/billing_staff_payroll_conflict/);await expect(raw(2,'marketing','2026-01-01','2026-01-15')).rejects.toThrow(/billing_staff_payroll_conflict/);
-  expect(await snapshot()).toEqual(before);
-  await cancelStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:1,reason_code:'duplicate'});expect(await create(id,{currency:'EGP'})).toMatchObject({version:1});
+  await expect(raw(3)).rejects.toThrow(/billing_staff_payroll_conflict/);
+  // كودكس 1: نسخة draft جديدة من غير pay_type (شكل إدخال الوركر القديم) مسموحة فترة الانتقال — بس نسخة وحدة صح؛ تكرار نفس النسخة ممنوع.
+  await raw(2);
+  await expect(raw(2,'marketing','2026-01-01','2026-01-15')).rejects.toThrow(/billing_staff_payroll_conflict/);
+  await expect(raw(4)).rejects.toThrow(/billing_staff_payroll_conflict/);
+  await cancelStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:2,reason_code:'duplicate'});expect(await create(id,{currency:'EGP'})).toMatchObject({version:1});
 },120000);
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -165,8 +168,9 @@ it.sequential('0131 (Gemini review, coordinator relay 3:39 PM): mapping-seeded t
   await run("INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,'user:u_owner')",doc,'a'.repeat(64),now);
   const m2=await stmt("SELECT version AS smv FROM staff_members WHERE id=?1",id2).first();
   await expect(run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,pay_type,currency,amount,period_start,period_end,created_at,created_by) VALUES(?1,?2,1,'draft',?3,?4,'marketing',1,1,'admin_pay','fixed_salary','USD',100,'2026-01-01','2026-01-15',?5,'user:u_owner')",hist,doc,id2,(m2 as {smv:number}).smv,now)).rejects.toThrow(/billing_staff_payroll_conflict/);
-  // pay_type NULL مرفوض في أي نسخة جديدة.
+  // كودكس 1: مسودة NULL قديمة الطراز (الوركر القديم) مسموحة فترة الانتقال، لكن اعتمادها/إبطالها ممنوع من غير pay_type.
   const doc3='01M8Y9999999999999999999ZX',hist3='01M8Y9999999999999999999ZW';
   await run("INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,'user:u_owner')",doc3,'b'.repeat(64),now);
-  await expect(run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,created_at,created_by) VALUES(?1,?2,1,'draft',?3,?4,'marketing',1,1,'marketing','USD',100,'2026-01-01','2026-01-15',?5,'user:u_owner')",hist3,doc3,id2,(m2 as {smv:number}).smv,now)).rejects.toThrow(/billing_staff_payroll_conflict/);
+  await run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,created_at,created_by) VALUES(?1,?2,1,'draft',?3,?4,'marketing',1,1,'marketing','USD',100,'2026-01-01','2026-01-15',?5,'user:u_owner')",hist3,doc3,id2,(m2 as {smv:number}).smv,now);
+  await expect(run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,created_at,created_by) VALUES(?1,?2,2,'confirmed',?3,?4,'marketing',1,1,'marketing','USD',100,'2026-01-01','2026-01-15',?5,'user:u_owner')",ulid(),doc3,id2,(m2 as {smv:number}).smv,now)).rejects.toThrow(/billing_staff_payroll_conflict/);
 });

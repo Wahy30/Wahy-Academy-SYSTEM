@@ -41,6 +41,20 @@ describe('billing screen pilot',()=>{
     const sel=host.querySelector('select') as HTMLSelectElement;await act(async()=>{sel.value='draft';sel.dispatchEvent(new Event('change',{bubbles:true}));});
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).not.toContain('فتح الفاتورة / صورة');
   });
+  // Ahmed 2:20: the invoice title itself must be tappable — a draft opens the draft editor, an issued invoice opens its detail dialog.
+  it('invoice titles are tappable: draft opens the editor, issued opens the detail dialog',async()=>{
+    const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB2',spy=vi.fn();
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<Billing me={owner} onOpenDraftEditor={spy}/>));
+    const headings=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button.billing-heading-link'));
+    const draftLink=headings().find(b=>b.textContent==='أسرة مسودة');expect(draftLink).toBeDefined();
+    await act(async()=>draftLink!.click());expect(spy).toHaveBeenCalledWith(family);
+    const draftEdit=[...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='تعديل المسودة');expect(draftEdit).toBeDefined();
+    const issuedLink=headings().find(b=>b.textContent==='غير متاح');expect(issuedLink).toBeDefined();
+    HTMLDialogElement.prototype.showModal||=function(this:HTMLDialogElement){this.setAttribute('open','');};HTMLDialogElement.prototype.close||=function(this:HTMLDialogElement){this.removeAttribute('open');};
+    await act(async()=>issuedLink!.click());
+    expect(window.location.hash).toBe('#/billing/'+id);
+  });
   it('sales form never calls invoice or payment lists',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PaymentForm me={sales} mode="request" fixedFamily={{id:family,parent_name:'أسرة تجريبية'}}/>));expect(host.textContent).toContain('اختيار الفواتير للمبيعات لسه غير متاح');expect(host.textContent).toContain('وسيلة الدفع');expect(fetch).not.toHaveBeenCalled();await expect(requests(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
   it('shows historical allocation gap without calling a fictional endpoint',async()=>{const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z'}]:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));const click=async(label:string)=>{const b=Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};await click('المدفوعات');await click('عرض التخصيص');expect(host.textContent).toContain('تفاصيل تخصيص الدفعات السابقة');expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(2);});
   it('forbids self-decision and sales decision before fetching',async()=>{const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',status:'pending',created_by:'user:'+owner.user.id,reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(decide(owner,row,'confirm',{},new AbortController().signal)).rejects.toMatchObject({status:403});await expect(decide(sales,row,'reject',{reason_code:'other'},new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();});

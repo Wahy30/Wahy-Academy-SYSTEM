@@ -42,6 +42,16 @@ function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:n
     return response({error:{code:'not_found'}},404);
   });
 }
+// Ahmed 2:20: #/issueInvoice/<familyId> (from the billing list draft link) must open the editor directly, not the family picker.
+it('opens the editor directly for an initial family id, skipping the picker',async()=>{
+  localStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});
+  const host2=document.createElement('div');document.body.append(host2);const root2=createRoot(host2);
+  vi.stubGlobal('fetch',fake());
+  await act(async()=>root2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family}/>));
+  expect(host2.textContent).not.toContain('١ · اختيار الأسرة');
+  expect(host2.querySelector('.invoice-steps [aria-current="step"]')?.textContent).toBe('٢ إعداد ومعاينة');
+  await act(async()=>root2.unmount());host2.remove();vi.unstubAllGlobals();
+});
 describe('sales invoice pilot',()=>{
   let host:HTMLDivElement,root:Root;
   beforeEach(()=>{localStorage.clear();/* المسودات المحلية الجديدة بتتعزل بين الاختبارات */vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});host=document.createElement('div');document.body.append(host);root=createRoot(host);});

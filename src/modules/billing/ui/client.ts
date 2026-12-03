@@ -53,13 +53,13 @@ export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:s
   if(!readBilling(me))throw denied();
   return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
-export type InvoiceDocument={void_reason?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null}};
+export type InvoiceDocument={void_reason?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */
 export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promise<InvoiceDocument>{
   if(!readBilling(me))throw denied();if(!validId(id))throw malformed();
   const r=await api<InvoiceDocument>('GET','/billing/invoices/'+encodeURIComponent(id)+'/document',undefined,signal);
   if(!r||typeof r!=='object')throw malformed();
-  if('draft' in r){if(!r.draft||typeof r.draft.status!=='string')throw malformed();return r;}
+  if('draft' in r){if(!r.draft||typeof r.draft.status!=='string'||(r.draft.family_id!==undefined&&!validId(r.draft.family_id)))throw malformed();return r;}
   const i=r.invoice;
   if(!i||i.id!==id||!validId(i.family_id)||!validCurrency(i.currency)||!Array.isArray(r.lines)||!r.lines.length||r.lines.some(l=>!l||!Number.isSafeInteger(l.amount)||l.amount<1||!Number.isSafeInteger(l.discount_amount)||l.discount_amount<0||l.discount_amount>l.amount))throw malformed();
   return r;

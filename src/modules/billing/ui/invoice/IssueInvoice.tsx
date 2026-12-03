@@ -23,13 +23,15 @@ function ReasonSelect({value,onChange}:{value:Reason|'';onChange:(v:Reason|'')=>
 function DiscountFields({label,mode,value,onMode,onValue,context}:{label:string;mode:Discount['mode'];value:string;onMode:(v:Discount['mode'])=>void;onValue:(v:string)=>void;context?:string}){
   return <div className="invoice-line-grid"><label>{label} — النوع<select aria-label={context?label+' — النوع — '+context:undefined} value={mode} onChange={e=>onMode(e.target.value as Discount['mode'])}><option value="amount">مبلغ</option><option value="bps">نسبة مئوية</option></select></label><label>{label} — {mode==='bps'?'النسبة (%)':'المبلغ'}<input aria-label={context?label+' — '+(mode==='bps'?'النسبة (%)':'المبلغ')+' — '+context:undefined} dir="ltr" inputMode="decimal" value={value} onChange={e=>onValue(e.target.value)}/></label></div>;
 }
-export function IssueInvoice({me}:{me:Me}){if(!canOpenPage(me,'issueInvoice'))return <Unavailable/>;return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me}/>;}
+export function IssueInvoice({me,initialFamilyId}:{me:Me;initialFamilyId?:string}){if(!canOpenPage(me,'issueInvoice'))return <Unavailable/>;return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me} initialFamilyId={initialFamilyId}/>;}
 type PickDraft={v:1;at:string;family:string};
-function Screen({me}:{me:Me}){
+// initialFamilyId: لينك «تعديل المسودة» من قائمة الفواتير بيفتح المحرر على الأسرة مباشرة من غير اختيار (طلب أحمد ٢:٢٠ ص)
+function Screen({me,initialFamilyId}:{me:Me;initialFamilyId?:string}){
   const pickKey='wahy.draft.issueInvoicePick.'+me.user.id; // الأسرة المختارة بتفضل بعد الريفرش (مسودة محلية لكل مستخدم)
-  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(()=>loadLocalDraft<PickDraft>(pickKey)?.family??null),picked=useRef(false);
+  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(()=>initialFamilyId??loadLocalDraft<PickDraft>(pickKey)?.family??null),picked=useRef(false);
+  useEffect(()=>{if(initialFamilyId)storeLocalDraft(pickKey,{v:1,at:new Date().toISOString(),family:initialFamilyId});},[pickKey,initialFamilyId]);
   const pick=(id:string)=>{picked.current=true;storeLocalDraft(pickKey,{v:1,at:new Date().toISOString(),family:id});setFamily(id);};
-  const unpick=()=>{dropLocalDraft(pickKey);setFamily(null);};
+  const unpick=()=>{dropLocalDraft(pickKey);setFamily(null);window.history.replaceState(window.history.state,'','#/issueInvoice');};
   return <section dir="rtl" className="invoice-screen"><PageHeader title="إصدار فاتورة"><p>فاتورة مبيعات للأسرة عن اشتراكات محددة. لا يتم تسجيل دفعة من هذه الشاشة.</p></PageHeader>
     {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family} me={me} id={family} policy={p.resource.data} back={unpick}/>:<><InvoiceSteps step={1}/><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></>}
   </section>;

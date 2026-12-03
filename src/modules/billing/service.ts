@@ -148,9 +148,10 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const inv=await ctx.db.prepare('SELECT id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:string;subtotal:number;discount_total:number;total:number;status:string;created_at:string}>();
   if(!inv){
     // مسودة: لسه متصدرتش، مفيش صورة. بنرجّع حالتها بس (من التاريخ، آخر نسخة).
-    const d=await ctx.db.prepare('SELECT status,invoice_id FROM invoice_draft_history WHERE draft_id=?1 ORDER BY version DESC LIMIT 1').bind(id).first<{status:string;invoice_id:string|null}>();
+    // family_id مع الحالة: دايالوج المسودة بيقدّم زر «فتح شاشة الإصدار» للأسرة صاحبة المسودة (طلب أحمد ٢:٢٠ ص)
+    const d=await ctx.db.prepare('SELECT h.status AS status,h.invoice_id AS invoice_id,d.family_id AS family_id FROM invoice_draft_history h JOIN invoice_drafts d ON d.id=h.draft_id WHERE h.draft_id=?1 ORDER BY h.version DESC LIMIT 1').bind(id).first<{status:string;invoice_id:string|null;family_id:string}>();
     if(!d)throw new ApiError('not_found','invoice not found');
-    return {draft:{status:d.status,invoice_id:d.invoice_id}};
+    return {draft:{status:d.status,invoice_id:d.invoice_id,family_id:d.family_id}};
   }
   const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
     FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id

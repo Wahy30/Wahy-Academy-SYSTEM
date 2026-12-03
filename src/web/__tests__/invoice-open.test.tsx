@@ -25,7 +25,7 @@ it('refuses a stored invoice whose lines do not add up to its totals', () => {
   expect(() => buildStoredInvoiceModel({ ...base, total: 9100, discount_total: 900 }, PACKAGE_LABELS)).toThrow();
   expect(() => buildStoredInvoiceModel({ ...base, lines: [] }, PACKAGE_LABELS)).toThrow();
 });
-async function open(doc: unknown, canVoid = false) {
+async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: string) => void, me: unknown = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.doMock('../../modules/billing/ui/client', async (orig) => ({ ...(await orig<object>()), invoiceDocument: async () => doc, canVoid: () => canVoid }));
   vi.doMock('../../modules/billing/ui/invoice/invoice-image', async (orig) => ({ ...(await orig<object>()), renderInvoicePng: async () => new Blob(['x'], { type: 'image/png' }) }));
@@ -34,7 +34,7 @@ async function open(doc: unknown, canVoid = false) {
   URL.createObjectURL ||= () => 'blob:x'; URL.revokeObjectURL ||= () => {};
   const { OpenInvoice } = await import('../../modules/billing/ui/invoice/OpenInvoice');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => { root.render(<OpenInvoice me={{} as never} id={base.id} onClose={() => {}} />); });
+  await act(async () => { root.render(<OpenInvoice me={me as never} id={base.id} onClose={() => {}} onEditDraft={onEditDraft} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 3300)); });
 }
 const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ / مشاركة الصورة') as HTMLButtonElement | undefined;
@@ -56,10 +56,25 @@ it('void button: hidden for a non-owner', { timeout: 30000 }, async () => { awai
 it('void button: shown with payments too (they are reversed first), hidden on a void invoice', { timeout: 30000 }, async () => { await open(docWith('partial', 1000), true); expect(voidBtn()).toBeDefined(); });
 it('void button: hidden on an already void invoice', { timeout: 30000 }, async () => { await open({ ...docWith('void', 0), remaining: 0 }, true); expect(voidBtn()).toBeUndefined(); });
 it('draft: says it is a draft, no image and no share button', async () => {
-  await open({ draft: { status: 'draft', invoice_id: null } });
+  await open({ draft: { status: 'draft', invoice_id: null, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX' } });
   expect(host.textContent).toContain('لسه مسودة ومتصدرتش');
   expect(host.querySelector('img')).toBeNull();
   expect(btn()).toBeUndefined();
+});
+// Ahmed 2:20: the draft dialog was a dead end with only «إغلاق»; it must offer opening the issue screen for that family.
+it('draft: offers opening the issue screen for the draft family, and the button calls back with the family id', async () => {
+  const onEditDraft = vi.fn();
+  const issuer = { user: { id: 'u1', name: 'مالك', username: 'x', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment'] };
+  await open({ draft: { status: 'draft', invoice_id: null, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX' } }, false, onEditDraft, issuer);
+  const b = [...host.querySelectorAll('button')].find(b => b.textContent === 'فتح شاشة إصدار الفاتورة') as HTMLButtonElement | undefined;
+  expect(b).toBeDefined();
+  await act(async () => b!.click());
+  expect(onEditDraft).toHaveBeenCalledWith('01JFAMABCDEFGHJKMNPQRSTVWX');
+});
+it('draft: no editor button for a user who cannot open the issue screen', async () => {
+  const onEditDraft = vi.fn();
+  await open({ draft: { status: 'draft', invoice_id: null, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX' } }, false, onEditDraft);
+  expect([...host.querySelectorAll('button')].some(b => b.textContent === 'فتح شاشة إصدار الفاتورة')).toBe(false);
 });
 
 it('PDF writer: valid single A4 page embedding the JPEG with a correct xref table', async () => {

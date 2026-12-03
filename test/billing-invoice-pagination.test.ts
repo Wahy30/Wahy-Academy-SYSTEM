@@ -1,4 +1,4 @@
-// QA: 57 invoices, 25 per page, must give 3 pages and all 57 rows in id order, none missed. Fictional data.
+// QA: 57 invoices, 25 per page, must give 3 pages and all 57 rows, none missed. Newest first (id DESC), so a fresh invoice lands on page 1. Fictional data.
 import { env } from 'cloudflare:test';
 import { beforeEach,expect,it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
@@ -14,5 +14,5 @@ it('pages through 57 invoices at 25 per page without losing the last ones',async
     const r=await call(frt,'GET','/api/billing/invoices?limit=25'+(cursor?'&cursor='+cursor:''),{role:'admin'});expect(r.status).toBe(200);
     const j=await r.json<{rows:{id:string}[];next_cursor:string|null}>();pages++;seen.push(...j.rows.map(x=>x.id));cursor=j.next_cursor;if(!cursor)break;
   }
-  expect(pages).toBe(3);expect(seen).toHaveLength(57);expect(new Set(seen).size).toBe(57);expect(seen).toEqual([...ids].sort());
+  expect(pages).toBe(3);expect(seen).toHaveLength(57);expect(new Set(seen).size).toBe(57);expect(seen).toEqual([...ids].sort().reverse());
 });

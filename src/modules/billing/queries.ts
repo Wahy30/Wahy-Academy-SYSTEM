@@ -28,7 +28,8 @@ export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentVie
 export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   const cols=kind==='invoices'?`i.id,i.family_id,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${ALLOCATED} AS allocated`:'i.id,i.family_id,i.kind,i.amount,i.currency,i.paid_at';
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND i.id>?1'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+' ORDER BY i.id LIMIT ?2';
+  // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
+  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND (?1=\'\' OR i.id<?1)'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+' ORDER BY i.id DESC LIMIT ?2';
   return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family]),...(status===null?[]:[status])).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

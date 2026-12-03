@@ -76,3 +76,36 @@ it('credit left by a reversed payment can be refunded in cash: debit family cred
   expect((await stmt("SELECT COUNT(*) n FROM audit_log WHERE entity='refunds' AND entity_id=?1",r.refund_id).first<{n:number}>())!.n).toBeGreaterThan(0);
   expect((await stmt('SELECT COUNT(*) n FROM journal_entries').first<{n:number}>())!.n).toBe(before+1);
 },120000);
+
+// رِلي المنسق 3:51:27 م + تأكيد الاستعلامات 4:05:41 م: مرتجع رصيدي على دفعة اتعكست لرصيد يفضل valid (0132)، ومرتجع كاش على دفعة متعكسة يفضل invalid.
+it('refund facts: credit-lot refund after reversal-to-credit stays valid; cash refund on a reversed payment stays invalid',async()=>{
+  // بدون resetFamilies: الجداول المالية append-only ومسحها بيكسر مفاتيح أجنبية — الاختبار بيبني أسرة جديدة مستقلة.
+  for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal'])await enable(s);
+  if(!(await stmt('SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL',REFUND_ENABLE_KEY).first()))await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
+  const f=await fixture(),i=await invoice(f),p=await paid(f,i);
+  await reversePayment(ctx(),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  const lot=(await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots[0]!;
+  const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
+  const k=key(),approval=await createRefundApproval(ctx(owner),{payment_id:p,amount:400,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:400}],idempotency_key:k,requester_user_id:'u_admin',credit_lot_id:lot.id});
+  const r=await recordRefund(ctx(admin),{approval_id:approval.approval_id,idempotency_key:k});
+  const valid=async(id:string)=>(await stmt('SELECT valid FROM ledger_legacy_refund_facts WHERE source_id=?1',id).first<{valid:number}>())?.valid;
+  expect(await valid(r.refund_id)).toBe(1);
+  // حالة كاش على دفعة متعكسة: صف تركيبي (مصدر refund مقفول عشان تريجر القيد النشط يتخطى) — لازم يفضل invalid.
+  // أسرة تانية مستقلة (حارس 0029 بيرفض مرتجع لو فيه payments بنوع refund في نفس النسب): دفعة اتعكست لرصيد وعليها مرتجع كاش تركيبي.
+  const f2=await fixture(),i2=await invoice(f2),p2=await paid(f2,i2);
+  await reversePayment(ctx(),{payment_id:p2,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة ٢',idempotency_key:key()});
+  const a2=(await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p2).first<{id:string}>())!;
+  // حماية الصفوف الجديدة: تريجر 0127 بيمنع إنشاء مرتجع كاش على دفعة متعكسة من الأساس.
+  await expect(createRefundApproval(ctx(owner),{payment_id:p2,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a2.id,amount:100}],idempotency_key:key(),requester_user_id:'u_admin'})).rejects.toThrow();
+  // سلوك العرض على صف قديم (قبل 0127): بنسقط الحارس مؤقتًا عشان نركّب الصف، ولازم يفضل invalid.
+  await run('DROP TRIGGER billing_credit_refund_approvals_reversed');
+  await run('DROP TRIGGER billing_credit_refunds_reversed');
+  await run('DROP TRIGGER billing_credit_refund_approvals_guard');
+  await run('DROP TRIGGER billing_credit_refunds_guard');
+  const s=await stmt("SELECT updated_at FROM financial_source_types WHERE code='refund'").first<{updated_at:string}>();
+  await setFinancialSourceActive(ctx(owner),{source_type:'refund',active:false,expected_updated_at:s!.updated_at});
+  const ra=ulid(),rr=ulid(),h='cd'.repeat(32),allocJson=JSON.stringify([{allocation_id:a2.id,amount:100}]);
+  await run("INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,100,'USD','service_cancelled',?3,?4,?5,'user:u_owner','user:u_admin',NULL)",ra,p2,allocJson,h,at);
+  await run("INSERT INTO refunds(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,approval_id,credit_lot_id) VALUES(?1,?2,100,'USD','service_cancelled',?3,?4,?5,'user:u_admin',?6,NULL)",rr,p2,allocJson,h,at,ra);
+  expect(await valid(rr)).toBe(0);
+},120000);

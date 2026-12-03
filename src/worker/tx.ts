@@ -1,5 +1,6 @@
 // تنفيذ Tx (src/contracts/module.ts): كل الكتابات + audit + outbox في db.batch() واحد.
 import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
+import { auditReason } from './audit-reason';
 import { MAX_EVENT_ATTEMPTS, type EventName, type EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
 import { isUlid, ulid } from '../shared/ulid';
@@ -279,6 +280,6 @@ export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement
       r.after == null ? null : JSON.stringify(r.after),
       r.requestId,
       r.at,
-      r.reason ?? null,
+      r.reason ?? auditReason(r.entity, r.action, r.before, r.after),
     );
 }

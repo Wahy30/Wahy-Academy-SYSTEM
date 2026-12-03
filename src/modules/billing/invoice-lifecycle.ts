@@ -61,7 +61,7 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
-  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:'open'},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText},reason:reasonText===null?undefined:reasonText});
+  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:'open'},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
   const replacement=next&&policy?await stageDraft(ctx,next,policy,d):null;
   await commitDraft(ctx);
   return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};

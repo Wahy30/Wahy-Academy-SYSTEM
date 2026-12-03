@@ -1,24 +1,46 @@
 -- دوت (رِلي المنسق 5:42:45 م): سبب الرجوع لمسودة مدفون في JSON سجل التغييرات ومش قابل للقراءة/العرض. موافقة المالك (رِلي المنسق 5:47 م) بشرطين: (1) إضافي بالكامل — عمود جديد nullable من غير أي تغيير على الصفوف الموجودة، مع تعبئة الصفوف القديمة اللي سببها موجود في الـJSON في نفس الميجريشن؛ (2) العمود لازم يتقرأ ويتعرض في سجل التغييرات وشاشة التصحيحات.
--- التعبئة بتسحب السبب الحر أولًا (reason_text ثم reversal_reason ثم reason) وبعدين المفاتيح المرمّزة، من after_json ثم before_json، وتسيب الصف NULL لو مفيش سبب مسجل — مفيش أي قيمة مخترعة.
+-- مراجعة دوت للميجريشن (رِلي المنسق 6:35:32 م، قبل التطبيق): الاختيار حسب entity/action من جرد round72 مش ترتيب عام؛ نص JSON غير فارغ بس و«[REDACTED]» مرفوضة صراحة؛ النصوص الحرة اللي ممكن تكون شخصية (stop_note/pause_note/reversal_reason/reason_requested/backfill_reason) مش بتتنسخ — المفتاح المرمّز بس، والاستثناء reason_text بتاع الرجوع لمسودة لأنه مكتوب للعرض. المصدر الموحد للمفاتيح: src/worker/audit-reason.ts (نفس الترتيب).
+-- التعبئة idempotent: WHERE reason IS NULL — إعادة تشغيلها ما تمسحش قيمة اتكتبت صراحة بعد كده. (ALTER ADD COLUMN ليه IF NOT EXISTS في SQLite — لكن D1 مش بيعيد الميجريشن المتطبقة أصلًا، ولو اتنفذت يدويًا تاني هتفشل بأمان في أول سطر قبل ما تلمس حاجة.)
 ALTER TABLE audit_log ADD COLUMN reason TEXT;
 -- التعبئة بتلمس صفوف موجودة، وحارس 0007 بيرفض أي UPDATE برّا تصريح الإخفاء — فبنوقفه جوه نفس الميجريشن الذرّية ونرجّعه بنصه الحرفي بعد التعبئة.
-DROP TRIGGER audit_log_no_update;
-UPDATE audit_log SET reason=COALESCE(
-  json_extract(after_json,'$.reason_text'),
-  json_extract(after_json,'$.reversal_reason'),
-  json_extract(after_json,'$.reason'),
-  json_extract(before_json,'$.reason'),
-  json_extract(after_json,'$.backfill_reason'),
-  json_extract(after_json,'$.reason_requested'),
-  json_extract(after_json,'$.reason_code'),
-  json_extract(before_json,'$.reason_code'),
-  json_extract(after_json,'$.stop_reason_key'),
-  json_extract(before_json,'$.stop_reason_key'),
-  json_extract(after_json,'$.reason_key'),
-  json_extract(after_json,'$.lost_reason_key'),
-  json_extract(after_json,'$.disqualify_reason_key'),
-  json_extract(after_json,'$.capacity_override_reason_key')
-);
+DROP TRIGGER IF EXISTS audit_log_no_update;
+UPDATE audit_log SET reason=CASE
+  WHEN entity='invoices' AND action='void' THEN COALESCE(CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_text')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_text')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END)
+  WHEN entity='invoices' AND action='return_to_draft' THEN COALESCE(CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_text')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_text')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END)
+  WHEN entity='payment_requests' AND action='reject' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='payment_reversals' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='refunds' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='refund_approvals' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='refund_approval_cancellations' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason')),''),'[REDACTED]') END
+  WHEN entity='refund_cancellations' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason')),''),'[REDACTED]') END
+  WHEN entity='refund_posting_deferrals' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='subscriptions' AND action='change_close' THEN COALESCE(CASE WHEN json_valid(after_json) AND json_type(after_json,'$.stop_reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.stop_reason_key')),''),'[REDACTED]') END, CASE WHEN json_valid(before_json) AND json_type(before_json,'$.stop_reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(before_json,'$.stop_reason_key')),''),'[REDACTED]') END)
+  WHEN entity='subscriptions' AND action='stop' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.stop_reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.stop_reason_key')),''),'[REDACTED]') END
+  WHEN entity='subscriptions' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.capacity_override_reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.capacity_override_reason_key')),''),'[REDACTED]') END
+  WHEN entity='period_lock_actions' AND action='reopen' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason')),''),'[REDACTED]') END
+  WHEN entity='ledger_backfill' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason')),''),'[REDACTED]') END
+  WHEN entity='ad_spend_entries' AND action='base' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='ad_spend_entries' AND action='adjustment' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='ad_spend_postings' AND action='post' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='ad_spend_postings' AND action='defer' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='expense_history' AND action='draft' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='expense_history' AND action='cancelled' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='expense_history' AND action='confirmed' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='expense_history' AND action='voided' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='payroll_history' AND action='draft' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='payroll_history' AND action='cancelled' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='payroll_history' AND action='confirmed' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='payroll_history' AND action='voided' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='staff_payroll_history' AND action='draft' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='staff_payroll_history' AND action='cancelled' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END
+  WHEN entity='stage_history' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_key')),''),'[REDACTED]') END
+  WHEN entity='families' AND action='stage_cache' THEN COALESCE(CASE WHEN json_valid(after_json) AND json_type(after_json,'$.lost_reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.lost_reason_key')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.disqualify_reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.disqualify_reason_key')),''),'[REDACTED]') END)
+  WHEN entity='lesson_conflicts' AND action='reopen' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_key')),''),'[REDACTED]') END
+  WHEN entity='lesson_conflicts' AND action='create' THEN CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_key')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_key')),''),'[REDACTED]') END
+  WHEN entity='notification_queue' AND action='cancelled' THEN COALESCE(CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.failure_reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.failure_reason')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.skip_reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.skip_reason')),''),'[REDACTED]') END)
+  WHEN entity='notification_queue' AND action='dead_letter' THEN COALESCE(CASE WHEN json_valid(after_json) AND json_type(after_json,'$.reason_code')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.reason_code')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.failure_reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.failure_reason')),''),'[REDACTED]') END, CASE WHEN json_valid(after_json) AND json_type(after_json,'$.skip_reason')='text' THEN NULLIF(NULLIF(TRIM(json_extract(after_json,'$.skip_reason')),''),'[REDACTED]') END)
+  ELSE NULL END
+WHERE reason IS NULL;
 -- إعادة بناء الحارس بنفس نص 0007 بالظبط بعد التعبئة.
 CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log
 WHEN NOT (

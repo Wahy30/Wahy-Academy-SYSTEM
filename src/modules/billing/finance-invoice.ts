@@ -157,8 +157,10 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
     ]);
     return { invoice_id: invoiceId, draft_id: r.draft_id, replay: false };
   } catch (e) {
-    // الخاسر في تزامن نداءين: المسودة المؤكدة بقيت returned قبل ما تصله المعاملة — رسالة عربية واضحة بدل النص الإنجليزي العام (ملاحظة QA، رِلي المنسق 6:31 م)
-    if (e instanceof ApiError && e.message === 'confirmed draft unavailable') return conflict('حد تاني عدّل الفاتورة دي في نفس اللحظة. حدّث الصفحة وجرّب تاني.');
+    // الخاسر في تزامن نداءين: المسودة المؤكدة بقيت returned قبل ما تصله المعاملة، أو حارس tx_guards وقع عند الكوميت، أو UNIQUE اللحظة الأخيرة —
+    // رسالة عربية واضحة بدل النص الإنجليزي العام (ملاحظة QA، رِلي المنسق 6:31 م و6:36 م)
+    if (e instanceof ApiError && e.code === 'conflict' && ['confirmed draft unavailable', 'record changed since you loaded it; reload', 'invoice draft conflicts with existing records'].includes(e.message))
+      return conflict('حد تاني عدّل الفاتورة دي في نفس اللحظة. حدّث الصفحة وجرّب تاني.');
     throw e;
   }
 }

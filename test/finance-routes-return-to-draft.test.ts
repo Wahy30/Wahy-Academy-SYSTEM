@@ -53,6 +53,24 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     await expectError(snapshot, () => ret(second.invoice_id, 'owner', {}), 400, 'validation');
     await expectError(snapshot, () => ret(second.invoice_id, 'owner', { reason: 'آه' }), 400, 'validation');
   });
+  it('a voided invoice gets the Arabic "already void" message with its repair step (QA: third message coverage)', async () => {
+    const { invoice_id } = await confirmedInvoice();
+    await ok(http('POST', '/billing/invoices/' + invoice_id + '/void', { role: 'owner', body: { reason_code: 'duplicate' } }));
+    const res = await ret(invoice_id, 'owner', { reason: REASON });
+    expect(res.status).toBe(409);
+    const msg = ((await res.json()) as { error: { message: string } }).error.message;
+    expect(msg).toContain('ملغاة أصلًا'); expect(msg).toContain('شاشة الإصدار');
+  });
+  it('two concurrent calls: one wins or replays, the loser never leaks an English conflict message', async () => {
+    const { invoice_id } = await confirmedInvoice();
+    const [a, b] = await Promise.all([ret(invoice_id, 'owner', { reason: REASON }), ret(invoice_id, 'owner', { reason: REASON })]);
+    const bodies = await Promise.all([a, b].map(async (r) => ({ status: r.status, json: (await r.json()) as { error?: { message: string }; replay?: boolean } })));
+    expect(bodies.some((x) => x.status === 200)).toBe(true);
+    for (const x of bodies) {
+      if (x.status === 409) expect(x.json.error?.message ?? '').toContain('نفس اللحظة');
+      expect(JSON.stringify(x.json)).not.toMatch(/confirmed draft unavailable|record changed since you loaded it|invoice draft conflicts with existing records/);
+    }
+  });
   it('a never-issued draft id gets the Arabic "still a draft" message with its repair step', async () => {
     const f = (await createCard('+1212555018' + String(seq++ % 10))).family.id, t = ulid(), child = ulid(), sub = ulid();
     await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)", t, at);
@@ -110,32 +128,66 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
 });
 
 describe('0136 audit reason column and backfill', () => {
-  it('column exists, new writes land, and the backfill fills old rows from JSON keys in priority order', async () => {
+  it('column exists, new writes are derived by the unified extractor, and the backfill is event-aware, filtered and idempotent', async () => {
     const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('audit_log')").all<{ name: string }>()).results.map(c => c.name);
     expect(cols).toContain('reason');
-    const put = (after: unknown, before: unknown = null) => run("INSERT INTO audit_log(id,actor,entity,entity_id,action,before_json,after_json,at) VALUES(?1,'user:u_owner','invoices',?2,'void',?3,?4,?5)", ulid(), ulid(), before === null ? null : JSON.stringify(before), JSON.stringify(after), at);
-    const free = ulid(), coded = ulid(), stopped = ulid(), empty = ulid(), beforeOnly = ulid();
-    await run("INSERT INTO audit_log(id,actor,entity,entity_id,action,after_json,at) VALUES(?1,'user:u_owner','invoices',?2,'void',?3,?4)", ulid(), free, JSON.stringify({ status: 'void', reason_code: 'other', reason_text: 'سبب حر مقروء' }), at);
-    await run("INSERT INTO audit_log(id,actor,entity,entity_id,action,after_json,at) VALUES(?1,'user:u_owner','invoices',?2,'void',?3,?4)", ulid(), coded, JSON.stringify({ status: 'void', reason_code: 'duplicate' }), at);
-    await run("INSERT INTO audit_log(id,actor,entity,entity_id,action,after_json,at) VALUES(?1,'user:u_owner','subscriptions',?2,'change_close',?3,?4)", ulid(), stopped, JSON.stringify({ status: 'stopped', stop_reason_key: 'parent_request' }), at);
-    await run("INSERT INTO audit_log(id,actor,entity,entity_id,action,after_json,at) VALUES(?1,'user:u_owner','invoices',?2,'void',?3,?4)", ulid(), empty, JSON.stringify({ status: 'void' }), at);
-    await run("INSERT INTO audit_log(id,actor,entity,entity_id,action,before_json,after_json,at) VALUES(?1,'user:u_owner','refund_cancellations',?2,'create',?3,?4,?5)", ulid(), beforeOnly, JSON.stringify({ reason: 'قبل' }), JSON.stringify({ reason: 'بعد' }), at);
-    // re-run the migration's backfill sequence as written (guard drop -> update -> verbatim recreate); the ALTER already ran at build
+    const put = (entity: string, action: string, after: unknown, before: unknown = null) => {
+      const eid = ulid();
+      return run("INSERT INTO audit_log(id,actor,entity,entity_id,action,before_json,after_json,at) VALUES(?1,'user:u_owner',?2,?3,?4,?5,?6,?7)", ulid(), entity, eid, action, before === null ? null : JSON.stringify(before), after === null ? null : JSON.stringify(after), at).then(() => eid);
+    };
+    const retDraft = await put('invoices', 'return_to_draft', { status: 'void', reason_code: 'other', reason_text: 'سبب حر مقروء' });
+    const coded = await put('invoices', 'void', { status: 'void', reason_code: 'duplicate' });
+    const stopped = await put('subscriptions', 'change_close', { status: 'stopped', stop_reason_key: 'parent_request' });
+    const empty = await put('invoices', 'void', { status: 'void' });
+    const cancel = await put('refund_cancellations', 'create', { reason: 'إلغاء مكرر' }, { reason: 'قبل' });
+    const redacted = await put('invoices', 'void', { status: 'void', reason_text: '[REDACTED]' });
+    const numeric = await put('invoices', 'void', { status: 'void', reason_code: 42 });
+    const blank = await put('invoices', 'void', { status: 'void', reason_text: '   ' });
+    const defer = await put('ad_spend_postings', 'defer', { reason_code: 'month_locked', backfill_reason: 'historic import' });
+    const paused = await put('subscriptions', 'pause', { status: 'paused', pause_note: 'ملاحظة شخصية' });
+    const unknown = await put('weird_entity', 'create', { reason: 'لا يستخرج' });
     const migration = env.TEST_MIGRATIONS.find(m => m.name.startsWith('0136'))!;
     const seq = migration.queries.filter(q => !/ALTER TABLE/i.test(q));
-    expect(seq.some(q => /DROP TRIGGER audit_log_no_update/i.test(q))).toBe(true);
+    expect(seq.some(q => /DROP TRIGGER IF EXISTS audit_log_no_update/i.test(q))).toBe(true);
     expect(seq.some(q => /UPDATE audit_log/i.test(q))).toBe(true);
     expect(seq.some(q => /CREATE TRIGGER audit_log_no_update/i.test(q))).toBe(true);
     for (const q of seq) await env.DB.prepare(q).run();
+    const read = async (id: string) => (await env.DB.prepare('SELECT reason FROM audit_log WHERE entity_id=?1').bind(id).first<{ reason: string | null }>())!.reason;
+    expect(await read(retDraft)).toBe('سبب حر مقروء');      // reason_text wins for the return event
+    expect(await read(coded)).toBe('duplicate');
+    expect(await read(stopped)).toBe('parent_request');
+    expect(await read(empty)).toBeNull();                   // no recorded reason stays NULL
+    expect(await read(cancel)).toBe('إلغاء مكرر');          // after wins over before for refund cancellations
+    expect(await read(redacted)).toBeNull();                // the redaction marker is not a reason
+    expect(await read(numeric)).toBeNull();                 // non-text JSON is refused, not stringified
+    expect(await read(blank)).toBeNull();                   // blank text is refused
+    expect(await read(defer)).toBe('month_locked');         // event reason, never backfill_reason
+    expect(await read(paused)).toBeNull();                  // pause_note is personal — never copied
+    expect(await read(unknown)).toBeNull();                 // unmapped event: nothing invented
     // the guard is back, byte-identical to 0007
     const g0007 = env.TEST_MIGRATIONS.find(m => m.name.startsWith('0007'))!.queries.find(q => /CREATE TRIGGER audit_log_no_update/i.test(q))!;
     const now = (await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='audit_log_no_update'").first<{ sql: string }>())!.sql;
     expect(now.replace(/\s+/g, ' ')).toBe(g0007.replace(/\s+/g, ' ').replace(/^CREATE TRIGGER/i, 'CREATE TRIGGER'));
-    const read = async (id: string) => (await env.DB.prepare('SELECT reason FROM audit_log WHERE entity_id=?1').bind(id).first<{ reason: string | null }>())!.reason;
-    expect(await read(free)).toBe('سبب حر مقروء');        // free text wins over reason_code
+    // idempotent: a second run does not overwrite a reason written explicitly after the first backfill
+    const explicit = ulid();
+    const { auditStatement } = await import('../src/worker/tx');
+    await auditStatement(env.DB, { actor: 'user:u_owner', userId: null, requestId: null, at, entity: 'invoices', entityId: explicit, action: 'return_to_draft', after: { status: 'void', reason_code: 'other', reason_text: 'من المستخرج الموحد' } }).run();
+    expect(await read(explicit)).toBe('من المستخرج الموحد'); // derived at write time by the unified extractor
+    for (const q of seq) await env.DB.prepare(q).run();
+    expect(await read(explicit)).toBe('من المستخرج الموحد');
     expect(await read(coded)).toBe('duplicate');
-    expect(await read(stopped)).toBe('parent_request');
-    expect(await read(empty)).toBeNull();                  // no recorded reason stays NULL — nothing invented
-    expect(await read(beforeOnly)).toBe('بعد');            // after_json wins over before_json
+    // redaction closes the column gap: scrubbing the JSON recomputes the column — coded key survives, free text goes
+    const { redactAudit } = await import('../src/worker/audit-redaction');
+    const freeOnly = await put('invoices', 'return_to_draft', { status: 'void', reason_text: 'نص حر فقط' });
+    for (const q of seq) await env.DB.prepare(q).run();
+    expect(await read(freeOnly)).toBe('نص حر فقط');
+    await redactAudit(env.DB, { targets: [{ entity: 'invoices', entityId: freeOnly }, { entity: 'invoices', entityId: coded }], reason: 'إخفاء اختباري', actor: 'user:u_owner', userId: null, fields: ['reason_text'] });
+    expect(await read(freeOnly)).toBeNull();
+    expect(await read(coded)).toBe('duplicate');
+    // the unified TS extractor agrees with the SQL mapping on these fixtures
+    const { auditReason } = await import('../src/worker/audit-reason');
+    expect(auditReason('invoices', 'return_to_draft', null, { reason_code: 'other', reason_text: 'سبب حر مقروء' })).toBe('سبب حر مقروء');
+    expect(auditReason('subscriptions', 'pause', null, { pause_note: 'ملاحظة شخصية' })).toBeNull();
+    expect(auditReason('invoices', 'void', null, { reason_code: 42 })).toBeNull();
   });
 });

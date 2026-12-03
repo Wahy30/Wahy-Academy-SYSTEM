@@ -21,13 +21,15 @@ export interface InvoiceImageModel {
   asOf?: string;
 }
 const TEXT = {
-  ar: { na: 'غير متاح', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'مخصوم بإشعار دائن', unpaid: 'غير مسدّدة', partly: 'مسدّدة جزئيًا', paidFull: 'مسدّدة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
-  en: { na: 'N/A', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
+  ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'مخصوم بإشعار دائن', unpaid: 'غير مسدّدة', partly: 'مدفوعة جزئيًا', paidFull: 'مدفوعة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
+  en: { na: 'N/A', fam: 'Unnamed family', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
     subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
 const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
+/** أسرة ملهاش اسم: «أسرة بدون اسم» (القاعدة المعتمدة، زي Corrections.tsx) — «غير متاح» ممنوعة في مستند رايح لولي أمر. الممسوح «[REDACTED]» يفضل «مخفي بطلب صاحبه». */
+const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }) => n === '[REDACTED]' ? T.hidden : n?.trim() ? n : T.fam;
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
   if (!key) return undefined;
@@ -67,15 +69,17 @@ export const invoiceReference = (id: string) => 'INV-' + id.slice(-8);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** DD/MM/YYYY بأرقام غربية من تاريخ yyyy-mm-dd. */
 export const dmy = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : 'غير متاح';
-/** Gemini 123: شكل تاريخ واحد طويل بلغة المستند — «20 فبراير 2027» / «20 February 2027». */
-export const longDate = (d: string, lang: InvoiceLang) => /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long' }).format(new Date(d + 'T00:00:00.000Z')) : 'غير متاح';
+/** Gemini 123: شكل تاريخ واحد طويل بلغة المستند — «20 فبراير 2027» / «20 February 2027». م219: العربي كل رقم فيه وحدة LTR معزولة جوه السطر RTL (اليوم يمين والسنة شمال) — عزل التاريخ كله LTR كان بيقلبه «ديسمبر 2026 3». */
+const arLongDate = (fmt: Intl.DateTimeFormat, dt: Date) => { const p = fmt.formatToParts(dt), g = (t: Intl.DateTimeFormatPartTypes) => p.find(x => x.type === t)?.value ?? ''; return isolateLtr(g('day')) + ' ' + g('month') + ' ' + isolateLtr(g('year')); };
+export const longDate = (d: string, lang: InvoiceLang) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'غير متاح'; const fmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long' }); return lang === 'ar' ? arLongDate(fmt, new Date(d + 'T00:00:00.000Z')) : fmt.format(new Date(d + 'T00:00:00.000Z')); };
 const addDay = (d: string, n: number) => { const t = new Date(d + 'T00:00:00.000Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** وقت الإصدار من الـ ULID المخزن (أول ١٠ حروف = ميلي ثانية)؛ بيتعرض بتوقيت القاهرة. مفيش حقل تاريخ إصدار منفصل متخزن. */
 export function issueDate(id: string, lang: InvoiceLang = 'en'): string {
   let ms = 0; for (const ch of id.slice(0, 10).toUpperCase()) { const v = B32.indexOf(ch); if (v < 0) return 'غير متاح'; ms = ms * 32 + v; }
   if (!Number.isFinite(ms) || ms < 1e12 || ms > 4e12) return 'غير متاح';
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'long' }).format(new Date(ms));
+  const fmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'long' });
+  return lang === 'ar' ? arLongDate(fmt, new Date(ms)) : fmt.format(new Date(ms));
 }
 const iso = (t: string) => '\u2068' + t + '\u2069'; // الأسماء: اتجاه تلقائي
 const ltr = (t: string) => '\u2066' + t + '\u2069'; // الأرقام والمبالغ: LTR معزول (علشان علامة الناقص تفضل قبل الرقم) // عزل اتجاه الاسم/الرقم عن باقي السطر (RTL/LTR مختلط)
@@ -100,7 +104,7 @@ function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: stri
   const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id, lang);
   const range = lang === 'ar' ? 'من ' + longDate(ps, lang) + ' إلى ' + longDate(addDays(pe, -1), lang) : longDate(ps, lang) + ' – ' + longDate(addDays(pe, -1), lang);
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: nameOr(family, T), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: familyOr(family, T), reference: invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -159,7 +163,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       if (cash + credit + note + rem !== inv.total) throw new Error('balance unavailable');
       extra.push({ label: T.amountDue, value: m(rem) });
     }
-    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + ' ' + time + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
+    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + ' ' + (lang === 'ar' ? isolateLtr(time) : time) + (lang === 'ar' ? ' بتوقيت القاهرة' : ' Cairo time');
   }
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency),
@@ -225,7 +229,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     else {
       c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
       text(b.amountLabel, W - PAD - 24, 246, 28, '#5A6B66'); text(ltr(b.amount), W - PAD - 24, 312, 56, '#004335', '700', 'right', 520);
-      text(b.dueLabel, PAD + 24, 246, 26, '#5A6B66', '400', 'left', 300); text(ltr(b.due), PAD + 24, 290, 30, '#172B26', '700', 'left', 300);
+      text(b.dueLabel, PAD + 24, 246, 26, '#5A6B66', '400', 'left', 300); text(b.due, PAD + 24, 290, 30, '#172B26', '700', 'left', 300);
       text(b.pill + (b.overdue ? ' · ' + b.overdue : ''), PAD + 24, 332, 26, b.overdue ? '#B42318' : '#004335', '700', 'left', 360);
     }
     y = 400;
@@ -233,9 +237,9 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   text(L.billedTo, W - PAD, y, 28, '#5A6B66'); y += 50;
   text(iso(model.family), W - PAD, y, 44, '#172B26', '700', 'right', 960); y += 56;
   text(L.reference, W - PAD, y, 28, '#5A6B66'); text(ltr(model.reference), W - PAD - VO, y, 32, '#172B26', '700', 'right', 600); y += 44;
-  text(L.issued, W - PAD, y, 28, '#5A6B66'); text(ltr(model.issued), W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
-  if (!model.balance) { text(L.due, W - PAD, y, 28, '#5A6B66'); text(ltr(model.due), W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
-  text(L.period, W - PAD, y, 28, '#5A6B66'); text(model.period.replace(/\d{2}\/\d{2}\/\d{4}/g, d => ltr(d)), W - PAD - VO, y, 30, '#172B26', '600', 'right', 640 - VO + 220); y += 30;
+  text(L.issued, W - PAD, y, 28, '#5A6B66'); text(model.issued, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
+  if (!model.balance) { text(L.due, W - PAD, y, 28, '#5A6B66'); text(model.due, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
+  text(L.period, W - PAD, y, 28, '#5A6B66'); text(model.period, W - PAD - VO, y, 30, '#172B26', '600', 'right', 640 - VO + 220); y += 30;
   c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
   for (const r of model.lines) {
     text(iso(r.label), W - PAD, y, 34, '#172B26', '700', 'right', 640); text(ltr(r.value), PAD, y, 34, '#172B26', '700', 'left', 340);

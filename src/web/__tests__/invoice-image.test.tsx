@@ -19,7 +19,7 @@ it('builds the image model from stored facts only, with names and no full ids', 
 it('English is the default language; Arabic is the second copy with the same numbers', () => {
   const id = '01JABCDEFGHJKMNPQRSTVW1234', en = buildInvoiceImageModel(facts, data, id, { academy }), ar = buildInvoiceImageModel(facts, data, id, { lang: 'ar', academy });
   expect(en.lang).toBe('en'); expect(en.title).toBe('Subscription Invoice'); expect(en.academy).toBe('Test Academy'); expect(en.period).toBe('1 December 2026 – 31 December 2026');
-  expect(ar.title).toBe('فاتورة اشتراك'); expect(ar.academy).toBe('أكاديمية تجريبية'); expect(ar.period).toBe('من 1 ديسمبر 2026 إلى 31 ديسمبر 2026');
+  expect(ar.title).toBe('فاتورة اشتراك'); expect(ar.academy).toBe('أكاديمية تجريبية'); expect(ar.period).toBe('من \u20661\u2069 ديسمبر \u20662026\u2069 إلى \u206631\u2069 ديسمبر \u20662026\u2069');
   expect(en.totals.map(t => t.value)).toEqual(ar.totals.map(t => t.value)); expect(en.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
   expect(packageLabel('m30_w2', 'en', {})).toBe('30 min × 2 per week'); expect(packageLabel('x', 'en', {})).toBeUndefined();
   expect(invoiceFileName(id)).toBe('Wahy_INV-STVW1234-EN.png'); expect(invoiceFileName(id, 'pdf', 'ar')).toBe('Wahy_INV-STVW1234-AR.pdf');
@@ -45,6 +45,9 @@ it('issue date comes from the stored id time in Cairo, never today, and is unava
   // 2026-12-02T22:30:00Z = 03/12/2026 بتوقيت القاهرة (بعد منتصف الليل)
   const B = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; let ms = Date.parse('2026-12-02T22:30:00Z'), t = ''; for (let i = 0; i < 10; i++) { t = B[ms % 32] + t; ms = Math.floor(ms / 32); }
   expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS').issued).toBe('3 December 2026');
+  // م219: التاريخ العربي يوم-شهر-سنة — كل رقم وحدة LTR معزولة (كان بيطلع «ديسمبر 2026 3»)
+  expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS', { lang: 'ar' }).issued).toBe('\u20663\u2069 ديسمبر \u20662026\u2069');
+  expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS', { lang: 'ar' }).due).toBe('\u20669\u2069 ديسمبر \u20662026\u2069');
   expect(buildInvoiceImageModel(facts, data, '!!').issued).toBe('N/A');
   expect(buildInvoiceImageModel(facts, data, 'X').reference).toBe('INV-X');
 });
@@ -89,6 +92,14 @@ it('م219: a void invoice draws a «ملغاة»/Void chip in the header and wra
   expect(notice.length).toBeGreaterThan(1);
   expect(notice.every(d => d.font.includes('38px'))).toBe(true);
   expect(ar.map(d => d.t).join(' ').replace(/[\u00a0\u2066\u2069]/g, c => c === '\u00a0' ? ' ' : '')).toContain('40.00 USD'); // بدون NBSP/isolate
+  // تاريخ الإصدار على الصورة: كل رقم معزول LTR لوحده جوه سطر RTL (اليوم يمين، السنة شمال) — مش التاريخ كله متلفف في عزلة LTR واحدة
+  expect(ar.some(d => d.t === '\u206616\u2069 أكتوبر \u20662024\u2069')).toBe(true);
+  expect(ar.some(d => d.t === '16 أكتوبر 2024' || d.t === '\u206616 أكتوبر 2024\u2069')).toBe(false);
+  // شيب الحالة بكلمة القوايم، وأسرة بلا اسم بتتكتب «أسرة بدون اسم» مش «غير متاح»
+  expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar')).some(d => d.t === 'مدفوعة')).toBe(true);
+  const noFam = await render({ status: 'open', paid_amount: 0, remaining: 6000, family_name: null }, 'ar');
+  expect(noFam.some(d => d.t === 'أسرة بدون اسم')).toBe(true);
+  expect(noFam.some(d => d.t === 'غير متاح')).toBe(false);
   const open = await render({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar');
   expect(open.some(d => d.t === 'ملغاة')).toBe(false);
   expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'en')).some(d => d.t === 'Void')).toBe(false);
@@ -129,6 +140,9 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(v.totals.map(t => t.label)).toEqual(['Invoice total']);
   expect(() => b({ status: 'open', paid_amount: 0, remaining: null })).toThrow('balance unavailable');
   expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe('غير مسدّدة');
+  // م219: شيب الحالة بنفس كلمة القوايم (statusLabels في parts.tsx) مش «مسدّدة»
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar').balance?.pill).toBe('مدفوعة');
+  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }, 'ar').balance?.pill).toBe('مدفوعة جزئيًا');
   expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });
 
@@ -191,4 +205,16 @@ it('erased names never print the raw marker on the invoice image model (stored o
   expect(s.lines[0]!.label).toBe('مخفي بطلب صاحبه');
   expect(s.family).toBe('مخفي بطلب صاحبه');
   expect(JSON.stringify(s)).not.toContain('[REDACTED]');
+});
+
+it('م219: a family without a name reads «أسرة بدون اسم» / «Unnamed family» on the image, never «غير متاح»', () => {
+  const noName = { ...data, family: { ...data.family, name: null } } as unknown as FamilyData;
+  expect(buildInvoiceImageModel(facts, noName, '01JABCDEFGHJKMNPQRSTVW1234', { lang: 'ar' }).family).toBe('أسرة بدون اسم');
+  expect(buildInvoiceImageModel(facts, noName, '01JABCDEFGHJKMNPQRSTVW1234').family).toBe('Unnamed family');
+  const blank = { ...data, family: { ...data.family, name: '   ' } } as unknown as FamilyData;
+  expect(buildInvoiceImageModel(facts, blank, '01JABCDEFGHJKMNPQRSTVW1234', { lang: 'ar' }).family).toBe('أسرة بدون اسم');
+  expect(buildStoredInvoiceModel(stored({ family_name: null }) as never, {}, { lang: 'ar', now: NOW }).family).toBe('أسرة بدون اسم');
+  expect(buildStoredInvoiceModel(stored({ family_name: null }) as never, {}, { now: NOW }).family).toBe('Unnamed family');
+  // الاسم المخزن «[REDACTED]» يفضل «مخفي بطلب صاحبه» — مش بيتقلب «بدون اسم»
+  expect(buildStoredInvoiceModel(stored({ family_name: '[REDACTED]' }) as never, {}, { lang: 'ar', now: NOW }).family).toBe('مخفي بطلب صاحبه');
 });

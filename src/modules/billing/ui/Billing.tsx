@@ -22,7 +22,8 @@ function Screen({me,initialInvoiceId,onOpenDraftEditor}:{me:Me;initialInvoiceId?
   // الرابط #/billing/<id> بيفتح صورة الفاتورة مباشرة (الريفرش والرجوع بيشتغلوا)
   const setOpenId=(id:string|null)=>{setOpenIdState(id);const h=id?'#/billing/'+encodeURIComponent(id):'#/billing';if(window.location.hash!==h)window.history.replaceState(window.history.state,'',h);};
   const familyPage=useResource(readFamilies(me)?'billing-families':null,s=>listFamilies(me,{stage:'',phone:''},s));
-  const name=(id:string,fromRow?:string|null)=>fromRow?.trim()||(familyPage.resource.status==='ready'?familyPage.resource.data.families.find(f=>f.id===id&&inFamilyScope(me,f))?.parent_name?.trim()||'غير متاح':'غير متاح');
+  // أسرة ملهاش اسم (الدليل اتحمّل ومفيهوش parent_name) بتتكتب «أسرة بدون اسم» على كارت الفاتورة وكارت الدفع؛ «غير متاح» بس لو الدليل لسه ما اتحمّلش.
+  const name=(id:string,fromRow?:string|null)=>fromRow?.trim()||(familyPage.resource.status==='ready'?familyPage.resource.data.families.find(f=>f.id===id&&inFamilyScope(me,f))?.parent_name?.trim()||'أسرة بدون اسم':'غير متاح');
   const invoicePage=useResource(tab==='invoices'&&!form?JSON.stringify([cursors,revision,status]):null,s=>invoices(me,s,cursors.at(-1),undefined,status&&status!=='draft'?status:undefined));
   const draftsRes=useResource(tab==='invoices'&&!form&&canRecord(me)?JSON.stringify(['drafts',revision]):null,s=>invoiceDrafts(me,s));
   const paymentPage=useResource(tab==='payments'&&!form?JSON.stringify([cursors,revision]):null,s=>payments(me,s,cursors.at(-1)));

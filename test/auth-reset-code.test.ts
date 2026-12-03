@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { runOutbox } from '../src/worker/outbox';
 import { runJobBatch } from '../src/worker/jobs';
 import { codeFor, loginFull, PW, resetAuth, rt, seedUser, send } from './support/auth-harness';
+import { RUN_AFTER_COMMIT_JOBS } from '../src/contracts/module';
 
 beforeEach(async () => {
   // password_reset_codes فيها FK على users ← بتمسح قبل resetAuth.
@@ -134,11 +135,17 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
   const requestReset = (email: string) => send('POST', '/auth/password-reset/request', { body: { email } });
   const codeRow = (userId: string) => env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1`).bind(userId).first<{ id: string; email_status: string | null; revoked_at: string | null; email_sent_at: string | null; code_hash: string }>();
 
+  const seedQueued = async (userId: string) => {
+    await env.DB.prepare(`INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, created_at, expires_at, email_status) VALUES (?1, ?2, ?3, ?2, ?4, ?5, 'queued')`)
+      .bind(`01DOT36QUEUED${userId.slice(-12)}`, userId, 'deadbeef', new Date(Date.now() + 60_000).toISOString(), new Date(Date.now() + 30 * 60_000).toISOString()).run();
+  };
+
   it('كود جديد لسه في الطابور مايحجبش كود قديم متسلّم', async () => {
     const cookie = await ownerCookie();
     const t = await seedUser('teacher', { email: 'dot36-shadow@example.com' });
     const manual = await issue(cookie, t.id);
-    expect((await requestReset('dot36-shadow@example.com')).status).toBe(200);
+    // بعد أمر أحمد 8:47 م الطلب بيعالج الإرسال فورًا، فالصف المعلّق بيتزرع مباشرة عشان نختبر دلالة «queued بيظل» نفسها
+    await seedQueued(t.id);
     const queued = await codeRow(t.id);
     expect(queued?.email_status).toBe('queued');
     // الكود القديم المتسلّم لسه شغال رغم إن فيه صف أحدث معلّق فوقه
@@ -189,7 +196,7 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
   it('تغيير الإيميل بيلغي الكود المعلّق وبيسحبه من الطابور', async () => {
     const cookie = await ownerCookie();
     const t = await seedUser('teacher', { email: 'dot36-old@example.com' });
-    expect((await requestReset('dot36-old@example.com')).status).toBe(200);
+    await seedQueued(t.id); // صف معلّق مباشرة — الإرسال الفوري بعد الطلب بقى بيعالج الطابور في نفس اللحظة (أمر أحمد 8:47 م)
     expect((await patch(cookie, t.id, { email: 'dot36-new@example.com' })).status).toBe(200);
     const row = await codeRow(t.id);
     expect(row?.email_status).toBe('cancelled');
@@ -214,7 +221,7 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
   it('تغيير كلمة السر بيلغي أي كود استعادة معلق', async () => {
     const t = await seedUser('teacher', { email: 'dot36-pw@example.com' });
     const own = await loginFull(t);
-    expect((await requestReset('dot36-pw@example.com')).status).toBe(200);
+    await seedQueued(t.id); // صف معلّق مباشرة (نفس سبب التعليق فوق)
     expect((await send('POST', '/auth/password', { body: { current: PW, next: 'fake-NewPassword-9' }, cookie: own })).status).toBe(200);
     const row = await codeRow(t.id);
     expect(row?.email_status).toBe('cancelled');
@@ -235,7 +242,7 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
 
   it('الـ job مابيبعتش صف اتلغى بعد ما دخل الطابور', async () => {
     const t = await seedUser('teacher', { email: 'dot36-job@example.com' });
-    expect((await requestReset('dot36-job@example.com')).status).toBe(200);
+    await seedQueued(t.id); // صف معلّق مباشرة — الاختبار عن سلوك الـ job نفسه، مش عن طابور الطلب (بقى فوري)
     const before = await codeRow(t.id);
     expect(before?.email_status).toBe('queued');
     // سحب الكود (revoked) مع إنه لسه في الطابور — الحالة اللي كان بيحصل فيها إرسال بعد الإلغاء قبل الإصلاح
@@ -247,5 +254,18 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
     expect(after?.email_status).toBe('queued'); // الـ job مالمسش الصف خالص — لا sent ولا failed
     expect(after?.email_sent_at).toBeNull();
     expect(after?.code_hash).toBe(before!.code_hash);
+  });
+
+  it('كود الاستعادة بيطلع فورًا بعد الرد — auth.passwordResetEmail في RUN_AFTER_COMMIT_JOBS (أمر أحمد 8:47 م، الـ cron يفضل fallback)', () => {
+    expect(RUN_AFTER_COMMIT_JOBS).toContain('auth.passwordResetEmail');
+  });
+
+  it('طلب الاستعادة يعالج الإرسال في نفس اللحظة (مش بعد ٥ دقايق cron): الصف مابيفضلش queued بعد الرد', async () => {
+    const t = await seedUser('teacher', { email: 'dot36-immediate@example.com' });
+    expect((await requestReset('dot36-immediate@example.com')).status).toBe(200);
+    const row = await codeRow(t.id);
+    // بيئة الاختبار من غير Gmail: المحاولة الفورية بتفشل not_configured — وهي نفسها الدليل إن الإرسال اتعمل inline مع الطلب
+    expect(row?.email_status).toBe('failed');
+    expect(row?.email_error).toBe('not_configured');
   });
 });

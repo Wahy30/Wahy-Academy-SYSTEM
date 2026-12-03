@@ -118,7 +118,7 @@ export type RouteGuard = (c: Context<AppEnv>) => Promise<void>;
 export type HandlerTx = Omit<Tx, 'commit'>;
 
 /** Ahmed 29 Nov 2026: single-request provider jobs started right after the reply (waitUntil); the Cron still retries them. */
-export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink', 'conversations.send', 'conversations.testConnection', 'conversations.lifecycle', 'conversations.broadcast', 'assistant.draft', 'assistant.priority', 'assistant.chat', 'meta.capiTest', 'meta.capiSend', 'meta.audienceSync', 'paylinks.test', 'paylinks.create', 'paylinks.cancel', 'email.test', 'email.send', 'email.link', 'portal.sendLogin'];
+export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink', 'conversations.send', 'conversations.testConnection', 'conversations.lifecycle', 'conversations.broadcast', 'assistant.draft', 'assistant.priority', 'assistant.chat', 'meta.capiTest', 'meta.capiSend', 'meta.audienceSync', 'paylinks.test', 'paylinks.create', 'paylinks.cancel', 'email.test', 'email.send', 'email.link', 'portal.sendLogin', 'auth.passwordResetEmail']; // أمر أحمد 8:47 م: كود الاستعادة يطلع فورًا بعد الرد زي أي موقع، والـ cron fallback
 export interface HandlerCtx {
   env: Env;
   tx: HandlerTx;

@@ -3,6 +3,7 @@ import './billing.css';
 import { useState } from 'react';
 import { api, type Me } from '../../../web/api';
 import { VOID_REASONS } from './client';
+import { SOURCE_LABELS } from './FinanceSettings';
 import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
@@ -18,13 +19,26 @@ const codeLtr = (code: string) => `${LRI}(${code})${PDI}`;
 const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'غير محدد'); // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
 const onAcc = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'غير نشط' : 'غير محدد'); // الحسابات: نشط/غير نشط
 const eventLabel = (e: AuditEvent): string | null => (typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null);
-const entityName = (e: AuditEvent, code: string | null): string => {
-  if (!code) return 'غير محدد';
+// اسم الكيان: لقطة الحدث أولًا (الكود معزول LTR جنبها). لو اللقطة ناقصة، اسم القاموس العربي للنوع (ثابت، مش اسم وقت الحدث) + «الاسم وقت الحدث غير مسجّل». كود خام ممنوع يوصل للمستخدم (رِلي المنسق 7:22 م).
+const entityName = (e: AuditEvent, code: string | null, dict?: Record<string, string>): string => {
   const label = eventLabel(e);
-  return label ? `${label} ${codeLtr(code)}` : `${codeLtr(code)} — الاسم وقت الحدث غير مسجّل`;
+  if (label) return code ? `${label} ${codeLtr(code)}` : label;
+  if (code && dict?.[code]) return `${dict[code]} — الاسم وقت الحدث غير مسجّل`;
+  return 'الاسم وقت الحدث غير مسجّل';
 };
-// أحداث الفاتورة (رِلي المنسق 7:13 م): المرجع المخزن معزول LTR، والسبب من النص الحر أولًا ثم تسمية الكود العربية — كود خام ممنوع.
-const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${e.reference ? `${LRI}${e.reference}${PDI}` : '— المرجع وقت الحدث غير مسجّل'}`;
+// أحداث الفاتورة (رِلي المنسق 7:13 م): المرجع معزول LTR، والسبب من النص الحر أولًا ثم تسمية الكود العربية — كود خام ممنوع.
+// المرجع المعروض (رِلي المنسق 7:22 م): اللي اتسجّل جوه الحدث نفسه أولًا، وبعده الحالي من الجدول، ولو الاتنين غايبين «المرجع وقت الحدث غير مسجّل». ممنوع نشتق رقم من الـ id.
+const refOf = (e: AuditEvent): string | null => (typeof e.after?.reference === 'string' && e.after.reference ? e.after.reference : null) ?? (e.reference ? e.reference : null);
+const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${refOf(e) ? `${LRI}${refOf(e)}${PDI}` : '— المرجع وقت الحدث غير مسجّل'}`;
+// حالات الفاتورة بالعربي؛ قيمة ناقصة ≠ حالة معروفة.
+const INVOICE_STATUS: Record<string, string> = { open: 'مفتوحة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
+const statusTransition = (e: AuditEvent): string => {
+  const b = typeof e.before?.status === 'string' ? INVOICE_STATUS[e.before.status] ?? null : null;
+  const a = typeof e.after?.status === 'string' ? INVOICE_STATUS[e.after.status] ?? null : null;
+  if (b && a && b !== a) return ` الحالة اتغيّرت من ${b} إلى ${a}.`;
+  if (a) return ` الحالة بعد التغيير: ${a}.`;
+  return ' تفاصيل الحالة غير متاحة.';
+};
 const reasonPart = (e: AuditEvent): string => {
   const t = typeof e.after?.reason_text === 'string' && e.after.reason_text ? e.after.reason_text : null;
   if (t) return ` السبب: ${t}.`;
@@ -34,19 +48,20 @@ const reasonPart = (e: AuditEvent): string => {
 };
 export function describeEvent(e: AuditEvent): string {
   if (e.entity === 'invoices') {
+    // الست أنواع الظاهرة في السجل (رِلي المنسق 7:23 م): إصدار، إلغاء، رجوع لمسودة، إعادة إصدار، عكس دفعة، إشعار دائن.
+    // update/merge بتتخفى من السيرفر (محاسبة داخلية). credit_application لسه مفيهوش صفوف لكن ليه وصف حقيقي لما يظهر.
     const head = invoiceHead(e, 'فاتورة');
     if (e.action === 'void') return `${head}: اتلغت.${reasonPart(e)}`;
     if (e.action === 'return_to_draft') return `${head}: رجعت لمسودة للتعديل بعد الإصدار.${reasonPart(e)}`;
     if (e.action === 'reissue') return `${head}: اتعملت مسودة بديلة بتحمل نفس الرقم.${reasonPart(e)}`;
-    return `${head}: اتعدّلت.`;
-  }
-  if (e.entity === 'invoice_drafts') {
-    const head = invoiceHead(e, 'مسودة فاتورة');
-    if (e.action === 'create') return `${head}: اتعملت.`;
-    return `${head}: اتعدّلت.`;
+    if (e.action === 'create') return `${head}: اتصدرت.`;
+    if (e.action === 'payment_reversal') return `${head}: اتعكست دفعة.${statusTransition(e)}`;
+    if (e.action === 'credit_note') return `${head}: اتعمل إشعار دائن.${statusTransition(e)}`;
+    if (e.action === 'credit_application') return `${head}: اتطبّق عليها رصيد دائن.${statusTransition(e)}`;
+    return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
   }
   if (e.entity === 'financial_source_types') {
-    const head = `مصدر ${entityName(e, e.source_code)}`;
+    const head = `مصدر ${entityName(e, e.source_code, SOURCE_LABELS)}`;
     if (e.action === 'create') return `${head}: اتسجّل كمصدر ${on(e.after?.active)}.`;
     const b = on(e.before?.active), a = on(e.after?.active);
     if (b !== 'غير محدد' && a !== 'غير محدد') return `${head}: الحالة اتغيّرت من ${b} إلى ${a}.`;

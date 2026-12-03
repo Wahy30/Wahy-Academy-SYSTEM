@@ -72,8 +72,7 @@ it('return-to-draft and reissue keep the original number on the draft, the list 
   expect(mine.map(e=>e.action).sort()).toEqual(['create','create','reissue','return_to_draft']); // إصدار الأصلية + إصدار البديلة + الرجوع + إعادة الإصدار
   const reissueEv=mine.find(e=>e.action==='reissue')!;
   expect(reissueEv.after).toMatchObject({draft_id:ret.draft_id,reference:ref});
-  const draftEv=audit.find(e=>e.entity==='invoice_drafts'&&e.reference===ref&&e.action==='create')!;
-  expect(draftEv).toBeTruthy();
+  expect(audit.find(e=>e.entity==='invoice_drafts')).toBeUndefined(); // المسودات اتشالت من السجل (رِلي المنسق 7:23 م) — سطر reissue بيقول كل حاجة
 });
 
 it('cancelling the replacement draft brings the voided original back into the list (no row disappears silently)',async()=>{

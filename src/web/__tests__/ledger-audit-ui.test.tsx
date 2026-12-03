@@ -15,9 +15,11 @@ describe('ledger audit screen', () => {
   it('describes each kind of event with the Dot round-56 templates, and only the owner opens the page', () => {
     const LRI = '\u2066', PDI = '\u2069';
     // مقترح دوت (رِلي المنسق 3:01 م): الاسم وقت الحدث من لقطة الحدث فقط؛ تغيير حالة المصدر مش بيحفظ الاسم ← الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»
-    expect(describeEvent(ev({}))).toBe(`مصدر ${LRI}(expense)${PDI} — الاسم وقت الحدث غير مسجّل: الحالة اتغيّرت من مقفول إلى نشط.`);
-    expect(describeEvent(ev({ action: 'create', before: null, after: { code: 'expense', active: 0 } }))).toBe(`مصدر ${LRI}(expense)${PDI} — الاسم وقت الحدث غير مسجّل: اتسجّل كمصدر مقفول.`);
-    expect(describeEvent(ev({ before: null, after: { active: 1 } }))).toBe(`مصدر ${LRI}(expense)${PDI} — الاسم وقت الحدث غير مسجّل: الحالة بعد التغيير: نشط. الحالة السابقة غير متاحة.`);
+    // الاسم وقت الحدث ناقص ← اسم القاموس العربي للنوع + العبارة، ومفيش كود خام (رِلي المنسق 7:22 م)
+    expect(describeEvent(ev({}))).toBe('مصدر ترحيل المصروفات — الاسم وقت الحدث غير مسجّل: الحالة اتغيّرت من مقفول إلى نشط.');
+    expect(describeEvent(ev({ action: 'create', before: null, after: { code: 'expense', active: 0 } }))).toBe('مصدر ترحيل المصروفات — الاسم وقت الحدث غير مسجّل: اتسجّل كمصدر مقفول.');
+    expect(describeEvent(ev({ before: null, after: { active: 1 } }))).toBe('مصدر ترحيل المصروفات — الاسم وقت الحدث غير مسجّل: الحالة بعد التغيير: نشط. الحالة السابقة غير متاحة.');
+    expect(describeEvent(ev({ source_code: 'fx_conversion', before: { active: 0 }, after: { active: 1 } }))).toBe('مصدر تحويل عملة — الاسم وقت الحدث غير مسجّل: الحالة اتغيّرت من مقفول إلى نشط.');
     expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('اتفتح شهر نوفمبر 2026 للترحيل من جديد. السبب: تصحيح.');
     expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('اتقفل شهر نوفمبر 2026 للترحيل.');
     expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'create', source_code: null, account_code: 'bank', before: null, after: { code: 'bank', label: 'البنك الأهلي', account_type: 'asset', active: 1, is_cash_type: 1 } }))).toBe(`حساب البنك الأهلي ${LRI}(bank)${PDI}: اتضاف كحساب أصل (كاش، بنك، محفظة)، نقدي، حالته نشط.`);
@@ -27,8 +29,12 @@ describe('ledger audit screen', () => {
     expect(describeEvent(ev({ entity: 'invoices', action: 'void', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'void', reason_code: 'correction', reason_text: 'اتسجلت بالغلط' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتلغت. السبب: اتسجلت بالغلط.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'return_to_draft', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'void', reason_code: 'duplicate' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: رجعت لمسودة للتعديل بعد الإصدار. السبب: فاتورة مكررة.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'reissue', source_code: null, reference: 'INV-AG6BRHYA', after: { draft_id: 'd1', reference: 'INV-AG6BRHYA', reason_code: 'correction' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعملت مسودة بديلة بتحمل نفس الرقم. السبب: تصحيح.`);
+    // المرجع وقت الحدث (after.reference) مقدّم على الحالي — لو اتسجّل جوه الحدث هو اللي بيتقال
+    expect(describeEvent(ev({ entity: 'invoices', action: 'reissue', source_code: null, reference: 'INV-NEWREF01', after: { draft_id: 'd1', reference: 'INV-AG6BRHYA' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعملت مسودة بديلة بتحمل نفس الرقم.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'void', source_code: null, reference: null, after: { status: 'void' } }))).toBe('فاتورة — المرجع وقت الحدث غير مسجّل: اتلغت.');
-    expect(describeEvent(ev({ entity: 'invoice_drafts', action: 'create', source_code: null, reference: 'INV-AG6BRHYA', after: { total: 900 } }))).toBe(`مسودة فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعملت.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'payment_reversal', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'paid' }, after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعكست دفعة. الحالة اتغيّرت من مسددة إلى مفتوحة.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'credit_note', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'partial' }, after: { status: 'paid' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعمل إشعار دائن. الحالة اتغيّرت من مسددة جزئيًا إلى مسددة.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'create', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتصدرت.`);
     expect(canOpenPage(me('owner'), 'ledgerAudit')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });

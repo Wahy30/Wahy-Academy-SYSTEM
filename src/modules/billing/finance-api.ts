@@ -23,6 +23,10 @@ export const voidInvoiceRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   return c.json(await inv.voidInvoice(ctx, id, payload));
 };
+export const returnToDraftRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  return c.json(await inv.returnToDraft(ctx, id, payload));
+};
 export const confirmInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.confirmDraft(ctx, id, await readJson(c.req.raw))); };
 
 // ── General expense (gate E; addendum: route key billing.recordPayment) ──

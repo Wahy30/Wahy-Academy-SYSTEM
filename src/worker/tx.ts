@@ -265,8 +265,8 @@ export interface AuditRow extends AuditEntry {
 export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO audit_log (id, user_id, actor, entity, entity_id, action, before_json, after_json, request_id, at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      `INSERT INTO audit_log (id, user_id, actor, entity, entity_id, action, before_json, after_json, request_id, at, reason)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
     )
     .bind(
       ulid(),
@@ -279,5 +279,6 @@ export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement
       r.after == null ? null : JSON.stringify(r.after),
       r.requestId,
       r.at,
+      r.reason ?? null,
     );
 }

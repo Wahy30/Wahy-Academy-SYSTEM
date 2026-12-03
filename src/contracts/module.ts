@@ -55,6 +55,8 @@ export interface AuditEntry {
   action: string;
   before?: unknown;
   after?: unknown;
+  /** سبب مقروء (0136) — بيتخزن في عمود audit_log.reason ويتعرض في سجل التغييرات وشاشة التصحيحات. */
+  reason?: string;
 }
 
 /**

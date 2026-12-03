@@ -8,7 +8,7 @@ import { conflict, sha256 } from './validation';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
 import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
-import { confirmInvoiceDraft, voidConfirmedInvoice } from './invoice-lifecycle';
+import { confirmInvoiceDraft, voidConfirmedInvoice, returnInvoiceToDraft } from './invoice-lifecycle';
 import { reversePayment } from './payment-reversals';
 import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
@@ -97,6 +97,49 @@ export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
  *    All reversals and the void are staged in ONE transaction (one batch): if any step is rejected, nothing is written.
  * Needs reversal_reason (8+ chars) only when payments exist. The payment recorder cannot reverse their own payment (existing control), the call then fails with 403 before anything changes for that payment.
  */
+/** Owner-only return of an issued invoice to a draft — owner decision relayed by the coordinator, 3 Dec 2026:
+ *  the supervisor sees ONE invoice keeping its number: issued → draft → edited → issued again with the same reference.
+ *  Internally the issue journal is reversed (append-only ledger), the issued row is voided, and the editable draft
+ *  is the replacement on the same draft root created by the existing lifecycle path. The pre-return image keeps
+ *  showing the original amounts because the voided row is immutable.
+ *  Hard blocks, each with the real reason and the supervisor's fix step (owner error-message rule, 3 Dec 2026):
+ *  any live payment allocation, applied credit, confirmed credit note, pending payment request, live PayPal link,
+ *  locked original or reversal month. Repeating the same call after success reopens the same replacement draft. */
+export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown) {
+  if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
+  const v = body(input), why = v.reason;
+  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'لازم تكتب سبب الإرجاع (من ٣ حروف لـ٣٠٠ حرف). السبب هيظهر في سجل التغييرات.');
+  const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
+  if (!h) return notFound('invoice unavailable');
+  // replay: the 'returned' history row carries no invoice_id, so it is found through the confirmed draft; an already-returned invoice reopens the same replacement draft instead of failing
+  const ret = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE draft_id=?1 AND status='returned'").bind(h.draft_id).first();
+  if (ret) {
+    const next = await ctx.db.prepare('SELECT id FROM invoice_drafts WHERE parent_id=?1 ORDER BY created_at DESC, id DESC LIMIT 1').bind(h.draft_id).first<{ id: string }>();
+    if (next) return { invoice_id: invoiceId, draft_id: next.id, replay: true };
+  }
+  const guards: { sql: string; msg: string }[] = [
+    { sql: "SELECT 1 FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id) LIMIT 1",
+      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها دفعة مسجلة. لو الإلغاء مطلوب، استخدم «إلغاء الفاتورة» من نفس الشاشة — هيعكس الدفعة لرصيد الأسرة الأول.' },
+    { sql: 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1',
+      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن في رصيد أسرة متطبّق عليها. الرصيد المتطبّق مش بيتفك تلقائيًا — راجع الحسابات لفك التخصيص الأول.' },
+    { sql: "SELECT 1 FROM credit_notes n JOIN credit_note_history x ON x.note_id=n.id WHERE n.invoice_id=?1 AND x.status='confirmed' LIMIT 1",
+      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها إشعار دائن مؤكد. التصحيح في الحالة دي بيتعمل بمسار التصحيحات من شاشة التصحيحات.' },
+    { sql: "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1",
+      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع مفتوح عليها. اقفل اللينك الأول من شاشة الفاتورة، وبعدها تقدر ترجعها.' },
+    { sql: "SELECT 1 FROM payment_request_allocations a JOIN payment_requests q ON q.id=a.request_id AND q.currency=a.currency WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND q.status='pending' LIMIT 1",
+      msg: 'مش هينفع ترجع الفاتورة لمسودة لأن في طلب دفع معلق عليها. اعتمد الطلب أو ارفضه الأول من شاشة طلبات الدفع، وبعدها تقدر ترجعها.' },
+  ];
+  for (const g of guards) if (await ctx.db.prepare(g.sql).bind(invoiceId).first()) return conflict(g.msg);
+  const original = await ctx.db.prepare("SELECT posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(invoiceId).first<{ posting_date: string }>();
+  if (original && await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(original.posting_date.slice(0, 7)).first())
+    return conflict('مش هينفع ترجع الفاتورة لمسودة لأن شهر إصدارها اتقفل محاسبيًا. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.');
+  const r = await returnInvoiceToDraft(ctx, { draft_id: h.draft_id, reason_code: 'other', reason_text: why.trim() }, [
+    { sql: "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL)", args: [invoiceId] },
+    { sql: "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payment_request_allocations a JOIN payment_requests q ON q.id=a.request_id AND q.currency=a.currency WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND q.status='pending')", args: [invoiceId] },
+  ]);
+  return { invoice_id: invoiceId, draft_id: r.draft_id, replay: false };
+}
+
 export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   if (actorArgs(ctx)[1] !== 'owner') throw new ApiError('forbidden', 'owner only');
   const v = body(input);

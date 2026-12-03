@@ -4,7 +4,7 @@ import { canOpenPage } from '../../../../web/access';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { canReturn, canVoid, invoiceDocument, returnToDraft, voidInvoice, VOID_REASONS, type InvoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
-import { buildStoredInvoiceModel, invoiceFileName, invoiceReference, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
+import { buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
 
 /** فتح الفاتورة / صورة: بتتجاب من السيرفر وتتبني من السجل المخزن، وبتشتغل لأي فاتورة صادرة. المسودة بتتوضح برسالة بدل صورة. */
 export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose:()=>void;onEditDraft?:(familyId:string,draftId:string)=>void}){
@@ -20,10 +20,10 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
   useEffect(()=>{if(!src)return;let live=true,url='';setFile(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
     const logo=await loadLogo(src.academy.logo_url);
     const blob=await renderInvoicePng(buildStoredInvoiceModel({...src.doc.invoice,reference:src.doc.reference,void_reason:src.doc.void_reason,returned_as_credit:src.doc.returned_as_credit,family_name:src.doc.family_name,family_name_state:src.doc.family_name_state,paid_amount:src.doc.paid_amount,credit_applied:src.doc.credit_applied,credit_note_reduction:src.doc.credit_note_reduction,remaining:src.doc.remaining,lines:src.doc.lines},PACKAGE_LABELS,{lang,academy:src.academy}),logo);
-    if(!live)return;url=URL.createObjectURL(blob);setFile({blob,name:invoiceFileName(src.doc.reference??invoiceReference(id),'png',lang),url});setNote('');
+    if(!live)return;url=URL.createObjectURL(blob);setFile({blob,name:invoiceFileName(src.doc.reference ?? 'invoice','png',lang),url});setNote('');
   }catch(e){if(live)setNote(e instanceof Error&&e.message==='balance unavailable'?'رصيد الفاتورة غير متاح حاليًا، فالتصدير متوقف. حاول بعد لحظات.':'تعذر فتح الفاتورة، حاول مرة أخرى.');}})();return()=>{live=false;if(url)URL.revokeObjectURL(url);};},[src,lang,id]);
   const saveShare=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const out=await shareOrDownload(file.blob,file.name);setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل الصورة؛ راجع تنزيلات الجهاز وابعتها يدويًا للعميل.':'');}catch{setNote('تعذر المشاركة، حاول مرة أخرى.');}finally{sharing.current=false;}};
-  const savePdf=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const {pngToPdf}=await import('./invoice-pdf');const pdf=await pngToPdf(file.blob);const out=await shareOrDownload(pdf,invoiceFileName(src&&'invoice' in src.doc?(src.doc.reference??invoiceReference(id)):invoiceReference(id),'pdf',lang),'application/pdf');setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل ملف PDF؛ راجع تنزيلات الجهاز وابعته يدويًا للعميل.':'');}catch{setNote('تعذر تجهيز ملف PDF، حاول مرة أخرى.');}finally{sharing.current=false;}};
+  const savePdf=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const {pngToPdf}=await import('./invoice-pdf');const pdf=await pngToPdf(file.blob);const out=await shareOrDownload(pdf,invoiceFileName(src&&'invoice' in src.doc?(src.doc.reference ?? 'invoice'):'invoice','pdf',lang),'application/pdf');setNote(out==='shared'?'تم فتح المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'تم طلب تنزيل ملف PDF؛ راجع تنزيلات الجهاز وابعته يدويًا للعميل.':'');}catch{setNote('تعذر تجهيز ملف PDF، حاول مرة أخرى.');}finally{sharing.current=false;}};
   const [voidReason,setVoidReason]=useState(''),[voidOpen,setVoidOpen]=useState(false),[voidBusy,setVoidBusy]=useState(false),[voidText,setVoidText]=useState('');
   const doVoid=async()=>{if(voidBusy||!voidReason||(hasPay&&voidText.trim().length<8))return;setVoidBusy(true);try{await voidInvoice(me,id,voidReason,voidText);setVoidOpen(false);setRetry(n=>n+1);setNote('الفاتورة اتلغت.');}catch(e){setNote(errorText(e));}finally{setVoidBusy(false);}};
   const [retOpen,setRetOpen]=useState(false),[retReason,setRetReason]=useState(''),[retBusy,setRetBusy]=useState(false);

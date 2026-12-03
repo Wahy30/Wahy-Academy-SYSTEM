@@ -30,9 +30,10 @@ describe('finance correction routes', () => {
   });
   it('lists an overdue invoice with its balance, then marks it once', async () => {
     const { id, f } = await invoice((await createCard('+12025550141')).family.id);
+    const ref = (await env.DB.prepare('SELECT reference FROM invoices WHERE id=?1').bind(id).first<{ reference: string }>())!.reference;
     const list = await req('GET', '/billing/overdue?currency=USD', 'admin');
     expect(list.status).toBe(200);
-    expect(list.json.invoices.filter((i: { id: string }) => i.id === id)).toEqual([expect.objectContaining({ id, family_id: f, total: 1000, allocated: 0, balance: 1000, marked: false, currency: 'USD' })]);
+    expect(list.json.invoices.filter((i: { id: string }) => i.id === id)).toEqual([expect.objectContaining({ id, family_id: f, total: 1000, allocated: 0, balance: 1000, marked: false, currency: 'USD', reference: ref })]);
     expect(list.json.grace_days).toBe(7);
     const emit = await req('POST', '/billing/overdue/emit', 'admin', { currency: 'USD' });
     expect(emit.status).toBe(200); expect(emit.json.event_ids.length).toBeGreaterThanOrEqual(1);
@@ -54,9 +55,10 @@ describe('finance correction routes', () => {
     await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,created_by,updated_at) VALUES(?1,?2,'payment',300,'USD',?3,?4,?5,NULL,?3,'user:u_admin',?3)", pay, f, at, 'a'.repeat(63) + '1', 'b'.repeat(63) + '2');
     await run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at) VALUES(?1,?2,?3,'USD',300,'partial',?4,?4)", alloc, pay, id, at);
     await run("UPDATE invoices SET status='partial' WHERE id=?1", id);
+    const ref = (await env.DB.prepare('SELECT reference FROM invoices WHERE id=?1').bind(id).first<{ reference: string }>())!.reference;
     const r = await req('GET', '/billing/payments/' + pay + '/allocations', 'admin');
     expect(r.status).toBe(200);
-    expect(r.json.allocations).toEqual([expect.objectContaining({ id: alloc, invoice_id: id, amount: 300, invoice_status: 'partial', invoice_balance: 700 })]);
+    expect(r.json.allocations).toEqual([expect.objectContaining({ id: alloc, invoice_id: id, amount: 300, invoice_status: 'partial', invoice_balance: 700, invoice_reference: ref })]);
   });
   it('refund setup lists the other owner/admin and whether refunds are switched on', async () => {
     const off = await req('GET', '/billing/refund-setup', 'admin');

@@ -50,7 +50,7 @@ it('issue date comes from the stored id time in Cairo, never today, and is unava
   expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS', { lang: 'ar' }).issued).toBe('\u20663\u2069 ديسمبر \u20662026\u2069');
   expect(buildInvoiceImageModel(facts, data, t + 'ABCDEFGHJKMNPQRS', { lang: 'ar' }).due).toBe('\u20669\u2069 ديسمبر \u20662026\u2069');
   expect(buildInvoiceImageModel(facts, data, '!!').issued).toBe('N/A');
-  expect(buildInvoiceImageModel(facts, data, 'X').reference).toBe('INV-X');
+  expect(buildInvoiceImageModel(facts, data, 'X').reference).toBe('—'); // مفيش رقم مخترع: المرجع من المخزن بس
 });
 it('refuses to build when family, currency or totals do not match', () => {
   const id = '01JABCDEFGHJKMNPQRSTVW1234';
@@ -61,7 +61,7 @@ it('refuses to build when family, currency or totals do not match', () => {
   const m = buildInvoiceImageModel(facts, data, id);
   expect(m.totals.map(t => t.label)).toEqual(['Subtotal', 'Total discounts', 'Invoice total after discount']);
   expect(m.footer[0]!.text).toBe('This is a subscription invoice, not a payment receipt');
-  expect(m.reference).toBe('INV-STVW1234');
+  expect(m.reference).toBe('—'); // مفيش رقم مخترع: بلا مرجع مخزن ← «—» والحدث بيتسجل (رِلي المنسق 7:35 م)
   expect(m.period).toBe('1 December 2026 – 31 December 2026'); // النهاية المخزنة غير شاملة ← آخر يوم خدمة
   expect(m.due).toBe('9 December 2026');
 });
@@ -162,7 +162,8 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   expect(labels(fullCredit, 'ar')).toContain('مسدد من الرصيد');
   const noteOnly = { status: 'paid', paid_amount: 0, credit_applied: 0, credit_note_reduction: 6000, remaining: 0 };
   expect(labels(noteOnly)).toEqual(['Invoice total', 'Reduced by credit note', 'Amount due']);
-  expect(labels(noteOnly, 'ar')).toContain('مخصوم بإشعار دائن');
+  // رِلي المنسق 8:19 م: الرصيد المطبق يتسمى «رصيد من الأسرة» في الصورة زي رسالة الشاشة.
+  expect(labels(noteOnly, 'ar')).toContain('رصيد من الأسرة');
   const cashOnly = { status: 'paid', paid_amount: 6000, credit_applied: 0, credit_note_reduction: 0, remaining: 0 };
   expect(labels(cashOnly)).toEqual(['Invoice total', 'Paid', 'Amount due']);
   expect(labels(cashOnly, 'ar')).toEqual(['إجمالي الفاتورة', 'المدفوع', 'المبلغ المستحق']); // م214: مفيش «مدفوع نقدًا» ولا «من الرصيد»

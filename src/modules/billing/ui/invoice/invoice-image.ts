@@ -1,5 +1,5 @@
 import { moneyText } from '../money';
-import { statusLabels } from '../parts';
+import { noInvoiceReference, statusLabels } from '../parts';
 import type { Facts, FamilyData } from './types';
 
 export type InvoiceLang = 'en' | 'ar';
@@ -23,7 +23,7 @@ export interface InvoiceImageModel {
 }
 const TEXT = {
   ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'رصيد من الأسرة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
   en: { na: 'N/A', fam: 'Unnamed family', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
     subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
@@ -67,8 +67,6 @@ export function buildFooter(a: AcademyInfo, lang: InvoiceLang): InvoiceFooterRow
   return rows;
 }
 
-/** رقم الفاتورة المخزن مفيش غير الـ id؛ بنعرض آخر 6 بس ('رقم …xxxxxx') والـ id الكامل مش بيتكتب في الصورة. */
-export const invoiceReference = (id: string) => 'INV-' + id.slice(-8);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** DD/MM/YYYY بأرقام غربية من تاريخ yyyy-mm-dd. */
 export const dmy = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : 'غير متاح';
@@ -106,8 +104,10 @@ const addDays = addDay;
 function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: string | null, ps: string, pe: string, due: string, currency: string, familyState?: string | null, ref?: string) {
   const T = TEXT[lang], na = T.na, name = (lang === 'en' ? academy.name_en || academy.name : academy.name || academy.name_en).trim(), issued = issueDate(id, lang);
   const range = lang === 'ar' ? 'من ' + longDate(ps, lang) + ' إلى ' + longDate(addDays(pe, -1), lang) : longDate(ps, lang) + ' – ' + longDate(addDays(pe, -1), lang);
+  // المرجع من العمود بس (رِلي المنسق 7:35 م): مفيش رقم مخترع من المعرف. فاتورة مرحّلة بلا مرجع = خطأ داتا يتسجّل بوضوح، ومكان الرقم بيبقى الشرطة noInvoiceReference.
+  if (ref === undefined) console.error('invoice without stored reference', JSON.stringify({ invoice_id: id }));
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: familyOr(family, T, familyState), reference: ref ?? invoiceReference(id), issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: familyOr(family, T, familyState), reference: ref ?? noInvoiceReference, issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -115,7 +115,7 @@ function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total
 }
 export interface BuildOptions { lang?: InvoiceLang; academy?: AcademyInfo; now?: Date; reference?: string }
 // رِلي المنسق 2:39 م (QA): الفوتر بيطبع بتوقيت القاهرة فعلًا (en-GB + Africa/Cairo)، والتعديل هنا 12 ساعة بـ ص/م وAM/PM — التوقيت نفسه ماتغيرش.
-const cairoParts = (now: Date) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now); const g = (t: string) => p.find(x => x.type === t)?.value ?? ''; const h = Number(g('hour')), h12 = h % 12 === 0 ? 12 : h % 12; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: `${h12}:${g('minute')} ${h < 12 ? 'AM' : 'PM'}`, timeAr: `${h12}:${g('minute')} ${h < 12 ? 'ص' : 'م'}` }; };
+const cairoParts = (now: Date) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now); const g = (t: string) => p.find(x => x.type === t)?.value ?? ''; const h = Number(g('hour')), h12 = h % 12 === 0 ? 12 : h % 12; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: `${h12}:${g('minute')} ${h < 12 ? 'AM' : 'PM'}`, hm: `${h12}:${g('minute')}`, mer: h < 12 ? 'ص' : 'م' }; };
 export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: string, opt: BuildOptions = {}): InvoiceImageModel {
   validateInvoiceExport(facts, data);
   const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, facts.currency);
@@ -167,8 +167,9 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
       if (cash + credit + note + rem !== inv.total) throw new Error('balance unavailable');
       extra.push({ label: T.amountDue, value: m(rem) });
     }
-    const { timeAr } = cairoParts(opt.now ?? new Date());
-    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + (lang === 'ar' ? '، ' + isolateLtr(timeAr) + ' بتوقيت القاهرة' : ', ' + time + ' Cairo time');
+    // رِلي المنسق 8:19 م: «8:18 م» مش «م 8:18» — الرقم يتعزل LTR لوحده والـ ص/م تفضل في سياق السطر.
+    const { hm, mer } = cairoParts(opt.now ?? new Date());
+    if (balance && (balance.kind === 'partial' || balance.kind === 'unpaid')) asOf = T.asOf + ' ' + longDate(date, lang) + (lang === 'ar' ? '، ' + isolateLtr(hm) + ' ' + mer + ' بتوقيت القاهرة' : ', ' + time + ' Cairo time');
   }
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency, inv.family_name_state, inv.reference ?? undefined),

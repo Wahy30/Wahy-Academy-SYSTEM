@@ -63,7 +63,7 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
   ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:'open'},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
   // الرقم واحد في كل مكان (أحمد 6:54 م، الشكل المتفق عليه 6:55 م): المسودة البديلة بتحمل مرجع الفاتورة الأصلية المخزن.
-  const origRef=next?((await ctx.db.prepare('SELECT reference FROM invoices WHERE id=?1').bind(d.invoice_id).first<{reference:string|null}>())?.reference??('INV-'+d.invoice_id.slice(-8))):null;
+  const origRef=next?((await ctx.db.prepare('SELECT reference FROM invoices WHERE id=?1').bind(d.invoice_id).first<{reference:string|null}>())?.reference??null):null; // المرجع من العمود بس (رِلي المنسق 7:35 م): أصلية بلا مرجع مخزن = خطأ داتا، والبديلة بتاخد رقم تسلسلي جديد عند الإصدار
   const replacement=next&&policy?await stageDraft(ctx,next,policy,d,origRef??undefined):null;
   // سجل التغييرات (رِلي المنسق 7:13 م): reissue على الفاتورة الأصلية بيربطها بالمسودة البديلة — من غيره الشاشة كانت هتعرض الإلغاء والرجوع صف متماثل وإعادة الإصدار لاشيء.
   if(replacement)ctx.tx.audit({entity:'invoices',entityId:d.invoice_id,action:'reissue',after:{draft_id:replacement.draft_id,reference:origRef,reason_code:why,...(reasonText===null?{}:{reason_text:reasonText})}});

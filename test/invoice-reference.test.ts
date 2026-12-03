@@ -29,7 +29,8 @@ async function fixture(){
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)",s,c,f,t,at);
   return {family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount:{mode:'amount',value:100},lines:[{subscription_id:s,currency:'USD',amount:1000,discount:{mode:'amount',value:0}}]};
 }
-const refOf=(id:string)=>'INV-'+id.slice(-8);
+const storedRef=async(id:string)=>(await one<{reference:string|null}>('SELECT reference FROM invoices WHERE id=?1',id))!.reference!;
+const SEQ=/^INV-\d{8}$/;
 const doc=async(id:string)=>(await (await call(frt,'GET','/api/billing/invoices/'+id+'/document',{role:'admin'})).json()) as Record<string,never>;
 const list=async()=>((await (await call(frt,'GET','/api/billing/invoices',{role:'admin'})).json()) as {rows:{id:string;reference?:string|null;origin_invoice_id?:string|null;status:string}[]}).rows;
 const drafts=async()=>((await (await call(frt,'GET','/api/billing/invoice-drafts',{role:'admin'})).json()) as {rows:{id:string;reference?:string|null;returned?:boolean;origin_invoice_id?:string|null}[]}).rows;
@@ -38,15 +39,16 @@ const correction=(id:string)=>({draft_id:id,reason_code:'correction'});
 it('first issue stores its own reference once; document and list read the same value',async()=>{
   const b=await fixture(),d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
   expect(await one<{reference:string|null}>('SELECT reference FROM invoice_drafts WHERE id=?1',d.draft_id)).toMatchObject({reference:null});
-  expect(await one<{reference:string|null}>('SELECT reference FROM invoices WHERE id=?1',inv.invoice_id)).toMatchObject({reference:refOf(inv.invoice_id)});
-  expect((await doc(inv.invoice_id) as never as {reference:string}).reference).toBe(refOf(inv.invoice_id));
+  const ref1=await storedRef(inv.invoice_id);
+  expect(ref1).toMatch(SEQ); // تسلسلي مخزن وقت الإصدار، مش مشتق من المعرف (رِلي المنسق 8:03 م)
+  expect((await doc(inv.invoice_id) as never as {reference:string}).reference).toBe(ref1);
   const row=(await list()).find(r=>r.id===inv.invoice_id)!;
-  expect(row.reference).toBe(refOf(inv.invoice_id));expect(row.origin_invoice_id??inv.invoice_id).toBe(inv.invoice_id); // أول إصدار: أول فاتورة مؤكدة في سلسلته هي نفسه — الزر بيظهر بس لما تختلف
+  expect(row.reference).toBe(ref1);expect(row.origin_invoice_id??inv.invoice_id).toBe(inv.invoice_id); // أول إصدار: أول فاتورة مؤكدة في سلسلته هي نفسه — الزر بيظهر بس لما تختلف
 });
 
 it('return-to-draft and reissue keep the original number on the draft, the list and both documents',async()=>{
   const b=await fixture(),d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
-  const ref=refOf(inv.invoice_id);
+  const ref=await storedRef(inv.invoice_id);
   const ret=await returnInvoiceToDraft(ctx(),correction(d.draft_id));expect(ret.invoice_id).toBe(inv.invoice_id);
   // المسودة البديلة بتحمل مرجع الأصلية (مخزن، مش محسوب)
   expect(await one<{reference:string|null}>('SELECT reference FROM invoice_drafts WHERE id=?1',ret.draft_id!)).toMatchObject({reference:ref});
@@ -81,7 +83,7 @@ it('cancelling the replacement draft brings the voided original back into the li
   expect((await list()).some(r=>r.id===inv.invoice_id)).toBe(false);
   await cancelInvoiceDraft(ctx(),correction(ret.draft_id!));
   const row=(await list()).find(r=>r.id===inv.invoice_id)!;
-  expect(row.status).toBe('void');expect(row.reference).toBe(refOf(inv.invoice_id));
+  expect(row.status).toBe('void');expect(row.reference).toBe(await storedRef(inv.invoice_id));
 });
 
 // مرآة rollback-0137.sql المسلّم للمنسق — لو الملف اتغير حدّث الاختبار ده. لازم يفضل آخر اختبار في الملف: بيسقط العمودين.

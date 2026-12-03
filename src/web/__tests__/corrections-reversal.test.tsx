@@ -7,7 +7,7 @@ import { Corrections } from '../../modules/billing/ui/Corrections';
 const me: Me = { user: { id: 'fictional-owner', name: 'تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'settings.manage', 'families.read', 'account.self'] };
 const PAY = '01J00000000000000000000001', PAY2 = '01J00000000000000000000002', INV = '01J00000000000000000000009', FAM = '01J00000000000000000000008';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
-const facts = (id: string, reversed = false) => ({ payment: { id, family_id: FAM, amount: 12000, currency: 'USD', paid_at: '2026-11-30T10:00:00.000Z', kind: 'payment', reversed, refunded: 0 }, allocations: [{ id: '01J00000000000000000000007', invoice_id: INV, amount: 12000, invoice_status: reversed ? 'open' : 'paid', invoice_balance: reversed ? 12000 : 0 }] });
+const facts = (id: string, reversed = false) => ({ payment: { id, family_id: FAM, amount: 12000, currency: 'USD', paid_at: '2026-11-30T10:00:00.000Z', kind: 'payment', reversed, refunded: 0 }, allocations: [{ id: '01J00000000000000000000007', invoice_id: INV, amount: 12000, invoice_status: reversed ? 'open' : 'paid', invoice_balance: reversed ? 12000 : 0, invoice_reference: 'INV-00000009' }] });
 describe('payment reversal form', () => {
   let host: HTMLDivElement, root: Root, fetch: ReturnType<typeof vi.fn>, reversed: boolean;
   beforeEach(() => {
@@ -110,7 +110,7 @@ describe('overdue table invoice id (QA على 02l)', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     const fetch = vi.fn(async (u: string) => {
       const url = String(u);
-      if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [{ id: INV, family_id: FAM, due_date: '2026-11-20', total: 4000, allocated: 0, balance: 4000, currency: 'USD', marked: false }] });
+      if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [{ id: INV, family_id: FAM, due_date: '2026-11-20', total: 4000, allocated: 0, balance: 4000, currency: 'USD', marked: false, reference: 'INV-00000009' }] });
       if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
       return json({ families: [{ id: FAM, parent_name: 'أسرة وهمية' }], teachers: [], rows: [], next_cursor: null });
     });
@@ -120,7 +120,7 @@ describe('overdue table invoice id (QA على 02l)', () => {
   it('خلية رقم الفاتورة عليها class الاقتطاع وtitle بالرقم الكامل', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const cell = host.querySelector('.overdue-table .cell-id')!;
-    expect(cell.textContent).toBe("فاتورة …000009");
+    expect(cell.textContent).toBe("فاتورة INV-00000009");
     expect(cell.getAttribute('title')).toBe(INV);
     expect(cell.getAttribute('dir')).toBe('ltr');
   });

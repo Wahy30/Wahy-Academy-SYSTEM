@@ -131,6 +131,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const shaped=page.map(r=>{
     const fam=fams.get(r.family_id),base={...r,family_name:human?fam?.name??null:null,family_name_state:human?fam?.state??'unknown':'unknown'};
     if(kind!=='invoices')return base;
+    if((base as {reference?:string|null}).reference==null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:r.id}));
     const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;
     const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;
     // FIN-47: paid_amount نقدي بس زي المستند، والمسدد الكلي في settled — اسمين لرقمين مختلفين، مش اسم واحد لرقمين.
@@ -152,7 +153,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
     // family_id مع الحالة: دايالوج المسودة بيقدّم زر «فتح شاشة الإصدار» للأسرة صاحبة المسودة (طلب أحمد ٢:٢٠ ص)
     const d=await ctx.db.prepare('SELECT h.status AS status,h.invoice_id AS invoice_id,d.family_id AS family_id,d.reference AS reference FROM invoice_draft_history h JOIN invoice_drafts d ON d.id=h.draft_id WHERE h.draft_id=?1 ORDER BY h.version DESC LIMIT 1').bind(id).first<{status:string;invoice_id:string|null;family_id:string;reference:string|null}>();
     if(!d)throw new ApiError('not_found','invoice not found');
-    return {draft:{status:d.status,invoice_id:d.invoice_id,family_id:d.family_id,reference:d.reference??('INV-'+id.slice(-8))}};
+    return {draft:{status:d.status,invoice_id:d.invoice_id,family_id:d.family_id,reference:d.reference}}; // المرجع من العمود بس: مسودة بلا مرجع مخزن ← null والشاشة بتقول «مسودة» (رِلي المنسق 7:35 م)
   }
   const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
     FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
@@ -170,6 +171,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const rr=inv.status==='void'?await ctx.db.prepare("SELECT COALESCE(SUM(CASE WHEN EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id AND r.mode='to_credit') THEN a.amount ELSE 0 END),0) AS n,COALESCE(SUM(a.amount),0) AS every FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL").bind(id).first<{n:number;every:number}>():null;
   const returnedOk=rr&&Number.isSafeInteger(rr.n)&&Number.isSafeInteger(rr.every)&&rr.n>=0&&rr.n<=rr.every?rr.n:null;
   if(rr&&returnedOk===null)console.error('returned_as_credit out of range',JSON.stringify({invoice_id:id,returned:rr.n,allocated:rr.every}));
-  // رقم الفاتورة المعروض: عمود مخزّن (0137) — المسودة البديلة وإعادة الإصدار بتوارث مرجع الأصلية، وكل الشاشات بتقرأ نفس القيمة (أحمد 6:54 م).
-  return {invoice:inv,reference:inv.reference??('INV-'+inv.id.slice(-8)),void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:fams.get(inv.family_id)?.name??null,family_name_state:fams.get(inv.family_id)?.state??'unknown',paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
+  // رقم الفاتورة المعروض: عمود مخزّن (0137) — المسودة البديلة وإعادة الإصدار بتوارث مرجع الأصلية، وكل الشاشات بتقرأ نفس القيمة (أحمد 6:54 م). مفيش اشتقاق من المعرف: null على فاتورة مرحّلة خطأ داتا يتسجّل (رِلي المنسق 7:35 م).
+  if(inv.reference===null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:inv.id}));
+  return {invoice:inv,reference:inv.reference,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:fams.get(inv.family_id)?.name??null,family_name_state:fams.get(inv.family_id)?.state??'unknown',paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

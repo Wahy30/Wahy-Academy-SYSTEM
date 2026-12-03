@@ -18,17 +18,18 @@ const currencyOf = (v: unknown): Currency => (CURRENCIES as readonly string[]).i
 export const overdueList: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'C'), q = noQuery(c, ['currency']), currency = currencyOf(q.currency?.[0]);
   const grace = (await readOverdueSettings(ctx.db))['finance.overdue_grace_days'], cutoff = addDays(cairoToday(ctx.now), -grace);
-  const { results } = await ctx.db.prepare(`SELECT i.id,i.family_id,i.due_date,i.total,i.currency,i.status,${ALLOCATED} AS allocated,
+  const { results } = await ctx.db.prepare(`SELECT i.id,i.family_id,i.reference,i.due_date,i.total,i.currency,i.status,${ALLOCATED} AS allocated,
       EXISTS(SELECT 1 FROM events e WHERE e.name='invoice.overdue' AND json_extract(e.payload_json,'$.invoiceId')=i.id) AS marked
     FROM invoices i WHERE i.currency=?1 AND i.due_date<?2 AND i.deleted_at IS NULL AND i.status IN ('open','partial')
       AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')}) ORDER BY i.due_date,i.id LIMIT 200`).bind(currency, cutoff)
-    .all<{ id: string; family_id: string; due_date: string; total: number; currency: Currency; status: string; allocated: number; marked: number }>();
+    .all<{ id: string; family_id: string; reference: string | null; due_date: string; total: number; currency: Currency; status: string; allocated: number; marked: number }>();
   // م214: العدد والمتبقي من تجميع SQL على المجموعة كلها (مش على أول ٢٠٠ صف). truncated لو الصفوف المعروضة أقل من الإجمالي.
   const agg = await ctx.db.prepare(`SELECT COUNT(*) AS n,COALESCE(SUM(i.total-${ALLOCATED}),0) AS bal,COALESCE(SUM(CASE WHEN i.total-${ALLOCATED}<0 THEN 1 ELSE 0 END),0) AS bad
     FROM invoices i WHERE i.currency=?1 AND i.due_date<?2 AND i.deleted_at IS NULL AND i.status IN ('open','partial') AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')})`).bind(currency, cutoff).first<{ n: number; bal: number; bad: number }>();
   const okAgg = !!agg && Number.isSafeInteger(agg.n) && Number.isSafeInteger(agg.bal) && agg.bad === 0;
   const summary = { count: agg?.n ?? results.length, balance: okAgg ? agg.bal : null, truncated: !!agg && agg.n > results.length };
-  return c.json({ currency, grace_days: grace, cutoff, summary, invoices: results.map((r) => ({ ...r, balance: r.total - r.allocated, marked: r.marked === 1 })) });
+  // المرجع من العمود بس (رِلي المنسق 7:35 م): فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل بوضوح، مفيش رقم مخترع من المعرف.
+  return c.json({ currency, grace_days: grace, cutoff, summary, invoices: results.map((r) => { if (r.reference === null) console.error('posted invoice without stored reference', JSON.stringify({ invoice_id: r.id })); return { ...r, balance: r.total - r.allocated, marked: r.marked === 1 }; }) });
 };
 /** Records invoice.overdue for the next bounded batch (the tasks module opens the follow-up). */
 export const overdueEmit: RouteHandler = async (c) => {
@@ -46,7 +47,8 @@ export const paymentAllocations: RouteHandler = async (c) => {
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
     .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
   if (!p) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
-  const { results } = await ctx.db.prepare(`SELECT a.id,a.invoice_id,a.amount,i.status AS invoice_status,i.total-(${ALLOCATED}) AS invoice_balance FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.id LIMIT 50`).bind(id).all<{ id: string; invoice_id: string; amount: number; invoice_status: string; invoice_balance: number }>();
+  const { results } = await ctx.db.prepare(`SELECT a.id,a.invoice_id,a.amount,i.reference AS invoice_reference,i.status AS invoice_status,i.total-(${ALLOCATED}) AS invoice_balance FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.id LIMIT 50`).bind(id).all<{ id: string; invoice_id: string; amount: number; invoice_reference: string | null; invoice_status: string; invoice_balance: number }>();
+  for (const r of results) if (r.invoice_reference === null) console.error('posted invoice without stored reference', JSON.stringify({ invoice_id: r.invoice_id }));
   return c.json({ payment: { ...p, reversed: p.reversed === 1 }, allocations: results });
 };
 export const reversePaymentRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await reversePayment(ctx, await readJson(c.req.raw))); };

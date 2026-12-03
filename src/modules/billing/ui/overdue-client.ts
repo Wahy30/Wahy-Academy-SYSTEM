@@ -3,7 +3,7 @@ import type { Currency } from '../../../contracts/types';
 import { api, HttpError, type Me } from '../../../web/api';
 import { canOpenPage } from '../../../web/access';
 
-export type Overdue = { id: string; family_id: string; due_date: string; total: number; allocated: number; balance: number; marked: boolean; currency: Currency };
+export type Overdue = { id: string; family_id: string; reference?: string | null; due_date: string; total: number; allocated: number; balance: number; marked: boolean; currency: Currency };
 export type OverdueList = { currency: Currency; grace_days: number; cutoff: string; invoices: Overdue[]; summary?: { count: number; balance: number | null; truncated: boolean } };
 export type OverdueSummary = { currency: Currency; count: number; balance: number | null; truncated?: boolean };
 

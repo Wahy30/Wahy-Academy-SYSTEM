@@ -63,7 +63,7 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect((await overdueSummaryForAssistant(env.DB,'2026-06-01')).map(r=>[r.n,Number(r.total)])).toEqual([[1,600]]);
   // a draft (second, unconfirmed, other period) returns its status and no image data
   const d2=await createInvoiceDraft(ctx(),{...b,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'} as never);
-  const rd=await doc(d2.draft_id);expect(rd.status).toBe(200);expect(await rd.json()).toEqual({draft:{status:'draft',invoice_id:null,family_id:b.family_id,reference:'INV-'+d2.draft_id.slice(-8)}}); // reference (0137): مسودة جديدة بمرجع مشتق من معرفها؛ البديلة بتحمل مرجع الأصلية // family_id: زر «فتح شاشة الإصدار» في دايالوج المسودة محتاج يعرف الأسرة (طلب أحمد ٢:٢٠ ص)
+  const rd=await doc(d2.draft_id);expect(rd.status).toBe(200);expect(await rd.json()).toEqual({draft:{status:'draft',invoice_id:null,family_id:b.family_id,reference:null}}); // المرجع من العمود بس (رِلي المنسق 7:35 م): مسودة جديدة بلا مرجع مخزن ← null، مفيش اشتقاق من المعرف؛ البديلة بتحمل مرجع الأصلية // family_id: زر «فتح شاشة الإصدار» في دايالوج المسودة محتاج يعرف الأسرة (طلب أحمد ٢:٢٠ ص)
   // open drafts list for the billing list: only the unconfirmed draft, never the confirmed one
   const open=d2;
   const lr=await call(frt,'GET','/api/billing/invoice-drafts',{role:'admin'});expect(lr.status).toBe(200);

@@ -10,7 +10,7 @@ import { moneyText, parseMinor, splitMatches } from '../../modules/billing/ui/mo
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',family='01ARZ3NDEKTSV4RRFFQ69G5FAW',payment='01ARZ3NDEKTSV4RRFFQ69G5FAX';
 const owner:Me={user:{id:'fictional-owner',name:'مالك تجريبي',username:'fake',role:'owner',totp_enabled:true,mfa_required:true},permissions:['billing.read','billing.recordPayment','settings.manage']};
 const sales:Me={...owner,user:{...owner.user,id:'fictional-sales',role:'sales'},permissions:['billing.recordPayment','families.read']};
-const invoice:Invoice={id,family_id:family,period_start:'2026-11-01',period_end:'2026-12-01',due_date:'2026-11-10',currency:'USD',total:4800,status:'partial'};
+const invoice:Invoice={id,family_id:family,period_start:'2026-11-01',period_end:'2026-12-01',due_date:'2026-11-10',currency:'USD',total:4800,status:'partial',reference:'INV-Q69G5FAV'};
 const response=(data:unknown)=>new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
 const noDrafts=(f:(url:string)=>Response|Promise<Response>)=>vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):f(url));
 describe('billing screen pilot',()=>{
@@ -22,7 +22,7 @@ describe('billing screen pilot',()=>{
   it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain('مدفوعة جزئيًا');expect(host.textContent).toContain('الرصيد غير متوفر');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
   it('provides desktop tables and mobile row cards with labelled values, actions and one gap note',async()=>{
     const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',status:'pending',created_by:'user:fictional-other',reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};
-    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:url.includes('/billing/payment-requests')?[row]:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:row.paid_at}]:[invoice,{...invoice,id:payment}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:url.includes('/billing/payment-requests')?[row]:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:row.paid_at}]:[invoice,{...invoice,id:payment,reference:'INV-Q69G5FAX'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Billing me={owner}/>));
     const cards=()=>Array.from(host.querySelectorAll('.billing-mobile-rows .billing-row-card'));
     const labels=(card:Element)=>Array.from(card.querySelectorAll('dt')).map(d=>d.textContent);
@@ -31,11 +31,11 @@ describe('billing screen pilot',()=>{
     await click('المدفوعات');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('المدفوعات');expect(labels(cards()[0]!)).toEqual(['المبلغ','تاريخ الدفع (القاهرة)','النوع','الوسيلة']);expect(cards()[0]?.querySelector('details bdi')?.textContent).toBe(payment);expect(host.querySelector('.billing-list-heading button')?.textContent).toBe('تحديث');expect(cards()[0]?.querySelector('footer button')?.textContent).toBe('عرض التخصيص');
     await click('طلبات الدفع');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('طلبات الدفع');expect(labels(cards()[0]!)).toEqual(['المبلغ','تاريخ الدفع (القاهرة)','الحالة']);expect(Array.from(cards()[0]!.querySelectorAll('footer button')).map(b=>b.textContent)).toEqual(['التفاصيل','تأكيد','رفض']);
   });
-  it('shows open drafts as «مسودة» rows with a «مسودة INV-…» reference (not an invoice number) and keeps them out of the invoice counts',async()=>{
+  it('shows open drafts as «مسودة» rows with no number (a draft has no invoice number) and keeps them out of the invoice counts',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB1';
     const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Billing me={owner}/>));
-    expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).toContain('مسودة INV-'+draftId.slice(-8));expect(host.textContent).toContain('مسودة، لسه ما اتحسبش');expect(host.textContent).not.toContain('فاتورة INV-'+draftId.slice(-8));expect(host.textContent).not.toContain(draftId);
+    expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-'+draftId.slice(-8));expect(host.textContent).toContain('لسه ما اتحسبش');expect(host.textContent).not.toContain('مسودة، لسه ما اتحسبش');expect(host.textContent).not.toContain(draftId);
     expect(host.querySelector('.billing-summary')?.textContent).toContain('فواتير الصفحة1');
     const opt=[...host.querySelectorAll('option')].map(o=>o.textContent);expect(opt).toContain('مسودة');
     const sel=host.querySelector('select') as HTMLSelectElement;await act(async()=>{sel.value='draft';sel.dispatchEvent(new Event('change',{bubbles:true}));});

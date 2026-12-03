@@ -4,13 +4,29 @@
 import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { ApiError } from '../../contracts/api';
+import { fields,sourceId,code,date,guardActor,ledgerConflict } from './ledger-common';
 import { amount,currency,correctionKey } from './correction-common';
 import { payrollDay,payrollVersion } from './payroll';
 import { expenseCategory } from './expenses';
 import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
 
+// قرارات المنسق (رِلي 3:21:01 م): بند 4 — نطاق مستقل payroll.* بدل billing.recordPayment؛ بند 2 — الأدمن مسودة بس (إنشاء/تعديل/إلغاء/قراءة)، والاعتماد/العكس/الصرف للمالك والمحاسب في م230.
+function staffScope(ctx:Ctx,permission:'payroll.read'|'payroll.manage'){if(ctx.auth.permission!==permission||ctx.auth.scope!=='all')throw new ApiError('forbidden','staff payroll scope is not supported');}
+async function staffPayrollWrite(ctx:Ctx){
+  staffScope(ctx,'payroll.manage');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff payroll administration required');
+  const args=[p.userId,p.role];
+  if(!await ctx.db.prepare("SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL").bind(...args).first())throw new ApiError('forbidden','staff payroll actor unavailable');
+  return args;
+}
+async function staffPayrollRead(ctx:Ctx){
+  staffScope(ctx,'payroll.read');
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','staff payroll read required');
+}
 export interface StaffPayrollInput{staff_member_id:string;currency:Currency;amount:number;period_start:string;period_end:string}
 interface Membership{staff_member_version:number;department_code:string;department_version:number;counts_as_acquisition_cost:number;category_code:string}
 export type StaffPayrollFacts=StaffPayrollInput&Membership;
@@ -57,28 +73,45 @@ function replay(e:StaffPayrollState,v:StaffPayrollInput,actor:string){
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export async function createStaffPayroll(ctx:Ctx,raw:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(raw,['payroll','idempotency_key']),f=input(ctx,v.payroll),key=await correctionKey('staff_payroll',v.idempotency_key),old=await firstByKey(ctx.db,key);
+  const actor=await staffPayrollWrite(ctx),v=fields(raw,['payroll','idempotency_key']),f=input(ctx,v.payroll),key=await correctionKey('staff_payroll',v.idempotency_key),old=await firstByKey(ctx.db,key);
   if(old)return replay(old,f,ctx.tx.actor);
   const id=ulid(),resolved=await resolveFacts(ctx,f);await guardOverlap(ctx,id,f);guardActor(ctx,actor);
   ctx.tx.run('INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4)',[id,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'staff_payroll_documents',entityId:id,action:'create',after:{currency:f.currency,amount:f.amount}});
   stageHistory(ctx,id,1,'draft',resolved);
-  try{await ctx.tx.commit();}catch(e){if(!isConflict(e))throw e;const winner=await firstByKey(ctx.db,key);if(winner){await ledgerAuth(ctx);return replay(winner,f,ctx.tx.actor);}return conflict('staff payroll changed; reload');}
+  try{await ctx.tx.commit();}catch(e){if(!isConflict(e))throw e;const winner=await firstByKey(ctx.db,key);if(winner){await staffPayrollWrite(ctx);return replay(winner,f,ctx.tx.actor);}return conflict('staff payroll changed; reload');}
   return {payroll_id:id,version:1};
 }
 export async function reviseStaffPayroll(ctx:Ctx,raw:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(raw,['payroll_id','expected_version','payroll']),id=sourceId(v.payroll_id),n=payrollVersion(v.expected_version),f=input(ctx,v.payroll),e=await staffPayrollState(ctx.db,id);
+  const actor=await staffPayrollWrite(ctx),v=fields(raw,['payroll_id','expected_version','payroll']),id=sourceId(v.payroll_id),n=payrollVersion(v.expected_version),f=input(ctx,v.payroll),e=await staffPayrollState(ctx.db,id);
   if(!e||e.status!=='draft'||e.version!==n||e.staff_member_id!==f.staff_member_id)return conflict('staff payroll draft changed');
   const resolved=await resolveFacts(ctx,f);await guardOverlap(ctx,id,f);
   if([...INPUT,...CONFIG].every(k=>e[k]===resolved[k]))return {payroll_id:id,version:n};
   guardActor(ctx,actor);guardState(ctx,e);stageHistory(ctx,id,n+1,'draft',resolved);await commit(ctx);return {payroll_id:id,version:n+1};
 }
 export async function cancelStaffPayroll(ctx:Ctx,raw:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(raw,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),n=payrollVersion(v.expected_version),reason=code(v.reason_code),e=await staffPayrollState(ctx.db,id);
+  const actor=await staffPayrollWrite(ctx),v=fields(raw,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),n=payrollVersion(v.expected_version),reason=code(v.reason_code),e=await staffPayrollState(ctx.db,id);
   requireAccountingReason('payroll_cancel',reason);
   if(e?.status==='cancelled'&&e.version===n+1&&e.reason_code===reason)return {payroll_id:id,version:e.version};
   if(!e||e.status!=='draft'||e.version!==n)return conflict('staff payroll draft changed');
   guardActor(ctx,actor);guardState(ctx,e);stageHistory(ctx,id,n+1,'cancelled',e,reason);await commit(ctx);return {payroll_id:id,version:n+1};
 }
 export async function readStaffPayrollDraft(ctx:Ctx,id:unknown){
-  await ledgerAuth(ctx);const e=await staffPayrollState(ctx.db,sourceId(id));if(!e)return conflict('staff payroll unavailable');return {...e,reason_code:historyReason('payroll',e.status,e.reason_code)};
+  await staffPayrollRead(ctx);const e=await staffPayrollState(ctx.db,sourceId(id));if(!e)return conflict('staff payroll unavailable');return {...e,reason_code:historyReason('payroll',e.status,e.reason_code)};
+}
+
+export interface StaffPayrollRow extends StaffPayrollState{member_label:string|null}
+// م229: قائمة المسودات/الحالات بالشهر والقسم مع تسمية العضو (مخفي الهوية ← NULL ← «مخفي بطلب صاحبه» في الواجهة).
+export async function listStaffPayroll(ctx:Ctx,raw:unknown){
+  await staffPayrollRead(ctx);
+  const v=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Record<string,unknown>;
+  const unknownField=Object.keys(v).find(k=>!['limit','cursor','month','department'].includes(k));
+  if(unknownField)return invalid('invalid staff payroll query');
+  let limit=50;if(v.limit!==undefined){if(typeof v.limit!=='number'||!Number.isSafeInteger(v.limit)||v.limit<1||v.limit>100)return invalid('invalid staff payroll limit');limit=v.limit;}
+  const where:string[]=[],args:unknown[]=[];
+  if(v.month!==undefined){if(typeof v.month!=='string'||!/^\d{4}-\d{2}$/.test(v.month))return invalid('invalid staff payroll month');where.push("substr(s.period_start,1,7)=?");args.push(v.month);}
+  if(v.department!==undefined){where.push('s.department_code=?');args.push(code(v.department));}
+  if(v.cursor!==undefined){where.push('s.payroll_id<?');args.push(sourceId(v.cursor));}
+  const r=await ctx.db.prepare(`SELECT s.*, CASE WHEN m.anonymized_at IS NOT NULL THEN NULL WHEN u.name IS NOT NULL THEN u.name ELSE m.display_label END AS member_label FROM staff_payroll_state s JOIN staff_members m ON m.id=s.staff_member_id LEFT JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.payroll_id DESC LIMIT ?`).bind(...args,limit+1).all<StaffPayrollRow>();
+  const page=r.results.slice(0,limit);
+  return {payrolls:page.map(e=>({...e,reason_code:historyReason('payroll',e.status,e.reason_code)})),next_cursor:r.results.length>limit?page[page.length-1]!.payroll_id:null};
 }

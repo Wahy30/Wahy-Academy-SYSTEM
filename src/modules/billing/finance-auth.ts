@@ -54,6 +54,12 @@ export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permiss
   return ctx;
 }
 export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);
+// م229 (رِلي المنسق 3:21:01 م، بند 4): سياق مرتبات العاملين بصلاحية payroll.* — gate زي المدرسين بس الـ ctx نفسه payroll مش billing.
+export async function staffPayrollCtx(c: C, write: boolean): Promise<Ctx> {
+  const p = assertGate(write ? GATES.PW : GATES.PR, routeAuth(c));
+  return { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv: c.env.APP_ENV, auth: { principal: p, permission: write ? 'payroll.manage' : 'payroll.read', scope: 'all' } };
+}
+
 /** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
 export function readShim(ctx: Ctx): Ctx {
   const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };

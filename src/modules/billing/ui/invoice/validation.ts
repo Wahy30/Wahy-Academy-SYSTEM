@@ -33,7 +33,7 @@ export function preview(input:DraftInput,policy:Policy):Preview{
   if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم غير متاحة.');
   const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(!validId(input.family_id))return fail('راجع الأسرة.');
   if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('لا يمكن جمع اشتراكات بعملات مختلفة في فاتورة واحدة.');
-  if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختر من اشتراك واحد إلى ٢٠ اشتراكًا وراجع الخصم.');
+  if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختر من اشتراك واحد إلى 20 اشتراكًا وراجع الخصم.');
   const seen=new Set<string>();let subtotal=0,lineTotal=0;
   const lines:Facts['lines']=[];
   for(const l of input.lines){if(!validId(l.subscription_id)||seen.has(l.subscription_id)||!minor(l.amount,1)||!discountOk(l.discount))return fail('راجع مبالغ البنود والخصومات.');

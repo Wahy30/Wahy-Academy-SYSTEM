@@ -66,7 +66,7 @@ function OverdueSection({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">المتبقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'غير محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متسجلة متأخرة' : 'لسه متسجلتش'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{'فاتورة '+shortId(i.id)}</bdi></td></tr>)}</tbody></Table></>}</Result>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'غير محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متسجلة متأخرة' : 'لسه ما اتسجلش في الدفتر'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.id}>{'فاتورة '+shortId(i.id)}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 
@@ -112,7 +112,7 @@ function ReversalSection() {
       <div className="billing-fields">
         <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
         <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label>سبب العكس كتابةً<textarea value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (٨ أحرف على الأقل)" /></label>
+        <label>سبب العكس كتابةً<textarea value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
       </div>
       <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
@@ -204,7 +204,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
     catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
-  return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>١. موافقة على مرتجع</legend>
+  return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>1. موافقة على مرتجع</legend>
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
       <label>من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} {l.invoice_id ? ' · فاتورة ' + l.invoice_id.slice(-6) : ' · من إلغاء فاتورة (رصيد الأسرة)'}</option>)}</select></label>
@@ -226,12 +226,12 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   };
   // M28: an approval that names the wrong recorder can be cancelled (with a reason) instead of staying stuck.
   const cancel = async () => {
-    const reason = window.prompt('سبب إلغاء الموافقة (٣ حروف على الأقل)')?.trim(); if (!pick || !reason) return;
+    const reason = window.prompt('سبب إلغاء الموافقة (3 حروف على الأقل)')?.trim(); if (!pick || !reason) return;
     setBusy(true); setNotice(null);
     try { await api('POST', `/billing/refund-approvals/${pick}/cancel`, { reason }); setNotice({ ok: true, text: 'اتلغت الموافقة. اعمل موافقة جديدة وحدد الشخص الصح.' }); setPick(''); setCode(''); onDone(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
-  return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>٢. تسجيل مرتجع اتوافق عليه</legend>
+  return <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>2. تسجيل مرتجع اتوافق عليه</legend>
     {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
       <div className="billing-fields"><label>المرتجع<select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">اختار</option>{setup.pending.map((a) => <option key={a.id} value={a.id}>{(a.amount / 100).toFixed(2)} {a.currency} · {label(REFUND_REASONS, a.reason_code)}{a.approved_by ? ' · وافق ' + a.approved_by : ''}</option>)}</select></label>
         <label>كود الموافقة<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} /></label></div>

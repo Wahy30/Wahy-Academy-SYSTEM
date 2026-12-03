@@ -1,4 +1,4 @@
-// المرحلة ٤: ربط Gmail للإرسال (OAuth بصلاحية الإرسال بس) من الإعدادات — للمالك. نفس طريقة ربط Google Drive.
+// المرحلة 4: ربط Gmail للإرسال (OAuth بصلاحية الإرسال بس) من الإعدادات — للمالك. نفس طريقة ربط Google Drive.
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -53,7 +53,7 @@ export function GmailConnection() {
     {d && (!d.client_saved || edit) && <div className="drive-link">
       <ol className="drive-steps">
         <li>في <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> بحساب الأكاديمية (ممكن نفس مشروع النسخ الاحتياطي)، فعّل <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a>.</li>
-        <li>في شاشة الموافقة (OAuth consent) اعمل Publish app عشان الربط ميقفش بعد ٧ أيام.</li>
+        <li>في شاشة الموافقة (OAuth consent) اعمل Publish app عشان الربط ميقفش بعد 7 أيام.</li>
         <li>اعمل OAuth client من نوع Web application، وفي Authorized redirect URIs حط:
           <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="billing-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
       </ol>

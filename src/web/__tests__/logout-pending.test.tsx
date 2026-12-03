@@ -23,7 +23,7 @@ describe('logout-pending scopes', () => {
     expect(sessionStorage.getItem('wahy.logoutPending')).toBeNull(); // القديم اتشال
     expect(hasLogoutPending('portal')).toBe(true); // ونية خروج البوابة مضاعتش
   });
-  it('audit-29 م٩: العلامة بتفضل بعد قفل التاب (localStorage) وعلامة session القديمة بتتنقل ليه', () => {
+  it('audit-29 م9: العلامة بتفضل بعد قفل التاب (localStorage) وعلامة session القديمة بتتنقل ليه', () => {
     markLogoutPending('staff');
     sessionStorage.clear(); // تاب جديد/إعادة تشغيل المتصفح
     expect(hasLogoutPending('staff')).toBe(true);
@@ -35,14 +35,14 @@ describe('logout-pending scopes', () => {
     expect(localStorage.getItem('wahy.logoutPending.portal')).not.toBeNull();
     expect(sessionStorage.getItem('wahy.logoutPending.portal')).toBeNull();
   });
-  it('Gemini ٣٩ N2: العلامة بتنتهي بعد ٧ أيام (خروج بيفشل على طول مبيلفش للأبد)', () => {
+  it('Gemini 39 N2: العلامة بتنتهي بعد 7 أيام (خروج بيفشل على طول مبيلفش للأبد)', () => {
     localStorage.setItem('wahy.logoutPending.staff', String(Date.now() - 8 * 24 * 60 * 60 * 1000));
     expect(hasLogoutPending('staff')).toBe(false);
     expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull();
     localStorage.setItem('wahy.logoutPending.staff', String(Date.now() - 24 * 60 * 60 * 1000));
     expect(hasLogoutPending('staff')).toBe(true);
   });
-  it('Gemini ٤٠ N4: علامة قديمة بقيمة 1 من غير تاريخ بتتعامل كمنتهية', () => {
+  it('Gemini 40 N4: علامة قديمة بقيمة 1 من غير تاريخ بتتعامل كمنتهية', () => {
     localStorage.setItem('wahy.logoutPending.staff', '1');
     expect(hasLogoutPending('staff')).toBe(false);
     expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull();

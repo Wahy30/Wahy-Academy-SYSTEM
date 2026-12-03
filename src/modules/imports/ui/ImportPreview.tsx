@@ -10,7 +10,7 @@ export function fieldLabel(field:string){return fieldLabels[field]??(KIND_LABELS
 export function ImportPreview({preview,confirmed,onConfirm,allowRejected,onAllow}:{preview:Preview;confirmed:boolean;onConfirm:(v:boolean)=>void;allowRejected:boolean;onAllow:(v:boolean)=>void}){
   const [page,setPage]=useState(0),bad=preview.rows.filter(r=>r.issues.length).length;
   const pages=Math.max(1,Math.ceil(preview.rows.length/LIMITS.preview)),p=Math.min(page,pages-1);
-  return <section className="card"><h3>٣. المعاينة</h3><p>الإجمالي: {preview.rows.length} · صالح مبدئيًا: {preview.rows.length-bad} · به أخطاء: {bad}</p>
+  return <section className="card"><h3>3. المعاينة</h3><p>الإجمالي: {preview.rows.length} · صالح مبدئيًا: {preview.rows.length-bad} · به أخطاء: {bad}</p>
   <p className="hint">التحقق المحلي مش ضمان قبول السيرفر. القيم ظاهرة هنا للمراجعة فقط؛ أخطاء التقرير لا تشمل القيم.</p>
   {preview.issues.map((i,n)=><p className="error" key={n}>{fieldLabel(i.field)}: {issueLabel(i.code)}</p>)}
   <div className="import-scroll"><table><thead><tr><th>النوع</th><th>الصف</th><th>القيم المحولة</th><th>الأخطاء</th></tr></thead><tbody>{preview.rows.slice(p*LIMITS.preview,(p+1)*LIMITS.preview).map(r=><tr key={r.kind+':'+r.row_number}><td>{KIND_LABELS[r.kind]}</td><td>{r.row_number}</td><td><dl>{Object.entries(r.cells).map(([k,v])=><div key={k}><dt><code>{k}</code></dt><dd>{typeof v==='string'?v:JSON.stringify(v)}</dd></div>)}</dl></td><td>{r.issues.length?r.issues.map((i,n)=><div key={n} className="error">{fieldLabel(i.field)}: {issueLabel(i.code)}</div>):'صالح مبدئيًا'}</td></tr>)}</tbody></table></div>

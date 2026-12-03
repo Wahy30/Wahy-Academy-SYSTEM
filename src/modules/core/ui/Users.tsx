@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 import { DataTable } from '../../../web/components';
+import { formatInstant } from '../../../web/format';
 
 interface User {
   id: string;
@@ -15,7 +16,7 @@ interface User {
   updated_at: string;
 }
 const ROLES = Object.keys(ROLE_LABELS) as Role[];
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }) : 'لم يدخل بعد');
+const fmt = (iso: string | null) => formatInstant(iso, undefined, 'لم يدخل بعد');
 const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب — ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
 
 /** شاشة المستخدمين — المالك بس (users.manage). الـ API هو اللي بيمنع، مش الواجهة. */
@@ -81,8 +82,8 @@ export function Users({ meId }: { meId: string }) {
   const reloadAfterConflict = () => withPatchLock(async () => { if (await load()) setMsg(conflictMessage); });
   const [issuedCode, setIssuedCode] = useState<{ name: string; code: string; expires_at: string } | null>(null);
   const resetPw = (u: User) => {
-    // كود استعادة مرة واحدة بيوصل للشخص نفسه — الإدارة مبتحطش كلمة سر لحد (تشديد أمني، بند الاستعادة ١)
-    if (!window.confirm(`إصدار كود استعادة كلمة سر لـ ${u.name}؟ الكود هيظهر مرة واحدة بس، وصالح لمدة ٣٠ دقيقة، وكل إصدار بيرفع تنبيه.`)) return;
+    // كود استعادة مرة واحدة بيوصل للشخص نفسه — الإدارة مبتحطش كلمة سر لحد (تشديد أمني، بند الاستعادة 1)
+    if (!window.confirm(`إصدار كود استعادة كلمة سر لـ ${u.name}؟ الكود هيظهر مرة واحدة بس، وصالح لمدة 30 دقيقة، وكل إصدار بيرفع تنبيه.`)) return;
     void act(async () => {
       const r = await api<{ code: string; expires_at: string }>('POST', `/users/${u.id}/password-reset-code`);
       setIssuedCode({ name: u.name, code: r.code, expires_at: r.expires_at });
@@ -149,11 +150,11 @@ export function Users({ meId }: { meId: string }) {
                   </>
                 )}
               </td>
-              <td>{u.totp_enabled ? 'مفعل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
+              <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
               <td>{fmt(u.last_login_at)}</td>
               <td>
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} onClick={() => void patch(u, { active: !u.active })}>
-                  {u.active ? 'فعال (تعطيل)' : 'متعطل (تفعيل)'}
+                  {u.active ? 'نشط (تعطيل)' : 'غير نشط (تفعيل)'}
                 </button>
               </td>
               <td>

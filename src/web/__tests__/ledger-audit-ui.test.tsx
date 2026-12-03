@@ -13,9 +13,9 @@ describe('ledger audit screen', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   it('describes each kind of event with the right source and reason, and only the owner opens the page', () => {
-    expect(describeEvent(ev({}))).toBe('مصدر «expense»: مقفول ← شغال');
-    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('فتح شهر 2026-11 · السبب: تصحيح');
-    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('إقفال شهر 2026-11');
+    expect(describeEvent(ev({}))).toBe('مصدر «ترحيل المصروفات (expense)»: غير نشط ← نشط');
+    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'reopen', source_code: null, before: { period: '2026-11' }, after: { period: '2026-11', reason: 'تصحيح' } }))).toBe('فتح شهر نوفمبر 2026 · السبب: تصحيح');
+    expect(describeEvent(ev({ entity: 'period_lock_actions', action: 'close', source_code: null, after: { period: '2026-11' } }))).toBe('إقفال شهر نوفمبر 2026');
     expect(canOpenPage(me('owner'), 'ledgerAudit')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });
@@ -25,6 +25,6 @@ describe('ledger audit screen', () => {
     expect(fetch).not.toHaveBeenCalled(); expect(host.querySelector('table')).toBeNull();
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<LedgerAudit me={me('owner')} />));
-    expect(host.textContent).toContain('مالك تجريبي'); expect(host.textContent).toContain('مصدر «expense»');
+    expect(host.textContent).toContain('مالك تجريبي'); expect(host.textContent).toContain('مصدر «ترحيل المصروفات (expense)»');
   });
 });

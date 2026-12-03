@@ -139,13 +139,13 @@ describe('no fake numbers', () => {
   it('م214: the conversion KPI is named by what it divides, says it can pass 100%, and the revenue entry is no longer listed as a gap', async () => {
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
     const t = host.querySelector('[data-kpi="conversion"]')?.textContent ?? '';
-    expect(t).toContain('اتحوّلوا ÷ حضروا التجربة'); expect(t).not.toContain('أكتر من ١٠٠٪'); expect(t).not.toContain('المدفوع ÷ الحاضرين');
+    expect(t).toContain('اتحوّلوا ÷ حضروا التجربة'); expect(t).not.toContain('أكتر من 100%'); expect(t).not.toContain('المدفوع ÷ الحاضرين');
     expect(DASHBOARD_GAPS.map(g => g.label)).not.toContain('إجمالي الإيراد الشهري');
   });
   it('م214: over 100% the conversion KPI says why', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => { const r = await backend(url); if (!url.includes('/reports/monthly')) return r; const j = await r.json() as any; j.current.event_flow_ratios.converted_per_attended.percent = 120; return response(j); }));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
-    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من ١٠٠٪ — فيه تسجيل بعد التجربة');
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من 100% — فيه تسجيل بعد التجربة');
   });
   it('م214: active subscriptions at the page limit show «N+», open tasks show the server total or the row count, never blank', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -157,7 +157,7 @@ describe('no fake numbers', () => {
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
     expect(host.querySelector('[data-kpi="open-tasks"] [data-value]')?.textContent).toBe('8');
     expect(host.querySelector('[data-kpi="active-subs"] [data-value]')?.textContent).toMatch(/^\d+$|^\d+\+$/);
-    expect(host.querySelector('#dash-tasks-h ~ * [data-showing], [data-showing]')?.textContent).toContain('أول ٦');
+    expect(host.querySelector('#dash-tasks-h ~ * [data-showing], [data-showing]')?.textContent).toContain('أول 6');
   });
   it('م214: the paused table gives empty names and fields real words and says how many rows it shows', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -169,7 +169,7 @@ describe('no fake numbers', () => {
     const panel = host.querySelector('#dash-paused-h')!.closest('section')!;
     expect(panel.textContent).not.toContain('—');
     expect(panel.textContent).toContain('أسرة بدون اسم'); expect(panel.textContent).toContain('طفل بدون اسم');
-    expect(panel.querySelector('[data-showing]')?.textContent).toContain('أول ٨');
+    expect(panel.querySelector('[data-showing]')?.textContent).toContain('أول 8');
   });
   it('only owner and admin get the dashboard; others keep the simple home', async () => {
     expect((['owner', 'admin', 'marketing', 'sales', 'coordinator', 'teacher'] as Role[]).filter(r => canSeeOwnerDashboard(me(r)))).toEqual(['owner', 'admin']);

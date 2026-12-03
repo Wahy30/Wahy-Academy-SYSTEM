@@ -1,4 +1,4 @@
-// المرحلة ٤: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
+// المرحلة 4: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';

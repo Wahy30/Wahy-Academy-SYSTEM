@@ -33,6 +33,6 @@ export function FunnelChart({ funnel: f, stageName }: { funnel: Funnel; stageNam
     <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{f.stageSamples[k] ? numberText(f.stageSamples[k]!.count) : 'غير متاح'}</td></tr>)}</tbody></table>;
   return <>
     <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" items={keys.map(k => ({ label: stageName(k), value: f.entered[k], sample: f.stageSamples[k] }))} /></ChartFrame>
-    <p className="chart-note" data-conversion>التحويل = المدفوع ÷ الأسر الجديدة: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}٪ ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
+    <p className="chart-note" data-conversion>التحويل = المدفوع ÷ الأسر الجديدة: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}% ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
   </>;
 }

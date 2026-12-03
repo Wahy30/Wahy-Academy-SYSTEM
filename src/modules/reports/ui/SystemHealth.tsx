@@ -23,10 +23,10 @@ function Screen({me}:{me:Me}){
     <ReportResult resource={data.resource} reload={data.reload}>{r=><>
       <p className="reports-period">آخر قراءة: {formatInstant(r.asOf)}</p>
       <div className="screen-table-scroll"><table aria-label="الـ Cron"><thead><tr><th scope="col">الجدول</th><th scope="col">الحالة</th><th scope="col">آخر نجاح</th><th scope="col">من قد إيه</th><th scope="col">الحد</th></tr></thead>
-        <tbody><CronRow label="كل ٥ دقايق" c={r.cron.every5m}/><CronRow label="اليومي" c={r.cron.daily}/></tbody></table></div>
+        <tbody><CronRow label="كل 5 دقايق" c={r.cron.every5m}/><CronRow label="اليومي" c={r.cron.daily}/></tbody></table></div>
       <div className="reports-metric-grid">
         <article className="reports-metric"><h4>الأحداث</h4><Status s={r.events.status}/><p>فشلت نهائيًا: <NumberValue value={r.events.failed}/> · مستنية إعادة: <NumberValue value={r.events.retryable}/></p></article>
-        <article className="reports-metric"><h4>المهام المجدولة (jobs)</h4><Status s={r.jobs.status}/><p>في الطابور: <NumberValue value={r.jobs.queued}/> · شغالة: <NumberValue value={r.jobs.running}/> · فشلت: <NumberValue value={r.jobs.failed}/></p></article>
+        <article className="reports-metric"><h4>المهام المجدولة (jobs)</h4><Status s={r.jobs.status}/><p>في الطابور: <NumberValue value={r.jobs.queued}/> · قيد التشغيل: <NumberValue value={r.jobs.running}/> · فشلت: <NumberValue value={r.jobs.failed}/></p></article>
         <article className="reports-metric"><h4>الأرقام اليومية</h4><Status s={r.dailyStats.status}/><p>مؤشرات مش محدثة: <NumberValue value={r.dailyStats.stale}/> من <NumberValue value={r.dailyStats.total}/></p></article>
         <article className="reports-metric"><h4>تنبيهات النظام المفتوحة</h4><Status s={r.alerts.status}/><p><NumberValue value={r.alerts.open}/> مهمة في صفحة المهام</p></article>
       </div></>}</ReportResult>

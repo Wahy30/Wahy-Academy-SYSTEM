@@ -52,7 +52,7 @@ export async function accounts(me:Me,s:AbortSignal){if(!adGrant(me))throw denied
 }
 export interface DraftRow{expense_id:string;version:number;category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string}
 const draftKeys=['expense_id','version','category_code','currency','amount','expense_date','payee_label','description'] as const;
-/** 02n: قائمة المسودات المحفوظة (مسودات بس، حد ١٠٠). كل صف بيتفك بشكل صارم، وأي شكل غريب = رد معطوب. */
+/** 02n: قائمة المسودات المحفوظة (مسودات بس، حد 100). كل صف بيتفك بشكل صارم، وأي شكل غريب = رد معطوب. */
 export async function drafts(me:Me,s:AbortSignal){
  if(!expenseGrant(me))throw denied();
  const p=object(await call('GET','/billing/expenses',undefined,s));

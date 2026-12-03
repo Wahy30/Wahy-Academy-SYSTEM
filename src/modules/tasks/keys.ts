@@ -1,7 +1,7 @@
 // مفاتيح وحدة tasks — ثابتة في الكود، والأسماء المعروضة من settings (labels.task_types.<key>).
 import type { TaskTypeKey } from '../../contracts/types';
 
-/** الأسماء الافتراضية لأنواع المهام (CLAUDE.md §٦ tasks). العنوان بيتنسخ من هنا وقت الإنشاء — من غير أي بيانات شخصية. */
+/** الأسماء الافتراضية لأنواع المهام (CLAUDE.md §6 tasks). العنوان بيتنسخ من هنا وقت الإنشاء — من غير أي بيانات شخصية. */
 export const TASK_TYPE_LABELS: Record<TaskTypeKey, string> = {
   next_step: 'الخطوة الجاية',
   followup: 'متابعة',
@@ -27,7 +27,7 @@ export const TASK_TYPE_LABELS: Record<TaskTypeKey, string> = {
 };
 
 /**
- * المهمة لما مسؤول الكارت مش موجود أو مش نشط (قرار مهمة ٦ نقطة ٤ المعدّل): منسّق محدد من settings (المفتاح ثابت هنا،
+ * المهمة لما مسؤول الكارت مش موجود أو مش نشط (قرار مهمة 6 نقطة 4 المعدّل): منسّق محدد من settings (المفتاح ثابت هنا،
  * والقيمة user id)، ولو مفيش قيمة (أو الحساب مش نشط) ← طابور دور التنسيق. مفيش مهمة من غير مسؤول.
  */
 export const FALLBACK_COORDINATOR_SETTING = 'tasks.fallback_coordinator_id';
@@ -42,15 +42,15 @@ export const trialTaskKeys = (trialId: string) => ({
   rebook: `rebook_trial:${trialId}`,
 });
 
-/** قبل بداية التجربة بالدقايق دي (TASKS.md مهمة ٦: تذكير ٢٤س وساعة). */
+/** قبل بداية التجربة بالدقايق دي (TASKS.md مهمة 6: تذكير 24س وساعة). */
 export const REMINDER_OFFSETS_MIN = { reminder24h: 24 * 60, reminder1h: 60 } as const;
 
-/** أقصى عدد تجارب في فحص مهلة الجروب كل ٥ دقايق (حد الـ CPU). */
+/** أقصى عدد تجارب في فحص مهلة الجروب كل 5 دقايق (حد الـ CPU). */
 export const GROUP_LINK_SCAN_LIMIT = 100;
 
 /**
- * أنواع مهام التواصل مع الأسرة (CLAUDE.md §٧ قاعدة ٨): ممنوعة على كارت opt-out، ولو الأسرة طلبت opt-out بعد ما اتعملت
- * ← المفتوح منها بيتلغي (من حدث family.updated — backlog مهمة ٦). مهام المدرس والنظام والإنذار الداخلي مش منها.
+ * أنواع مهام التواصل مع الأسرة (CLAUDE.md §7 قاعدة 8): ممنوعة على كارت opt-out، ولو الأسرة طلبت opt-out بعد ما اتعملت
+ * ← المفتوح منها بيتلغي (من حدث family.updated — backlog مهمة 6). مهام المدرس والنظام والإنذار الداخلي مش منها.
  * Task 7b: pause_hold_warning remains opt-out protected because it concerns family follow-up, even though it is staff-only.
  */
 export const CONTACT_TASK_TYPES: readonly TaskTypeKey[] = [

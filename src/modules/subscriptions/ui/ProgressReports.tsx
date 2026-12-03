@@ -58,7 +58,7 @@ function ReportForm({ target, month, busy, onSave, onCancel }: { target: { subsc
     <form className="convo-send" onSubmit={submit}>
       <label>الحفظ من (سورة/آية أو جزء)<input value={from} maxLength={80} disabled={busy} onChange={e => setFrom(e.target.value)} /></label>
       <label>الحفظ لحد<input value={to} maxLength={80} disabled={busy} onChange={e => setTo(e.target.value)} /></label>
-      <label>التقييم (١–٥)<select value={rating} disabled={busy} onChange={e => setRating(e.target.value)}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+      <label>التقييم (1–5)<select value={rating} disabled={busy} onChange={e => setRating(e.target.value)}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
       <label className="check"><input type="checkbox" checked={surah} disabled={busy} onChange={e => setSurah(e.target.checked)} /> ختم سورة الشهر ده</label>
       <label>ملاحظات المدرس<textarea rows={3} maxLength={1000} value={notes} disabled={busy} onChange={e => setNotes(e.target.value)} /></label>
       <div className="screen-actions"><button type="submit" disabled={busy}>حفظ</button><button type="button" className="link" onClick={onCancel}>إلغاء</button></div>

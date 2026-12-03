@@ -17,7 +17,7 @@ it.each([true,false])('account: Arabic password and enrollment field names (MFA 
   vi.stubGlobal('fetch',transport);
   const fields=()=>Array.from(host.querySelectorAll<HTMLInputElement>('input'));
   const names=()=>fields().map(el=>el.getAttribute('aria-label'));
-  const passwords=['الحالية','الجديدة (١٠ حروف على الأقل)'];
+  const passwords=['الحالية','الجديدة (10 حروف على الأقل)'];
   try{
     await act(async()=>root.render(<Account me={{...actor,user:{...actor.user,totp_enabled:enabled}}} onChanged={onChanged}/>));
     expectArabicControlNames(host,2);expect(names()).toEqual(passwords);

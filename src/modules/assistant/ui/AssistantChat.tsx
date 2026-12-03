@@ -25,7 +25,7 @@ function Rich({ text }: { text: string }) {
   const blocks: ReactNode[] = []; let list: { ordered: boolean; items: string[] } | null = null;
   const flush = () => { if (list) { const L = list.ordered ? 'ol' : 'ul'; blocks.push(<L key={blocks.length}>{list.items.map((t, i) => <li key={i}>{inline(t)}</li>)}</L>); list = null; } };
   for (const raw of text.split('\n')) {
-    const line = raw.trim(), b = line.match(/^[-*•]\s+(.*)$/), o = line.match(/^(?:\d+|[٠-٩]+)[.)]\s+(.*)$/);
+    const line = raw.trim(), b = line.match(/^[-*•]\s+(.*)$/), o = line.match(/^(?:\d+|[0-9]+)[.)]\s+(.*)$/);
     if (b || o) { const ordered = !!o; if (!list || list.ordered !== ordered) { flush(); list = { ordered, items: [] }; } list.items.push((b ?? o)![1]!); continue; }
     flush();
     if (line) blocks.push(<p key={blocks.length}>{inline(line.replace(/^#+\s*/, ''))}</p>);

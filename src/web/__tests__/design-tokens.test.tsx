@@ -1,4 +1,4 @@
-// ألوان Stitch (أحمد، ٣٠ نوفمبر ٢٠٢٦): مكان واحد للألوان — tokens.css. باقي ملفات الـ CSS مبتكتبش ألوان الهوية بإيدها.
+// ألوان Stitch (أحمد، 30 نوفمبر 2026): مكان واحد للألوان — tokens.css. باقي ملفات الـ CSS مبتكتبش ألوان الهوية بإيدها.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { URL as NodeURL, fileURLToPath } from 'node:url';

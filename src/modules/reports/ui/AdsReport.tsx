@@ -1,4 +1,4 @@
-// المرحلة ٣: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
+// المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { DataTable, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
@@ -19,7 +19,7 @@ const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ?
 const REASON: Record<string, string> = { zero_denominator: 'غير متاح', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص مرتبات المبيعات والتسويق' };
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) {
   if (!m) return <>غير متاح</>;
-  const v = m.value == null ? (REASON[m.reason ?? ''] ?? 'غير متاح') : kind === 'usd' ? usd(m.value) : kind === 'pct' ? Math.round(m.value * 100) + '٪' : m.value.toFixed(2) + '×';
+  const v = m.value == null ? (REASON[m.reason ?? ''] ?? 'غير متاح') : kind === 'usd' ? usd(m.value) : kind === 'pct' ? Math.round(m.value * 100) + '%' : m.value.toFixed(2) + '×';
   return <>{v}{m.small_sample && m.value !== null && <span className="reports-small"> <StatusBadge>عينة صغيرة</StatusBadge></span>}</>;
 }
 const monthStart = () => todayInCairo().slice(0, 8) + '01';
@@ -56,6 +56,6 @@ function FullAdsReport({ me }: { me: Me }) {
       <thead><tr><th scope="col">الحملة / الإعلان</th><th scope="col">الصرف</th><th scope="col">محادثات (ميتا)</th><th scope="col">محادثات (السيستم)</th><th scope="col">Leads (ميتا)</th><th scope="col">مؤهلين (السيستم)</th><th scope="col">تجارب محجوزة / حضرت</th><th scope="col">أسر دفعت</th><th scope="col">تكلفة المحادثة</th><th scope="col">CPQL</th><th scope="col">تكلفة التجربة (محجوزة / حاضرة)</th><th scope="col">تكلفة الأسرة المدفوعة</th><th scope="col">ROAS أول شهر</th><th scope="col">CAC</th></tr></thead>
       <tbody>{resource.data.rows.map((r, i) => line(r, label(r), String(i)))}{line(resource.data.total, 'الإجمالي', 'total')}</tbody>
     </DataTable>)}
-    <p className="reports-note">«ميتا» = اللي ميتا قالته (Insights). «السيستم» = اللي حصل فعلًا في الكروت. الفرق بينهم هو المطابقة. أقل من ٢٠ حالة عليها «عينة صغيرة». CAC = (الصرف + مرتبات أقسام التسويق والمبيعات للشهر من شاشة المرتبات) ÷ الأسر المدفوعة — أوتوماتيك، ولو شهر مفيهوش مرتبات بيبان «ناقص تكلفة المبيعات».</p>
+    <p className="reports-note">«ميتا» = اللي ميتا قالته (Insights). «السيستم» = اللي حصل فعلًا في الكروت. الفرق بينهم هو المطابقة. أقل من 20 حالة عليها «عينة صغيرة». CAC = (الصرف + مرتبات أقسام التسويق والمبيعات للشهر من شاشة المرتبات) ÷ الأسر المدفوعة — أوتوماتيك، ولو شهر مفيهوش مرتبات بيبان «ناقص تكلفة المبيعات».</p>
   </>;
 }

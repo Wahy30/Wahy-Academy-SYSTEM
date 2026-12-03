@@ -47,7 +47,7 @@ it('reset link opens the recovery form even when a staff session is already open
     expect(calls).not.toContain('/api/auth/logout');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
-// طلب أحمد ٣ ديسمبر (رِلي المنسق 1:37): إيميل مش مسجل ← تنبيه صريح، ومسجل ← «هيوصلك كود استعادة»
+// طلب أحمد 3 ديسمبر (رِلي المنسق 1:37): إيميل مش مسجل ← تنبيه صريح، ومسجل ← «هيوصلك كود استعادة»
 it('forgot-password: unregistered email gets an explicit alert, a registered one gets the recovery-code note', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   window.history.replaceState(null, '', '/');

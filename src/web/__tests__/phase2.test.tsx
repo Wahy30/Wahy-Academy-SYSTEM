@@ -1,4 +1,4 @@
-// المرحلة ٢ في الواجهة: الصفحات حسب الدور، ربط respond.io write-only للمالك بس، وحارس الإرسال ظاهر قبل الطلب. كل القيم وهمية.
+// المرحلة 2 في الواجهة: الصفحات حسب الدور، ربط respond.io write-only للمالك بس، وحارس الإرسال ظاهر قبل الطلب. كل القيم وهمية.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

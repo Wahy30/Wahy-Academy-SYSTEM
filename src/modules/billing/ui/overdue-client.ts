@@ -16,7 +16,7 @@ export async function loadOverdue(me: Me, currency: Currency, signal: AbortSigna
 }
 /** عدد الفواتير المتأخرة ومجموع الباقي عليها (بالسنت) بعملة واحدة. أي سطر رقمه غريب ← المجموع «غير متاح» بدل رقم غلط. */
 export function overdueSummary(list: OverdueList): OverdueSummary {
-  // م214: لو السيرفر بعت تجميعه على المجموعة كلها نستخدمه (القايمة مقطوعة عند ٢٠٠ صف)، وإلا نحسب من الصفوف زي قبل.
+  // م214: لو السيرفر بعت تجميعه على المجموعة كلها نستخدمه (القايمة مقطوعة عند 200 صف)، وإلا نحسب من الصفوف زي قبل.
   const s = list.summary;
   if (s && Number.isSafeInteger(s.count) && s.count >= 0) return { currency: list.currency, count: s.count, balance: s.balance !== null && Number.isSafeInteger(s.balance) && s.balance >= 0 ? s.balance : null, truncated: s.truncated === true };
   let balance: number | null = 0;

@@ -25,6 +25,7 @@ it('nextStepLabel: known keys translated, machine keys generic, free text shown 
   expect(nextStepLabel('welcome_message')).toBe('رسالة ترحيب');
   expect(nextStepLabel('Call Friday at 5 pm')).toBe('Call Friday at 5 pm');
   expect(nextStepLabel('اتصال بالأسرة يوم الجمعة')).toBe('اتصال بالأسرة يوم الجمعة');
+  expect(nextStepLabel('call')).toBe('call'); // كلمة قصيرة حرة بتظهر زي ما اتكتبت
   expect(nextStepLabel('some_new_automation')).toBe('خطوة تلقائية');
   expect(nextStepLabel('constructor')).toBe('خطوة تلقائية');
   // camelCase زي toString نص حر (بيتعرض زي ما هو) — المهم إنها ما ترجعش دالة موروثة من الـ prototype

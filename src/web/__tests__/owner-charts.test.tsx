@@ -90,11 +90,11 @@ describe('decision board charts', () => {
 });
 
 describe('percent sign only with a value (QA)', () => {
-  it('percentText', () => { expect(percentText(null)).toBe('غير متاح'); expect(percentText(undefined)).toBe('غير متاح'); expect(percentText(12.5)).toContain('٪'); expect(percentText(0)).toContain('٪'); });
+  it('percentText', () => { expect(percentText(null)).toBe('غير متاح'); expect(percentText(undefined)).toBe('غير متاح'); expect(percentText(12.5)).toContain('%'); expect(percentText(0)).toContain('%'); });
   it('NumberValue keeps the sign on the same line as the number and never shows it with غير متاح', async () => {
-    await render(<><NumberValue value={44.44} unit="٪" /><NumberValue value={null} unit="٪" /></>);
+    await render(<><NumberValue value={44.44} unit="%" /><NumberValue value={null} unit="%" /></>);
     const [a, b] = [...host.children];
-    expect(a!.querySelector('small')).toBeNull(); expect(a!.textContent).toContain('44.44٪'); expect(b!.textContent).toBe('غير متاح');
+    expect(a!.querySelector('small')).toBeNull(); expect(a!.textContent).toContain('44.44%'); expect(b!.textContent).toBe('غير متاح');
   });
 });
 
@@ -113,8 +113,8 @@ describe('revenue series 409 reason', () => {
 
 describe('NumberValue non-finite', () => {
   it('NaN and Infinity show غير متاح with no percent sign', async () => {
-    await render(<><NumberValue value={Number.NaN} unit="٪" /><NumberValue value={Infinity} unit="٪" /></>);
-    expect(host.textContent).not.toContain('٪'); expect(host.textContent).toContain('غير متاح');
+    await render(<><NumberValue value={Number.NaN} unit="%" /><NumberValue value={Infinity} unit="%" /></>);
+    expect(host.textContent).not.toContain('%'); expect(host.textContent).toContain('غير متاح');
   });
 });
 

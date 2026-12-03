@@ -1,4 +1,4 @@
-// مراجعة جزء ١٢ (Gemini M3): تعارض اسم المستخدم لازم يظهر رسالة واضحة مش رسالة تعارض عامة.
+// مراجعة جزء 12 (Gemini M3): تعارض اسم المستخدم لازم يظهر رسالة واضحة مش رسالة تعارض عامة.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';

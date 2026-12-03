@@ -2,6 +2,7 @@
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, HttpError, type Me } from '../../../web/api';
+import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
@@ -19,7 +20,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // رسائل التعارض المسموح عرضها من الخادم (قائمة بيضاء — نص الخادم الخام ميتعرضش أبدًا)
 const JUMP_CONFLICT = 'rate differs from the last rate by more than 3%: explicit confirmation required';
 const FX_CONFLICTS: Record<string, string> = {
-  [JUMP_CONFLICT]: 'السعر مختلف عن آخر سعر بأكتر من ٣٪ — لو متأكد إنه صح، فعّل خانة التأكيد وسجّل تاني.',
+  [JUMP_CONFLICT]: 'السعر مختلف عن آخر سعر بأكتر من 3% — لو متأكد إنه صح، فعّل خانة التأكيد وسجّل تاني.',
   'an automatic rate is available for that day': 'فيه سعر تلقائي معتمد لليوم ده — ميصحش تسجيل سعر يدوي.',
 };
 
@@ -33,7 +34,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     if (scaled === null || !dateOk) return;
     setBusy(true); setNotice(null); setAskConfirm(false);
     try { await api('POST', '/billing/exchange-rates', { from_currency: from, to_currency: to, effective_date: date, rate_scaled: scaled, source: 'manual_' + src, reference: reference.trim(), confirm_large_change: confirmLarge, idempotency_key: key }, undefined, FX_CONFLICTS); setNotice({ ok: true, text: 'السعر اتسجل.' }); setRate(''); setReference(''); setConfirmLarge(false); setKey(crypto.randomUUID()); }
-    catch (e) { const text = errorText(e); setNotice({ ok: false, text }); if (e instanceof HttpError && e.safeConflictMessage === FX_CONFLICTS[JUMP_CONFLICT]) setAskConfirm(true); } // قفزة فوق ٣٪ بتتعرف برسالة التعارض المخطط لها نفسها، مش بالنص المعروض (مراجعة جزء ١٨)
+    catch (e) { const text = errorText(e); setNotice({ ok: false, text }); if (e instanceof HttpError && e.safeConflictMessage === FX_CONFLICTS[JUMP_CONFLICT]) setAskConfirm(true); } // قفزة فوق 3% بتتعرف برسالة التعارض المخطط لها نفسها، مش بالنص المعروض (مراجعة جزء 18)
     finally { setBusy(false); reload(); }
   }
   return <section className="billing-screen">
@@ -42,14 +43,14 @@ export function ExchangeRates({ me }: { me: Me }) {
       <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : <Table label="أسعار الصرف">
         <thead><tr><th scope="col">ساري من</th><th scope="col">السعر</th><th scope="col">اتسجل</th></tr></thead>
-        <tbody>{r.rates.map((x) => <tr key={x.id}><td dir="ltr">{x.effective_date}</td><td dir="ltr">1 {x.from_currency} = {showRate(x.rate_scaled, x.rate_scale)} {x.to_currency}</td><td dir="ltr">{x.created_at.slice(0, 10)}</td></tr>)}</tbody>
+        <tbody>{r.rates.map((x) => <tr key={x.id}><td><bdi>{formatDate(x.effective_date)}</bdi></td><td dir="ltr">1 {x.from_currency} = {showRate(x.rate_scaled, x.rate_scale)} {x.to_currency}</td><td><bdi>{formatInstant(x.created_at)}</bdi></td></tr>)}</tbody>
       </Table>}</Result>
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">
       <h3>تسجيل سعر جديد</h3>
       <div className="billing-fields"><label>ساري من<input type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value as 'cbe' | 'bank' | 'other')}><option value="cbe">البنك المركزي</option><option value="bank">بنك تاني</option><option value="other">مصدر تاني</option></select></label><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
       {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
-      {askConfirm && <label className="billing-check"><input type="checkbox" checked={confirmLarge} onChange={(e) => setConfirmLarge(e.target.checked)} /> أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من ٣٪</label>}
+      {askConfirm && <label className="billing-check"><input type="checkbox" checked={confirmLarge} onChange={(e) => setConfirmLarge(e.target.checked)} /> أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%</label>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} onClick={() => void save()}>تسجيل</button>
     </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}

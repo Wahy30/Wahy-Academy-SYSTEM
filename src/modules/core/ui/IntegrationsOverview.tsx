@@ -68,7 +68,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     const link = d.link as Record<string, unknown>, last = has(d, 'last') && d.last && typeof d.last === 'object' ? (d.last as Record<string, unknown>) : null;
     if (str(link.error)) return { tone: 'error', label: 'الربط محتاج يتعمل تاني' };
     if (link.linking) return { tone: 'warn', label: 'بنكمل الربط…' };
-    if (!link.linked) return { tone: 'off', label: 'غير مربوط', detail: 'النسخ التلقائي عند Cloudflare شغال لوحده (آخر ٣٠ يوم)' };
+    if (!link.linked) return { tone: 'off', label: 'غير مربوط', detail: 'النسخ التلقائي عند Cloudflare شغال لوحده (آخر 30 يوم)' };
     if (last?.status === 'failed') return { tone: 'error', label: 'آخر نسخة فشلت', detail: when(last.finished_at) ?? undefined };
     if (!d.enabled) return { tone: 'warn', label: 'مربوط · النسخ التلقائي مقفول' };
     return { tone: 'ok', label: 'مربوط', detail: last && formatDate(str(last.date), '') ? 'آخر نسخة ' + formatDate(str(last.date)) : 'لسه مفيش نسخة' };

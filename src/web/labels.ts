@@ -33,15 +33,17 @@ async function fetchLabels(catalog: LabelCatalog, signal?: AbortSignal): Promise
   return result.labels as Label[];
 }
 export function labelFor(labels: readonly Label[], key: string | null | undefined): string {
-  return labels.find(l => l.key === key)?.label ?? 'غير معروف';
+  return labels.find(l => l.key === key)?.label ?? 'غير محدد';
 }
 
 // م216: قيم آلية ومفاتيح خام ممنوع تظهر للمستخدم. المجموعة المعروفة بتتترجم، وأي قيمة تانية تظهر بس لو عربية فعلًا، غير كده عبارة عامة.
 const AUTOMATION_STEPS: Record<string, string> = { welcome_message: 'رسالة ترحيب' };
+const BLOCKED_STEP_KEYS = new Set(['constructor', 'prototype', '__proto__']);
 export function nextStepLabel(v: string | null | undefined): string {
   if (!v) return '';
   if (Object.hasOwn(AUTOMATION_STEPS, v)) return AUTOMATION_STEPS[v];
-  return /^[a-z][a-z0-9_]*$/.test(v) ? 'خطوة تلقائية' : v;
+  if (BLOCKED_STEP_KEYS.has(v)) return 'خطوة تلقائية';
+  return /[_0-9]/.test(v) && /^[a-z][a-z0-9_]*$/.test(v) ? 'خطوة تلقائية' : v;
 }
 export function languageLabel(v: string | null | undefined): string {
   if (v === 'ar') return 'عربي';

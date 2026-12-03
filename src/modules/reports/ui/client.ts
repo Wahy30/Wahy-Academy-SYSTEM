@@ -115,8 +115,8 @@ export type RevenueMonth={month:string;recorded:boolean;currencies:RevenueCell[]
 export type RevenueSeries={to_month:string;current_month_partial:boolean;months:RevenueMonth[]};
 const safeInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
 const REVENUE_CONFLICTS:Readonly<Record<string,string>>={
-  'monthly revenue contains unsupported financial facts':'فيه مردودات قديمة بصيغة غير مدعومة في آخر ١٢ شهر، فالرقم مخفي عشان ميبقاش غلط.',
-  'monthly revenue amount outside safe integer range':'مبلغ في آخر ١٢ شهر أكبر من الحد الآمن للحساب، فالرقم مخفي.',
+  'monthly revenue contains unsupported financial facts':'فيه مردودات قديمة بصيغة غير مدعومة في آخر 12 شهر، فالرقم مخفي عشان ميبقاش غلط.',
+  'monthly revenue amount outside safe integer range':'مبلغ في آخر 12 شهر أكبر من الحد الآمن للحساب، فالرقم مخفي.',
 };
 export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<RevenueSeries>{
   if(!canReadRevenueSeries(me))throw new HttpError(403,'forbidden');

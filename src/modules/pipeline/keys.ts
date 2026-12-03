@@ -2,7 +2,7 @@
 // ممنوع منطق على الاسم العربي. مفتاح جديد = سطر هنا ويتراجع.
 import type { StageKey } from '../../contracts/types';
 
-/** أسباب الخسارة (CLAUDE.md §٧) — سبب إجباري مع `lost`. */
+/** أسباب الخسارة (CLAUDE.md §7) — سبب إجباري مع `lost`. */
 export const LOST_REASON_KEYS = ['price', 'schedule', 'not_serious', 'competitor', 'no_response', 'unsupported_request', 'other'] as const;
 export const LOST_REASON_LABELS: Record<(typeof LOST_REASON_KEYS)[number], string> = {
   price: 'السعر',
@@ -14,7 +14,7 @@ export const LOST_REASON_LABELS: Record<(typeof LOST_REASON_KEYS)[number], strin
   other: 'أخرى',
 };
 
-/** أسباب «غير مؤهل» (CLAUDE.md §٧) — قائمة منفصلة، إجبارية مع `disqualified`. */
+/** أسباب «غير مؤهل» (CLAUDE.md §7) — قائمة منفصلة، إجبارية مع `disqualified`. */
 export const DISQUALIFY_REASON_KEYS = ['out_of_market', 'ad_message_only', 'not_a_customer', 'abusive_spam'] as const;
 export const DISQUALIFY_REASON_LABELS: Record<(typeof DISQUALIFY_REASON_KEYS)[number], string> = {
   out_of_market: 'خارج السوق',
@@ -27,7 +27,7 @@ export const DISQUALIFY_REASON_LABELS: Record<(typeof DISQUALIFY_REASON_KEYS)[nu
 export const INITIAL_STAGE: StageKey = 'new_conversation';
 
 /**
- * ترتيب الفانل البيعي للمراحل المفتوحة (CLAUDE.md §٧ «أبعد نقطة وصلتلها الأسرة»). lost/disqualified مقفولين
+ * ترتيب الفانل البيعي للمراحل المفتوحة (CLAUDE.md §7 «أبعد نقطة وصلتلها الأسرة»). lost/disqualified مقفولين
  * ومش في الترتيب — أي مرحلة مفتوحة بتكسب عليهم في الدمج. (قرار تجاري مؤقت — مستني تأكيد المالك.)
  */
 export const FUNNEL_ORDER: readonly StageKey[] = [
@@ -44,14 +44,14 @@ export const REASONS_BY_STAGE: Partial<Record<StageKey, readonly string[]>> = {
 };
 
 /**
- * القاعدة الذهبية (CLAUDE.md §١): التحويل النهائي هو الدفع. `subscribed_unpaid` **مش** منهم أبدًا.
+ * القاعدة الذهبية (CLAUDE.md §1): التحويل النهائي هو الدفع. `subscribed_unpaid` **مش** منهم أبدًا.
  * أي استعلام تحويل في السيستم لازم ياخد القائمة دي (مش يكتب المراحل بإيده).
  */
 export const FINAL_CONVERSION_STAGES = ['paid', 'active'] as const satisfies readonly StageKey[];
 
 /**
  * مراحل مبتتحركش يدوي من الـ Kanban (قرار مراجعة PR #5: ممنوع حتى للإدارة — الدفع هو التحويل النهائي).
- * TODO(مهمة ٩ billing): handler لأول `payment.recorded` للأسرة ← paid **من أي مرحلة** (حتى lost/disqualified،
+ * TODO(مهمة 9 billing): handler لأول `payment.recorded` للأسرة ← paid **من أي مرحلة** (حتى lost/disqualified،
  *   لأن الفلوس وصلت فعلًا). TODO(التجديد الأول): ← active بنفس الطريقة. الاتنين بالحدث بس.
  */
 export const EVENT_ONLY_STAGES: readonly StageKey[] = ['paid', 'active'];

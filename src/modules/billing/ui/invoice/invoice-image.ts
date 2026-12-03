@@ -29,8 +29,8 @@ const TEXT = {
 } as const;
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
 const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
-/** أسرة ملهاش اسم: «أسرة بدون اسم» (القاعدة المعتمدة، زي Corrections.tsx) — «غير متاح» ممنوعة في مستند رايح لولي أمر. الممسوح «[REDACTED]» يفضل «مخفي بطلب صاحبه». */
-const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }, state?: string | null) => n === '[REDACTED]' || state === 'erased' ? T.hidden : n?.trim() ? n : T.fam;
+/** الحالة الفاضية فعلًا: «أسرة بدون اسم» (القاعدة المعتمدة، زي Corrections.tsx). الاسم مش متاح (unknown، زي خدمة آلية): «غير متاح» — التسمية لازم تفرّق بين الاتنين. الممسوح «[REDACTED]» يفضل «مخفي بطلب صاحبه». */
+const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string; na: string }, state?: string | null) => n === '[REDACTED]' || state === 'erased' ? T.hidden : state === 'unknown' && !n?.trim() ? T.na : n?.trim() ? n : T.fam;
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
   if (!key) return undefined;
@@ -67,7 +67,7 @@ export function buildFooter(a: AcademyInfo, lang: InvoiceLang): InvoiceFooterRow
   return rows;
 }
 
-/** رقم الفاتورة المخزن مفيش غير الـ id؛ بنعرض آخر ٦ بس ('رقم …xxxxxx') والـ id الكامل مش بيتكتب في الصورة. */
+/** رقم الفاتورة المخزن مفيش غير الـ id؛ بنعرض آخر 6 بس ('رقم …xxxxxx') والـ id الكامل مش بيتكتب في الصورة. */
 export const invoiceReference = (id: string) => 'INV-' + id.slice(-8);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** DD/MM/YYYY بأرقام غربية من تاريخ yyyy-mm-dd. */
@@ -77,7 +77,7 @@ const arLongDate = (fmt: Intl.DateTimeFormat, dt: Date) => { const p = fmt.forma
 export const longDate = (d: string, lang: InvoiceLang) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'غير متاح'; const fmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long' }); return lang === 'ar' ? arLongDate(fmt, new Date(d + 'T00:00:00.000Z')) : fmt.format(new Date(d + 'T00:00:00.000Z')); };
 const addDay = (d: string, n: number) => { const t = new Date(d + 'T00:00:00.000Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-/** وقت الإصدار من الـ ULID المخزن (أول ١٠ حروف = ميلي ثانية)؛ بيتعرض بتوقيت القاهرة. مفيش حقل تاريخ إصدار منفصل متخزن. */
+/** وقت الإصدار من الـ ULID المخزن (أول 10 حروف = ميلي ثانية)؛ بيتعرض بتوقيت القاهرة. مفيش حقل تاريخ إصدار منفصل متخزن. */
 export function issueDate(id: string, lang: InvoiceLang = 'en'): string {
   let ms = 0; for (const ch of id.slice(0, 10).toUpperCase()) { const v = B32.indexOf(ch); if (v < 0) return 'غير متاح'; ms = ms * 32 + v; }
   if (!Number.isFinite(ms) || ms < 1e12 || ms > 4e12) return 'غير متاح';

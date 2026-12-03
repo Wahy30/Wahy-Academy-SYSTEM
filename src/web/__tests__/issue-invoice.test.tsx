@@ -55,8 +55,8 @@ it('opens the editor directly for an initial family id, skipping the picker',asy
   const host2=document.createElement('div');document.body.append(host2);const root2=createRoot(host2);
   vi.stubGlobal('fetch',fake());
   await act(async()=>root2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family}/>));
-  expect(host2.textContent).not.toContain('١ · اختيار الأسرة');
-  expect(host2.querySelector('.invoice-steps [aria-current="step"]')?.textContent).toBe('٢ إعداد ومعاينة');
+  expect(host2.textContent).not.toContain('1 · اختيار الأسرة');
+  expect(host2.querySelector('.invoice-steps [aria-current="step"]')?.textContent).toBe('2 إعداد ومعاينة');
   await act(async()=>root2.unmount());host2.remove();vi.unstubAllGlobals();
 });
 // Gemini 121 (HIGH): «تعديل المسودة» لازم يفتح المحرر على قيم المسودة نفسها — مسودتان مختلفتان تفتحان بقيمتيهما.
@@ -201,7 +201,7 @@ describe('sales invoice pilot',()=>{
   it('uses a fresh UUID for a separate new draft after a successful save',async()=>{
     const fetch=await prepared();await click('حفظ كمسودة');expect(JSON.parse(String(posts(fetch)[0]?.[1]?.body)).idempotency_key).toBe(uuid1);
     await click('تأكيد وإصدار'); // إنهاء الفاتورة الأولى (بيمسح المسودة المحلية والأسرة المختارة) قبل بدء مسودة جديدة منفصلة
-    await act(async()=>root.render(null));await prepared(fetch);await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(3);expect(JSON.parse(String(posts(fetch)[2]?.[1]?.body)).idempotency_key).toBe(uuid2);expect(crypto.randomUUID).toHaveBeenCalledTimes(2); // ٣ نداءات: حفظ + تأكيد الأولى، حفظ التانية
+    await act(async()=>root.render(null));await prepared(fetch);await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(3);expect(JSON.parse(String(posts(fetch)[2]?.[1]?.body)).idempotency_key).toBe(uuid2);expect(crypto.randomUUID).toHaveBeenCalledTimes(2); // 3 نداءات: حفظ + تأكيد الأولى، حفظ التانية
   });
   it('maps create 409 to replay conflict without generating a replacement key or permitting another save',async()=>{
     const fetch=await prepared(fake({writeStatus:409}));await click('حفظ كمسودة');expect(host.textContent).toContain('بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي');expect(host.textContent).not.toContain('replay differs');expect(host.textContent).not.toContain('فترة متداخلة');expect(button('حفظ كمسودة').disabled).toBe(true);expect(button('رجوع للتعديل').disabled).toBe(true);expect(button('إعادة نفس محاولة الحفظ')).toBeUndefined();await click('حفظ كمسودة');expect(posts(fetch)).toHaveLength(1);expect(crypto.randomUUID).toHaveBeenCalledTimes(1);

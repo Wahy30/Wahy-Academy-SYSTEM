@@ -151,7 +151,7 @@ it('balance card: status is backed by the record, overdue is extra, void replace
 it('FIN-47: the settlement rows come from explicit server parts and always foot to the total', () => {
   const b = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => buildStoredInvoiceModel(stored(o) as never, {}, { lang, now: NOW });
   const labels = (o: Record<string, unknown>, lang: 'en' | 'ar' = 'en') => b(o, lang).totals.map(t => t.label);
-  // نفس مثال المراجعة (٣٠ نقدي / ٤٠ رصيد / ٣٠ مستحق) على إجمالي ٦٠٠٠ = ١٨٠٠ / ٢٤٠٠ / ١٨٠٠.
+  // نفس مثال المراجعة (30 نقدي / 40 رصيد / 30 مستحق) على إجمالي 6000 = 1800 / 2400 / 1800.
   const mixed = { status: 'partial', paid_amount: 1800, credit_applied: 2400, credit_note_reduction: 0, remaining: 1800 };
   expect(labels(mixed)).toEqual(['Invoice total', 'Paid', 'Settled from credit', 'Amount due']);
   expect(b(mixed).totals.map(t => t.value)).toEqual(['60.00 USD', '18.00 USD', '24.00 USD', '18.00 USD']);

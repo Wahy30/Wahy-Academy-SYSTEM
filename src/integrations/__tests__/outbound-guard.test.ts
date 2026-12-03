@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stagingOutboundAllowed } from '../outbound-guard';
 
-// تشديد كلود/أحمد (٢ ديسمبر): default-deny خارج الإنتاج، وبيئة مجهولة = ممنوع إرسال.
+// تشديد كلود/أحمد (2 ديسمبر): default-deny خارج الإنتاج، وبيئة مجهولة = ممنوع إرسال.
 describe('outbound guard (fail-closed outside production)', () => {
   it('production always allows real outbound', () => {
     expect(stagingOutboundAllowed({ APP_ENV: 'production' })).toBe(true);

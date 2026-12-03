@@ -6,7 +6,7 @@ export const KIND_LABELS:Record<ImportKind,string>={teachers:'المدرسين',
 export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[];selections:Selections;userId:string;onChange:(value:Selections)=>void}){
   const [message,setMessage]=useState('');
   const update=(kind:ImportKind,s?:Selection)=>{const next={...selections};if(s)next[kind]=s;else delete next[kind];onChange(next);setMessage('');};
-  return <section className="card"><h3>٢. ربط الأعمدة</h3><p className="hint">اختار الشيت وصف العناوين والأعمدة لكل نوع. ممكن تختار نفس الشيت لأكتر من نوع. أرقام المراجع هي أرقام الصفوف في نفس الجلسة، مش أسماء أو أكواد قديمة. راجع الربط كل مرة، حتى لو اتحفظ قبل كده.</p>
+  return <section className="card"><h3>2. ربط الأعمدة</h3><p className="hint">اختار الشيت وصف العناوين والأعمدة لكل نوع. ممكن تختار نفس الشيت لأكتر من نوع. أرقام المراجع هي أرقام الصفوف في نفس الجلسة، مش أسماء أو أكواد قديمة. راجع الربط كل مرة، حتى لو اتحفظ قبل كده.</p>
   {KINDS.map(kind=>{const s=selections[kind],sheet=s&&sheets[s.sheetIndex],m=s?.mapping;
     const change=(patch:Partial<NonNullable<typeof m>>)=>{if(s&&m)update(kind,{...s,mapping:{...m,...patch}});};
     return <fieldset key={kind} className="import-fieldset"><legend>{KIND_LABELS[kind]}</legend>
@@ -72,7 +72,7 @@ export default function Wizard({userId}:{userId:string}){
   });
   return <div className="import-screen">
     <p className="hint">الملف بيتقري على جهازك فقط. السيرفر بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
-    <section className="card"><h3>١. اختيار ملف Excel</h3><p className="hint">حدود تجريبية غير مؤكدة: 10 MiB / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب الـ jobs.</p>
+    <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">حدود تجريبية غير مؤكدة: 10 MiB / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب الـ jobs.</p>
     <input aria-label="ملف Excel" type="file" accept=".xlsx" disabled={busy||locked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';clearInput();setReport(null);if(file)void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
     {sheets.length>0&&<p role="status">تمت قراءة {sheets.length} شيت.</p>}
     {busy&&<button type="button" onClick={stop}>إيقاف ومسح الملف من الواجهة</button>}
@@ -82,7 +82,7 @@ export default function Wizard({userId}:{userId:string}){
     {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><button type="button" onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));}}>معاينة</button></>}
     {preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
     <button type="button" disabled={busy||!confirmed||uncertainCreate} onClick={start}>{session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'}</button></>}
-    <section className="card"><h3>٤. التقرير الدائم</h3><p className="hint">احتفظ بمعرّف الجلسة في مكان آمن. إعادة فتح التقرير لا تستكمل إرسال ملف مغلق أو ملغى.</p>
+    <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ بمعرّف الجلسة في مكان آمن. إعادة فتح التقرير لا تستكمل إرسال ملف مغلق أو عملية استيراد ملغاة.</p>
     {session?<p>Import ID: <code dir="ltr">{session}</code></p>:<><label>Import ID<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>{setLookup(e.target.value);setLookupError('');}} maxLength={80}/></label>{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}

@@ -6,7 +6,30 @@ const isInstant = (value: string): boolean => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?:
 /** fallback: ما يتعرض لما القيمة مش موجودة فعلًا (الافتراضي «غير متاح»)؛ قيمة موجودة ما بتتبدلش أبدًا. */
 export function formatInstant(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'غير متاح'): string {
   if (!value || !isInstant(value)) return fallback;
-  try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, dateStyle: 'long', timeStyle: 'short' }).format(new Date(value)); }
+  try {
+    // التنسيق الموحد: «3 ديسمبر 2026، 12:49 م» — أرقام لاتينية وفاصلة مش «في»
+    const parts = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(value));
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? '';
+    return part('day') + ' ' + part('month') + ' ' + part('year') + '، ' + part('hour') + ':' + part('minute') + ' ' + part('dayPeriod');
+  }
+  catch { return fallback; }
+}
+/** ساعة 12-ساعة بصيغة ص/م من نص «HH:MM»: «09:00» → «9:00 ص». */
+export function formatClock12(value: string): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return value;
+  const h = Number(m[1]);
+  if (h > 23) return value;
+  return (h % 12 === 0 ? 12 : h % 12) + ':' + m[2] + (h < 12 ? ' ص' : ' م');
+}
+/** شهر «2026-12» → «ديسمبر 2026» بأرقام لاتينية؛ القيمة المشهورة بتفضل زي ما هي. */
+export function monthText(value: string | null | undefined, fallback = 'غير متاح'): string {
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return fallback;
+  try {
+    const parts = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', month: 'long', year: 'numeric' }).formatToParts(new Date(value + '-01T00:00:00.000Z'));
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? '';
+    return part('month') + ' ' + part('year');
+  }
   catch { return fallback; }
 }
 export function formatDate(value: string | null | undefined, fallback = 'غير متاح'): string {

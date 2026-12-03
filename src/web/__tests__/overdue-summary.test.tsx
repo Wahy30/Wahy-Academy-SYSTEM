@@ -1,4 +1,4 @@
-// م214: ملخص المتأخرات من تجميع السيرفر على المجموعة كلها، مش من الصفوف المعروضة (القايمة مقطوعة عند ٢٠٠).
+// م214: ملخص المتأخرات من تجميع السيرفر على المجموعة كلها، مش من الصفوف المعروضة (القايمة مقطوعة عند 200).
 import { describe, expect, it } from 'vitest';
 import { overdueSummary, type Overdue, type OverdueList } from '../../modules/billing/ui/overdue-client';
 

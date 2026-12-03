@@ -48,9 +48,9 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
       } else if (step === 'forgot') {
         // «=== false» مش «!»: لو الـ API لسه قديم (مفيهوش الحقل) نرجع للسلوك المحايد بدل تنبيه غلط على كل إيميل
         const r = await api<{ ok: boolean; registered?: boolean }>('POST', '/auth/password-reset/request', { email: forgotEmail.trim() });
-        // بقرار أحمد ٣ ديسمبر: إيميل مش مسجل ← تنبيه صريح بدل الرد المحايد
+        // إيميل مش مسجل ← تنبيه صريح بدل الرد المحايد
         if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا في قاعدة البيانات. اتأكد من الإيميل أو كلم الإدارة.'); return; }
-        setForgotSent(true);
+        setForgotSent(true); setDone(false); setStep('reset');
       } else if (step === 'reset') {
         await api('POST', '/auth/password-reset/redeem', { username, code: resetCode, password: newPassword, ...(code ? { totp: code } : {}) });
         setNewPassword('');
@@ -99,19 +99,14 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
           </div>
         )}
         {step === 'forgot' && (
-          <>
-            {forgotSent ? (
-              <p className="note">هيوصلك كود استعادة صالح ٣٠ دقيقة على الإيميل ده. افتح إيميلك وارجع اكتب الكود هنا.</p>
-            ) : (
-              <label>
-                الإيميل المسجل على حسابك
-                <input type="email" autoComplete="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} required dir="ltr" />
-              </label>
-            )}
-          </>
+          <label>
+            الإيميل المسجل على حسابك
+            <input type="email" autoComplete="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} required dir="ltr" />
+          </label>
         )}
         {step === 'reset' && !done && (
           <>
+            <p className="note">{forgotSent ? 'بعتنالك كود استعادة صالح 30 دقيقة. اكتبه تحت مع كلمة السر الجديدة.' : 'كود الاستعادة بيتبعت على إيميلك وصالح 30 دقيقة. لو اللينك جابك هنا، اسم المستخدم والكود متعبّيين لوحدهم.'}</p>
             <label>
               اسم المستخدم
               <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />
@@ -121,7 +116,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
               <input autoComplete="off" value={resetCode} onChange={(e) => setResetCode(e.target.value.trim().toUpperCase())} required dir="ltr" />
             </label>
             <label>
-              كلمة السر الجديدة (١٠ حروف على الأقل)
+              كلمة السر الجديدة (10 حروف على الأقل)
               <input type="password" autoComplete="new-password" minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required dir="ltr" />
             </label>
             <label>
@@ -133,7 +128,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         {step === 'reset' && done && <p className="note">اتغيرت كلمة السر واتقفلت كل الجلسات القديمة. سجّل دخولك بالجديدة.</p>}
         {(step === 'totp' || step === 'enroll') && (
           <label>
-            الكود من تطبيق التحقق (٦ أرقام)
+            الكود من تطبيق التحقق (6 أرقام)
             <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required dir="ltr" />
           </label>
         )}

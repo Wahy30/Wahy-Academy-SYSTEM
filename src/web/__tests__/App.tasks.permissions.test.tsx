@@ -107,7 +107,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.textContent).toContain('تفاصيل المهمة');
     const cadence=host.querySelector('[aria-label="دورة المتابعة المرجعية"]');
     expect(cadence).not.toBeNull();
-    for(const day of ['١','٣','٧','١٤','٣٠'])expect(cadence?.textContent).toContain(day);
+    for(const day of ['1','3','7','14','30'])expect(cadence?.textContent).toContain(day);
     expect(cadence?.textContent).toContain('غير متاح');
     expect(host.textContent).not.toMatch(/FAKE_PRIVATE|FAKE_INTERNAL/);
     expect(writes()).toHaveLength(0);
@@ -126,10 +126,10 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.textContent).toContain('أسرة بدون اسم');
     row={...task,scope:'teacher',family_id:null,teacher_id:teacherId,family_name:null};
     await act(async()=>button('تحديث المهام')!.click());
-    expect(host.textContent).toContain('بدون أسرة');
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
     // Dot 28: نفس البدائل في عرض التفاصيل نفسه، مش القائمة بس.
     await click('متابعة');
-    expect(host.textContent).toContain('بدون أسرة');
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
     expect(button('فتح ملف الأسرة')).toBeUndefined();
     await click('رجوع للمهام');
     row={...task,family_name:null};
@@ -139,9 +139,9 @@ describe('task workspace permissions, requests and session fences',()=>{
     await click('رجوع للمهام');
     row={...task,scope:'system',family_id:null,teacher_id:null,family_name:null};
     await act(async()=>button('تحديث المهام')!.click());
-    expect(host.textContent).toContain('بدون أسرة');
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
     await click('متابعة');
-    expect(host.textContent).toContain('بدون أسرة');
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
   });
   it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');

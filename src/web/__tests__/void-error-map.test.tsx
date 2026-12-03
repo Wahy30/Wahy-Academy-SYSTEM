@@ -1,4 +1,4 @@
-// Dot 39 (١): نص رفض الإلغاء/العكس بيغطي الأسباب التلاتة اللي بتطلّع نفس الـ 409 مش واحد بس.
+// Dot 39 (1): نص رفض الإلغاء/العكس بيغطي الأسباب التلاتة اللي بتطلّع نفس الـ 409 مش واحد بس.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { voidInvoice } from '../../modules/billing/ui/client';
 

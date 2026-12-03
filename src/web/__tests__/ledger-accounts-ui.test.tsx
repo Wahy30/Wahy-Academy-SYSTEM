@@ -24,7 +24,7 @@ describe('ledger accounts screen', () => {
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<LedgerAccounts me={me('owner')} />));
     expect(host.textContent).toContain('كاش');
-    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'إيقاف') as HTMLButtonElement;
+    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تعطيل') as HTMLButtonElement;
     await act(async () => btn.click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/ledger/accounts/a1'); expect(JSON.parse(String(post[1]!.body))).toEqual({ label: 'كاش', active: false, expected_updated_at: acct.updated_at });

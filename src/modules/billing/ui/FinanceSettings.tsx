@@ -30,7 +30,7 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'academic.progress_report_good_rating': { label: 'التقييم اللي يعتبر «تقرير كويس» (يقترح طلب ترشيح)', kind: 'int' },
   'academic.capacity_block_percent': { label: 'نسبة حد ساعات المدرس اللي بتمنع الحجز', kind: 'int' },
   'integrations.ai_enabled': { label: 'المساعد الذكي (Workers AI المجاني)', kind: 'toggle', hint: 'مسودات واقتراح أولوية وملخص أسبوعي — مفيش حاجة بتتبعت من غير موافقة.' },
-  'integrations.ai_daily_neuron_limit': { label: 'الحد اليومي للمساعد (neurons)', kind: 'int', hint: 'الحد المجاني ١٠٬٠٠٠ في اليوم.' },
+  'integrations.ai_daily_neuron_limit': { label: 'الحد اليومي للمساعد (neurons)', kind: 'int', hint: 'الحد المجاني 10,000 في اليوم.' },
   'integrations.paylink_auto_on_invoice': { label: 'رابط دفع PayPal تلقائي مع كل فاتورة دولار', kind: 'toggle', hint: 'محتاج ربط PayPal متفعل. الدفع المؤكد بيوصل كطلب دفعة تراجعه الإدارة.' },
   'integrations.email_payment_link': { label: 'ابعت رابط الدفع لولي الأمر بالإيميل', kind: 'toggle', hint: 'محتاج ربط Gmail.' },
   'integrations.email_overdue_reminder': { label: 'إيميل تذكير لما الفاتورة تتأخر', kind: 'toggle' },
@@ -47,7 +47,7 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
 const ORDER = Object.keys(META);
 const MODES = [['0', 'مقفول'], ['1', 'نسبة'], ['2', 'مبلغ ثابت']] as const;
 const SCOPES = [['1', 'كل طفل بعد الأعلى سعرًا'], ['2', 'كل الأطفال']] as const;
-const TOGGLE = [['0', 'مقفول'], ['1', 'شغال']] as const;
+const TOGGLE = [['0', 'غير نشط'], ['1', 'نشط']] as const;
 const choices = (k: Kind) => k === 'mode' ? MODES : k === 'scope' ? SCOPES : TOGGLE;
 const toText = (kind: Kind, v: number) => kind === 'bps' ? String(v / 100) : kind === 'money' ? (v / 100).toFixed(2) : String(v);
 function fromText(kind: Kind, t: string): number | null {
@@ -82,7 +82,7 @@ export function PortalPreview({ me }: { me: Me }) {
   </section>;
 }
 /** Plain-language names for the ledger source codes; unknown codes show as the code itself. */
-const SOURCE_LABELS: Record<string, string> = {
+export const SOURCE_LABELS: Record<string, string> = {
   invoice: 'إصدار الفواتير', payment: 'تسجيل الدفعات', refund: 'المرتجعات', credit_note: 'الإشعارات الدائنة', credit_application: 'استخدام رصيد الأسرة',
   payment_reversal: 'عكس دفعة', expense: 'ترحيل المصروفات', expense_payment: 'سداد المصروفات', payroll_accrual: 'اعتماد استحقاق المدرسين',
   account_transfer: 'تحويل بين الحسابات', fx_conversion: 'تحويل عملة', gateway_fee: 'رسوم بوابة الدفع', opening_balance: 'رصيد افتتاحي', owner_contribution: 'إيداع من المالك', owner_drawing: 'مسحوبات المالك',
@@ -106,7 +106,7 @@ function LedgerSources({ me }: { me: Me }) {
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
-      <span>{SOURCE_LABELS[src.code] ? <>{SOURCE_LABELS[src.code]} <bdi dir="ltr">({src.code})</bdi></> : <bdi dir="ltr">{src.code}</bdi>}: <strong>{src.active ? 'شغال' : 'مقفول'}</strong></span>{' '}
+      <span>{SOURCE_LABELS[src.code] ? <>{SOURCE_LABELS[src.code]} <bdi dir="ltr">({src.code})</bdi></> : <bdi dir="ltr">{src.code}</bdi>}: <strong>{src.active ? 'نشط' : 'غير نشط'}</strong></span>{' '}
       {pending?.code === src.code
         ? <><button type="button" className="primary-action" disabled={busy} onClick={() => void apply(src)}>{src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'}</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
         : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}

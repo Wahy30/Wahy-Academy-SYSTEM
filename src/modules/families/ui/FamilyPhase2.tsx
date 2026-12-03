@@ -1,4 +1,4 @@
-// على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة ٢).
+// على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة 2).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';

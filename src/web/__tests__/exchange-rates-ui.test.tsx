@@ -32,12 +32,12 @@ describe('exchange rate screen', () => {
     const setVal = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
     await act(async () => { setVal(input, '51.5'); });
     expect(btn.disabled).toBe(true); // t21: the reference is required too
-    await act(async () => { setVal(refInput, 'نشرة البنك المركزي ٢ ديسمبر'); });
+    await act(async () => { setVal(refInput, 'نشرة البنك المركزي 2 ديسمبر'); });
     await act(async () => btn.click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!, body = JSON.parse(String(post[1]!.body));
-    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000, source: 'manual_cbe', reference: 'نشرة البنك المركزي ٢ ديسمبر', confirm_large_change: false }); expect(typeof body.idempotency_key).toBe('string');
+    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000, source: 'manual_cbe', reference: 'نشرة البنك المركزي 2 ديسمبر', confirm_large_change: false }); expect(typeof body.idempotency_key).toBe('string');
   });
-  it('تدقيق ٣٠ M1: قفزة فوق ٣٪ بتطلب تأكيد صريح من المالك قبل إعادة التسجيل', async () => {
+  it('تدقيق 30 M1: قفزة فوق 3% بتطلب تأكيد صريح من المالك قبل إعادة التسجيل', async () => {
     const conflict = new Response(JSON.stringify({ error: { code: 'conflict', message: 'rate differs from the last rate by more than 3%: explicit confirmation required' } }), { status: 409, headers: { 'content-type': 'application/json' } });
     let calls = 0;
     const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? (calls++ === 0 ? conflict : json({ ...rate })) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);
@@ -47,7 +47,7 @@ describe('exchange rate screen', () => {
     await act(async () => { setVal(input, '55'); setVal(refInput, 'نشرة البنك المركزي'); });
     expect(host.querySelector('input[type="checkbox"]')).toBeNull(); // مفيش خانة تأكيد قبل الرفض
     await act(async () => btn.click());
-    expect(host.textContent).toContain('أكتر من ٣٪');
+    expect(host.textContent).toContain('أكتر من 3%');
     const box = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(box).not.toBeNull();
     await act(async () => { box.click(); });

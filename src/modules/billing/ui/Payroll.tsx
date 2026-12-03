@@ -1,6 +1,8 @@
 import './billing.css';
 import { useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
+import { formatDate } from '../../../web/format';
+
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { PageHeader,LoadingState,EmptyState,ErrorState,StatusBadge } from '../../../web/components';
@@ -23,9 +25,9 @@ function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload
   if(resource.data.kind==='not_teacher')return <Unavailable retry={reload}>لا يوجد ملف مدرس نشط مرتبط بحسابك.</Unavailable>;
   return resource.data.kind==='unavailable'?<Unavailable retry={reload}/>:<>{children(resource.data.data)}</>;
 }
-const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغى',voided:'معكوس'};
+const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغاة',voided:'معكوس'};
 const teacherName=(teachers:readonly Teacher[]|undefined,id:string)=>teachers?.find(t=>t.id===id)?.name.trim()||'غير متاح';
-function Period({start,end}:{start:string;end:string}){return <bdi dir="ltr">{start} — {end}</bdi>;}
+function Period({start,end}:{start:string;end:string}){return <bdi>{formatDate(start)} – {formatDate(end)}</bdi>;}
 function Facts({row,name,category}:{row:PayrollFacts;name:string;category:string}){return <dl className="payroll-facts"><div><dt>المدرس</dt><dd>{name}</dd></div><div><dt>التصنيف</dt><dd>{category}</dd></div><div><dt>فترة الاستحقاق</dt><dd><Period start={row.period_start} end={row.period_end}/></dd></div><div><dt>قيمة الاستحقاق</dt><dd><Money amount={row.amount} currency={row.currency}/></dd></div></dl>;}
 function Balances({row}:{row:PayrollRow}){return <dl className="payroll-facts"><div><dt>المصروف</dt><dd><Money amount={row.paid_amount} currency={row.currency}/></dd></div><div><dt>المتبقي للصرف</dt><dd>{row.status==='confirmed'?<Money amount={row.outstanding} currency={row.currency}/>:'غير مستحق للصرف'}</dd></div></dl>;}
 function Row({row,name,own,onOpen}:{row:PayrollRow;name:string;own:boolean;onOpen?:()=>void}){return <article className="billing-row-card payroll-card" role={onOpen||own?'listitem':undefined}><header className="payroll-card-heading"><strong>{own?'استحقاق مرتب':name}</strong><StatusBadge>{statusLabel[row.status]}</StatusBadge></header><Facts row={row} name={name} category={row.category_label??'غير متاح'}/><Balances row={row}/>{!own&&<details className="billing-row-details"><summary>تفاصيل المعرّفات</summary><div>معرّف الاستحقاق: <bdi className="named-id billing-full-id" dir="ltr" title={row.payroll_id}>{row.payroll_id}</bdi></div><div>معرّف المدرس: <bdi className="named-id billing-full-id" dir="ltr" title={row.teacher_id}>{row.teacher_id}</bdi></div></details>}{onOpen&&<footer><button type="button" className="billing-secondary" aria-label={'عرض التفاصيل — '+name+' — '+row.period_start+' إلى '+row.period_end} onClick={onOpen}>عرض التفاصيل</button></footer>}</article>;}

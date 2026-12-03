@@ -18,7 +18,7 @@ const path = '/meta/capi';
 const TEST: Record<View['test_status'], string> = { not_tested: 'لم يُختبر', testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'تعذر الاتصال' };
 const ERR: Record<string, string> = { unauthorized: 'التوكن مرفوض أو منتهي', permission: 'التوكن مالوش صلاحية على الـ dataset', dataset_mismatch: 'رقم الـ dataset غلط', network: 'مشكلة شبكة', not_configured: 'الربط ناقص', rate_limited: 'ميتا طالبة نستنى' };
 const RUN: Record<string, string> = { running: 'شغالة', done: 'اتحدثت', failed: 'فشلت', empty: 'مفيش أسر تتبعت', superseded: 'اتلغت' };
-const AUD: Record<'paid' | 'current', string> = { paid: 'الأسر اللي دفعت (بذرة المشابه ١٪)', current: 'العملاء الحاليين (للاستبعاد)' };
+const AUD: Record<'paid' | 'current', string> = { paid: 'الأسر اللي دفعت (بذرة المشابه 1%)', current: 'العملاء الحاليين (للاستبعاد)' };
 
 export function MetaCapi() {
   const { resource, reload } = useResource<View>('meta-capi', s => api('GET', path, undefined, s));
@@ -63,7 +63,7 @@ export function MetaCapi() {
       </form>
       <div className="meta-connection-actions">
         <button type="button" disabled={busy || !d.configured || d.test_status === 'testing'} onClick={() => void act('POST', path + '/test', {}, 'اتطلب الاختبار. حدّث الحالة بعد دقيقة.')}>اختبار الاتصال</button>
-        <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { capi_enabled: !d.capi_enabled }, d.capi_enabled ? 'اتقفل الإرسال.' : 'اتفعّل الإرسال (كل ٥ دقايق).')}>{d.capi_enabled ? 'إيقاف إرسال التحويلات' : 'تفعيل إرسال التحويلات'}</button>
+        <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { capi_enabled: !d.capi_enabled }, d.capi_enabled ? 'اتقفل الإرسال.' : 'اتفعّل الإرسال (كل 5 دقايق).')}>{d.capi_enabled ? 'إيقاف إرسال التحويلات' : 'تفعيل إرسال التحويلات'}</button>
         <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { ads_only: !d.ads_only }, 'اتحفظ.')}>{d.ads_only ? 'ابعت كمان للأسر اللي مش من إعلان' : 'ابعت للأسر اللي من إعلان بس'}</button>
         {d.events.failed > 0 && <button type="button" disabled={busy} onClick={() => void act('POST', path + '/retry', {}, 'اترجعت للطابور.')}>إعادة إرسال الفاشل ({d.events.failed})</button>}
         {(['paid', 'current'] as const).map(k => <button key={k} type="button" disabled={busy || !d.has_token || !(k === 'paid' ? d.paid_audience_id : d.current_audience_id)} onClick={() => void act('POST', `${path}/audiences/${k}/sync`, {}, 'بدأت المزامنة.')}>تحديث {AUD[k]}</button>)}
@@ -72,7 +72,7 @@ export function MetaCapi() {
       </div>
       {confirm && <div className="meta-confirm"><p>هيتمسح التوكن ويتقفل الإرسال. السجل بيفضل محفوظ. ألغِ التوكن من Business Manager كمان.</p>
         <div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={busy} onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }}>تأكيد الفصل</button><button type="button" className="link" onClick={() => setConfirm(false)}>إلغاء</button></div></div>}
-      <p className="hint">الجماهير: اعمل جمهورين «Custom audience — Customer list» فاضيين في Ads Manager وحط أرقامهم هنا. السيستم بيحدثهم كل يوم اتنين (وبالزرار)، ومش بيبعت أي أسرة طلبت ماحدش يتواصل معاها. المشابه ١٪ بيتعمل مرة من Ads Manager على جمهور «اللي دفعوا».</p>
+      <p className="hint">الجماهير: اعمل جمهورين «Custom audience — Customer list» فاضيين في Ads Manager وحط أرقامهم هنا. السيستم بيحدثهم كل يوم اتنين (وبالزرار)، ومش بيبعت أي أسرة طلبت ماحدش يتواصل معاها. المشابه 1% بيتعمل مرة من Ads Manager على جمهور «اللي دفعوا».</p>
     </>}
     <Feedback />
   </section>;

@@ -46,7 +46,7 @@ describe('staff logout (App)', () => {
   });
   it('stay signed in after a failed retry cancels the marker and reloads the session', async () => {
     localStorage.setItem('wahy.logoutPending.staff', String(Date.now()));
-    await render(<App />); // الـ retry بيفشل (٥٠٠)
+    await render(<App />); // الـ retry بيفشل (500)
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(false);
     await click('البقاء مسجلًا');

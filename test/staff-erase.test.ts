@@ -17,7 +17,7 @@ beforeAll(resetFamilies,120000);
 const rt=buildRuntime([billing]),label='Fake Staff Private Label',reason={reason:'erasure_request'};
 const member=async(active=false,user_id:string|null=null,teacher_id:string|null=null)=>(await createStaffMember(ctx(admin),{department_code:teacher_id?'teachers':'sales',active,user_id,teacher_id,display_label:user_id||teacher_id?null:label})).id;
 const erase=(id:string)=>anonymizeStaff(ctx(owner),id,reason);
-const payroll=(id:string)=>({payroll:{staff_member_id:id,pay_type:'fixed_salary',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15'},idempotency_key:crypto.randomUUID()});
+const payroll=(id:string)=>({payroll:{staff_member_id:id,pay_type:'commission',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15'},idempotency_key:crypto.randomUUID()});
 const financial=()=>Promise.all(['staff_payroll_documents','staff_payroll_history','payroll_documents','payroll_history','payroll_payments','journal_entries','journal_lines'].map(rows));
 const state=(id:string)=>stmt('SELECT * FROM staff_members WHERE id=?1',id).first();
 const events=async(id:string)=>(await stmt("SELECT id,payload_json FROM events WHERE name='staff.anonymized' AND json_extract(payload_json,'$.staffId')=?1",id).all<{id:string;payload_json:string}>()).results;

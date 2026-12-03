@@ -12,7 +12,7 @@ const prctx=(p:Principal=admin,db?:unknown)=>({...ctx(p,db as never),auth:author
 
 beforeAll(resetFamilies,120000);
 const name='Fictional Staff Private Label';
-const member=async(department_code='sales',active=true,user_id:string|null=null)=>(await createStaffMember(ctx(admin),{department_code,active,user_id,teacher_id:null,display_label:user_id===null?name:null})).id;
+const member=async(department_code='marketing',active=true,user_id:string|null=null)=>(await createStaffMember(ctx(admin),{department_code,active,user_id,teacher_id:null,display_label:user_id===null?name:null})).id;
 const facts=(staff_member_id:string,extra:Record<string,unknown>={})=>({staff_member_id,pay_type:'fixed_salary',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:'2026-01-15',...extra});
 const request=(payroll:ReturnType<typeof facts>)=>({payroll,idempotency_key:crypto.randomUUID()});
 const create=async(id:string,extra:Record<string,unknown>={})=>createStaffPayroll(pctx(admin),request(facts(id,extra)));
@@ -43,7 +43,7 @@ it.sequential('staff immutable versions, replay original facts, explicit money, 
     await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,change))),'validation');
   const rev={payroll_id:a.payroll_id,expected_version:1,payroll:facts(id,{amount:1200})};
   expect(await reviseStaffPayroll(pctx(owner),rev)).toEqual({payroll_id:a.payroll_id,version:2});await rejected(()=>reviseStaffPayroll(pctx(admin),rev));
-  expect(await readStaffPayrollDraft(prctx(owner),a.payroll_id)).toMatchObject({staff_member_id:id,department_code:'sales',department_version:1,counts_as_acquisition_cost:1,category_code:'commissions',amount:1200,version:2,status:'draft',journal_id:null});
+  expect(await readStaffPayrollDraft(prctx(owner),a.payroll_id)).toMatchObject({staff_member_id:id,department_code:'marketing',department_version:1,counts_as_acquisition_cost:1,category_code:'marketing',amount:1200,version:2,status:'draft',journal_id:null});
   const cancel={payroll_id:a.payroll_id,expected_version:2,reason_code:'correction'};
   await rejected(()=>cancelStaffPayroll(pctx(admin),{...cancel,reason_code:'unknown'}),'validation');
   expect(await cancelStaffPayroll(pctx(admin),cancel)).toMatchObject({version:3});
@@ -70,12 +70,12 @@ it.sequential('owner/admin only on every operation, no teacher backend or caller
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(ulid()))));
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{department_code:'sales'}))),'validation');
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{category_code:'commissions'}))),'validation');
-  const other=await member('sales');await rejected(()=>reviseStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:1,payroll:facts(other)}));
+  const other=await member();await rejected(()=>reviseStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:1,payroll:facts(other)}));
 },120000);
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 it.sequential('inclusive period reservations across currencies, distinct staff, cancellation and DB guards',async()=>{
-  const id=await member('sales'),a=await create(id);
+  const id=await member(),a=await create(id);
   await rejected(()=>create(id,{currency:'EGP',period_start:'2026-01-15',period_end:'2026-01-20'}));
   const b=await create(id,{currency:'EGP',period_start:'2026-01-16',period_end:'2026-01-20'});
   await rejected(()=>reviseStaffPayroll(pctx(admin),{payroll_id:b.payroll_id,expected_version:1,payroll:facts(id,{period_start:'2026-01-14',period_end:'2026-01-20'})}));
@@ -95,13 +95,13 @@ it.sequential('inclusive period reservations across currencies, distinct staff, 
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 it.sequential('inactive earned pay, deleted identity, config and overlapping-write races, exact concurrent replay',async()=>{
-  const inactive=await member('sales',false,'u_sales');await run("UPDATE users SET active=0 WHERE id='u_sales'");
+  const inactive=await member('marketing',false,'u_sales');await run("UPDATE users SET active=0 WHERE id='u_sales'");
   const a=await create(inactive);expect(await readStaffPayrollDraft(prctx(admin),a.payroll_id)).toMatchObject({amount:1000});
   await run("UPDATE users SET deleted_at='2026-03-01T00:00:00.000Z' WHERE id='u_sales'");
   await rejected(()=>create(inactive,{period_start:'2026-02-01',period_end:'2026-02-28'}));
   await rejected(()=>reviseStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:1,payroll:facts(inactive,{amount:1400})}));
   await cancelStaffPayroll(pctx(admin),{payroll_id:a.payroll_id,expected_version:1,reason_code:'correction'});
-  const doomed=await member('sales',true,'u_sales2'),before=await snapshot();
+  const doomed=await member('marketing',true,'u_sales2'),before=await snapshot();
   const deletion=competingBatch(async()=>{await run("UPDATE users SET deleted_at='2026-03-01T00:00:00.000Z' WHERE id='u_sales2'");});
   await expect(createStaffPayroll(pctx(admin,deletion),request(facts(doomed)))).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
   const id=await member('marketing'),v=request(facts(id));let winner:Awaited<ReturnType<typeof createStaffPayroll>>|undefined;
@@ -133,34 +133,40 @@ it.sequential('staff payroll moved to payroll.* scope (coordinator relay 3:21 PM
   expect(monthList.payrolls.map(p=>p.payroll_id)).toContain(a.payroll_id);
   expect(monthList.payrolls.find(p=>p.payroll_id===a.payroll_id)?.member_label).toBe(name);
   expect((await listStaffPayroll(prctx(admin),{month:'2026-02'})).payrolls).toEqual([]);
-  expect((await listStaffPayroll(prctx(admin),{department:'marketing'})).payrolls.map(p=>p.payroll_id)).not.toContain(a.payroll_id);
-  expect((await listStaffPayroll(prctx(admin),{department:'sales'})).payrolls.map(p=>p.payroll_id)).toContain(a.payroll_id);
+  expect((await listStaffPayroll(prctx(admin),{department:'sales'})).payrolls.map(p=>p.payroll_id)).not.toContain(a.payroll_id);
+  expect((await listStaffPayroll(prctx(admin),{department:'marketing'})).payrolls.map(p=>p.payroll_id)).toContain(a.payroll_id);
   await rejected(()=>listStaffPayroll(ctx(admin),{month:'2026-01'}),'forbidden');
-  const id2=await member('sales'),b=await createStaffPayroll(pctx(admin),request(facts(id2)));
+  const id2=await member(),b=await createStaffPayroll(pctx(admin),request(facts(id2)));
   const page=await listStaffPayroll(prctx(admin),{month:'2026-01',limit:1});
   expect(page.payrolls).toHaveLength(1);
   expect(page.next_cursor).toBe(page.payrolls[0]!.payroll_id);
   expect((await listStaffPayroll(prctx(admin),{month:'2026-01',cursor:page.next_cursor!})).payrolls.map(p=>p.payroll_id)).not.toContain(b.payroll_id);
 });
 
-it.sequential('0068: pay_type validation, category from (department, pay_type) mapping, and overlap scoped to (person, pay_type)', async () => {
-  const id=await member(),id2=await member('marketing');
+it.sequential('0131 (Gemini review, coordinator relay 3:39 PM): mapping-seeded types, overlap on sessions/fixed_salary, bonus/commission exact-dup, NULL rejected, category mismatch rejected', async () => {
+  const id=await member();
   for(const bad of ['','monthly','FIXED_SALARY',null,1])
     await rejected(()=>createStaffPayroll(pctx(admin),request({...facts(id),pay_type:bad as string})),'validation');
-  // أنواع مختلفة لنفس الشخص في نفس الفترة مسموحة (بند 7)؛ نفس النوع متداخل ممنوع.
+  // مفيش ربط للنوع على القسم → تعارض (fail closed): sessions مش متزرع لـmarketing.
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions'}))));
+  // ازرع ربط sessions وbonus لـmarketing (مسار الصيانة م230/م231 — هنا SQL مباشر بـowner حقيقي).
+  for(const t of ['sessions','bonus'])
+    await run("INSERT INTO staff_pay_categories(department_code,pay_type,category_code,version,created_at,created_by,updated_at,updated_by) VALUES('marketing',?1,'marketing',1,'2026-01-02T00:00:00.000Z','user:u_owner','2026-01-02T00:00:00.000Z','user:u_owner')",t);
   const a=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions'})));
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'sessions',period_start:'2026-01-10',period_end:'2026-01-20'}))));
-  const b=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'commission'})));
-  expect(b.payroll_id).not.toBe(a.payroll_id);
-  expect(await readStaffPayrollDraft(prctx(admin),a.payroll_id)).toMatchObject({pay_type:'sessions'});
-  expect(await readStaffPayrollDraft(prctx(admin),b.payroll_id)).toMatchObject({pay_type:'commission'});
-  // التصنيف من جدول الربط (القسم، pay_type): حقول القسم المحفوظة بتيجي من المابينج مش من عمود القسم.
-  const row=await stmt('SELECT category_code,department_code FROM staff_payroll_state WHERE payroll_id=?1',b.payroll_id).first();
-  const mapped=await env.DB.prepare("SELECT category_code FROM staff_pay_categories WHERE department_code='sales' AND pay_type='commission'").first<{category_code:string}>();
-  expect(row).toMatchObject({department_code:'sales',category_code:mapped!.category_code});
-  // مفيش مابينج لنوع مش متزرع → تعارض مش إسقاط صامت.
-  await env.DB.prepare("DELETE FROM staff_pay_categories WHERE department_code='marketing' AND pay_type='bonus'").run();
-  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id2,{pay_type:'bonus'}))));
-  await env.DB.prepare("INSERT INTO staff_pay_categories(department_code,pay_type,category_code) SELECT code,'bonus',expense_category_code FROM departments WHERE code='marketing'").run();
-  await createStaffPayroll(pctx(admin),request(facts(id2,{pay_type:'bonus'})));
+  // bonus: أكتر من واحد مسموح، والتكرار الدقيق (نفس الفترة والمبلغ) ممنوع.
+  const b1=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500})));
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500}))));
+  const b2=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:700})));
+  expect(new Set([a.payroll_id,b1.payroll_id,b2.payroll_id]).size).toBe(3);
+  expect(await readStaffPayrollDraft(prctx(admin),a.payroll_id)).toMatchObject({pay_type:'sessions',category_code:'marketing'});
+  // تصنيف مختلف عن الربط مرفوض من الترايجر نفسه (إدخال SQL مباشر، مش الخدمة): marketing+fixed_salary لازم category 'marketing' مش 'admin_pay'.
+  const id2=await member(),doc='01M8Y9999999999999999999ZZ',hist='01M8Y9999999999999999999ZY',now='2026-01-20T10:00:00.000Z';
+  await run("INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,'user:u_owner')",doc,'a'.repeat(64),now);
+  const m2=await stmt("SELECT version AS smv FROM staff_members WHERE id=?1",id2).first();
+  await expect(run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,pay_type,currency,amount,period_start,period_end,created_at,created_by) VALUES(?1,?2,1,'draft',?3,?4,'marketing',1,1,'admin_pay','fixed_salary','USD',100,'2026-01-01','2026-01-15',?5,'user:u_owner')",hist,doc,id2,(m2 as {smv:number}).smv,now)).rejects.toThrow(/billing_staff_payroll_conflict/);
+  // pay_type NULL مرفوض في أي نسخة جديدة.
+  const doc3='01M8Y9999999999999999999ZX',hist3='01M8Y9999999999999999999ZW';
+  await run("INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,'user:u_owner')",doc3,'b'.repeat(64),now);
+  await expect(run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,currency,amount,period_start,period_end,created_at,created_by) VALUES(?1,?2,1,'draft',?3,?4,'marketing',1,1,'marketing','USD',100,'2026-01-01','2026-01-15',?5,'user:u_owner')",hist3,doc3,id2,(m2 as {smv:number}).smv,now)).rejects.toThrow(/billing_staff_payroll_conflict/);
 });

@@ -6,13 +6,13 @@ import { createStaffMember } from '../src/modules/billing/departments';
 
 beforeAll(resetFamilies, 120000);
 const LABEL = 'Fictional Staff HTTP Label';
-const member = async (department = 'sales') => (await createStaffMember(ctx(admin), { department_code: department, active: true, user_id: null, teacher_id: null, display_label: LABEL })).id;
+const member = async (department = 'marketing') => (await createStaffMember(ctx(admin), { department_code: department, active: true, user_id: null, teacher_id: null, display_label: LABEL })).id;
 const facts = (staff_member_id: string, extra: Record<string, unknown> = {}) => ({ staff_member_id, pay_type: 'fixed_salary', currency: 'USD', amount: 1000, period_start: '2026-01-01', period_end: '2026-01-15', ...extra });
 
 describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
   it.each(['sales', 'marketing', 'coordinator', 'teacher'] as const)('%s cannot reach any staff payroll route', async (role) => {
     expect((await req('GET', '/billing/staff-payroll', role)).status).toBe(403);
-    expect((await req('GET', '/billing/staff-members?department=sales', role)).status).toBe(403);
+    expect((await req('GET', '/billing/staff-members?department=marketing', role)).status).toBe(403);
     expect((await req('POST', '/billing/staff-payroll', role, { payroll: facts('01HZZZZZZZZZZZZZZZZZZZZZZZ'), idempotency_key: crypto.randomUUID() })).status).toBe(403);
   });
   it('admin/owner create, read, revise, cancel and list with filters', async () => {
@@ -24,7 +24,7 @@ describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
     expect(read.status).toBe(200);
     expect(read.json).toMatchObject({ payroll_id: pid, status: 'draft', amount: 1000, currency: 'USD' });
     for (const k of ['created_by', 'journal_id', 'category_version_id', 'department_version', 'staff_member_version', 'counts_as_acquisition_cost', 'posting_date', 'id']) expect(read.json[k], k).toBeUndefined();
-    const list = await req('GET', '/billing/staff-payroll?month=2026-01&department=sales', 'admin');
+    const list = await req('GET', '/billing/staff-payroll?month=2026-01&department=marketing', 'admin');
     expect(list.status).toBe(200);
     expect(list.json.payrolls.map((p: { payroll_id: string }) => p.payroll_id)).toContain(pid);
     expect(list.json.payrolls.find((p: { payroll_id: string }) => p.payroll_id === pid).member_label).toBe(LABEL);

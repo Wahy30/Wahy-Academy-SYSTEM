@@ -59,11 +59,18 @@ async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFac
   return {...v,...m};
 }
 // Design §3 and teacher 0043:93–96/payroll-ledger.ts:42–45: for staff reserve open drafts too, without altering teachers.
-const OVERLAP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND pay_type=?5 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND period_start<=?3 AND period_end>=?4";
+// مراجعة جيميناي 7 (رِلي المنسق 3:39:47 م): التداخل على sessions/fixed_salary بس، وصفوف NULL القديمة wildcard. bonus/commission: idempotency + منع التكرار الدقيق.
+const OVERLAP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND period_start<=?3 AND period_end>=?4 AND (pay_type IS NULL OR (pay_type=?5 AND ?5 IN ('sessions','fixed_salary')))";
+const EXACT_DUP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND pay_type=?3 AND period_start=?4 AND period_end=?5 AND amount=?6";
 async function guardOverlap(ctx:Ctx,id:string,f:StaffPayrollInput){
   const args=[f.staff_member_id,id,f.period_end,f.period_start,f.pay_type];
   if(await ctx.db.prepare(OVERLAP).bind(...args).first())return conflict('staff payroll period overlaps open document');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+OVERLAP+')',args);
+  if(f.pay_type==='bonus'||f.pay_type==='commission'){
+    const dupArgs=[f.staff_member_id,id,f.pay_type,f.period_start,f.period_end,f.amount];
+    if(await ctx.db.prepare(EXACT_DUP).bind(...dupArgs).first())return conflict('staff payroll duplicates an open document');
+    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+EXACT_DUP+')',dupArgs);
+  }
 }
 function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status]);}
 function stageHistory(ctx:Ctx,id:string,version:number,status:'draft'|'cancelled',f:StaffPayrollFacts,reason:string|null=null){

@@ -12,6 +12,22 @@ describe('finance correction routes', () => {
     for (const [m, p] of [['GET', '/billing/overdue?currency=USD'], ['POST', '/billing/overdue/emit'], ['GET', '/billing/payments/01HZZZZZZZZZZZZZZZZZZZZZZZ/allocations'], ['POST', '/billing/payment-reversals'], ['GET', '/billing/refund-setup'], ['POST', '/billing/refund-approvals'], ['POST', '/billing/refunds']] as const)
       expect((await req(m, p, role, m === 'POST' ? {} : undefined)).status, `${role} ${m} ${p}`).toBe(403);
   });
+  it('م214: the overdue summary counts and sums the whole set, not just the one page of rows, and says it is truncated', async () => {
+    const { family } = await createCard('+12025550149');
+    const at = '2026-01-01T00:00:00.000Z';
+    const before = await req('GET', '/billing/overdue?currency=EGP', 'admin');
+    expect(before.json.summary).toEqual({ count: 0, balance: 0, truncated: false });
+    const stmts = [];
+    for (let i = 0; i < 205; i++) stmts.push(env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2025-01-01','2025-02-01','2025-01-10','EGP',500,0,500,'open',?3,?3)").bind(ulid(), family.id, at));
+    await env.DB.batch(stmts);
+    const list = await req('GET', '/billing/overdue?currency=EGP', 'admin');
+    expect(list.status).toBe(200);
+    expect(list.json.invoices).toHaveLength(200);
+    expect(list.json.summary).toEqual({ count: 205, balance: 205 * 500, truncated: true });
+    // the other currency is not mixed in
+    expect((await req('GET', '/billing/overdue?currency=USD', 'admin')).json.summary.truncated).toBe(false);
+    await run("DELETE FROM invoices WHERE currency='EGP' AND family_id=?1", family.id);
+  });
   it('lists an overdue invoice with its balance, then marks it once', async () => {
     const { id, f } = await invoice((await createCard('+12025550141')).family.id);
     const list = await req('GET', '/billing/overdue?currency=USD', 'admin');

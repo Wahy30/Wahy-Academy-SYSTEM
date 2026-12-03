@@ -23,7 +23,12 @@ export const overdueList: RouteHandler = async (c) => {
     FROM invoices i WHERE i.currency=?1 AND i.due_date<?2 AND i.deleted_at IS NULL AND i.status IN ('open','partial')
       AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')}) ORDER BY i.due_date,i.id LIMIT 200`).bind(currency, cutoff)
     .all<{ id: string; family_id: string; due_date: string; total: number; currency: Currency; status: string; allocated: number; marked: number }>();
-  return c.json({ currency, grace_days: grace, cutoff, invoices: results.map((r) => ({ ...r, balance: r.total - r.allocated, marked: r.marked === 1 })) });
+  // م214: العدد والمتبقي من تجميع SQL على المجموعة كلها (مش على أول ٢٠٠ صف). truncated لو الصفوف المعروضة أقل من الإجمالي.
+  const agg = await ctx.db.prepare(`SELECT COUNT(*) AS n,COALESCE(SUM(i.total-${ALLOCATED}),0) AS bal,COALESCE(SUM(CASE WHEN i.total-${ALLOCATED}<0 THEN 1 ELSE 0 END),0) AS bad
+    FROM invoices i WHERE i.currency=?1 AND i.due_date<?2 AND i.deleted_at IS NULL AND i.status IN ('open','partial') AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')})`).bind(currency, cutoff).first<{ n: number; bal: number; bad: number }>();
+  const okAgg = !!agg && Number.isSafeInteger(agg.n) && Number.isSafeInteger(agg.bal) && agg.bad === 0;
+  const summary = { count: agg?.n ?? results.length, balance: okAgg ? agg.bal : null, truncated: !!agg && agg.n > results.length };
+  return c.json({ currency, grace_days: grace, cutoff, summary, invoices: results.map((r) => ({ ...r, balance: r.total - r.allocated, marked: r.marked === 1 })) });
 };
 /** Records invoice.overdue for the next bounded batch (the tasks module opens the follow-up). */
 export const overdueEmit: RouteHandler = async (c) => {

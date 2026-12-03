@@ -578,7 +578,7 @@ export async function progressReportMessage(db: D1Database, reportId: string): P
   const first = (r.child_name ?? '').trim().split(/\s+/)[0] || '';
   const lines = [
     `تقرير شهر ${r.month}${first ? ' — ' + first : ''}`,
-    r.memorized_from || r.memorized_to ? `الحفظ: من ${r.memorized_from ?? '—'} إلى ${r.memorized_to ?? '—'}` : null,
+    r.memorized_from || r.memorized_to ? `الحفظ:${r.memorized_from ? ' من ' + r.memorized_from : ''}${r.memorized_to ? ' إلى ' + r.memorized_to : ''}` : null,
     `التقييم: ${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}`,
     r.surah_completed ? 'ما شاء الله، ختم سورة هذا الشهر.' : null,
     r.teacher_notes && r.teacher_notes !== '[REDACTED]' ? `ملاحظات المعلم: ${r.teacher_notes}` : null,

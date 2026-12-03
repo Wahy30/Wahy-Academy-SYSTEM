@@ -35,7 +35,7 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
       {teacher&&!teacher.active&&<EmptyState message="المدرس الحالي غير نشط."/>}
       <label>مدة التجربة بالدقائق<input type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={e=>{setDuration(e.target.value);clearSlots();}}/></label>
-      <label>من تاريخ أوقات التدريس المتاحة<input type="date" required value={chosenFrom} onChange={e=>{setFrom(e.target.value);clearSlots();}}/></label><p className="hint">بداية البحث حسب منطقة إتاحة المدرس: <span dir="ltr">{zone??'—'}</span></p>
+      <label>من تاريخ أوقات التدريس المتاحة<input type="date" required value={chosenFrom} onChange={e=>{setFrom(e.target.value);clearSlots();}}/></label><p className="hint">بداية البحث حسب منطقة إتاحة المدرس: <span dir="ltr">{zone??'غير محدد'}</span></p>
       <label>عدد أيام البحث<input type="number" required min={1} max={SLOTS_MAX_DAYS} value={days} onChange={e=>{setDays(e.target.value);clearSlots();}}/></label>
       <button className="primary-action" type="submit" disabled={!canSearch||duration===''}>عرض المواعيد الفاضية</button>
     </fieldset></form>

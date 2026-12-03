@@ -33,5 +33,5 @@ async function fetchLabels(catalog: LabelCatalog, signal?: AbortSignal): Promise
   return result.labels as Label[];
 }
 export function labelFor(labels: readonly Label[], key: string | null | undefined): string {
-  return labels.find(l => l.key === key)?.label ?? 'اسم غير متاح';
+  return labels.find(l => l.key === key)?.label ?? 'غير معروف';
 }

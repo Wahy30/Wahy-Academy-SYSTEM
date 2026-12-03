@@ -108,7 +108,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
         <State r={revenue.resource} retry={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</State>
       </Panel>}
 
-      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
+      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
         <State r={funnel.resource} retry={funnel.reload}>{f => !f.available ? <p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب؛ الأرقام غير متاحة مش صفر.</p>
           : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</State>
       </Panel>}
@@ -121,7 +121,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
       {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات المتوقفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<button type="button" className="link" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</button>}>
         <State r={paused.resource} retry={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات متوقفة مؤقتًا." /> :
           <div className="screen-table-scroll"><table aria-label="اشتراكات محتاجة متابعة"><thead><tr><th>الأسرة</th><th>الطفل</th><th>منطقة الجدول</th><th>الرجوع المتوقع</th><th>المتفق عليه</th></tr></thead>
-            <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? 'طفل بدون اسم'}</bdi></td><td dir="ltr">{r.schedule_tz || 'غير محدد'}</td><td>{formatDate(r.pause_return_date)}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : 'غير محدد'}</td></tr>)}</tbody></table>{d.rows.length > 8 && <p className="hint" data-showing>بيعرض أول ٨ من {numberText(d.rows.length)}{d.limitReached ? '+' : ''} اشتراك.</p>}</div>}</State>
+            <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? 'طفل بدون اسم'}</bdi></td><td dir="ltr">{r.schedule_tz || 'غير محدد'}</td><td>{formatDate(r.pause_return_date, 'غير محدد')}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : 'غير محدد'}</td></tr>)}</tbody></table>{d.rows.length > 8 && <p className="hint" data-showing>بيعرض أول ٨ من {numberText(d.rows.length)}{d.limitReached ? '+' : ''} اشتراك.</p>}</div>}</State>
       </Panel>}
 
       {health && <Panel id="dash-health-h" title="تنبيهات النظام" hint="الـ Cron والأحداث والمهام المجدولة" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>

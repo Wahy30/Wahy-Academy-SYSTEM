@@ -47,7 +47,7 @@ function StaffHome({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => voi
   }, [tiles]);
   const date = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   const quick = QUICK.filter(p => canOpenPage(me, p)).slice(0, 8);
-  const shown = (v: number | null | undefined, key: string) => v === undefined ? '…' : v === null ? '—' : v >= (key === 'tasks' ? 30 : LIMIT) ? `+${v}` : String(v);
+  const shown = (v: number | null | undefined, key: string) => v === undefined ? '…' : v === null ? '' : v >= (key === 'tasks' ? 30 : LIMIT) ? `+${v}` : String(v);
   return <div className="home">
     <section className="home-hero">
       <div><h1>أهلًا {me.user.name}</h1><p>{ROLE_LABELS[me.user.role]} · ده ملخص سريع لشغل الأكاديمية النهارده.</p></div>
@@ -55,7 +55,7 @@ function StaffHome({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => voi
     </section>
     {tiles.length > 0 && <section className="kpi-grid" aria-label="أرقام سريعة">{tiles.map(t => <button type="button" key={t.key} className="kpi" onClick={() => onNavigate(t.page)}>
       <span className={'kpi-icon ' + (t.tone ?? '')}><Icon name={t.icon} size={22} /></span>
-      <span className="kpi-body"><span className="kpi-label">{t.label}</span><span className="kpi-value">{shown(values[t.key], t.key)}</span><span className="kpi-sub">{t.sub}</span></span>
+      <span className="kpi-body"><span className="kpi-label">{t.label}</span>{shown(values[t.key], t.key) !== '' && <span className="kpi-value">{shown(values[t.key], t.key)}</span>}<span className="kpi-sub">{t.sub}</span></span>
     </button>)}</section>}
     {quick.length > 0 && <section className="home-section"><h3>اختصارات</h3><div className="quick-grid">{quick.map(p => <button type="button" key={p} className="quick" onClick={() => onNavigate(p)}><Icon name={PAGE_ICONS[p]} />{pageLabel(p)}</button>)}</div></section>}
   </div>;

@@ -39,8 +39,8 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
           const late = i.waiting_work_minutes !== null && i.waiting_work_minutes >= resource.data.sla_minutes;
           return <tr key={i.family_id} className={late ? 'convo-late' : undefined}>
             <td data-label="ولي الأمر"><NameText>{i.parent_name}</NameText>{i.escalated_at && <> <StatusBadge>اتصعّد</StatusBadge></>}</td>
-            <td data-label="آخر رسالة"><bdi dir="auto">{i.last_body ?? '—'}</bdi></td>
-            <td data-label="مستني من">{i.waiting_work_minutes === null ? '—' : `${i.waiting_work_minutes} دقيقة شغل`}{late && <> <StatusBadge>متأخر</StatusBadge></>}</td>
+            <td data-label="آخر رسالة"><bdi dir="auto">{i.last_body ?? 'رسالة ميديا'}</bdi></td>
+            <td data-label="مستني من">{i.waiting_work_minutes == null ? 'غير متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{late && <> <StatusBadge>متأخر</StatusBadge></>}</td>
             <td data-label="نافذة الـ24 ساعة">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
             <td><button type="button" className="link" onClick={() => setOpen(i.family_id)}>فتح</button></td>
           </tr>;
@@ -91,7 +91,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
 
     <ol className="convo-messages">{(t.messages ?? []).length === 0 && <li className="hint">مفيش رسايل.</li>}
       {(t.messages ?? []).map(m => <li key={m.id} className={m.direction === 'in' ? 'in' : 'out'}>
-        <bdi dir="auto">{m.body ?? '—'}</bdi>
+        <bdi dir="auto">{m.body ?? 'مرفق بدون نص'}</bdi>
         <small>{formatInstant(m.at)}{m.direction === 'out' && ` · ${MESSAGE_STATUS[m.status] ?? m.status}`}{m.category && ` · ${CATEGORY_LABELS[m.category] ?? m.category}`}{m.broadcast_id && ' · إرسال لشريحة'}{m.error_code && ` · ${blockText(m.error_code)}`}</small>
       </li>)}</ol>
 

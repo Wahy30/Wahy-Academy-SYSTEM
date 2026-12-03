@@ -46,7 +46,7 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
       : <ErrorState message="تعذر جلب تقرير الفترة من Meta." retry={report.reload}/>)}
     {data && <>
       <div className="expense-total" role="status">
-        <span>الإنفاق المتاح من {formatDate(data.from)} إلى {formatDate(data.to)}</span>
+        <span>{formatDate(data.from, '') && formatDate(data.to, '') ? <>الإنفاق المتاح من {formatDate(data.from)} إلى {formatDate(data.to)}</> : 'الإنفاق المتاح'}</span>
         {data.total_minor === null ? <span>Meta ما رجّعتش أرقام صرف للفترة دي.</span> :
           <Money amount={data.total_minor} currency="USD"/>}
       </div>

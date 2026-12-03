@@ -34,7 +34,7 @@ export function ProgressReports({ me }: { me: Me }) {
         <DataTable label="تقارير التقدم" mobileCards><thead><tr><th>الطالب</th><th>الشهر</th><th>الحفظ</th><th>التقييم</th><th>الحالة</th><th></th></tr></thead>
           <tbody>{items(list.resource.data).map(r => <tr key={r.id}>
             <td data-label="الطالب"><NameText>{r.child_name}</NameText><div className="hint">{r.teacher_name}</div></td><td data-label="الشهر">{r.month}</td>
-            <td data-label="الحفظ">{[r.memorized_from, r.memorized_to].filter(Boolean).join(' ← ') || '—'}{r.surah_completed ? ' · ختم سورة' : ''}</td>
+            <td data-label="الحفظ">{[r.memorized_from, r.memorized_to].filter(Boolean).join(' ← ') || 'غير محدد'}{r.surah_completed ? ' · ختم سورة' : ''}</td>
             <td data-label="التقييم">{r.rating} / 5</td>
             <td data-label="الحالة"><StatusBadge>{STATUS[r.status]}</StatusBadge>{r.sent_to_parent_at && <div className="hint">{formatInstant(r.sent_to_parent_at)}</div>}</td>
             <td><div className="screen-actions">

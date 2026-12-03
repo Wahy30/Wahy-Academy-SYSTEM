@@ -71,7 +71,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (!link.linked) return { tone: 'off', label: 'غير مربوط', detail: 'النسخ التلقائي عند Cloudflare شغال لوحده (آخر ٣٠ يوم)' };
     if (last?.status === 'failed') return { tone: 'error', label: 'آخر نسخة فشلت', detail: when(last.finished_at) ?? undefined };
     if (!d.enabled) return { tone: 'warn', label: 'مربوط · النسخ التلقائي مقفول' };
-    return { tone: 'ok', label: 'مربوط', detail: last ? 'آخر نسخة ' + formatDate(str(last.date)) : 'لسه مفيش نسخة' };
+    return { tone: 'ok', label: 'مربوط', detail: last && formatDate(str(last.date), '') ? 'آخر نسخة ' + formatDate(str(last.date)) : 'لسه مفيش نسخة' };
   },
 };
 function unknown(): Health { return { tone: 'warn', label: 'الحالة مش متاحة' }; }

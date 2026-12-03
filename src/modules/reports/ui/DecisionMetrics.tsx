@@ -82,7 +82,7 @@ export function DecisionMetrics() {
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {data && <>
-      <p className="decision-period hint">الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة) · آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</p>
+      <p className="decision-period hint">{formatDate(data.period.from, '') && formatDate(data.period.to, '') && <>الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة)</>}{formatInstant(data.as_of, undefined, '') && <>{formatDate(data.period.from, '') && formatDate(data.period.to, '') ? ' · ' : ''}آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</>}</p>
       <p className="note">كل عملة مستقلة. لا إجماليات مشتركة أو تحويل عملات. المؤشرات تأتي من النظام وفق إتاحة البيانات. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، وليس إثباتًا مستقلًا.</p>
       {data.meta_spend && <section className="card" aria-label="إنفاق Meta المحفوظ">
         <h3>إنفاق Meta المحفوظ</h3>

@@ -14,14 +14,14 @@ interface Row {
   metrics: Record<string, Metric>;
 }
 interface Report { month: string; closed: boolean; k: number; rows: Row[]; total: Row & { metrics: Record<string, Metric> }; note: string }
-const usd = (m: number | null) => m === null ? '—' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const REASON: Record<string, string> = { zero_denominator: '—', missing_exchange_rate: 'ناقص سعر صرف', missing_source: 'ناقص بيانات الصرف', incomplete_period: 'الشهر لسه مفتوح', source_limit_exceeded: 'غير متاح' };
+const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ? 'غير متاح' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const REASON: Record<string, string> = { zero_denominator: 'غير متاح', missing_exchange_rate: 'ناقص سعر صرف', missing_source: 'ناقص بيانات الصرف', incomplete_period: 'الشهر لسه مفتوح', source_limit_exceeded: 'غير متاح' };
 function Small() { return <StatusBadge>عينة صغيرة</StatusBadge>; }
-function C({ c }: { c?: Count }) { return !c ? <>—</> : c.small_sample ? <Small /> : <>{c.value}</>; }
+function C({ c }: { c?: Count }) { return !c ? <>غير متاح</> : c.small_sample ? <Small /> : <>{c.value}</>; }
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'hours' }) {
-  if (!m) return <>—</>;
+  if (!m) return <>غير متاح</>;
   if (m.small_sample) return <Small />;
-  if (m.value === null) return <>{REASON[m.reason ?? ''] ?? '—'}</>;
+  if (m.value == null) return <>{REASON[m.reason ?? ''] ?? 'غير متاح'}</>;
   return <>{kind === 'usd' ? usd(m.value) : kind === 'ratio' ? m.value.toFixed(1) + '×' : m.value.toFixed(2)}</>;
 }
 const thisMonth = () => todayInCairo().slice(0, 7);
@@ -36,7 +36,7 @@ export function MarketingAdsReport() {
     <td><M m={r.metrics.cost_per_conversation} /></td><td><M m={r.metrics.cost_per_qualified_lead} /></td>
     <td><M m={r.metrics.cost_per_trial_booked} /> / <M m={r.metrics.cost_per_trial_attended} /></td>
     <td><M m={r.metrics.cost_per_paying_family_ads_only} /></td><td><M m={r.metrics.roas_first_month} kind="ratio" /></td>
-    <td>{hours ? <M m={hours} kind="hours" /> : '—'}</td>
+    <td>{hours ? <M m={hours} kind="hours" /> : 'غير متاح'}</td>
   </tr>;
   return <>
     <header className="reports-panel-heading"><h3>الإعلانات (أرقام إعلانية فقط)</h3><p>شهر ثابت بتوقيت القاهرة. الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>. «تكلفة الأسرة الدافعة» هنا صرف إعلاني ÷ أسر دافعة، مش تكلفة الاكتساب الكاملة.</p></header>

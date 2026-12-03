@@ -6,7 +6,7 @@ const reasonText=(v:unknown)=>{const code=safeReason(v);return reasonLabels[code
 // QA-I16: honest counts. "نجح" used to mix new records with reused existing ones, and rows that never reached the
 // server were invisible. Now: expected (from the workbook), received, created, already existed, failed, pending, not sent.
 const missing=(declared:number|null,total:number)=>declared===null?null:Math.max(declared-total,0);
-const dash=(n:number|null)=>n===null?'—':n;
+const dash=(n:number|null)=>n===null?'غير متاح':n;
 export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNext:()=>void;onRefresh:()=>void;busy:boolean}){
   const known=KINDS.every(k=>report.declared[k]!==null),expected=known?KINDS.reduce((n,k)=>n+(report.declared[k]??0),0):null,notSent=missing(expected,report.total);
   return <section className="card"><h3>التقرير الدائم — {report.status==='completed'?'مكتمل':report.status==='sealed'?'مغلق للاستقبال':'مفتوح (مكملش)'}</h3>
@@ -14,6 +14,6 @@ export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNex
   <p role="status">المتوقع من الملف: {dash(expected)} · وصل للسيرفر: {report.total} · اتعمل جديد: {report.succeeded-report.existing} · كان موجود قبل كده (اتربط من غير تعديل): {report.existing} · فشل: {report.failed} · منتظر: {report.pending} · لسه متبعتش: {dash(notSent)}</p>
   <p>مكرر مرفوض (ضمن الفاشل): {report.duplicates_rejected} · بدون سعر مطابق (ضمن الجديد): {report.no_list_price}</p>
   <div className="import-scroll"><table><thead><tr><th>النوع</th><th>المتوقع</th><th>وصل</th><th>اتعمل جديد</th><th>كان موجود</th><th>فشل</th><th>منتظر</th><th>لسه متبعتش</th><th>مكرر مرفوض</th><th>بدون سعر مطابق</th></tr></thead><tbody>{KINDS.map(k=>{const c=report.by_kind[k];return <tr key={k}><td>{KIND_LABELS[k]}</td><td>{dash(report.declared[k])}</td><td>{c.total}</td><td>{c.succeeded-c.existing}</td><td>{c.existing}</td><td>{c.failed}</td><td>{c.pending}</td><td>{dash(missing(report.declared[k],c.total))}</td><td>{c.duplicates_rejected}</td><td>{c.no_list_price}</td></tr>;})}</tbody></table></div>
-  <div className="import-scroll"><table><thead><tr><th>النوع</th><th>الصف</th><th>الحالة</th><th>السبب الثابت</th><th>المصدر</th></tr></thead><tbody>{report.rows.map(r=><tr key={r.kind+':'+r.row_number}><td>{KIND_LABELS[r.kind]}</td><td>{r.row_number}</td><td>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'ممسوح'}[r.status]}</td><td>{r.reason_key===null?'—':reasonText(r.reason_key)}</td><td>{r.origin==='client'?'الواجهة (غير مؤكد من السيرفر)':'السيرفر'}</td></tr>)}</tbody></table></div>
+  <div className="import-scroll"><table><thead><tr><th>النوع</th><th>الصف</th><th>الحالة</th><th>السبب الثابت</th><th>المصدر</th></tr></thead><tbody>{report.rows.map(r=><tr key={r.kind+':'+r.row_number}><td>{KIND_LABELS[r.kind]}</td><td>{r.row_number}</td><td>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'ممسوح'}[r.status]}</td><td>{r.reason_key===null?'غير محدد':reasonText(r.reason_key)}</td><td>{r.origin==='client'?'الواجهة (غير مؤكد من السيرفر)':'السيرفر'}</td></tr>)}</tbody></table></div>
   <div className="import-actions"><button disabled={busy} onClick={onRefresh}>تحديث / أول صفحة</button><button disabled={busy||!report.next} onClick={onNext}>الصفحة التالية</button></div></section>;
 }

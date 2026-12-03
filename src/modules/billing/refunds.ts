@@ -104,7 +104,7 @@ const BLOCKERS:[string,string][]=[
 ];
 const MANAGED="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') JOIN invoice_draft_history h ON h.invoice_id=a.invoice_id AND h.status='confirmed'";
 // دوت round62 بند 1 (رِلي المنسق 4:34:10 م): الغطاء على مستوى التخصيص — المسجل منه (غير الملغي) + المعلّق في موافقات تانية. الحارسان billing_refund_approval_guard/billing_refund_insert_guard (0135) هما القفل، وده تسمية السبب قبل الخطأ العام (نمط QA-I15) + assert وقت الاعتماد.
-const ALLOCATION_COVER="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.payment_id=?2 AND a.deleted_at IS NULL AND json_extract(j.value,'$.amount')>a.amount-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refunds r,json_each(r.allocations_json) x WHERE r.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refund_cancellations rc WHERE rc.refund_id=r.id)),0)-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refund_approvals pa,json_each(pa.allocations_json) x WHERE pa.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refunds rr WHERE rr.approval_id=pa.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations pc WHERE pc.approval_id=pa.id)),0)";
+const ALLOCATION_COVER="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.payment_id=?2 AND a.deleted_at IS NULL AND json_extract(j.value,'$.amount')>a.amount-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refunds r,json_each(r.allocations_json) x WHERE r.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=r.id)),0)-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refund_approvals pa,json_each(pa.allocations_json) x WHERE pa.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refunds rr WHERE rr.approval_id=pa.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations pc WHERE pc.approval_id=pa.id)),0)";
 async function checkAllocationCover(ctx:Ctx,v:ApprovalFacts){
   if(await ctx.db.prepare(ALLOCATION_COVER).bind(v.allocations_json,v.payment_id).first())return conflict('refund allocation already reserved');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+ALLOCATION_COVER+')',[v.allocations_json,v.payment_id]);
@@ -187,24 +187,34 @@ export async function cancelRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   const reason=v.reason;if(typeof reason!=='string'||reason.trim().length<3||reason.trim().length>200)return invalid('cancellation reason required (3 to 200 characters)');
   const r=await ctx.db.prepare('SELECT * FROM refunds WHERE id=?1').bind(refundId).first<RefundRow>();
   if(!r)return conflict('refund unavailable');
-  if(await ctx.db.prepare('SELECT 1 FROM refund_cancellations WHERE refund_id=?1').bind(refundId).first())return {refund_id:refundId,cancelled:true};
+  // الإلغاء بيكتمل بإيصال بيربط المالك والقيد العكسي والاسترجاع (حكم دوت رِلي 4:49:33 م): replay نجاح بس مع إيصال، وصف نية لوحده حالة مكسورة مينفعش تتبلع.
+  if(await ctx.db.prepare('SELECT 1 FROM refund_cancellation_receipts WHERE refund_id=?1').bind(refundId).first())return {refund_id:refundId,cancelled:true};
+  if(await ctx.db.prepare('SELECT 1 FROM refund_cancellations WHERE refund_id=?1').bind(refundId).first())return conflict('refund cancellation incomplete');
+  // الكاش والرصيدي مع بعض لازم قيد أصلي منشور — ممنوع إلغاء بلا عكس (حالة دوت 4).
   const j=await ctx.db.prepare("SELECT id,currency FROM journal_entries WHERE source_type='refund' AND source_id=?1 AND status='posted' AND reversal_of IS NULL").bind(refundId).first<{id:string;currency:Currency}>();
-  if(!j&&r.credit_lot_id===null)return conflict('refund journal unavailable');
-  // الصف بينزل الأول بـ journal_id فاضي: حارس 0038:221 (بعد استثناء 0133) بيسمح بعكس قيد المرتجع الرصيدي بس لما يكون الإلغاء موجود، وبعدها بنملى journal_id (التعديل الوحيد المسموح).
-  ctx.tx.run('INSERT INTO refund_cancellations(refund_id,reason,journal_id,cancelled_by,cancelled_at) VALUES(?1,?2,NULL,?3,?4)',
-    [refundId,reason.trim(),ctx.tx.actor,ctx.now.toISOString()],
+  if(!j)return conflict('refund journal unavailable');
+  const at=ctx.now.toISOString();
+  // النية الأول: حارس 0038:221 (بعد استثناء 0133) بيسمح بعكس قيد المرتجع الرصيدي بس أثناء إلغاء معلّق وبنفس فاعل الإلغاء.
+  ctx.tx.run('INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,?2,?3,?4,?4)',
+    [refundId,reason.trim(),ctx.tx.actor,at],
     {entity:'refund_cancellations',entityId:refundId,action:'create',after:{refund_id:refundId,reason:reason.trim()}});
-  if(j){
-    // نفس نمط إبطال المصروف (expense-ledger.ts:106): قيد عكسي بنفس الترانزاكشن، سطوره بتشاور على الأصلية.
-    const originals=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(j.id).all<{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}>()).results;
-    const rev=await stageJournal(ctx,{source_type:'journal_reversal',source_id:j.id,posting_kind:'reverse',posting_date:await openDay(ctx),currency:j.currency,reversal_of:j.id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
-    ctx.tx.run('UPDATE refund_cancellations SET journal_id=?1 WHERE refund_id=?2',[rev.journal_id,refundId],
-      {entity:'refund_cancellations',entityId:refundId,action:'update',after:{journal_id:rev.journal_id}});
+  // نفس نمط إبطال المصروف (expense-ledger.ts:106): قيد عكسي بنفس الترانزاكشن، سطوره بتشاور على الأصلية.
+  const originals=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(j.id).all<{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}>()).results;
+  const rev=await stageJournal(ctx,{source_type:'journal_reversal',source_id:j.id,posting_kind:'reverse',posting_date:await openDay(ctx),currency:j.currency,reversal_of:j.id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
+  let restoreId:string|null=null;
+  if(r.credit_lot_id!==null){
+    // الاسترجاع صف مستقل في credit_lot_restores (مسار إضافي — credit_ledger ما يتلمسش) والأرصدة والحمايات بتقراه.
+    restoreId=ulid();
+    ctx.tx.run('INSERT INTO credit_lot_restores(id,refund_id,lot_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',
+      [restoreId,r.id,r.credit_lot_id,r.amount,r.currency,at,ctx.tx.actor],
+      {entity:'credit_lot_restores',entityId:restoreId,action:'create',after:{refund_id:r.id,lot_id:r.credit_lot_id,amount:r.amount}});
   }
-  if(r.credit_lot_id!==null)stageCreditEntry(ctx,'refund_cancellation',r.id,r.credit_lot_id,r.currency,r.amount);
+  ctx.tx.run('INSERT INTO refund_cancellation_receipts(refund_id,journal_id,restore_id,completed_by,completed_at,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?5,?4)',
+    [refundId,rev.journal_id,restoreId,ctx.tx.actor,at],
+    {entity:'refund_cancellation_receipts',entityId:refundId,action:'create',after:{refund_id:refundId,journal_id:rev.journal_id,...(restoreId===null?{}:{restore_id:restoreId})}});
   try{await ctx.tx.commit();}catch(e){
-    if(!(knownConflict(e)||/billing_refund_append_only|refund_cancellations/i.test(String(e))))throw e;
-    if(await ctx.db.prepare('SELECT 1 FROM refund_cancellations WHERE refund_id=?1').bind(refundId).first())return {refund_id:refundId,cancelled:true};
+    if(!(knownConflict(e)||/billing_refund_append_only|refund_cancellation/i.test(String(e))))throw e;
+    if(await ctx.db.prepare('SELECT 1 FROM refund_cancellation_receipts WHERE refund_id=?1').bind(refundId).first())return {refund_id:refundId,cancelled:true};
     return conflict('refund cancellation conflicts with existing records');
   }
   return {refund_id:refundId,cancelled:true};

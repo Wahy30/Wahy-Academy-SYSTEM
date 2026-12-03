@@ -58,9 +58,9 @@ export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Pr
       FROM (
         SELECT currency,amount AS gross_received,0 AS refunded,0 AS refunded_from_credit,0 AS reversed_cash,0 AS reversed_credit,0 AS legacy FROM payments WHERE kind='payment' AND deleted_at IS NULL AND paid_at>=?1 AND paid_at<?2
         UNION ALL
-        SELECT f.currency,0,f.amount,0,0,0,0 FROM refunds f WHERE f.created_at>=?1 AND f.created_at<?2 AND NOT EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal')
+        SELECT f.currency,0,f.amount,0,0,0,0 FROM refunds f WHERE f.created_at>=?1 AND f.created_at<?2 AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts c WHERE c.refund_id=f.id) AND NOT EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal')
         UNION ALL
-        SELECT f.currency,0,0,f.amount,0,0,0 FROM refunds f WHERE f.created_at>=?1 AND f.created_at<?2 AND EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal')
+        SELECT f.currency,0,0,f.amount,0,0,0 FROM refunds f WHERE f.created_at>=?1 AND f.created_at<?2 AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts c WHERE c.refund_id=f.id) AND EXISTS(SELECT 1 FROM credit_balance_lots l WHERE l.id=f.credit_lot_id AND l.source_type='payment_reversal')
         UNION ALL
         SELECT currency,0,0,0,0,0,1 FROM payments WHERE kind='refund' AND deleted_at IS NULL AND ((paid_at>=?1 AND paid_at<?2) OR (created_at>=?1 AND created_at<?2))
         UNION ALL

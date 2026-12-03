@@ -1,4 +1,5 @@
 import { moneyText } from '../money';
+import { statusLabels } from '../parts';
 import type { Facts, FamilyData } from './types';
 
 export type InvoiceLang = 'en' | 'ar';
@@ -22,7 +23,7 @@ export interface InvoiceImageModel {
 }
 const TEXT = {
   ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'مخصوم بإشعار دائن', unpaid: 'غير مسدّدة', partly: 'مدفوعة جزئيًا', paidFull: 'مدفوعة', voided: 'ملغاة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
   en: { na: 'N/A', fam: 'Unnamed family', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
     subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
@@ -52,6 +53,8 @@ export function splitIsolate(t: string, base: 'ltr' | 'rtl'): { text: string; di
   return { text: t, dir: base };
 }
 const isolateLtr = (t: string) => '\u2066' + t + '\u2069';
+/** م219: نصوص حالة الفاتورة العربية في الصورة من نفس مصدر القوايم (statusLabels في parts.tsx) — ممنوع نص حالة مكتوب يدوي في الصورة. الإنجليزي من TEXT.en لأن القوايم عربية بس. */
+const pillText = (kind: 'unpaid' | 'partial' | 'paid' | 'void', lang: InvoiceLang) => lang === 'ar' ? statusLabels[kind === 'unpaid' ? 'open' : kind] : kind === 'paid' ? TEXT.en.paidFull : kind === 'partial' ? TEXT.en.partly : kind === 'unpaid' ? TEXT.en.unpaid : TEXT.en.voided;
 /** أسفل الفاتورة كله من إعدادات الأكاديمية؛ أي حقل فاضي مش بيظهر. */
 export function buildFooter(a: AcademyInfo, lang: InvoiceLang): InvoiceFooterRow[] {
   const T = TEXT[lang], name = (lang === 'en' ? a.name_en || a.name : a.name || a.name_en).trim(), rows: InvoiceFooterRow[] = [{ text: T.notReceipt }];
@@ -145,11 +148,11 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
   let balance: InvoiceImageModel['balance'], asOf: string | undefined; const extra: InvoiceImageRow[] = [];
   if (inv.status !== undefined) {
     const { date, time } = cairoParts(opt.now ?? new Date()), rem = inv.remaining, paid = inv.paid_amount;
-    if (inv.status === 'void') balance = { kind: 'void', pill: T.voided, amountLabel: T.amountDue, amount: '', dueLabel: T.due, due: '', voidNotice: T.voidNotice + (VOID_WHY[inv.void_reason ?? ''] ? ' ' + VOID_WHY[inv.void_reason ?? ''][lang] : '') + (typeof inv.returned_as_credit === 'number' && inv.returned_as_credit > 0 ? ' ' + creditSentence(inv.returned_as_credit, inv.currency, lang) : '') };
+    if (inv.status === 'void') balance = { kind: 'void', pill: pillText('void', lang), amountLabel: T.amountDue, amount: '', dueLabel: T.due, due: '', voidNotice: T.voidNotice + (VOID_WHY[inv.void_reason ?? ''] ? ' ' + VOID_WHY[inv.void_reason ?? ''][lang] : '') + (typeof inv.returned_as_credit === 'number' && inv.returned_as_credit > 0 ? ' ' + creditSentence(inv.returned_as_credit, inv.currency, lang) : '') };
     else {
       if (typeof rem !== 'number' || !Number.isSafeInteger(rem) || rem < 0 || rem > inv.total) throw new Error('balance unavailable');
       const kind = rem === 0 ? 'paid' : rem < inv.total ? 'partial' : 'unpaid', late = rem > 0 && /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date < date;
-      balance = { kind, pill: kind === 'paid' ? T.paidFull : kind === 'partial' ? T.partly : T.unpaid, ...(late ? { overdue: T.overdue } : {}), amountLabel: T.amountDue, amount: m(rem), dueLabel: T.due, due: longDate(inv.due_date, lang).replace('غير متاح', T.na) };
+      balance = { kind, pill: pillText(kind, lang), ...(late ? { overdue: T.overdue } : {}), amountLabel: T.amountDue, amount: m(rem), dueLabel: T.due, due: longDate(inv.due_date, lang).replace('غير متاح', T.na) };
       // FIN-47: كل جزء سداد بسطره. المبالغ بتيجي من الخادم منفصلة (نقدي / رصيد أسرة / إشعار دائن) — مش مشتقة من الفرق،
       // عشان فاتورة اتخصمت بإشعار دائن ما تتطبعش «مسدد من الرصيد». أي جزء مش معروف (null) مبيتطبعش ومبيتحسبش.
       const known = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= inv.total;

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { buildStoredInvoiceModel, splitIsolate, renderInvoicePng, buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
+import { statusLabels } from '../../modules/billing/ui/parts';
 import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
@@ -139,10 +140,11 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(v.balance).toMatchObject({ kind: 'void', pill: 'Void', voidNotice: expect.stringContaining('void') });
   expect(v.totals.map(t => t.label)).toEqual(['Invoice total']);
   expect(() => b({ status: 'open', paid_amount: 0, remaining: null })).toThrow('balance unavailable');
-  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe('غير مسدّدة');
-  // م219: شيب الحالة بنفس كلمة القوايم (statusLabels في parts.tsx) مش «مسدّدة»
-  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar').balance?.pill).toBe('مدفوعة');
-  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }, 'ar').balance?.pill).toBe('مدفوعة جزئيًا');
+  // م219: كل نصوص الحالة العربية في الصورة من نفس مصدر القوايم (statusLabels) — مفيش نص حالة مكتوب يدوي
+  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe(statusLabels.open);
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar').balance?.pill).toBe(statusLabels.paid);
+  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }, 'ar').balance?.pill).toBe(statusLabels.partial);
+  expect(b({ status: 'void' }, 'ar').balance?.pill).toBe(statusLabels.void);
   expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });
 

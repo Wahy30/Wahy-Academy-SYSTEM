@@ -28,6 +28,16 @@ describe('ledger reports screen', () => {
     await act(async () => { (host.querySelector('button[aria-expanded]') as HTMLButtonElement).click(); });
     expect(host.textContent).toContain('معروض أول 1 سطر بس');
   });
+  it('a locked month shows «مقفول» with no readiness verdict; the verdict only shows for an open month (owner numbers 1: التناقض)', async () => {
+    vi.stubGlobal('fetch', fetchFor(true));
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    expect(host.textContent).toContain('مقفول');
+    expect(host.textContent).not.toContain('جاهز للإقفال'); // بيغطي «مش جاهز للإقفال» كمان — شهر مقفول مالهوش حكم جاهزية
+    act(() => root.unmount()); root = createRoot(host);
+    vi.stubGlobal('fetch', fetchFor(false));
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    expect(host.textContent).toContain('جاهز للإقفال');
+  });
   it('admin cannot close; owner closes only after confirming', async () => {
     const fetch = fetchFor(); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerReports me={me('admin')} />));

@@ -101,7 +101,7 @@ function PeriodClose({ me }: { me: Me }) {
     {!ok && <p role="alert" className="billing-notice">اكتب الشهر بالشكل 2026-11.</p>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
-      <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · مشاكل مطابقة: <strong>{c.issue_count}</strong> · قيود مسودة: <strong>{c.draft_journal_count}</strong> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</p>
+      <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · مشاكل مطابقة: <strong>{c.issue_count}</strong> · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
       {!owner && <p className="hint">الإقفال والفتح للمالك بس.</p>}
       {owner && !c.locked && <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')}>إقفال الشهر</button>}
       {owner && c.locked && <label>سبب الفتح<input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>}

@@ -67,6 +67,17 @@ describe('reports dashboard pilot',()=>{
     expect(f.entered.active).toBe(0);expect(f.entered.paid).toBeNull();expect(h.metrics.closing_hours).toBe(0);expect(h.metrics.added_hours).toBeNull();expect(h.metrics.hours_churn_percent).toBeNull();expect(h.metrics.student_churn_percent).toBe(0);expect(numberText(null)).toBe('غير متاح');expect(numberText(-0)).toBe(numberText(0));expect(numberText(-.001,true)).toBe(numberText(0));
     expect(validRange('2026-11-01','2026-12-02')).toBe(true);expect(validRange('2026-11-01','2026-12-03')).toBe(false);expect(validRange('2026-02-30','2026-03-02')).toBe(false);expect(validMonth('2026-13')).toBe(false);
   });
+  it('Gemini 171: an unavailable funnel summary shows one honest notice, not a wall of «غير متاح» cells',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+      if(url.startsWith('/api/reports/funnel')){const u=new URL(url,'https://fictional.invalid');return response({...meta,basis:'event_date',from:u.searchParams.get('from'),to:u.searchParams.get('to'),to_exclusive:true,entered:null,converted:null,summary_status:'unavailable',samples:{entered:{qualified:null},converted:null},converted_note:'x',entered_note:'x'});}
+      return backend(url);
+    }));
+    await act(async()=>root.render(<Reports me={me('owner')}/>));
+    expect(host.textContent).toContain('ملخص الفترة دي لسه بيتحسب');
+    expect(host.querySelectorAll('.reports-metric')).toHaveLength(0);
+    expect(host.querySelectorAll('.reports-bar-row')).toHaveLength(0);
+    expect(host.textContent).not.toContain('حجم العينة');
+  });
   it('shows loading and safe error without raw server text',async()=>{
     let finish:(r:Response)=>void=()=>{};const deferred=new Promise<Response>(r=>{finish=r;});vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.startsWith('/api/reports/')?deferred:backend(url)));
     await act(async()=>root.render(<Reports me={me('owner')}/>));expect(host.textContent).toContain('جاري التحميل');await act(async()=>finish(response({error:{code:'internal',message:'FICTIONAL_SECRET'}},500)));expect(host.textContent).toContain('تعذر تحميل التقرير');expect(host.textContent).not.toContain('FICTIONAL_SECRET');

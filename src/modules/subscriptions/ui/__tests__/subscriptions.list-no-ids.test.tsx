@@ -26,3 +26,19 @@ it('lessons list: mobile cards with labelled cells, readable button label, no id
   const ulid = /\b[0-9A-HJKMNP-TV-Z]{26}\b/;
   for (const el of host.querySelectorAll('[title],[aria-label]')) { expect(el.getAttribute('title') ?? '').not.toMatch(ulid); expect(el.getAttribute('aria-label') ?? '').not.toMatch(ulid); }
 });
+
+it('Gemini 136: an open-ended subscription shows «مفتوح» under النهاية, never a dash', async () => {
+  await act(async () => root.render(<SubscriptionList me={me()} data={{ rows: [{ ...sub, end_date: null }], limitReached: false }} labels={subLabels} onOpen={() => {}} />));
+  const cell = host.querySelector('tbody td[data-label="النهاية"]');
+  expect(cell).not.toBeNull();
+  expect(cell!.textContent).toBe('مفتوح');
+  expect(host.querySelector('tbody')!.textContent).not.toContain('—');
+});
+
+it('Gemini 137: the subscriptions list is mobile cards with a label on every cell', async () => {
+  await act(async () => root.render(<SubscriptionList me={me()} data={{ rows: [sub], limitReached: false }} labels={subLabels} onOpen={() => {}} />));
+  expect(host.querySelector('.screen-table-scroll.mobile-cards')).not.toBeNull();
+  const labels = [...host.querySelectorAll('tbody td')].map(td => td.getAttribute('data-label'));
+  expect(labels).toEqual(expect.arrayContaining(['الطالب', 'المدرس', 'الباقة', 'الحالة', 'البداية', 'النهاية', 'المبلغ المتفق عليه']));
+  expect(labels.every(Boolean)).toBe(true);
+});

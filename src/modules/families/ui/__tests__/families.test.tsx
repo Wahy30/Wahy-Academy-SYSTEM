@@ -76,6 +76,15 @@ describe('families sales guards',()=>{
     expect(cell).not.toBeNull();
     expect(cell!.textContent).toBe('غير محددة');
   });
+  it('Gemini 131: the الحالة cell is never empty — no flags says «بدون علامات»',async()=>{
+    current={...current,family:{...current.family,contact_opt_out:false,out_of_market:false}};
+    await render('owner');
+    expect(host.querySelector('td[data-label="الحالة"]')!.textContent).toBe('بدون علامات');
+    current={...current,family:{...current.family,contact_opt_out:true,out_of_market:false}};
+    await act(async()=>root.unmount());root=createRoot(host);await render('owner');
+    const t=host.querySelector('td[data-label="الحالة"]')!.textContent??'';
+    expect(t).toContain('عدم التواصل');expect(t).not.toContain('بدون علامات');
+  });
   it('does_not_fetch_families_without_read_permission',async()=>{
     await render('teacher');expect(transport).not.toHaveBeenCalled();expect(button('إضافة أسرة')).toBeUndefined();
   });

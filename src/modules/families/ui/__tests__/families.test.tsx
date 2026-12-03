@@ -69,6 +69,13 @@ describe('families sales guards',()=>{
     await click('إضافة رقم');await click('إضافة طفل');
     expectArabicControlNames(host,24);
   });
+  it('Gemini 130: a family with no priority shows «غير محددة» in the list, not a dash',async()=>{
+    current={...current,family:{...current.family,priority:null}};
+    await render('owner');
+    const cell=host.querySelector('td[data-label="الأولوية"]');
+    expect(cell).not.toBeNull();
+    expect(cell!.textContent).toBe('غير محددة');
+  });
   it('does_not_fetch_families_without_read_permission',async()=>{
     await render('teacher');expect(transport).not.toHaveBeenCalled();expect(button('إضافة أسرة')).toBeUndefined();
   });

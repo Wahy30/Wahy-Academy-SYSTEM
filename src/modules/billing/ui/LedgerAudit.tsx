@@ -2,13 +2,14 @@
 import './billing.css';
 import { useState } from 'react';
 import { api, type Me } from '../../../web/api';
+import { VOID_REASONS } from './client';
 import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 
-export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
+export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
 // مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل التغييرات المحاسبية»):
 // كل سطر يبدأ بالكيان والكود بعد الاسم معزول LTR؛ الانتقالات «من … إلى …»؛ الاسم وقت الحدث من لقطة الحدث فقط —
 // لو مش متسجل، الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»، مش اسم القاموس الحالي.
@@ -22,7 +23,28 @@ const entityName = (e: AuditEvent, code: string | null): string => {
   const label = eventLabel(e);
   return label ? `${label} ${codeLtr(code)}` : `${codeLtr(code)} — الاسم وقت الحدث غير مسجّل`;
 };
+// أحداث الفاتورة (رِلي المنسق 7:13 م): المرجع المخزن معزول LTR، والسبب من النص الحر أولًا ثم تسمية الكود العربية — كود خام ممنوع.
+const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${e.reference ? `${LRI}${e.reference}${PDI}` : '— المرجع وقت الحدث غير مسجّل'}`;
+const reasonPart = (e: AuditEvent): string => {
+  const t = typeof e.after?.reason_text === 'string' && e.after.reason_text ? e.after.reason_text : null;
+  if (t) return ` السبب: ${t}.`;
+  const c = typeof e.after?.reason_code === 'string' ? e.after.reason_code : null;
+  const label = c ? VOID_REASONS.find((r) => r[0] === c)?.[1] ?? null : null;
+  return label ? ` السبب: ${label}.` : '';
+};
 export function describeEvent(e: AuditEvent): string {
+  if (e.entity === 'invoices') {
+    const head = invoiceHead(e, 'فاتورة');
+    if (e.action === 'void') return `${head}: اتلغت.${reasonPart(e)}`;
+    if (e.action === 'return_to_draft') return `${head}: رجعت لمسودة للتعديل بعد الإصدار.${reasonPart(e)}`;
+    if (e.action === 'reissue') return `${head}: اتعملت مسودة بديلة بتحمل نفس الرقم.${reasonPart(e)}`;
+    return `${head}: اتعدّلت.`;
+  }
+  if (e.entity === 'invoice_drafts') {
+    const head = invoiceHead(e, 'مسودة فاتورة');
+    if (e.action === 'create') return `${head}: اتعملت.`;
+    return `${head}: اتعدّلت.`;
+  }
   if (e.entity === 'financial_source_types') {
     const head = `مصدر ${entityName(e, e.source_code)}`;
     if (e.action === 'create') return `${head}: اتسجّل كمصدر ${on(e.after?.active)}.`;

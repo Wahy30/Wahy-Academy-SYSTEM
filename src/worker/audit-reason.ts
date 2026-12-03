@@ -8,6 +8,7 @@
 const MAP: Record<string, readonly string[]> = {
   'invoices/void': ['after.reason_text', 'after.reason_code'],
   'invoices/return_to_draft': ['after.reason_text', 'after.reason_code'],
+  'invoices/reissue': ['after.reason_text', 'after.reason_code'],
   'payment_requests/reject': ['after.reason_code'],
   'payment_reversals/create': ['after.reason_code'],
   'refunds/create': ['after.reason_code'],

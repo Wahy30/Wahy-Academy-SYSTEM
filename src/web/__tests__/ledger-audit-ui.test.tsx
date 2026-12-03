@@ -23,6 +23,12 @@ describe('ledger audit screen', () => {
     expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'create', source_code: null, account_code: 'bank', before: null, after: { code: 'bank', label: 'البنك الأهلي', account_type: 'asset', active: 1, is_cash_type: 1 } }))).toBe(`حساب البنك الأهلي ${LRI}(bank)${PDI}: اتضاف كحساب أصل (كاش، بنك، محفظة)، نقدي، حالته نشط.`);
     expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'update', source_code: null, account_code: 'bank', before: { label: 'البنك', active: 1 }, after: { label: 'البنك الأهلي', active: 0 } }))).toBe(`حساب البنك ${LRI}(bank)${PDI}: الاسم اتغيّر من «البنك» إلى «البنك الأهلي». الحالة اتغيّرت من نشط إلى غير نشط.`);
     expect(describeEvent(ev({ entity: 'ledger_accounts', action: 'update', source_code: null, account_code: 'bank', before: { label: 'البنك', active: 1 }, after: { label: 'البنك', active: 0 } }))).toBe(`حساب البنك ${LRI}(bank)${PDI}: الحالة اتغيّرت من نشط إلى غير نشط.`);
+    // أحداث الفاتورة (رِلي المنسق 7:13 م): المرجع المخزن معزول، النص الحر للسبب أولًا ثم تسمية الكود العربية، ومن غير مرجع «المرجع وقت الحدث غير مسجّل»
+    expect(describeEvent(ev({ entity: 'invoices', action: 'void', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'void', reason_code: 'correction', reason_text: 'اتسجلت بالغلط' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتلغت. السبب: اتسجلت بالغلط.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'return_to_draft', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'void', reason_code: 'duplicate' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: رجعت لمسودة للتعديل بعد الإصدار. السبب: فاتورة مكررة.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'reissue', source_code: null, reference: 'INV-AG6BRHYA', after: { draft_id: 'd1', reference: 'INV-AG6BRHYA', reason_code: 'correction' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعملت مسودة بديلة بتحمل نفس الرقم. السبب: تصحيح.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'void', source_code: null, reference: null, after: { status: 'void' } }))).toBe('فاتورة — المرجع وقت الحدث غير مسجّل: اتلغت.');
+    expect(describeEvent(ev({ entity: 'invoice_drafts', action: 'create', source_code: null, reference: 'INV-AG6BRHYA', after: { total: 900 } }))).toBe(`مسودة فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعملت.`);
     expect(canOpenPage(me('owner'), 'ledgerAudit')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });

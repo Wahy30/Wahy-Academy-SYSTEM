@@ -68,6 +68,8 @@ export interface AuditEntry {
 export interface Tx {
   readonly actor: ActorRef;
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx;
+  /** حدث audit من غير كتابة جدول — لحدث بيزنس حقيقي وقائم على كتابة اتعملت في نفس الـ batch (مثال: صف ربط reissue على الفاتورة الأصلية لما المسودة البديلة بتتسجل بحدث create خاص بيها). */
+  audit(entry: AuditEntry): Tx;
   /**
    * optimistic check (قاعدة الوحدات — race): الصف لازم يكون لسه `updated_at = expected` لحظة الكتابة.
    * بيتحط في أول الـ batch، ولو الصف اتغير الـ batch كله بيترفض (مفيش تغيير ولا audit ولا حدث)

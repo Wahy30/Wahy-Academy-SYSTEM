@@ -56,6 +56,9 @@ it('return-to-draft and reissue keep the original number on the draft, the list 
   // الأصلية الملغاة بتتخبى من القايمة طالما في حامل حي — بس مستندها لسه متاح بالفتح المباشر
   expect((await list()).some(r=>r.id===inv.invoice_id)).toBe(false);
   expect((await doc(inv.invoice_id) as never as {reference:string}).reference).toBe(ref);
+  // حدث reissue على الفاتورة الأصلية بيربطها بالمسودة البديلة (سجل التغييرات، رِلي المنسق 7:13 م)
+  const reissue=await one<{action:string;after_json:string}>("SELECT action,after_json FROM audit_log WHERE entity='invoices' AND entity_id=?1 AND action='reissue'",inv.invoice_id);
+  expect(reissue).not.toBeNull();expect(JSON.parse(reissue!.after_json)).toMatchObject({draft_id:ret.draft_id,reference:ref});
   // إعادة الإصدار: فاتورة جديدة بنفس الرقم في التخزين والمستند والقايمة، والقايمة بتوصّل للأصلية
   const inv2=await confirmInvoiceDraft(ctx(),{draft_id:ret.draft_id!});expect(inv2.invoice_id).not.toBe(inv.invoice_id);
   expect(await one<{reference:string|null}>('SELECT reference FROM invoices WHERE id=?1',inv2.invoice_id)).toMatchObject({reference:ref});
@@ -63,6 +66,14 @@ it('return-to-draft and reissue keep the original number on the draft, the list 
   const rows2=await list(),row2=rows2.find(r=>r.id===inv2.invoice_id)!;
   expect(row2).toMatchObject({reference:ref,origin_invoice_id:inv.invoice_id});
   expect(rows2.some(r=>r.id===inv.invoice_id)).toBe(false);
+  // سجل التغييرات (للمالك): أحداث الفاتورة التلاتة بتوصيف مقروء — المرجع المخزن مع كل حدث
+  const audit=((await (await call(frt,'GET','/api/billing/ledger/audit?limit=100',{role:'owner'})).json()) as {events:{entity:string;action:string;reference?:string|null;after:Record<string,unknown>|null}[]}).events;
+  const mine=audit.filter(e=>e.entity==='invoices'&&e.reference===ref);
+  expect(mine.map(e=>e.action).sort()).toEqual(['create','create','reissue','return_to_draft']); // إصدار الأصلية + إصدار البديلة + الرجوع + إعادة الإصدار
+  const reissueEv=mine.find(e=>e.action==='reissue')!;
+  expect(reissueEv.after).toMatchObject({draft_id:ret.draft_id,reference:ref});
+  const draftEv=audit.find(e=>e.entity==='invoice_drafts'&&e.reference===ref&&e.action==='create')!;
+  expect(draftEv).toBeTruthy();
 });
 
 it('cancelling the replacement draft brings the voided original back into the list (no row disappears silently)',async()=>{

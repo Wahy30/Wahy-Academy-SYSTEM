@@ -13,6 +13,7 @@ export function bookingBuffer(target: HandlerTx) {
     actor:target.actor,
     get pending(){return writes;},
     run(sql:string,params:readonly unknown[],audit:AuditEntry){ops.push(()=>{target.run(sql,params,audit);});writes++;return tx;},
+    audit(entry:AuditEntry){ops.push(()=>{target.audit(entry);});return tx;},
     assert(sql:string,params:readonly unknown[]){ops.push(()=>{target.assert(sql,params);});return tx;},
     assertAfter(sql:string,params:readonly unknown[]){ops.push(()=>{target.assertAfter(sql,params);});return tx;},
     expect(table:string,id:string,at:string){ops.push(()=>{target.expect(table,id,at);});return tx;},

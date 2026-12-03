@@ -99,6 +99,13 @@ export class TxImpl implements Tx {
     return this;
   }
 
+  audit(entry: AuditEntry): Tx {
+    this.guard();
+    if (!entry || !entry.entity || !entry.entityId || !entry.action) throw new TxError('every audit entry needs entity, entityId and action');
+    this.pushAudit(entry);
+    return this;
+  }
+
   /**
    * شرط قراءة بس جوه نفس الـ batch (مراجعة ChatGPT ب): لو الـ SELECT مرجعش ولا صف وقت الـ commit ← الـ batch كله يترفض.
    * لأي جدول (القراءة مسموحة بين الوحدات) — مثلًا «الكارت النهائي لسه مش مدموج» قبل ما وحدة تنقل صفوفها ليه.

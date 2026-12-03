@@ -65,6 +65,8 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   // الرقم واحد في كل مكان (أحمد 6:54 م، الشكل المتفق عليه 6:55 م): المسودة البديلة بتحمل مرجع الفاتورة الأصلية المخزن.
   const origRef=next?((await ctx.db.prepare('SELECT reference FROM invoices WHERE id=?1').bind(d.invoice_id).first<{reference:string|null}>())?.reference??('INV-'+d.invoice_id.slice(-8))):null;
   const replacement=next&&policy?await stageDraft(ctx,next,policy,d,origRef??undefined):null;
+  // سجل التغييرات (رِلي المنسق 7:13 م): reissue على الفاتورة الأصلية بيربطها بالمسودة البديلة — من غيره الشاشة كانت هتعرض الإلغاء والرجوع صف متماثل وإعادة الإصدار لاشيء.
+  if(replacement)ctx.tx.audit({entity:'invoices',entityId:d.invoice_id,action:'reissue',after:{draft_id:replacement.draft_id,reference:origRef,reason_code:why,...(reasonText===null?{}:{reason_text:reasonText})}});
   await commitDraft(ctx);
   return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};
 }

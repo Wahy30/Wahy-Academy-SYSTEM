@@ -133,7 +133,7 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
 describe('Dot 36 — دورة حياة كود الاستعادة', () => {
   const patch = (cookie: string, id: string, body: Record<string, unknown>) => send('PATCH', `/users/${id}`, { body, cookie });
   const requestReset = (email: string) => send('POST', '/auth/password-reset/request', { body: { email } });
-  const codeRow = (userId: string) => env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1`).bind(userId).first<{ id: string; email_status: string | null; revoked_at: string | null; email_sent_at: string | null; code_hash: string }>();
+  const codeRow = (userId: string) => env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1`).bind(userId).first<{ id: string; email_status: string | null; email_error: string | null; revoked_at: string | null; email_sent_at: string | null; code_hash: string }>();
 
   const seedQueued = async (userId: string) => {
     await env.DB.prepare(`INSERT INTO password_reset_codes (id, user_id, code_hash, issued_by, created_at, expires_at, email_status) VALUES (?1, ?2, ?3, ?2, ?4, ?5, 'queued')`)

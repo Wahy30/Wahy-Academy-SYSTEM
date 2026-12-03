@@ -227,7 +227,11 @@ it('receipt without restore: no revenue or marketing correction, no restore, no 
   expect((await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots.find(l=>l.id===lot.id)!.balance).toBe(lot.balance-400);
   expect((await stmt("SELECT issue FROM refund_cancellation_issues WHERE source_id=?1",refundId).all<{issue:string}>()).results.map(r=>r.issue)).toEqual(['receipt_without_restore']);
   // التغطية ما اتحررتش: موافقة جديدة بـ700 على تخصيص اتخصم منه 400 (فاضل 600) مرفوضة.
+  // تنبيه: الرفض ده مش بيفرّق البوابة الجديدة من القديمة — فحص رصيد اللوت بيرفض لوحده، والدفعة معكوسة فأي اعتماد كاشي بيترفض من حارس «الدفعة متعكسة» قبل فحص الغطاء (ترتيب BLOCKERS قبل ALLOCATION_COVER). الحالة دي (إيصال + مرتجع رصيدي بلا استرجاع) ممنوع توصل لفحص الإدخال أصلًا، فالتمييز الحقيقي على نص التريجر المثبت + تقييم الشرط على الحالة المصنوعة — عشان كده محدش يشيل شرط credit_lot_restores من 0135/ALLOCATION_COVER.
   await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:700,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:700}],credit_lot_id:lot.id})).rejects.toMatchObject({code:'conflict'});
+  const guard=(await stmt("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='billing_refund_approval_guard'").first<{sql:string}>())!.sql;
+  expect(guard).toContain('credit_lot_restores');
+  expect((await stmt("SELECT (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=?1) OR (SELECT r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores rz WHERE rz.refund_id=r.id) FROM refunds r WHERE r.id=?1)) AS counts",refundId).first<{counts:number}>())!.counts).toBe(1);
   // إعادة النداء conflict مش نجاح — الاكتمال شرط الريبلي.
   await expect(cancelRefund(ctx(owner),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'conflict',message:'refund cancellation incomplete'});
 },120000);

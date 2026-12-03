@@ -102,7 +102,7 @@ function body(sql:string|undefined,name:string){
 }
 const empty=(name:string,cols:string)=>name+' AS (SELECT '+cols.split(',').map(c=>'NULL AS '+c).join(',')+' WHERE 0)';
 const cte=(name:string,select:string)=>name+' AS ('+select+')';
-async function detector(v:View,data:Fixture[],extraIssue=false){
+async function detector(v:View,data:Fixture[],extraIssue=false,asIssue?:LegacyIssue['issue']){
   const definition=body(await installed(v[0],'view'),v[0]),type=v[1];
   const clean={...data[0]!,source_id:'00000000000000000000999999',ordinal:0};
   const manifest=[...data.map(x=>({...x,bad:1})),{...clean,bad:0}];
@@ -142,7 +142,10 @@ async function detector(v:View,data:Fixture[],extraIssue=false){
         cte(history,"SELECT id AS "+foreign+",'confirmed' AS status,currency,'2026-01-14' AS posting_date FROM fixture"),journal('pay','','CASE WHEN bad=1 THEN \'2026-01-14\' ELSE \'2026-01-15\' END')];break;
     }
     case 'refund_cancellation':
-      relations=[cte('refund_cancellations','SELECT id AS refund_id FROM fixture'),cte('refund_cancellation_receipts','SELECT id AS refund_id FROM fixture WHERE bad=0'),
+      // الكودان التانيان للعرض نفسه (round70/QA 6.4): الإيصال بلا استرجاع والاسترجاع بلا إيصال — الحالة التانية مستحيلة بالإدخال العادي (تريجر الاسترجاع يشترط الإيصال) فبتتولّد بالعزل هنا.
+      if(asIssue==='receipt_without_restore')relations=[empty('refund_cancellations','refund_id'),cte('refund_cancellation_receipts','SELECT id AS refund_id FROM fixture'),cte('refunds',"SELECT id,'lot' AS credit_lot_id FROM fixture"),cte('credit_lot_restores','SELECT id AS refund_id FROM fixture WHERE bad=0')];
+      else if(asIssue==='restore_without_receipt')relations=[empty('refund_cancellations','refund_id'),cte('refund_cancellation_receipts','SELECT id AS refund_id FROM fixture WHERE bad=0'),empty('refunds','id,credit_lot_id'),cte('credit_lot_restores','SELECT id AS refund_id FROM fixture')];
+      else relations=[cte('refund_cancellations','SELECT id AS refund_id FROM fixture'),cte('refund_cancellation_receipts','SELECT id AS refund_id FROM fixture WHERE bad=0'),
         empty('refunds','id,credit_lot_id'),empty('credit_lot_restores','refund_id')];break;
     default:throw Error('unhandled installed detector '+type);
   }
@@ -152,7 +155,7 @@ async function detector(v:View,data:Fixture[],extraIssue=false){
     for(let i=0;i<manifest.length;i+=fixtureBatch)await env.DB.batch(manifest.slice(i,i+fixtureBatch).map(x=>stmt("INSERT INTO "+detectorFeed+"(id,currency,amount,bad) VALUES(?1,?2,?3,?4)",x.source_id,x.currency,x.amount,x.bad)));
     actual=(await stmt('WITH '+[input,...relations].join(',')+' SELECT source_type,source_id,issue FROM ('+definition+') ORDER BY source_type,source_id,issue').all<LegacyIssue>()).results;
   }finally{await run('DROP TABLE '+detectorFeed);}
-  const expected=data.map(project);if(extraIssue)expected.push(...data.map(x=>({...project(x),issue:'invalid_source' as const})));
+  const expected=data.map(x=>({...project(x),issue:asIssue??x.issue}));if(extraIssue)expected.push(...data.map(x=>({...project(x),issue:'invalid_source' as const})));
   expect(actual,v[0]+' actual detector fixture '+data.length).toEqual(expected.sort(compare));
 }
 async function sweep(expected:LegacyIssue[],limit:number,label:string){
@@ -222,6 +225,25 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
   });
 },timeout);
 
+it('R3-11A refund_cancellation_issues: the two completion-gap codes are detected, paged, counted and close-fenced',async()=>{
+  const v=views[12]!;
+  const manifest=fixtures(v,101);
+  for(const code of ['receipt_without_restore','restore_without_receipt'] as const)await detector(v,manifest,false,code);
+  await withFeed(async()=>{
+    const original=await stable();
+    const data=manifest.flatMap(x=>[
+      {...x,issue:'receipt_without_restore' as const},
+      {...x,source_id:x.source_id+'r',issue:'restore_without_receipt' as const}
+    ]);
+    await addFeed(data.slice().reverse());
+    const expected=data.map(project).sort(compare);
+    await counts(data,'refund_cancellation completion codes');
+    for(const limit of pageSizes)await sweep(expected,limit,'completion codes limit='+limit);
+    expect(await stable(),'completion codes read-only').toEqual(original);
+    await rejectedClose('completion codes');
+    await run('DELETE FROM '+feed);await counts([],'completion codes clean');
+  });
+},timeout);
 it('R3-11A mixed all 12 sources: stable global tuple order, complete counts and live cursor restart',async()=>{
   // The actual legacy detector can return missing and invalid_source for one ID.
   // Verify the pair independently before adding it to the mixed paging manifest.

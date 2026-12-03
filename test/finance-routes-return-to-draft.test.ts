@@ -56,6 +56,16 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     expect(second).toMatchObject({ draft_id: first.draft_id, replay: true });
     expect((await auditRows(invoice_id)).filter(a => a.action === 'return_to_draft')).toHaveLength(1);
   });
+  it('a re-issued replacement shows the original invoice reference (root chain at read time)', async () => {
+    const { invoice_id } = await confirmedInvoice();
+    const r = await ok<{ draft_id: string }>(ret(invoice_id, 'owner', { reason: REASON }));
+    const reissued = await ok<{ invoice_id: string }>(http('POST', '/billing/invoice-drafts/' + r.draft_id + '/confirm', { role: 'owner', body: {} }));
+    expect(reissued.invoice_id).not.toBe(invoice_id);
+    const doc = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + reissued.invoice_id + '/document', { role: 'owner' }));
+    expect(doc.reference).toBe('INV-' + invoice_id.slice(-8));
+    const original = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + invoice_id + '/document', { role: 'owner' }));
+    expect(original.reference).toBe('INV-' + invoice_id.slice(-8));
+  });
   it('a recorded payment allocation blocks the return with the Arabic guard', async () => {
     const { f, invoice_id } = await confirmedInvoice();
     await ok(http('POST', '/billing/payments', { role: 'admin', body: { family_id: f, amount: 855, currency: 'USD', paid_at: '2026-01-10T12:00:00.000Z', idempotency_key: uuid(), txn_ref: null, allocations: [{ invoice_id, amount: 855 }] } }));

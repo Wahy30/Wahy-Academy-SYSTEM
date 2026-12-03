@@ -32,7 +32,7 @@ import './import.css';
 export default function Wizard({userId}:{userId:string}){
   const [sheets,setSheets]=useState<Sheet[]>([]),[selections,setSelections]=useState<Selections>({});
   const [preview,setPreview]=useState<Preview|null>(null),[confirmed,setConfirmed]=useState(false),[allowRejected,setAllowRejected]=useState(false);
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[session,setSession]=useState(''),[report,setReport]=useState<Report|null>(null),[lookup,setLookup]=useState('');
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[session,setSession]=useState(''),[report,setReport]=useState<Report|null>(null),[lookup,setLookup]=useState(''),[lookupError,setLookupError]=useState('');
   const [locked,setLocked]=useState(false),[uncertainCreate,setUncertainCreate]=useState(false);
   const revision=useRef(0),confirmedRevision=useRef(-1),controller=useRef<AbortController|null>(null),gate=useRef(new RunGate());
   const invalidate=()=>{revision.current++;confirmedRevision.current=-1;setPreview(null);setConfirmed(false);setAllowRejected(false);};
@@ -57,7 +57,19 @@ export default function Wizard({userId}:{userId:string}){
       if(!signal.aborted&&result.status==='completed')clearInput();
     }catch(e){if(!created&&!signal.aborted){setUncertainCreate(true);clearInput();}throw e;}
   });
-  const fetchReport=(cursor?:Cursor)=>void operation(async signal=>{const id=session||lookup.trim();if(!validImportId(id))throw new Error('validation');const r=await makeClient(signal).report(id,cursor);if(!signal.aborted){if(!session)clearInput();setReport(r);setSession(id);setLocked(true);}});
+  // Gemini-98: رقم تقرير غلط بيظهر رسالة عربية جنب خانة الـ Import ID، مش كود خام تحت كارت الإكسل
+  const LOOKUP_MISS='مفيش تقرير بالرقم ده. اتأكد من الـ Import ID وجرب تاني.';
+  const fetchReport=(cursor?:Cursor)=>void operation(async signal=>{
+    const id=session||lookup.trim();
+    if(!validImportId(id)){setLookupError(LOOKUP_MISS);return;}
+    try{
+      const r=await makeClient(signal).report(id,cursor);
+      if(!signal.aborted){setLookupError('');if(!session)clearInput();setReport(r);setSession(id);setLocked(true);}
+    }catch(e){
+      if(!signal.aborted&&e instanceof ImportError&&(e.message==='not_found'||e.message==='validation')){setLookupError(LOOKUP_MISS);return;}
+      throw e;
+    }
+  });
   return <div className="import-screen">
     <p className="hint">الملف بيتقري على جهازك فقط. السيرفر بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
     <section className="card"><h3>١. اختيار ملف Excel</h3><p className="hint">حدود تجريبية غير مؤكدة: 10 MiB / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب الـ jobs.</p>
@@ -71,7 +83,7 @@ export default function Wizard({userId}:{userId:string}){
     {preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
     <button type="button" disabled={busy||!confirmed||uncertainCreate} onClick={start}>{session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'}</button></>}
     <section className="card"><h3>٤. التقرير الدائم</h3><p className="hint">احتفظ بمعرّف الجلسة في مكان آمن. إعادة فتح التقرير لا تستكمل إرسال ملف مغلق أو ملغى.</p>
-    {session?<p>Import ID: <code dir="ltr">{session}</code></p>:<label>Import ID<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>setLookup(e.target.value)} maxLength={80}/></label>}
+    {session?<p>Import ID: <code dir="ltr">{session}</code></p>:<><label>Import ID<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>{setLookup(e.target.value);setLookupError('');}} maxLength={80}/></label>{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}
   </div>;

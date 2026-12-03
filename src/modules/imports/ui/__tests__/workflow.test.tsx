@@ -91,6 +91,19 @@ test('G23: failed durable dependency is rejected without staging the child',asyn
 test('G24: pending window enforces backpressure before next write',async()=>{const m=mockImport();await runImport(options(m,preview(...Array.from({length:LIMITS.pending+1},(_,i)=>row('teachers',i+2)))));expect(m.getMax()).toBe(LIMITS.pending);expect(m.stage).toHaveBeenCalledTimes(LIMITS.pending+1);});
 test('G25: rejection ledger accepts only fixed reason codes',()=>{expect(()=>rejectionBody('teachers',2,'Example Person' as Rejection)).toThrow('validation');expect(rejectionBody('teachers',2,'client_invalid')).toEqual({kind:'teachers',row_number:2,reason_key:'client_invalid'});});
 test('G26: uncertain write reconciles durable row or stops without blind retry',async()=>{const m=mockImport();m.stage.mockImplementationOnce(async(_id,k,p)=>{m.add(k,p.row_number,'pending');throw new Error('network');});await runImport(options(m,preview(row('teachers',2))));expect(m.stage).toHaveBeenCalledTimes(1);expect(m.reject).not.toHaveBeenCalled();const absent=mockImport();absent.stage.mockRejectedValueOnce(new Error('network'));await expect(runImport(options(absent,preview(row('teachers',2))))).rejects.toThrow('uncertain_write');expect(absent.stage).toHaveBeenCalledTimes(1);expect(absent.reject).not.toHaveBeenCalled();expect(absent.seal).not.toHaveBeenCalled();});
+test('Gemini-98: wrong Import ID shows an Arabic message next to the field, never raw not_found', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'not_found', message: 'x' } }), { status: 404, headers: { 'content-type': 'application/json' } })));
+  await act(async () => root.render(<Wizard userId="fictional-user" />));
+  const input = host.querySelector<HTMLInputElement>('section.card input[dir="ltr"]')!;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => { setter.call(input, 'WRONGID123'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await click('فتح / تحديث التقرير');
+  expect(host.textContent).toContain('مفيش تقرير بالرقم ده. اتأكد من الـ Import ID وجرب تاني.');
+  expect(host.textContent).not.toContain('not_found');
+  const card = Array.from(host.querySelectorAll('section.card')).find(c => c.textContent?.includes('التقرير الدائم'))!;
+  expect(card.textContent).toContain('مفيش تقرير بالرقم ده');
+});
+
 test('G27: seal requires exact durable row and per-kind count reconciliation',async()=>{const m=mockImport();const original=m.client.report; m.client.report=vi.fn(async(id,cursor)=>{const r=await original(id,cursor);if(r.total){r.by_kind.teachers.total=0;}return r;});await expect(runImport(options(m,preview(row('teachers',2))))).rejects.toThrow('seal_mismatch');expect(m.seal).not.toHaveBeenCalled();});
 test('G28: complete waits for pending rows and authoritative completed state',async()=>{const m=mockImport();let called=0;m.complete.mockImplementation(async()=>{expect(m.report().pending).toBe(0);called++;if(called===2)m.setStatus('completed');return {};});const r=await runImport(options(m,preview(row('teachers',2))));expect(called).toBe(2);expect(r.status).toBe('completed');expect(m.tick).toHaveBeenCalledTimes(2);});
 test('G29: report renders server counts rather than reconstructing from current page',async()=>{const m=mockImport();m.add('teachers',2,'succeeded');m.add('teachers',3,'succeeded');m.add('teachers',4,'failed','duplicate_or_ambiguous_teacher');const r=m.report();r.rows=r.rows.slice(0,1);await act(async()=>root.render(<ImportReport report={r} busy={false} onNext={()=>{}} onRefresh={()=>{}}/>));expect(host.querySelector('[role=status]')?.textContent).toContain('وصل للسيرفر: 3');expect(host.querySelector('[role=status]')?.textContent).toContain('اتعمل جديد: 2');expect(host.querySelector('[role=status]')?.textContent).toContain('فشل: 1');});

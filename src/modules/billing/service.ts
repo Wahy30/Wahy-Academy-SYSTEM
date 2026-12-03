@@ -2,6 +2,7 @@
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
+import { cairoToday } from '../../shared/time';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
@@ -72,9 +73,14 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
     ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId]);
   }
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
-  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by,account_id) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10,?11)",
-    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor,accountId],
-    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,...(accountId!==null?{account_id:accountId}:{}),...(options.duplicateAck?{duplicate_ack:true}:{})}});
+  // 0141 (قرار أحمد، رِلي المنسق 1:22 ص): رقم مقروء PAY/YYYY/NNNNN بعدّاد سنوي مستقل، زي الفواتير — بيتخزن وقت التسجيل
+  // ومبيتشتقش من المعرف. الفهرس الفريد (journal, reference) هو الضمان الصارم، والقراءة بتاخد أعلى رقم في النطاق.
+  const year=cairoToday(ctx.now).slice(0,4),prefix='PAY/'+year+'/';
+  const maxRef=(await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,LENGTH(reference)-4) AS INTEGER)) AS m FROM payments WHERE journal='PAY' AND reference LIKE ?1").bind(prefix+'%').first<{m:number|null}>())?.m??0;
+  const reference=prefix+String(maxRef+1).padStart(5,'0');
+  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by,account_id,journal,reference) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10,?11,'PAY',?12)",
+    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor,accountId,reference],
+    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,reference,...(accountId!==null?{account_id:accountId}:{}),...(options.duplicateAck?{duplicate_ack:true}:{})}});
   for(const a of allocations){
     const allocationId=ulid(),old=byId.get(a.invoice_id)!;
     ctx.tx.run('INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)',

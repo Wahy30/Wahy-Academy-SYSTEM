@@ -114,6 +114,26 @@ describe('webhook respond.io', () => {
 });
 
 describe('الإرسال وحارس الشباك', () => {
+  it('staging: رقم برّا قائمة السماح بيتسجل staging_recipient_not_allowed نهائي من غير أي اتصال، والمسموح بيتبعت عادي', async () => {
+    const staging: Env = { ...local, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes' };
+    const r = await baseReq('POST', '/conversations/connection', 'owner', { api_token: 'fictional-token-abc', business_number: '+201000000009', sending_enabled: true }, staging); // الحفظ بنفس البيئة (AAD)
+    expect(r.status).toBe(200);
+    const blockedF = await createCard('+201000005177'), allowedF = await createCard('+201043183391');
+    await webhook(incoming('+201000005177', 'hi')); await webhook(incoming('+201043183391', 'hi'));
+    await settle();
+    const settleS = async () => { for (let i = 0; i < 4; i++) { await runOutbox(staging, frt, new Date()); await runJobs(staging, frt, new Date(), 20); } };
+    expect((await req('POST', `/conversations/${blockedF.family.id}/messages`, 'admin', { text: 'تجربة' })).status).toBe(202);
+    expect((await req('POST', `/conversations/${allowedF.family.id}/messages`, 'admin', { text: 'تجربة' })).status).toBe(202);
+    const before = sent.filter((x) => x.url.endsWith('/message')).length;
+    await settleS();
+    expect(sent.filter((x) => x.url.endsWith('/message')).length).toBe(before + 1); // المسموح بس اللي اتبعت
+    expect(sent.some((x) => x.url.includes('%2B20155550177'))).toBe(false);
+    const m1 = await env.DB.prepare("SELECT status, error_code FROM message_log WHERE family_id = ?1 AND direction = 'out'").bind(blockedF.family.id).first<any>();
+    expect(m1).toMatchObject({ status: 'failed', error_code: 'staging_recipient_not_allowed' });
+    const m2 = await env.DB.prepare("SELECT status FROM message_log WHERE family_id = ?1 AND direction = 'out'").bind(allowedF.family.id).first<any>();
+    expect(m2!.status).toBe('sent');
+  });
+
   it('حارس الإرسال: opt-out ← مفيش رقم ← نص برّا الشباك ← تسويقي لـ +1 برّا الشباك', () => {
     const now = new Date('2026-11-01T12:00:00Z');
     const base = { closed: false, optedOut: false, phone: '+12125550399', hasWhatsapp: true, window24hUntil: null, window72hUntil: null };

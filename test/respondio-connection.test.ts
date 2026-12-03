@@ -6,7 +6,7 @@ import { buildRuntime } from '../src/worker/registry';
 import { MODULES } from '../src/worker/modules';
 import { runJobs } from '../src/worker/jobs';
 import { b64url } from '../src/shared/crypto';
-import { setRespondioFetcher } from '../src/modules/conversations/connection';
+import { setRespondioFetcher, storedClient, STAGING_WHATSAPP_ALLOWLIST } from '../src/modules/conversations/connection';
 import { call, count } from './support/harness';
 import { resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
@@ -66,6 +66,23 @@ it('الحفظ write-only: مشفر في D1 (v1.)، والقيمة مبترجع�
   // التعديل من غير توكن جديد بيحتفظ بالقديم.
   expect((await request('POST', path, { lifecycle_sync: true })).status).toBe(200);
   expect((await row())!.api_token_ciphertext).toBe(r!.api_token_ciphertext);
+});
+
+
+it('staging: قائمة السماح — إرسال واتساب لأرقام أحمد الاتنين بس، وأي رقم تاني بيتمنع نهائيًا من غير ما respond.io يتنادى (قرار أحمد ٢:٣١/٢:٣٣ ص)', async () => {
+  const staging: Env = { ...local, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes' };
+  const saved = await request('POST', path, { api_token: token, channel_id: 77, sending_enabled: true }, { envOverride: staging }); // الحفظ بنفس البيئة: التشفير بيشتق من APP_ENV
+  expect(saved.status).toBe(200);
+  const c = await storedClient(staging);
+  expect(c).not.toBeNull();
+  expect(STAGING_WHATSAPP_ALLOWLIST).toEqual(['+201043183391', '+201062040181']);
+  // رقم عشوائي من بيانات الاختبار: منع نهائي من غير أي اتصال خارجي
+  await expect(c!.client.sendMessage('+20155550100', { type: 'text', text: 'x' })).rejects.toMatchObject({ code: 'recipient_not_allowed', retryable: false });
+  await expect(c!.client.sendMessage('+12125550143', { type: 'whatsapp_template', name: 't', languageCode: 'ar' })).rejects.toMatchObject({ code: 'recipient_not_allowed' });
+  expect(calls.filter((x) => x.includes('/message'))).toHaveLength(0);
+  // الرقمين المسموحين بيوصلوا فعلًا
+  for (const phone of STAGING_WHATSAPP_ALLOWLIST) await c!.client.sendMessage(phone, { type: 'text', text: 'x' });
+  expect(calls.filter((x) => x.includes('/message'))).toHaveLength(2);
 });
 
 it('اختبار الاتصال job بعد الطلب (مفيش اتصال جوه الطلب)، والنتيجة بتظهر في الحالة؛ الفصل بيمسح القيم', async () => {

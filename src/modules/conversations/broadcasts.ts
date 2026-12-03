@@ -279,7 +279,7 @@ export async function runBroadcast(job: JobRecord, ctx: HandlerCtx): Promise<Job
     } catch (e) {
       if (!(e instanceof RespondioError)) throw e;
       if (e.retryable && job.attempts < 4) throw new Error('respond.io broadcast failed: ' + e.code);
-      status = 'failed'; code = e.code;
+      status = 'failed'; code = e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : e.code; // منع قائمة سماح staging: نهائي بسبب واضح
     }
     const messageId = insertMessage(ctx.tx, {
       familyId: r.family_id, phone: facts.phone, direction: 'out', body: tpl ? tpl.body : b.body, templateId: tpl?.id ?? null, category: tpl?.category ?? null,

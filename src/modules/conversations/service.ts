@@ -249,7 +249,7 @@ export async function runSend(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   } catch (e) {
     if (e instanceof RespondioError) {
       if (e.retryable && job.attempts < 4) throw new Error('respond.io send failed: ' + e.code);
-      return finish('failed', e.code);
+      return finish('failed', e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : e.code); // منع قائمة سماح staging: نهائي بسبب واضح، بلا retry وبلا sent
     }
     throw e;
   }

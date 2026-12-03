@@ -78,6 +78,13 @@ BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 CREATE TRIGGER billing_staff_payroll_exact_dup BEFORE INSERT ON staff_payroll_history
 WHEN NEW.status IN ('draft','confirmed') AND NEW.pay_type IN ('bonus','commission') AND EXISTS(SELECT 1 FROM staff_payroll_state h WHERE h.staff_member_id=NEW.staff_member_id AND h.payroll_id<>NEW.payroll_id AND h.status IN ('draft','confirmed') AND h.pay_type=NEW.pay_type AND h.period_start=NEW.period_start AND h.period_end=NEW.period_end AND h.amount=NEW.amount AND h.currency=NEW.currency AND h.source_ref IS NEW.source_ref)
 BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
+-- دوت (رِلي المنسق 4:11:23 م): مرجع المصدر لما يتملى لازم يبقى دفعة أو فاتورة حقيقية بنفس العملة — مش نص حر. والمصدر الواحد ميتدفعش عليه استحقاقين لنفس العضو ونفس النوع (bonus/commission).
+CREATE TRIGGER billing_staff_payroll_source_ref BEFORE INSERT ON staff_payroll_history
+WHEN NEW.source_ref IS NOT NULL AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.id=NEW.source_ref AND p.kind='payment' AND p.currency=NEW.currency AND p.deleted_at IS NULL UNION ALL SELECT 1 FROM invoices i WHERE i.id=NEW.source_ref AND i.currency=NEW.currency AND i.deleted_at IS NULL)
+BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
+CREATE TRIGGER billing_staff_payroll_source_unique BEFORE INSERT ON staff_payroll_history
+WHEN NEW.status IN ('draft','confirmed') AND NEW.pay_type IN ('bonus','commission') AND NEW.source_ref IS NOT NULL AND EXISTS(SELECT 1 FROM staff_payroll_state h WHERE h.staff_member_id=NEW.staff_member_id AND h.payroll_id<>NEW.payroll_id AND h.status IN ('draft','confirmed') AND h.pay_type=NEW.pay_type AND h.source_ref IS NEW.source_ref)
+BEGIN SELECT RAISE(ABORT,'billing_staff_payroll_conflict'); END;
 CREATE INDEX idx_staff_payroll_member_type_period ON staff_payroll_history(staff_member_id,pay_type,period_start,period_end);
 -- بند 1+2 (3:26:36 م): الاعتماد والعكس للمالك فقط في الترايجر زي الخدمة. الأدمن مسودة/إلغاء بس. المحاسب يتضاف في م233 لما يبقى فيه محاسب فعلي.
 CREATE TRIGGER billing_staff_payroll_settle_owner BEFORE INSERT ON staff_payroll_history

@@ -55,7 +55,15 @@ function input(ctx:Ctx,raw:unknown):StaffPayrollInput{
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Department and category are derived from the canonical staff identity, not supplied by the client.
 const MEMBER="SELECT s.version AS staff_member_version,d.code AS department_code,d.version AS department_version,d.counts_as_acquisition_cost,pc.category_code AS category_code FROM staff_members s JOIN departments d ON d.code=s.department_code JOIN staff_pay_categories pc ON pc.department_code=d.code AND pc.pay_type=?2 WHERE s.id=?1 AND s.anonymized_at IS NULL AND s.teacher_id IS NULL AND d.payroll_backend='staff' AND d.active=1 AND (s.user_id IS NULL OR EXISTS(SELECT 1 FROM users u WHERE u.id=s.user_id AND u.deleted_at IS NULL)) AND NOT EXISTS(SELECT 1 FROM teachers t WHERE t.user_id=s.user_id AND t.deleted_at IS NULL)";
+// دوت (رِلي المنسق 4:11:23 م): مرجع المصدر مش نص حر — لازم دفعة أو فاتورة حقيقية بنفس العملة، وبيتراجع عند الكوميت.
+const SOURCE_OK="SELECT 1 FROM payments p WHERE p.id=?1 AND p.kind='payment' AND p.currency=?2 AND p.deleted_at IS NULL UNION ALL SELECT 1 FROM invoices i WHERE i.id=?1 AND i.currency=?2 AND i.deleted_at IS NULL";
+async function guardSourceRef(ctx:Ctx,v:StaffPayrollInput):Promise<void>{
+  if(v.source_ref===null)return;
+  if(!await ctx.db.prepare(SOURCE_OK).bind(v.source_ref,v.currency).first())return conflict('staff payroll source unavailable');
+  ctx.tx.assert('SELECT 1 FROM ('+SOURCE_OK+')',[v.source_ref,v.currency]);
+}
 async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFacts>{
+  await guardSourceRef(ctx,v);
   const m=await ctx.db.prepare(MEMBER).bind(v.staff_member_id,v.pay_type).first<Membership>();if(!m)return conflict('staff payroll member unavailable');
   const category=await expenseCategory(ctx,m.category_code);
   if(['ads','teacher_pay'].includes(m.category_code)||!await ctx.db.prepare("SELECT 1 FROM ledger_accounts WHERE id=?1 AND code NOT IN ('ads','teacher_pay')").bind(category.account_id).first())return conflict('staff payroll category unavailable');
@@ -68,6 +76,7 @@ async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFac
 const OVERLAP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND period_start<=?3 AND period_end>=?4 AND ?5 IN ('sessions','fixed_salary') AND (pay_type IS NULL OR pay_type=?5)";
 // كودكس 1: التكرار الدقيق بالعملة ومرجع المصدر (NULL-safe IS) — عمولتين بنفس القيمة من دفعتين مختلفتين مسموحين.
 const EXACT_DUP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND pay_type=?3 AND period_start=?4 AND period_end=?5 AND amount=?6 AND currency=?7 AND source_ref IS ?8";
+const SOURCE_DUP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND payroll_id<>?2 AND status IN ('draft','confirmed') AND pay_type=?3 AND source_ref IS ?4";
 async function guardOverlap(ctx:Ctx,id:string,f:StaffPayrollInput){
   const args=[f.staff_member_id,id,f.period_end,f.period_start,f.pay_type];
   if(await ctx.db.prepare(OVERLAP).bind(...args).first())return conflict('staff payroll period overlaps open document');
@@ -76,6 +85,12 @@ async function guardOverlap(ctx:Ctx,id:string,f:StaffPayrollInput){
     const dupArgs=[f.staff_member_id,id,f.pay_type,f.period_start,f.period_end,f.amount,f.currency,f.source_ref??null];
     if(await ctx.db.prepare(EXACT_DUP).bind(...dupArgs).first())return conflict('staff payroll duplicates an open document');
     ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+EXACT_DUP+')',dupArgs);
+    // دوت (رِلي المنسق 4:11:23 م): نفس المصدر الحقيقي ميتدفعش عليه استحقاقين لنفس العضو ونفس النوع، حتى لو المبلغ أو الفترة مختلفين.
+    if(f.source_ref!==null){
+      const srcArgs=[f.staff_member_id,id,f.pay_type,f.source_ref];
+      if(await ctx.db.prepare(SOURCE_DUP).bind(...srcArgs).first())return conflict('staff payroll source already earned');
+      ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+SOURCE_DUP+')',srcArgs);
+    }
   }
 }
 function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status]);}

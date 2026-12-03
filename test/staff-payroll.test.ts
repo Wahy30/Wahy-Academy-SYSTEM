@@ -4,7 +4,8 @@ import { createPayroll,readPayrollDraft,revisePayroll,cancelPayroll } from '../s
 import { createStaffPayroll,reviseStaffPayroll,cancelStaffPayroll,readStaffPayrollDraft,listStaffPayroll } from '../src/modules/billing/staff-payroll';
 import { createStaffMember,reviseDepartment } from '../src/modules/billing/departments';
 import { PRIVACY_REGISTRY,isFamilySubject } from '../src/worker/privacy';
-import { env,ctx,owner,admin,resetFamilies,run,stmt,rows,teacher,ulid,competingBatch } from './support/accounting-review-2';
+import { env,ctx,owner,admin,resetFamilies,run,stmt,rows,teacher,ulid,competingBatch,invoice,active } from './support/accounting-review-2';
+import { createCard } from './support/families-harness';
 import { authorize } from '../src/worker/rbac';
 // م229 (رِلي المنسق 3:21:01 م، بندا 2+4): مرتبات العاملين على scope payroll.* — الأدمن مسودة بس، وbilling.recordPayment لوحده مش كفاية.
 const pctx=(p:Principal=admin,db?:unknown)=>({...ctx(p,db as never),auth:authorize(p,'payroll.manage')!});
@@ -161,10 +162,21 @@ it.sequential('0131 (Gemini review, coordinator relay 3:39 PM): mapping-seeded t
   const b1=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500})));
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500}))));
   const b2=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:700})));
-  // كودكس 1: نفس المبلغ بس من مرجع مصدر مختلف مسموح (عمولتين من دفعتين)، ونفس المرجع ممنوع؛ والعملة جزء من المقارنة.
-  const b3=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:'payment_A'})));
+  // كودكس 1 + دوت (رِلي المنسق 4:11:23 م): المرجع لازم مصدر حقيقي (دفعة أو فاتورة) بنفس العملة — مش نص حر. نفس المبلغ من مصدرين حقيقيين مختلفين مسموح، نفس المصدر ممنوع حتى بمبلغ مختلف، والعملة جزء من التحقق.
+  await active('invoice');
+  await run("UPDATE users SET active=1,deleted_at=NULL WHERE id='u_sales'");
+  const fam=(await createCard('+12025550210')).family.id;
+  const src1=(await invoice(fam,'USD')).id,src2=(await invoice(fam,'USD',true,'2026-03-01','2026-04-01')).id,egp=(await invoice(fam,'EGP',true,'2026-05-01','2026-06-01')).id;
   await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:'payment_A'}))));
-  await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:'payment_B'})));
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:egp}))));
+  const b3=await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:src1})));
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:src1}))));
+  await rejected(()=>createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:900,source_ref:src1}))));
+  await createStaffPayroll(pctx(admin),request(facts(id,{pay_type:'bonus',amount:500,source_ref:src2})));
+  // التحقق من الترايجر نفسه (إدخال SQL مباشر): مرجع وهمي مرفوض حتى لو عدّى الخدمة.
+  const docR='01M8Y9999999999999999999ZR',histR='01M8Y9999999999999999999ZQ',m3=await stmt("SELECT version AS smv FROM staff_members WHERE id=?1",id).first<{smv:number}>();
+  await run("INSERT INTO staff_payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,'2026-01-20T10:00:00.000Z','user:u_owner')",docR,'c'.repeat(64));
+  await expect(run("INSERT INTO staff_payroll_history(id,payroll_id,version,status,staff_member_id,staff_member_version,department_code,department_version,counts_as_acquisition_cost,category_code,pay_type,currency,amount,period_start,period_end,source_ref,created_at,created_by) VALUES(?1,?2,1,'draft',?3,?4,'marketing',1,1,'marketing','bonus','USD',100,'2026-01-01','2026-01-15','payment_fake','2026-01-20T10:00:00.000Z','user:u_owner')",histR,docR,id,m3!.smv)).rejects.toThrow(/billing_staff_payroll_conflict/);
   expect(b3.payroll_id).toBeDefined();
   expect(new Set([a.payroll_id,b1.payroll_id,b2.payroll_id]).size).toBe(3);
   expect(await readStaffPayrollDraft(prctx(admin),a.payroll_id)).toMatchObject({pay_type:'sessions',category_code:'marketing'});

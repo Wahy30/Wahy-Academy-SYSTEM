@@ -3,7 +3,6 @@
 // No staging, no production, no Odoo access. Built to tell the truth: every difference is reported
 // with value and direction, not hidden behind a pass.
 import { env } from 'cloudflare:test';
-import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
@@ -14,21 +13,19 @@ import { def, module } from '../src/modules/billing/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record, type Ctx } from '../src/modules/billing/service';
 import { createCreditNote, confirmCreditNote } from '../src/modules/billing/credit-notes';
+import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
+import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
-import { createCard } from './support/families-harness';
+import { createCard, resetFamilies } from './support/families-harness';
 import { ulid } from '../src/shared/ulid';
 
-const SAMPLE = '/downloads/sample_week-5b8ee2d3.json';
-const EXPECTED = '/downloads/expected_week-b3b994c1.json';
-const REPORT = '/downloads/odoo-comparison-run1.md';
 
 type App = { amount: number; date: string; kind: string; counterpart: string | null; counterpart_journal: string | null };
 type Doc = { name: string; type: 'out_invoice' | 'out_refund'; partner: string; total_piastres: number; residual_piastres: number; invoice_date: string; due: string | null; payment_state: string; reverses: string | null; applications_in_week: App[]; applied_in_week_piastres: number; case: string };
 
-const docs = JSON.parse(readFileSync(SAMPLE, 'utf8')) as Doc[];
-const exp = JSON.parse(readFileSync(EXPECTED, 'utf8')) as any;
-const invoices = docs.filter(d => d.type === 'out_invoice');
-const creditNotes = docs.filter(d => d.type === 'out_refund');
+// External oracle data, NOT part of the repo: missing file = skip, never a failure (rule: رِلي المنسق 7:32 م).
+const ORACLE = (env as never as { ODOO_SAMPLE?: string; ODOO_EXPECTED?: string });
+const HAS_ORACLE = !!ORACLE.ODOO_SAMPLE && !!ORACLE.ODOO_EXPECTED;
 const DAYS = ['2025-02-09', '2025-02-10', '2025-02-11', '2025-02-12', '2025-02-13', '2025-02-14', '2025-02-15'];
 const JOURNALS = ['خزينة الصيدلية', 'خزينة الكونتر', 'الخزينة الرئيسية', 'خزينة عيادة الأسنان', 'بنك مصر'];
 
@@ -43,7 +40,12 @@ const run = (sql: string, ...args: unknown[]) => env.DB.prepare(sql).bind(...arg
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00.000Z') + n * 86400_000).toISOString().slice(0, 10);
 
 describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
-  it('replays the week through our posting logic and reports every difference', { timeout: 900_000 }, async () => {
+  const runOrSkip = HAS_ORACLE ? it : it.skip;
+  runOrSkip('replays the week through our posting logic and reports every difference', async () => { // timeout يتظبط من vitest.odoo.config.ts (900 ثانية)
+    const docs = JSON.parse(ORACLE.ODOO_SAMPLE!) as Doc[];
+    const exp = JSON.parse(ORACLE.ODOO_EXPECTED!) as any;
+    const invoices = docs.filter(d => d.type === 'out_invoice');
+    const creditNotes = docs.filter(d => d.type === 'out_refund');
     // ---- Recorded gaps: assert the data still matches them, so "not covered" is verified, not assumed.
     expect(invoices.every(d => d.residual_piastres === 0)).toBe(true); // gap 1+2: no unpaid / partly paid final states in the file
     expect(invoices.filter(d => d.applied_in_week_piastres < d.total_piastres)).toHaveLength(273); // gap 5: settled after 2025-02-15, payments not in file
@@ -63,7 +65,8 @@ describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
 
     // ---- Setup: sources on, one teacher, one family + subscription per partner alias, 5 cash accounts.
     const t0 = '2025-02-01T00:00:00.000Z';
-    for (const t of ['invoice', 'payment']) {
+    await resetFamilies(); // once: seeds the staff users; never again (FK guard)
+    for (const t of ['invoice', 'payment', 'credit_note']) {
       const s = await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(t).first<{ updated_at: string }>();
       await setFinancialSourceActive(ctxAt(t0, owner), { source_type: t, active: true, expected_updated_at: s!.updated_at });
     }
@@ -86,21 +89,27 @@ describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
     }
 
     // ---- Replay invoices + cash receipts, day by day.
+    const cnByName0 = new Map(creditNotes.map(d => [d.name, d]));
+    const cnTargets = new Set(invoices.flatMap(d => d.applications_in_week.filter(a => a.kind === 'credit_note').map(a => ({ doc: d, a }))).filter(({ doc, a }) => { const cn = cnByName0.get(a.counterpart!)!; return cn.case === 'credit_note_reversing_invoice' && (cn.reverses?.split(' ')[0] ?? null) === doc.name && cn.total_piastres === a.amount; }).map(x => x.doc.name));
+    const zeroTotal = invoices.filter(d => d.total_piastres === 0); // Odoo allows 0-total invoices; our minimum is 1 piastre — reported, not replayed
     const invId = new Map<string, string>();
     const nextPeriod = new Map<string, string>(); // placeholder 1-day periods: Odoo carries no service period; our schema requires non-overlapping ones. Never used for posting dates.
     const opErrors: { op: string; name: string; message: string }[] = [];
     for (const day of DAYS) {
       const instant = day + 'T10:00:00.000Z'; // 12:00 Cairo (UTC+2 in Feb 2025)
-      for (const d of invoices.filter(x => x.invoice_date === day)) {
+      for (const d of invoices.filter(x => x.invoice_date === day && x.total_piastres > 0)) {
         const f = fam.get(d.partner)!;
         let ps = d.invoice_date;
         const used = nextPeriod.get(d.partner);
         if (used && used > ps) ps = used;
         nextPeriod.set(d.partner, addDays(ps, 1));
         try {
-          const r = await issueInvoice(ctxAt(instant, owner), { family_id: f.familyId, period_start: ps, period_end: addDays(ps, 1), due_date: d.due ?? d.invoice_date, currency: 'EGP', subtotal: d.total_piastres, discount_total: 0, total: d.total_piastres, idempotency_key: crypto.randomUUID(), lines: [{ subscription_id: f.sub, currency: 'EGP', amount: d.total_piastres, discount_amount: 0 }] });
-          invId.set(d.name, r.invoice_id);
-          const e = await env.DB.prepare("SELECT id FROM events WHERE name='invoice.issued' AND json_extract(payload_json,'$.invoiceId')=?1").bind(r.invoice_id).first<{ id: string }>();
+          // أهداف الإشعارات العكسية لازم تيجي من مسار المسودات: الإشعار الدائن عندنا بيتطلب فاتورة مدارة (مسودة مؤكدة)
+          const id = cnTargets.has(d.name)
+            ? (await confirmInvoiceDraft(ctxAt(instant, owner), { draft_id: (await createInvoiceDraft(ctxAt(instant, owner), { family_id: f.familyId, period_start: ps, period_end: addDays(ps, 1), due_date: d.due ?? d.invoice_date, currency: 'EGP', discount: { mode: 'amount', value: 0 }, lines: [{ subscription_id: f.sub, currency: 'EGP', amount: d.total_piastres, discount: { mode: 'amount', value: 0 } }] })).draft_id })).invoice_id
+            : (await issueInvoice(ctxAt(instant, owner), { family_id: f.familyId, period_start: ps, period_end: addDays(ps, 1), due_date: d.due ?? d.invoice_date, currency: 'EGP', subtotal: d.total_piastres, discount_total: 0, total: d.total_piastres, idempotency_key: crypto.randomUUID(), lines: [{ subscription_id: f.sub, currency: 'EGP', amount: d.total_piastres, discount_amount: 0 }] })).invoice_id;
+          invId.set(d.name, id);
+          const e = await env.DB.prepare("SELECT id FROM events WHERE name='invoice.issued' AND json_extract(payload_json,'$.invoiceId')=?1").bind(id).first<{ id: string }>();
           await dispatchEvent(env, rt, e!.id, new Date(instant));
         } catch (e) { opErrors.push({ op: 'issue', name: d.name, message: String((e as Error).message ?? e) }); }
       }
@@ -166,11 +175,12 @@ describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
 
     // ---- Truthful assertions: what MUST equal, equals; the known model gap is exact, not fuzzy.
     expect(opErrors).toEqual([]);
-    expect(ourInv.c).toBe(2088);
+    expect(zeroTotal).toHaveLength(3); // 3 فواتير بإجمالي صفر — بند بلا مقابل، موثق في التقرير
+    expect(ourInv.c).toBe(2085);
     expect(ourInv.t).toBe(112758905);
     expect(ourCash.t).toBe(36077457);
     expect(replayedCn).toHaveLength(7);
-    expect(ourCn.t).toBe(20464449); // 20,531,249 − 66,900 (two standalone notes, no counterpart in our model)
+    expect(ourCn.t).toBe(20464349); // 20,531,249 − 66,900 (two standalone notes, no counterpart in our model)
 
     // ---- Report.
     const L: string[] = [];
@@ -182,7 +192,7 @@ describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
     row(['المقياس', 'أودو', 'واحي', 'الفرق (واحي − أودو)', 'السبب']);
     row(['---', '---:', '---:', '---:', '---']);
     const diff = (o: number, w: number) => o === w ? '0 — متطابق' : (w - o > 0 ? '+' : '') + loc(w - o);
-    row(['عدد الفواتير', exp.invoices.count, ourInv.c, diff(exp.invoices.count, ourInv.c), '—']);
+    row(['عدد الفواتير', exp.invoices.count, ourInv.c, diff(exp.invoices.count, ourInv.c), '3 فواتير بإجمالي صفر — الحد الأدنى عندنا قرش واحد']);
     row(['إجمالي الفواتير (ق)', loc(exp.invoices.total), loc(ourInv.t), diff(exp.invoices.total, ourInv.t), '—']);
     row(['نقدية مطبقة على فواتير الأسبوع (ق)', loc(exp.cash_receipts_applied_to_week_invoices), loc(ourCash.t), diff(exp.cash_receipts_applied_to_week_invoices, ourCash.t), '—']);
     row(['إشعارات مطبقة على فواتير الأسبوع (ق)', loc(exp.credit_note_applied_to_week_invoices), loc(ourCn.t), diff(exp.credit_note_applied_to_week_invoices, ourCn.t), 'إشعاران standalone بلا فاتورة (66,900 ق) — مفيش مقابل ليهم في موديلنا']);
@@ -222,6 +232,7 @@ describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
     row(['إشعارات عكسية لفواتير خارج الأسبوع (فجوة 4)', bReversingOutWeek.count, loc(bReversingOutWeek.total)]);
     row(['إشعارات عكسية لفواتير داخل الأسبوع من غير تسوية جوه الأسبوع', bReversingNoSettlement.count, loc(bReversingNoSettlement.total)]);
     row(['فواتير اتعكست بإشعارات خارج الأسبوع (حالتها عندنا: مفتوحة)', reversedNoCn.length, loc(sum(reversedNoCn.map(d => d.total_piastres)))]);
+    row(['فواتير بإجمالي صفر (أقل من الحد الأدنى عندنا — قرش واحد)', zeroTotal.length, '0']);
     L.push('');
     L.push('## بنود عندنا مش في أودو', '');
     L.push(opErrors.length === 0 && ourInv.c === 2088 ? 'ولا بند: كل اللي اتسجّل عندنا مصدره مستند من الملف.' : 'شوف أخطاء التشغيل تحت.');
@@ -248,7 +259,9 @@ describe('odoo comparison week 2025-02-09..15 (Z2024, EGP)', () => {
     L.push('- مقارنة الإجماليات تحت ساعة واحدة ثابتة: الترحيل عندنا على تاريخ العملية (توقيت القاهرة)، زي ما الـ handoff بيقول.');
     L.push('- نص reverses الحر في 3 إشعارات فيه رموز مرجعية خام — مش منقول لأي تقرير.');
     if (opErrors.length) { L.push('', '## أخطاء تشغيل أثناء إعادة التشغيل', ''); for (const e of opErrors.slice(0, 30)) L.push('- ' + e.op + ' ' + e.name + ': ' + e.message); }
-    writeFileSync(REPORT, L.join('\n') + '\n', 'utf8');
+    console.log('REPORT-BEGIN');
+    for (const line of L) console.log(line);
+    console.log('REPORT-END');
 
     console.log('COMPARISON SUMMARY', JSON.stringify({ ourInv, ourCash, ourCn, replayedCn: replayedCn.length, opErrors: opErrors.length, pairs: Object.fromEntries(pairs) }));
   });

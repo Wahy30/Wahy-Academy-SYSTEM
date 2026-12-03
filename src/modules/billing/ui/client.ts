@@ -4,10 +4,10 @@ import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
 export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null}
-export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
+export interface Payment {id:string;family_id:string;reference?:string|null;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
 export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
-export interface Receipt {payment_id:string;amount:number;currency:Currency;allocations:RecordedAllocation[]}
+export interface Receipt {payment_id:string;reference?:string|null;amount:number;currency:Currency;allocations:RecordedAllocation[]}
 export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;allocations:Allocation[]}
 export interface RequestAck {request_id:string;status:RequestStatus}
 export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
@@ -28,6 +28,8 @@ export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');
 export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);
 /** 0140 (بند حاجز، رِلي المنسق 11:07 م): الواجهة بتقبل الشكلين — القديم INV-XXXXXXXX (الفواتير 135-157) والجديد INV/YYYY/NNNNN — عشان مفيش لحظة كسر وقت الانتقال. */
 export const validInvoiceReference=(v:unknown):v is string=>typeof v==='string'&&/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
+/** رقم الدفعة المقروء PAY/YYYY/NNNNN — زي أرقام الفواتير بالظبط. */
+export const validPaymentReference=(v:unknown):v is string=>typeof v==='string'&&/^PAY\/\d{4}\/\d{5}$/.test(v);
 export const validCurrency=(v:unknown):v is Currency=>CURRENCIES.includes(v as Currency);
 export const validAmount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const denied=()=>new HttpError(403,'forbidden');
@@ -68,7 +70,7 @@ export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promis
 }
 export async function payments(me:Me,signal:AbortSignal,cursor?:string){
   if(!readBilling(me))throw denied();
-  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&optionalName(r.family_name)&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
+  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&optionalName(r.family_name)&&(r.reference==null||validPaymentReference(r.reference))&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
 }
 function allocationsMatch(items:unknown,total:number):items is Allocation[]{
   if(!Array.isArray(items)||!items.length||items.length>50)return false;
@@ -95,7 +97,7 @@ export async function cashAccounts(signal:AbortSignal){
 export async function record(me:Me,draft:Draft,signal:AbortSignal):Promise<Receipt>{
   if(!canRecord(me))throw denied();
   const r=await api<Receipt>('POST','/billing/payments',draft,signal,PAYMENT_CONFLICTS);
-  if(!r||!validId(r.payment_id)||r.amount!==draft.amount||r.currency!==draft.currency||!allocationsMatch(r.allocations,draft.amount)||r.allocations.length!==draft.allocations.length||r.allocations.some(a=>!['partial','paid'].includes(a.status)||!draft.allocations.some(b=>b.invoice_id===a.invoice_id&&b.amount===a.amount)))throw malformed();
+  if(!r||!validId(r.payment_id)||(r.reference!=null&&!validPaymentReference(r.reference))||r.amount!==draft.amount||r.currency!==draft.currency||!allocationsMatch(r.allocations,draft.amount)||r.allocations.length!==draft.allocations.length||r.allocations.some(a=>!['partial','paid'].includes(a.status)||!draft.allocations.some(b=>b.invoice_id===a.invoice_id&&b.amount===a.amount)))throw malformed();
   return r;
 }
 export async function submitRequest(me:Me,draft:Draft,signal:AbortSignal):Promise<RequestAck>{

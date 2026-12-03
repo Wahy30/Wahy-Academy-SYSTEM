@@ -27,7 +27,16 @@ export const returnToDraftRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   return c.json(await inv.returnToDraft(ctx, id, payload));
 };
-export const confirmInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.confirmDraft(ctx, id, await readJson(c.req.raw))); };
+// 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.
+const isInvoiceNumberRace = (e: unknown) => /UNIQUE constraint failed.*(uq_invoices_journal_reference|invoices\.journal)/i.test(String(e));
+export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
+  noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  for (let attempt = 0; ; attempt++) {
+    const ctx = await financeCtx(c, 'I');
+    try { return c.json(await inv.confirmDraft(ctx, id, payload)); }
+    catch (e) { if (attempt < 2 && isInvoiceNumberRace(e)) continue; throw e; }
+  }
+};
 
 // ── General expense (gate E; addendum: route key billing.recordPayment) ──
 export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };

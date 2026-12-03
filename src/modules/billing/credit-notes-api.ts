@@ -25,7 +25,16 @@ export const invoiceCredit: RouteHandler = async (c) => {
   return c.json({ invoice: { ...i, managed: i.managed === 1 }, credited, creditable: Math.max(i.total - credited, 0), notes, reasons: await creditReasonCodes(ctx.db) });
 };
 export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createCreditNote(ctx, await readJson(c.req.raw))); };
-export const confirmCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await confirmCreditNote(ctx, id)); };
+// 0140: نفس نمط إعادة المحاولة بتاع إصدار الفاتورة عند تعارض الفهرس الفريد على رقم الإشعار.
+const isCreditNoteNumberRace = (e: unknown) => /UNIQUE constraint failed.*(uq_credit_notes_journal_reference|credit_notes\.journal)/i.test(String(e));
+export const confirmCreditNoteRoute: RouteHandler = async (c) => {
+  noQuery(c); const id = pathId(c); await empty(c);
+  for (let attempt = 0; ; attempt++) {
+    const ctx = await financeCtx(c, 'C');
+    try { return c.json(await confirmCreditNote(ctx, id)); }
+    catch (e) { if (attempt < 2 && isCreditNoteNumberRace(e)) continue; throw e; }
+  }
+};
 export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await cancelCreditNote(ctx, id)); };
 /** Spendable credit lots of a family, each with the invoice of the credit note it came from (needed for a linked refund). */
 export const familyCredit: RouteHandler = async (c) => {

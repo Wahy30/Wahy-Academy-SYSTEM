@@ -1,5 +1,6 @@
 // Phase D1: explicit net credit notes, no cash refund or payment mutation.
 import { ulid } from '../../shared/ulid';
+import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { conflict,invalid } from './validation';
@@ -87,6 +88,13 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id]);
   const j=await stageCorrection(ctx,'credit_note',id,'confirm',n.currency,[{role:'returns',debit:n.amount,credit:0},{role:'receivable',debit:0,credit:debt},{role:'family_credit',debit:0,credit}]);
   if(credit>0){const lot=ulid();ctx.tx.run("INSERT INTO credit_ledger(id,source_type,source_id,origin_id,currency,amount,created_at,created_by) VALUES(?1,'credit_note',?2,NULL,?3,?4,?5,?6)",[lot,id,n.currency,credit,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_ledger',entityId:lot,action:'create',after:{source_type:'credit_note',source_id:id,currency:n.currency,amount:credit}});}
+  // 0140 (قرار أحمد، رِلي المنسق 10:18:55 م): الإشعار الدائن بياخد رقمه عند التأكيد على تسلسل مستقل RINV/{سنة القاهرة}/{seq} —
+  // أعلى رقم في النطاق + 1، حجز بتحديث واحد جوه نفس المعاملة، والفهرس الفريد ضمان صارم مع إعادة محاولة على مستوى المسار.
+  const cnPrefix='RINV/'+cairoToday(ctx.now).slice(0,4)+'/';
+  const cnMax=await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,11) AS INTEGER)) AS m FROM credit_notes WHERE reference LIKE ?1").bind(cnPrefix+'%').first<{m:number|null}>();
+  const cnRef=cnPrefix+String((cnMax?.m??0)+1).padStart(5,'0');
+  ctx.tx.run('UPDATE credit_notes SET reference=?2 WHERE id=?1 AND reference IS NULL',[id,cnRef],{entity:'credit_notes',entityId:id,action:'update',before:{reference:null},after:{reference:cnRef}});
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM credit_notes WHERE journal='RINV' AND reference=?2 AND id<>?1)",[id,cnRef]);
   history(ctx,id,'confirmed',debt,credit,j.journal_id,soleOwner);
   const status=i.allocated+debt===i.total?'paid':'partial';
   if(status!==i.status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,ctx.now.toISOString(),i.status],{entity:'invoices',entityId:i.id,action:'credit_note',before:{status:i.status},after:{status,credit_note_id:id}});

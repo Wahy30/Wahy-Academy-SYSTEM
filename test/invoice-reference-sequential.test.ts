@@ -25,10 +25,17 @@ async function apply0139(){
   expect(migration).toBeDefined();
   await env.DB.batch(migration!.queries.map(sql=>env.DB.prepare(sql)));
 }
+// 0140: بعد ترقيم 0139 بيتحوّل الترقيم لصيغة أودو INV/{سنة القاهرة}/{seq} — السلسلة بتحافظ على ترتيبها، والعداد بيزرع من نفس السنة
+async function apply0140(){
+  const migration=env.TEST_MIGRATIONS.find(m=>m.name.startsWith('0140'));
+  expect(migration).toBeDefined();
+  // بيئة الاختبار بتطبّق كل الميجريشنز عند الإنشاء — إعادة التطبيق بتتخطى DDL (نفس نمط اختبار 0136)، والباقي idempotent
+  const data=migration!.queries.filter(q=>!/(ALTER\s+TABLE|DROP\s+TRIGGER|CREATE\s+TRIGGER)/i.test(q));
+  await env.DB.batch(data.map(sql=>env.DB.prepare(sql)));
+}
 const ref=async(t:string,id:string)=>(await one<{reference:string|null}>('SELECT reference FROM '+t+' WHERE id=?1',id))!.reference;
-// نفس استعلام MAX في invoice-issuance.ts حرفيًا — لو اتغير هناك لازم يتغير هنا
-const NUM="reference GLOB 'INV-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'";
-const nextNumber=async()=>(await one<{m:number|null}>("SELECT MAX(n) AS m FROM (SELECT CAST(SUBSTR(reference,5) AS INTEGER) AS n FROM invoices WHERE "+NUM+" UNION ALL SELECT CAST(SUBSTR(reference,5) AS INTEGER) FROM invoice_drafts WHERE "+NUM+")"))!.m??0;
+// نفس استعلام MAX في invoice-issuance.ts حرفيًا بعد 0140 — لو اتغير هناك لازم يتغير هنا
+const nextNumber=async()=>(await one<{m:number|null}>("SELECT MAX(CAST(SUBSTR(reference,10) AS INTEGER)) AS m FROM (SELECT reference FROM invoices WHERE reference LIKE 'INV/2026/%' UNION ALL SELECT reference FROM invoice_drafts WHERE reference LIKE 'INV/2026/%')"))!.m??0;
 
 async function enable(code:string){const s=await one<{active:number;updated_at:string}>('SELECT active,updated_at FROM financial_source_types WHERE code=?1',code);if(s&&s.active===0)await setFinancialSourceActive(ctxAt('2026-01-01T00:00:00.000Z',owner),{source_type:code,active:true,expected_updated_at:s.updated_at});}
 async function family(){return (await createCard('+121255507'+String(10+(seq++)))).family.id;}
@@ -67,21 +74,22 @@ it('renumbers every chain sequentially by first confirmed invoice, keeps chain m
     ['invoices',b.invoiceId,drv(b.invoiceId)],['invoices',b2.invoice_id,drv(b.invoiceId)],['invoice_drafts',b.draftId,drv(b.invoiceId)],['invoice_drafts',retB.draft_id!,drv(b.invoiceId)],
   ]);
   await apply0139();
-  // الترتيب حسب أول فاتورة مؤكدة: C (01-05) ثم A (01-10) ثم B (01-15)
-  expect(await ref('invoices',invC)).toBe('INV-00000001');
-  expect(await ref('invoices',a.invoiceId)).toBe('INV-00000002');
-  expect(await ref('invoice_drafts',a.draftId)).toBe('INV-00000002');
-  expect(await ref('invoice_drafts',retA.draft_id!)).toBe('INV-00000002'); // المسودة البديلة الحية ورثت
-  expect(await ref('invoices',b.invoiceId)).toBe('INV-00000003');
-  expect(await ref('invoices',b2.invoice_id)).toBe('INV-00000003'); // نفس السلسلة نفس الرقم
-  expect(await ref('invoice_drafts',b.draftId)).toBe('INV-00000003');
-  expect(await ref('invoice_drafts',retB.draft_id!)).toBe('INV-00000003');
+  await apply0140();
+  // الترتيب حسب أول فاتورة مؤكدة: C (01-05) ثم A (01-10) ثم B (01-15) — والأرقام اتحوّلت لصيغة أودو (كلها سنة 2026 بالقاهرة)
+  expect(await ref('invoices',invC)).toBe('INV/2026/00001');
+  expect(await ref('invoices',a.invoiceId)).toBe('INV/2026/00002');
+  expect(await ref('invoice_drafts',a.draftId)).toBe('INV/2026/00002');
+  expect(await ref('invoice_drafts',retA.draft_id!)).toBe('INV/2026/00002'); // المسودة البديلة الحية ورثت
+  expect(await ref('invoices',b.invoiceId)).toBe('INV/2026/00003');
+  expect(await ref('invoices',b2.invoice_id)).toBe('INV/2026/00003'); // نفس السلسلة نفس الرقم
+  expect(await ref('invoice_drafts',b.draftId)).toBe('INV/2026/00003');
+  expect(await ref('invoice_drafts',retB.draft_id!)).toBe('INV/2026/00003');
   expect(await ref('invoice_drafts',dNew.draft_id)).toBeNull(); // الجديدة تمامًا بتفضل NULL
-  // التكرار داخل السلسلة مقصود — لكن كل سلسلة رقم مختلف: 3 سلاسل = 3 أرقام بالظبط، وكلها بالصيغة
+  // التكرار داخل السلسلة مقصود — لكن كل سلسلة رقم مختلف: 3 سلاسل = 3 أرقام بالظبط، وكلها بالصيغة الجديدة
   const refs=await all<{reference:string}>('SELECT reference FROM invoices');
   expect(refs.length).toBe(4);
   expect(new Set(refs.map(r=>r.reference)).size).toBe(3);
-  for(const r of refs)expect(r.reference).toMatch(/^INV-\d{8}$/);
+  for(const r of refs)expect(r.reference).toMatch(/^INV\/2026\/\d{5}$/);
   // العداد مزروع: MAX=3
   expect(await nextNumber()).toBe(3);
   // سطر تدقيق لكل سلسلة بالمراجع القديمة والجديدة
@@ -95,7 +103,7 @@ it('renumbers every chain sequentially by first confirmed invoice, keeps chain m
   expect(before.invoices[b2.invoice_id]).toBe(drv(b.invoiceId));
   expect(before.drafts[retB.draft_id!]).toBe(drv(b.invoiceId));
   expect(after.reference).toBe('INV-00000003');
-  // إصدار حقيقي بعد الميجريشن: الخدمة نفسها بتاخد الرقم التالي (4)
+  // إصدار حقيقي بعد الميجريشنين: الخدمة نفسها بتاخد الرقم التالي على صيغة 0140
   const next=await issue(await family(),'2026-01-25T10:00:00.000Z');
-  expect(await ref('invoices',next.invoiceId)).toBe('INV-00000004');
+  expect(await ref('invoices',next.invoiceId)).toBe('INV/2026/00004');
 });

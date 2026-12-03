@@ -104,7 +104,7 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const reissued = await ok<{ invoice_id: string }>(http('POST', '/billing/invoice-drafts/' + r.draft_id + '/confirm', { role: 'owner', body: {} }));
     expect(reissued.invoice_id).not.toBe(invoice_id);
     const doc = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + reissued.invoice_id + '/document', { role: 'owner' }));
-    expect(doc.reference).toMatch(/^INV-\d{8}$/); // تسلسلي مخزن، مش مشتق من المعرف (رِلي المنسق 8:03 م)
+    expect(doc.reference).toMatch(/^INV\/\d{4}\/\d{5}$/); // تسلسلي مخزن بصيغة 0140، مش مشتق من المعرف (رِلي المنسق 8:03 م)
     const original = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + invoice_id + '/document', { role: 'owner' }));
     expect(original.reference).toBe(doc.reference); // السلسلة كلها رقم واحد
   });

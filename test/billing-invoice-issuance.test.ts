@@ -44,7 +44,10 @@ describe('invoice issuance service only',()=>{
     expect(await rows('invoice_issuances')).toMatchObject([{invoice_id:r.invoice_id,created_by:'user:u_owner',idempotency_key_hash:expect.stringMatching(/^[0-9a-f]{64}$/),request_hash:expect.stringMatching(/^[0-9a-f]{64}$/)}]);
     const events=(await rows('events')).filter(e=>e.name==='invoice.issued');expect(events).toHaveLength(1);expect(JSON.parse(String(events[0]!.payload_json))).toEqual({invoiceId:r.invoice_id,familyId:f});
     const old=new Set(beforeAudit.map(a=>a.id)),added=(await rows('audit_log')).filter(a=>!old.has(a.id));
-    expect(added.map(a=>a.entity).sort()).toEqual(['invoice_issuances','invoice_lines','invoice_lines','invoices']);expect(JSON.stringify(added)).not.toContain(body.idempotency_key);
+    // 0140: الإصدار بقى كتابتين على invoices — الإدخال (بلا رقم) ثم تحديث حجز الرقم بالصيغة الجديدة
+    expect(added.map(a=>a.entity).sort()).toEqual(['invoice_issuances','invoice_lines','invoice_lines','invoices','invoices']);expect(JSON.stringify(added)).not.toContain(body.idempotency_key);
+    const numbering=added.find(a=>a.entity==='invoices'&&a.action==='update');expect(numbering).toBeDefined();
+    expect(JSON.parse(String(numbering!.after_json)).reference).toMatch(/^INV\/\d{4}\/\d{5}$/);
     const settled=await snapshot();expect(await issueInvoice(ctx(owner),{...body,lines:[...body.lines].reverse()})).toEqual(r);expect(await snapshot()).toEqual(settled);
     // Existing real recording flow can still transition status; replay returns original issuance ID.
     await record(ctx(admin),{family_id:f,amount:1900,currency:'USD',paid_at:at,idempotency_key:key(9),allocations:[{invoice_id:r.invoice_id,amount:1900}]});

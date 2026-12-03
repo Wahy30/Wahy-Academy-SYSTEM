@@ -2,7 +2,7 @@
 import { requireOpenInvoicePeriod } from './ledger-legacy';
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES, type Currency } from '../../contracts/types';
-import { isIsoDate } from '../../shared/time';
+import { cairoToday, isIsoDate } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { LIVE_FAMILY_SQL } from './queries';
@@ -127,15 +127,21 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
   // الرقم واحد في كل مكان (أحمد 6:54 م): إعادة الإصدار بتوارث مرجع المسودة البديلة (= مرجع الأصلية). الإصدار الجديد (رِلي المنسق 8:03 م): مرجع تسلسلي فريد بيتخزن وقت الإصدار — ممنوع الاشتقاق من المعرف. التحقق من عدم التصادم جوه نفس المعاملة.
   const draftRef=draftId===undefined?null:(await ctx.db.prepare('SELECT reference FROM invoice_drafts WHERE id=?1').bind(draftId).first<{reference:string|null}>())?.reference??null;
+  // 0140 (قرار أحمد، رِلي المنسق 10:18:55 م): الصيغة {journal}/{year}/{seq} — السنة من تاريخ الإصدار بتوقيت القاهرة،
+  // والتسلسل = أعلى رقم موجود في نطاق البادئة + 1 (بيتصفّر كل سنة، ومفيش أعادة استخدام بعد حذف لأن الحذف ممنوع).
+  const year=cairoToday(ctx.now).slice(0,4),prefix='INV/'+year+'/';
   let reference=draftRef;
   if(reference===null){
-    const NUM="reference GLOB 'INV-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'";
-    const m=await ctx.db.prepare("SELECT MAX(n) AS m FROM (SELECT CAST(SUBSTR(reference,5) AS INTEGER) AS n FROM invoices WHERE "+NUM+" UNION ALL SELECT CAST(SUBSTR(reference,5) AS INTEGER) FROM invoice_drafts WHERE "+NUM+")").first<{m:number|null}>();
-    reference='INV-'+String((m?.m??0)+1).padStart(8,'0');
+    const m=await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,10) AS INTEGER)) AS m FROM (SELECT reference FROM invoices WHERE reference LIKE ?1 UNION ALL SELECT reference FROM invoice_drafts WHERE reference LIKE ?1)").bind(prefix+'%').first<{m:number|null}>();
+    reference=prefix+String((m?.m??0)+1).padStart(5,'0');
     ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE reference=?1) AND NOT EXISTS(SELECT 1 FROM invoice_drafts WHERE reference=?1)",[reference]);
-  }
-  ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'open',?11,?12,?11)",
-    [invoiceId,family,reference,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
+  // الرقم الموروث بيتثبت جوه معاملة الإصدار نفسها؛ إعادة الإصدار في سنة مختلفة عن سنة الرقم ممنوعة برسالة واضحة (أصرم من أودو).
+  }else if(!reference.startsWith(prefix))return conflict('invoice year must match its number');
+  // الحجز بتحديث واحد جوه معاملة الإصدار: الإدخال بلا رقم ثم UPDATE يربط الرقم بالصف؛ الفهرس الفريد (journal, reference) ضمان صارم،
+  // والمسار بيعيد المحاولة كلها عند تعارض الفهرس (finance-api confirmInvoiceDraftRoute).
+  ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,NULL,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10)",
+    [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
+  ctx.tx.run("UPDATE invoices SET journal='INV',reference=?2 WHERE id=?1 AND reference IS NULL",[invoiceId,reference],{entity:'invoices',entityId:invoiceId,action:'update',before:{reference:null},after:{reference}});
   for(const l of v.lines){
     const lineId=ulid();
     ctx.tx.run('INSERT INTO invoice_lines(id,invoice_id,subscription_id,currency,amount,discount_amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?7)',

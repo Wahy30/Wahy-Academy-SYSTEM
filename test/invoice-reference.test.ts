@@ -30,7 +30,7 @@ async function fixture(){
   return {family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount:{mode:'amount',value:100},lines:[{subscription_id:s,currency:'USD',amount:1000,discount:{mode:'amount',value:0}}]};
 }
 const storedRef=async(id:string)=>(await one<{reference:string|null}>('SELECT reference FROM invoices WHERE id=?1',id))!.reference!;
-const SEQ=/^INV-\d{8}$/;
+const SEQ=/^INV\/\d{4}\/\d{5}$/; // 0140: الصيغة الجديدة INV/سنة القاهرة/تسلسل×5
 const doc=async(id:string)=>(await (await call(frt,'GET','/api/billing/invoices/'+id+'/document',{role:'admin'})).json()) as Record<string,never>;
 const list=async()=>((await (await call(frt,'GET','/api/billing/invoices',{role:'admin'})).json()) as {rows:{id:string;reference?:string|null;origin_invoice_id?:string|null;status:string}[]}).rows;
 const drafts=async()=>((await (await call(frt,'GET','/api/billing/invoice-drafts',{role:'admin'})).json()) as {rows:{id:string;reference?:string|null;returned?:boolean;origin_invoice_id?:string|null}[]}).rows;
@@ -86,10 +86,20 @@ it('cancelling the replacement draft brings the voided original back into the li
   expect(row.status).toBe('void');expect(row.reference).toBe(await storedRef(inv.invoice_id));
 });
 
-// مرآة rollback-0137.sql المسلّم للمنسق — لو الملف اتغير حدّث الاختبار ده. لازم يفضل آخر اختبار في الملف: بيسقط العمودين.
+// مرآة rollback-0137.sql المسلّم للمنسق + تراجع 0140 — لو الملف اتغير حدّث الاختبار ده. لازم يفضل آخر اختبار في الملف: بيسقط الأعمدة.
+// تراجع 0140 أولًا بالترتيب العكسي: الـ view والفهرسين بيستخدموا reference/journal، وحارس الإشعارات المتراخي بيرجع لصيغة 0037 الصارمة.
 it('rollback drops the additive columns cleanly',async()=>{
   const cols=async(t:string)=>((await env.DB.prepare('PRAGMA table_info('+t+')').all<{name:string}>()).results.map(r=>r.name));
   expect(await cols('invoices')).toContain('reference');expect(await cols('invoice_drafts')).toContain('reference');
+  await run('DROP VIEW IF EXISTS invoice_number_gaps');
+  await run('DROP INDEX IF EXISTS uq_invoices_journal_reference');
+  await run('DROP INDEX IF EXISTS uq_credit_notes_journal_reference');
+  await run('DROP TRIGGER IF EXISTS billing_credit_notes_no_update');
+  await run("CREATE TRIGGER billing_credit_notes_no_update BEFORE UPDATE ON credit_notes BEGIN SELECT RAISE(ABORT,'billing_credit_immutable'); END");
+  await run('ALTER TABLE credit_notes DROP COLUMN reference');
+  await run('ALTER TABLE invoices DROP COLUMN journal');await run('ALTER TABLE credit_notes DROP COLUMN journal');
   await run('ALTER TABLE invoices DROP COLUMN reference');await run('ALTER TABLE invoice_drafts DROP COLUMN reference');
   expect(await cols('invoices')).not.toContain('reference');expect(await cols('invoice_drafts')).not.toContain('reference');
+  expect(await cols('invoices')).not.toContain('journal');expect(await cols('credit_notes')).not.toContain('journal');
+  expect(await cols('credit_notes')).not.toContain('reference');
 });

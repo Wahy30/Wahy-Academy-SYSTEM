@@ -26,6 +26,8 @@ export const canRequest=(me:Me)=>(admin(me)&&writeBilling(me))||(me.user.role===
 export const canDecide=(me:Me)=>canRecord(me);
 export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');
 export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);
+/** 0140 (بند حاجز، رِلي المنسق 11:07 م): الواجهة بتقبل الشكلين — القديم INV-XXXXXXXX (الفواتير 135-157) والجديد INV/YYYY/NNNNN — عشان مفيش لحظة كسر وقت الانتقال. */
+export const validInvoiceReference=(v:unknown):v is string=>typeof v==='string'&&/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
 export const validCurrency=(v:unknown):v is Currency=>CURRENCIES.includes(v as Currency);
 export const validAmount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const denied=()=>new HttpError(403,'forbidden');
@@ -61,7 +63,7 @@ export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promis
   if(!r||typeof r!=='object')throw malformed();
   if('draft' in r){if(!r.draft||typeof r.draft.status!=='string'||(r.draft.family_id!==undefined&&!validId(r.draft.family_id)))throw malformed();return r;}
   const i=r.invoice;
-  if(!i||i.id!==id||!validId(i.family_id)||!validCurrency(i.currency)||(r.reference!=null&&(typeof r.reference!=='string'||!/^INV-[A-Za-z0-9]{8}$/.test(r.reference)))||!Array.isArray(r.lines)||!r.lines.length||r.lines.some(l=>!l||!Number.isSafeInteger(l.amount)||l.amount<1||!Number.isSafeInteger(l.discount_amount)||l.discount_amount<0||l.discount_amount>l.amount))throw malformed();
+  if(!i||i.id!==id||!validId(i.family_id)||!validCurrency(i.currency)||(r.reference!=null&&(typeof r.reference!=='string'||!validInvoiceReference(r.reference)))||!Array.isArray(r.lines)||!r.lines.length||r.lines.some(l=>!l||!Number.isSafeInteger(l.amount)||l.amount<1||!Number.isSafeInteger(l.discount_amount)||l.discount_amount<0||l.discount_amount>l.amount))throw malformed();
   return r;
 }
 export async function payments(me:Me,signal:AbortSignal,cursor?:string){
@@ -113,7 +115,7 @@ export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]
   if(!canRecord(me))return [];
   const r=await api<{rows?:unknown}>('GET','/billing/invoice-drafts',undefined,signal);
   if(!r||!Array.isArray(r.rows))throw malformed();
-  return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total,reference:typeof o.reference==='string'&&/^INV-[A-Za-z0-9]{8}$/.test(o.reference)?o.reference:null,returned:o.returned===true,origin_invoice_id:typeof o.origin_invoice_id==='string'&&validId(o.origin_invoice_id)?o.origin_invoice_id:null}]:[];});
+  return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total,reference:typeof o.reference==='string'&&validInvoiceReference(o.reference)?o.reference:null,returned:o.returned===true,origin_invoice_id:typeof o.origin_invoice_id==='string'&&validId(o.origin_invoice_id)?o.origin_invoice_id:null}]:[];});
 }
 
 export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','الخدمة اتلغت'],['other','سبب تاني']] as const;

@@ -22,11 +22,12 @@ const SRC="SELECT r.family_id AS root,XX.currency,XX.amount,COALESCE(t.campaign_
 const CASH_CORRECTED=" AND NOT "+cashCorrectedExists(POSTED_NOW);
 const PAY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='payment' AND p.paid_at>=?1 AND p.paid_at<?2"+CASH_CORRECTED;
 const REF_SRC="refunds rf JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rf.created_at>=?1 AND rf.created_at<?2";
+const UNDO_SRC="refunds rf JOIN refund_cancellation_receipts rc ON rc.refund_id=rf.id JOIN payments p ON p.id=rf.payment_id JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE rc.completed_at>=?1 AND rc.completed_at<?2";
 const LEGACY_SRC="payments p JOIN family_roots r ON r.id=p.family_id LEFT JOIN first_touch t ON t.family_id=r.family_id WHERE p.deleted_at IS NULL AND p.kind='refund' AND p.paid_at>=?1 AND p.paid_at<?2";
 const q=(src:string,alias:string,families:boolean)=>firstTouchCte()+`,src AS (${SRC.replaceAll('XX',alias)}${src})
 SELECT 'month' AS level,NULL AS campaign_id,currency,${families?'COUNT(DISTINCT root)':'0'} AS families,SUM(amount) AS net FROM src GROUP BY currency
 UNION ALL SELECT 'campaign',campaign,currency,${families?'COUNT(DISTINCT root)':'0'},SUM(amount) FROM src GROUP BY campaign,currency ORDER BY 1,3,2 LIMIT 501`;
-export const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
+export const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_UNDO=q(UNDO_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
 export async function requireReportsReader(ctx:Ctx){
   const a=ctx.auth,p=a.principal;
   if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||!scopeFor(p.role,'reports.read'))throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
@@ -39,11 +40,12 @@ export async function marketingRevenue(ctx:Ctx,q:Record<string,string[]|undefine
   const month=monthParam(q),[y,m]=month.split('-').map(Number),next=m===12?`${y!+1}-01`:`${y}-${String(m!+1).padStart(2,'0')}`;
   const start=zonedToUtc(month+'-01','00:00',CAIRO_TZ).toISOString(),end=zonedToUtc(next+'-01','00:00',CAIRO_TZ).toISOString();
   type Row={level:'month'|'campaign';campaign_id:string|null;currency:'USD'|'EGP';families:number;net:number};
-  const [pay,ref,legacy]=(await ctx.db.batch([ctx.db.prepare(SQL_PAY).bind(start,end),ctx.db.prepare(SQL_REF).bind(start,end),ctx.db.prepare(SQL_LEGACY).bind(start,end)])).map((r)=>r.results as Row[]);
-  if(pay.length>500||pay.length+ref.length+legacy.length>1500)throw new ApiError('conflict','النتيجة كبيرة');
+  const [pay,ref,undo,legacy]=(await ctx.db.batch([ctx.db.prepare(SQL_PAY).bind(start,end),ctx.db.prepare(SQL_REF).bind(start,end),ctx.db.prepare(SQL_UNDO).bind(start,end),ctx.db.prepare(SQL_LEGACY).bind(start,end)])).map((r)=>r.results as Row[]);
+  if(pay.length>500||pay.length+ref.length+undo.length+legacy.length>1500)throw new ApiError('conflict','النتيجة كبيرة');
   const merged=new Map<string,Row>(),mkey=(r:Row)=>r.level+'|'+(r.campaign_id??'')+'|'+r.currency;
   for(const r of pay)merged.set(mkey(r),r);
   for(const r of [...ref,...legacy]){const k2=mkey(r),m=merged.get(k2);if(m)m.net-=r.net;else merged.set(k2,{...r,families:0,net:-r.net});}
+  for(const r of undo){const k2=mkey(r),m=merged.get(k2);if(m)m.net+=r.net;else merged.set(k2,{...r,families:0,net:r.net});}
   const raw=[...merged.values()];
   const hide=new Set<string>(),key=(r:{level:string;campaign_id:string|null;currency:string})=>r.level+'|'+(r.campaign_id??'')+'|'+r.currency;
   for(const r of raw)if(r.families<k)hide.add(key(r));

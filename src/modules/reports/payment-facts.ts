@@ -61,6 +61,7 @@ export async function firstQualifyingPayments(db:D1Database,cutoffIso:string):Pr
 }
 // Include original receipt cash even if later corrected: the posted correction offsets it once.
 // Linked refunds are the authoritative posted refund representation; never add legacy refund rows again.
+// عكس إلغاء المرتجع (journal_reversal لقيد refund) بيرجع النقد — القيد الأصلي بيفضل وعكسه بيظهر في نافذته (قرار المنسق 5:08:31 م).
 // Posted ledger history is not discarded merely because a payment row was soft-deleted.
 const netSql=FAMILY_ROOTS_CTE+`,
  customer_journals AS (
@@ -72,6 +73,10 @@ const netSql=FAMILY_ROOTS_CTE+`,
  SELECT j.id,p.family_id,j.currency FROM journal_entries j JOIN payment_reversals r ON ${correctionLink}
  JOIN payment_reversal_receipts s ON s.id=r.id JOIN payments p ON p.id=r.payment_id AND p.currency=r.currency AND p.kind='payment'
  WHERE ${correction} AND ${posted}
+ UNION ALL
+ SELECT j.id,p.family_id,j.currency FROM journal_entries j JOIN journal_entries o ON o.id=j.reversal_of AND o.source_type='refund'
+ JOIN refunds r ON r.id=o.source_id JOIN payments p ON p.id=r.payment_id AND p.currency=r.currency AND p.kind='payment'
+ WHERE j.source_type='journal_reversal' AND j.status='posted' AND j.currency=o.currency AND j.posted_at<?1 AND j.posting_date<=?2
  )
  SELECT m.family_id AS family_root_id,j.currency,CAST(SUM(l.debit-l.credit) AS TEXT) AS net_cash_minor
  FROM customer_journals j LEFT JOIN family_roots m ON m.id=j.family_id

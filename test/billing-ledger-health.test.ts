@@ -26,7 +26,8 @@ const model=`WITH
  journal_lines(entry_id,currency,debit,credit) AS (VALUES ('j1','USD',100,0),('j1','USD',0,90),('j1','EGP',0,10),('j2','USD',90,0),('j2','USD',0,100),('j3','USD',100,0),('j3','USD',0,100),('j5','EGP',100,0),('j5','EGP',0,100)),
  payments(id,currency,kind,amount,deleted_at) AS (VALUES ('p1','USD','payment',100,NULL),('p2','USD','payment',100,NULL),('p3','USD','payment',100,NULL),('p4','USD','payment',100,'deleted'),('p5','USD','refund',100,NULL),('p6','EGP','payment',100,NULL)),
  payment_allocations(payment_id,currency,deleted_at) AS (VALUES ('p1','USD',NULL),('p2','EGP',NULL),('p3','USD','deleted'),('p6','EGP',NULL)),
- refunds(payment_id,currency,amount) AS (VALUES ('p1','USD',60),('p1','USD',50),('p2','USD',100),('p6','EGP',90),('p6','USD',999)) `;
+ refunds(id,payment_id,currency,amount) AS (VALUES ('r1','p1','USD',60),('r2','p1','USD',50),('r3','p2','USD',100),('r4','p6','EGP',90),('r5','p6','USD',999)),
+ refund_cancellation_receipts(refund_id) AS (VALUES ('none')) `;
 it('counts per journal and per payment, separates currencies, excludes drafts/deleted rows and counts cumulative over-refunds',async()=>{
   const before=await snapshot(),real=env.DB;let queries=0;
   const db=new Proxy(real,{get(target,key){

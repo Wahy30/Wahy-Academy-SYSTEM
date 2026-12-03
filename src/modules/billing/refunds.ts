@@ -201,17 +201,17 @@ export async function cancelRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   // نفس نمط إبطال المصروف (expense-ledger.ts:106): قيد عكسي بنفس الترانزاكشن، سطوره بتشاور على الأصلية.
   const originals=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(j.id).all<{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}>()).results;
   const rev=await stageJournal(ctx,{source_type:'journal_reversal',source_id:j.id,posting_kind:'reverse',posting_date:await openDay(ctx),currency:j.currency,reversal_of:j.id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
-  let restoreId:string|null=null;
+  // الإيصال الأول، وبعده الاسترجاع — حارس الاسترجاع يشترط نية+إيصال بنفس الفاعل فمفيش استرجاع بلا إتمام (دوت round67 رِلي 5:07:38 م).
+  ctx.tx.run('INSERT INTO refund_cancellation_receipts(refund_id,journal_id,completed_by,completed_at,created_at,created_by) VALUES(?1,?2,?3,?4,?4,?3)',
+    [refundId,rev.journal_id,ctx.tx.actor,at],
+    {entity:'refund_cancellation_receipts',entityId:refundId,action:'create',after:{refund_id:refundId,journal_id:rev.journal_id}});
   if(r.credit_lot_id!==null){
-    // الاسترجاع صف مستقل في credit_lot_restores (مسار إضافي — credit_ledger ما يتلمسش) والأرصدة والحمايات بتقراه.
-    restoreId=ulid();
+    // الاسترجاع صف مستقل في credit_lot_restores (مسار إضافي — credit_ledger ما يتلمسش) والأرصدة والحمايات بتقراه مرتبطًا بالإيصال.
+    const restoreId=ulid();
     ctx.tx.run('INSERT INTO credit_lot_restores(id,refund_id,lot_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',
       [restoreId,r.id,r.credit_lot_id,r.amount,r.currency,at,ctx.tx.actor],
       {entity:'credit_lot_restores',entityId:restoreId,action:'create',after:{refund_id:r.id,lot_id:r.credit_lot_id,amount:r.amount}});
   }
-  ctx.tx.run('INSERT INTO refund_cancellation_receipts(refund_id,journal_id,restore_id,completed_by,completed_at,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?5,?4)',
-    [refundId,rev.journal_id,restoreId,ctx.tx.actor,at],
-    {entity:'refund_cancellation_receipts',entityId:refundId,action:'create',after:{refund_id:refundId,journal_id:rev.journal_id,...(restoreId===null?{}:{restore_id:restoreId})}});
   try{await ctx.tx.commit();}catch(e){
     if(!(knownConflict(e)||/billing_refund_append_only|refund_cancellation/i.test(String(e))))throw e;
     if(await ctx.db.prepare('SELECT 1 FROM refund_cancellation_receipts WHERE refund_id=?1').bind(refundId).first())return {refund_id:refundId,cancelled:true};

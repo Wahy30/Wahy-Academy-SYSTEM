@@ -7,7 +7,7 @@ import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } fr
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
-export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_payment_reversal_original_issues","ledger_credit_application_issues","ledger_credit_ledger_issues","ledger_ad_spend_issues","ledger_ad_spend_observation_issues","ledger_expense_issues","ledger_expense_payment_issues","ledger_payroll_accrual_issues","ledger_payroll_payment_issues"] as const;
+export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_payment_reversal_original_issues","ledger_credit_application_issues","ledger_credit_ledger_issues","ledger_ad_spend_issues","ledger_ad_spend_observation_issues","ledger_expense_issues","ledger_expense_payment_issues","ledger_payroll_accrual_issues","ledger_payroll_payment_issues","refund_cancellation_issues"] as const;
 const ISSUE_CODES=['invalid_source','missing','duplicate','orphan','amount_mismatch','unposted_draft','unsupported_source'] as const;
 const encoder=new TextEncoder();
 function binaryCompare(a:string,b:string){
@@ -47,9 +47,9 @@ export async function readLedgerHealth(ctx:Ctx){
       FROM journal_entries j WHERE j.currency=c.currency AND j.status='posted') AS unbalanced_journal_entries,
     (SELECT SUM(CASE WHEN NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=p.id AND a.currency=p.currency AND a.deleted_at IS NULL) THEN 1 ELSE 0 END)
       FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_without_allocation,
-    (SELECT SUM(CASE WHEN (SELECT SUM(r.amount) FROM refunds r WHERE r.payment_id=p.id AND r.currency=p.currency)>p.amount THEN 1 ELSE 0 END)
+    (SELECT SUM(CASE WHEN (SELECT SUM(r.amount) FROM refunds r WHERE r.payment_id=p.id AND r.currency=p.currency AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=r.id))>p.amount THEN 1 ELSE 0 END)
       FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_with_excess_refunds,
-    (SELECT SUM(CASE WHEN EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p.id AND r.currency<>p.currency) THEN 1 ELSE 0 END)
+    (SELECT SUM(CASE WHEN EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p.id AND r.currency<>p.currency AND NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=r.id)) THEN 1 ELSE 0 END)
       FROM payments p WHERE p.currency=c.currency AND p.kind='payment' AND p.deleted_at IS NULL) AS payments_with_currency_mismatched_refunds
     FROM (${CURRENCIES.map((_,i)=>'SELECT ?'+(i+1)+' AS currency').join(' UNION ALL ')}) c`).bind(...CURRENCIES).all<Counts>()).results;
   return {by_currency:Object.fromEntries(CURRENCIES.map(currency=>{

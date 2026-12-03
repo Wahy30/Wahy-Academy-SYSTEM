@@ -15,13 +15,14 @@ BEGIN SELECT RAISE(ABORT,'billing_refund_append_only'); END;
 CREATE TRIGGER billing_lot_restore_no_delete BEFORE DELETE ON credit_lot_restores
 BEGIN SELECT RAISE(ABORT,'billing_refund_append_only'); END;
 CREATE TRIGGER billing_lot_restore_no_replace BEFORE INSERT ON credit_lot_restores
-WHEN EXISTS(SELECT 1 FROM credit_lot_restores x WHERE x.id=NEW.id)
+WHEN EXISTS(SELECT 1 FROM credit_lot_restores x WHERE x.id=NEW.id OR x.refund_id=NEW.refund_id)
 BEGIN SELECT RAISE(ABORT,'billing_refund_append_only'); END;
 CREATE TRIGGER billing_lot_restore_actor BEFORE INSERT ON credit_lot_restores
-WHEN NOT EXISTS(SELECT 1 FROM users u WHERE 'user:'||u.id=NEW.created_by AND u.active=1 AND u.deleted_at IS NULL AND u.role IN ('owner','admin'))
+WHEN NOT EXISTS(SELECT 1 FROM users u WHERE 'user:'||u.id=NEW.created_by AND u.active=1 AND u.deleted_at IS NULL AND u.role='owner')
 BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
+-- الاسترجاع يشترط النية والإيصال المكتمل بنفس الفاعل (ومنه القيد العكسي المرحّل والمالك النشط) + تطابق المرتجع.
 CREATE TRIGGER billing_lot_restore_source BEFORE INSERT ON credit_lot_restores
-WHEN NOT EXISTS(SELECT 1 FROM refunds r WHERE r.id=NEW.refund_id AND r.credit_lot_id=NEW.lot_id AND r.amount=NEW.amount AND r.currency=NEW.currency)
+WHEN NOT EXISTS(SELECT 1 FROM refunds r JOIN refund_cancellations c ON c.refund_id=r.id JOIN refund_cancellation_receipts x ON x.refund_id=r.id WHERE r.id=NEW.refund_id AND r.credit_lot_id=NEW.lot_id AND r.amount=NEW.amount AND r.currency=NEW.currency AND c.cancelled_by=NEW.created_by AND x.created_by=NEW.created_by)
 BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
 -- صف الإلغاء (نية المالك): append-only، والإكمال بيتسجل في الإيصال.
 CREATE TABLE refund_cancellations (
@@ -46,7 +47,6 @@ BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
 CREATE TABLE refund_cancellation_receipts (
   refund_id TEXT PRIMARY KEY NOT NULL REFERENCES refund_cancellations(refund_id),
   journal_id TEXT NOT NULL REFERENCES journal_entries(id),
-  restore_id TEXT REFERENCES credit_lot_restores(id),
   completed_by TEXT NOT NULL,
   completed_at TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -67,10 +67,7 @@ BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
 CREATE TRIGGER billing_refund_receipt_actor BEFORE INSERT ON refund_cancellation_receipts
 WHEN NOT EXISTS(SELECT 1 FROM refund_cancellations c JOIN users u ON 'user:'||u.id=c.cancelled_by WHERE c.refund_id=NEW.refund_id AND c.cancelled_by=NEW.completed_by AND u.active=1 AND u.deleted_at IS NULL AND u.role='owner')
 BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
--- الرصيدي لازم استرجاع مطابق (لوت/مبلغ/عملة)، والكاش لازم restore_id فاضي.
-CREATE TRIGGER billing_refund_receipt_restore BEFORE INSERT ON refund_cancellation_receipts
-WHEN NOT EXISTS(SELECT 1 FROM refunds r WHERE r.id=NEW.refund_id AND ((r.credit_lot_id IS NULL AND NEW.restore_id IS NULL) OR (r.credit_lot_id IS NOT NULL AND EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.id=NEW.restore_id AND z.refund_id=NEW.refund_id AND z.lot_id=r.credit_lot_id AND z.amount=r.amount AND z.currency=r.currency))))
-BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
+-- الاسترجاع بيتكتب بعد الإيصال وبيشترطه (الحراس تحت) — كده مفيش استرجاع بيزوّد الرصيد من غير إيصال مكتمل.
 -- حارس 0038:221 بيسمح بعكس قيد المرتجع الرصيدي بس أثناء إلغاء معلّق (صف موجود بلا إيصال) وبنفس فاعل الإلغاء.
 DROP TRIGGER billing_credit_application_no_generic_reverse;
 CREATE TRIGGER billing_credit_application_no_generic_reverse BEFORE INSERT ON journal_entries
@@ -79,20 +76,28 @@ BEGIN SELECT RAISE(ABORT,'ledger_post_conflict'); END;
 -- أرصدة اللوتات بتعدّ الاسترجاعات.
 DROP VIEW credit_balance_lots;
 CREATE VIEW credit_balance_lots AS
-SELECT l.id,l.source_type,l.source_id,i.family_id,l.currency,l.amount AS original_amount,(l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id),0)) AS balance
+SELECT l.id,l.source_type,l.source_id,i.family_id,l.currency,l.amount AS original_amount,(l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id AND EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=z.refund_id)),0)) AS balance
 FROM credit_ledger l JOIN credit_notes n ON n.id=l.source_id JOIN invoices i ON i.id=n.invoice_id JOIN credit_note_history h ON h.note_id=n.id AND h.status='confirmed'
 WHERE l.source_type='credit_note' AND l.origin_id IS NULL
-UNION ALL SELECT l.id,l.source_type,l.source_id,p.family_id,l.currency,l.amount AS original_amount,(l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id),0)) AS balance
+UNION ALL SELECT l.id,l.source_type,l.source_id,p.family_id,l.currency,l.amount AS original_amount,(l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id AND EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=z.refund_id)),0)) AS balance
 FROM credit_ledger l JOIN payment_reversals r ON r.id=l.source_id JOIN payment_reversal_receipts s ON s.id=r.id JOIN payments p ON p.id=r.payment_id
 WHERE l.source_type='payment_reversal' AND l.origin_id IS NULL;
 DROP TRIGGER billing_credit_consumption_origin;
 CREATE TRIGGER billing_credit_consumption_origin BEFORE INSERT ON credit_ledger
-WHEN NEW.source_type IN ('credit_application','refund') AND NOT EXISTS(SELECT 1 FROM credit_ledger l WHERE l.id=NEW.origin_id AND l.origin_id IS NULL AND l.currency=NEW.currency AND NEW.amount<0 AND (l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id),0))>=-NEW.amount)
+WHEN NEW.source_type IN ('credit_application','refund') AND NOT EXISTS(SELECT 1 FROM credit_ledger l WHERE l.id=NEW.origin_id AND l.origin_id IS NULL AND l.currency=NEW.currency AND NEW.amount<0 AND (l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id AND EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=z.refund_id)),0))>=-NEW.amount)
 BEGIN SELECT RAISE(ABORT,'billing_credit_conflict'); END;
 DROP TRIGGER billing_credit_refund_approvals_balance;
 CREATE TRIGGER billing_credit_refund_approvals_balance BEFORE INSERT ON refund_approvals
-WHEN NEW.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_ledger l WHERE l.id=NEW.credit_lot_id AND (l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id),0)-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0))>=NEW.amount)
+WHEN NEW.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_ledger l WHERE l.id=NEW.credit_lot_id AND (l.amount+COALESCE((SELECT SUM(x.amount) FROM credit_ledger x WHERE x.origin_id=l.id),0)+COALESCE((SELECT SUM(z.amount) FROM credit_lot_restores z WHERE z.lot_id=l.id AND EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=z.refund_id)),0)-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0))>=NEW.amount)
 BEGIN SELECT RAISE(ABORT,'billing_refund_conflict'); END;
+-- مشاكل مطابقة الإلغاء: أي أثر ناقص الإتمام يظهر هنا ويمنع إقفال الشهر (قفل الشهر بيقرأ العروض دي).
+DROP VIEW IF EXISTS refund_cancellation_issues;
+CREATE VIEW refund_cancellation_issues AS
+SELECT 'refund_cancellation' AS source_type,c.refund_id AS source_id,'cancellation_without_receipt' AS issue FROM refund_cancellations c WHERE NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=c.refund_id)
+UNION ALL
+SELECT 'refund_cancellation',x.refund_id,'receipt_without_restore' FROM refund_cancellation_receipts x JOIN refunds r ON r.id=x.refund_id WHERE r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=x.refund_id)
+UNION ALL
+SELECT 'refund_cancellation',z.refund_id,'restore_without_receipt' FROM credit_lot_restores z WHERE NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts x WHERE x.refund_id=z.refund_id);
 -- المرتجع المكتمل إلغاؤه مش التزام: يتشال من عرض الحقائق (ومنها المشاكل وقفل الشهر)، ومجاميع التغطية بدونه. الإخفاء بالإيصال مش بمجرد صف الإلغاء.
 DROP VIEW ledger_legacy_refund_facts;
 CREATE VIEW ledger_legacy_refund_facts AS

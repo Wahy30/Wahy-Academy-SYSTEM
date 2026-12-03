@@ -13,7 +13,10 @@ describe('scaffold: API ↔ D1 (بعد قفل /api/health في مهمة ١)', ()
   it('GET /api/health عام وقراءة بس — مبيكتبش في D1', async () => {
     const res = await SELF.fetch('https://example.com/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    // بعد c0c2ddd: الرد فيه build (short sha من --var BUILD_SHA وقت الـ deploy، 'unknown' محليًا)؛ والعام مبيتعرضش env.
+    const body = await res.json();
+    expect(body).toEqual({ ok: true, build: 'unknown' });
+    expect(body).not.toHaveProperty('env');
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'system.last_health_check'").first<{ n: number }>();
     expect(n!.n).toBe(0);
   });

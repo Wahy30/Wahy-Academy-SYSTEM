@@ -15,14 +15,14 @@ export interface AuditEvent { id: string; at: string; actor: string; actor_name:
 // كل سطر يبدأ بالكيان والكود بعد الاسم معزول LTR؛ الانتقالات «من … إلى …»؛ الاسم وقت الحدث من لقطة الحدث فقط —
 // لو مش متسجل، الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»، مش اسم القاموس الحالي.
 const LRI = '\u2066', PDI = '\u2069';
-const codeLtr = (code: string) => `${LRI}(${code})${PDI}`;
 const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'غير محدد'); // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
 const onAcc = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'غير نشط' : 'غير محدد'); // الحسابات: نشط/غير نشط
 const eventLabel = (e: AuditEvent): string | null => (typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null);
-// اسم الكيان: لقطة الحدث أولًا (الكود معزول LTR جنبها). لو اللقطة ناقصة، اسم القاموس العربي للنوع (ثابت، مش اسم وقت الحدث) + «الاسم وقت الحدث غير مسجّل». كود خام ممنوع يوصل للمستخدم (رِلي المنسق 7:22 م).
+// اسم الكيان: الاسم العربي بس (قرار المنسق 7:25 م — الكود متاح في audit_log لمن يتبع مشكلة، مش على شاشة المالك).
+// لقطة الحدث أولًا؛ لو ناقصة، اسم القاموس العربي للنوع + «الاسم وقت الحدث غير مسجّل»؛ كود خام ممنوع يوصل للمستخدم.
 const entityName = (e: AuditEvent, code: string | null, dict?: Record<string, string>): string => {
   const label = eventLabel(e);
-  if (label) return code ? `${label} ${codeLtr(code)}` : label;
+  if (label) return label;
   if (code && dict?.[code]) return `${dict[code]} — الاسم وقت الحدث غير مسجّل`;
   return 'الاسم وقت الحدث غير مسجّل';
 };
@@ -82,7 +82,7 @@ export function describeEvent(e: AuditEvent): string {
     }
     const beforeLabel = typeof e.before?.label === 'string' ? e.before.label : null;
     const afterLabel = typeof e.after?.label === 'string' ? e.after.label : null;
-    const head = `حساب ${beforeLabel !== null && e.account_code ? `${beforeLabel} ${codeLtr(e.account_code)}` : entityName(e, e.account_code)}`;
+    const head = `حساب ${beforeLabel !== null ? beforeLabel : entityName(e, e.account_code)}`;
     const b = onAcc(e.before?.active), a = onAcc(e.after?.active);
     const statePart = b !== 'غير محدد' && a !== 'غير محدد' && b !== a ? ` الحالة اتغيّرت من ${b} إلى ${a}.` : '';
     if (beforeLabel !== null && afterLabel !== null && beforeLabel !== afterLabel) return `${head}: الاسم اتغيّر من «${beforeLabel}» إلى «${afterLabel}».${statePart}`;

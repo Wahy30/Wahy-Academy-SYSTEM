@@ -11,6 +11,7 @@ import { invoiceDocument } from './service';
 import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
 import { familyNameStates } from '../families/queries';
+import { RETURN_GUARD_MESSAGES } from './finance-invoice';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
 type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
@@ -31,6 +32,9 @@ const PENDING_REQUEST_SQL = "SELECT 1 FROM payment_request_allocations a JOIN pa
 const INVOICE_NOTES_SQL = 'SELECT id,body,created_by,created_at FROM invoice_notes WHERE invoice_id=?1 ORDER BY created_at DESC,id DESC LIMIT 50';
 const CONFIRMED_NOTE_SQL = "SELECT 1 FROM credit_notes n WHERE n.invoice_id=?1 AND (SELECT h.status FROM credit_note_history h WHERE h.note_id=n.id ORDER BY h.version DESC LIMIT 1)='confirmed' LIMIT 1";
 const CREDIT_APPLICATION_SQL = 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1';
+const PAYMENT_LINK_SQL = "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1";
+// المسودة البديلة: صف reissue في سجل التدقيق بيربط الفاتورة الأصلية بالبديلة (نفس اللي بيتعرض في السجل).
+const REPLACEMENT_SQL = "SELECT json_extract(after_json,'$.draft_id') AS draft_id FROM audit_log WHERE entity='invoices' AND entity_id=?1 AND action='reissue' AND json_extract(after_json,'$.draft_id') IS NOT NULL ORDER BY at DESC,id DESC LIMIT 1";
 const LOCKED_PERIOD_SQL = 'SELECT 1 FROM period_locks WHERE period IN (substr(?1,1,7),substr(?2,1,7),substr(?3,1,7)) LIMIT 1';
 const DRAFT_SQL = `SELECT d.id,d.family_id,d.reference,d.period_start,d.period_end,d.due_date,d.currency,d.subtotal,d.discount_total,d.total,
   (SELECT st.status FROM invoice_draft_state st WHERE st.draft_id=d.id) AS status,
@@ -68,9 +72,10 @@ const REASONS = {
   void: 'الفاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
   moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المتأخرات والتصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
-  pendingRequest: 'فيها طلب دفع معلّق لازم يتحسم الأول.',
+  pendingRequest: RETURN_GUARD_MESSAGES.pendingRequest,
   creditLinked: 'عليها إشعار دائن أو رصيد مطبّق؛ لازم يتصلح الأول.',
-  locked: 'الفترة المحاسبية مقفولة؛ لازم تتفتح الأول.',
+  paymentLink: RETURN_GUARD_MESSAGES.paymentLink,
+  locked: RETURN_GUARD_MESSAGES.lockedPeriod,
   noCredit: 'مفيش رصيد متاح للتطبيق على الفاتورة دي.',
   notManaged: 'الفاتورة مش مُدارة من النظام، فالإجراءات المالية مقفولة.',
 } as const;
@@ -100,7 +105,7 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
     confirm_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
     cancel_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
     record_payment: hidden, apply_credit: hidden, credit_note: hidden, return_to_draft: hidden, preview: hidden,
-    note: g.notes ? show(true) : hidden,
+    note: hidden, // الملاحظات على الفواتير الصادرة بس؛ مسار الكتابة بيرفض المسودة، فالمحرر ميظهرش أصلاً
     ledger: g.ledger ? show(true) : hidden,
   };
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
@@ -121,6 +126,8 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const pendingRequest = !!(await ctx.db.prepare(PENDING_REQUEST_SQL).bind(id).first());
   const creditLinked = !!(await ctx.db.prepare(CONFIRMED_NOTE_SQL).bind(id).first()) || !!(await ctx.db.prepare(CREDIT_APPLICATION_SQL).bind(id).first());
   const locked = !!(await ctx.db.prepare(LOCKED_PERIOD_SQL).bind(inv.period_start, inv.period_end, inv.due_date).first());
+  const paymentLink = !!(await ctx.db.prepare(PAYMENT_LINK_SQL).bind(id).first());
+  const replacement = (await ctx.db.prepare(REPLACEMENT_SQL).bind(id).first<{ draft_id: string }>())?.draft_id ?? null;
   const paid = doc.paid_amount, creditApplied = doc.credit_applied, noteReduction = doc.credit_note_reduction, remaining = doc.remaining;
   const noMoney = paid === 0 && creditApplied === 0 && noteReduction === 0;
 
@@ -154,7 +161,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     record_payment: g.finance ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
     apply_credit: g.finance ? (issued && status !== 'paid' && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,
-    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && noMoney && !pendingRequest && !creditLinked && !locked ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : pendingRequest ? REASONS.pendingRequest : locked ? REASONS.locked : creditLinked ? REASONS.creditLinked : REASONS.moneyLinked)) : hidden,
+    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && noMoney && !pendingRequest && !creditLinked && !locked && !paymentLink ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : pendingRequest ? REASONS.pendingRequest : paymentLink ? REASONS.paymentLink : locked ? REASONS.locked : creditLinked ? REASONS.creditLinked : REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
@@ -164,7 +171,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
   // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،
   // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
-  return { ...doc, actions, managed, pending_request: pendingRequest, payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes) };
+  return { ...doc, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes) };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */
@@ -205,5 +212,6 @@ export async function readInvoiceLedger(ctx: Ctx, id: string) {
   if (!inv) throw new ApiError('not_found', 'invoice not found');
   const entries = (await ctx.db.prepare(LEDGER_ENTRIES_SQL).bind(id).all<{ id: string; posting_date: string; currency: string; posting_kind: string; source_type: string; status: string; amount: number }>()).results;
   const lines = entries.length ? (await ctx.db.prepare(LEDGER_LINES_SQL).bind(JSON.stringify(entries.map(e => e.id))).all<{ entry_id: string; debit: number; credit: number; account_code: string | null; account_label: string | null }>()).results : [];
-  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, ...rest }) => rest) })) };
+  // اسم الحساب بس؛ كود الحساب معرّف داخلي وممنوع يظهر كبديل.
+  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, account_code, ...rest }) => ({ ...rest, account_label: rest.account_label ?? null })) })) };
 }

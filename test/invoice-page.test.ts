@@ -24,7 +24,7 @@ const page = (id: string, role: 'admin' | 'owner' | 'sales' = 'admin') => call(f
 // كل اختبار بياخد أسرة جديدة برقم مختلف: الحذف المتكرر للاشتراكات بيصطدم بـ invoice_lines المسجّلة (FK مقصود).
 let seq = 0;
 beforeAll(async () => { await resetFamilies(); });
-async function fixture() {
+async function fixture(ps = '2026-01-01', pe = '2026-02-01', due = '2026-01-05') {
   const phone = '+1202555' + String(1000 + ++seq);
   const src = await env.DB.prepare('SELECT active,updated_at FROM financial_source_types WHERE code=?1').bind('invoice').first<{ active: number; updated_at: string }>();
   if (src && src.active === 0) await setFinancialSourceActive(ctx(owner), { source_type: 'invoice', active: true, expected_updated_at: src.updated_at });
@@ -32,7 +32,7 @@ async function fixture() {
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake T','male',600,?2,?2)", t, at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)", c, f, at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", s, c, f, t, at);
-  const b = { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'amount', value: 100 }, lines: [{ subscription_id: s, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }] };
+  const b = { family_id: f, period_start: ps, period_end: pe, due_date: due, currency: 'USD', discount: { mode: 'amount', value: 100 }, lines: [{ subscription_id: s, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }] };
   const d = await createInvoiceDraft(ctx(), b as never), inv = await confirmInvoiceDraft(ctx(), { draft_id: d.draft_id });
   return { family_id: f, draft_id: d.draft_id, invoice_id: inv.invoice_id };
 }
@@ -128,7 +128,7 @@ it('الإرجاع لمسودة بيفحص الفترة المقفولة وال�
   expect(before.actions.return_to_draft).toMatchObject({ visible: true, allowed: true });
   await run("INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,'2026-01',?2,'user:u_owner')", ulid(), at);
   const locked = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
-  expect(locked.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'الفترة المحاسبية مقفولة؛ لازم تتفتح الأول.' });
+  expect(locked.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'مش هينفع ترجع الفاتورة لمسودة لأن شهر إصدارها اتقفل محاسبيًا. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.' });
 });
 
 it('الساتر: الأحداث والملاحظات في تيار واحد بالأحدث، والملاحظة بتظهر بنصها', async () => {
@@ -157,4 +157,58 @@ it('تبويب «القيود»: بيرجع قيود الفاتورة ودفعا
   const denied = await call(frt, 'GET', '/api/billing/invoices/' + invoice_id + '/ledger', { role: 'sales' });
   expect(denied.status).toBe(403);
   expect((await call(frt, 'GET', '/api/billing/invoices/' + ulid() + '/ledger', { role: 'admin' })).status).toBe(404);
+});
+
+it('لينك دفع مفتوح بيمنع الإرجاع لمسودة بسبب آمن (نفس حراسة التنفيذ في finance-invoice)', async () => {
+  const { invoice_id, family_id } = await fixture('2026-05-01', '2026-06-01', '2026-05-05');
+  await run("INSERT INTO payment_links(id,family_id,invoice_id,provider,mode,amount,currency,status,provider_invoice_id,url,expires_at,created_at,updated_at) VALUES(?1,?2,?3,'paypal','sandbox',900,'USD','open','INV-1','https://example.test/pay/1','2026-02-01T00:00:00.000Z',?4,?4)", ulid(), family_id, invoice_id, at);
+  const j = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع مفتوح عليها. اقفل اللينك الأول من شاشة الفاتورة، وبعدها تقدر ترجعها.' });
+  // ولينك مقفول مبيأثرش
+  await run("UPDATE payment_links SET status='cancelled',closed_at=?2 WHERE invoice_id=?1", invoice_id, at);
+  expect((await (await page(invoice_id, 'owner')).json<Record<string, any>>()).actions.return_to_draft).toMatchObject({ allowed: true });
+});
+
+it('صفحة المسودة: محرر الملاحظات مخفي — مسار الكتابة بيرفض المسودة أصلاً', async () => {
+  const phone = '+1202555' + String(1000 + ++seq), f = (await createCard(phone, { parent_name: 'Draft Note Parent' })).family.id, t = ulid(), c = ulid(), s = ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake T3','male',600,?2,?2)", t, at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Draft Note Child',?3,?3)", c, f, at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", s, c, f, t, at);
+  const d = await createInvoiceDraft(ctx(), { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'amount', value: 0 }, lines: [{ subscription_id: s, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }] } as never);
+  const j = await (await page(d.draft_id)).json<Record<string, any>>();
+  expect(j.actions.note).toMatchObject({ visible: false });
+});
+
+async function fixtureViaRoutes(ps = '2026-07-01', pe = '2026-08-01', due = '2026-07-05') {
+  const phone = '+1202555' + String(1000 + ++seq);
+  const src = await env.DB.prepare('SELECT active,updated_at FROM financial_source_types WHERE code=?1').bind('invoice').first<{ active: number; updated_at: string }>();
+  if (src && src.active === 0) await setFinancialSourceActive(ctx(owner), { source_type: 'invoice', active: true, expected_updated_at: src.updated_at });
+  const rev = await env.DB.prepare('SELECT active,updated_at FROM financial_source_types WHERE code=?1').bind('journal_reversal').first<{ active: number; updated_at: string }>();
+  if (rev && rev.active === 0) await setFinancialSourceActive(ctx(owner), { source_type: 'journal_reversal', active: true, expected_updated_at: rev.updated_at });
+  const f = (await createCard(phone, { parent_name: 'Fictional Route Parent' })).family.id, t = ulid(), c = ulid(), s = ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake TR','male',600,?2,?2)", t, at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Route Child',?3,?3)", c, f, at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", s, c, f, t, at);
+  const d = await call(frt, 'POST', '/api/billing/invoice-drafts', { role: 'admin', body: { family_id: f, period_start: ps, period_end: pe, due_date: due, currency: 'USD', discount: { mode: 'bps', value: 0 }, lines: [{ subscription_id: s, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }], idempotency_key: crypto.randomUUID() } });
+  expect(d.status).toBe(200);
+  const { draft_id } = await d.json<{ draft_id: string }>();
+  const inv = await call(frt, 'POST', '/api/billing/invoice-drafts/' + draft_id + '/confirm', { role: 'owner', body: {} });
+  expect(inv.status).toBe(200);
+  return { invoice_id: (await inv.json<{ invoice_id: string }>()).invoice_id };
+}
+
+it('بعد الإرجاع لمسودة: الأصل ملغاة و«رجعت لمسودة»، ورد الإرجاع بيقول رقم المسودة البديلة', async () => {
+  // الفاتورة بتتعمل من المسارات الحقيقية هنا: الإرجاع بيمشي في معاملة فيها حراسات، فمش بنبنيها بالخدمة مباشرة.
+  const { invoice_id } = await fixtureViaRoutes();
+  const r = await call(frt, 'POST', '/api/billing/invoices/' + invoice_id + '/return-to-draft', { role: 'owner', body: { reason: 'تصحيح بند' } });
+  expect(r.status).toBe(200);
+  const ret = await r.json<Record<string, any>>();
+  expect(ret.draft_id).toEqual(expect.any(String));
+  const j = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
+  expect(j.invoice.status).toBe('void');
+  expect(j.returned).toBe(true);
+  expect(j.replacement_draft_id).toBe(ret.draft_id);
+  // الفاتورة اللي لسه صادرة من غير إرجاع: مفيش مسودة بديلة
+  const other = await fixtureViaRoutes('2026-09-01', '2026-10-01', '2026-09-05');
+  expect((await (await page(other.invoice_id)).json<Record<string, any>>()).replacement_draft_id).toBeNull();
 });

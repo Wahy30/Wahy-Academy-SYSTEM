@@ -102,6 +102,18 @@ export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,a
   if(!isIsoDate(d.start_date)||d.start_date<today||!validCurrency(d.currency))return null;
   return {...common,start_date:d.start_date,currency:d.currency,replaces_subscription_id:null};
 }
+/** عدد الحصص بالعربي بالأرقام اللاتينية: حصة واحدة / حصتين / 3 حصص / 11 حصة. */
+export const lessonsText=(n:number):string=>n===1?'حصة واحدة':n===2?'حصتين':n<=10?`${n} حصص`:`${n} حصة`;
+/** B8-01: الخانة الناقصة نفسها بعد ما الأسرة والمدرس والباقة والجدول يتظبطوا. */
+export function bookingMissing(d:BookingDraft,old?:Subscription):string|null{
+  if(!old&&!isIsoDate(d.start_date))return 'حدد تاريخ البداية (القاهرة).';
+  if(!old&&!validCurrency(d.currency))return 'اختار عملة الاشتراك.';
+  if(!isIanaZone(d.tz))return 'اكتب منطقة زمنية صحيحة، مثال: Africa/Cairo.';
+  if(!Array.isArray(d.schedules)||d.schedules.some(s=>!record(s)||!validWeekday(s.weekday)||!isLocalTime(s.start_local)))return 'اختار اليوم ووقت البداية لكل موعد.';
+  if(new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return 'فيه موعدين بنفس اليوم والوقت، غيّر واحد منهم.';
+  if(d.override_reason&&!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS))return 'اختار سبب تجاوز السعة من القائمة.';
+  return null;
+}
 export function bookingBody(p:BookingPlan):Record<string,unknown>{
   const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};
   return p.replaces_subscription_id===null?{...common,child_id:p.child_id,currency:p.currency,start_date:p.start_date}:{...common,expected_updated_at:p.expected_updated_at};

@@ -60,7 +60,7 @@ it('coordinator saves an https link; http is blocked before any request', async 
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   await act(async () => { setter.call(input, 'http://meet.example.test/x'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ الرابط')!;
-  expect(save.disabled).toBe(true); expect(host.querySelector('[role=alert]')).not.toBeNull();
+  expect(save.disabled).toBe(true); expect(host.querySelector('#link-reason')).not.toBeNull();
   await act(async () => { setter.call(input, LINK); input.dispatchEvent(new Event('input', { bubbles: true })); });
   expect(save.disabled).toBe(false);
   await act(async () => save.click());

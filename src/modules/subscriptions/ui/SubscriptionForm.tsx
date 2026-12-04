@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
 import { todayInCairo } from '../../../web/format';
 import { bookingFamily, bookingPackages, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity } from './client';
-import { bookingDraft, bookingPlan } from './validation';
+import { bookingDraft, bookingPlan, bookingMissing, eligibleFamily, lessonsText } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { PackagePicker } from './PackagePicker';
 import { ScheduleEditor } from './ScheduleEditor';
@@ -37,10 +37,11 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
     :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
     :!draft.teacher_id?'اختار المدرس.'
     :!draft.package_id?'اختار الباقة.'
-    :slotsNeeded>0&&draft.schedules.length!==slotsNeeded?`ضيف مواعيد الحصص. الباقة دي ليها ${slotsNeeded} حصص في الأسبوع، ضفت ${draft.schedules.length}.`
+    :slotsNeeded>0&&draft.schedules.length!==slotsNeeded?(draft.schedules.length===0?`لسه ما ضفتش مواعيد. الباقة دي ليها ${lessonsText(slotsNeeded)} في الأسبوع.`:`ضيف ${lessonsText(slotsNeeded-draft.schedules.length)}. الباقة دي ليها ${lessonsText(slotsNeeded)} في الأسبوع، وضفت ${draft.schedules.length}.`)
     :capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
     :capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
-    :!plan?'راجع بيانات الاشتراك والجدول، فيه خانة ناقصة أو مكررة.'
+    :family&&!eligibleFamily(family)?'الأسرة دي مش مؤهلة للحجز: مفيش أطفال مسجلين أو أوقفت التواصل.'
+    :!plan?(bookingMissing(draft,old)??(old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'راجع بيانات الاشتراك: الأسرة أو الطفل أو المدرس أو الباقة مش متطابقين مع اللي اتحمّل.'))
     :null;
   return <section className="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>

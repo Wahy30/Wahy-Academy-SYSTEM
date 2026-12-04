@@ -614,6 +614,11 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .invoice-actionbar { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 0px)); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .45rem .2rem; margin-block-end: .5rem; background: var(--surface); border-block-end: 1px solid var(--border); }
 .invoice-route .invoice-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; }
 .invoice-route table td, .invoice-route table th { white-space: nowrap; }
+/* 390: أي جدول أعرض من الحاوية بيتحرك جوه نفسه، والصفحة نفسها ما بتعملش تمرير أفقي (QA 5 ديسمبر) */
+.invoice-route { min-width: 0; max-width: 100%; }
+.table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.table-scroll > table { min-width: 520px; }
+.invoice-route .table-scroll > table { width: 100%; }
 
 .lv-table tbody tr.lv-selected { background: var(--brand-soft); }
 .lv-table td.lv-end, .lv-table th.lv-end { text-align: end; font-variant-numeric: tabular-nums; }

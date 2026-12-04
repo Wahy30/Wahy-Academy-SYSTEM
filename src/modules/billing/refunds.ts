@@ -75,7 +75,7 @@ function guard(ctx:Ctx,role:string,p:Payment,otherActor:string){
   ctx.tx.assert(PAYMENT_GUARD,[p.id,p.family_id,p.currency,p.amount,p.account_id]);
 }
 async function requireOther(ctx:Ctx,actor:string){
-  if(actor===ctx.tx.actor||!await ctx.db.prepare(ACTOR).bind(actor).first())throw new ApiError('forbidden','distinct active owner/admin required');
+  if(actor===ctx.tx.actor||!await ctx.db.prepare(ACTOR).bind(actor).first())throw new ApiError('forbidden','distinct active owner/admin required','maker_checker');
 }
 function auditFacts(v:ApprovalFacts){return {payment_id:v.payment_id,amount:v.amount,currency:v.currency,reason_code:v.reason_code,allocations:JSON.parse(v.allocations_json) as Allocation[],...(v.credit_lot_id===null?{}:{credit_lot_id:v.credit_lot_id})};}
 // QA-I32: approvals still pending (unused, uncancelled) reserve their lot, excluding the approval being executed.
@@ -84,7 +84,12 @@ async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment,excludeApprov
   if(v.credit_lot_id===null)return;
   const l=await creditLot(ctx.db,v.credit_lot_id),a=JSON.parse(v.allocations_json) as Allocation[];
   const reserved=(await ctx.db.prepare(PENDING_LOT).bind(v.credit_lot_id,excludeApprovalId).first<{s:number}>())?.s??0;
-  if(!l||l.family_id!==p.family_id||l.currency!==p.currency||(l.source_type!=='credit_note'&&l.source_type!=='payment_reversal')||!Number.isSafeInteger(l.balance)||l.balance-reserved<v.amount||a.length!==1)return conflict('refund credit unavailable','insufficient_balance');
+  // خمس حالات مختلفة في شرط واحد: كل واحدة ليها سببها عشان الموظف ميعملش تصرف غلط.
+  if(!l||l.family_id!==p.family_id)return conflict('refund credit unavailable','invalid_state');
+  if(l.currency!==p.currency)return conflict('refund credit currency mismatch','field_invalid_format');
+  if(l.source_type!=='credit_note'&&l.source_type!=='payment_reversal')return conflict('refund credit type unavailable','invalid_state');
+  if(a.length!==1)return conflict('refund credit needs exactly one allocation','field_invalid_format');
+  if(!Number.isSafeInteger(l.balance)||l.balance-reserved<v.amount)return conflict('refund credit unavailable','insufficient_balance');
   if(l.source_type==='payment_reversal'){
     // credit left by a to_credit reversal of this same payment (voided paid invoice): the allocation must be one that reversal released
     const rq="SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id JOIN payment_allocation_reversals x ON x.reversal_id=r.id WHERE r.id=?1 AND r.payment_id=?2 AND r.mode='to_credit' AND x.allocation_id=?3";

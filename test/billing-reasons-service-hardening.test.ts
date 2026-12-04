@@ -52,7 +52,7 @@ describe('3B rejection guard mutation survivors',()=>{
     expect(await env.DB.prepare('SELECT code FROM payment_rejection_reasons WHERE code=?1').bind(reason_code).first()).toBeNull();
     await domainError(id,{decision:'reject',reason_code},code,status,message);
     const before=await snapshot(),r=await call(frt,'POST',path+'/'+id+'/reject',{role:'admin',body:{reason_code}});
-    expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});await assertPending(id,before);
+    expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});await assertPending(id,before);
   });
   it('direct confirm rejects reason_note independently of reason_code, and rejects reason_code with or without note',async()=>{
     const id=await fixture();

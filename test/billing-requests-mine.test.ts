@@ -47,7 +47,7 @@ async function checkedPage(run:()=>Promise<Response>){
 }
 const page=(q='',opts:Options={role:'sales'},url=mine)=>checkedPage(()=>get(q,opts,url));
 async function fail(run:()=>Promise<Response>,status:number,code:string,message:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});expect(await snapshot()).toEqual(before);
 }
 // Separate authenticated salesperson through the normal app middleware, not a query-supplied identity.
 async function sales2(q=''){
@@ -90,7 +90,7 @@ describe('E2b mine authorization and ownership',()=>{
       await fail(()=>get(q),400,'validation','invalid query parameters');
     }
     const noDetail=await snapshot(),detail=await call(frt,'GET',mine+'/'+id(1),{role:'sales'});
-    expect(detail.status).toBe(404);expect(await detail.json()).toEqual({error:{code:'not_found',message:'not found'}});expect(await snapshot()).toEqual(noDetail);
+    expect(detail.status).toBe(404);expect(await detail.json()).toMatchObject({error:{code:'not_found',message:'not found'}});expect(await snapshot()).toEqual(noDetail);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('reassignment preserves creator status but masks financial and family details',async()=>{

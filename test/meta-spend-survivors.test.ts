@@ -35,7 +35,7 @@ const records=async()=>(await env.DB.prepare('SELECT * FROM ad_spend_daily ORDER
 const snapshot=async()=>({rows:await records(),audits:await auditCount()});
 async function reject(run:()=>Promise<Response>,status:number,code:string,message:string) {
   const before=await snapshot(),r=await run();
-  expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});
+  expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});
   expect(await snapshot()).toEqual(before);
 }
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
@@ -103,7 +103,7 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     };
     const r=await raw(csv(line(),line('02')),{db:proxy});
     expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({error:{code:'conflict',message:'conflicting rows: 2'}});
+    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'conflicting rows: 2'}});
     const after=await records();expect(after).toHaveLength(1);expect(after[0]).toMatchObject({date:'2026-01-01',spend:10001});
     expect(await auditCount()).toBe(before);
   });
@@ -118,7 +118,7 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     };
     const r=await raw(csv(line(),line('02'),line('03'),line('02')),{db:proxy});
     expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({error:{code:'conflict',message:'concurrent import; retry rows: 3, 4, 5'}});
+    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'concurrent import; retry rows: 3, 4, 5'}});
     const after=await records();expect(after).toHaveLength(2);expect(after.map(r=>r.date).sort()).toEqual(['2026-01-01','2026-01-02']);
     expect(await createAudits()-before).toBe(1);
   });

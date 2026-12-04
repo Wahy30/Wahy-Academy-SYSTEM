@@ -11,6 +11,7 @@ describe('payroll conflict message contract',()=>{
     try{await api('POST','/billing/payroll',{},undefined,PAYROLL_CONFLICTS);throw Error('expected rejection');}catch(e){expect(errorText(e)).toBe(copy);}
   });
   it.skipIf(!integrated).each(cases)('pins server source %s / %s (integration only)',(file,detail,copy)=>{
-    expect(PAYROLL_CONFLICTS[detail]).toBe(copy);expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"')");
+    expect(PAYROLL_CONFLICTS[detail]).toBe(copy);// العقد الجديد: الشرط بيرمي نفس الرسالة + كود سبب (record_changed للحالة دي)
+    expect(readFileSync(root+file,'utf8')).toMatch(new RegExp("conflict\\('"+detail.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"','record_changed'\\)"));
   });
 });

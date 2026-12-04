@@ -86,3 +86,16 @@ export const MENUS: OdooMenuItem[] = [
     group('settings.me', 'الحساب الشخصي', [leaf('settings.me.account', 'حسابي', 'account')]),
   ], 'settings'),
 ];
+
+/** يشيل من الشجرة أي بند/مجموعة/منيو رئيسية مش مسموح للدور الحالي يشوفها.
+ *  المنيو الرئيسية بتفضل لو عندها أطفال مسموحين، والبند اللي صفحته ممنوعة بيتشال. */
+export function menusFor(menus: OdooMenuItem[], canOpen: (page: Page) => boolean): OdooMenuItem[] {
+  return menus.flatMap((m) => {
+    const children = m.children ? menusFor(m.children, canOpen) : [];
+    const selfOk = !!m.page && canOpen(m.page);
+    if (!children.length && !selfOk) return [];
+    const kept: OdooMenuItem = { ...m };
+    if (m.children) kept.children = children;
+    return [kept];
+  });
+}

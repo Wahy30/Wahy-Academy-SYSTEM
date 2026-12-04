@@ -7,26 +7,15 @@ import { dropAllLocalDrafts } from './local-drafts';
 import { pageLabel } from './Navigation';
 import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
-import AppLauncher, { type LauncherSection } from './AppLauncher';
+import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
 import { SECTIONS, visibleItems } from './shell/sections';
-// الرئيسية (App Launcher): ست أيقونات بالترتيب المتفق عليه، مفلترة بالصلاحية، والداشبورد آخر واحدة
-const LAUNCHER_ORDER: { key: 'sales' | 'accounts' | 'education' | 'reports' | 'settings' | 'dashboard'; icon: string; glyph: string; href: string }[] = [
-  { key: 'sales', icon: 'sales', glyph: 'user', href: '#/families' },
-  { key: 'accounts', icon: 'accounting', glyph: 'wallet', href: '#/billing' },
-  { key: 'education', icon: 'education', glyph: 'userCog', href: '#/teachers' },
-  { key: 'reports', icon: 'reports', glyph: 'pulse', href: '#/reports' },
-  { key: 'settings', icon: 'settings', glyph: 'gear', href: '#/settings' },
-  { key: 'dashboard', icon: 'dashboard', glyph: 'home', href: '#/home' },
-];
+// الرئيسية (App Launcher): ست أيقونات بترتيب أحمد من DEFAULT_SECTIONS، مفلترة بالصلاحية، والداشبورد آخر واحدة
+const LAUNCHER_PAGE: Record<string, Page> = { sales: 'families', accounting: 'billing', education: 'teachers', reports: 'reports', settings: 'settings', dashboard: 'home' };
 function launcherSections(me: Me): LauncherSection[] {
-  const out: LauncherSection[] = [];
-  for (const item of LAUNCHER_ORDER) {
-    const section = SECTIONS.find(s => s.key === item.key);
-    if (!section) continue;
-    if (item.key !== 'dashboard' && !canOpenPage(me, section.home)) continue;
-    out.push({ id: item.key, label: section.label, iconSrc: '/launcher-icons/' + item.icon + '.png', href: item.href, iconName: item.glyph });
-  }
-  return out;
+  return DEFAULT_SECTIONS.filter(s => {
+    const page = LAUNCHER_PAGE[s.id];
+    return !page || s.id === 'dashboard' || canOpenPage(me, page);
+  });
 }
 import { Home } from './Home';
 import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
@@ -70,7 +59,7 @@ const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').the
 export type { PageArgs } from './hash-route';
 function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
-    case 'launcher': return <AppLauncher sections={launcherSections(me)} />;
+    case 'launcher': return <AppLauncher sections={launcherSections(me)} onNavigate={(section) => { const target = LAUNCHER_PAGE[section.id]; if (target) navigate(target); }} />;
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
@@ -144,9 +133,10 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
   }, [me]);
   const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
-  return <div className="shell app-shell">
+  // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
+  return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
     <ShellBar me={me} page={page} args={args} onNavigate={go} onLogout={logout} />
-    <div className="content">
+    <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       <PanelHost page={page} args={args} onNavigate={go} me={me}>
         <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
       </PanelHost>

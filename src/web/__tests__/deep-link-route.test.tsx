@@ -12,7 +12,8 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-user-' + role, name: '�
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let host: HTMLDivElement, root: Root;
 const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
-const title = () => host.querySelector('.topbar-title strong')?.textContent;
+// صفحة الأقسام مالهاش كنترول بانل (طلب أحمد)، فالعنوان بييجي من عنوان الصفحة نفسه
+const title = () => host.querySelector('.topbar-title strong')?.textContent ?? host.querySelector('.launcher-title')?.textContent;
 const boot = (role: Role) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me' ? response(me(role)) : response({ error: { code: 'not_found' } }, 404)));
 
 beforeEach(() => {
@@ -35,7 +36,7 @@ describe('لينك مباشر في الهاش', () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الأقسام');
+    expect(title()).toBe('وحي أكاديمي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
     await act(async () => {
       window.history.replaceState(null, '', '/#/ledgerAccounts');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -47,7 +48,7 @@ describe('لينك مباشر في الهاش', () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الأقسام');
+    expect(title()).toBe('وحي أكاديمي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
     await act(async () => {
       // زي المتصفح بالظبط: مدخل جديد بـ state فاضي، وبعده popstate ثم hashchange
       window.history.replaceState(null, '', '/#/families');
@@ -81,6 +82,6 @@ describe('لينك مباشر في الهاش', () => {
     window.history.replaceState(null, '', '/#/notAPage');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الأقسام');
+    expect(title()).toBe('وحي أكاديمي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
   });
 });

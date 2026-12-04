@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ROLE_LABELS, type Me } from '../api';
-import type { Page } from '../access';
+import { canOpenPage, type Page } from '../access';
 import type { PageArgs } from '../hash-route';
 import { Icon } from '../icons';
 import { SECTIONS, sectionForRoute, sectionSettings, visibleItems, sameItem, type MenuItem } from './sections';
@@ -9,7 +9,7 @@ import { lazy, Suspense } from 'react';
 // جزيرة أودو lazy: باندلها لوحده، ومابتتحمّلش غير لما الشريط يحتاجها
 import { OdooNavbarBoundary } from '../odoo/OdooNavbar';
 const OdooNavbar = lazy(() => import('../odoo/OdooNavbar').then(m => ({ default: m.OdooNavbar })));
-import { MENUS } from '../odoo/menus';
+import { MENUS, menusFor } from '../odoo/menus';
 
 // الشريط العلوي المشترك: أيقونة الرئيسية، اسم القسم، قائمة القسم الأفقية بالعنصر النشط،
 // وقائمة المستخدم (الملف الشخصي / إعداداتي / تسجيل الخروج). القائمة نفسها جاية من sections.ts.
@@ -36,8 +36,11 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     {visible.map(item => <button type="button" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} aria-current={sameItem(item, page, args) ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>)}
   </nav>;
   // نافبار أودو 19 بقى الشريط الافتراضي (قرار أحمد 4 ديسمبر 2026). ?owl=0 بيرجّع الشريط القديم للمقارنة بس
-  const owlBar = typeof location === 'undefined' || !location.search.includes('owl=0');
-  const menus = MENUS;
+  // في jsdom الجزيرة مش بتتركب (Owl + استيراد ديناميكي)، فالاختبارات بتشتغل على شريط React القديم
+  const testEnv = typeof import.meta !== 'undefined' && (import.meta as { env?: { MODE?: string } }).env?.MODE === 'test';
+  const owlBar = !testEnv && (typeof location === 'undefined' || !location.search.includes('owl=0'));
+  // الشجرة بتتفلتر بصلاحيات الدور قبل ما تدخل الجزيرة — منيو مش مسموح مايتعرضش
+  const menus = useMemo(() => menusFor(MENUS, (p) => canOpenPage(me, p)), [me]);
   // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
   const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined'
     && (typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)').matches : window.innerWidth < 900));
@@ -48,12 +51,27 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     on(); mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
+  const profile = <div className="shell-user">
+    <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={() => setUser(o => !o)}>
+      <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
+      <span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span>
+    </button>
+    <div className="shell-drop shell-user-menu" role="menu" hidden={!user}>
+      <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('account'); }}>الملف الشخصي</button>
+      <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('settings'); }}>إعداداتي</button>
+      <button type="button" role="menuitem" className="danger" onClick={() => { setUser(false); onLogout(); }}>تسجيل الخروج</button>
+    </div>
+  </div>;
+  // صفحة الأقسام (طلب أحمد): شريط رفيع بلون البراند، مفيش منيو ولا أيقونة بيت ولا اسم قسم، البروفايل بس على اليمين
+  if (page === 'launcher') return <header className="shell-bar launcher-bar" ref={bar}>
+    <div className="shell-trailing">{profile}</div>
+  </header>;
   // شريط أودو الجديد: هو الشريط نفسه، فمفيش خلفية داكنة ولا أيقونة بيت ولا اسم قسم فوقه
   return <header className={owlBar ? 'shell-bar odoo-shell' : 'shell-bar'} ref={bar}>
     {owlBar ? null : <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('home')}><Icon name="home" size={19} /></button>}
     {/* صفحة الأقسام (#/launcher) مالهاش تابات أقسام ولا اسم قسم فوقها (طلب أحمد 4 ديسمبر) */}
-    {page !== 'launcher' && !owlBar && <span className="shell-section-name">{section.label}</span>}
-    {page === 'launcher' ? null : owlBar
+    {!owlBar && <span className="shell-section-name">{section.label}</span>}
+    {owlBar
       ? <OdooNavbarBoundary fallback={navFallback}>
           <Suspense fallback={navFallback}><OdooNavbar menus={menus} isSmall={isSmall} onSelect={m => { if (m.page) onNavigate(m.page, m.args); }} /></Suspense>
         </OdooNavbarBoundary>
@@ -64,17 +82,7 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     </nav>
     <div className="shell-trailing">
       {settings && <button type="button" className="shell-settings" onClick={() => go(settings)} aria-label={settings.label} title={settings.label}><Icon name="gear" size={18} /></button>}
-      <div className="shell-user">
-        <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={() => setUser(o => !o)}>
-          <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
-          <span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span>
-        </button>
-        <div className="shell-drop shell-user-menu" role="menu" hidden={!user}>
-          <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('account'); }}>الملف الشخصي</button>
-          <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('settings'); }}>إعداداتي</button>
-          <button type="button" role="menuitem" className="danger" onClick={() => { setUser(false); onLogout(); }}>تسجيل الخروج</button>
-        </div>
-      </div>
+      {profile}
     </div>
   </header>;
 }

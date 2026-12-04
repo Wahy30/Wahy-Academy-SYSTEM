@@ -15,9 +15,15 @@ async function goHash(page: string, act: Act) {
 }
 
 /** يرجّع زر القائمة للصفحة لو الدور بيشوفها، من غير ما يفتحها. */
+/** كارت القسم في صفحة الأقسام (روابط <a> مش أزرار) — مسار المستخدم الحقيقي من اللانشر. */
+const launcherLink = (host: HTMLElement, label: string) => Array.from(host.querySelectorAll<HTMLAnchorElement>('a.launcher-link')).find(a => a.textContent === label);
+
 export async function menuItem(host: HTMLElement, label: string, act: Act, page?: string) {
   const direct = menuButton(host, label);
   if (direct) return direct;
+  // من صفحة الأقسام: بنضغط كارت القسم زي المستخدم
+  const card0 = launcherLink(host, label);
+  if (card0) return card0 as unknown as HTMLButtonElement;
   const section = SECTIONS.find(s => s.items.some(i => i.label === label && (!page || i.page === page)));
   if (!section) return undefined;
   // مفيش طريق مباشر: نفتح صفحة القسم بالرابط ثم ناخد العنصر من قائمتها الظاهرة

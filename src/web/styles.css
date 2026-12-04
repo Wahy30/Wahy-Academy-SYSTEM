@@ -506,6 +506,15 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-bar.odoo-shell .shell-user-menu { z-index: 60; }
 .odoo-navbar-host .o_main_navbar { border-radius: 0; }
 
+/* صفحة الأقسام: شريط رفيع بلون البراند، البروفايل بس على اليمين (لقطة أحمد 4 ديسمبر) */
+.launcher-bar { height: 34px; padding: 0 12px; gap: 0; }
+.launcher-bar .shell-trailing { margin-inline-start: 0; }
+.launcher-bar .shell-user-btn { background: transparent; border: 0; box-shadow: none; padding: 0; gap: .4rem; min-height: 0; border-radius: 8px; }
+.launcher-bar .shell-user-btn:hover:not(:disabled) { background: transparent; color: #fff; }
+.launcher-bar .shell-user-btn .avatar { width: 20px; height: 20px; font-size: .62rem; }
+.launcher-bar .shell-user-btn .who { display: flex; flex-direction: column; align-items: flex-start; font-size: .72rem; line-height: 1.1; }
+.launcher-bar .shell-user-btn .who small { font-size: .6rem; line-height: 1.1; color: #cfe3dd; }
+
 /* شريط التحكم: صف المسار 44px + صف البحث والفلاتر والندّافة 44px = 88px، ونفس حشو المحتوى */
 .control-panel { position: sticky; top: var(--shell-bar-h); z-index: 25; background: var(--surface); border-bottom: 1px solid var(--border); padding: 5px 16px; }
 .cp-top { display: flex; align-items: center; gap: 1rem; min-height: 30px; }

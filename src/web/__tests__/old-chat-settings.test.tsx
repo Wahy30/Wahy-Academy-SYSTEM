@@ -35,7 +35,7 @@ it.each(['owner','admin'] as const)('settings screen %s: owner-only, review acti
     if(path.endsWith('/convert')&&init?.method==='POST')return response({id:'fictional-chat',family_id:'fictional-family',status:'converted'});
     return response({error:{code:'not_found'}},404);
   });vi.stubGlobal('fetch',fetcher);
-  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
+  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('button, a.launcher-link')).find(b=>b.textContent===label);
   try{
     await act(async()=>root.render(<App/>));await act(async()=>button('الإعدادات')!.click());
     const oldChatsTab=button('استيراد المحادثات القديمة');if(role==='admin')expect(oldChatsTab).toBeUndefined();else await act(async()=>oldChatsTab!.click());

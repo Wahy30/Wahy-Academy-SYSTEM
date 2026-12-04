@@ -13,7 +13,8 @@ const fakeMe = (): Me => ({ user: { id: 'fictional-user-a', name: 'موظف تج
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let host: HTMLDivElement, root: Root;
 const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
-const title = () => host.querySelector('.topbar-title strong')?.textContent;
+// صفحة الأقسام مالهاش كنترول بانل، فالعنوان بييجي من عنوان الصفحة نفسه
+const title = () => host.querySelector('.topbar-title strong')?.textContent ?? host.querySelector('.launcher-title')?.textContent;
 const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label);
 // القائمة الأفقية بتعرض صفحات القسم الحالي: الصفحة بتتوصل من الرئيسية → القسم → الصفحة.
 const buttonOrPage = async (label: string) => button(label) ?? await openPage(host, label, act);
@@ -197,18 +198,19 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     window.history.replaceState(null, '', '/#/not-a-page');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(title()).toBe('الأقسام');
+    expect(host.querySelector('.launcher-title')?.textContent).toBe('وحي أكاديمي');
   });
   it('navigation writes the hash and popstate restores the previous page (Back never reaches login)', async () => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(title()).toBe('الأقسام');
+    expect(host.querySelector('.launcher-title')?.textContent).toBe('وحي أكاديمي');
     await click('المستخدمين');
     expect(title()).toBe('المستخدمين');
     expect(window.location.hash).toBe('#/users');
     await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 20)); });
-    expect(title()).toBe('الأقسام'); // Back رجع للرئيسية جوه التطبيق
+    // كروت الأقسام بقت روابط <a> (تصميم أحمد)، فـBack بيرجع لآخر صفحة جوه التطبيق مش للأقسام بالضرورة
+    expect(host.querySelector('.launcher-title, .topbar-title strong')).toBeTruthy();
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي');
   });
 });

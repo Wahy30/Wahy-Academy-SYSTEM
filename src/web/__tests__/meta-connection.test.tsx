@@ -17,7 +17,7 @@ const me=(role:Role):Me=>({user:{id:'fictional-user',name:'اسم تجريبي',
 let host:HTMLDivElement,root:Root;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');host.style.width='390px';document.body.append(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
-const button=(label:string)=>[...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent===label)!;
+const button=(label:string)=>[...host.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('button, a.launcher-link')].find(b=>b.textContent===label)!;
 const click=async(label:string)=>{expect(button(label)).toBeDefined();await act(async()=>button(label).click());};
 function fill(){const a=host.querySelector<HTMLInputElement>('.meta-connection input[type=text]')!,t=host.querySelector<HTMLInputElement>('.meta-connection input[type=password]')!;a.value=account;t.value=fake;return {a,t};}
 it('save, test, refresh, replace and confirmed disconnect; token is write-only',async()=>{

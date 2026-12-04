@@ -1,12 +1,28 @@
+/* صفحة الأقسام — استايل أحمد زي ما هو (4 ديسمبر 2026).
+   المقاسات بطلب أحمد: الدايرة 96 والأيقونة 56 على الديسكتوب، والدايرة 72 والأيقونة 42 على الموبايل
+   (الأصول الحالية PNG 512px، وهتتبدل SVG لما يوصلوا). */
+.launcher-shell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.launcher-shell .launcher-outlet {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
 .launcher-page {
-  --launcher-icon-size: 80px;
-  --launcher-image-size: 42px;
-  --launcher-gold-ring: color-mix(
-    in srgb,
-    var(--wahy-gold) 30%,
-    var(--wahy-gold-light)
-  );
-
+  --launcher-disc-size: 96px;
+  --launcher-image-size: 56px;
+  --launcher-inner-ring: color-mix(in srgb, var(--wahy-gold-light) 66%, transparent);
+  --launcher-active-ring: color-mix(in srgb, var(--wahy-gold) 30%, var(--wahy-gold-light));
   box-sizing: border-box;
   display: grid;
   place-items: center;
@@ -17,222 +33,43 @@
   font-family: var(--font);
   color: var(--ink);
   background-color: var(--page);
-  background-image:
-    radial-gradient(
-      ellipse 58% 44% at 50% 54%,
-      color-mix(in srgb, var(--surface) 65%, transparent),
-      transparent 100%
-    ),
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--wahy-container) 7%, var(--page)),
-      color-mix(in srgb, var(--surface) 65%, var(--page))
-    );
+  background-image: linear-gradient(155deg, color-mix(in srgb, var(--wahy-container) 6%, var(--page)), var(--page) 55%, color-mix(in srgb, var(--surface) 72%, var(--page)));
 }
-
-.launcher-content {
-  display: grid;
-  justify-items: center;
-  gap: 36px;
-  width: 100%;
-  max-width: 1040px;
-}
-
-.launcher-heading {
-  display: grid;
-  gap: 4px;
-  text-align: center;
-}
-
-.launcher-title {
-  margin: 0;
-  color: var(--wahy-primary);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.launcher-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
-}
-
-.launcher-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(72px, 1fr));
-  gap: 28px 36px;
-  width: 100%;
-}
-
-.launcher-link {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  min-width: 72px;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
-  text-align: center;
-  text-decoration: none;
-}
-
-.launcher-icon {
-  position: relative;
-  box-sizing: border-box;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--launcher-icon-size);
-  height: var(--launcher-icon-size);
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background-color: var(--surface);
-  background-image: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--wahy-container) 3%, var(--surface)),
-    color-mix(in srgb, var(--wahy-container) 7%, var(--surface))
-  );
-  box-shadow:
-    0 0 0 1px var(--launcher-ring-color, transparent),
-    0 15px 28px -16px color-mix(in srgb, var(--wahy-primary) 28%, transparent),
-    var(--shadow);
-}
-
-.launcher-icon::after {
-  position: absolute;
-  inset: 4px;
-  border: 1px solid
-    color-mix(in srgb, var(--wahy-gold-light) 62%, transparent);
-  border-radius: inherit;
-  pointer-events: none;
-  content: "";
-}
-
-.launcher-image {
-  display: block;
-  width: var(--launcher-image-size);
-  height: var(--launcher-image-size);
-  object-fit: contain;
-}
-
-.launcher-label {
-  max-width: 100%;
-  color: var(--ink);
-  color: color-mix(
-    in srgb,
-    var(--ink) 78%,
-    var(--launcher-accent, var(--muted))
-  );
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.launcher-link:focus-visible {
-  outline: none;
-}
-
-.launcher-link:focus-visible .launcher-icon {
-  outline: 3px solid var(--brand-ring);
-  outline-offset: 3px;
-}
-
-.launcher-link:focus-visible .launcher-icon,
-.launcher-link:active .launcher-icon {
-  --launcher-ring-color: var(--launcher-gold-ring);
-}
-
-@media (max-width: 820px) {
-  .launcher-grid {
-    grid-template-columns: repeat(3, minmax(72px, 1fr));
-  }
-}
-
+.launcher-shell .launcher-page { flex: 1 0 auto; min-height: 0; }
+.launcher-content { display: grid; justify-items: center; gap: 36px; width: 100%; max-width: 1040px; }
+.launcher-heading { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.launcher-title, .launcher-hint { margin: 0; font-family: inherit; }
+.launcher-title { color: var(--wahy-primary); font-size: 22px; font-weight: 600; line-height: 1.4; }
+.launcher-hint { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.5; }
+.launcher-grid { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(6, minmax(72px, 132px)); justify-content: center; gap: 28px 36px; width: 100%; }
+.launcher-grid::before { position: absolute; z-index: -1; inset: -36px 0; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--surface) 86%, transparent), transparent 72%); pointer-events: none; content: ""; }
+.launcher-link { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 72px; color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.5; text-align: center; text-decoration: none; }
+.launcher-disc { position: relative; box-sizing: border-box; display: grid; flex: none; place-items: center; width: var(--launcher-disc-size); height: var(--launcher-disc-size); border: 1px solid var(--border); border-radius: 50%; background-color: var(--surface); background-image: linear-gradient(155deg, color-mix(in srgb, var(--wahy-container) 2%, var(--surface)) 12%, color-mix(in srgb, var(--wahy-container) 7%, var(--surface))); box-shadow: none; }
+.launcher-image { display: block; width: var(--launcher-image-size); height: var(--launcher-image-size); object-fit: contain; }
+.launcher-label { max-width: 100%; color: color-mix(in srgb, var(--ink) 80%, var(--launcher-accent, var(--muted))); white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
+.launcher-link:focus-visible { outline: none; }
+.launcher-link:focus-visible .launcher-disc { outline: 3px solid var(--brand-ring); outline-offset: 3px; }
+.launcher-link:focus-visible .launcher-disc, .launcher-link:active .launcher-disc { --launcher-outer-ring: var(--launcher-active-ring); }
+@media (max-width: 820px) { .launcher-grid { grid-template-columns: repeat(3, minmax(72px, 132px)); } }
 @media (max-width: 640px) {
-  .launcher-page {
-    --launcher-icon-size: 64px;
-    --launcher-image-size: 36px;
-
-    padding-inline: 20px;
-  }
-
-  .launcher-content {
-    gap: 28px;
-  }
-
-  .launcher-title {
-    font-size: 20px;
-  }
-
-  .launcher-grid {
-    gap: 24px 16px;
-  }
-
-  .launcher-link {
-    font-size: 13px;
-  }
+  .launcher-page { --launcher-disc-size: 72px; --launcher-image-size: 42px; padding: 24px 20px; }
+  .launcher-content { gap: 28px; }
+  .launcher-title { font-size: 20px; }
+  .launcher-grid { grid-template-columns: repeat(3, minmax(72px, 1fr)); gap: 24px 16px; }
+  .launcher-link { font-size: 13px; }
 }
-
-@media (max-width: 287px) {
-  .launcher-grid {
-    grid-template-columns: repeat(2, minmax(72px, 1fr));
-  }
-}
-
+@media (max-width: 287px) { .launcher-grid { grid-template-columns: repeat(2, minmax(72px, 1fr)); } }
 @media (hover: hover) and (pointer: fine) {
-  .launcher-link:hover .launcher-icon {
-    --launcher-ring-color: var(--launcher-gold-ring);
-  }
-
-  .launcher-link:hover .launcher-label {
-    color: color-mix(
-      in srgb,
-      var(--ink) 86%,
-      var(--launcher-accent, var(--wahy-primary))
-    );
-  }
-
+  .launcher-link:hover .launcher-disc { --launcher-outer-ring: var(--launcher-active-ring); }
+  .launcher-link:hover .launcher-label { color: color-mix(in srgb, var(--ink) 65%, var(--launcher-accent, var(--wahy-primary))); }
   @media (prefers-reduced-motion: no-preference) {
-    .launcher-icon {
-      transition:
-        transform 180ms ease-out,
-        box-shadow 180ms ease-out;
-    }
-
-    .launcher-label {
-      transition: color 180ms ease-out;
-    }
-
-    .launcher-link:hover .launcher-icon {
-      transform: translateY(-2px) scale(1.04);
-    }
-
-    .launcher-link:active .launcher-icon {
-      transform: none;
-    }
+    .launcher-disc { transition: transform 180ms ease-out, box-shadow 180ms ease-out; }
+    .launcher-label { transition: color 180ms ease-out; }
+    .launcher-link:hover .launcher-disc { transform: translateY(-2px) scale(1.04); }
+    .launcher-link:active .launcher-disc { transform: none; }
   }
 }
-
 @media (prefers-reduced-motion: no-preference) {
-  .launcher-content {
-    animation: launcher-enter 180ms ease-out;
-  }
-
-  @keyframes launcher-enter {
-    from {
-      opacity: 0;
-      transform: translateY(5px);
-    }
-
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
+  .launcher-content { animation: launcher-enter 180ms ease-out; }
+  @keyframes launcher-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 }

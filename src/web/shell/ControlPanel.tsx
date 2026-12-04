@@ -46,6 +46,8 @@ export function PanelHost({ page, args, onNavigate, me, children }: { page: Page
     const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--cp-h', el.offsetHeight + 'px'));
     ro.observe(el); return () => ro.disconnect();
   }, []);
+  // صفحة الأقسام مالهاش شريط كنترول بانل خالص (طلب أحمد 4 ديسمبر)
+  if (page === 'launcher') return <PanelCtx.Provider value={store}>{children}</PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
     <ControlPanel innerRef={panel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} me={me} />
     {children}

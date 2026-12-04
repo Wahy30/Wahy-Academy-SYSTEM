@@ -125,6 +125,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {data.balances.balance === null || data.balances.available === null ? <p>الرصيد غير متاح حاليًا.</p> : <>
           <p>الرصيد: <Money amount={data.balances.balance} currency={currency} /> · المحجوز: {typeof data.balances.reserved === 'number' ? <Money amount={data.balances.reserved} currency={currency} /> : <UnavailableInline />} · المتاح بعد الحجز: <Money amount={data.balances.available} currency={currency} /> · أقصى مبلغ للتطبيق: {note(data.balances.max_apply, currency)}</p>
         </>}
+        {/* DE-DISP-01 (QA 4 Dec 2026): لو فيه جزء محجوز، السطر ده بيقول السبب ببساطة قبل الزرار. */}
+        {typeof data.balances.reserved === 'number' && data.balances.reserved > 0 && <p className="hint">الجزء المحجوز مربوط بطلب استرداد لسه مفتوح. بيتفك لوحده لما الطلب يتلغي أو يتقفل، وبعدها يبقى متاح للاستخدام.</p>}
         {btn('apply_credit', 'استخدم رصيد الأسرة', () => { setCreditLot(data.balances?.lots?.[0]?.id ?? ''); setCreditOpen(true); })}
         {blocked('apply_credit') && <p className="hint">{blocked('apply_credit')}</p>}
       </section>}

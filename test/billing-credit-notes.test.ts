@@ -160,7 +160,8 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const stable=await snapshot();expect(await applyCredit(ctx(admin),input)).toEqual(r);expect(await snapshot()).toEqual(stable);
     await rejected(()=>applyCredit(ctx(admin),{...input,amount:201}));
     await rejected(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,101)));
-    await rejected(()=>applyCredit(ctx(),{...applicationInput(f.lot,target.i,1),currency:'EGP'}));
+    // T-3 (QA 4 Dec 2026): اختلاف العملة رفض تحقق بيسمّي الخانة، مش تعارض حالة.
+    await rejected(()=>applyCredit(ctx(),{...applicationInput(f.lot,target.i,1),currency:'EGP'}),'validation');
     await rejected(()=>pay(f.f,target.i,657));await postedPayment(f.f,target.i,656);
     expect(await readInvoiceCredit(ctx(),target.i)).toMatchObject({outstanding:0});
     await rejected(()=>voidConfirmedInvoice(ctx(),correction(target.d)));expect(await issues()).toEqual([]);
@@ -470,7 +471,9 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     const target=await draft({...f.body,period_start:'2026-03-01',period_end:'2026-04-01',due_date:'2026-03-05'}),i=(await confirm(target)).invoice_id;await enable('credit_application');
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,foreign,1)),'credit or invoice unavailable');
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,legacy,1)),'credit or invoice unavailable');
-    await rejectedMessage(()=>applyCredit(ctx(),{...applicationInput(f.lot,i,1),currency:'EGP'}),'credit or invoice unavailable');
+    // T-3: العملة مختلفة → field_invalid_format على خانة currency (نص السبب العربي في REASON_TEXT).
+    const wrongCurrency=await applyCredit(ctx(),{...applicationInput(f.lot,i,1),currency:'EGP'}).catch(e=>e);
+    expect(wrongCurrency).toMatchObject({code:'validation',reasonCode:'field_invalid_format',field:'currency'});
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,301)),'credit lot balance exceeded');
     await postedPayment(f.f,i,600);
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,257)),'invoice balance exceeded');

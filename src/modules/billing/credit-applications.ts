@@ -3,7 +3,7 @@ import { ulid } from '../../shared/ulid';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
 import { fields,sourceId,ledgerAuth,guardActor } from './ledger-common';
-import { conflict } from './validation';
+import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
 import { currency,amount,correctionKey,correctionConflict,stageCorrection,creditLot,stageCreditEntry } from './correction-common';
@@ -15,6 +15,8 @@ const result=(a:Application)=>({credit_application_id:a.id,journal_id:a.journal_
 function same(a:Application,lot:string,invoice:string,cur:Currency,n:number,actor:string){if(a.origin_id!==lot||a.invoice_id!==invoice||a.currency!==cur||a.amount!==n||a.created_by!==actor)return conflict('credit application replay differs','duplicate_record');return result(a);}
 async function liveTarget(ctx:Ctx,id:string,origin:string,cur:Currency){
   const i=(await invoiceRows(ctx.db,[id]))[0],l=await creditLot(ctx.db,origin);
+  // T-3 (QA 4 Dec 2026): اختلاف العملة سبب منفصل عن «السجل مش في حالة تسمح»، عشان الرسالة تقول للمستخدم يعمل إيه.
+  if(i&&l&&i.family_id===l.family_id&&(i.currency!==cur||l.currency!==cur))return invalid('currency mismatch between invoice, credit lot and request','field_invalid_format','currency');
   if(!i||!l||i.family_id!==l.family_id||i.currency!==cur||l.currency!==cur||!await ctx.db.prepare(MANAGED).bind(id).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('credit or invoice unavailable','invalid_state');
   return {i,l};
 }

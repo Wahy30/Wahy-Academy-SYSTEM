@@ -26,6 +26,7 @@ import { buildRuntime } from '../src/worker/registry';
 import { createCard,resetFamilies } from './support/families-harness';
 import { http,ok } from './support/finance-routes';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
@@ -116,6 +117,31 @@ describe('أرصدة الأسر — تطبيق رصيد على فاتورة عب
     const r = await http('POST', '/billing/credit-applications', { role: 'owner', body: applicationInput(f.lot, target.i, 100) });
     expect(r.status).toBe(409);
     expect((await r.json<{ error: { reason?: string } }>()).error.reason).toBe('invalid_state');
+    expect(await snapshot()).toEqual(before);
+  });
+
+  // T-1 (QA 4 Dec 2026): المبلغ صفر أو سالب بيسمّي خانة amount، ومش بيوصل لمرحلة خصم الرصيد.
+  it('مبلغ صفر أو سالب ← 400 بسبب field_invalid_format على خانة amount', async () => {
+    const f = await surplus(), target = await secondInvoice(f); await enable('credit_application');
+    const before = await snapshot();
+    for (const amount of [0, -100]) {
+      const r = await http('POST', '/billing/credit-applications', { role: 'owner', body: { ...applicationInput(f.lot, target.i, 100), amount } });
+      expect(r.status).toBe(400);
+      const err = await r.json<{ error: { code: string; reason?: string; field?: string; message: string } }>();
+      expect(err.error).toMatchObject({ reason: 'field_invalid_format', field: 'amount', message: REASON_TEXT.field_invalid_format });
+    }
+    expect(await snapshot()).toEqual(before);
+    expect(await balance(f.f)).toMatchObject({ balance: 300 });
+  });
+
+  // T-3 (QA 4 Dec 2026): اختلاف العملة سبب منفصل عن «السجل مش في حالة» — بيسمّي خانة currency.
+  it('عملة مختلفة عن الفاتورة ← 400 بسبب field_invalid_format على خانة currency', async () => {
+    const f = await surplus(), target = await secondInvoice(f); await enable('credit_application');
+    const before = await snapshot();
+    const r = await http('POST', '/billing/credit-applications', { role: 'owner', body: { ...applicationInput(f.lot, target.i, 100), currency: 'EGP' } });
+    expect(r.status).toBe(400);
+    const err = await r.json<{ error: { reason?: string; field?: string; message: string } }>();
+    expect(err.error).toMatchObject({ reason: 'field_invalid_format', field: 'currency', message: REASON_TEXT.field_invalid_format });
     expect(await snapshot()).toEqual(before);
   });
 

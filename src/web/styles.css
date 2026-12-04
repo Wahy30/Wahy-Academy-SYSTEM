@@ -616,6 +616,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   /* محاذاة العناصر على middle بدل baseline: الـbaseline كان بيضيف ~12px تحت الشارة */
   .lv-table tbody td { line-height: 1.2; }
   .lv-table tbody td > *, .lv-table tbody td .billing-status, .lv-table tbody td .badge { vertical-align: middle; }
+  /* كثافة أودو: أزرار الخلية والشارة 22px عشان الصف يوصل 34 */
+  .lv-table tbody td .billing-cell button.link { min-height: 0; height: 20px; padding: 0; }
+  .lv-table tbody td .billing-status, .lv-table tbody td .badge { display: inline-flex; align-items: center; height: 22px; line-height: 1; padding-block: 0; }
 }
 .list-empty { padding: 1rem .5rem; color: var(--muted); font-size: var(--list-font); }
 .lv-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-sm); padding: .6rem .75rem; margin-block-end: .55rem; display: grid; gap: .3rem; }

@@ -1,9 +1,12 @@
 // Master plan M6: financial account catalog over HTTP. Fictional data, local D1 only.
+import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { req, resetFamilies } from './support/families-harness';
 beforeAll(async () => { await resetFamilies(); });
 
-const make = (code: string, label = 'حساب تجريبي', account_type = 'asset') => ({ code, label, account_type, active: true });
+// الرقم المحاسبي إلزامي من 5:43 ص؛ كل حساب اختباري بياخد رقم فريد
+let n = 9000;
+const make = (code: string, label = 'حساب تجريبي', account_type = 'asset', number = String(++n)) => ({ code, label, account_type, active: true, number });
 describe('ledger account catalog routes', () => {
   it.each(['admin', 'sales', 'teacher'] as const)('%s cannot read or write the catalog', async (role) => {
     expect((await req('GET', '/billing/ledger/accounts', role)).status).toBe(403);
@@ -29,6 +32,72 @@ describe('ledger account catalog routes', () => {
     const after = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts.find((a: { code: string }) => a.code === 'wallet_x');
     expect(after).toMatchObject({ label: 'محفظة فودافون كاش', active: false });
     expect((await upd({ label: 'x', active: false, expected_updated_at: row.updated_at })).status).toBe(409);
+  });
+});
+
+describe('0144: الأسماء عربي في البيانات نفسها', () => {
+  it('الحسابات المخزّنة أسماؤها عربي في الداتا (مش mapping في الواجهة)، والكود والنوع ما اتغيروش', async () => {
+    const stored = (await env.DB.prepare("SELECT code,label,account_type,number FROM ledger_accounts WHERE code IN ('cash','receivable','tuition','teacher_pay','fx_difference') ORDER BY code").all<{ code: string; label: string; account_type: string; number: string }>()).results;
+    const byCode = new Map(stored.map((r) => [r.code, r]));
+    expect(byCode.get('cash')).toMatchObject({ label: 'النقدية', account_type: 'asset', number: '1010' });
+    expect(byCode.get('receivable')).toMatchObject({ label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset' });
+    expect(byCode.get('tuition')).toMatchObject({ label: 'إيرادات الرسوم الدراسية', account_type: 'revenue', number: '4010' });
+    expect(byCode.get('teacher_pay')).toMatchObject({ label: 'مرتبات المدرسين', account_type: 'expense' });
+    expect(byCode.get('fx_difference')).toMatchObject({ label: 'أرباح وخسائر فروق العملة', account_type: 'expense' });
+    // شاشة بتقرا من الداتا لوحدها (بدون خريطة الواجهة) لازم تطلع عربي
+    const rows = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts as { code: string; label: string }[];
+    expect(rows.find((r) => r.code === 'cash')!.label).toBe('النقدية');
+    expect(rows.some((r) => /^[A-Za-z ]+$/.test(r.label))).toBe(false);
+  });
+});
+
+describe('أسماء فئات المصروفات عربي على حدود الاستجابة (البيانات إنجليزي)', () => {
+  it('قوائم فئات المصروفات (شاشة المصروفات وشاشة المرتبات) بترجع عربي', async () => {
+    for (const path of ['/billing/expense-categories', '/billing/payroll/categories']) {
+      const rows = (await req('GET', path, 'owner')).json.rows as { code: string; label: string }[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.some((r) => /^[A-Za-z ]+$/.test(r.label))).toBe(false);
+      expect(rows.find((r) => r.code === 'teacher_pay')!.label).toBe('مرتبات المدرسين');
+    }
+  });
+});
+
+describe('0143: الرقم المحاسبي على الحساب', () => {
+  it('كل حساب معروف بيرجع رقمه المحاسبي، والحساب الجديد من غير رقم بيرجع null (الشاشة بتعرض «غير متاح»)', async () => {
+    const rows = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts as { code: string; number: string | null }[];
+    const byCode = new Map(rows.map((r) => [r.code, r.number]));
+    expect(byCode.get('cash')).toBe('1010');
+    expect(byCode.get('bank')).toBe('1020');
+    expect(byCode.get('gateway')).toBe('1030');
+    expect(byCode.get('receivable')).toBe('1040');
+    expect(byCode.get('fx_clearing')).toBe('1050');
+    expect(byCode.get('salary_payable')).toBe('2010');
+    expect(byCode.get('tuition')).toBe('4010');
+    expect(byCode.get('teacher_pay')).toBe('5010');
+    // الأرقام فريدة: مفيش رقم متكرر بين حسابين
+    const numbers = rows.map((r) => r.number).filter((n): n is string => !!n);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    // شجرة الحسابات كلها بأرقام: مفيش حساب من البذور من غير رقم (قرار 5:43 ص)
+    const seeded = ['cash','bank','gateway','fx_clearing','receivable','salary_payable','expense_payable','tax_payable','family_credit','opening_equity','owner_current','tuition','returns','discount','registration','courses','training','materials','other_income','teacher_pay','admin_pay','ads','commissions','other_expense','gateway_fees','fx_difference','marketing','bonuses','charity','software','tax'];
+    expect(seeded.filter((c) => !byCode.get(c))).toEqual([]);
+    expect(byCode.get('discount')).toBe('4030');
+    expect(byCode.get('other_income')).toBe('4070');
+    expect(byCode.get('materials')).toBe('4060');
+    expect(byCode.get('training')).toBe('5130');
+    expect(byCode.get('tax')).toBe('5120');
+    expect(byCode.get('fx_difference')).toBe('5070');
+  });
+});
+
+describe('رقم الحساب المحاسبي إلزامي وفريد عند الإنشاء', () => {
+  it('من غير رقم ← 400، برقم مكرر ← 409، برقم صالح ← الحساب بيتعمل بالرقم', async () => {
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_nonum', label: 'من غير رقم', account_type: 'asset', active: true })).status).toBe(400);
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_badnum', label: 'رقم غلط', account_type: 'asset', active: true, number: 'abc' })).status).toBe(400);
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_dup', label: 'مكرر', account_type: 'asset', active: true, number: '1010' })).status).toBe(409);
+    const ok = await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_ok', label: 'محفظة برقم', account_type: 'asset', active: true, number: '1110' });
+    expect(ok.status).toBe(200);
+    const row = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts.find((a: { code: string }) => a.code === 'wallet_ok');
+    expect(row).toMatchObject({ number: '1110', label: 'محفظة برقم' });
   });
 });
 

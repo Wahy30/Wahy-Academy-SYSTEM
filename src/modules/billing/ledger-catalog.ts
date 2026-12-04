@@ -1,6 +1,7 @@
 // Billing owns all catalog writes; owner-only. No routes or adapter activation from untrusted input.
 import { ulid } from '../../shared/ulid';
 import { invalid,conflict } from './validation';
+import { ApiError } from '../../contracts/api';
 import type { Ctx } from './service';
 import { fields,code,ref,label,flag,ledgerAuth,guardActor,commitCatalog } from './ledger-common';
 
@@ -8,10 +9,11 @@ const TYPES=['asset','liability','equity','revenue','expense','contra_revenue'] 
 const CATEGORY_TYPES=['revenue','expense','contra_revenue'] as const;
 type AccountType=(typeof TYPES)[number];
 type CategoryType=(typeof CATEGORY_TYPES)[number];
-interface Account{id:string;code:string;label:string;account_type:AccountType;active:number;updated_at:string;is_cash_type?:number}
+interface Account{
+  number?:string|null;id:string;code:string;label:string;account_type:AccountType;active:number;updated_at:string;is_cash_type?:number}
 interface Category{id:string;category_type:CategoryType}
 interface Version{id:string;category_id:string;version:number;label:string;account_id:string;active:number}
-const account=(db:D1Database,id:string)=>db.prepare('SELECT id,code,label,account_type,active,updated_at FROM ledger_accounts WHERE id=?1').bind(id).first<Account>();
+const account=(db:D1Database,id:string)=>db.prepare('SELECT id,code,number,label,account_type,active,updated_at FROM ledger_accounts WHERE id=?1').bind(id).first<Account>();
 const current=(db:D1Database,id:string)=>db.prepare('SELECT id,category_id,version,label,account_id,active FROM financial_category_history WHERE category_id=?1 ORDER BY version DESC LIMIT 1').bind(id).first<Version>();
 const category=(db:D1Database,id:string)=>db.prepare('SELECT id,category_type FROM financial_categories WHERE id=?1').bind(id).first<Category>();
 function type(v:unknown):AccountType{if(!TYPES.includes(v as AccountType))return invalid('invalid account type');return v as AccountType;}
@@ -20,12 +22,15 @@ export async function createLedgerAccount(ctx:Ctx,input:unknown){
   // M7: optional is_cash_type marks an account (cash, bank, gateway, wallet) that can receive and pay money. Asset accounts only.
   const rest=input&&typeof input==='object'&&!Array.isArray(input)?{...(input as Record<string,unknown>)}:input,cashRaw=rest&&typeof rest==='object'?(rest as Record<string,unknown>).is_cash_type:undefined;
   if(rest&&typeof rest==='object')delete (rest as Record<string,unknown>).is_cash_type;
-  const actor=await ledgerAuth(ctx,true),v=fields(rest,['code','label','account_type','active']),id=ulid(),at=ctx.now.toISOString(),c=code(v.code),name=label(v.label),kind=type(v.account_type),active=flag(v.active);
+  const actor=await ledgerAuth(ctx,true),v=fields(rest,['code','label','account_type','active','number']),id=ulid(),at=ctx.now.toISOString(),c=code(v.code),name=label(v.label),kind=type(v.account_type),active=flag(v.active);
+  // قرار أحمد (رِلي المنسق 5:43 ص): رقم محاسبي إلزامي وفريد — مفيش حساب من غير رقم ومفيش تكرار.
+  const num=accountNumber(v.number);
   if(cashRaw!==undefined&&typeof cashRaw!=='boolean')return invalid('is_cash_type must be boolean');
   const cashType=cashRaw===true?1:0;
   if(cashType===1&&kind!=='asset')return invalid('only an asset account can be a cash-type account');
   guardActor(ctx,actor);
-  ctx.tx.run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type) VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?8)',[id,c,name,kind,active,at,ctx.tx.actor,cashType],{entity:'ledger_accounts',entityId:id,action:'create',after:{code:c,label:name,account_type:kind,active,is_cash_type:cashType}});
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_accounts WHERE number=?1').bind(num).first())return conflict('رقم الحساب المحاسبي مستخدم بالفعل في حساب تاني.');
+  ctx.tx.run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type,number) VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?8,?9)',[id,c,name,kind,active,at,ctx.tx.actor,cashType,num],{entity:'ledger_accounts',entityId:id,action:'create',after:{code:c,number:num,label:name,account_type:kind,active,is_cash_type:cashType}});
   await commitCatalog(ctx);return {account_id:id};
 }
 export async function updateLedgerAccount(ctx:Ctx,input:unknown){
@@ -35,6 +40,11 @@ export async function updateLedgerAccount(ctx:Ctx,input:unknown){
   guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM ledger_accounts WHERE id=?1 AND updated_at=?2 AND label=?3 AND active=?4',[id,old.updated_at,old.label,old.active]);
   ctx.tx.run('UPDATE ledger_accounts SET label=?2,active=?3,updated_at=?4 WHERE id=?1',[id,name,active,ctx.now.toISOString()],{entity:'ledger_accounts',entityId:id,action:'update',before:{label:old.label,active:old.active},after:{label:name,active}});
   await commitCatalog(ctx);return {account_id:id};
+}
+/** رقم الحساب المحاسبي: ٤ أرقام على الأقل، أرقام لاتينية بس، ومفيش تكرار (قرار 5:43 ص). */
+function accountNumber(v:unknown){
+  if(typeof v!=='string'||!/^[0-9]{4,10}$/.test(v))throw new ApiError('validation','رقم الحساب المحاسبي مطلوب: من ٤ لـ١٠ أرقام.');
+  return v;
 }
 function stageVersion(ctx:Ctx,id:string,version:number,name:string,accountId:string,active:number){
   const versionId=ulid();
@@ -92,6 +102,6 @@ export async function listCashAccounts(ctx:Ctx){
 /** M6: owner-only read of the account catalog, with the version stamp the update needs. */
 export async function listLedgerAccounts(ctx:Ctx){
   await ledgerAuth(ctx,true);
-  const r=await ctx.db.prepare('SELECT id,code,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY account_type,code LIMIT 500').all<Account>();
-  return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,label:a.label,account_type:a.account_type,active:a.active===1,is_cash_type:a.is_cash_type===1,updated_at:a.updated_at}))};
+  const r=await ctx.db.prepare('SELECT id,code,number,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY account_type,code LIMIT 500').all<Account>();
+  return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,number:a.number??null,label:a.label,account_type:a.account_type,active:a.active===1,is_cash_type:a.is_cash_type===1,updated_at:a.updated_at}))};
 }

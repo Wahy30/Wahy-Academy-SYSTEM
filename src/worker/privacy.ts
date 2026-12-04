@@ -40,7 +40,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily_stats: { owner: 'reports', personal: {}, appendOnly: true, other: ['stat_date','metric_key','currency','value','source_version'] },
   // Billing A: no free text or raw payment references; retain financial facts on erasure.
-  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at', 'is_cash_type'] },
+  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'number', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at', 'is_cash_type'] },
   financial_categories: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'code', 'category_type', 'created_at', 'created_by'] },
   financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
   financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },

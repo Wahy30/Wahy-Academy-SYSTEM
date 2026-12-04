@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
-import { DataTable } from '../../../web/components';
+import { DataTable, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 
 interface User {
@@ -96,13 +96,13 @@ export function Users({ meId }: { meId: string }) {
   return (
     <section>
       <h2>المستخدمين</h2>
-      <p className="hint">حساب لكل فرد — مفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة.</p>
+      <p className="hint">حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة.</p>
       {msg && <p className="note">{msg}</p>}
       {issuedCode && (
         <div className="invoice-state" role="alert">
-          <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس — انسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>
+          <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس، فانسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>
           <p><code className="secret" dir="ltr">{issuedCode.code}</code> <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(issuedCode.code)}>نسخ</button></p>
-          <p className="hint">صالح لحد {new Date(issuedCode.expires_at).toLocaleTimeString('ar-EG')} — صاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
+          <p className="hint">صالح لحد {new Date(issuedCode.expires_at).toLocaleTimeString('ar-EG')}، وصاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
           <button type="button" className="link" onClick={() => setIssuedCode(null)}>تم، اخفِ الكود</button>
         </div>
       )}
@@ -132,7 +132,7 @@ export function Users({ meId }: { meId: string }) {
                   <button type="button" className="link" onClick={() => setEmailDraft(null)}>إلغاء</button>
                 </span>
               ) : (
-                <button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل — مطلوب لاستعادة كلمة السر</button>
+                <button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل (مطلوب لاستعادة كلمة السر)</button>
               ))}</td>
               <td>
                 {roleEdit === u.id && u.id !== meId ? (
@@ -146,27 +146,22 @@ export function Users({ meId }: { meId: string }) {
                 ) : (
                   <>
                     {ROLE_LABELS[u.role]}{' '}
-                    {u.id !== meId && <button type="button" className="link" disabled={patching || needsReload} onClick={() => setRoleEdit(u.id)}>تغيير</button>}
+                    {u.id !== meId && <button type="button" className="link row-link" disabled={patching || needsReload} onClick={() => setRoleEdit(u.id)}>تغيير</button>}
                   </>
                 )}
               </td>
               <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
-              <td>{fmt(u.last_login_at)}</td>
-              <td>
-                <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال — استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
-                  {u.active ? 'نشط (تعطيل)' : 'غير نشط (تفعيل)'}
+              <td className="cell-nowrap">{fmt(u.last_login_at)}</td>
+              <td className="cell-nowrap">
+                <StatusBadge>{u.active ? 'نشط' : 'غير نشط'}</StatusBadge>{' '}
+                <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
+                  {u.active ? 'تعطيل' : 'تفعيل'}
                 </button>
-                {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال — استنى لما يخلص.'}</DisabledReason>}
+                {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.'}</DisabledReason>}
               </td>
-              <td>
-                <div><button type="button" className="link" onClick={() => resetPw(u)}>
-                  كود استعادة
-                </button></div>
-                {u.totp_enabled && (
-                  <div><button type="button" className="link" onClick={() => reset2fa(u)}>
-                    مسح التحقق بخطوتين
-                  </button></div>
-                )}
+              <td className="cell-actions">
+                <button type="button" className="link" onClick={() => resetPw(u)}>كود استعادة</button>
+                {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>مسح التحقق بخطوتين</button>}
               </td>
             </tr>
           ))}

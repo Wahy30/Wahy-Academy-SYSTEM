@@ -152,7 +152,12 @@ th { background: var(--surface-2); color: var(--muted); font-weight: 700; font-s
 tbody tr { transition: background .12s; }
 tbody tr:hover { background: #f6faf8; }
 tbody tr:last-child td { border-bottom: 0; }
-td button.link { padding-inline: .35rem; font-weight: 700; white-space: normal; text-align: start; }
+td button.link { padding-inline: .35rem; font-weight: 700; white-space: nowrap; text-align: start; }
+/* QA (جيميناي 4 ديسمبر): «تغيير» تحت الدور كانت ملاصقة للنص — مسافة قبل أي رابط جوه خلية. */
+td button.link.row-link { margin-inline-start: .5rem; font-weight: 600; }
+/* أعمدة ما تتلفش: التاريخ وحالة الحساب وإجراءات الصف تفضل سطر واحد، والجدول بيسكرول أفقي بدل ما يتقص. */
+td.cell-nowrap, td.cell-actions { white-space: nowrap; }
+td.cell-actions button.link + button.link { margin-inline-start: .25rem; }
 /* الترقيم: عمود # أول كل جدول */
 table { counter-reset: row var(--row-start, 0); }
 table > tbody > tr { counter-increment: row; }

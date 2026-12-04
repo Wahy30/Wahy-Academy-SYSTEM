@@ -46,10 +46,14 @@ export interface BillingGaps {
 // remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
 const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
 export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
-// 80 صف للصفحة (مواصفة الليست الموحد، 4 ديسمبر 2026) + العدّ الإجمالي على نفس الفلاتر.
-export const BILLING_PAGE_SIZE=80;
+// 25 صف على الموبايل و80 على الديسكتوب (ملاحظة QA 5 ديسمبر) + العدّ الإجمالي على نفس الفلاتر في السيرفر.
+export const BILLING_PAGE_SIZE_DESKTOP=80, BILLING_PAGE_SIZE_MOBILE=25, BILLING_MOBILE_MAX_WIDTH=640;
+export function billingPageSize():number{
+  const w=typeof window==='undefined'?0:window.innerWidth;
+  return w>0&&w<=BILLING_MOBILE_MAX_WIDTH?BILLING_PAGE_SIZE_MOBILE:BILLING_PAGE_SIZE_DESKTOP;
+}
 function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true){
-  const q=new URLSearchParams({limit:String(BILLING_PAGE_SIZE)});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);return '?'+q;
+  const q=new URLSearchParams({limit:String(billingPageSize())});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
   const p=await api<Page<T>>('GET',path,undefined,signal);

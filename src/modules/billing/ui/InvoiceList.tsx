@@ -5,7 +5,7 @@ import { formatDate } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { BILLING_PAGE_SIZE, billingGaps, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
+import { billingGaps, billingPageSize, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
 import { moneyText } from './money';
 import { Badge, Money, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
 
@@ -111,8 +111,9 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
 
   const total = page?.total;
   // الندّافة بتعدّ صفوف الفواتير الصادرة بس (المسودات سطر إضافي فوق الصفحة، مش جزء من الإجمالي)
-  const from = cursors.length * BILLING_PAGE_SIZE + 1;
-  const to = invoicesRows.length ? cursors.length * BILLING_PAGE_SIZE + invoicesRows.length : from;
+  const pageSize = billingPageSize();
+  const from = cursors.length * pageSize + 1;
+  const to = invoicesRows.length ? cursors.length * pageSize + invoicesRows.length : from;
   useToolbar({
     actions: (canRecord(me) || (canRequestPayment && onRequestPayment)) ? <>
       {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>+ تسجيل دفعة</button>}

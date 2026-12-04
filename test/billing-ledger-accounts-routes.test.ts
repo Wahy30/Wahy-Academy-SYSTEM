@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { req, resetFamilies } from './support/families-harness';
 beforeAll(async () => { await resetFamilies(); });
 
-const make = (code: string, label = 'حساب تجريبي', account_type = 'asset') => ({ code, label, account_type, active: true });
+// الرقم المحاسبي إلزامي من 5:43 ص؛ كل حساب اختباري بياخد رقم فريد
+let n = 9000;
+const make = (code: string, label = 'حساب تجريبي', account_type = 'asset', number = String(++n)) => ({ code, label, account_type, active: true, number });
 describe('ledger account catalog routes', () => {
   it.each(['admin', 'sales', 'teacher'] as const)('%s cannot read or write the catalog', async (role) => {
     expect((await req('GET', '/billing/ledger/accounts', role)).status).toBe(403);
@@ -53,6 +55,18 @@ describe('0143: الرقم المحاسبي على الحساب', () => {
     expect(byCode.get('other_income')).toBe('4080');
     expect(byCode.get('tax')).toBe('5120');
     expect(byCode.get('fx_difference')).toBe('5070');
+  });
+});
+
+describe('رقم الحساب المحاسبي إلزامي وفريد عند الإنشاء', () => {
+  it('من غير رقم ← 400، برقم مكرر ← 409، برقم صالح ← الحساب بيتعمل بالرقم', async () => {
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_nonum', label: 'من غير رقم', account_type: 'asset', active: true })).status).toBe(400);
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_badnum', label: 'رقم غلط', account_type: 'asset', active: true, number: 'abc' })).status).toBe(400);
+    expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_dup', label: 'مكرر', account_type: 'asset', active: true, number: '1010' })).status).toBe(409);
+    const ok = await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_ok', label: 'محفظة برقم', account_type: 'asset', active: true, number: '1110' });
+    expect(ok.status).toBe(200);
+    const row = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts.find((a: { code: string }) => a.code === 'wallet_ok');
+    expect(row).toMatchObject({ number: '1110', label: 'محفظة برقم' });
   });
 });
 

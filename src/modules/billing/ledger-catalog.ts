@@ -1,6 +1,7 @@
 // Billing owns all catalog writes; owner-only. No routes or adapter activation from untrusted input.
 import { ulid } from '../../shared/ulid';
 import { invalid,conflict } from './validation';
+import { ApiError } from '../../contracts/api';
 import type { Ctx } from './service';
 import { fields,code,ref,label,flag,ledgerAuth,guardActor,commitCatalog } from './ledger-common';
 
@@ -21,12 +22,15 @@ export async function createLedgerAccount(ctx:Ctx,input:unknown){
   // M7: optional is_cash_type marks an account (cash, bank, gateway, wallet) that can receive and pay money. Asset accounts only.
   const rest=input&&typeof input==='object'&&!Array.isArray(input)?{...(input as Record<string,unknown>)}:input,cashRaw=rest&&typeof rest==='object'?(rest as Record<string,unknown>).is_cash_type:undefined;
   if(rest&&typeof rest==='object')delete (rest as Record<string,unknown>).is_cash_type;
-  const actor=await ledgerAuth(ctx,true),v=fields(rest,['code','label','account_type','active']),id=ulid(),at=ctx.now.toISOString(),c=code(v.code),name=label(v.label),kind=type(v.account_type),active=flag(v.active);
+  const actor=await ledgerAuth(ctx,true),v=fields(rest,['code','label','account_type','active','number']),id=ulid(),at=ctx.now.toISOString(),c=code(v.code),name=label(v.label),kind=type(v.account_type),active=flag(v.active);
+  // قرار أحمد (رِلي المنسق 5:43 ص): رقم محاسبي إلزامي وفريد — مفيش حساب من غير رقم ومفيش تكرار.
+  const num=accountNumber(v.number);
   if(cashRaw!==undefined&&typeof cashRaw!=='boolean')return invalid('is_cash_type must be boolean');
   const cashType=cashRaw===true?1:0;
   if(cashType===1&&kind!=='asset')return invalid('only an asset account can be a cash-type account');
   guardActor(ctx,actor);
-  ctx.tx.run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type) VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?8)',[id,c,name,kind,active,at,ctx.tx.actor,cashType],{entity:'ledger_accounts',entityId:id,action:'create',after:{code:c,label:name,account_type:kind,active,is_cash_type:cashType}});
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_accounts WHERE number=?1').bind(num).first())return conflict('رقم الحساب المحاسبي مستخدم بالفعل في حساب تاني.');
+  ctx.tx.run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type,number) VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?8,?9)',[id,c,name,kind,active,at,ctx.tx.actor,cashType,num],{entity:'ledger_accounts',entityId:id,action:'create',after:{code:c,number:num,label:name,account_type:kind,active,is_cash_type:cashType}});
   await commitCatalog(ctx);return {account_id:id};
 }
 export async function updateLedgerAccount(ctx:Ctx,input:unknown){
@@ -36,6 +40,11 @@ export async function updateLedgerAccount(ctx:Ctx,input:unknown){
   guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM ledger_accounts WHERE id=?1 AND updated_at=?2 AND label=?3 AND active=?4',[id,old.updated_at,old.label,old.active]);
   ctx.tx.run('UPDATE ledger_accounts SET label=?2,active=?3,updated_at=?4 WHERE id=?1',[id,name,active,ctx.now.toISOString()],{entity:'ledger_accounts',entityId:id,action:'update',before:{label:old.label,active:old.active},after:{label:name,active}});
   await commitCatalog(ctx);return {account_id:id};
+}
+/** رقم الحساب المحاسبي: ٤ أرقام على الأقل، أرقام لاتينية بس، ومفيش تكرار (قرار 5:43 ص). */
+function accountNumber(v:unknown){
+  if(typeof v!=='string'||!/^[0-9]{4,10}$/.test(v))throw new ApiError('validation','رقم الحساب المحاسبي مطلوب: من ٤ لـ١٠ أرقام.');
+  return v;
 }
 function stageVersion(ctx:Ctx,id:string,version:number,name:string,accountId:string,active:number){
   const versionId=ulid();

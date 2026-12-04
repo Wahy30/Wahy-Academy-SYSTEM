@@ -55,7 +55,7 @@ export const ledgerAccountsRoute: RouteHandler = async (c) => { const ctx = awai
 export const createLedgerAccountRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const b = body(await readJson(c.req.raw));
-  if (Object.keys(b).some((k) => !['code', 'label', 'account_type', 'active', 'is_cash_type'].includes(k))) return invalid('invalid account fields');
+  if (Object.keys(b).some((k) => !['code', 'label', 'account_type', 'active', 'is_cash_type', 'number'].includes(k))) return invalid('invalid account fields');
   return c.json(await createLedgerAccount(ctx, b));
 };
 export const updateLedgerAccountRoute: RouteHandler = async (c) => {

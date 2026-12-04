@@ -28,7 +28,7 @@ UPDATE ledger_accounts SET number = CASE code
   WHEN 'owner_current' THEN '3020'
   -- 4000 الإيرادات
   WHEN 'tuition' THEN '4010'
-  WHEN 'returns' THEN '4020'
+  WHEN 'returns' THEN '4020' -- مرتجعات ومسموحات الرسوم الدراسية
   WHEN 'discount' THEN '4030'
   WHEN 'registration' THEN '4040'
   WHEN 'courses' THEN '4050'

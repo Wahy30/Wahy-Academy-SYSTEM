@@ -6,7 +6,8 @@
 -- فئات المصروفات مش بتتعرب في الداتا: تاريخ الفئات append-only (trigger بيمنع أي UPDATE)، ولو أضفنا نسخة عربي جديدة
 -- بتدي version جديد فكل سطر قيد بيشاور على النسخة القديمة (fv_*_1) هيرفضه ledger_line_insert_guard اللي بيشترط
 -- إن category_version_id تكون أحدث نسخة. فأسماء الفئات بتفضل عربي من خريطة الواجهة (src/web/account-labels.ts).
--- الرجوع (rollback) اليدوي في db/rollback/0144_account_labels_ar.sql — بيرجّع الأسماء الإنجليزية.
+-- الرجوع (rollback) اليدوي في db/rollback/0144_account_labels_ar.sql — بيرجّع الأسماء الإنجليزية،
+-- وترتيب الرجوع: 0144 الأول ثم 0143 (0143 بيشيل عمود number اللي الشاشة بتعرضه).
 
 -- 1) الحسابات: الـ31 حساب كلهم.
 UPDATE ledger_accounts SET label = CASE code

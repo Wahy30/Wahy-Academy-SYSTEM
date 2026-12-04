@@ -253,6 +253,26 @@ describe('بوابة ولي الأمر', () => {
     expect(other.status).toBe(200); // مسار الطلب ليه عدّاده
   });
 
+  it('سباق حقيقي على نفس الرابط: جلسة واحدة بس ومفيش جلسة يتيمة', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'race@example.test' });
+    const t = await signIn('race@example.test');
+    const results = await Promise.all([1, 2, 3].map(() => portal('POST', '/portal/verify', { t })));
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((x) => x === 200).length).toBe(1);
+    expect(statuses.filter((x) => x !== 200).every((x) => x === 401 || x === 409)).toBe(true);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM portal_logins WHERE family_id = ?1 AND status = 'used'", c.family.id)).toBe(1);
+  });
+
+  it('توقيع لغرض تاني (إلغاء الاشتراك) مبيفتحش بوابة', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'purpose@example.test' });
+    const wrong = (await signLink(local, 'unsubscribe', ulid()))!;
+    expect((await portal('POST', '/portal/verify', { t: wrong })).status).toBe(401);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(0);
+  });
+
   it('الخروج بيلغي الجلسة', async () => {
     await enable(true); await linkGmail();
     await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'out@example.test' });

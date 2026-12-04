@@ -108,3 +108,38 @@ it('المعالجات جوه الصفحة: استخدام رصيد الأسرة
   expect(calls.some(c => c.url.includes('/billing/invoices/' + ID + '/ledger'))).toBe(true);
   expect(host.textContent).toContain('ذمم الأسر');
 });
+
+// قرار أحمد 4 Dec 2026: قسم «أرصدة متاحة» — كل رصيد بسطر (المبلغ والتاريخ و«إضافة»)، وبيختفي خالص لو مفيش أرصدة.
+const lot = (over: Record<string, unknown> = {}) => ({ id: 'L1', source_type: 'credit_note', reference: 'CN/2026/00012', original_amount: 30000, balance: 30000, reserved: 0, available: 30000, created_at: '2026-11-20T09:00:00.000Z', ...over });
+const withLots = (lots: unknown[]) => issued({ balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots }, actions: { ...issued().actions, apply_credit: { visible: true, allowed: true } } });
+
+it('فاتورة صادرة بأرصدة: القسم ظاهر بالمبلغ والتاريخ وزرار «إضافة»، والزرار يفتح الفورم ويحط المبلغ', { timeout: 20000 }, async () => {
+  await open(withLots([lot()]));
+  const section = host.querySelector('section.invoice-credit-lots')!;
+  expect(section).toBeTruthy();
+  expect(section.getAttribute('aria-label')).toBe('أرصدة متاحة');
+  expect(section.textContent).toContain('CN/2026/00012');
+  expect(section.textContent).toContain('300.00 USD');
+  expect(section.querySelector('time')?.textContent).toContain('2026');
+  const add = [...section.querySelectorAll('button')].find(b => b.textContent === 'إضافة') as HTMLButtonElement;
+  expect(add.disabled).toBe(false);
+  await act(async () => { add.click(); });
+  const form = host.querySelector('form[aria-label="استخدام رصيد الأسرة"]')!;
+  expect(form).toBeTruthy();
+  expect((form.querySelector('input') as HTMLInputElement).value).toBe('300.00');
+});
+
+it('مسودة بأرصدة: نفس القسم ظاهر', { timeout: 20000 }, async () => {
+  await open({ draft: { id: 'D1', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, family_name: 'أسرة محمد', lines: [] },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, apply_credit: { visible: true, allowed: true } },
+    balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots: [lot()] }, payments: null, credit_notes: null, chatter: [], notes: [] });
+  expect(host.querySelector('section.invoice-credit-lots')).toBeTruthy();
+  expect(host.textContent).toContain('أرصدة متاحة');
+});
+
+it('مفيش أرصدة: القسم مش موجود خالص', { timeout: 20000 }, async () => {
+  await open(withLots([]));
+  expect(host.querySelector('section.invoice-credit-lots')).toBeNull();
+  expect(host.textContent).not.toContain('أرصدة متاحة');
+  expect(host.textContent).toContain('رصيد الأسرة');
+});

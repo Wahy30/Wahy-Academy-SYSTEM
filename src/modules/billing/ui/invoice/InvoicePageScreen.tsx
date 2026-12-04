@@ -17,7 +17,7 @@ type Action = { visible: boolean; allowed: boolean; reason?: string };
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };
 type IssuedDoc = { invoice: { id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string }; reference?: string | null; family_name: string | null; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: Line[]; returned_as_credit?: number | null };
-type Lot = { id: string; reference?: string | null; balance?: number; reserved?: number; available?: number };
+type Lot = { id: string; reference?: string | null; balance?: number; reserved?: number; available?: number; created_at?: string };
 type LedgerView = { entries: { id: string; posting_date: string; posting_kind: string; source_type: string; currency: 'USD' | 'EGP'; amount: number; lines: { account_code: string | null; account_number?: string | null; account_label: string | null; debit: number; credit: number }[] }[] };
 type PageData = (DraftDoc extends never ? never : { draft: DraftDoc } | IssuedDoc) & {
   actions: Record<string, Action>;
@@ -64,6 +64,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const family = data && 'draft' in data ? data.draft.family_name : data?.family_name ?? null;
   const lines = useMemo(() => (isDraft ? (data as { draft: DraftDoc } | null)?.draft.lines : (data as IssuedDoc | null)?.lines) ?? [], [data, isDraft]);
   const actions = data?.actions ?? {};
+  // أرصدة متاحة للأسرة: بس اللي ليه رصيد فعلي، والقسم كله بيختفي لو القائمة فاضية.
+  const creditLots = (data?.balances?.lots ?? []).filter(l => typeof l.available === 'number' && l.available > 0);
   const btn = (key: string, label: string, onClick: () => void, cls = 'billing-secondary') => {
     const a = actions[key]; if (!a?.visible) return null;
     return <button type="button" className={cls} disabled={!a.allowed || busy} title={a.allowed ? undefined : a.reason} onClick={onClick}>{label}</button>;
@@ -103,6 +105,21 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           <div><dt>المتبقي للتحصيل</dt><dd>{note((data as IssuedDoc).remaining, currency)}</dd></div>
         </>}
       </dl>
+      {creditLots.length > 0 && <section className="invoice-credit-lots" aria-label="أرصدة متاحة">
+        {/* طلب أحمد 4 Dec 2026: كل رصيد دائن للأسرة بسطر — المبلغ وتاريخه وجنبه «إضافة»؛ والقسم بيختفي خالص لو مفيش أرصدة. */}
+        <h4>أرصدة متاحة</h4>
+        <ul>{creditLots.map(l => {
+          const a = actions.apply_credit, avail = l.available ?? 0;
+          return <li key={l.id}>
+            <span className="credit-lot-source">{l.reference ?? 'رصيد الأسرة'}</span>
+            <Money amount={avail} currency={currency} />
+            <time dateTime={l.created_at ?? undefined}>{formatInstant(l.created_at)}</time>
+            {a?.visible && <button type="button" className="billing-secondary" disabled={!a.allowed || busy} title={a.allowed ? undefined : a.reason}
+              onClick={() => { setCreditLot(l.id); setCreditAmount((avail / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</button>}
+          </li>;
+        })}</ul>
+        {blocked('apply_credit') && <p className="hint">{blocked('apply_credit')}</p>}
+      </section>}
       {!isDraft && data.balances && <section className="invoice-balances" aria-label="رصيد الأسرة">
         <h4>رصيد الأسرة</h4>
         {data.balances.balance === null || data.balances.available === null ? <p>الرصيد غير متاح حاليًا.</p> : <>

@@ -24,7 +24,7 @@ const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.ki
 const CREDIT_NOTES_SQL = `SELECT n.id,n.reference,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.debt_reduction,h.credit_amount
   FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id)
   WHERE n.invoice_id=?1 ORDER BY n.created_at,n.id LIMIT 50`;
-const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_amount,l.balance,
+const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_amount,l.balance,COALESCE((SELECT c.created_at FROM credit_ledger c WHERE c.id=l.id),'') AS created_at,
   COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0) AS reserved
   FROM credit_balance_lots l WHERE l.family_id=?1 AND l.currency=?2 ORDER BY l.id LIMIT 201`;
 const MANAGED_SQL = "SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
@@ -136,7 +136,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   // الأرصدة: لكل لوت — الرصيد، المحجوز (موافقة استرجاع قائمة لم تُنفّذ ولم تُلغَ)، والمتاح بعده. مفيش جمع بين عملات.
   let balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots: Record<string, unknown>[] } | null = null;
   if (g.finance) {
-    const lots = (await ctx.db.prepare(LOTS_SQL).bind(inv.family_id, inv.currency).all<{ id: string; source_type: string; source_id: string; currency: string; original_amount: number; balance: number; reserved: number }>()).results;
+    const lots = (await ctx.db.prepare(LOTS_SQL).bind(inv.family_id, inv.currency).all<{ id: string; source_type: string; source_id: string; currency: string; original_amount: number; balance: number; reserved: number; created_at: string }>()).results;
     const noteIds = lots.filter(l => l.source_type === 'credit_note').map(l => l.source_id);
     const revIds = lots.filter(l => l.source_type === 'payment_reversal').map(l => l.source_id);
     const noteRef = new Map<string, string | null>(noteIds.length ? (await ctx.db.prepare('SELECT id,reference FROM credit_notes WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(noteIds)).all<{ id: string; reference: string | null }>()).results.map(r => [r.id, r.reference]) : []);
@@ -148,7 +148,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     const maxApply = available !== null && typeof remaining === 'number' && remaining > 0 ? Math.min(available, remaining) : null;
     balances = {
       currency: inv.currency, balance, reserved, available, max_apply: maxApply,
-      lots: lots.map(l => ({ id: l.id, source_type: l.source_type, reference: l.source_type === 'credit_note' ? noteRef.get(l.source_id) ?? null : payRef.get(l.source_id) ?? null, original_amount: l.original_amount, balance: l.balance, reserved: l.reserved, available: l.balance - l.reserved })),
+      lots: lots.map(l => ({ id: l.id, source_type: l.source_type, reference: l.source_type === 'credit_note' ? noteRef.get(l.source_id) ?? null : payRef.get(l.source_id) ?? null, original_amount: l.original_amount, balance: l.balance, reserved: l.reserved, available: l.balance - l.reserved, created_at: l.created_at })), // إضافة بس: تاريخ الرصيد لشاشة «أرصدة متاحة»
     };
     // قرار أحمد: بيانات رصيد غير صالحة = «غير متاح» (null) وتتعطّل الأفعال، مش أصفار.
     if (!safe) balances = { currency: inv.currency, balance: null, reserved: null, available: null, max_apply: null, lots: [] };

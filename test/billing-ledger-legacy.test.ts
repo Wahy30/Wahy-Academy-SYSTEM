@@ -730,6 +730,12 @@ describe('Codex PR #24 review fixes',()=>{
   const putRate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,confirm_large_change:true,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:key()});
   const conv=(cid:string,egp:number)=>convertCurrency(ctx(admin),{conversion_id:cid,usd_account_id:'la_cash',egp_account_id:'la_bank',usd_amount:10000,egp_amount:egp,posting_date:'2026-01-10'});
   beforeEach(async()=>{await enable('fx_conversion');});
+  // عيب 1030 (5 ديسمبر): التحويل مايخرجش من حساب «تحت التحصيل لدى البوابات» — ده كان بيخلي 1030 دائن بلا أي مدين.
+  it('refuses the gateway clearing account as a conversion side',async()=>{
+    await putRate('2026-01-01',48_500_000);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:'la_gateway',egp_account_id:'la_bank',usd_amount:100,egp_amount:4800,posting_date:'2026-01-10'})).rejects.toThrow(/gateway clearing/);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:'la_cash',egp_account_id:'la_gateway',usd_amount:100,egp_amount:4800,posting_date:'2026-01-10'})).rejects.toThrow(/gateway clearing/);
+  });
   it('replays a conversion with its original reference rate even after a newer rate exists',async()=>{
     await putRate('2026-01-01',48_500_000);
     const cid=ulid(),first=await conv(cid,485000);

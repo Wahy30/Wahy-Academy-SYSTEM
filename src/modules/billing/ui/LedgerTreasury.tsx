@@ -47,6 +47,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt), cu = parseMinor(cUa), ce = parseMinor(cEa), w = parseMinor(wAmt);
   // جدول المطابقة: الرقم قبل الاسم زي باقي القوائم.
   const name = (id: string) => accounts.resource.status === 'ready' ? (() => { const a = accounts.resource.data.accounts.find((x) => x.account_id === id); return a ? (a.number ? a.number + ' ' + a.label : a.label) : id; })() : id;
+  // تحويل العملة مايخرجش من حساب «تحت التحصيل لدى البوابات» (عيب 1030)
+  const convertible = (a: Cash[]) => a.filter((x) => x.code !== 'gateway');
   const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.number ? x.number + ' ' + x.label : x.label}</option>)}</>;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>
@@ -81,9 +83,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <h3>تحويل عملة (دولار إلى جنيه)</h3>
         <p className="hint">بيتسجّل بالمبلغين الفعليين. الفرق عن سعر الصرف المرجعي بيروح على حساب فروق العملة، والدولار والجنيه مش بيتجمعوا.</p>
         <div className="billing-fields">
-          <label>حساب الدولار<select value={cU} onChange={(e) => setCU(e.target.value)}>{opts(a.accounts)}</select></label>
+          <label>حساب الدولار<select value={cU} onChange={(e) => setCU(e.target.value)}>{opts(convertible(a.accounts))}</select></label>
           <label>المبلغ بالدولار<input dir="ltr" inputMode="decimal" value={cUa} onChange={(e) => setCUa(e.target.value)} /></label>
-          <label>حساب الجنيه<select value={cE} onChange={(e) => setCE(e.target.value)}>{opts(a.accounts)}</select></label>
+          <label>حساب الجنيه<select value={cE} onChange={(e) => setCE(e.target.value)}>{opts(convertible(a.accounts))}</select></label>
           <label>المبلغ بالجنيه<input dir="ltr" inputMode="decimal" value={cEa} onChange={(e) => setCEa(e.target.value)} /></label>
           <DateField label="التاريخ" value={cDay} onChange={setCDay} />
         </div>

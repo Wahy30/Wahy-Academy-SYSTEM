@@ -3,7 +3,7 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
-export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null;was_returned?:boolean;replacement_reference?:string|null}
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;allocated?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null;was_returned?:boolean;replacement_reference?:string|null}
 export interface Payment {id:string;family_id:string;reference?:string|null;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
 export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
@@ -15,7 +15,7 @@ export interface Page<T> {rows:T[];next_cursor:string|null;total?:number}
 export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true;account_id?:string}
 /** QA-I13: the server warns on an equal payment (same family, currency, amount and invoice split within 7 days). A person can confirm it is a separate installment. */
 export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر 7 أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
-const PAYMENT_CONFLICTS={'possible duplicate':DUPLICATE_WARNING};
+const PAYMENT_CONFLICTS={'possible duplicate':DUPLICATE_WARNING,'allocation exceeds invoice remaining':'المبلغ المخصص أكبر من المتبقي على الفاتورة. راجع المتبقي وحاول تاني.'};
 export type Mode='record'|'request';
 export const admin=(me:Me)=>me.user.role==='owner'||me.user.role==='admin';
 export const readBilling=(me:Me)=>permissionScope(me,'billing.read')==='all';

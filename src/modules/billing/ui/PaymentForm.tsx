@@ -10,7 +10,7 @@ import { useMutation } from '../../../web/useMutation';
 import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/ui/client';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { DUPLICATE_WARNING, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
-import { parseMinor, splitMatches } from './money';
+import { moneyText, parseMinor, splitMatches } from './money';
 import { AllocationList, Badge, Money, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference } from './parts';
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
@@ -20,7 +20,7 @@ export function PaymentForm(props:Props){
   return <Form {...props}/>;
 }
 function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
-  const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[familyName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>cairoDateTimeInput(new Date().toISOString())),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
+  const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[pickedName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>cairoDateTimeInput(new Date().toISOString())),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
   const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[separate,setSeparate]=useState(false);
   const sequence=useRef(1),attempt=useRef<Draft|null>(null),mutation=useMutation(),busy=mutation.pending||mutation.uncertain||!!review||!!receipt;
   const [accountId,setAccountId]=useState(''),accounts=useResource(mode==='record'&&privileged?'cash-accounts':null,s=>cashAccounts(s));
@@ -28,11 +28,27 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const choices=useResource(privileged&&validId(family)?JSON.stringify([family,invoiceCursors]):null,s=>invoices(me,s,invoiceCursors.at(-1),family));
   const selectable=choices.resource.status==='ready'?choices.resource.data.rows.filter(i=>i.currency===currency&&(i.status==='open'||i.status==='partial')):[];
   const salesChoices=!privileged&&currency?billingGaps.salesInvoiceChoices(family,currency):null;
+  // QA المرحلة 2 (5 ديسمبر): اسم الأسرة والفاتورة كانوا «غير متاح» في المراجعة لما الشاشة تتفتح من فاتورة،
+  // لأن الاسم كان بيتسجل من تغيير القايمة بس. الاسم بيتقرأ دلوقتي من القوايم المحمّلة نفسها.
+  const familyName=pickedName||(families.resource.status==='ready'?families.resource.data.families.find(f=>f.id===family)?.parent_name??'':'');
+  const invoiceRef=(invoiceId:string):string|null=>{
+    const hit=selectable.find(a=>a.id===invoiceId)??(choices.resource.status==='ready'?choices.resource.data.rows.find(a=>a.id===invoiceId):undefined);
+    const label=hit?(hit as {reference?:string|null}).reference??null:null;
+    return label??(initialInvoice?.id===invoiceId?initialInvoice.reference??null:null);
+  };
   function resetLines(){setLines([{id:String(sequence.current++),invoice:'',amount:''}]);setInvoiceCursors([]);}
   function changeLine(id:string,patch:Partial<Line>){setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
   function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
-    const total=parseMinor(amount),paidAt=cairoInputToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0}));
+    const total=parseMinor(amount),paidAt=cairoInputToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
     if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة.');return;}
+    // QA المرحلة 2 (5 ديسمبر): تخصيص أكبر من المتبقي كان بيرجع رسالة حالة عامة. الرسالة بقت تقول المتبقي بالرقم.
+    const rows=choices.resource.status==='ready'?choices.resource.data.rows:[];
+    for(const a of allocations){
+      const row=rows.find(r=>r.id===a.invoice_id);
+      if(!row||typeof row.total!=='number')continue;
+      const left=row.total-(row.allocated??0);
+      if(a.amount>left){setError(`المبلغ المخصص أكبر من المتبقي على الفاتورة ${row.reference??''} — المتبقي ${moneyText(left,currency)}.`.replace('  ',' '));return;}
+    }
     const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations,...(mode==='record'&&accountId?{account_id:accountId}:{})};
     try{const previous=attempt.current;const same=previous&&JSON.stringify({...previous,idempotency_key:undefined})===JSON.stringify(facts);const draft:Draft={...facts,idempotency_key:same&&previous?previous.idempotency_key:crypto.randomUUID()};setReview(draft);}
     catch{setError('تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.');}
@@ -68,6 +84,6 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       {(!family || !currency) && <DisabledReason id="alloc-invoice-reason">{!family ? 'اختار الأسرة الأول عشان تقدر تختار الفاتورة.' : 'اختار العملة الأول عشان تقدر تختار الفاتورة.'}</DisabledReason>}
       <button type="button" className="billing-secondary" disabled={lines.length>=50} onClick={()=>setLines(old=>[...old,{id:String(sequence.current++),invoice:'',amount:''}])}>+ إضافة تخصيص</button>
     </fieldset><div className="billing-form-footer"><div><span className="hint">المبلغ المراد تسجيله</span><div><Money amount={parseMinor(amount)} currency={currency}/></div></div><button type="submit" className="primary-action" disabled={busy}>مراجعة {mode==='record'?'الدفعة':'الطلب'}</button></div></form>
-    {review&&<ConfirmDialog title={mode==='record'?'تأكيد تسجيل الدفعة':'تأكيد إرسال الطلب'} busy={mutation.pending} onCancel={()=>setReview(null)} onConfirm={()=>void send(review)} confirmLabel={mode==='record'?'تسجيل الدفعة':'إرسال الطلب'}><div className="billing-dialog"><p>تأكد من المبلغ والتخصيصات قبل المتابعة.</p><Money amount={review.amount} currency={review.currency}/><p>الأسرة: {familyName?<bdi>{familyName}</bdi>:<UnavailableInline/>}</p><AllocationList items={review.allocations} currency={review.currency}/></div></ConfirmDialog>}
+    {review&&<ConfirmDialog title={mode==='record'?'تأكيد تسجيل الدفعة':'تأكيد إرسال الطلب'} busy={mutation.pending} onCancel={()=>setReview(null)} onConfirm={()=>void send(review)} confirmLabel={mode==='record'?'تسجيل الدفعة':'إرسال الطلب'}><div className="billing-dialog"><p>تأكد من المبلغ والتخصيصات قبل المتابعة.</p><Money amount={review.amount} currency={review.currency}/><p>الأسرة: {familyName?<bdi>{familyName}</bdi>:<UnavailableInline/>}</p><AllocationList items={review.allocations} currency={review.currency} label="هيتوزع على الفواتير دي"/><p className="hint">الحالة بعد التسجيل بتتحدد وقت الحفظ.</p></div></ConfirmDialog>}
   </section>;
 }

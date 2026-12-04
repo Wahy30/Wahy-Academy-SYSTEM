@@ -28,6 +28,11 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
 export function LabelSelect({ label, value, options, onChange, required, disabled, id, message }: { label: string; value: string; options: readonly Label[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean; id?: string; message?: string }) {
   return <label>{label}<select id={id} value={value} required={required} disabled={disabled} aria-invalid={message ? true : undefined} onChange={e => onChange(e.target.value)}><option value="">اختار</option>{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select>{message && <span className="field-error">{message}</span>}</label>;
 }
+/** حقل تاريخ ووقت موحّد بتوقيت القاهرة (قرار المنسق 3:31 م): شكل واحد في كل الشاشات بدل حقول native متفرقة. */
+export function CairoDateTimeField({ label, value, onChange, disabled, required }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean }) {
+  return <label>{label}<input type="datetime-local" dir="ltr" step={60} required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
+}
+
 export function ConfirmDialog({ title, children, busy = false, confirmDisabled = false, onCancel, onConfirm, confirmLabel = 'تأكيد' }: { title: string; children: ReactNode; busy?: boolean; confirmDisabled?: boolean; onCancel: () => void; onConfirm: () => void; confirmLabel?: string }) {
   const ref = useRef<HTMLDialogElement>(null), titleId = useId();
   useEffect(() => {

@@ -6,6 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { formatDate } from '../../../web/format';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -31,6 +32,8 @@ export function ExchangeRates({ me }: { me: Me }) {
   const owner = canChangePeriodLock(me);
   const [from, setFrom] = useState<string>('USD'), [date, setDate] = useState(today()), [rate, setRate] = useState(''), [src, setSrc] = useState<'cbe' | 'bank' | 'other'>('cbe'), [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [key, setKey] = useState(() => crypto.randomUUID()), [confirmLarge, setConfirmLarge] = useState(false), [askConfirm, setAskConfirm] = useState(false);
   const to = from === 'USD' ? 'EGP' : 'USD', scaled = scaleRate(rate), dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  // سبب التعطيل مكتوب في سطر ظاهر (B8) — واحد بس، أول حاجة ناقصة.
+  const saveReason = busy ? 'الطلب شغال دلوقتي.' : scaled === null ? 'اكتب السعر الأول (رقم موجب، 6 أرقام بعد العلامة كحد أقصى).' : !dateOk ? 'اختار تاريخ السريان.' : reference.trim().length < 3 ? 'اكتب مرجع السعر (3 حروف على الأقل).' : null;
   const { resource, reload } = useResource(['exchange-rates', me.user.id, from].join(':'), (s) => api<{ rates: RateRow[] }>('GET', `/billing/exchange-rates?from_currency=${from}&to_currency=${to}`, undefined, s));
   async function save() {
     if (scaled === null || !dateOk) return;
@@ -54,7 +57,7 @@ export function ExchangeRates({ me }: { me: Me }) {
       {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
       {askConfirm && <label className="billing-check"><input type="checkbox" checked={confirmLarge} onChange={(e) => setConfirmLarge(e.target.checked)} /> أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%</label>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-      <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} onClick={() => void save()}>تسجيل</button>
+      <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} {...reasonAttrs(saveReason, 'fx-save-reason')} onClick={() => void save()}>تسجيل</button>{saveReason && <DisabledReason id="fx-save-reason">{saveReason}</DisabledReason>}
     </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}
   </section>;
 }

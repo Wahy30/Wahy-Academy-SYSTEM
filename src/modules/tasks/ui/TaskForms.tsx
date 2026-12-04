@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
+import { CairoDateTimeField } from '../../../web/components';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -40,7 +41,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
         </select></label>
         {scope==='family'&&<FamilyField key={type} me={me} value={family} onChange={setFamily} busy={busy} contact={type==='followup'}/>}
         {scope==='teacher'&&<TeacherField me={me} value={teacher} onChange={setTeacher} busy={busy}/>}
-        <label>موعد المهمة بتوقيت القاهرة<input type="datetime-local" dir="ltr" value={when} onChange={e=>setWhen(e.target.value)} required/></label>
+        <CairoDateTimeField label="موعد المهمة بتوقيت القاهرة" value={when} onChange={setWhen} required/>
         <AssigneeField me={me} scope={scope} value={assignee} onChange={setAssignee} busy={busy}/>
       </div>
     </fieldset>
@@ -73,7 +74,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     {action==='complete'&&<p>تأكيد إن المهمة اتنفذت. الإجراء بيغير حالة المهمة فقط، ومبيغيرش حالة الأسرة أو الاشتراك.</p>}
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}
     {action==='reschedule'&&<div className="sales-fields">
-      <label>الموعد الجديد بتوقيت القاهرة<input type="datetime-local" dir="ltr" value={when} disabled={busy} onChange={e=>setWhen(e.target.value)} required/></label>
+      <CairoDateTimeField label="الموعد الجديد بتوقيت القاهرة" value={when} onChange={setWhen} disabled={busy} required/>
       {when&&!due&&<p role="alert">الموعد غير صالح بتوقيت القاهرة.</p>}
     </div>}
     <div className="screen-actions">

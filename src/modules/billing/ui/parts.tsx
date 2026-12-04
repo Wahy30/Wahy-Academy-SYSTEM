@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import type { Resource } from '../../../web/useResource';
 import { moneyText } from './money';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
@@ -27,7 +28,9 @@ export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{la
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">غير متاح</span>;}
 export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){
-  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} onClick={()=>{if(next)onNext(next);}}>التالية</button></div>;
+  // سبب التعطيل مكتوب في سطر ظاهر (B8) — واحد بس في المرة.
+  const why = count === 0 && !next ? 'مفيش صفحات تانية.' : count === 0 ? 'دي أول صفحة.' : !next ? 'مفيش صفحة تالية.' : null;
+  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} {...reasonAttrs(why, 'pager-reason')} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} {...reasonAttrs(why, 'pager-reason')} onClick={()=>{if(next)onNext(next);}}>التالية</button>{why && <DisabledReason id="pager-reason">{why}</DisabledReason>}</div>;
 }
 // رقم الفاتورة المقروء بدل المعرّف الداخلي؛ ولو مش موجود «غير متاح» (أحمد 1:11 ص).
 export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){

@@ -26,16 +26,19 @@ export async function mountNavbar(target, { menus, onSelect, isSmall, session })
     getMenu: () => undefined,
     selectMenu: (menu) => { if (menu && menu.page) onSelect(menu); },
   };
-  const env = {
-    bus,
-    debug: false,
-    services: {
+  // أي خدمة أودو تانية (hotkey, popover, notification, dialog…) بتترجع كائن فاضي بدل ما ترمي
+  // «Service X is not available» وتوقف الرسم كله.
+  const stub = (name) => new Proxy(function () {}, {
+    get(target, prop) { return prop in target ? target[prop] : stub(name + '.' + String(prop)); },
+  });
+  const base = {
       menu: menuService,
       ui: { bus, isSmall: !!isSmall, size: isSmall ? 1 : 3, activeElement: null, block() {}, unblock() {} },
       action: { doAction: async () => {} },
       pwa: { isScopedApp: false, isSupported: false },
-    },
   };
+  const services = new Proxy(base, { has: () => true, get: (target, prop) => (prop in target ? target[prop] : stub(String(prop))) });
+  const env = { bus, debug: false, services };
   // الجزيرة ممنوع تسقّط الشل: أي خطأ بيتكتب جوه الحاوية نفسها وبيظهر في الشكل بدل شاشة بيضاء
   try {
     globalThis.__wahyOwl = { mount, NavBar, env, xml: { ...inlineTemplates, ...xmlTemplates } };

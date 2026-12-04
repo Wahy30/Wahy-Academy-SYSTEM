@@ -138,7 +138,7 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     window.history.replaceState({ who: 'fictional-user-someone-else' }, '', '#/users'); // محاكاة مدخل من جلسة مستخدم سابق
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(title()).not.toBe('المستخدمين');
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/launcher');
   });
   it('popstate to an UNTAGGED entry is the user\'s own hash navigation: follows the hash, and the entry gets tagged (C1 + D-ADD-01)', async () => {
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
@@ -178,7 +178,7 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     await act(async () => { window.history.forward(); await new Promise((r) => setTimeout(r, 20)); }); // entry1
     await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 20)); }); // رجوع حقيقي للمدخل الأجنبي
     expect(title()).not.toBe('المستخدمين');
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/launcher');
   });
   it('a malformed hash on boot shows home, not a white screen (H2)', async () => {
     window.history.replaceState(null, '', '/#/families/%E0%A4%A');
@@ -197,18 +197,18 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     window.history.replaceState(null, '', '/#/not-a-page');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('الأقسام');
   });
   it('navigation writes the hash and popstate restores the previous page (Back never reaches login)', async () => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('الأقسام');
     await click('المستخدمين');
     expect(title()).toBe('المستخدمين');
     expect(window.location.hash).toBe('#/users');
     await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 20)); });
-    expect(title()).toBe('الرئيسية'); // Back رجع للرئيسية جوه التطبيق
+    expect(title()).toBe('الأقسام'); // Back رجع للرئيسية جوه التطبيق
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي');
   });
 });

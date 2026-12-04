@@ -77,7 +77,7 @@ describe('App permission and session boundaries', () => {
   it('clears_data_when_user_changes', async () => {
     await render(); await click('المستخدمين'); expect(host.querySelector('main h2')).not.toBeNull();
     me = fakeMe('owner', 'fictional-user-b'); await focus();
-    expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main')?.textContent).toContain('أهلًا');
+    expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main')?.textContent).toContain('اختر القسم');
   });
   it('clears_page_state_after_permission_change', async () => {
     await render(); await click('الإعدادات');

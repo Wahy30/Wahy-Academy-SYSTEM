@@ -69,6 +69,14 @@ describe('لينك مباشر في الهاش', () => {
     expect(window.location.hash).toBe('#/users');
   });
 
+  it('#/home لسه بيفتح داشبورد الأكاديمية (الافتراضي بقى #/launcher)', async () => {
+    window.history.replaceState(null, '', '/#/home');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+    expect(window.location.hash).toBe('#/home');
+  });
+
   it('هاش لصفحة مش معروفة بيرجع للرئيسية', async () => {
     window.history.replaceState(null, '', '/#/notAPage');
     boot('owner');

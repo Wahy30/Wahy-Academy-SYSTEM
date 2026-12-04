@@ -51,6 +51,17 @@ describe('0144: الأسماء عربي في البيانات نفسها', () =>
   });
 });
 
+describe('أسماء فئات المصروفات عربي على حدود الاستجابة (البيانات إنجليزي)', () => {
+  it('قوائم فئات المصروفات (شاشة المصروفات وشاشة المرتبات) بترجع عربي', async () => {
+    for (const path of ['/billing/expense-categories', '/billing/payroll/categories']) {
+      const rows = (await req('GET', path, 'owner')).json.rows as { code: string; label: string }[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.some((r) => /^[A-Za-z ]+$/.test(r.label))).toBe(false);
+      expect(rows.find((r) => r.code === 'teacher_pay')!.label).toBe('مرتبات المدرسين');
+    }
+  });
+});
+
 describe('0143: الرقم المحاسبي على الحساب', () => {
   it('كل حساب معروف بيرجع رقمه المحاسبي، والحساب الجديد من غير رقم بيرجع null (الشاشة بتعرض «غير متاح»)', async () => {
     const rows = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts as { code: string; number: string | null }[];

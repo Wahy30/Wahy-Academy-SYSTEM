@@ -1,3 +1,4 @@
+import { categoryLabel } from './account-labels';
 // Phase F2. Atomic manual payroll recognition, settlement and historical void.
 import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -124,6 +125,6 @@ export async function readPayrollByPeriod(ctx:Ctx,input:unknown){
   if(movements.length>500)return conflict('payroll period requires a narrower selection');
   const groups=new Map<string,{category_code:string;recognized_amount:number;paid_amount:number;movements:Movement[]}>();
   let recognized=0,paid=0;
-  for(const m of movements){let g=groups.get(m.category_code);if(!g){g={category_code:m.category_code,recognized_amount:0,paid_amount:0,movements:[]};groups.set(m.category_code,g);}g.recognized_amount=add(g.recognized_amount,m.recognized_amount);g.paid_amount=add(g.paid_amount,m.paid_amount);g.movements.push(m);recognized=add(recognized,m.recognized_amount);paid=add(paid,m.paid_amount);}
+  for(const m of movements){m.category_label=categoryLabel(m.category_code,m.category_label) as string;let g=groups.get(m.category_code);if(!g){g={category_code:m.category_code,recognized_amount:0,paid_amount:0,movements:[]};groups.set(m.category_code,g);}g.recognized_amount=add(g.recognized_amount,m.recognized_amount);g.paid_amount=add(g.paid_amount,m.paid_amount);g.movements.push(m);recognized=add(recognized,m.recognized_amount);paid=add(paid,m.paid_amount);}
   return {period_start:start,period_end:end,currency:cur,recognized_amount:recognized,paid_amount:paid,categories:[...groups.values()].sort((a,b)=>a.category_code<b.category_code?-1:a.category_code>b.category_code?1:0)};
 }

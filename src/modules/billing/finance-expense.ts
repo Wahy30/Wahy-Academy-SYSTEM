@@ -2,6 +2,7 @@
 // Adapters over expenses.ts / expense-ledger.ts / ad-spend.ts; projections are allowlisted, no history/journals/payments leak.
 import type { Ctx } from './service';
 import { conflict, invalid } from './validation';
+import { categoryLabel } from './account-labels';
 import { EXPENSE_CATEGORY_LIST_SQL, expenseState, createExpense, reviseExpense, cancelExpense } from './expenses';
 import { confirmExpense, readExpense, voidExpense } from './expense-ledger';
 import { createAdSpendAccount, enterManualAdSpend } from './ad-spend';
@@ -11,7 +12,7 @@ const MAX_ROWS = 500;
 export async function categoryRows(ctx: Ctx) {
   const rows = (await ctx.db.prepare(EXPENSE_CATEGORY_LIST_SQL).all<{ code: string; label: string }>()).results;
   if (rows.length > MAX_ROWS) return conflict('category catalog exceeds 500 rows');
-  return rows.map((r) => ({ code: r.code, label: r.label }));
+  return rows.map((r) => ({ code: r.code, label: categoryLabel(r.code, r.label) }));
 }
 export async function expenseCategories(ctx: Ctx) { return { can_manage: true, rows: await categoryRows(ctx) }; }
 function only(v: Record<string, unknown>, keys: readonly string[]) {

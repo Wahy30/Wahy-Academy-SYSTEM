@@ -561,3 +561,5 @@ th.cell-actions { background: var(--surface-2); }
 .shell-apps { position: relative; flex: none; }
 .shell-apps-menu { inset-inline-start: 0; min-width: 13rem; }
 .shell-apps-menu button { text-align: start; }
+/* سبب تعطيل أسهم الندّافة سطر هادي رمادي، مش شريط تحذير */
+.cp-reasons .disabled-reason { color: var(--muted); font-size: .74rem; font-weight: 500; }

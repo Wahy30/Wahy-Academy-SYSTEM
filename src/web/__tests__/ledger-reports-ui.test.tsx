@@ -9,7 +9,7 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجر
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const line = { line_id: 'l1', journal_id: 'j1', source_type: 'invoice', posting_date: '2026-11-03', debit: 1000, credit: 0, account_code: 'receivable' };
 const report = { kind: 'trial_balance', currency: 'USD', period_start: '2026-12-01', period_end: '2026-12-01', total: { debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0 }, line_count: 2, row_count: 1, next_cursor: null,
-  rows: [{ key: '["a"]', account_code: 'receivable', account_type: 'asset', category_code: null, source_type: null, debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0, normal_balance: 0, line_count: 300, lines: [line], lines_truncated: true, journal_ids: ['j1'] }] };
+  rows: [{ key: '["a"]', account_code: 'receivable', account_number: '1040', account_label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset', category_code: null, source_type: null, debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0, normal_balance: 0, line_count: 300, lines: [line], lines_truncated: true, journal_ids: ['j1'] }] };
 const checklist = (locked: boolean) => ({ period: '2026-11', version: locked ? 1 : 0, locked, issue_count: 0, draft_journal_count: 0, ready: true, can_close: !locked, can_reopen: locked });
 describe('ledger reports screen', () => {
   let host: HTMLDivElement, root: Root;
@@ -54,13 +54,39 @@ describe('ledger reports screen', () => {
   });
 
   it('عمود «الرقم» في ميزان المراجعة وقائمة الدخل، والاسم بيتطبع مرة واحدة لو الفئة نفس الحساب (بنود ٤ و٥)', async () => {
-    const accounts = { accounts: [{ code: 'receivable', label: 'مدينو الرسوم', number: '1040' }, { code: 'discount', label: 'خصم مسموح به', number: '5020' }] };
-    const twice = { ...report, rows: [{ ...report.rows[0], key: '["d"]', account_code: 'discount', category_code: 'discount', source_type: 'invoice' }] };
-    const fetch = vi.fn(async (u: string) => String(u).includes('/billing/ledger/accounts') ? json(accounts) : String(u).includes('/checklist') ? json(checklist(false)) : String(u).includes('/reports') ? json(twice) : json({}));
+    const twice = { ...report, rows: [{ ...report.rows[0], key: '["d"]', account_code: 'discount', account_number: '5020', account_label: 'خصم مسموح به', category_code: 'discount', category_label: 'خصم مسموح به', source_type: 'invoice' }] };
+    const fetch = vi.fn(async (u: string) => String(u).includes('/billing/ledger/accounts') ? json({ accounts: [] }) : String(u).includes('/checklist') ? json(checklist(false)) : String(u).includes('/reports') ? json(twice) : json({}));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerReports me={me('admin')} />));
     expect(Array.from(host.querySelectorAll('th')).some((t) => t.textContent === 'الرقم')).toBe(true);
     expect(host.textContent).toContain('5020');
     expect((host.textContent ?? '').match(/خصم مسموح به/g)?.length).toBe(1);
+  });
+  // بند ٣: أرقام التقارير للأدمن من صف التقرير نفسه، مش من كتالوج المالك.
+  it('an admin whose account catalog is forbidden still sees the report row number and name from the report response', async () => {
+    const fetch = vi.fn(async (u: string) => {
+      if (String(u).includes('/billing/ledger/accounts')) return json({ error: { code: 'forbidden', message: 'forbidden' } }, 403);
+      if (String(u).includes('/checklist')) return json(checklist(false));
+      if (String(u).includes('/reports')) return json(report);
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerReports me={me('admin')} />));
+    const cells = [...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent ?? '');
+    expect(cells.some((c) => c.includes('1040'))).toBe(true);
+    expect(cells.some((c) => c.includes('مدينو الرسوم الدراسية (الأسر)'))).toBe(true);
+    expect(host.textContent).not.toContain('غير متاح');
+  });
+  it('a failed report shows an error, never an empty grid of numbers', async () => {
+    const fetch = vi.fn(async (u: string) => {
+      if (String(u).includes('/billing/ledger/accounts')) return json({ error: { code: 'forbidden', message: 'forbidden' } }, 403);
+      if (String(u).includes('/checklist')) return json(checklist(false));
+      if (String(u).includes('/reports')) return json({ error: { code: 'internal', message: 'failed' } }, 500);
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerReports me={me('admin')} />));
+    expect(host.querySelector('tbody')).toBeNull();
+    expect(host.textContent).not.toContain('1040');
   });
 });

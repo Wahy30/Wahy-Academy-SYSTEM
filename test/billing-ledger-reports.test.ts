@@ -22,9 +22,10 @@ import { createPayroll } from '../src/modules/billing/payroll';
 import { confirmPayroll,recordPayrollPayment } from '../src/modules/billing/payroll-ledger';
 import { createAdSpendAccount,ingestAdSpend } from '../src/modules/billing/ad-spend';
 import { backfillAdSpend } from '../src/modules/billing/ad-spend-ledger';
-import { readLedgerReport,readLedgerJournal,compareKeys,MAX_RESPONSE_LINES } from '../src/modules/billing/ledger-reports';
+import { readLedgerReport,readLedgerJournal,compareKeys,reportOrderKey,MAX_RESPONSE_LINES } from '../src/modules/billing/ledger-reports';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
+import { listReconciliations } from '../src/modules/billing/ledger-treasury';
 import { createCard,resetFamilies } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
@@ -122,6 +123,47 @@ describe('Phase H unified ledger reports and close',()=>{
       expect(normal?.revenue).toBe(-100);expect(opposite?.revenue).toBe(100);
       expect(special?.revenue).toBe(-100);
     }
+  });
+  // ترتيب التقارير بين الصفحات + الرقم 0000 + أرقام الصفوف من مسار التقرير (اقتراح كودكس/دوت/شات جي بي تي، 4 Dec 2026)
+  it('orders report rows by account number on the server across pages, keeps 0000 before 0001, missing numbers last, and carries the number and label on every row',async()=>{
+    expect(compareKeys(reportOrderKey('0000','["z"]'),reportOrderKey('0001','["a"]'))).toBeLessThan(0);
+    expect(compareKeys(reportOrderKey('1010','["z"]'),reportOrderKey(null,'["a"]'))).toBeLessThan(0);
+    await enable('invoice');
+    const mk=(id:string,code:string,label:string,number:string|null)=>run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type,number) VALUES(?1,?2,?3,\'asset\',1,?4,\'user:test\',?4,0,?5)',id,code,label,at,number);
+    await mk('la_zz_zero','zz_test_zero','حساب صفر','0000');
+    await mk('la_aa_one','aa_test_one','حساب واحد','0001');
+    await mk('la_mm_five','mm_test_five','حساب خمسة','5000');
+    await mk('la_nn_none','nn_test_none','حساب بلا رقم',null);
+    const post=async(account:string,date:string)=>postJournal(ctx(admin),{source_type:'invoice',source_id:ulid(),posting_kind:'issue',posting_date:date,currency:'USD',reversal_of:null,lines:[
+      {account_id:account,category_version_id:null,currency:'USD',debit:100,credit:0,reverses_line_id:null},
+      {account_id:'la_opening_equity',category_version_id:null,currency:'USD',debit:0,credit:100,reverses_line_id:null}]});
+    await post('la_zz_zero','2026-01-05');await post('la_zz_zero','2026-01-06');await post('la_aa_one','2026-01-07');
+    await post('la_mm_five','2026-01-08');await post('la_nn_none','2026-01-09');
+    const full=(await report('trial_balance')).rows;
+    const numbers=full.map(r=>r.account_number).filter((n):n is string=>n!==null);
+    expect(numbers).toEqual([...numbers].sort());
+    expect(full.findIndex(r=>r.account_number==='0000')).toBeLessThan(full.findIndex(r=>r.account_number==='0001'));
+    const firstMissing=full.findIndex(r=>r.account_number===null);
+    expect(firstMissing).toBeGreaterThan(-1);
+    expect(full.slice(firstMissing).every(r=>r.account_number===null)).toBe(true);
+    const zero=full.find(r=>r.account_number==='0000')!;
+    expect(zero).toMatchObject({account_label:'حساب صفر',account_code:'zz_test_zero'});
+    // نفس الصف مرتين لنفس الحساب في الصفحات: التجميع بيطلع صف واحد لكل حساب، والتقسيم مش بيكرر ولا بيسيب حاجة.
+    const pages:typeof full=[];let after:string|null=null;
+    for(let i=0;i<40;i++){const page=await report('trial_balance','USD','2026-01-01','2026-01-31',2,after);pages.push(...page.rows);after=page.next_cursor;if(!after)break;}
+    expect(pages).toEqual(full);
+    expect(new Set(pages.map(r=>r.key)).size).toBe(pages.length);
+  });
+  it('orders monthly reconciliation rows by account number with the unnumbered account last, currency after number',async()=>{
+    const mk=(id:string,code:string,label:string,number:string|null)=>run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type,number) VALUES(?1,?2,?3,\'asset\',1,?4,\'user:test\',?4,1,?5)',id,code,label,at,number);
+    await mk('la_zz_rec_a','zz_rec_a','ألف','3000');
+    await mk('la_zz_rec_b','zz_rec_b','باء','1000');
+    await mk('la_zz_rec_c','zz_rec_c','جيم',null);
+    const rec=(id:string,account:string,currency:string)=>run('INSERT INTO account_reconciliations(id,account_id,currency,period,statement_balance,ledger_balance,difference,reconciled,created_at,created_by) VALUES(?1,?2,?3,\'2026-01\',0,0,0,1,?4,\'user:test\')',id,account,currency,at);
+    await rec(ulid(),'la_zz_rec_a','EGP');await rec(ulid(),'la_zz_rec_b','USD');await rec(ulid(),'la_zz_rec_b','EGP');await rec(ulid(),'la_zz_rec_c','EGP');
+    const list=await listReconciliations(ctx(admin),{period:'2026-01'});
+    const mine=list.accounts.filter(a=>a.account_id.startsWith('la_zz_rec_'));
+    expect(mine.map(a=>[a.number,a.currency])).toEqual([['1000','EGP'],['1000','USD'],['3000','EGP'],[null,'EGP']]);
   });
   it('empty reports, strict currency/range/page and authorization; missing journal rejects',async()=>{
     const input={kind:'trial_balance',currency:'USD',period_start:'2026-01-01',period_end:'2026-01-31',limit:100,after:null};

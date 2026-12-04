@@ -12,11 +12,11 @@ const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'غير متاح';
 // بند ٥: عمود رقم في ميزان المراجعة وقائمة الدخل بس.
 const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true, cash_movements: true, balances: true };
-// اسم الحساب مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
-const numOrder = (row: ReportRow, nums: Record<string, string>) => Number(nums[row.account_code ?? ''] ?? '') || Number.MAX_SAFE_INTEGER;
-const name = (r: ReportRow, acct: Record<string, string>) => {
+// الرقم والاسم من صف التقرير نفسه (مسار التقارير المحمي) — مش من كتالوج الحسابات المخصص للمالك.
+// الاسم مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
+const name = (r: ReportRow) => {
   if (r.source_type && !r.account_code) return srcName(r.source_type);
-  const account = r.account_code ? acctName(acct, r.account_code) : '';
+  const account = r.account_label && r.account_label.trim() ? r.account_label : r.account_code ? 'غير متاح' : '';
   const category = r.category_label ?? '';
   const shown = category && category !== account ? account + ' / ' + category : account;
   return shown + (r.source_type ? ' (' + srcName(r.source_type) + ')' : '');
@@ -58,7 +58,7 @@ function Reports({ me }: { me: Me }) {
       <p className="hint">{r.row_count.toLocaleString('en-US')} صف من {r.line_count.toLocaleString('en-US')} سطر. {kind === 'balances' ? 'الرصيد تراكمي لحد التاريخ ده.' : ''}</p>
       {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش حركة مرحَّلة في الفترة دي.</p> : <Table label={REPORT_LABELS[kind]}>
         <thead><tr>{NUM_COL[kind] && <th scope="col">الرقم</th>}<th scope="col">البند</th>{kind === 'trial_balance' && <><th scope="col">مدين</th><th scope="col">دائن</th></>}{kind === 'income_statement' && <><th scope="col">إيراد</th><th scope="col">مصروف</th></>}{kind === 'cash_movements' && <><th scope="col">داخل</th><th scope="col">خارج</th><th scope="col">الصافي</th></>}{kind === 'balances' && <th scope="col">الرصيد</th>}<th scope="col">الأسطر</th></tr></thead>
-        <tbody>{[...r.rows].sort((a, b) => numOrder(a, acctNums) - numOrder(b, acctNums)).map((x) => <RowView key={x.key} kind={kind} cur={currency} row={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)} onJournal={setJournal} acct={acctNames} nums={acctNums} />)}</tbody>
+        <tbody>{r.rows.map((x) => <RowView key={x.key} kind={kind} cur={currency} row={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)} onJournal={setJournal} acct={acctNames} />)}</tbody>
         {kind !== 'balances' && <tfoot><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}<td /></tr>
           {kind === 'income_statement' && <tr>{NUM_COL[kind] && <td />}<th scope="row">صافي الدخل</th><td colSpan={NUM_COL[kind] ? 2 : 3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</tfoot>}
         {kind === 'balances' && <tfoot><tr><td colSpan={4} className="hint">مفيش إجمالي في الأرصدة: الحسابات أنواع مختلفة (أصول والتزامات) ومش بيتجمعوا في رقم واحد.</td></tr></tfoot>}
@@ -68,9 +68,9 @@ function Reports({ me }: { me: Me }) {
     {journal && <JournalView me={me} id={journal} onClose={() => setJournal(null)} acct={acctNames} />}
   </section>;
 }
-function RowView({ kind, cur, row, open, onToggle, onJournal, acct, nums }: { kind: ReportKind; cur: Cur; row: ReportRow; open: boolean; onToggle: () => void; onJournal: (id: string) => void; acct: Record<string, string>; nums: Record<string, string> }) {
+function RowView({ kind, cur, row, open, onToggle, onJournal, acct }: { kind: ReportKind; cur: Cur; row: ReportRow; open: boolean; onToggle: () => void; onJournal: (id: string) => void; acct: Record<string, string> }) {
   return <><tr>
-    {NUM_COL[kind] && <td dir="ltr">{row.account_code && nums[row.account_code] ? nums[row.account_code] : 'غير متاح'}</td>}<th scope="row">{name(row, acct)}</th>
+    {NUM_COL[kind] && <td dir="ltr">{row.account_number ?? 'غير متاح'}</td>}<th scope="row">{name(row)}</th>
     {kind === 'trial_balance' && <><td><Money amount={row.debit} currency={cur} /></td><td><Money amount={row.credit} currency={cur} /></td></>}
     {kind === 'income_statement' && <><td><Money amount={row.revenue} currency={cur} /></td><td><Money amount={row.expense} currency={cur} /></td></>}
     {kind === 'cash_movements' && <><td><Money amount={row.cash_in} currency={cur} /></td><td><Money amount={row.cash_out} currency={cur} /></td><td><Money amount={row.cash_net} currency={cur} /></td></>}

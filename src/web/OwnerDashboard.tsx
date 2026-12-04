@@ -108,7 +108,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
         <State r={revenue.resource} retry={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</State>
       </Panel>}
 
-      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
+      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`بأساس أول محادثة: أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
         <State r={funnel.resource} retry={funnel.reload}>{f => !f.available ? <p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب؛ الأرقام غير متاحة مش صفر.</p>
           : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</State>
       </Panel>}

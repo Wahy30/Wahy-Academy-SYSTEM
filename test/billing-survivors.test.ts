@@ -31,7 +31,7 @@ const amountError='amount must be a positive integer in minor units',invoiceErro
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
 const clash=(run:()=>Promise<Response>,message:string)=>reject(run,409,'conflict',message);
 async function reject(run:()=>Promise<Response>,status:number,code:string,message:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);
 }
 async function family(n=1){return (await createCard('+121255501'+String(70+n).padStart(2,'0'))).family.id;}
 async function invoice(f:string,total=1000,currency='USD',status='open'){
@@ -123,7 +123,7 @@ describe('billing invoice preflight and concurrent balance',()=>{
       return real.batch(stmts);
     };
     const r=await post({...pay(f,[allocation(i,100)],3),duplicate_ack:true},proxy);
-    expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',message:'payment conflicts with existing records'}});
+    expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message:'payment conflicts with existing records'}});
     expect(winner).toBeDefined();expect(await snapshot()).toEqual(winner);
     expect((await post({...pay(f,[allocation(i,100)],3),duplicate_ack:true})).status).toBe(200);
   });
@@ -135,7 +135,7 @@ describe('billing invoice preflight and concurrent balance',()=>{
       return real.batch(stmts);
     };
     const r=await post(body,proxy);expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'payment conflicts with existing records'}});expect(await snapshot()).toEqual(before);
+    expect(await r.json()).toEqual({error:{code:'conflict',message:'payment conflicts with existing records'}});expect(await snapshot()).toEqual(before);
   });
 });
 

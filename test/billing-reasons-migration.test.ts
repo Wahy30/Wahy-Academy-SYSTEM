@@ -152,6 +152,6 @@ describe('0024 populated migration, constraints and historical data',()=>{
   it('3A old API maps other without note to 409 without business or audit writes',async()=>{
     const f=await family(),i=await invoice(f),id=await pending(f,1,i),snapshot=async()=>Promise.all(['payment_requests','payment_request_allocations','payments','payment_allocations','invoices','events','audit_log'].map(rows)),before=await snapshot();
     const r=await call(frt,'POST','/api/billing/payment-requests/'+id+'/reject',{role:'admin',body:{reason_code:'other'}});
-    expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',message:'payment request rejection reason unavailable or requires a note'}});expect(await snapshot()).toEqual(before);
+    expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message:'payment request rejection reason unavailable or requires a note'}});expect(await snapshot()).toEqual(before);
   });
 });

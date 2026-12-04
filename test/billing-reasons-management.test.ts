@@ -77,7 +77,7 @@ async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<
   };
   const r=await loser(proxy);
   expect(batches).toBe(1);expect(settled).toBeDefined();
-  expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',message}});
+  expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message}});
   expect(await snapshot()).toEqual(settled);
 }
 describe('3C catalog management permissions and validation',()=>{

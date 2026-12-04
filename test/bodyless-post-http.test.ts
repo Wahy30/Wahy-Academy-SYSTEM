@@ -44,6 +44,6 @@ it('a non-empty body still needs the declared media type, and an empty body to a
   const ctx = createExecutionContext();
   const res = await app.fetch(new Request(ORIGIN + '/api/auth/password', { method: 'POST', headers, body: '{}' }), env, ctx);
   await waitOnExecutionContext(ctx);
-  expect(await res.json()).toMatchObject({ error: { code: 'validation', message: 'expected application/json' } });
+  expect(await res.json()).toEqual({ error: { code: 'validation', message: 'expected application/json' } });
   expect((await browserPost('/auth/password', cookie)).status).toBe(400);
 });

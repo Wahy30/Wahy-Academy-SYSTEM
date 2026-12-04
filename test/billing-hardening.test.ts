@@ -31,7 +31,7 @@ async function raw(body:BodyInit|null,length?:string){
 }
 async function bad(text:BodyInit|null,message:string,length?:string){
   const before=await snapshot(),r=await raw(text,length);
-  expect(r.status).toBe(400);expect(await r.json()).toMatchObject({error:{code:'validation',message}});expect(await snapshot()).toEqual(before);
+  expect(r.status).toBe(400);expect(await r.json()).toEqual({error:{code:'validation',message}});expect(await snapshot()).toEqual(before);
 }
 function serviceCtx(now:Date):Ctx{return {db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};}
 

@@ -98,7 +98,7 @@ describe('2FA — إجباري للمالك والإدارة', () => {
     ]);
     expect([ra.status, rb.status].sort()).toEqual([200, 401]);
     const loser = ra.status === 401 ? ra : rb;
-    expect(loser.json).toMatchObject({ error: { code: 'unauthorized', message: 'invalid code' } }); // نفس رد الكود الغلط
+    expect(loser.json).toEqual({ error: { code: 'unauthorized', message: 'invalid code' } }); // نفس رد الكود الغلط
     expect(loser.cookie).toBeNull();
     // جلسة full واحدة بس، وسطر audit واحد للجلسة (الـ batch الخسران اترفض كله)
     expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND stage = 'full'", u.id)).toBe(sessionsBefore + 1);
@@ -179,7 +179,7 @@ describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
     }
     const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.99' });
     expect(r.status).toBe(429);
-    expect(r.json).toMatchObject({ error: { code: 'rate_limited' } });
+    expect(r.json).toEqual({ error: { code: 'rate_limited' } });
     expect(r.cookie).toBeNull();
   });
 

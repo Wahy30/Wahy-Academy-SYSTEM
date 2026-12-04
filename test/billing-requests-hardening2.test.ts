@@ -37,7 +37,7 @@ async function create(input:unknown){
   const r=await post(input);expect(r.status).toBe(200);const v=await r.json<{request_id:string;status:string}>();expect(v.status).toBe('pending');return v.request_id;
 }
 async function direct(input:unknown){const r=await call(frt,'POST',paymentPath,{role:'admin',body:input});expect(r.status).toBe(200);return r.json<{payment_id:string}>();}
-async function expectConflict(r:Response,message=conflict){expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',message}});}
+async function expectConflict(r:Response,message=conflict){expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message}});}
 async function unchanged(fn:()=>Promise<Response>,message=conflict){const before=await snapshot();await expectConflict(await fn(),message);expect(await snapshot()).toEqual(before);}
 async function rawRejected(fn:()=>Promise<unknown>){const before=await snapshot();await expect(fn()).rejects.toThrow(/billing_request_confirmation_conflict/);expect(await snapshot()).toEqual(before);}
 async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<unknown>){

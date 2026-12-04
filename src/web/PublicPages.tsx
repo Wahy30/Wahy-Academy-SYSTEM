@@ -12,17 +12,20 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; status:
   } catch { return { ok: false, status: 0, json: null }; }
 }
 const TOKEN_KEY = 'wahy_portal_token';
+/** توكن الرابط من العنوان (hash أو query) وتنضيف العنوان — من غير أي تخزين. */
 function takeToken(): string | null {
   // مراجعة 4 Dec 2026: التوكن في جزء # بعد الرابط عشان ما يتسجلش في سجلات الـCDN؛ ?t= لسه مقبول للروابط القديمة.
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('t');
   const query = new URLSearchParams(window.location.search).get('t');
   // ?t= بيتنقل لـ#t= فورًا قبل أي نداء، والعنوان بيتنضّف — فالتوكن مش بيفضل في سجل المتصفح ولا في سجلات الـCDN.
   if (!hash && query) window.history.replaceState(null, '', window.location.pathname + '#t=' + encodeURIComponent(query));
-  const t = hash ?? query;
-  if (t) { try { sessionStorage.setItem(TOKEN_KEY, t); } catch { /* الوضع الخاص: مفيش تخزين */ } }
-  // إعادة تحميل الصفحة بتحتفظ بالتوكن (sessionStorage) لحد ما الفتح ينجح — بدل ما اللينك يضيع من العنوان.
   if (hash || query) window.history.replaceState(null, '', window.location.pathname);
-  if (t) return t;
+  return hash ?? query;
+}
+/** توكن بوابة الأهل: نفس قراءة الرابط، وبيفضل محفوظ في sessionStorage لحد ما الفتح ينجح (إعادة التحميل مش بتضيّعه). */
+function takePortalToken(): string | null {
+  const t = takeToken();
+  if (t) { try { sessionStorage.setItem(TOKEN_KEY, t); } catch { /* الوضع الخاص: مفيش تخزين */ } return t; }
   try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; }
 }
 function clearToken() { try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* الوضع الخاص */ } }
@@ -111,7 +114,7 @@ function monthName(m: string, locale: string): string {
 }
 
 export function Portal() {
-  const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(() => readLang('en')), t = TXT[lang];
+  const [token] = useState(takePortalToken), [lang, setLang] = useState<Lang>(() => readLang('en')), t = TXT[lang];
   useDocumentLang(lang);
   const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'retry' | 'logoutpending' | 'enter'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0), [askError, setAskError] = useState<string | null>(null), [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);

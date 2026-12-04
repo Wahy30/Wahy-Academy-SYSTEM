@@ -11,6 +11,8 @@ export type ListViewProps<T> = {
   rowKey: (row: T) => string;
   columns: ListColumn<T>[];
   onOpen?: (row: T) => void;
+  /** الضغط على أي مكان في الصف يفتح السجل (قرار أحمد 4 ديسمبر: مفيش عمود إجراء) */
+  onRowClick?: (row: T) => void;
   selectable?: boolean;
   selected?: string[];
   onSelect?: (ids: string[]) => void;
@@ -36,7 +38,7 @@ export function useDefaultView(): 'list' | 'kanban' {
   return view;
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const allSelected = rows.length > 0 && rows.every(r => selected.includes(rowKey(r)));
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
@@ -71,10 +73,10 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, selectable, 
       <tbody>
         {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0)}>{item.g}</td></tr> : (() => {
           const row = item.r, id = rowKey(row);
-          return <tr key={id} className={selected.includes(id) ? 'lv-selected' : undefined}>
+          return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : ''].join(' ').trim() || undefined} onClick={onRowClick ? () => onRowClick(row) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {columns.map((c, i) => <td key={c.key} className={c.align === 'end' ? 'lv-end' : undefined}>
-              {i === 0 && onOpen ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
+              {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </td>)}
           </tr>;
         })())}

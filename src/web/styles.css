@@ -587,6 +587,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .lv-table thead th { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
 .lv-table tbody td { height: var(--list-row-h); padding: 0 .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .lv-table tbody tr:hover { background: var(--brand-soft); }
+.lv-table tbody tr.lv-clickable { cursor: pointer; }
+/* صفحة الفاتورة كراوت كامل (قرار أحمد 4 ديسمبر): مفيش مودال، والأوامر في شريط ثابت فوق */
+.invoice-route { display: block; padding: 0; background: var(--surface); }
+.invoice-actionbar { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 0px)); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .45rem .2rem; margin-block-end: .5rem; background: var(--surface); border-block-end: 1px solid var(--border); }
+.invoice-route .invoice-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; }
+.invoice-route table td, .invoice-route table th { white-space: nowrap; }
+
 .lv-table tbody tr.lv-selected { background: var(--brand-soft); }
 .lv-table td.lv-end, .lv-table th.lv-end { text-align: end; font-variant-numeric: tabular-nums; }
 .lv-table .lv-check { width: 2.4rem; padding-inline-start: .5rem; }

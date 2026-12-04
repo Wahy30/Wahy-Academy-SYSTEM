@@ -32,14 +32,12 @@ const DRAFT_LABELS: Record<string, string> = { draft: 'مسودة', returned: '�
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
 export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; currency: 'USD' | 'EGP' }) => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [noteText, setNoteText] = useState(''), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
   const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => { if (d?.open) d.close(); }; }, []);
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
@@ -74,8 +72,18 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const docBadge = isDraft ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? 'مسودة' : data?.invoice?.status === 'void' ? ((data as { returned?: boolean }).returned ? 'رجعت لمسودة' : 'ملغاة') : 'صادرة';
   const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementLabels[data.invoice.status] ?? 'لا ينطبق') : 'لا ينطبق';
   const creditChip = !isDraft && data?.credit_notes?.some(n => n.status === 'confirmed');
-  return <dialog ref={ref} className="screen-dialog invoice-page" aria-label="صفحة الفاتورة" onCancel={e => { e.preventDefault(); onClose(); }}>
+  return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <p className="hint">الحسابات ← الفواتير ← {ref0 ? <bdi dir="ltr">{ref0}</bdi> : 'غير متاح'}</p>
+      {data && doc && <div className="invoice-actionbar">
+        {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
+        {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}), 'الفاتورة اتصدرت.'), 'primary-action')}
+        {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
+        {!isDraft && onRecordPayment && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, currency }))}
+        {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
+        {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
+        {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
+        <button type="button" className="link" onClick={onClose}>إغلاق</button>
+      </div>}
     {!data && !error && <p role="status">جارٍ تحميل الفاتورة…</p>}
     {error && <><p role="alert" className="billing-notice">{error}</p><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
     {data && doc && <>
@@ -155,17 +163,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </form>}
       {flash && <p role="status" className="billing-notice">{flash}</p>}
       {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
-      <div className="screen-actions">
-        {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
-        {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}), 'الفاتورة اتصدرت.'), 'primary-action')}
-        {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
-        {!isDraft && onRecordPayment && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, currency }))}
-        {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
-        {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
-        {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
-        <button type="button" className="link" onClick={onClose}>إغلاق</button>
-      </div>
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
     </>}
-  </dialog>;
+  </section>;
 }

@@ -152,6 +152,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       rows={sorted}
       rowKey={rowId}
       columns={columns}
+      onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
       selectable
       selected={selected}
       onSelect={setSelected}

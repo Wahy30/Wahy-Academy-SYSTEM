@@ -439,13 +439,15 @@ th.cell-actions { background: var(--surface-2); }
    (كانوا ثابتين تحت 1100px بس، وQA لاقى العمود مش ثابت على 1280). الجدول أوسع من مساحة الشاشة
    فالسكرول الأفقي بيحصل، والعمود الأول لازم يفضل ظاهر.
    كل القواعد متسقطة على .families-table عشان ما تسربش لبقية الجداول. */
-.families-table table { min-width: 68rem; }
-.families-table th, .families-table td { padding: .5rem .55rem; }
-.families-table th:first-child, .families-table td:first-child { width: 15rem; min-width: 15rem; }
+.families-table table { width: 100%; min-width: 0; }
+.families-table th, .families-table td { padding: .5rem .55rem; white-space: normal; overflow-wrap: anywhere; }
+.families-table th:first-child, .families-table td:first-child { width: 15rem; min-width: 0; max-width: 15rem; }
+/* «المرحلة» قصيرة لكن قيمها طويلة («مشترك (مستني الدفع)») — تتكسر على سطرين بحد أقصى بدل ما تمدد الجدول */
+.families-table td[data-label="المرحلة"] { min-width: 8rem; }
 .families-table thead tr::before, .families-table tbody tr::before { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--surface-2); }
 .families-table th:first-child, .families-table td:first-child { position: sticky; inset-inline-start: 3rem; z-index: 2; background: var(--surface); }
 .families-table thead th:first-child { background: var(--surface-2); }
 @media (max-width: 640px) {
   .families-table table { min-width: 0; }
-  .families-table th:first-child, .families-table td:first-child { position: static; width: auto; min-width: 0; }
+  .families-table th:first-child, .families-table td:first-child { position: static; width: auto; min-width: 0; max-width: none; }
 }

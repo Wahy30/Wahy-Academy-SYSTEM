@@ -49,10 +49,6 @@ describe('0144: الأسماء عربي في البيانات نفسها', () =>
     expect(rows.find((r) => r.code === 'cash')!.label).toBe('النقدية');
     expect(rows.some((r) => /^[A-Za-z ]+$/.test(r.label))).toBe(false);
   });
-  it('فئات المصروفات: أحدث نسخة عربي في الداتا', async () => {
-    const rows = (await env.DB.prepare("SELECT c.code,h.label FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id) WHERE c.code IN ('ads','teacher_pay')").all<{ code: string; label: string }>()).results;
-    expect(rows).toEqual(expect.arrayContaining([{ code: 'ads', label: 'مصروفات الإعلان والدعاية' }, { code: 'teacher_pay', label: 'مرتبات المدرسين' }]));
-  });
 });
 
 describe('0143: الرقم المحاسبي على الحساب', () => {

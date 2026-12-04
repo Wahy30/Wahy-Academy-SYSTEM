@@ -591,3 +591,5 @@ th.cell-actions { background: var(--surface-2); }
   .lv-table tbody tr { border: 1px solid var(--border); border-radius: 12px; padding: .5rem .65rem; margin-block-end: .5rem; }
   .lv-table tbody td { border: 0; height: auto; padding: .18rem 0; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .5rem; }
 }
+/* «المزيد» قائمة ثابتة على الشاشة: مش جوه القائمة القابلة للسحب فمش بتتقص */
+.shell-drop.shell-more-menu { position: fixed; inset-inline-start: auto; z-index: 60; max-height: 70vh; overflow-y: auto; }

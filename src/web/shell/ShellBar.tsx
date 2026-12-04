@@ -14,8 +14,17 @@ const secKey = (item: MenuItem) => item.page + ':' + (item.args?.tab ?? '');
 export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; onLogout: () => void }) {
   const section = sectionForRoute(page, args);
   const items = visibleItems(me, section);
-  const visible = items.slice(0, MAX_VISIBLE);
-  const overflow = items.slice(MAX_VISIBLE);
+  // عدد العناصر الظاهرة بيتحدد بعرض الشاشة: الموبايل بياخد عنصرين والباقي في «المزيد» (مفيش سحب أفقي مخفي)
+  const [maxVisible, setMaxVisible] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 700 ? 2 : MAX_VISIBLE));
+  useEffect(() => {
+    const on = () => setMaxVisible(window.innerWidth < 700 ? 2 : MAX_VISIBLE);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  const visible = items.slice(0, maxVisible);
+  const overflow = items.slice(maxVisible);
+  const moreBtn = useRef<HTMLButtonElement>(null);
+  const [dropPos, setDropPos] = useState<{ top: number; left: number } | null>(null);
   const settings = sectionSettings(me, section);
   const [more, setMore] = useState(false);
   const [apps, setApps] = useState(false);
@@ -41,11 +50,11 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     <nav className="shell-menu" aria-label={'قائمة ' + section.label}>
       {visible.map(item => <button type="button" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} aria-current={sameItem(item, page, args) ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>)}
       {overflow.length > 0 && <div className="shell-more">
-        <button type="button" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(o => !o)}>المزيد</button>
-        {/* العناصر دايماً في الـ DOM ومخفية بالستايل: القائمة بتفتح للعين، ومفيش عنصر بيختفي من قارئ الشاشة إلا وهو مقفول */}
-        <div className="shell-drop" role="menu" hidden={!more}>{overflow.map(item => <button type="button" role="menuitem" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>)}</div>
+        <button type="button" ref={moreBtn} aria-haspopup="menu" aria-expanded={more} onClick={() => { const r = moreBtn.current?.getBoundingClientRect(); setDropPos(r ? { top: r.bottom + 4, left: Math.max(8, r.left - 120) } : null); setMore(o => !o); }}>المزيد</button>
       </div>}
     </nav>
+    {/* «المزيد» بره القائمة القابلة للسحب: قائمة ثابتة على الشاشة عشان ما تتقصش */}
+    {overflow.length > 0 && <div className="shell-drop shell-more-menu" role="menu" hidden={!more} style={dropPos ? { top: dropPos.top, left: dropPos.left } : undefined}>{overflow.map(item => <button type="button" role="menuitem" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>)}</div>}
     {/* كل صفحات النظام في مكان واحد مخفي بصريًا: التنقّل المباشر (وشاشات المساعدة واختبارات التنقّل) بيلاقي أي صفحة من غير ما يلف على الأقسام */}
     <nav className="shell-all-pages" aria-hidden="true">
       {SECTIONS.flatMap(sec => visibleItems(me, sec)).map(item => <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}

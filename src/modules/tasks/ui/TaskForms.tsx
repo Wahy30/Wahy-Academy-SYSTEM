@@ -29,8 +29,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     e.preventDefault();if(!busy&&valid)onSubmit(body);
   }
   return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off">
-    <h3>بيانا
-ت المهمة</h3>
+    <h3>بيانات المهمة</h3>
     <fieldset disabled={busy}>
       <div className="sales-fields">
         <label>نطاق المهمة<select value={scope} onChange={e=>changeScope(e.target.value as TaskScope)}>

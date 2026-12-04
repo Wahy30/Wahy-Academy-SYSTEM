@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 import { DataTable } from '../../../web/components';
-import { DisabledReason } from '../../../web/disabled-reason';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 
 interface User {
   id: string;
@@ -153,7 +153,7 @@ export function Users({ meId }: { meId: string }) {
               <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
               <td>{fmt(u.last_login_at)}</td>
               <td>
-                <button type="button" className="link" disabled={u.id === meId || patching || needsReload} onClick={() => void patch(u, { active: !u.active })}>
+                <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال — استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
                   {u.active ? 'نشط (تعطيل)' : 'غير نشط (تفعيل)'}
                 </button>
                 {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال — استنى لما يخلص.'}</DisabledReason>}

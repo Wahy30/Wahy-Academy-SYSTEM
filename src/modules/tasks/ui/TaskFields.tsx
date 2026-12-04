@@ -6,6 +6,7 @@ import { scopeFor } from '../../../contracts/permissions';
 import type { TaskScope } from '../../../contracts/types';
 import { isUlid } from '../../../shared/ulid';
 import { ErrorState, LoadingState } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useResource } from '../../../web/useResource';
 import { canLoadStaff, staffList, listFamilies, inFamilyScope } from '../../families/ui/client';
 import { listTeachers } from '../../teachers/ui/client';
@@ -43,8 +44,10 @@ export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact
     {resource.status==='ready'&&<>
       <ChoiceSelect label="اختيار الأسرة" choices={choices} value={value} onChange={onChange} busy={busy}/>
       <div className="screen-actions">
-        <button type="button" className="link" disabled={busy||!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
-        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>عرض المزيد</button>
+        <button type="button" className="link" disabled={busy||!cursors.length} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !cursors.length ? 'دي أول صفحة.' : null, 'task-families-prev')} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
+        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !resource.data.next_cursor ? 'مفيش أسر تانية في البحث ده.' : null, 'task-families-next')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>عرض المزيد</button>
+        {busy ? <DisabledReason id="task-families-prev">الطلب شغال دلوقتي.</DisabledReason> : !cursors.length ? <DisabledReason id="task-families-prev">دي أول صفحة.</DisabledReason> : null}
+        {!busy && !resource.data.next_cursor && <DisabledReason id="task-families-next">مفيش أسر تانية في البحث ده.</DisabledReason>}
       </div>
     </>}
     <label>مرجع الأسرة<input dir="ltr" value={value} disabled={busy} autoComplete="off" maxLength={26} onChange={e=>onChange(e.target.value.trim())}/></label>

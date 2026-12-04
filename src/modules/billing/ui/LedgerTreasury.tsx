@@ -7,7 +7,7 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
 
-interface Cash { account_id: string; code: string; label: string }
+interface Cash { account_id: string; code: string; number?: string | null; label: string }
 interface Recon { account_id: string; label: string; currency: string; ledger_balance: number; check: null | { statement_balance: number; difference: number; reconciled: boolean; checked_at: string; stale: boolean } }
 interface Opening { account_id: string; currency: string; amount: number }
 const CURS = ['EGP', 'USD'] as const;
@@ -35,7 +35,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const zeroOk = (v: string) => /^\s*[٠0]([.٫][٠0]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
   const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt), cu = parseMinor(cUa), ce = parseMinor(cEa), w = parseMinor(wAmt);
   const name = (id: string) => accounts.resource.status === 'ready' ? accounts.resource.data.accounts.find((a) => a.account_id === id)?.label ?? id : id;
-  const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.label}</option>)}</>;
+  const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.number ? x.number + ' ' + x.label : x.label}</option>)}</>;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}

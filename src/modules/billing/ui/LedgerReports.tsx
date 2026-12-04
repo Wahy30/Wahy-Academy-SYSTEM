@@ -14,7 +14,16 @@ export const ACCOUNTS: Record<string, string> = { cash: 'نقدية', bank: 'ب�
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? ACCOUNTS[code] ?? 'حساب آخر';
-const name = (r: ReportRow, acct: Record<string, string>) => r.source_type && !r.account_code ? srcName(r.source_type) : (r.account_code && acctName(acct, r.account_code)) + (r.category_code ? ' / ' + acctName(acct, r.category_code) : '') + (r.source_type ? ' (' + srcName(r.source_type) + ')' : '');
+// بند ٥: عمود رقم في ميزان المراجعة وقائمة الدخل بس.
+const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true };
+// اسم الحساب مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
+const name = (r: ReportRow, acct: Record<string, string>) => {
+  if (r.source_type && !r.account_code) return srcName(r.source_type);
+  const account = r.account_code ? acctName(acct, r.account_code) : '';
+  const category = r.category_code ? acctName(acct, r.category_code) : '';
+  const shown = category && category !== account ? account + ' / ' + category : account;
+  return shown + (r.source_type ? ' (' + srcName(r.source_type) + ')' : '');
+};
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => today().slice(0, 8) + '01';
 const prevMonth = () => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
@@ -35,7 +44,8 @@ function Reports({ me }: { me: Me }) {
   const { resource, reload } = useResource(valid ? ['ledger-report', me.user.id, kind, currency, kind === 'balances' ? '' : start, end, after ?? ''].join(':') : null, (s) => loadReport(me, { kind, currency, start: kind === 'balances' ? null : start, end, after }, s));
   const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])).catch(() => [] as { code: string; label: string; number?: string | null }[]));
   const acctNames: Record<string, string> = {};
-  if (accts.resource.status === 'ready') for (const a of accts.resource.data) acctNames[a.code] = a.number ? a.number + ' ' + a.label : a.label;
+  const acctNums: Record<string, string> = {};
+  if (accts.resource.status === 'ready') for (const a of accts.resource.data) { acctNames[a.code] = a.number ? a.number + ' ' + a.label : a.label; acctNums[a.code] = a.number ?? ''; }
   const reset = () => { setCursors([]); setOpen(null); setJournal(null); };
   return <section className="billing-panel" aria-label="التقارير">
     <h3>التقارير</h3>
@@ -49,25 +59,25 @@ function Reports({ me }: { me: Me }) {
     {valid && <Result resource={resource} reload={reload}>{(r) => <>
       <p className="hint">{r.row_count.toLocaleString('en-US')} صف من {r.line_count.toLocaleString('en-US')} سطر. {kind === 'balances' ? 'الرصيد تراكمي لحد التاريخ ده.' : ''}</p>
       {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش حركة مرحَّلة في الفترة دي.</p> : <Table label={REPORT_LABELS[kind]}>
-        <thead><tr><th scope="col">البند</th>{kind === 'trial_balance' && <><th scope="col">مدين</th><th scope="col">دائن</th></>}{kind === 'income_statement' && <><th scope="col">إيراد</th><th scope="col">مصروف</th></>}{kind === 'cash_movements' && <><th scope="col">داخل</th><th scope="col">خارج</th><th scope="col">الصافي</th></>}{kind === 'balances' && <th scope="col">الرصيد</th>}<th scope="col">الأسطر</th></tr></thead>
-        <tbody>{r.rows.map((x) => <RowView key={x.key} kind={kind} cur={currency} row={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)} onJournal={setJournal} acct={acctNames} />)}</tbody>
-        <tfoot><tr><th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}{kind === 'balances' && <td />}<td /></tr>
-          {kind === 'income_statement' && <tr><th scope="row">صافي الدخل</th><td colSpan={3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</tfoot>
+        <thead><tr>{NUM_COL[kind] && <th scope="col">الرقم</th>}<th scope="col">البند</th>{kind === 'trial_balance' && <><th scope="col">مدين</th><th scope="col">دائن</th></>}{kind === 'income_statement' && <><th scope="col">إيراد</th><th scope="col">مصروف</th></>}{kind === 'cash_movements' && <><th scope="col">داخل</th><th scope="col">خارج</th><th scope="col">الصافي</th></>}{kind === 'balances' && <th scope="col">الرصيد</th>}<th scope="col">الأسطر</th></tr></thead>
+        <tbody>{r.rows.map((x) => <RowView key={x.key} kind={kind} cur={currency} row={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)} onJournal={setJournal} acct={acctNames} nums={acctNums} />)}</tbody>
+        <tfoot><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}{kind === 'balances' && <td />}<td /></tr>
+          {kind === 'income_statement' && <tr>{NUM_COL[kind] && <td />}<th scope="row">صافي الدخل</th><td colSpan={NUM_COL[kind] ? 2 : 3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</tfoot>
       </Table>}
       <div className="billing-pager"><button type="button" className="billing-secondary" disabled={cursors.length === 0} onClick={() => { setCursors(cursors.slice(0, -1)); setOpen(null); }}>السابقة</button><button type="button" className="billing-secondary" disabled={!r.next_cursor} onClick={() => { setCursors([...cursors, r.next_cursor!]); setOpen(null); }}>التالية</button></div>
     </>}</Result>}
     {journal && <JournalView me={me} id={journal} onClose={() => setJournal(null)} acct={acctNames} />}
   </section>;
 }
-function RowView({ kind, cur, row, open, onToggle, onJournal, acct }: { kind: ReportKind; cur: Cur; row: ReportRow; open: boolean; onToggle: () => void; onJournal: (id: string) => void; acct: Record<string, string> }) {
+function RowView({ kind, cur, row, open, onToggle, onJournal, acct, nums }: { kind: ReportKind; cur: Cur; row: ReportRow; open: boolean; onToggle: () => void; onJournal: (id: string) => void; acct: Record<string, string>; nums: Record<string, string> }) {
   return <><tr>
-    <th scope="row">{name(row, acct)}</th>
+    {NUM_COL[kind] && <td dir="ltr">{row.account_code && nums[row.account_code] ? nums[row.account_code] : 'غير متاح'}</td>}<th scope="row">{name(row, acct)}</th>
     {kind === 'trial_balance' && <><td><Money amount={row.debit} currency={cur} /></td><td><Money amount={row.credit} currency={cur} /></td></>}
     {kind === 'income_statement' && <><td><Money amount={row.revenue} currency={cur} /></td><td><Money amount={row.expense} currency={cur} /></td></>}
     {kind === 'cash_movements' && <><td><Money amount={row.cash_in} currency={cur} /></td><td><Money amount={row.cash_out} currency={cur} /></td><td><Money amount={row.cash_net} currency={cur} /></td></>}
     {kind === 'balances' && <td><Money amount={row.normal_balance} currency={cur} /></td>}
     <td><button type="button" className="billing-secondary" aria-expanded={open} onClick={onToggle}>{row.line_count.toLocaleString('en-US')}</button></td>
-  </tr>{open && <tr><td colSpan={6}><ul className="billing-settings">
+  </tr>{open && <tr><td colSpan={NUM_COL[kind] ? 7 : 6}><ul className="billing-settings">
     {row.lines.map((l) => <li key={l.line_id}><bdi dir="ltr">{l.posting_date}</bdi> {srcName(l.source_type)} {l.debit > 0 ? <>مدين <Money amount={l.debit} currency={cur} /></> : <>دائن <Money amount={l.credit} currency={cur} /></>} <button type="button" className="billing-secondary" onClick={() => onJournal(l.journal_id)}>عرض القيد</button></li>)}
     {row.lines_truncated && <li className="hint">معروض أول {row.lines.length} سطر بس. الأرقام فوق شاملة كل الأسطر؛ ضيّق الفترة عشان تشوف الباقي.</li>}
   </ul></td></tr>}</>;

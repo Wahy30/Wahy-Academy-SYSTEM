@@ -52,4 +52,15 @@ describe('ledger reports screen', () => {
     const post = fetch.mock.calls.find(([, i]) => i?.method === 'POST')!;
     expect(String(post[0])).toContain('/billing/ledger/periods/'); expect(JSON.parse(String(post[1]!.body))).toMatchObject({ action: 'close', expected_version: 0, expected_locked: false });
   });
+
+  it('عمود «الرقم» في ميزان المراجعة وقائمة الدخل، والاسم بيتطبع مرة واحدة لو الفئة نفس الحساب (بنود ٤ و٥)', async () => {
+    const accounts = { accounts: [{ code: 'receivable', label: 'مدينو الرسوم', number: '1040' }, { code: 'discount', label: 'خصم مسموح به', number: '5020' }] };
+    const twice = { ...report, rows: [{ ...report.rows[0], key: '["d"]', account_code: 'discount', category_code: 'discount', source_type: 'invoice' }] };
+    const fetch = vi.fn(async (u: string) => String(u).includes('/billing/ledger/accounts') ? json(accounts) : String(u).includes('/checklist') ? json(checklist(false)) : String(u).includes('/reports') ? json(twice) : json({}));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerReports me={me('admin')} />));
+    expect(Array.from(host.querySelectorAll('th')).some((t) => t.textContent === 'الرقم')).toBe(true);
+    expect(host.textContent).toContain('5020');
+    expect((host.textContent ?? '').match(/خصم مسموح به/g)?.length).toBe(1);
+  });
 });

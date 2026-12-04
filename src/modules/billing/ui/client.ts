@@ -91,7 +91,7 @@ export async function reasons(me:Me,signal:AbortSignal){
 }
 /** M7: active cash-type accounts (cash, bank, gateway, wallet) a payment can be received into. */
 export async function cashAccounts(signal:AbortSignal){
-  const p=await api<{accounts:{account_id:string;code:string;label:string}[]}>('GET','/billing/ledger/cash-accounts',undefined,signal);
+  const p=await api<{accounts:{account_id:string;code:string;number?:string|null;label:string}[]}>('GET','/billing/ledger/cash-accounts',undefined,signal);
   if(!p||!Array.isArray(p.accounts)||p.accounts.some(a=>!a||typeof a.account_id!=='string'||typeof a.label!=='string'))throw malformed();
   return p.accounts;
 }

@@ -596,10 +596,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .lv-table td button.link { padding-inline: 0; min-height: 0; font-weight: 600; }
 /* كثافة صفوف الليست الموحد (مواصفة أحمد): سطر واحد لكل خلية على الديسكتوب، وارتفاع الصف 31-34px */
 @media (min-width: 901px) {
+  /* كثافة أودو: كل خلية سطر واحد، ولو مفيش مساحة بيتقص بـ… بدل ما الصف يلفّ سطرين */
   .lv-table thead th, .lv-table tbody td { white-space: nowrap; }
-  .lv-table tbody td.cell-status, .lv-table thead th.cell-status { min-width: 7rem; }
-  .lv-table tbody td.cell-date, .lv-table thead th.cell-date { min-width: 6.5rem; }
-  .lv-table tbody td .badge { white-space: nowrap; }
+  .lv-table tbody td { overflow: hidden; text-overflow: ellipsis; }
+  .lv-table tbody td > * { max-width: 100%; }
+  .lv-table tbody td .badge { white-space: nowrap; padding-block: 0; line-height: 1.5; font-size: .72rem; }
+  .lv-table tbody td.cell-status, .lv-table thead th.cell-status { min-width: 8rem; }
+  .lv-table tbody td.cell-date, .lv-table thead th.cell-date { min-width: 7.5rem; }
 }
 .list-empty { padding: 1rem .5rem; color: var(--muted); font-size: var(--list-font); }
 .lv-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-sm); padding: .6rem .75rem; margin-block-end: .55rem; display: grid; gap: .3rem; }

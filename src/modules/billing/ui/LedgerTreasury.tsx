@@ -7,6 +7,17 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
 
+
+/** تاريخ بالمصري: العرض dd/mm/yyyy واللي بيتخزن ISO. حقل التاريخ الأصلي كان بيعرض mm/dd/yyyy حسب لغة المتصفح (QA 4 Dec 2026). */
+const dmy = (isoDate: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate); return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate; };
+const toIso = (text: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim()); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+function DateField({ label, value, onChange }: { label: string; value: string; onChange: (isoDate: string) => void }) {
+  const [text, setText] = useState(dmy(value));
+  return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} value={text}
+    onChange={(e) => { const v = e.target.value; setText(v); const i = toIso(v); if (i) onChange(i); }}
+    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} /></label>;
+}
+
 interface Cash { account_id: string; code: string; number?: string | null; label: string }
 interface Recon { account_id: string; number?: string | null; label: string; currency: string; ledger_balance: number; check: null | { statement_balance: number; difference: number; reconciled: boolean; checked_at: string; stale: boolean } }
 interface Opening { account_id: string; currency: string; amount: number }
@@ -61,7 +72,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>إلى<select value={tTo} onChange={(e) => setTTo(e.target.value)}>{opts(a.accounts)}</select></label>
           <label>العملة<select value={tCur} onChange={(e) => setTCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>المبلغ<input dir="ltr" inputMode="decimal" value={tAmt} onChange={(e) => setTAmt(e.target.value)} /></label>
-          <label>التاريخ<input dir="ltr" type="date" value={tDay} onChange={(e) => setTDay(e.target.value)} /></label>
+          <DateField label="التاريخ" value={tDay} onChange={setTDay} />
         </div>
         {tFrom !== '' && tFrom === tTo && <p role="alert" className="billing-notice">اختار حسابين مختلفين.</p>}
         <button type="button" disabled={busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: tId.current, from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); tId.current = ulidLike(); setTAmt(''); }, 'اتسجّل التحويل.')}>تحويل</button>
@@ -74,7 +85,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>المبلغ بالدولار<input dir="ltr" inputMode="decimal" value={cUa} onChange={(e) => setCUa(e.target.value)} /></label>
           <label>حساب الجنيه<select value={cE} onChange={(e) => setCE(e.target.value)}>{opts(a.accounts)}</select></label>
           <label>المبلغ بالجنيه<input dir="ltr" inputMode="decimal" value={cEa} onChange={(e) => setCEa(e.target.value)} /></label>
-          <label>التاريخ<input dir="ltr" type="date" value={cDay} onChange={(e) => setCDay(e.target.value)} /></label>
+          <DateField label="التاريخ" value={cDay} onChange={setCDay} />
         </div>
         <button type="button" disabled={busy || !cU || !cE || cu === null || cu <= 0 || ce === null || ce <= 0 || !cDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/fx-conversions', { conversion_id: cId.current, usd_account_id: cU, egp_account_id: cE, usd_amount: cu, egp_amount: ce, posting_date: cDay }); cId.current = ulidLike(); setCUa(''); setCEa(''); }, 'اتسجّل تحويل العملة.')}>تسجيل التحويل</button>
       </section>
@@ -85,7 +96,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <label>الحساب<select value={wAcc} onChange={(e) => setWAcc(e.target.value)}>{opts(a.accounts)}</select></label>
           <label>العملة<select value={wCur} onChange={(e) => setWCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>المبلغ<input dir="ltr" inputMode="decimal" value={wAmt} onChange={(e) => setWAmt(e.target.value)} /></label>
-          <label>التاريخ<input dir="ltr" type="date" value={wDay} onChange={(e) => setWDay(e.target.value)} /></label>
+          <DateField label="التاريخ" value={wDay} onChange={setWDay} />
         </div>
         <button type="button" disabled={busy || !wAcc || w === null || w <= 0 || !wDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/' + wKind, { transaction_id: wId.current, account_id: wAcc, currency: wCur, amount: w, posting_date: wDay }); wId.current = ulidLike(); setWAmt(''); }, 'اتسجّلت الحركة على الحساب الجاري.')}>تسجيل</button>
       </section>
@@ -122,8 +133,12 @@ export function LedgerTreasury({ me }: { me: Me }) {
       </section>
       <section className="billing-panel" aria-label="استيراد ملف">
         <h3>استيراد تحويلات ورسوم من ملف CSV</h3>
-        {/* QA 4 Dec 2026: أسماء الأعمدة الإنجليزي كانت ظاهرة للمالك — بقت وصف عربي بس، والترتيب مذكور زي ما هو في الملف. */}
-        <p className="hint">الملف لازم يكون بالترتيب ده: النوع، التاريخ، المرجع، حساب الدولار، حساب الجنيه، مبلغ الدولار، مبلغ الجنيه، رقم الدفعة، الرسوم. المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
+        {/* QA 4 Dec 2026: أسماء الأعمدة الإنجليزي هي أسماء أعمدة ملف الاستيراد نفسها، فبتتعرض كسطر جاهز للنسخ مش جملة شرح. */}
+        <p className="hint">أول سطر في الملف لازم يكون بأسماء الأعمدة دي بالترتيب، وانسخه زي ما هو:
+          <code className="copy-line" dir="ltr">kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount</code>
+          <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText('kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount')}>نسخ السطر</button>
+        </p>
+        <p className="hint">المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
         <label>محتوى الملف<textarea dir="ltr" rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setCsvPre(null); }} /></label>
         <button type="button" disabled={busy || csv.trim() === ''} onClick={() => void run(async () => { setCsvPre(await api('POST', '/billing/ledger/csv-import/preview', { csv })); }, 'المعاينة جاهزة.')}>معاينة</button>
         {csvPre && <>

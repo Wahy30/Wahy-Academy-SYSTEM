@@ -12,6 +12,8 @@ import { readCurrentFunnelFreshness } from './daily-stats';
 import type { Ctx } from './service';
 
 export type HealthStatus='ok'|'stale'|'failed'|'unknown';
+/** عتبة تحذير التنبيهات المفتوحة (مهام تشغيلية مفتوحة مش فشل نظام). */
+export const ALERT_WARN_COUNT=50;
 type CronName=keyof typeof CRON_STALE_AFTER_MS;
 type CronReading=Awaited<ReturnType<typeof readCronHealth>>[CronName];
 
@@ -60,8 +62,9 @@ export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date())
     return {...m,status};
   });
   const statsStatus:HealthStatus=metrics.some(m=>m.status==='stale')?'stale':metrics.length===0||metrics.some(m=>m.status==='unknown')?'unknown':'ok';
-  // TODO(owner): classify alert severity; an open operational reminder does not prove system failure.
-  const alertStatus:HealthStatus=open_count===0?'ok':'unknown';
+  // قرار 4 Dec 2026 (بعد QA): «غير معروف» على شاشة صحة النظام بتتقرأ كمشكلة، فالتنبيهات المفتوحة بقت عتبة:
+  // لحد ALERT_WARN_COUNT سليم، فوقها تحذير (stale) — مفيش «غير معروف» هنا.
+  const alertStatus:HealthStatus=open_count===0?'ok':open_count>ALERT_WARN_COUNT?'stale':'ok';
   return {
     source:'system' as const,timezone:CAIRO_TZ,as_of:now.toISOString(),today,
     cron:{every5m:cronSignal('every5m',heartbeat.every5m,now),daily:cronSignal('daily',heartbeat.daily,now)},

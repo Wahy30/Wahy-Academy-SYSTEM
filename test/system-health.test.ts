@@ -161,7 +161,8 @@ describe('T10-07 system health dashboard',()=>{
     await alert('open');await alert('open',false,'u_admin');
     await alert('done');await alert('cancelled');await alert('open',true);
     await alert('open',false,'u_admin','next_step');
-    expect((await read()).system_alerts).toMatchObject({status:'unknown',open_count:2});
+    // قرار 4 Dec 2026: التنبيهات المفتوحة بقت عتبة (لحد ٥٠ سليم) بدل «غير معروف» اللي كانت بتتقرأ كمشكلة.
+    expect((await read()).system_alerts).toMatchObject({status:'ok',open_count:2});
   });
 
   it('reports old stat dates and a current-date cell with an obsolete source version',async()=>{

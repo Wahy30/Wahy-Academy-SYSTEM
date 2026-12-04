@@ -1,13 +1,11 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/navigation/navigation.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/navigation/navigation.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { useLayoutEffect } from "@web/owl2/utils";
-import { onWillDestroy, useListener } from "@odoo/owl";
+import { onWillDestroy, useEffect, useExternalListener, useRef } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { deepMerge } from "@web/core/utils/objects";
 import { scrollTo } from "@web/core/utils/scrolling";
 import { throttleForAnimation } from "@web/core/utils/timing";
 import { browser } from "@web/core/browser/browser";
-import { isVisible } from "@web/core/utils/ui";
 
 export const ACTIVE_ELEMENT_CLASS = "focus";
 const throttledFocus = throttleForAnimation((el) => el?.focus());
@@ -45,7 +43,7 @@ class NavigationItem {
         this.el = el;
         if (this._options.shouldFocusChildInput) {
             const subInput = el.querySelector(":scope input, :scope button, :scope textarea");
-            this.target = isVisible(subInput) ? subInput : el;
+            this.target = subInput || el;
         } else {
             this.target = el;
         }
@@ -121,7 +119,7 @@ export class Navigator {
 
     /**
      * @param {NavigationOptions} options
-     * @param {import("@web/core/hotkeys/hotkey_plugin").HotkeyService} hotkeyService
+     * @param {import("@web/core/hotkeys/hotkey_service").HotkeyService} hotkeyService
      */
     constructor(options, hotkeyService) {
         this._hotkeyService = hotkeyService;
@@ -136,20 +134,16 @@ export class Navigator {
                 shouldRegisterHotkeys: true,
                 virtualFocus: false,
                 hotkeys: {
-                    ...(!options.virtualFocus
-                        ? {}
-                        : {
-                              tab: {
-                                  callback: () => this.next(),
-                                  bypassEditableProtection: true,
-                              },
-                              "shift+tab": {
-                                  callback: () => this.previous(),
-                                  bypassEditableProtection: true,
-                              },
-                          }),
                     home: () => this.items[0]?.setActive(),
                     end: () => this.items.at(-1)?.setActive(),
+                    tab: {
+                        callback: () => this.next(),
+                        bypassEditableProtection: true,
+                    },
+                    "shift+tab": {
+                        callback: () => this.previous(),
+                        bypassEditableProtection: true,
+                    },
                     arrowdown: {
                         callback: () => this.next(),
                         bypassEditableProtection: true,
@@ -429,26 +423,23 @@ export class Navigator {
  * - Optional virtual focus
  * - Focus on mouse enter
  *
- * @param {import("@odoo/owl").Signal<HTMLElement>} containerRef ref on the
- *  container element (`null` while unmounted)
+ * @param {string|Object} containerRef
  * @param {NavigationOptions} options
  * @returns {Navigator}
  */
 export function useNavigation(containerRef, options = {}) {
-    // The optional chaining keeps this null-safe (a ref can be undefined before
-    // mount), so it can never throw "Cannot read properties of undefined".
-    const getContainerEl = () => containerRef?.();
+    containerRef = typeof containerRef === "string" ? useRef(containerRef) : containerRef;
 
     const newOptions = { ...options };
     if (!newOptions.getItems) {
-        newOptions.getItems = () => getContainerEl()?.querySelectorAll(":scope .o-navigable") ?? [];
+        newOptions.getItems = () => containerRef.el?.querySelectorAll(":scope .o-navigable") ?? [];
     }
 
     const hotkeyService = useService("hotkey");
     const navigator = new Navigator(newOptions, hotkeyService);
     const observer = new MutationObserver(() => navigator.update());
 
-    useLayoutEffect(
+    useEffect(
         (containerEl) => {
             if (containerEl) {
                 navigator.update();
@@ -459,10 +450,10 @@ export function useNavigation(containerRef, options = {}) {
             }
             return () => observer.disconnect();
         },
-        () => [getContainerEl()]
+        () => [containerRef.el]
     );
 
-    useListener(browser, "focus", ({ target }) => navigator._checkFocus(target), true);
+    useExternalListener(browser, "focus", ({ target }) => navigator._checkFocus(target), true);
     onWillDestroy(() => navigator._destroy());
 
     return navigator;

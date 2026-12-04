@@ -1,4 +1,4 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/utils/html.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/utils/html.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 import { htmlEscape, markup } from "@odoo/owl";
 import { formatList, normalizedMatches } from "@web/core/l10n/utils";
@@ -95,8 +95,8 @@ export function htmlFormatList(values, options) {
 /**
  * Applies list join on content and returns a markup result built for HTML.
  *
- * @param {Iterable<TranslatedString>} list
- * @param {TranslatedString} [separator]
+ * @param {Iterable<string | Markup>} list
+ * @param {string | Markup} [separator]
  * @returns {Markup}
  */
 export function htmlJoin(list, separator = "") {
@@ -157,7 +157,7 @@ export function htmlReplaceAll(content, search, replacer) {
  * using `markup()` they are set as it is. Otherwise they are escaped.
  *
  * @param {string} str The string with placeholders (%s) to insert values into.
- * @param  {...unknown} substitutions Primitive values to insert in place of placeholders.
+ * @param  {...unknown[]} substitutions Primitive values to insert in place of placeholders.
  * @returns {string | Markup}
  */
 export function htmlSprintf(str, ...substitutions) {
@@ -203,11 +203,9 @@ export function isMarkup(content) {
  * Formats the given `text` as follow:
  *  - \*\*text\*\* => puts `text` in bold.
  *  - --text-- => puts `text` in "muted" (i.e. grayed out).
- *  - !!text!! => puts `text` in "warning" (i.e. highlighted in orange).
  *  - \`text\` => puts `text` in a rounded badge (bg-primary).
  *  - \n => inserts a line break.
  *  - \t => inserts the equivalent of 4 spaces.
- *  - \v => Aligns what follows to the right.
  *
  * @param {string | Markup} text
  * @returns {string | Markup} the formatted text
@@ -228,20 +226,16 @@ export function odoomark(text) {
         ["\n", markup`<br>`],
         // Larger spacing
         ["\t", markup`<span style="margin-left: 2em"></span>`],
-        // Align to the right
-        [/\v(.*)/g, (_, content) => markup(`<span class="float-end ms-3">${content}</span>`)],
         // Bold
         [/\*\*(.+?)\*\*/g, (_, content) => markup(`<b>${content}</b>`)],
         // Muted
         [/--(.+?)--/g, (_, content) => markup(`<span class="text-muted">${content}</span>`)],
-        // Warning
-        [/!!(.+?)!!/g, (_, content) => markup(`<span class="text-warning">${content}</span>`)],
         // Badge
         [
             /&#x60;(.+?)&#x60;/g,
             (_, content) =>
                 markup(
-                    `<span class="o_tag position-relative d-inline-flex align-items-center align-baseline mw-100 o_badge badge rounded-pill lh-1 o_tag_color_0">${content}</span>`
+                    `<span class="o_tag position-relative d-inline-flex align-items-center mw-100 o_badge badge rounded-pill lh-1 o_tag_color_0">${content}</span>`
                 ),
         ],
     ];

@@ -1,6 +1,6 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/dropdown/dropdown_item.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/dropdown_item.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { Component, t, useProps } from "@odoo/owl";
+import { Component } from "@odoo/owl";
 import { useDropdownCloser } from "@web/core/dropdown/dropdown_hooks";
 
 const ClosingMode = {
@@ -9,17 +9,35 @@ const ClosingMode = {
     AllParents: "all",
 };
 
-export const dropdownItemProps = {
-    tag: t.string().optional(),
-    class: t.or([t.string(), t.object()]).optional(),
-    onSelected: t.function().optional(),
-    closingMode: t.selection(Object.values(ClosingMode)).optional(ClosingMode.AllParents),
-    attrs: t.object().optional({}),
-};
-
 export class DropdownItem extends Component {
     static template = "web.DropdownItem";
-    props = useProps(dropdownItemProps);
+    static props = {
+        tag: {
+            type: String,
+            optional: true,
+        },
+        class: {
+            type: [String, Object],
+            optional: true,
+        },
+        onSelected: {
+            type: Function,
+            optional: true,
+        },
+        closingMode: {
+            type: ClosingMode,
+            optional: true,
+        },
+        attrs: {
+            type: Object,
+            optional: true,
+        },
+        slots: { Object, optional: true },
+    };
+    static defaultProps = {
+        closingMode: ClosingMode.AllParents,
+        attrs: {},
+    };
 
     setup() {
         this.dropdownControl = useDropdownCloser();

@@ -1,4 +1,4 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/utils/arrays.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/utils/arrays.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 import { shallowEqual as _shallowEqual } from "./objects";
 
@@ -94,6 +94,35 @@ export function intersection(iter1, iter2) {
  */
 export function isIterable(value) {
     return Boolean(value && typeof value === "object" && value[Symbol.iterator]);
+}
+
+/**
+ * Returns an object holding different groups defined by a given criterion
+ * or a default one. Each group is a subset of the original given list.
+ * The given criterion can either be:
+ * - a string: a property name on the list elements which value will be the
+ * group name,
+ * - a function: a handler that will return the group name from a given
+ * element.
+ *
+ * @template T
+ * @template {string | number | symbol} K
+ * @param {Iterable<T>} iterable
+ * @param {Criterion<T, K>} [criterion]
+ * @returns {Record<K, T[]>}
+ */
+export function groupBy(iterable, criterion) {
+    const extract = _getExtractorFrom(criterion);
+    /** @type {Partial<Record<K, T[]>>} */
+    const groups = {};
+    for (const element of iterable) {
+        const group = String(extract(element));
+        if (!(group in groups)) {
+            groups[group] = [];
+        }
+        groups[group].push(element);
+    }
+    return groups;
 }
 
 /**

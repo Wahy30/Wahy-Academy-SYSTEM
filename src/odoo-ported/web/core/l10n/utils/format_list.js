@@ -1,4 +1,4 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/l10n/utils/format_list.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/l10n/utils/format_list.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 import { user } from "@web/core/user";
 
@@ -7,7 +7,7 @@ import { user } from "@web/core/user";
  */
 
 /**
- * Maps Unicode UTS-35 list pattern types to Intl.ListFormat options
+ * Convert Unicode TR35-49 list pattern types to ES Intl.ListFormat options
  */
 const LIST_STYLES = {
     standard: {
@@ -18,10 +18,6 @@ const LIST_STYLES = {
         type: "conjunction",
         style: "short",
     },
-    "standard-narrow": {
-        type: "conjunction",
-        style: "narrow",
-    },
     or: {
         type: "disjunction",
         style: "long",
@@ -29,10 +25,6 @@ const LIST_STYLES = {
     "or-short": {
         type: "disjunction",
         style: "short",
-    },
-    "or-narrow": {
-        type: "disjunction",
-        style: "narrow",
     },
     unit: {
         type: "unit",
@@ -52,24 +44,18 @@ const LIST_STYLES = {
  * Format the items in `values` as a list in a locale-dependent manner with the
  * chosen style.
  *
- * The available styles are defined in the Unicode Technical Standard 35:
+ * The available styles are defined in the Unicode TR35-49 spec:
  * * standard:
  *   A typical "and" list for arbitrary placeholders.
  *   e.g. "January, February, and March"
  * * standard-short:
  *   A short version of an "and" list, suitable for use with short or abbreviated placeholder values.
  *   e.g. "Jan., Feb., and Mar."
- * * standard-narrow:
- *   A yet shorter version of a short 'and' list (where possible)
- *   e.g. "Jan., Feb., Mar."
  * * or:
  *   A typical "or" list for arbitrary placeholders.
  *   e.g. "January, February, or March"
  * * or-short:
  *   A short version of an "or" list.
- *   e.g. "Jan., Feb., or Mar."
- * * or-narrow:
- *   A yet shorter version of a short 'or' list (where possible)
  *   e.g. "Jan., Feb., or Mar."
  * * unit:
  *   A list suitable for wide units.
@@ -83,7 +69,7 @@ const LIST_STYLES = {
  *
  * @see https://www.unicode.org/reports/tr35/tr35-general.html#ListPatterns for more details.
  *
- * @param {Iterable<TranslatedString>} values values to format into a list.
+ * @param {Iterable<string>} values values to format into a list.
  * @param {{
  *  localeCode?: string;
  *  style?: FormatListStyle;

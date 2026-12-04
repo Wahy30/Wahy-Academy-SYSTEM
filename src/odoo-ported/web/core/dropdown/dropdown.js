@@ -1,18 +1,15 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/dropdown/dropdown.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/dropdown.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 import {
     Component,
-    immediateEffect,
     onMounted,
-    onWillDestroy,
-    signal,
+    onRendered,
+    onWillUpdateProps,
+    reactive,
     status,
-    t,
     useEffect,
-    useProps,
     xml,
 } from "@odoo/owl";
-import { hasTouch } from "@web/core/browser/feature_detection";
 import { useDropdownGroup } from "@web/core/dropdown/_behaviours/dropdown_group_hook";
 import { useDropdownNesting } from "@web/core/dropdown/_behaviours/dropdown_nesting";
 import { DropdownPopover } from "@web/core/dropdown/_behaviours/dropdown_popover";
@@ -20,9 +17,11 @@ import { useDropdownState } from "@web/core/dropdown/dropdown_hooks";
 import { useNavigation } from "@web/core/navigation/navigation";
 import { usePopover } from "@web/core/popover/popover_hook";
 import { mergeClasses } from "@web/core/utils/classname";
-import { useService } from "@web/core/utils/hooks";
+import { useChildRef, useService } from "@web/core/utils/hooks";
 import { deepMerge } from "@web/core/utils/objects";
-import { useLayoutEffect } from "@web/owl2/utils";
+import { effect } from "@web/core/utils/reactive";
+import { utils } from "@web/core/ui/ui_service";
+import { hasTouch } from "@web/core/browser/feature_detection";
 
 export function getFirstElementOfNode(node) {
     if (!node) {
@@ -53,76 +52,90 @@ export function getFirstElementOfNode(node) {
  * also allowed as items to be able to create nested
  * dropdown menus.
  */
-export const dropdownProps = {
-    menuClass: t.any().optional(""),
-    position: t.string().optional(),
-    slots: t.object({
-        default: t.any().optional(),
-        content: t.any().optional(),
-    }),
-
-    items: t
-        .array(
-            t.object({
-                label: t.string(),
-                onSelected: t.function(),
-                class: t.any().optional(),
-            })
-        )
-        .optional(),
-
-    disabled: t.boolean().optional(false),
-    holdOnHover: t.boolean().optional(false),
-    focusToggleOnClosed: t.boolean().optional(true),
-
-    beforeOpen: t.function().optional(),
-    onOpened: t.function().optional(),
-    onStateChanged: t.function().optional(),
-
-    /** Manual state handling, @see useDropdownState */
-    state: t
-        .object({
-            isOpen: t.boolean(),
-            close: t.function(),
-            open: t.function(),
-        })
-        .optional(),
-    manual: t.boolean().optional(),
-
-    /** When true, do not add optional styling css classes on the target*/
-    noClasses: t.boolean().optional(false),
-
-    /**
-     * Override the internal navigation hook options
-     * @type {import("@web/core/navigation/navigation").NavigationOptions}
-     */
-    navigationOptions: t.object().optional({}),
-    bottomSheet: t.boolean().optional(true),
-};
-
 export class Dropdown extends Component {
-    static template = xml`<t t-call-slot="default"/>`;
+    static template = xml`<t t-slot="default"/>`;
+    static components = {};
+    static props = {
+        menuClass: { optional: true },
+        position: { type: String, optional: true },
+        slots: {
+            type: Object,
+            shape: {
+                default: { optional: true },
+                content: { optional: true },
+            },
+        },
 
-    props = useProps(dropdownProps);
+        items: {
+            optional: true,
+            type: Array,
+            elements: {
+                type: Object,
+                shape: {
+                    label: String,
+                    onSelected: Function,
+                    class: { optional: true },
+                    "*": true,
+                },
+            },
+        },
 
-    // The menu element lives in the popover/bottom sheet, which fills this ref.
-    // It is either owned by the parent (`menuRef` prop) or local.
-    menuRef = useProps.static(
-        "menuRef",
-        t.signal(t.ref()).optional(() => signal.ref())
-    );
+        menuRef: { type: Function, optional: true }, // to be used with useChildRef
+        disabled: { type: Boolean, optional: true },
+        holdOnHover: { type: Boolean, optional: true },
+        focusToggleOnClosed: { type: Boolean, optional: true },
+
+        beforeOpen: { type: Function, optional: true },
+        onOpened: { type: Function, optional: true },
+        onStateChanged: { type: Function, optional: true },
+
+        /** Manual state handling, @see useDropdownState */
+        state: {
+            type: Object,
+            shape: {
+                isOpen: Boolean,
+                close: Function,
+                open: Function,
+                "*": true,
+            },
+            optional: true,
+        },
+        manual: { type: Boolean, optional: true },
+
+        /** When true, do not add optional styling css classes on the target*/
+        noClasses: { type: Boolean, optional: true },
+
+        /**
+         * Override the internal navigation hook options
+         * @type {import("@web/core/navigation/navigation").NavigationOptions}
+         */
+        navigationOptions: { type: Object, optional: true },
+        bottomSheet: { type: Boolean, optional: true },
+    };
+    static defaultProps = {
+        disabled: false,
+        holdOnHover: false,
+        focusToggleOnClosed: true,
+        menuClass: "",
+        state: undefined,
+        noClasses: false,
+        navigationOptions: {},
+        bottomSheet: true,
+    };
 
     setup() {
+        this.menuRef = this.props.menuRef || useChildRef();
+
         this.state = this.props.state || useDropdownState();
         this.nesting = useDropdownNesting(this.state);
-        this.group = useDropdownGroup(this.state);
+        this.group = useDropdownGroup();
 
         this.navigation = useNavigation(this.menuRef, {
             shouldRegisterHotkeys: false,
             isNavigationAvailable: () => this.state.isOpen,
             getItems: () => {
-                if (this.state.isOpen && this.menuRef()) {
-                    return this.menuRef().querySelectorAll(
+                if (this.state.isOpen && this.menuRef.el) {
+                    return this.menuRef.el.querySelectorAll(
                         ":scope .o-navigable, :scope .o-dropdown"
                     );
                 } else {
@@ -141,6 +154,7 @@ export class Dropdown extends Component {
             arrow: false,
             closeOnClickAway: (target) => this.popoverCloseOnClickAway(target),
             closeOnEscape: false, // Handled via navigation and prevents closing root of nested dropdown
+            env: this.__owl__.childEnv,
             holdOnHover: this.props.holdOnHover,
             onClose: () => this.state.close(),
             onPositioned: (el, { direction }) => this.setTargetDirectionClass(direction),
@@ -154,9 +168,7 @@ export class Dropdown extends Component {
                 return getPosition();
             },
             ref: this.menuRef,
-            shrink: true,
             setActiveElement: false,
-            withScope: true,
         };
         if (this.isBottomSheet) {
             Object.assign(options, {
@@ -166,34 +178,27 @@ export class Dropdown extends Component {
         }
         this.popover = usePopover(DropdownPopover, options);
 
-        let mounted = false;
-        onMounted(() => {
-            mounted = true;
-            this.onStateChanged(this.state);
-        });
-        onWillDestroy(
-            immediateEffect(() => {
-                if (!mounted) {
-                    this.state.isOpen; // subscribe to signal
-                    return;
-                }
-                this.onStateChanged(this.state);
-            })
-        );
+        // As the popover is in another context we need to force
+        // its re-rendering when the dropdown re-renders
+        onRendered(() => (this.popoverRefresher ? this.popoverRefresher.token++ : null));
 
-        useLayoutEffect(
+        onMounted(() => this.onStateChanged(this.state));
+        effect((state) => this.onStateChanged(state), [this.state]);
+
+        useEffect(
             (target) => this.setTargetElement(target),
             () => [this.target]
         );
-        useEffect(() => {
-            if (this.props.disabled) {
+
+        onWillUpdateProps(({ disabled }) => {
+            if (disabled) {
                 this.closePopover();
             }
         });
     }
 
     get isBottomSheet() {
-        return hasTouch() && this.props.bottomSheet;
+        return utils.isSmall() && hasTouch() && this.props.bottomSheet;
     }
 
     /** @type {string} */
@@ -207,9 +212,6 @@ export class Dropdown extends Component {
 
     /** @type {HTMLElement|null} */
     get target() {
-        if (status(this) !== "mounted") {
-            return null;
-        }
         const target = getFirstElementOfNode(this.__owl__.bdom);
         if (!target) {
             throw new Error(
@@ -228,17 +230,6 @@ export class Dropdown extends Component {
         if (this.state.isOpen && !this.hasParent) {
             this.state.close();
         } else {
-            this.state.open();
-        }
-    }
-
-    handleKeydown(event) {
-        if (["ArrowDown", "ArrowUp"].includes(event.key) && !this.state.isOpen && !this.hasParent) {
-            if (this.props.disabled) {
-                return;
-            }
-
-            event.stopPropagation();
             this.state.open();
         }
     }
@@ -267,14 +258,7 @@ export class Dropdown extends Component {
         if (rootNode instanceof ShadowRoot) {
             target = rootNode.host;
         }
-        if (!this.activeEl?.isConnected) {
-            return true;
-        }
-        if (target.ownerDocument !== this.activeEl?.ownerDocument) {
-            return true;
-        }
-        const targetActiveEl = this.uiService.getActiveElementOf(target);
-        return targetActiveEl === this.activeEl || targetActiveEl?.contains(this.activeEl);
+        return this.uiService.getActiveElementOf(target) === this.activeEl;
     }
 
     setTargetElement(target) {
@@ -312,19 +296,13 @@ export class Dropdown extends Component {
         this.defaultDirection = this.position.split("-")[0];
         this.setTargetDirectionClass(this.defaultDirection);
 
-        const clickHandler = (ev) => this.handleClick(ev);
-        const mouseEnterHandler = (ev) => this.handleMouseEnter(ev);
-        const keydownHandler = (ev) => this.handleKeydown(ev);
-
         if (!this.props.manual) {
-            target.addEventListener("click", clickHandler);
-            target.addEventListener("mouseenter", mouseEnterHandler);
-            target.addEventListener("keydown", keydownHandler);
+            target.addEventListener("click", this.handleClick.bind(this));
+            target.addEventListener("mouseenter", this.handleMouseEnter.bind(this));
 
             return () => {
-                target.removeEventListener("click", clickHandler);
-                target.removeEventListener("mouseenter", mouseEnterHandler);
-                target.removeEventListener("keydown", keydownHandler);
+                target.removeEventListener("click", this.handleClick.bind(this));
+                target.removeEventListener("mouseenter", this.handleMouseEnter.bind(this));
             };
         }
     }
@@ -352,10 +330,12 @@ export class Dropdown extends Component {
             return;
         }
 
+        this.popoverRefresher = reactive({ token: 0 });
         const props = {
             beforeOpen: () => this.props.beforeOpen?.(),
             onOpened: () => this.onOpened(),
             onClosed: () => this.onClosed(),
+            refresher: this.popoverRefresher,
             items: this.props.items,
             slots: this.props.slots,
         };
@@ -383,7 +363,7 @@ export class Dropdown extends Component {
             this.target.classList.add("show");
         }
 
-        const menuEl = this.menuRef();
+        const menuEl = this.menuRef.el;
         if (menuEl) {
             this.observer = new MutationObserver(() => this.navigation.update());
             this.observer.observe(menuEl, {

@@ -1,5 +1,7 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/browser/feature_detection.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/browser/feature_detection.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
+import { browser } from "./browser";
+
 // -----------------------------------------------------------------------------
 // Feature detection
 // -----------------------------------------------------------------------------
@@ -8,18 +10,18 @@
  * True if the browser is based on Chromium (Google Chrome, Opera, Edge).
  */
 export function isBrowserChrome() {
-    return /Chrome/i.test(navigator.userAgent);
+    return /Chrome/i.test(browser.navigator.userAgent);
 }
 
 export function isBrowserFirefox() {
-    return /Firefox/i.test(navigator.userAgent);
+    return /Firefox/i.test(browser.navigator.userAgent);
 }
 
 /**
  * True if the browser is Microsoft Edge.
  */
 export function isBrowserMicrosoftEdge() {
-    return /Edg/i.test(navigator.userAgent);
+    return /Edg/i.test(browser.navigator.userAgent);
 }
 
 /**
@@ -28,30 +30,30 @@ export function isBrowserMicrosoftEdge() {
  * @returns {boolean}
  */
 export function isBrowserSafari() {
-    return !isBrowserChrome() && navigator.userAgent?.includes("Safari");
+    return !isBrowserChrome() && browser.navigator.userAgent?.includes("Safari");
 }
 
 export function isAndroid() {
-    return /Android/i.test(navigator.userAgent);
+    return /Android/i.test(browser.navigator.userAgent);
 }
 
 export function isIOS() {
     let isIOSPlatform = false;
-    if ("platform" in navigator) {
-        isIOSPlatform = navigator.platform === "MacIntel";
+    if ("platform" in browser.navigator) {
+        isIOSPlatform = browser.navigator.platform === "MacIntel";
     }
     return (
-        /(iPad|iPhone|iPod)/i.test(navigator.userAgent) ||
+        /(iPad|iPhone|iPod)/i.test(browser.navigator.userAgent) ||
         (isIOSPlatform && maxTouchPoints() > 1)
     );
 }
 
 export function isOtherMobileOS() {
-    return /(webOS|BlackBerry|Windows Phone)/i.test(navigator.userAgent);
+    return /(webOS|BlackBerry|Windows Phone)/i.test(browser.navigator.userAgent);
 }
 
 export function isMacOS() {
-    return /Mac/i.test(navigator.userAgent);
+    return /Mac/i.test(browser.navigator.userAgent);
 }
 
 export function isMobileOS() {
@@ -59,25 +61,25 @@ export function isMobileOS() {
 }
 
 export function isIosApp() {
-    return /OdooMobile \(iOS\)/i.test(navigator.userAgent);
+    return /OdooMobile \(iOS\)/i.test(browser.navigator.userAgent);
 }
 
 export function isAndroidApp() {
-    return /OdooMobile.+Android/i.test(navigator.userAgent);
+    return /OdooMobile.+Android/i.test(browser.navigator.userAgent);
 }
 
 export function isDisplayStandalone() {
-    return matchMedia("(display-mode: standalone)").matches;
+    return browser.matchMedia("(display-mode: standalone)").matches;
 }
 
 export function hasTouch() {
-    return window.ontouchstart !== undefined || matchMedia("(pointer:coarse)").matches;
+    return browser.ontouchstart !== undefined || browser.matchMedia("(pointer:coarse)").matches;
 }
 
 export function maxTouchPoints() {
-    return navigator.maxTouchPoints || 1;
+    return browser.navigator.maxTouchPoints || 1;
 }
 
 export function isVirtualKeyboardSupported() {
-    return "virtualKeyboard" in navigator;
+    return "virtualKeyboard" in browser.navigator;
 }

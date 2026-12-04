@@ -1,6 +1,6 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/dropdown/_behaviours/dropdown_popover.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/_behaviours/dropdown_popover.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { Component, onMounted, onWillDestroy, onWillStart, t, useProps, xml } from "@odoo/owl";
+import { Component, onMounted, onRendered, onWillDestroy, onWillStart, xml } from "@odoo/owl";
 import { DropdownItem } from "@web/core/dropdown/dropdown_item";
 
 export class DropdownPopover extends Component {
@@ -11,33 +11,34 @@ export class DropdownPopover extends Component {
                 <DropdownItem class="item.class" onSelected="() => item.onSelected()" t-out="item.label"/>
             </t>
         </t>
-        <t t-call-slot="content" />
+        <t t-slot="content" />
     `;
-
-    props = useProps({
+    static props = {
         // Popover service
-        close: t.function().optional(),
+        close: { type: Function, optional: true },
+
         // Events & Handlers
-        beforeOpen: t.function([], t.promise()).optional(),
-        onOpened: t.function([]).optional(),
-        onClosed: t.function([]).optional(),
+        beforeOpen: { type: Function, optional: true },
+        onOpened: { type: Function, optional: true },
+        onClosed: { type: Function, optional: true },
+
         // Rendering & Context
-        items: t
-            .array(
-                t.object({
-                    label: t.string(),
-                    onSelected: t.function(),
-                    class: t.any().optional(),
-                })
-            )
-            .optional(),
-        slots: t.object({
-            default: t.any().optional(),
-            content: t.any().optional(),
-        }),
-    });
+        refresher: Object,
+        slots: Object,
+        items: { type: Array, optional: true },
+    };
 
     setup() {
+        onRendered(() => {
+            // Note that the Dropdown component and the DropdownPopover component
+            // are not in the same context.
+            // So when the Dropdown component is re-rendered, the DropdownPopover
+            // component must also re-render itself.
+            // This is why we subscribe to this reactive, which is changed when
+            // the Dropdown component is re-rendered.
+            this.props.refresher.token;
+        });
+
         onWillStart(async () => {
             await this.props.beforeOpen?.();
         });

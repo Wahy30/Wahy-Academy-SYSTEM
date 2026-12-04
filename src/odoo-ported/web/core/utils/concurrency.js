@@ -1,4 +1,4 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/utils/concurrency.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/utils/concurrency.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 /**
  * Returns a promise resolved after 'wait' milliseconds
@@ -105,12 +105,13 @@ export class Mutex {
                 };
             });
         }
-        const always = () =>
-            Promise.resolve(action()).finally(() => {
+        const always = () => {
+            return Promise.resolve(action()).finally(() => {
                 if (--this._queueSize === 0) {
                     this._unlock();
                 }
             });
+        };
         this._lock = this._lock.then(always, always);
         return this._lock;
     }
@@ -174,5 +175,20 @@ export class Race {
      */
     getCurrentProm() {
         return this.currentProm;
+    }
+}
+
+/**
+ * Deferred is basically a resolvable/rejectable extension of Promise.
+ */
+export class Deferred extends Promise {
+    constructor() {
+        let resolve;
+        let reject;
+        const prom = new Promise((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        return Object.assign(prom, { resolve, reject });
     }
 }

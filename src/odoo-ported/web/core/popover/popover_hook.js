@@ -1,11 +1,11 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/popover/popover_hook.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/popover/popover_hook.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { onWillUnmount, useScope } from "@odoo/owl";
+import { onWillUnmount, status, useComponent } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
 /**
- * @typedef {import("@web/core/popover/popover_plugin").PopoverPlugin["add"]} PopoverServiceAddFunction
- * @typedef {import("@web/core/popover/popover_plugin").PopoverOptionSchema} PopoverServiceAddOptions
+ * @typedef {import("@web/core/popover/popover_service").PopoverServiceAddFunction} PopoverServiceAddFunction
+ * @typedef {import("@web/core/popover/popover_service").PopoverServiceAddOptions} PopoverServiceAddOptions
  */
 
 /**
@@ -35,13 +35,10 @@ export function makePopover(addFn, component, options) {
             close();
             const newOptions = Object.create(options);
             newOptions.onClose = () => {
-                if (removeFn === remove) {
-                    removeFn = null;
-                }
+                removeFn = null;
                 options.onClose?.();
             };
-            const remove = addFn(target, component, props, newOptions);
-            removeFn = remove;
+            removeFn = addFn(target, component, props, newOptions);
         },
         close,
         get isOpen() {
@@ -64,19 +61,14 @@ export function usePopover(component, options = {}) {
     } else {
         service = useService("popover");
     }
+    const owner = useComponent();
     const newOptions = Object.create(options);
-    const scope = useScope();
-    if (options.withScope) {
-        newOptions.scope = scope;
-    }
-    if (options.onClose) {
-        newOptions.onClose = () => {
-            if (scope.status === 1) {
-                options.onClose();
-            }
-        };
-    }
-    const popover = makePopover(service.add.bind(service), component, newOptions);
+    newOptions.onClose = () => {
+        if (status(owner) !== "destroyed") {
+            options.onClose?.();
+        }
+    };
+    const popover = makePopover(service.add, component, newOptions);
     onWillUnmount(popover.close);
     return popover;
 }

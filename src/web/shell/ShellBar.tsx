@@ -5,6 +5,10 @@ import type { PageArgs } from '../hash-route';
 import { Icon } from '../icons';
 import { SECTIONS, sectionForRoute, sectionSettings, visibleItems, sameItem, type MenuItem } from './sections';
 import { pageLabel } from '../Navigation';
+import { lazy, Suspense } from 'react';
+// جزيرة أودو lazy: باندلها لوحده، ومابتتحمّلش غير لما الشريط يحتاجها
+const OdooNavbar = lazy(() => import('../odoo/OdooNavbar').then(m => ({ default: m.OdooNavbar })));
+import { defaultMenus } from '../odoo/menu-tree';
 
 // الشريط العلوي المشترك: أيقونة الرئيسية، اسم القسم، قائمة القسم الأفقية بالعنصر النشط،
 // وقائمة المستخدم (الملف الشخصي / إعداداتي / تسجيل الخروج). القائمة نفسها جاية من sections.ts.
@@ -27,12 +31,24 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     return () => document.removeEventListener('mousedown', off);
   }, [user]);
   const go = (item: MenuItem) => { setUser(false); onNavigate(item.page, item.args); };
+  // تجربة الـnavbar المنقول من أودو 19: بيظهر بس مع ?owl=1 لحد ما الشكل يطابق أودو
+  const owlBar = typeof location !== 'undefined' && location.search.includes('owl=1');
+  const menus = defaultMenus();
+  const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)');
+    const on = () => setIsSmall(mq.matches);
+    on(); mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   return <header className="shell-bar" ref={bar}>
     <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('home')}><Icon name="home" size={19} /></button>
     <span className="shell-section-name">{section.label}</span>
-    <nav className="shell-menu" aria-label={'قائمة ' + section.label}>
-      {visible.map(item => <button type="button" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} aria-current={sameItem(item, page, args) ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>)}
-    </nav>
+    {owlBar
+      ? <Suspense fallback={null}><OdooNavbar menus={menus} isSmall={isSmall} onSelect={m => { if (m.page) onNavigate(m.page, m.args); }} /></Suspense>
+      : <nav className="shell-menu" aria-label={'قائمة ' + section.label}>
+          {visible.map(item => <button type="button" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} aria-current={sameItem(item, page, args) ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>)}
+        </nav>}
     {/* كل صفحات النظام في مكان واحد مخفي بصريًا: التنقّل المباشر (وشاشات المساعدة واختبارات التنقّل) بيلاقي أي صفحة من غير ما يلف على الأقسام */}
     <nav className="shell-all-pages" aria-hidden="true">
       {SECTIONS.flatMap(sec => visibleItems(me, sec)).map(item => <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}

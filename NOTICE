@@ -6,15 +6,17 @@ NOTICE
 
 1) odoo/odoo
    - المصدر: https://github.com/odoo/odoo
-   - النسخة: 20.0 (الفرع الافتراضي المنشور)
-   - الكوميت المنقول منه: 5ba74248b5e7e83ab9eca1540bfe85349a164d42
-   - التاريخ: 6 نوفمبر 2026 (تاريخ الكوميت)
+   - النسخة: 19.0
+   - الكوميت المنقول منه: 062900e876d1241f0f410d37ec090928e1d409ec
+   - التاريخ: 4 ديسمبر 2026 (تاريخ الكوميت)
    - الترخيص: GNU Lesser General Public License v3.0 (LGPL-3) — LICENSE في المستودع الأصلي
-   - الملفات المنقولة: src/odoo-ported/webclient/navbar/ (navbar.js, navbar.xml, navbar.scss, navbar.variables.scss)
+   - الملفات المنقولة: src/odoo-ported/web/ — شجرة navbar كاملة (40 ملف JS) +
+     webclient/navbar/navbar.xml و navbar.scss و navbar.variables.scss.
+     (نُقلت سابقًا نسخة 20.0 واتشالت: الفرع 20.0 بقى Owl 3 وملوش إصدار مستقر على npm.)
    - لم يُنقل أي كود من odoo/enterprise (غير منشور وغير مرخّص).
 
-2) odoo/owl (لم يُضف بعد — يُسجّل هنا وقت إضافته كاعتمادية)
+2) odoo/owl
    - المصدر: https://github.com/odoo/owl
-   - النسخة: 2.x
-   - الكوميت: (يُملأ عند التثبيت)
+   - النسخة: 2.8.3 (إصدار مستقر على npm: @odoo/owl@2.8.3)
    - الترخيص: LGPL-3
+   - الاستخدام: بيشغّل جزيرة الـnavbar المنقولة من أودو 19 (chunk lazy منفصل).

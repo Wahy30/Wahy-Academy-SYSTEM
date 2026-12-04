@@ -1,12 +1,13 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/l10n/translation.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/l10n/translation.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 import { formatList } from "@web/core/l10n/utils";
 import { isIterable } from "@web/core/utils/arrays";
+import { Deferred } from "@web/core/utils/concurrency";
 import { htmlSprintf, isMarkup } from "@web/core/utils/html";
 import { mapSubstitutions, sprintf } from "@web/core/utils/strings";
 
 /**
- * @typedef {ReturnType<typeof import("@odoo/owl").markup>} Markup
+ * @typedef {ReturnType<markup>} Markup
  */
 
 /**
@@ -30,7 +31,7 @@ function isNotBlank(value) {
  *
  * @param {string} str
  * @param {Substitutions} substitutions
- * @returns {string | Markup}
+ * @returns {string | Markup | TranslatedString}
  */
 function translationSprintf(str, substitutions) {
     let hasMarkup = false;
@@ -41,7 +42,7 @@ function translationSprintf(str, substitutions) {
      */
     function formatSubstitution(value) {
         hasMarkup ||= isMarkup(value);
-        // The `!(value instanceof String)` check is to prevent interpreting `Markup` and `LazyTranslatedString`
+        // The `!(value instanceof String)` check is to prevent interpreting `Markup` and `TranslatedString`
         // objects as iterables, since they are both subclasses of `String`.
         if (isIterable(value) && !(value instanceof String)) {
             return formatList(value);
@@ -91,6 +92,7 @@ const R_BLANK = /^[\s\u200B]*$/;
  *
  * @param {string} source
  * @param {Substitutions} substitutions
+ * @returns {string | Markup | TranslatedString}
  */
 export function _t(source, ...substitutions) {
     return appTranslateFn(source, odoo.translationContext, ...substitutions);
@@ -105,17 +107,14 @@ export function _t(source, ...substitutions) {
  * the table of a restaurant (POS module) vs. a spreadsheet table.
  *
  * @param {string} source The term to translate
- * @param {string} [moduleName] The name of the module, used as a context key to
+ * @param {string} moduleName The name of the module, used as a context key to
  * retrieve the translation.
  * @param  {Substitutions} substitutions The other arguments passed to _t.
- * @returns {TranslatedString}
+ * @returns {string | Markup | TranslatedString}
  */
 export function appTranslateFn(source, moduleName, ...substitutions) {
-    if (!isNotBlank(source)) {
-        return String(source);
-    }
-    const string = new LazyTranslatedString(source, substitutions, moduleName);
-    return string.lazy ? string : string.translate();
+    const string = new TranslatedString(source, substitutions, moduleName);
+    return string.lazy ? string : string.valueOf();
 }
 
 /**
@@ -134,10 +133,7 @@ export async function loadLanguages(orm) {
     return loadLanguages.installedLanguages;
 }
 
-/** @type {[string, string][] | false | undefined} */
-loadLanguages.installedLanguages = undefined;
-
-export class LazyTranslatedString extends String {
+export class TranslatedString extends String {
     /** @type {string} */
     context;
     lazy = false;
@@ -153,6 +149,10 @@ export class LazyTranslatedString extends String {
     constructor(value, substitutions, context) {
         super(value);
 
+        if (!isNotBlank(value)) {
+            return new String(value);
+        }
+
         this.lazy = !translatedTerms[translationLoaded];
         this.substitutions = substitutions;
         this.context = context || DEFAULT_MODULE;
@@ -163,10 +163,6 @@ export class LazyTranslatedString extends String {
     }
 
     valueOf() {
-        return String(this.translate());
-    }
-
-    translate() {
         const source = super.valueOf();
         if (this.lazy && !translatedTerms[translationLoaded]) {
             // Evaluate lazy translated string while translations are not loaded
@@ -184,7 +180,7 @@ export class LazyTranslatedString extends String {
 }
 
 export const translationLoaded = Symbol("translationLoaded");
-/** @type {Record<string, Record<string, string>> & Record<typeof translationLoaded, boolean>} */
+/** @type {Record<string, string>} */
 export const translatedTerms = {
     [translationLoaded]: false,
 };
@@ -192,9 +188,6 @@ export const translatedTerms = {
  * Contains all the translated terms. Unlike "translatedTerms", there is no
  * "namespacing" by module. It is used as a fallback when no translation is
  * found within the module's context, or when the context is not known.
- *
- * @type {Record<string, string>}
  */
 export const translatedTermsGlobal = Object.create(null);
-export const translationResolvers = Promise.withResolvers();
-export const translationIsReady = translationResolvers.promise;
+export const translationIsReady = new Deferred();

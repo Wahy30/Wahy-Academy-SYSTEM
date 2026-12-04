@@ -1,9 +1,9 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/dropdown/_behaviours/dropdown_nesting.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/_behaviours/dropdown_nesting.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { useEnv, useSubEnv } from "@web/owl2/utils";
-import { EventBus, onMounted, onWillDestroy, useEffect } from "@odoo/owl";
+import { EventBus, onWillDestroy, useChildSubEnv, useEffect, useEnv } from "@odoo/owl";
 import { localization } from "@web/core/l10n/localization";
 import { useBus, useService } from "@web/core/utils/hooks";
+import { effect } from "@web/core/utils/reactive";
 
 export const DROPDOWN_NESTING = Symbol("dropdownNesting");
 const BUS = new EventBus();
@@ -84,18 +84,24 @@ export function useDropdownNesting(state) {
 
     // Set up UI active element related behavior ---------------------------
     const uiService = useService("ui");
-    onMounted(() => {
-        Promise.resolve().then(() => {
-            current.activeEl = uiService.activeElement;
-        });
-    });
+    useEffect(
+        () => {
+            Promise.resolve().then(() => {
+                current.activeEl = uiService.activeElement;
+            });
+        },
+        () => []
+    );
 
-    useSubEnv({ [DROPDOWN_NESTING]: current });
+    useChildSubEnv({ [DROPDOWN_NESTING]: current });
     useBus(BUS, "dropdown-opened", ({ detail: other }) => current.handleChange(other));
 
-    useEffect(() => {
-        current.isOpen = state.isOpen;
-    });
+    effect(
+        (state) => {
+            current.isOpen = state.isOpen;
+        },
+        [state]
+    );
 
     onWillDestroy(() => {
         current.remove();
@@ -117,14 +123,6 @@ export function useDropdownNesting(state) {
             },
             hotkeys: {
                 escape: () => current.close(),
-                tab: {
-                    callback: (navigator) => navigator.next(),
-                    bypassEditableProtection: true,
-                },
-                "shift+tab": {
-                    callback: (navigator) => navigator.previous(),
-                    bypassEditableProtection: true,
-                },
                 arrowleft: {
                     isAvailable: () => true,
                     callback: (navigator) => {

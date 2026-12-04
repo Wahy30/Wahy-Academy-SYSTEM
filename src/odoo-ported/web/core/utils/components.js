@@ -1,10 +1,10 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/utils/components.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/utils/components.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { Component, onError, useProps, xml } from "@odoo/owl";
+import { Component, onError, xml } from "@odoo/owl";
 
 export class ErrorHandler extends Component {
-    static template = xml`<t t-call-slot="default" />`;
-    props = useProps(["onError", "slots"]);
+    static template = xml`<t t-slot="default" />`;
+    static props = ["onError", "slots"];
     setup() {
         onError((error) => {
             this.props.onError(error);

@@ -1,32 +1,25 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/utils/timing.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/utils/timing.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { computed, onWillDestroy, signal } from "@odoo/owl";
-import { clamp } from "@web/core/utils/numbers";
+import { browser } from "@web/core/browser/browser";
+import { onWillUnmount, useComponent } from "@odoo/owl";
 
 /**
  * Creates a batched version of a callback so that all calls to it in the same
  * time frame will only call the original callback once.
- * @template {(...args: any[]) => any} T
- * @param {T} func the callback to batch
- * @param {() => Promise<any>} [synchronize] decides the granularity of the batch (default: 1 microtick)
- * @returns {T} a batched version of the original callback
+ * @param callback the callback to batch
+ * @param synchronize this function decides the granularity of the batch (a microtick by default)
+ * @returns a batched version of the original callback
  */
-export function batched(func, synchronize = () => Promise.resolve()) {
-    const funcName = func.name ? func.name + " (batched)" : "batched";
+export function batched(callback, synchronize = () => Promise.resolve()) {
     let scheduled = false;
-    return {
-        /** @type {T} */
-        async [funcName](...args) {
-            if (!scheduled) {
-                scheduled = true;
-                await synchronize();
-                scheduled = false;
-                // Note: all 'func' calls keep 'this' in case the function is assigned
-                // and called from a class instance.
-                func.apply(this, args);
-            }
-        },
-    }[funcName];
+    return async (...args) => {
+        if (!scheduled) {
+            scheduled = true;
+            await synchronize();
+            scheduled = false;
+            callback(...args);
+        }
+    };
 }
 
 /**
@@ -40,32 +33,24 @@ export function batched(func, synchronize = () => Promise.resolve()) {
  * will only be invoked at the trailing edge if the debounced function was
  * called at least once more during the wait time.
  *
- * @template {(...args: any[]) => any} T the return type of the original function
+ * @template {Function} T the return type of the original function
  * @param {T} func the function to debounce
  * @param {number | "animationFrame"} delay how long should elapse before the function
- *  is called. If 'animationFrame' is given instead of a number, 'requestAnimationFrame'
- *  will be used instead of 'setTimeout'.
- * @param {boolean | {
- *  leading?: boolean;
- *  trailing?: boolean;
- * }} [options]
- * @returns the debounced function
+ *      is called. If 'animationFrame' is given instead of a number, 'requestAnimationFrame'
+ *      will be used instead of 'setTimeout'.
+ * @param {boolean} [options] if true, equivalent to exclusive leading. If false, equivalent to exclusive trailing.
+ * @param {object} [options]
+ * @param {boolean} [options.leading=false] whether the function should be invoked at the leading edge of the timeout
+ * @param {boolean} [options.trailing=true] whether the function should be invoked at the trailing edge of the timeout
+ * @returns {T & { cancel: () => void }} the debounced function
  */
 export function debounce(func, delay, options) {
-    function cancel(execNow = false) {
-        clearFn(handle);
-        if (execNow && lastArgs) {
-            func.apply(this, lastArgs);
-        }
-    }
-
+    let handle;
     const funcName = func.name ? func.name + " (debounce)" : "debounce";
     const useAnimationFrame = delay === "animationFrame";
-    const setFn = useAnimationFrame ? requestAnimationFrame : setTimeout;
-    const clearFn = useAnimationFrame ? cancelAnimationFrame : clearTimeout;
-    let handle = null;
-    /** @type {Parameters<T> | null} */
-    let lastArgs = null;
+    const setFnName = useAnimationFrame ? "requestAnimationFrame" : "setTimeout";
+    const clearFnName = useAnimationFrame ? "cancelAnimationFrame" : "clearTimeout";
+    let lastArgs;
     let leading = false;
     let trailing = true;
     if (typeof options === "boolean") {
@@ -78,18 +63,16 @@ export function debounce(func, delay, options) {
 
     return Object.assign(
         {
-            /** @type {T} */
+            /** @type {any} */
             [funcName](...args) {
                 return new Promise((resolve) => {
                     if (leading && !handle) {
-                        // Note: all 'func' calls keep 'this' in case the function
-                        // is assigned and called from a class instance.
                         Promise.resolve(func.apply(this, args)).then(resolve);
                     } else {
                         lastArgs = args;
                     }
-                    clearFn(handle);
-                    handle = setFn(() => {
+                    browser[clearFnName](handle);
+                    handle = browser[setFnName](() => {
                         handle = null;
                         if (trailing && lastArgs) {
                             Promise.resolve(func.apply(this, lastArgs)).then(resolve);
@@ -99,7 +82,14 @@ export function debounce(func, delay, options) {
                 });
             },
         }[funcName],
-        { cancel }
+        {
+            cancel(execNow = false) {
+                browser[clearFnName](handle);
+                if (execNow && lastArgs) {
+                    func.apply(this, lastArgs);
+                }
+            },
+        }
     );
 }
 
@@ -108,24 +98,21 @@ export function debounce(func, delay, options) {
  * Useful to call a function repetitively, until asked to stop, that needs constant rerendering.
  * The provided callback gets as argument the time the last frame took.
  * @param {(deltaTime: number) => void} callback
- * @returns stop function
+ * @returns {() => void} stop function
  */
 export function setRecurringAnimationFrame(callback) {
-    /**
-     * @param {number} timestamp
-     */
-    function handler(timestamp) {
+    const handler = (timestamp) => {
         callback(timestamp - lastTimestamp);
         lastTimestamp = timestamp;
-        handle = requestAnimationFrame(handler);
-    }
+        handle = browser.requestAnimationFrame(handler);
+    };
 
-    function stop() {
-        cancelAnimationFrame(handle);
-    }
+    const stop = () => {
+        browser.cancelAnimationFrame(handle);
+    };
 
-    let lastTimestamp = performance.now();
-    let handle = requestAnimationFrame(handler);
+    let lastTimestamp = browser.performance.now();
+    let handle = browser.requestAnimationFrame(handler);
 
     return stop;
 }
@@ -139,50 +126,46 @@ export function setRecurringAnimationFrame(callback) {
  * signature.
  * NB: The first call is always called immediately (leading edge).
  *
- * @template {(...args: any[]) => any} T
+ * @template {Function} T
  * @param {T} func the function to throttle
- * @returns the throttled function
+ * @returns {T & { cancel: () => void }} the throttled function
  */
 export function throttleForAnimation(func) {
-    function cancel() {
-        cancelAnimationFrame(handle);
-        handle = null;
-        lastArgsAndResolve = null;
-    }
-
-    function pending() {
-        if (lastArgsAndResolve) {
-            handle = requestAnimationFrame(pending.bind(this));
-            const [lastArgs, resolve] = lastArgsAndResolve;
-            Promise.resolve(func.apply(this, lastArgs)).then(resolve);
-            lastArgsAndResolve = null;
+    let handle = null;
+    const calls = new Set();
+    const funcName = func.name ? `${func.name} (throttleForAnimation)` : "throttleForAnimation";
+    const pending = () => {
+        if (calls.size) {
+            handle = browser.requestAnimationFrame(pending);
+            const { args, resolve } = [...calls].pop();
+            calls.clear();
+            Promise.resolve(func.apply(this, args)).then(resolve);
         } else {
             handle = null;
         }
-    }
-
-    const funcName = func.name ? `${func.name} (throttleForAnimation)` : "throttleForAnimation";
-    let handle = null;
-    /** @type {[args: Parameters<T>, resolve: () => void] | null} */
-    let lastArgsAndResolve = null;
-
+    };
     return Object.assign(
         {
-            /** @type {T} */
+            /** @type {any} */
             [funcName](...args) {
                 return new Promise((resolve) => {
-                    if (handle) {
-                        lastArgsAndResolve = [args, resolve];
-                    } else {
-                        // Note: all 'func' calls keep 'this' in case the function
-                        // is assigned and called from a class instance.
-                        handle = requestAnimationFrame(pending.bind(this));
+                    const isNew = handle === null;
+                    if (isNew) {
+                        handle = browser.requestAnimationFrame(pending);
                         Promise.resolve(func.apply(this, args)).then(resolve);
+                    } else {
+                        calls.add({ args, resolve });
                     }
                 });
             },
         }[funcName],
-        { cancel }
+        {
+            cancel() {
+                browser.cancelAnimationFrame(handle);
+                calls.clear();
+                handle = null;
+            },
+        }
     );
 }
 
@@ -192,7 +175,7 @@ export function throttleForAnimation(func) {
  * Hook that returns a debounced version of the given function, and cancels
  * the potential pending execution on willUnmount.
  * @see debounce
- * @template {(...args: any[]) => any} T
+ * @template {Function} T
  * @param {T} callback
  * @param {number | "animationFrame"} delay
  * @param {Object} [options]
@@ -202,14 +185,16 @@ export function throttleForAnimation(func) {
  *      the leading edge of the timeout.
  * @param {boolean} [options.trailing=!options.immediate] whether the function should be called on
  *      the trailing edge of the timeout.
+ * @returns {T & { cancel: () => void }}
  */
 export function useDebounced(
     callback,
     delay,
     { execBeforeUnmount = false, immediate = false, trailing = !immediate } = {}
 ) {
-    const debounced = debounce(callback, delay, { leading: immediate, trailing });
-    onWillDestroy(() => debounced.cancel(execBeforeUnmount));
+    const component = useComponent();
+    const debounced = debounce(callback.bind(component), delay, { leading: immediate, trailing });
+    onWillUnmount(() => debounced.cancel(execBeforeUnmount));
     return debounced;
 }
 
@@ -217,63 +202,13 @@ export function useDebounced(
  * Hook that returns a throttled for animation version of the given function,
  * and cancels the potential pending execution on willUnmount.
  * @see throttleForAnimation
- * @template {(...args: any[]) => any} T
+ * @template {Function} T
  * @param {T} func the function to throttle
+ * @returns {T & { cancel: () => void }} the throttled function
  */
 export function useThrottleForAnimation(func) {
-    const throttledForAnimation = throttleForAnimation(func);
-    onWillDestroy(throttledForAnimation.cancel);
+    const component = useComponent();
+    const throttledForAnimation = throttleForAnimation(func.bind(component));
+    onWillUnmount(() => throttledForAnimation.cancel());
     return throttledForAnimation;
-}
-
-/**
- * Hook that animates a progress value from 0 to 1 over a given duration.
- * The animation starts immediately and is automatically stopped when the
- * component is destroyed.
- * @param {number} duration total duration of the timer in milliseconds
- * @returns
- *  - `progress`: reactive computed value in [0, 1] tracking the elapsed fraction of the duration
- *  - `stop`: cancels the running animation frame
- *  - `reset`: restarts the timer from the beginning
- *  - `resume`: resumes the timer from the current progress
- */
-export function useTimer(duration) {
-    const progress = signal(0);
-    let start = Date.now();
-    let handle = null;
-
-    const animate = () => {
-        handle = requestAnimationFrame(() => {
-            const elapsed = Date.now() - start;
-            progress.set(clamp(elapsed / duration, 0, 1));
-            if (elapsed < duration) {
-                animate();
-            }
-        });
-    };
-
-    const stop = () => cancelAnimationFrame(handle);
-
-    const reset = () => {
-        stop();
-        start = Date.now();
-        animate();
-    };
-
-    const resume = () => {
-        stop();
-        start = Date.now() - progress() * duration;
-        animate();
-    };
-
-    animate();
-
-    onWillDestroy(stop);
-
-    return {
-        progress: computed(progress),
-        stop,
-        reset,
-        resume,
-    };
 }

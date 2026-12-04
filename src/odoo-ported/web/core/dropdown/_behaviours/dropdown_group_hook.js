@@ -1,16 +1,12 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/dropdown/_behaviours/dropdown_group_hook.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/_behaviours/dropdown_group_hook.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { useEffect } from "@odoo/owl";
+import { useComponent, useEffect, useEnv } from "@odoo/owl";
 import { DROPDOWN_GROUP } from "@web/core/dropdown/dropdown_group";
-import { useEnv } from "@web/owl2/utils";
 
 /**
- * @typedef {{
- *  isInGroup: boolean;
- *  readonly isOpen: boolean;
- * }} DropdownGroupState
- *
- * @typedef {(typeof import("../dropdown").dropdownProps)["state"]} DropdownState
+ * @typedef DropdownGroupState
+ * @property {boolean} isInGroup
+ * @property {boolean} isOpen
  */
 
 /**
@@ -18,12 +14,11 @@ import { useEnv } from "@web/owl2/utils";
  * DropdownGroup component, allowing it to know
  * if it's in a group and if the group is open.
  *
- * @param {DropdownState} state
+ * @returns {DropdownGroupState}
  */
-export function useDropdownGroup(state) {
+export function useDropdownGroup() {
     const env = useEnv();
 
-    /** @type {DropdownGroupState} */
     const group = {
         isInGroup: DROPDOWN_GROUP in env,
         get isOpen() {
@@ -32,9 +27,10 @@ export function useDropdownGroup(state) {
     };
 
     if (group.isInGroup) {
+        const dropdown = useComponent();
         useEffect(() => {
-            env[DROPDOWN_GROUP].add(state);
-            return () => env[DROPDOWN_GROUP].delete(state);
+            env[DROPDOWN_GROUP].add(dropdown.state);
+            return () => env[DROPDOWN_GROUP].delete(dropdown.state);
         });
     }
 

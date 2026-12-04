@@ -1,4 +1,4 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/l10n/localization.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/l10n/localization.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 /**
  * @typedef Localization
@@ -19,7 +19,7 @@
  * the JS counterpart of the "res.lang" model.
  * It is useful to directly access those data anywhere, even outside Components.
  *
- * Important Note: its data are actually loaded by the localization plugin,
+ * Important Note: its data are actually loaded by the localization_service,
  * so a code like the following would not work:
  *   import { localization } from "@web/core/l10n/localization";
  *   const dateFormat = localization.dateFormat; // dateFormat isn't set yet
@@ -30,15 +30,12 @@ export const localization = new Proxy(
     {
         get: (target, p) => {
             // "then" can be called implicitly if the object is returned in an
-            // `async` function, so we need to allow it. Symbol keys (e.g.
-            // Symbol.toStringTag, accessed by Object.prototype.toString) are not
-            // localization parameters and must be let through, otherwise probing
-            // the object (serializing, stringifying, ...) would crash.
-            if (typeof p === "symbol" || p in target || p === "then") {
+            // `async` function, so we need to allow it.
+            if (p in target || p === "then") {
                 return Reflect.get(target, p);
             }
             throw new Error(
-                `could not access localization parameter "${p}": parameters are not ready yet. Maybe await 'translationIsReady' (from "@web/core/l10n/translation") first?`
+                `could not access localization parameter "${p}": parameters are not ready yet. Maybe add 'localization' to your dependencies?`
             );
         },
     }

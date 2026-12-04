@@ -1,14 +1,14 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/transition.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/transition.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
+import { browser } from "./browser/browser";
+
 import {
     Component,
-    onMounted,
-    onPatched,
     onWillUpdateProps,
-    signal,
-    t,
-    useProps,
-    useScope,
+    status,
+    useComponent,
+    useEffect,
+    useState,
     xml,
 } from "@odoo/owl";
 
@@ -45,18 +45,19 @@ export function useTransition({
     leaveDuration = 500,
     onLeave = () => {},
 }) {
-    const scope = useScope();
-
-    const shouldMount = signal(initialVisibility);
-    const stage = signal(initialVisibility ? "enter" : "leave");
+    const component = useComponent();
+    const state = useState({
+        shouldMount: initialVisibility,
+        stage: initialVisibility ? "enter" : "leave",
+    });
 
     if (config.disabled) {
         return {
             get shouldMount() {
-                return shouldMount();
+                return state.shouldMount;
             },
             set shouldMount(val) {
-                shouldMount.set(val);
+                state.shouldMount = val;
             },
             get className() {
                 return `${name} ${name}-enter-active`;
@@ -71,53 +72,51 @@ export function useTransition({
     // onNextPatch allows us to activate the class that we want the next time
     // the component is patched.
     let onNextPatch = null;
-    const runOnNextPatch = () => {
+    useEffect(() => {
         if (onNextPatch) {
             onNextPatch();
             onNextPatch = null;
         }
-    };
-    onMounted(runOnNextPatch);
-    onPatched(runOnNextPatch);
+    });
 
     let prevState, timer;
     const transition = {
         get shouldMount() {
-            return shouldMount();
+            return state.shouldMount;
         },
         set shouldMount(newState) {
             if (newState === prevState) {
                 return;
             }
-            clearTimeout(timer);
+            browser.clearTimeout(timer);
             prevState = newState;
             // when true - transition from enter to enter-active
             // when false - transition from enter-active to leave, unmount after leaveDuration
             if (newState) {
-                if (immediate || scope.status === 1) {
-                    stage.set("enter");
+                if (status(component) === "mounted" || immediate) {
+                    state.stage = "enter";
                     // force a render here so that we get a patch even if the state didn't change
-                    signal.trigger(stage);
+                    component.render();
                     onNextPatch = () => {
-                        stage.set("enter-active");
+                        state.stage = "enter-active";
                     };
                 } else {
-                    stage.set("enter-active");
+                    state.stage = "enter-active";
                 }
-                shouldMount.set(true);
+                state.shouldMount = true;
             } else {
-                stage.set("leave");
-                timer = setTimeout(() => {
-                    shouldMount.set(false);
+                state.stage = "leave";
+                timer = browser.setTimeout(() => {
+                    state.shouldMount = false;
                     onLeave();
                 }, leaveDuration);
             }
         },
         get className() {
-            return `${name} ${name}-${stage()}`;
+            return `${name} ${name}-${state.stage}`;
         },
         get stage() {
-            return stage();
+            return state.stage;
         },
     };
     transition.shouldMount = initialVisibility;
@@ -132,15 +131,15 @@ export function useTransition({
  * to be created. @see useTransition
  */
 export class Transition extends Component {
-    static template = xml`<t t-call-slot="default" t-if="this.transition.shouldMount" className="this.transition.className"/>`;
-    props = useProps({
-        name: t.string(),
-        visible: t.boolean().optional(),
-        immediate: t.boolean().optional(),
-        leaveDuration: t.number().optional(),
-        onLeave: t.function().optional(),
-        slots: t.object(),
-    });
+    static template = xml`<t t-slot="default" t-if="transition.shouldMount" className="transition.className"/>`;
+    static props = {
+        name: String,
+        visible: { type: Boolean, optional: true },
+        immediate: { type: Boolean, optional: true },
+        leaveDuration: { type: Number, optional: true },
+        onLeave: { type: Function, optional: true },
+        slots: Object,
+    };
 
     setup() {
         const { immediate, visible, leaveDuration, name, onLeave } = this.props;

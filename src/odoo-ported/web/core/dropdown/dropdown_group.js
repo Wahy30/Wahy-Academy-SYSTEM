@@ -1,7 +1,6 @@
-// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/core/dropdown/dropdown_group.js
+// المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/dropdown_group.js
 // الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
-import { Component, onWillDestroy, t, useProps, xml } from "@odoo/owl";
-import { useSubEnv } from "@web/owl2/utils";
+import { Component, onWillDestroy, useChildSubEnv, xml } from "@odoo/owl";
 
 const GROUPS = new Map();
 
@@ -26,19 +25,19 @@ function removeGroup(id) {
 
 export const DROPDOWN_GROUP = Symbol("dropdownGroup");
 export class DropdownGroup extends Component {
-    static template = xml`<t t-call-slot="default"/>`;
-    props = useProps({
-        group: t.string().optional(),
-        slots: t.object(),
-    });
+    static template = xml`<t t-slot="default"/>`;
+    static props = {
+        group: { type: String, optional: true },
+        slots: Object,
+    };
 
     setup() {
         if (this.props.group) {
             const group = getGroup(this.props.group);
             onWillDestroy(() => removeGroup(this.props.group));
-            useSubEnv({ [DROPDOWN_GROUP]: group });
+            useChildSubEnv({ [DROPDOWN_GROUP]: group });
         } else {
-            useSubEnv({ [DROPDOWN_GROUP]: new Set() });
+            useChildSubEnv({ [DROPDOWN_GROUP]: new Set() });
         }
     }
 }

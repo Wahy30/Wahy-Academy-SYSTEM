@@ -155,7 +155,9 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   // بحث الرقم: جزئي على الأرقام (كان مطابقة كاملة) — نفس الطلب.
   if (q.phone) {
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
-    const digits = String(q.phone).replace(/\D/g, '');
+    // طبّع الرقم الأول (010… / 0020… / +20… كلهم لصيغة واحدة)، ولو مش رقم كامل ابحث بالجزء الخام.
+    let digits: string;
+    try { digits = phone(q.phone).replace(/\D/g, ''); } catch { digits = String(q.phone).replace(/\D/g, ''); }
     if (digits.length < 3) fail('رقم البحث قصير');
     where.push('f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND phone_e164 LIKE ?)');
     params.push('%' + digits + '%');

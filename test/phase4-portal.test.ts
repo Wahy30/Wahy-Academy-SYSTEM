@@ -200,7 +200,10 @@ describe('بوابة ولي الأمر', () => {
     const first = await portal('POST', '/portal/verify', { t });
     expect(first.status).toBe(200);
     const cookie = first.setCookie!.split(';')[0]!;
-    expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // متصفح تاني: مفيش كوكي
+    const other = await portal('POST', '/portal/verify', { t });
+    expect(other.status).toBe(401); // متصفح تاني: مفيش كوكي
+    // QA 4 Dec 2026: السبب بيتقال صريح («اتفتح قبل كده») بدل «الرابط منتهي» لكل فشل.
+    expect(other.json.error).toMatchObject({ code: 'unauthorized', reason: 'link_used' });
     expect((await portal('POST', '/portal/logout', {}, cookie)).status).toBe(200);
     expect((await portal('GET', '/portal/me', undefined, cookie)).status).toBe(401);
     expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // بعد الخروج كمان

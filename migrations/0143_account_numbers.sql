@@ -29,6 +29,12 @@ UPDATE ledger_accounts SET number = CASE code
   -- 4000 الإيرادات
   WHEN 'tuition' THEN '4010'
   WHEN 'returns' THEN '4020'
+  WHEN 'discount' THEN '4030'
+  WHEN 'registration' THEN '4040'
+  WHEN 'courses' THEN '4050'
+  WHEN 'training' THEN '4060'
+  WHEN 'materials' THEN '4070'
+  WHEN 'other_income' THEN '4080'
   -- 5000 المصروفات
   WHEN 'teacher_pay' THEN '5010'
   WHEN 'admin_pay' THEN '5020'
@@ -36,7 +42,12 @@ UPDATE ledger_accounts SET number = CASE code
   WHEN 'commissions' THEN '5040'
   WHEN 'other_expense' THEN '5050'
   WHEN 'gateway_fees' THEN '5060'
-  -- فروق العملة نوعه expense في النظام، فخد رقم مصروفات (5070) مش 3040 — انحراف مقصود عن القايمة، مرفوع للمراجعة.
+  -- فروق العملة نوعه expense في النظام، فخد رقم مصروفات (5070) مش 3040 — قرار أحمد (رِلي المنسق 5:43 ص).
   WHEN 'fx_difference' THEN '5070'
+  WHEN 'marketing' THEN '5080'
+  WHEN 'bonuses' THEN '5090'
+  WHEN 'charity' THEN '5100'
+  WHEN 'software' THEN '5110'
+  WHEN 'tax' THEN '5120'
   ELSE NULL END
 WHERE number IS NULL;

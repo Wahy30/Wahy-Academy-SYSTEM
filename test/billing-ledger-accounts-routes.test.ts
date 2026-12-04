@@ -46,8 +46,13 @@ describe('0143: الرقم المحاسبي على الحساب', () => {
     // الأرقام فريدة: مفيش رقم متكرر بين حسابين
     const numbers = rows.map((r) => r.number).filter((n): n is string => !!n);
     expect(new Set(numbers).size).toBe(numbers.length);
-    // حساب لسه من غير قرار رقم: null مش رقم مخترع
-    expect(byCode.has('wallet_x') ? byCode.get('wallet_x') : null).toBeNull();
+    // شجرة الحسابات كلها بأرقام: مفيش حساب من البذور من غير رقم (قرار 5:43 ص)
+    const seeded = ['cash','bank','gateway','fx_clearing','receivable','salary_payable','expense_payable','tax_payable','family_credit','opening_equity','owner_current','tuition','returns','discount','registration','courses','training','materials','other_income','teacher_pay','admin_pay','ads','commissions','other_expense','gateway_fees','fx_difference','marketing','bonuses','charity','software','tax'];
+    expect(seeded.filter((c) => !byCode.get(c))).toEqual([]);
+    expect(byCode.get('discount')).toBe('4030');
+    expect(byCode.get('other_income')).toBe('4080');
+    expect(byCode.get('tax')).toBe('5120');
+    expect(byCode.get('fx_difference')).toBe('5070');
   });
 });
 

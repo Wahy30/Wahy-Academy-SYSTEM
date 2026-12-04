@@ -80,7 +80,9 @@ describe('0143: الرقم المحاسبي على الحساب', () => {
     const seeded = ['cash','bank','gateway','fx_clearing','receivable','salary_payable','expense_payable','tax_payable','family_credit','opening_equity','owner_current','tuition','returns','discount','registration','courses','training','materials','other_income','teacher_pay','admin_pay','ads','commissions','other_expense','gateway_fees','fx_difference','marketing','bonuses','charity','software','tax'];
     expect(seeded.filter((c) => !byCode.get(c))).toEqual([]);
     expect(byCode.get('discount')).toBe('4030');
-    expect(byCode.get('other_income')).toBe('4080');
+    expect(byCode.get('other_income')).toBe('4070');
+    expect(byCode.get('materials')).toBe('4060');
+    expect(byCode.get('training')).toBe('5130');
     expect(byCode.get('tax')).toBe('5120');
     expect(byCode.get('fx_difference')).toBe('5070');
   });

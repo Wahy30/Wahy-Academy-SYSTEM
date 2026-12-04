@@ -32,9 +32,9 @@ UPDATE ledger_accounts SET number = CASE code
   WHEN 'discount' THEN '4030'
   WHEN 'registration' THEN '4040'
   WHEN 'courses' THEN '4050'
-  WHEN 'training' THEN '4060'
-  WHEN 'materials' THEN '4070'
-  WHEN 'other_income' THEN '4080'
+  WHEN 'materials' THEN '4060'
+  WHEN 'other_income' THEN '4070'
+  -- 4080 محجوز ومش مستخدم (حساب إيراد مستقبلي) — قرار أحمد (رِلي المنسق 6:46 ص).
   -- 5000 المصروفات
   WHEN 'teacher_pay' THEN '5010'
   WHEN 'admin_pay' THEN '5020'
@@ -49,5 +49,7 @@ UPDATE ledger_accounts SET number = CASE code
   WHEN 'charity' THEN '5100'
   WHEN 'software' THEN '5110'
   WHEN 'tax' THEN '5120'
+  -- «التدريب» مصروف في النظام مش إيراد، فمكانه الطبقة 5 — قرار أحمد (رِلي المنسق 6:46 ص).
+  WHEN 'training' THEN '5130'
   ELSE NULL END
 WHERE number IS NULL;

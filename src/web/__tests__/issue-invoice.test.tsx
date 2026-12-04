@@ -18,12 +18,12 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput}}={}){
+function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput}}={}){
   let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null,revisedConfirmed=false;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
-    if(u.pathname==='/api/families')return response({families:[{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
+    if(u.pathname==='/api/families')return response({families:[...(options.badFamilyId?[{id:'01M9PORTALTESTQA0000000001',parent_name:'QA Portal Test'}]:[]),{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
     if(u.pathname==='/api/subscriptions')return response({subscriptions:rows});
     if(u.pathname==='/api/billing/invoice-drafts'&&method==='POST'){
@@ -462,4 +462,15 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     const stored=JSON.parse(localStorage.getItem(draftKey)??'null');expect(stored?.saved?.id).toBe(draft);
     expect(fetch.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(2); // حفظ + تأكيد بس — مفيش مسودة تانية اتخلقت بعد الريفريش
   });
+});
+
+// QA 5 ديسمبر: أسرة واحدة في الستيدج معرّفها مش ULID (صف اختبار) كانت بتخلي شاشة إصدار الفاتورة «غير متاحة» للمالك كله.
+it('صف أسرة بمعرّف غير صالح بيتشال من الاختيار ومش بيسقّط الشاشة',async()=>{
+  localStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValue(uuid1)});
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  vi.stubGlobal('fetch',fake({badFamilyId:true}));
+  await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
+  expect(host.textContent).not.toContain('غير متاحة');
+  expect(host.textContent).toContain(detail.family.parent_name);
+  await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();
 });

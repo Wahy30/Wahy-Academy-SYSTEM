@@ -133,11 +133,11 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
     }
   }
   const inv = await ctx.db.prepare('SELECT status,family_id FROM invoices WHERE id=?1').bind(invoiceId).first<{ status: string; family_id: string }>();
-  if (inv && inv.status === 'void') return conflict('الفاتورة دي ملغاة أصلًا — مفيش إصدار شغّال يترجّع. لو محتاج تعدّل، أصدر فاتورة جديدة من شاشة الإصدار.');
+  if (inv && inv.status === 'void') return conflict('الفاتورة دي ملغاة أصلًا — مفيش إصدار شغّال يترجّع. لو محتاج تعدّل، أصدر فاتورة جديدة من شاشة الإصدار.','invalid_state');
   if (!h) {
     if (!inv) {
       const d = await ctx.db.prepare('SELECT id FROM invoice_drafts WHERE id=?1').bind(invoiceId).first();
-      if (d) return conflict('الفاتورة دي لسه مسودة، ما اتصدرتش أصلًا — عدّلها من شاشة الإصدار على طول، مفيش حاجة تترجّع.');
+      if (d) return conflict('الفاتورة دي لسه مسودة، ما اتصدرتش أصلًا — عدّلها من شاشة الإصدار على طول، مفيش حاجة تترجّع.','invalid_state');
     }
     return notFound('invoice unavailable','invalid_state');
   }
@@ -172,7 +172,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
     // الخاسر في تزامن نداءين: المسودة المؤكدة بقيت returned قبل ما تصله المعاملة، أو حارس tx_guards وقع عند الكوميت، أو UNIQUE اللحظة الأخيرة —
     // رسالة عربية واضحة بدل النص الإنجليزي العام (ملاحظة QA، رِلي المنسق 6:31 م و6:36 م)
     if (e instanceof ApiError && e.code === 'conflict' && ['confirmed draft unavailable', 'record changed since you loaded it; reload', 'invoice draft conflicts with existing records'].includes(e.message))
-      return conflict('حد تاني عدّل الفاتورة دي في نفس اللحظة. حدّث الصفحة وجرّب تاني.');
+      return conflict('حد تاني عدّل الفاتورة دي في نفس اللحظة. حدّث الصفحة وجرّب تاني.','record_changed');
     throw e;
   }
 }
@@ -185,6 +185,6 @@ export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'إلغاء الفاتورة للمالك أو أمين الحسابات بصلاحية إلغاء صريحة بس.');
   body(input);
   const issued = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first();
-  if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.');
+  if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.','invalid_state');
   throw notFound('invoice unavailable','invalid_state');
 }

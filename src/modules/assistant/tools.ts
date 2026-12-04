@@ -12,6 +12,7 @@ import { monthlyRevenueRows, overdueSummaryForAssistant } from '../billing/queri
 import { listTaskRows } from '../tasks/queries';
 import { awaitingCount } from '../conversations/queries';
 import { overdueInvoicesText } from '../../shared/arabic';
+import { readOverdueSettings } from '../billing/overdue-planner';
 
 export const TOOL_LIST = [
   'find_family {"name": "جزء من اسم ولي الأمر"} — حالة أسرة: المرحلة، الأولوية، الخطوة الجاية، الأطفال',
@@ -78,7 +79,9 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
     }
     case 'overdue': {
       if (scopeFor(user.role, 'billing.read') !== 'all') return DENIED;
-      const rows = await overdueSummaryForAssistant(db, today);
+      // نفس تعريف كارت المتأخرات: السماح من إعدادات الحسابات (افتراضي 7) بيتخصم من اليوم قبل المقارنة.
+      const grace = (await readOverdueSettings(db))['finance.overdue_grace_days'];
+      const rows = await overdueSummaryForAssistant(db, addDays(today, -grace));
       return rows.length ? rows.map((r) => `${overdueInvoicesText(r.n)} بإجمالي ${(Number(r.total) / 100).toFixed(2)} ${r.currency}`).join('، ') : 'مفيش فواتير متأخرة.';
     }
     case 'my_tasks': {

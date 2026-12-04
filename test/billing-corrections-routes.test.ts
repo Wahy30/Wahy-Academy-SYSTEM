@@ -90,6 +90,26 @@ describe('finance correction routes', () => {
     expect(r.status).toBe(409);
     expect(String(r.json.error.message)).toContain('الإلغاء المباشر للفاتورة الصادرة مقفول');
   });
+  it('تعريف المتأخرات واحد: استعلام المساعد = كارت المتأخرات (نفس الحالة والسماح والمتبقي)', async () => {
+    const { cairoToday, addDays } = await import('../src/shared/time');
+    const { readOverdueSettings } = await import('../src/modules/billing/overdue-planner');
+    const { overdueSummaryForAssistant } = await import('../src/modules/billing/queries');
+    const today = cairoToday(new Date()), grace = (await readOverdueSettings(env.DB))['finance.overdue_grace_days'];
+    const fam = (await createCard('+12025550146')).family.id;
+    // فاتورة جوه فترة السماح (3 أيام) — مش متأخرة، وفاتورة عدّت السماح (10 أيام) — متأخرة، ودفعة جزئية على المتأخرة.
+    const inside = ulid(), late = ulid();
+    for (const [id, due, total] of [[inside, addDays(today, -3), 500], [late, addDays(today, -10), 700]] as const)
+      await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2025-01-01','2025-02-01',?3,'USD',?4,0,?4,'open',?5,?5)", id, fam, due, total, '2026-01-01T00:00:00.000Z');
+    await run("UPDATE invoices SET status='partial' WHERE id=?1", late);
+    const route = await req('GET', '/billing/overdue?currency=USD', 'admin');
+    expect(route.status).toBe(200);
+    const assistant = await overdueSummaryForAssistant(env.DB, addDays(today, -grace));
+    const usd = assistant.find((r) => r.currency === 'USD');
+    expect(Number(usd?.n ?? 0)).toBe(route.json.summary.count);
+    expect(Number(usd?.total ?? 0)).toBe(route.json.summary.balance);
+    expect(route.json.invoices.some((i: { id: string }) => i.id === inside)).toBe(false);
+    expect(route.json.invoices.some((i: { id: string }) => i.id === late)).toBe(true);
+  });
   it('refund setup lists the other owner/admin and whether refunds are switched on', async () => {
     const off = await req('GET', '/billing/refund-setup', 'admin');
     expect(off.status).toBe(200);

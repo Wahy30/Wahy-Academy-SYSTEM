@@ -88,9 +88,14 @@ export async function monthlyRevenueRows(db:D1Database,from:string,to:string):Pr
   }catch(e){if(/integer overflow/i.test(String(e)))return conflict('monthly revenue amount outside safe integer range');throw e;}
 }
 
-/** للمساعد (billing.read كامل بس): الفواتير المفتوحة اللي عدّى ميعادها، مجمعة بالعملة. */
-export async function overdueSummaryForAssistant(db: D1Database, today: string) {
-  const { results } = await db.prepare(`SELECT i.currency AS currency, COUNT(*) AS n, CAST(SUM(MAX(i.total-${ALLOCATED},0)) AS TEXT) AS total FROM invoices i WHERE i.deleted_at IS NULL AND i.status IN ('open','partial') AND i.due_date < ?1 GROUP BY i.currency`).bind(today).all<{ currency: string; n: number; total: string }>();
+/**
+ * للمساعد (billing.read كامل بس): نفس تعريف كارت المتأخرات بالحرف — حالة open/partial،
+ * و`cutoff` = اليوم بتوقيت القاهرة ناقص سماح finance.overdue_grace_days، والمبلغ هو المتبقي
+ * (total - allocated) مش الإجمالي. النداء بيمرّر نفس الـcutoff اللي /billing/overdue بيحسبه،
+ * وأي اختلاف بينهم بيتكشفه اختبار المساواة.
+ */
+export async function overdueSummaryForAssistant(db: D1Database, cutoff: string) {
+  const { results } = await db.prepare(`SELECT i.currency AS currency, COUNT(*) AS n, CAST(SUM(MAX(i.total-${ALLOCATED},0)) AS TEXT) AS total FROM invoices i WHERE i.deleted_at IS NULL AND i.status IN ('open','partial') AND i.due_date < ?1 GROUP BY i.currency`).bind(cutoff).all<{ currency: string; n: number; total: string }>();
   return results;
 }
 

@@ -10,7 +10,7 @@ import { formatInstant, formatInstantShort } from '../../../web/format';
 import { labelFor, nextStepLabel } from '../../../web/labels';
 import { FamilyForm } from './FamilyForm';
 import { FamilyDetail } from './FamilyDetail';
-import { createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
+import { autoOpenMatch, createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
 
 function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLabels;onOpen:(id:string)=>void;onCreate:()=>void;onImport:()=>void}){
   const phones=seePhones(me),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('rows');
@@ -26,6 +26,8 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
     if(resource.status!=='ready'||!(nameSearch||phoneSearch))return;
     const rows=resource.data.families.filter(f=>inFamilyScope(me,f));
     if(rows.length!==1)return;
+    // بحث جزئي بيسيب القايمة المفلترة زي ما هي؛ الفتح لوحده للاسم الكامل أو الرقم الكامل (QA 5 ديسمبر).
+    if(!autoOpenMatch(rows[0]!,nameSearch,phoneSearch))return;
     const key=JSON.stringify([stage,nameSearch,phoneSearch,cursor??null]);
     if(autoOpened.current===key)return;
     autoOpened.current=key;onOpen(rows[0]!.id);

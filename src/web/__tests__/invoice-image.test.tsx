@@ -85,11 +85,11 @@ it('م219: a void invoice draws a «ملغاة»/Void chip in the header and wra
   vi.stubGlobal('Path2D', class {});
   const render = async (o: Record<string, unknown>, lang: 'en' | 'ar') => { drawn.length = 0; await renderInvoicePng(buildStoredInvoiceModel(stored(o.status === 'void' ? o : { credit_applied: 0, credit_note_reduction: 0, ...o }) as never, {}, { lang, now: NOW }), null); return drawn.slice(); };
   const ar = await render({ status: 'void', void_reason: 'correction', returned_as_credit: 4000 }, 'ar');
-  expect(ar.some(d => d.t === 'ملغاة')).toBe(true);
+  expect(ar.some(d => d.t === settlementLabels.void)).toBe(true);
   const en = await render({ status: 'void', returned_as_credit: 4000 }, 'en');
   expect(en.some(d => d.t === 'Void')).toBe(true);
   // الإشعار الطويل بيلتف على أكتر من سطر بدل ما يتصغّر: كل سطور الإشعار بحجم 38px
-  const notice = ar.filter(d => /ملغاة ولا يوجد|رصيد الأسرة|السبب/.test(d.t) && d.t !== 'ملغاة');
+  const notice = ar.filter(d => /ملغاة ولا يوجد|رصيد الأسرة|السبب/.test(d.t) && d.t !== settlementLabels.void);
   expect(notice.length).toBeGreaterThan(1);
   expect(notice.every(d => d.font.includes('38px'))).toBe(true);
   expect(ar.map(d => d.t).join(' ').replace(/[\u00a0\u2066\u2069]/g, c => c === '\u00a0' ? ' ' : '')).toContain('40.00 USD'); // بدون NBSP/isolate
@@ -102,7 +102,7 @@ it('م219: a void invoice draws a «ملغاة»/Void chip in the header and wra
   expect(noFam.some(d => d.t === 'أسرة بدون اسم')).toBe(true);
   expect(noFam.some(d => d.t === 'غير متاح')).toBe(false);
   const open = await render({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar');
-  expect(open.some(d => d.t === 'ملغاة')).toBe(false);
+  expect(open.some(d => d.t === settlementLabels.void)).toBe(false);
   expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'en')).some(d => d.t === 'Void')).toBe(false);
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });

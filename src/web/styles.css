@@ -558,3 +558,6 @@ th.cell-actions { background: var(--surface-2); }
 .cp-reasons { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0 0 .3rem; }
 .cp-reasons .disabled-reason { margin: 0; }
 .control-panel .disabled-reason { position: static; }
+.shell-apps { position: relative; flex: none; }
+.shell-apps-menu { inset-inline-start: 0; min-width: 13rem; }
+.shell-apps-menu button { text-align: start; }

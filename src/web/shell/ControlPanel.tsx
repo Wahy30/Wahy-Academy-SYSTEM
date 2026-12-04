@@ -66,7 +66,7 @@ export function ControlPanel({ page, args, cfg, onNavigate }: { page: Page; args
       <div className="cp-controls">
         {cfg?.filters && <details className="cp-pop"><summary>فلاتر</summary><div className="cp-pop-body">{cfg.filters}</div></details>}
         {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><select value={cfg.grouping.value} onChange={e => cfg.grouping!.onChange(e.target.value)}>{cfg.grouping.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
-        <button type="button" className="cp-btn" disabled={!cfg?.favorites?.onSave || !!favReason} {...reasonAttrs(favReason, 'cp-fav-reason')} onClick={() => cfg?.favorites?.onSave?.()}><Icon name="tag" size={16} />المفضلة</button>
+        {cfg?.favorites?.onSave && <button type="button" className="cp-btn" {...reasonAttrs(favReason, 'cp-fav-reason')} onClick={() => cfg.favorites!.onSave!()}><Icon name="tag" size={16} />المفضلة</button>}
       </div>
       <div className="cp-trailing">
         {cfg?.view && <div className="cp-views" role="group" aria-label="طريقة العرض">
@@ -80,8 +80,7 @@ export function ControlPanel({ page, args, cfg, onNavigate }: { page: Page; args
         </div>}
       </div>
     </div>
-    {(favReason || cfg?.pager?.prevReason || cfg?.pager?.nextReason) && <div className="cp-reasons">
-      {favReason && <DisabledReason id="cp-fav-reason">{favReason}</DisabledReason>}
+    {(cfg?.pager?.prevReason || cfg?.pager?.nextReason) && <div className="cp-reasons">
       {cfg?.pager?.prevReason && <DisabledReason id="cp-prev-reason">{cfg.pager.prevReason}</DisabledReason>}
       {cfg?.pager?.nextReason && <DisabledReason id="cp-next-reason">{cfg.pager.nextReason}</DisabledReason>}
     </div>}

@@ -18,9 +18,10 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   const overflow = items.slice(MAX_VISIBLE);
   const settings = sectionSettings(me, section);
   const [more, setMore] = useState(false);
+  const [apps, setApps] = useState(false);
   const [user, setUser] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
-  useEffect(() => { setMore(false); setUser(false); }, [page, JSON.stringify(args)]); // التنقل بيقفل القوايم
+  useEffect(() => { setMore(false); setUser(false); setApps(false); }, [page, JSON.stringify(args)]); // التنقل بيقفل القوايم
   useEffect(() => {
     if (!more && !user) return;
     const off = (e: MouseEvent) => { if (!bar.current?.contains(e.target as Node)) { setMore(false); setUser(false); } };
@@ -29,6 +30,12 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   }, [more, user]);
   const go = (item: MenuItem) => { setMore(false); setUser(false); onNavigate(item.page, item.args); };
   return <header className="shell-bar" ref={bar}>
+    <div className="shell-apps">
+      <button type="button" className="shell-home" aria-label="الأقسام" title="الأقسام" aria-haspopup="menu" aria-expanded={apps} onClick={() => setApps(o => !o)}><Icon name="menu" size={19} /></button>
+      <div className="shell-drop shell-apps-menu" role="menu" hidden={!apps}>
+        {SECTIONS.filter(sec => visibleItems(me, sec).length > 0).map(sec => <button type="button" role="menuitem" key={sec.key} className={sec.key === section.key ? 'active' : ''} onClick={() => { setApps(false); onNavigate(sec.home); }}>{sec.label}</button>)}
+      </div>
+    </div>
     <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('home')}><Icon name="home" size={19} /></button>
     <span className="shell-section-name">{section.label}</span>
     <nav className="shell-menu" aria-label={'قائمة ' + section.label}>

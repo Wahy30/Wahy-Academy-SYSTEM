@@ -44,7 +44,7 @@ const portal = async (method: string, path: string, body?: unknown, cookie?: str
   return { status: res.status, json: (await res.json().catch(() => null)) as any, setCookie: res.headers.get('set-cookie') };
 };
 async function requestLink(email: string) {
-  expect((await portal('POST', '/portal/login', { email })).json).toEqual({ ok: true });
+  expect((await portal('POST', '/portal/login', { email })).json).toEqual({ status: 'sent' });
   await settle();
   const t = /\/portal\?t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
   expect(t).toBeTruthy();

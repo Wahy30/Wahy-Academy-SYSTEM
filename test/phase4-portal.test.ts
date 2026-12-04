@@ -46,7 +46,7 @@ const portal = async (method: string, path: string, body?: unknown, cookie?: str
   return { status: res.status, json: (await res.json().catch(() => null)) as any, setCookie: res.headers.get('set-cookie') };
 };
 async function signIn(email: string) {
-  expect((await portal('POST', '/portal/login', { email })).json).toEqual({ ok: true });
+  expect((await portal('POST', '/portal/login', { email })).json).toEqual({ status: 'sent' });
   await settle();
   const t = /\/portal\?t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
   expect(t).toBeTruthy();
@@ -72,13 +72,13 @@ describe('بوابة ولي الأمر', () => {
     expect((await portal('GET', '/portal/me')).status).toBe(404);
   });
 
-  it('لينك لمرة واحدة ← جلسة كوكي، والصفحة من غير تليفونات، والإيميل الغلط بنفس الرد', async () => {
+  it('لينك لمرة واحدة ← جلسة كوكي، والصفحة من غير تليفونات، والإيميل غير المسجل بيرد صريح من غير أي بيانات أسرة', async () => {
     await enable(true); await linkGmail();
     const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'Portal.Parent@example.test', parent_name: 'Amina Fake' });
     const at = new Date().toISOString();
     await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-12-01','2027-01-01','2026-12-05','USD',9000,0,9000,'open',?3,?3)").bind(ulid(), c.family.id, at).run();
 
-    expect((await portal('POST', '/portal/login', { email: 'nobody@example.test' })).json).toEqual({ ok: true });
+    expect((await portal('POST', '/portal/login', { email: 'nobody@example.test' })).json).toEqual({ status: 'unregistered' });
     await settle();
     expect(mails).toHaveLength(0);
 
@@ -106,6 +106,37 @@ describe('بوابة ولي الأمر', () => {
     const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'flood@example.test' });
     for (let i = 0; i < 4; i++) await portal('POST', '/portal/login', { email: 'flood@example.test' });
     expect(await n('SELECT COUNT(*) AS n FROM portal_logins WHERE family_id = ?1', c.family.id)).toBe(1);
+  });
+
+
+  // قرار أحمد ٥:٣٧–٥:٣٨ م: الرد صريح (متسجل / غير مسجل)، فمحدود ومتسجل.
+  it('حد المحاولات لكل إيميل ولكل IP + تنبيه في سجل المراجعة، والإعداد بيغيّر الرقم', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'limit@example.test' });
+    // ١٠ محاولات: الأولى بتجهز رابط، والباقي في فترة الانتظار (٢ دقيقة).
+    for (let i = 0; i < 10; i++) expect([200, 429]).toContain((await portal('POST', '/portal/login', { email: 'limit@example.test' })).status);
+    const blocked = await portal('POST', '/portal/login', { email: 'limit@example.test' });
+    expect(blocked.status).toBe(429);
+    expect(blocked.json).toEqual({ status: 'limited', retry_after_seconds: 900 });
+    // مفيش بيانات أسرة في الرد، ومفيش روابط جديدة اتجهزت بعد الحد.
+    expect(JSON.stringify(blocked.json)).not.toContain(c.family.id);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_logins WHERE family_id = ?1', c.family.id)).toBe(1);
+    // المحاولات متسجلة بهاش الإيميل مش نصه.
+    const rows = await env.DB.prepare('SELECT email_hash, outcome FROM portal_login_attempts').all<{ email_hash: string; outcome: string }>();
+    expect(rows.results.length).toBeGreaterThanOrEqual(11);
+    expect(rows.results.every((r) => r.email_hash !== 'limit@example.test')).toBe(true);
+    expect(rows.results.some((r) => r.outcome === 'limited')).toBe(true);
+    // عنوان واحد بيجرّب إيميلات كتير ← تنبيه واحد في سجل المراجعة.
+    for (let i = 0; i < 11; i++) await call(frt, 'POST', '/api/portal/login', { body: { email: 'probe' + i + '@example.test' }, envOverride: local, headers: { 'cf-connecting-ip': '203.0.113.9' } });
+    const alert = await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key LIKE 'portal_login_flood:%'").first<{ n: number }>();
+    expect(alert!.n).toBe(1);
+    // الإعداد بيغيّر الحد: ٣ بدل ١٠.
+    await env.DB.prepare("INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES('01JPH4SET0000000000000LIM','portal.login_max_per_hour','3',?1,?1)").bind(new Date().toISOString()).run();
+    const fresh = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'fresh@example.test' });
+    for (let i = 0; i < 3; i++) await portal('POST', '/portal/login', { email: 'fresh@example.test' });
+    const capped = await portal('POST', '/portal/login', { email: 'fresh@example.test' });
+    expect(capped.status).toBe(429);
+    expect(fresh.family.id).toBeTruthy();
   });
 
   it('الخروج بيلغي الجلسة', async () => {

@@ -39,7 +39,8 @@ type Lang = 'en' | 'ar';
 const LANG_KEY = 'wahy_portal_lang';
 // الافتراضي إنجليزي إلا لو فيه اختيار محفوظ «العربية» (السلوك الأصلي — «عربي دايمًا» اترجع عنه كتغيير سلوك ومعروض على المنسق كقرار منفصل، رِلي 2:41:30 م).
 // قرار المنسق (3:00:41 م): الافتراضي عربي من أول زيارة لأي متصفح، واختيار المستخدم نفسه (عربي أو إنجليزي) يتحفظ ويكسب.
-const readLang = (): Lang => { try { const s = localStorage.getItem(LANG_KEY); return s === 'ar' || s === 'en' ? s : 'ar'; } catch { return 'ar'; } };
+/** اللغة الافتراضية لكل صفحة: بوابة الأهل إنجليزي (قرار أحمد ٥:٣٧ م)، صفحة إلغاء الاشتراك عربي (قرار المنسق ٣:٠٠ م). */
+const readLang = (fallback: Lang = 'ar'): Lang => { try { const s = localStorage.getItem(LANG_KEY); return s === 'ar' || s === 'en' ? s : fallback; } catch { return fallback; } };
 const pickLang = (l: Lang, set: (l: Lang) => void) => { set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* الوضع الخاص: الاختيار مش بيتفتكر */ } };
 // لغة واتجاه الوسم <html> بيتبعوا لغة النص المعروض (قارئات الشاشة والمتصفح)، وبيرجعوا زي ما كانوا عند مغادرة الصفحة.
 function useDocumentLang(lang: Lang) {
@@ -74,12 +75,20 @@ type MeView = { parent_first_name: string; timezone: string | null; children: { 
 const TXT = {
   en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
     badlink: 'This link is not valid or has expired. Request a new one.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
-    sent: 'If this email is registered with us, a sign-in link is on its way. The link works once and lasts 30 minutes.', hello: 'Assalamu alaikum', kids: 'Children', noKids: 'No children registered.',
+    sent: 'A sign-in link has been sent to your email. It works once and lasts 30 minutes.',
+    unregistered: 'This email is not registered with us. Check that you typed it correctly, or contact the academy to register the right email.',
+    limited: 'Too many attempts. Please wait a while and try again.',
+    cooldown: 'We just sent a link. You can ask for another one in a moment.',
+    back: 'Back', resend: 'Send the link again', wait: 'Wait', seconds: 's', hello: 'Assalamu alaikum', kids: 'Children', noKids: 'No children registered.',
     lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', total: 'Total', paid: 'Settled or credited', remaining: 'remaining', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
   ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني بعد شوية، ولو اتكررت كلّم الأكاديمية.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
     badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
-    sent: 'لو الإيميل ده متسجّل عندنا هيوصلك رابط دخول. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.', hello: 'السلام عليكم يا', kids: 'الأولاد', noKids: 'مفيش أولاد متسجّلين لسه.',
+    sent: 'تم إرسال رابط الدخول إلى بريدك. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.',
+    unregistered: 'هذا البريد غير مسجل لدينا. تأكد من كتابته صح، أو تواصل مع الأكاديمية لتسجيل البريد الصحيح.',
+    limited: 'عدد المحاولات كتير. استنى شوية وجرّب تاني.',
+    cooldown: 'لسه بعتنالك رابط. تقدر تطلب واحد تاني بعد لحظات.',
+    back: 'رجوع', resend: 'إرسال الرابط مرة تانية', wait: 'استنى', seconds: 'ث', hello: 'السلام عليكم يا', kids: 'الأولاد', noKids: 'مفيش أولاد متسجّلين لسه.',
     lessons: 'الحصص الجاية', noLessons: 'مفيش حصص في الأسبوعين الجايين.', with: 'مع', min: 'دقيقة', invoices: 'الفواتير', from: 'من', to: 'إلى', total: 'قيمة الفاتورة', paid: 'اللي اتدفع', remaining: 'المتبقي', due: 'الاستحقاق', pay: 'ادفع بـ PayPal', noInv: 'مفيش مبالغ مستحقة عليك دلوقتي. شكرًا ليك!',
     reports: 'تقارير التقدم', memFrom: 'حفظ من', memTo: 'إلى', rating: 'التقييم', surah: 'خلّص سورة', noRep: 'لسه مفيش تقارير.', out: 'تسجيل الخروج', switchTo: 'English', locale: 'ar-u-nu-latn' },
 } as const;
@@ -92,9 +101,9 @@ function monthName(m: string, locale: string): string {
 }
 
 export function Portal() {
-  const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(readLang), t = TXT[lang];
+  const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(() => readLang('en')), t = TXT[lang];
   useDocumentLang(lang);
-  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState('');
+  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0);
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const load = async () => {
     try {
@@ -118,7 +127,19 @@ export function Portal() {
     await load();
   };
   useEffect(() => { void boot(); }, []);
-  const ask = async () => { const r = await post('/portal/login', { email: email.trim() }); setState(r.status === 404 ? 'off' : r.ok ? 'sent' : 'error'); };
+  // انتظار قبل «إرسال الرابط مرة تانية» (قرار أحمد ٥:٣٧ م): الزرار بيتفتح بعد العدّاد.
+  useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
+  const ask = async () => {
+    const r = await post('/portal/login', { email: email.trim() });
+    if (r.status === 404) return setState('off');
+    const d = r.json as { status?: string; retry_after_seconds?: number } | null;
+    if (r.status === 429) { setWait(Number(d?.retry_after_seconds) || 900); return setState('limited'); }
+    if (!r.ok) return setState('error');
+    if (d?.status === 'unregistered') return setState('unregistered');
+    if (d?.status === 'cooldown') { setWait(Number(d.retry_after_seconds) || 120); return setState('cooldown'); }
+    if (d?.status === 'sent') { setWait(60); return setState('sent'); }
+    setState('error');
+  };
   const out = async () => {
     if (logoutBusy) return;
     setLogoutBusy(true); setLogoutFailed(false); markLogoutPending('portal');
@@ -150,7 +171,11 @@ export function Portal() {
       <form noValidate onSubmit={(e) => { e.preventDefault(); void ask(); }}>{emailField}<button type="submit">{t.send}</button></form></>}
     {state === 'signin' && <form noValidate onSubmit={(e) => { e.preventDefault(); void ask(); }}>
       <p>{t.signin}</p>{emailField}<button type="submit">{t.send}</button></form>}
-    {state === 'sent' && <p role="status">{t.sent}</p>}
+    {(state === 'sent' || state === 'unregistered' || state === 'limited' || state === 'cooldown') && <>
+      <p role={state === 'sent' ? 'status' : 'alert'}>{state === 'sent' ? t.sent : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : t.cooldown}</p>
+      <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else setState('signin'); }}>{t.back}</button>
+      <button type="button" disabled={wait > 0} onClick={() => { void ask(); }}>{t.resend}{wait > 0 ? ' (' + t.wait + ' ' + wait + ' ' + t.seconds + ')' : ''}</button>
+    </>}
     {state === 'ready' && view && <>
       <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>
       <section><h2>{t.kids}</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>{t.noKids}</p>}</section>

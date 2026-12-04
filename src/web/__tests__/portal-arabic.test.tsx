@@ -1,4 +1,4 @@
-// Parent portal: Arabic by default from the first visit for any browser; the user's own stored choice (Arabic or English) always wins (قرار المنسق 3:00:41 م). A visible language switch remembered in localStorage, names and numbers isolated so mixed Arabic/English lines keep their order, readable brand text.
+// Parent portal: English by default from the first visit (قرار أحمد ٥:٣٧ م); the user's own stored choice (Arabic or English) always wins. A visible language switch remembered in localStorage, names and numbers isolated so mixed Arabic/English lines keep their order, readable brand text.
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -22,11 +22,9 @@ const mount = async (navLang = 'en-US') => {
   return { el, root, main: el.querySelector('main')! };
 };
 const switchBtn = (el: HTMLElement) => Array.from(el.querySelectorAll('button')).find((b) => b.getAttribute('data-lang-switch') !== null)!;
-it('an English browser also defaults to Arabic RTL; the switch gives English LTR with no Arabic UI text', async () => {
+it('defaults to English LTR; the switch gives Arabic RTL with no English UI text', async () => {
   const { el, root, main } = await mount('en-US');
-  expect(main.getAttribute('dir')).toBe('rtl'); expect(main.getAttribute('lang')).toBe('ar'); // الافتراضي عربي من أول زيارة (قرار المنسق 3:00:41 م)
-  await act(async () => switchBtn(el).click());
-  expect(main.getAttribute('dir')).toBe('ltr'); expect(main.getAttribute('lang')).toBe('en');
+  expect(main.getAttribute('dir')).toBe('ltr'); expect(main.getAttribute('lang')).toBe('en'); // الافتراضي إنجليزي (قرار أحمد ٥:٣٧ م)
   const text = main.textContent ?? '';
   for (const w of ['Upcoming lessons', 'Invoices', 'Progress reports', 'No reports yet', 'Sign out', 'remaining', 'Total', 'Settled or credited', 'min']) expect(text).toContain(w);
   expect(text).toContain('3 December 2026');
@@ -35,17 +33,20 @@ it('an English browser also defaults to Arabic RTL; the switch gives English LTR
   expect(text).not.toContain('2026-12-03'); // مفيش تاريخ ISO خام
   for (const w of ['الحصص الجاية', 'الفواتير', 'تسجيل الخروج', 'دقيقة']) expect(text).not.toContain(w);
   expect(switchBtn(el).textContent).toBe('العربية');
+  await act(async () => switchBtn(el).click());
+  expect(main.getAttribute('dir')).toBe('rtl'); expect(main.getAttribute('lang')).toBe('ar');
+  expect(main.textContent).toContain('الحصص الجاية');
   await act(async () => root.unmount()); el.remove();
 });
-it('defaults to Arabic RTL for any browser, and a stored choice always wins either way', async () => {
+it('defaults to English LTR for any browser, and a stored choice always wins either way', async () => {
   const a = await mount('ar-EG');
-  expect(a.main.getAttribute('dir')).toBe('rtl'); expect(a.main.getAttribute('lang')).toBe('ar');
-  expect(a.main.textContent).toContain('السلام عليكم يا');
-  expect(switchBtn(a.el).textContent).toBe('English');
+  expect(a.main.getAttribute('dir')).toBe('ltr'); expect(a.main.getAttribute('lang')).toBe('en');
+  expect(a.main.textContent).toContain('Upcoming lessons');
+  expect(switchBtn(a.el).textContent).toBe('العربية');
   await act(async () => a.root.unmount()); a.el.remove();
   localStorage.clear();
-  const fr = await mount('fr-FR'); // أي لغة متصفح ← عربي من أول زيارة
-  expect(fr.main.getAttribute('lang')).toBe('ar');
+  const fr = await mount('fr-FR'); // أي لغة متصفح ← إنجليزي من أول زيارة
+  expect(fr.main.getAttribute('lang')).toBe('en');
   await act(async () => fr.root.unmount()); fr.el.remove();
   localStorage.setItem('wahy_portal_lang', 'en'); // اختيار المستخدم الإنجليزي محفوظ ويكسب على المتصفح العربي
   const b = await mount('ar-EG');
@@ -53,21 +54,22 @@ it('defaults to Arabic RTL for any browser, and a stored choice always wins eith
   expect(b.main.textContent).toContain('Upcoming lessons');
   await act(async () => b.root.unmount()); b.el.remove();
 });
-it('the switch flips to English LTR, remembers the choice, and flips back', async () => {
-  const a = await mount(); // الافتراضي عربي
+it('the switch flips to Arabic RTL, remembers the choice, and flips back', async () => {
+  const a = await mount(); // الافتراضي إنجليزي
+  expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('ltr');
+  expect(a.el.textContent).toContain('3 December 2026');
+  await act(async () => switchBtn(a.el).click());
   expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('rtl');
-  // Gemini 123: تواريخ الفواتير في البوابة بنفس الشكل الطويل — عربي مع العربي وإنجليزي مع الإنجليزي
+  expect(localStorage.getItem('wahy_portal_lang')).toBe('ar');
+  expect(switchBtn(a.el).textContent).toBe('English');
+  // تواريخ الفواتير في البوابة بنفس الشكل الطويل — عربي مع العربي وإنجليزي مع الإنجليزي
   expect(a.el.textContent).toContain('3 ديسمبر 2026');
   expect(a.el.textContent).toContain('10 ديسمبر 2026');
-  await act(async () => switchBtn(a.el).click());
-  expect(a.el.querySelector('main')!.getAttribute('dir')).toBe('ltr');
-  expect(localStorage.getItem('wahy_portal_lang')).toBe('en');
-  expect(switchBtn(a.el).textContent).toBe('العربية');
   await act(async () => a.root.unmount()); a.el.remove();
-  const b = await mount(); // a fresh visit remembers the user's English choice
-  expect(b.main.getAttribute('lang')).toBe('en');
+  const b = await mount(); // a fresh visit remembers the user's Arabic choice
+  expect(b.main.getAttribute('lang')).toBe('ar');
   await act(async () => switchBtn(b.el).click());
-  expect(b.el.querySelector('main')!.getAttribute('dir')).toBe('rtl'); expect(localStorage.getItem('wahy_portal_lang')).toBe('ar');
+  expect(b.el.querySelector('main')!.getAttribute('dir')).toBe('ltr'); expect(localStorage.getItem('wahy_portal_lang')).toBe('en');
   await act(async () => b.root.unmount()); b.el.remove();
 });
 it('a partly settled invoice (family credit / credit note) shows «اللي اتدفع» as total minus remaining', async () => {
@@ -139,13 +141,14 @@ it('brand text is not white on the light public page', () => {
 it('document html lang/dir follow the portal language and are restored on leaving the portal', async () => {
   document.documentElement.setAttribute('lang', 'en'); document.documentElement.setAttribute('dir', 'ltr');
   const a = await mount();
-  expect(document.documentElement.getAttribute('lang')).toBe('ar'); expect(document.documentElement.getAttribute('dir')).toBe('rtl'); // الافتراضي عربي
+  expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr'); // الافتراضي إنجليزي
   await act(async () => switchBtn(a.el).click());
-  expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+  expect(document.documentElement.getAttribute('lang')).toBe('ar'); expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   await act(async () => a.root.unmount()); a.el.remove();
   expect(document.documentElement.getAttribute('lang')).toBe('en'); expect(document.documentElement.getAttribute('dir')).toBe('ltr');
 });
 it('Dot 18: the invoice period shows the last service day, same as the invoice image (not the stored end date)', async () => {
+  localStorage.setItem('wahy_portal_lang', 'ar');
   const { el, root, main } = await mount();
   expect(main.textContent).toContain('2 يناير 2027'); // 3 Jan نهاية مخزنة ← آخر يوم خدمة 2 Jan (الافتراضي عربي)
   expect(main.textContent).not.toContain('3 يناير 2027');
@@ -153,4 +156,39 @@ it('Dot 18: the invoice period shows the last service day, same as the invoice i
   expect(el.textContent).toContain('2 January 2027');
   expect(el.textContent).not.toContain('3 January 2027');
   await act(async () => root.unmount()); el.remove();
+});
+
+// قرار أحمد ٥:٣٧ م: رسائل صريحة (تم الإرسال / غير مسجل / حد المحاولات) بالإنجليزي افتراضيًا، وزر عربي،
+// وزر رجوع وزر إعادة إرسال بعد انتظار.
+async function askWith(reply: unknown, status = 200) {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/api/portal/login')
+    ? new Response(JSON.stringify(reply), { status })
+    : new Response('{}', { status: 401 })));
+  vi.stubGlobal('location', { ...window.location, pathname: '/portal', search: '', hostname: 'staging.wahyacademy.online' });
+  const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<Portal />));
+  await act(async () => {}); await act(async () => {}); // boot بيحسم حالة الدخول الأول
+  const input = el.querySelector('input[type="email"]') as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => { setter.call(input, 'parent@example.test'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => { (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  await act(async () => {});
+  return { el, root };
+}
+it('sign-in page says exactly what happened, in English by default, with back and a waited resend', async () => {
+  const sent = await askWith({ status: 'sent' });
+  expect(sent.el.textContent).toContain('A sign-in link has been sent to your email');
+  expect(sent.el.textContent).not.toContain('If this email is registered');
+  const resend = Array.from(sent.el.querySelectorAll('button')).find((b) => (b.textContent ?? '').startsWith('Send the link again')) as HTMLButtonElement;
+  expect(resend.disabled).toBe(true); // انتظار قبل إعادة الإرسال
+  expect(Array.from(sent.el.querySelectorAll('button')).some((b) => b.textContent === 'Back')).toBe(true);
+  await act(async () => sent.root.unmount()); sent.el.remove();
+
+  const unknown = await askWith({ status: 'unregistered' });
+  expect(unknown.el.textContent).toContain('This email is not registered with us');
+  await act(async () => unknown.root.unmount()); unknown.el.remove();
+
+  const limited = await askWith({ status: 'limited', retry_after_seconds: 900 }, 429);
+  expect(limited.el.textContent).toContain('Too many attempts');
+  await act(async () => limited.root.unmount()); limited.el.remove();
 });

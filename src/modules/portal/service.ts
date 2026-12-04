@@ -12,6 +12,8 @@ import { ulid } from '../../shared/ulid';
 import { auditStatement } from '../../worker/tx';
 import { EMAIL_RE, GmailError } from '../../integrations/gmail';
 import { signLink, verifyLink } from '../../worker/signed-links';
+import { systemAlertStatements } from '../../worker/alerts';
+import { cairoToday } from '../../shared/time';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { invoiceRows } from '../billing/queries';
 import { gmailSender, readTemplate, render, siteOrigin } from '../email/queries';
@@ -22,7 +24,12 @@ export const LOGIN_TTL_MS = 30 * 60_000;
 export const SESSION_TTL_MS = 12 * 60 * 60_000;
 /** أقل وقت بين لينكين لنفس الأسرة، وأقصى عدد في الساعة (منع إغراق الإيميل). */
 export const LOGIN_COOLDOWN_MS = 2 * 60_000;
-export const LOGIN_MAX_PER_HOUR = 5;
+/** الحد الافتراضي لمحاولات طلب الرابط لكل إيميل ولكل IP في الساعة (قرار أحمد ٥:٣٨ م: ١٠). */
+export const LOGIN_MAX_PER_HOUR = 10;
+/** حد أعلى لكل عنوان IP في الساعة: عنوان واحد بيجرّب إيميلات كتير = فحص إيميلات. */
+export const LOGIN_IP_MAX_PER_HOUR = 10;
+/** إعداد قابل للتغيير: portal.login_max_per_hour (نفس الرقم للإيميل والـ IP). */
+export const LOGIN_MAX_SETTING = 'portal.login_max_per_hour';
 export const PORTAL_COOKIE = '__Host-wahy_portal';
 const SEND_BATCH = 20;
 
@@ -123,24 +130,60 @@ export const requestLogin: RouteHandler = async (c) => {
   if (Object.keys(b).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
   if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError('validation', 'enter a valid email');
-  const now = new Date(), at = now.toISOString(), db = c.env.DB;
+  const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
+  const windowStart = new Date(now.getTime() - 3_600_000).toISOString();
+  const ip = ((c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]) ?? '').trim() || 'unknown';
+  // من غير عنوان حقيقي مفيش حد لكل IP (وإلا كل الترافيك هيتحسب على عنوان واحد).
+  const emailHash = await sha256Hex(email);
+  // قرار أحمد ٥:٣٧ م: الرد بقى يقول صريح «تم الإرسال» أو «البريد غير مسجل»، وده بيكشف تسجيل الإيميل،
+  // فكل محاولة بتتسجل (هاش الإيميل + الـ IP) وفيه حد لكل إيميل ولكل IP في الساعة، والمحاولات الكتيرة بتطلع تنبيه في سجل المراجعة.
+  const configured = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind(LOGIN_MAX_SETTING).first<{ value_json: string }>();
+  const configuredMax = Number(configured?.value_json);
+  const maxPerHour = Number.isInteger(configuredMax) && configuredMax > 0 ? configuredMax : LOGIN_MAX_PER_HOUR;
+  const perEmail = (await db.prepare('SELECT COUNT(*) AS n FROM portal_login_attempts WHERE email_hash = ?1 AND at > ?2').bind(emailHash, windowStart).first<{ n: number }>())?.n ?? 0;
+  const perIp = (await db.prepare('SELECT COUNT(*) AS n FROM portal_login_attempts WHERE ip = ?1 AND at > ?2').bind(ip, windowStart).first<{ n: number }>())?.n ?? 0;
+  const infra = tx as unknown as { addInfra: (...stmts: D1PreparedStatement[]) => void };
+  const record = (outcome: 'sent' | 'unregistered' | 'cooldown' | 'limited') => {
+    infra.addInfra(db.prepare('INSERT INTO portal_login_attempts (id, email_hash, ip, outcome, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(ulid(), emailHash, ip, outcome, at));
+  };
+  if (perEmail >= maxPerHour || (ip !== 'unknown' && perIp >= maxPerHour)) {
+    record('limited');
+    if (ip !== 'unknown' && perIp >= maxPerHour) {
+      // عنوان واحد بيجرّب إيميلات كتير ← سطر واحد في اليوم لسجل المراجعة (مفيش إيميل خام).
+      infra.addInfra(...systemAlertStatements(db, {
+        dedupeKey: 'portal_login_flood:' + cairoToday(now),
+        title: 'بوابة الأهل: محاولات طلب رابط دخول كتيرة من عنوان واحد (الحد لكل IP اتعدّى).',
+        now, actor: 'service:portal.login',
+      }));
+    }
+    await tx.commit();
+    return c.json({ status: 'limited', retry_after_seconds: 900 }, 429);
+  }
   // كارت واحد بس (لو الإيميل على أكتر من كارت شغال ← مبنبعتش، والإدارة تدمج الأول).
   const fams = (await db.prepare('SELECT id, portal_auth_version FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL LIMIT 2').bind(email).all<{ id: string; portal_auth_version: number }>()).results;
-  if (fams.length === 1) {
-    const familyId = fams[0]!.id, authVersion = fams[0]!.portal_auth_version;
-    const recent = await db.prepare('SELECT MAX(created_at) AS last, COUNT(*) AS n FROM portal_logins WHERE family_id = ?1 AND created_at > ?2')
-      .bind(familyId, new Date(now.getTime() - 3_600_000).toISOString()).first<{ last: string | null; n: number }>();
-    const cooling = recent?.last && Date.parse(recent.last) > now.getTime() - LOGIN_COOLDOWN_MS;
-    if (!cooling && (recent?.n ?? 0) < LOGIN_MAX_PER_HOUR) {
-      const id = ulid(), tx = c.var.tx;
-      tx.run("INSERT INTO portal_logins (id, family_id, portal_auth_version, status, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?6, 'queued', ?3, ?4, ?5, ?4)",
-        [id, familyId, new Date(now.getTime() + LOGIN_TTL_MS).toISOString(), at, tx.actor, authVersion],
-        { entity: 'portal_logins', entityId: id, action: 'create', after: { family_id: familyId, status: 'queued' } });
-      tx.enqueueJob(PORTAL_SEND_JOB, {});
-      await tx.commit();
-    }
+  if (fams.length !== 1) {
+    // مفيش بيانات أسرة خالص في الرد، ولا حتى عدد الكروت.
+    record('unregistered');
+    await tx.commit();
+    return c.json({ status: 'unregistered' });
   }
-  return c.json({ ok: true });
+  const familyId = fams[0]!.id, authVersion = fams[0]!.portal_auth_version;
+  const recent = await db.prepare('SELECT MAX(created_at) AS last, COUNT(*) AS n FROM portal_logins WHERE family_id = ?1 AND created_at > ?2')
+    .bind(familyId, windowStart).first<{ last: string | null; n: number }>();
+  const cooling = recent?.last && Date.parse(recent.last) > now.getTime() - LOGIN_COOLDOWN_MS;
+  if (cooling || (recent?.n ?? 0) >= maxPerHour) {
+    record('cooldown');
+    await tx.commit();
+    return c.json({ status: 'cooldown', retry_after_seconds: Math.ceil(LOGIN_COOLDOWN_MS / 1000) });
+  }
+  const id = ulid();
+  tx.run("INSERT INTO portal_logins (id, family_id, portal_auth_version, status, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?6, 'queued', ?3, ?4, ?5, ?4)",
+    [id, familyId, new Date(now.getTime() + LOGIN_TTL_MS).toISOString(), at, tx.actor, authVersion],
+    { entity: 'portal_logins', entityId: id, action: 'create', after: { family_id: familyId, status: 'queued' } });
+  tx.enqueueJob(PORTAL_SEND_JOB, {});
+  record('sent');
+  await tx.commit();
+  return c.json({ status: 'sent' });
 };
 
 /** النسختين في نفس الرسالة (0150): الإنجليزي الأول افتراضيًا، والأسرة اللي لغتها عربي بتاخد العربي الأول. */

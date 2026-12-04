@@ -77,6 +77,7 @@ code.secret { display: block; padding: .85rem; background: var(--surface-2); bor
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.35rem 1.5rem; box-shadow: var(--shadow); margin-top: 1rem; min-width: 0; }
 .card > h3:first-child, .card > h2:first-child { margin-bottom: .85rem; }
 .hint { color: var(--muted); font-size: .85rem; font-weight: 400; }
+.field-error { display: block; color: var(--danger); font-size: .85rem; font-weight: 600; margin-top: .2rem; }
 .note { background: var(--info-soft); color: #1c3f58; border: 1px solid #cfe0ee; border-inline-start: 4px solid var(--info); border-radius: var(--radius); padding: .7rem .9rem; }
 .error { color: var(--danger); }
 .muted { opacity: .55; }

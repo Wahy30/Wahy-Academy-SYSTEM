@@ -25,8 +25,8 @@ export function EmptyState({ message = 'مفيش بيانات مطابقة لل�
 export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {
   return <div className="screen-error" role="alert"><p>{message}</p>{retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}</div>;
 }
-export function LabelSelect({ label, value, options, onChange, required, disabled }: { label: string; value: string; options: readonly Label[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean }) {
-  return <label>{label}<select value={value} required={required} disabled={disabled} onChange={e => onChange(e.target.value)}><option value="">اختار</option>{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>;
+export function LabelSelect({ label, value, options, onChange, required, disabled, id, message }: { label: string; value: string; options: readonly Label[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean; id?: string; message?: string }) {
+  return <label>{label}<select id={id} value={value} required={required} disabled={disabled} aria-invalid={message ? true : undefined} onChange={e => onChange(e.target.value)}><option value="">اختار</option>{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select>{message && <span className="field-error">{message}</span>}</label>;
 }
 export function ConfirmDialog({ title, children, busy = false, confirmDisabled = false, onCancel, onConfirm, confirmLabel = 'تأكيد' }: { title: string; children: ReactNode; busy?: boolean; confirmDisabled?: boolean; onCancel: () => void; onConfirm: () => void; confirmLabel?: string }) {
   const ref = useRef<HTMLDialogElement>(null), titleId = useId();

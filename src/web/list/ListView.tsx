@@ -1,0 +1,75 @@
+import { useEffect, useState, type ReactNode } from 'react';
+
+// الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
+// رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
+export type SortState = { key: string; dir: 'asc' | 'desc' };
+export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end' };
+export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string };
+export type ListViewProps<T> = {
+  label: string;
+  rows: T[];
+  rowKey: (row: T) => string;
+  columns: ListColumn<T>[];
+  onOpen?: (row: T) => void;
+  selectable?: boolean;
+  selected?: string[];
+  onSelect?: (ids: string[]) => void;
+  sort?: SortState | null;
+  onSort?: (next: SortState) => void;
+  view?: 'list' | 'kanban';
+  kanban?: (row: T) => KanbanCard;
+  empty?: ReactNode;
+};
+
+/** الافتراضي: ليست على الكمبيوتر وكانبان على الموبايل — نفس المكوّن، القرار على عرض الشاشة. */
+export function useDefaultView(): 'list' | 'kanban' {
+  const [view, setView] = useState<'list' | 'kanban'>(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 700px)').matches ? 'kanban' : 'list'));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 700px)');
+    const on = () => setView(mq.matches ? 'kanban' : 'list');
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return view;
+}
+
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, empty }: ListViewProps<T>) {
+  const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
+  const allSelected = rows.length > 0 && rows.every(r => selected.includes(rowKey(r)));
+  const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
+  if (!rows.length) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
+  if (view === 'kanban' && kanban) {
+    return <div className="list-view" data-view="kanban" role="list" aria-label={label}>
+      {rows.map(row => {
+        const card = kanban(row);
+        return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? e => { if (e.key === 'Enter') onOpen(row); } : undefined}>
+          <div className="lv-card-top"><strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
+          {card.amount && <div className="lv-card-amount">{card.amount}</div>}
+          <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}</div>
+        </div>;
+      })}
+    </div>;
+  }
+  return <div className="list-view" data-view="list">
+    <table className="lv-table" aria-label={label}>
+      <thead><tr>
+        {selectable && <th className="lv-check"><input type="checkbox" aria-label="تحديد كل الصفوف" checked={allSelected} onChange={() => onSelect?.(allSelected ? [] : rows.map(rowKey))} /></th>}
+        {columns.map(c => <th key={c.key} style={c.width ? { width: c.width } : undefined} className={c.align === 'end' ? 'lv-end' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+          {c.sortable && onSort ? <button type="button" className="lv-sort" onClick={() => onSort(nextSort(c.key))}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : c.label}
+        </th>)}
+      </tr></thead>
+      <tbody>
+        {rows.map(row => {
+          const id = rowKey(row);
+          return <tr key={id} className={selected.includes(id) ? 'lv-selected' : undefined}>
+            {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
+            {columns.map((c, i) => <td key={c.key} className={c.align === 'end' ? 'lv-end' : undefined}>
+              {i === 0 && onOpen ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
+            </td>)}
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  </div>;
+}

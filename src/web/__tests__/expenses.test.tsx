@@ -49,6 +49,13 @@ describe('expense screen, proposed endpoints only',()=>{
   const posts=fetch.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(1);expect(String(posts[0]![0])).not.toContain('confirm');
   expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(button('الصرف الإعلاني')?.getAttribute('aria-pressed')).toBe('true');
  });
+ it('B8-14: editing a saved draft counts as changed; untouched edit leaves freely',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  await prepareExpense();await click('حفظ المسودة');await click('تعديل المسودة');
+  await click('الصرف الإعلاني');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');await click('المصروفات العامة');
+  await value('المبلغ','99');await click('الصرف الإعلاني');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
+  await click('فضل هنا');expect(field('المبلغ')).toBeTruthy();
+ });
  it.each([403,404,'network'] as const)('shows unavailable, not an empty or editable form (%s)',async status=>{
   const fetch=vi.fn(async()=>{if(status==='network')throw Error('FICTIONAL_PRIVATE_ERROR');return failure(status,status===403?'forbidden':'not_found');});vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('لا توجد تصنيفات');expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
  });

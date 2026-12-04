@@ -41,7 +41,7 @@ describe('ledger reports screen', () => {
   it('admin cannot close; owner closes only after confirming', async () => {
     const fetch = fetchFor(); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerReports me={me('admin')} />));
-    expect(host.textContent).toContain('الإقفال والفتح للمالك بس.'); expect(host.textContent).not.toContain('إقفال الشهر الشهر');
+    expect(host.textContent).toContain('إقفال الشهر للمالك بس.'); expect(host.textContent).not.toContain('إقفال الشهر الشهر');
     expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'إقفال الشهر')).toBe(false);
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<LedgerReports me={me('owner')} />));

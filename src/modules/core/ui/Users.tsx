@@ -114,23 +114,22 @@ export function Users({ meId }: { meId: string }) {
             <th>الإيميل</th>
             <th>الدور</th>
             <th>التحقق بخطوتين</th>
-            <th>آخر دخول</th>
             <th>الحالة</th>
-            <th />
+            <th className="cell-actions">إجراءات</th>
           </tr>
         </thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id} className={u.active ? '' : 'muted'}>
-              <td><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div></td>
-              <td dir="ltr">{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
+              <td><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></td>
+              <td dir="ltr" className="cell-wrap">{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>
                   <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
                   <button type="button" className="link" disabled={patching || needsReload} onClick={() => void saveEmail(u)}>حفظ</button>
                   <button type="button" className="link" onClick={() => setEmailDraft(null)}>إلغاء</button>
                 </span>
               ) : (
-                <button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل (مطلوب لاستعادة كلمة السر)</button>
+                <span><button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل</button><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
               ))}</td>
               <td>
                 {roleEdit === u.id && u.id !== meId ? (
@@ -149,7 +148,6 @@ export function Users({ meId }: { meId: string }) {
                 )}
               </td>
               <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
-              <td className="cell-nowrap">{fmt(u.last_login_at)}</td>
               <td className="cell-nowrap">
                 <StatusBadge>{u.active ? 'نشط' : 'غير نشط'}</StatusBadge>{' '}
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>

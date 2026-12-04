@@ -428,3 +428,10 @@ button.ref-link.id-label::after { font-size: .9rem; font-family: inherit; }
 .section-card { display: flex; align-items: center; gap: .6rem; padding: .75rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); font-weight: 700; color: var(--brand); text-align: start; }
 .section-card img { width: 32px; height: 32px; flex: 0 0 32px; }
 .section-card:hover { border-color: var(--brand); }
+
+/* QA (جيميناي، مرتين): جدول المستخدمين كان 1216px جوه 935 → تمرير أفقي وعمود الإجراءات بره الشاشة.
+   الحل: الأعمدة الطويلة تتلف، وعمود «⋯» بيتثبت على حافة الجدول، وعمود «آخر دخول» اندمج في خلية الاسم. */
+.screen-table-scroll table { min-width: 0; }
+td.cell-wrap, th.cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+td.cell-actions, th.cell-actions { position: sticky; left: 0; background: var(--surface); box-shadow: -1px 0 0 var(--border); }
+th.cell-actions { background: var(--surface-2); }

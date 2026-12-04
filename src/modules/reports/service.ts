@@ -1,10 +1,10 @@
 // Partial Task 10 — UNREVIEWED. Reuse only the owning modules' read-only queries.
 import { ApiError, type Authorization } from '../../contracts/api';
-import { STAGE_KEYS } from '../../contracts/types';
+import { STAGE_KEYS, type StageKey } from '../../contracts/types';
 import { CAIRO_TZ, cairoToday, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { readFunnelSummary } from './daily-stats';
-import { firstConversationCounts, funnelStageEvidence, undocumentedPathFamilies } from './first-conversation';
+import { firstConversationCounts, funnelStageEvidence, funnelStageFamilies, undocumentedPathFamilies } from './first-conversation';
 import { INITIAL_STAGE } from '../pipeline/keys';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
@@ -82,6 +82,20 @@ type Hours = Awaited<ReturnType<typeof hoursReport>>;
 type Reason = Hours['stopped_by_reason'][number];
 const reasonView = (row: Reason) => ({ stop_reason_key: row.stop_reason_key, count: row.count, hours: row.hours, small_sample: row.count < 20 });
 const reasonSample = (rows: Reason[]) => sample(rows.reduce((n, row) => n + row.count, 0));
+
+// قايمة الأسر ورا كل رقم في القمع (قرار الأربعة ٣:٤٤ م): نفس الفترة والفلاتر والصلاحيات، والعدّ من نفس استعلام الرقم.
+// متاحة على أساس «أول محادثة» بس — أساس «تاريخ الحدث» أرقامه انتقالات مش فوج، فمفيش قايمة مطابقة ليه.
+export async function funnelFamilies(ctx: Ctx, q: Params) {
+  requireAll(ctx.auth);
+  exactParams(q, ['from', 'to', 'stage']);
+  const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
+  const stage = q.stage?.[0] ?? '';
+  if (!STAGE_KEYS.includes(stage as StageKey)) fail('invalid stage');
+  const result = await funnelStageFamilies(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString(), stage as StageKey);
+  return { basis: 'first_conversation', from, to, to_exclusive: true, stage, count: result.count, returned: result.families.length, limit: result.limit, families: result.families };
+}
 
 export async function hours(ctx: Ctx, q: Params) {
   requireAll(ctx.auth);

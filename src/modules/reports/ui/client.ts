@@ -46,6 +46,21 @@ export function parseFunnel(r:Record<string,unknown>,from:string,to:string,basis
   return {from,to,basis,available,entered:counts,converted:available?value(r.converted,false,true):null,stageSamples:stages,convertedSample:sample(samples?.converted),evidence,
     cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'&&available?value(r.undocumented_path_families,false,true):null};
 }
+// قايمة الأسر ورا كل رقم (قرار الأربعة ٣:٤٤ م): نفس الفترة، والعدّ جاي من السيرفر من نفس استعلام الرقم.
+export type StageEntrySource='event'|'direct'|'import';
+export type StageFamily={id:string;name:string|null;current_stage:StageKey;entry_source:StageEntrySource};
+export type StageFamilies={stage:StageKey;count:number;returned:number;limit:number;families:StageFamily[]};
+export async function loadFunnelFamilies(me:Me,from:string,to:string,stage:StageKey,signal:AbortSignal):Promise<StageFamilies>{
+  if(!canReadReports(me))throw new HttpError(403,'forbidden');if(!validRange(from,to))throw new HttpError(400,'validation');
+  const r=envelope(await api<unknown>('GET','/reports/funnel/families?'+new URLSearchParams({from,to,stage}),undefined,signal));
+  if(r.from!==from||r.to!==to||r.to_exclusive!==true||r.stage!==stage)throw malformed();
+  const count=value(r.count,false,true),returned=value(r.returned,false,true),limit=value(r.limit,false,true),rows=r.families;
+  if(count===null||returned===null||limit===null||!Array.isArray(rows)||returned!==rows.length)throw malformed();
+  const families=rows.map(row=>{const o=object(row),id=typeof o?.id==='string'?o.id:null,stageKey=typeof o?.current_stage==='string'&&(STAGE_KEYS as readonly string[]).includes(o.current_stage)?o.current_stage as StageKey:null,src=o?.entry_source;
+    if(!id||!stageKey||(src!=='event'&&src!=='direct'&&src!=='import'))throw malformed();
+    return {id,name:typeof o?.name==='string'?o.name:null,current_stage:stageKey,entry_source:src as StageEntrySource};});
+  return {stage,count,returned,limit,families};
+}
 export async function loadHours(me:Me,month:string,signal:AbortSignal):Promise<Hours>{
   if(!canReadReports(me))throw new HttpError(403,'forbidden');if(!validMonth(month))throw new HttpError(400,'validation');
   const r=await read(me,'/reports/hours',{month},signal);if(r.month!==month)throw malformed();

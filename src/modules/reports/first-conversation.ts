@@ -111,3 +111,42 @@ const UNDOCUMENTED_SQL=COHORT_CTE+`,
 export async function undocumentedPathFamilies(db:D1Database,fromIso:string,toIso:string):Promise<number>{
   return (await db.prepare(UNDOCUMENTED_SQL).bind(fromIso,toIso,MERGE_ACTOR).first<{n:number}>())?.n??0;
 }
+
+// قايمة الأسر ورا كل رقم (قرار الأربعة ٣:٤٤ م): العدّ والقايمة من نفس الاستعلام بالحرف — نفس الفوج ونفس المراحل.
+// المصدر: event = فيه دليل تنفيذ (حضور تجربة أو اشتراك)، direct = الموظف رحّل المرحلة من محادثة، import = كارت مستورد واقف على مرحلته.
+export const STAGE_FAMILIES_LIMIT = 200;
+export type StageEntrySource = 'event' | 'direct' | 'import';
+export interface StageFamilyRow { id: string; name: string | null; current_stage: string; entry_source: StageEntrySource }
+export async function funnelStageFamilies(db: D1Database, fromIso: string, toIso: string, stage: StageKey): Promise<{ count: number; families: StageFamilyRow[]; limit: number }> {
+  const rows = (await db.prepare(REACHED_SQL).bind(fromIso, toIso, MERGE_ACTOR).all<{ family_id: string; stage: StageKey }>()).results;
+  const index = new Map<string, number>(FUNNEL_STAGES.map((k, i) => [k, i]));
+  const target = index.get(stage);
+  if (target === undefined) return { count: 0, families: [], limit: STAGE_FAMILIES_LIMIT };
+  const paidIndex = index.get('paid')!;
+  const deepest = new Map<string, number>();
+  for (const r of rows) {
+    const i = r.stage === 'active' ? paidIndex : index.get(r.stage);
+    if (i === undefined) continue;
+    const prev = deepest.get(r.family_id);
+    deepest.set(r.family_id, prev === undefined ? i : Math.max(prev, i));
+  }
+  const ids: string[] = [];
+  for (const [id, v] of deepest) if (v >= target) ids.push(id);
+  if (!ids.length) return { count: 0, families: [], limit: STAGE_FAMILIES_LIMIT };
+  const holes = ids.map(() => '?').join(',');
+  const fams = await db.prepare(`SELECT f.id, f.parent_name, f.stage_key,
+      EXISTS(SELECT 1 FROM stage_history h WHERE h.family_id = f.id AND h.deleted_at IS NULL AND h.actor <> ?) AS has_history,
+      EXISTS(SELECT 1 FROM trials t WHERE t.family_id = f.id AND t.deleted_at IS NULL AND t.status = 'attended') AS attended,
+      EXISTS(SELECT 1 FROM subscriptions s WHERE s.family_id = f.id AND s.deleted_at IS NULL) AS subscribed
+    FROM families f WHERE f.deleted_at IS NULL AND f.id IN (${holes})
+    ORDER BY f.created_at DESC, f.id DESC LIMIT ${STAGE_FAMILIES_LIMIT}`)
+    .bind(MERGE_ACTOR, ...ids)
+    .all<{ id: string; parent_name: string | null; stage_key: string; has_history: number; attended: number; subscribed: number }>();
+  const families: StageFamilyRow[] = fams.results.map((f) => ({
+    id: f.id,
+    name: f.parent_name,
+    current_stage: f.stage_key,
+    entry_source: f.attended || f.subscribed ? 'event' : f.has_history ? 'direct' : 'import',
+  }));
+  return { count: ids.length, families, limit: STAGE_FAMILIES_LIMIT };
+}

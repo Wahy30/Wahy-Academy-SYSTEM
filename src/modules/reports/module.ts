@@ -8,6 +8,7 @@ export const def: ModuleDef = {
   name: 'reports',
   routes: [
     { method: 'GET', path: '/reports/funnel', handler: 'funnel', permission: 'reports.read' },
+    { method: 'GET', path: '/reports/funnel/families', handler: 'funnelFamilies', permission: 'reports.read' },
     { method: 'GET', path: '/reports/acquisition', handler: 'acquisition', permission: 'reports.read' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/reports/decision-metrics', handler: 'decisionMetrics', permission: 'reports.read' },

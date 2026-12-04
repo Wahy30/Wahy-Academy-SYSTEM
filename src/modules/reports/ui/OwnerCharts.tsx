@@ -39,7 +39,7 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
   </ChartFrame>;
 }
 
-export function FunnelChart({ funnel: f, stageName }: { funnel: Funnel; stageName: (k: StageKey) => string }) {
+export function FunnelChart({ funnel: f, stageName, onStage }: { funnel: Funnel; stageName: (k: StageKey) => string; onStage?: (k: StageKey) => void }) {
   const conv = paidOverNew(f);
   const keys = FUNNEL_STAGES;
   const ev = f.evidence;
@@ -66,7 +66,7 @@ export function FunnelChart({ funnel: f, stageName }: { funnel: Funnel; stageNam
     <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{ev?.undocumented[k] === null || ev?.undocumented[k] === undefined ? 'غير متاح' : numberText(ev.undocumented[k]!)}</td></tr>)}</tbody></table>;
   return <>
     <p className="chart-note" data-funnel-caption>وصل المرحلة دي أو عدّاها.{undocTotal !== null && undocTotal > 0 ? <> منهم {numberText(undocTotal)} أسرة مسارها غير موثّق: مرحلتها الحالية «تجربة محجوزة» أو أبعد، ومفيش عندها أي ترحيل مسجّل لتجربة أو عرض.</> : null}</p>
-    <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" items={keys.map((k, i) => ({ label: stageName(k), value: f.entered[k], note: notesFor(k, f.entered[k], i === 0 ? 0 : ev?.undocumented[keys[i - 1]!]) }))} /></ChartFrame>
+    <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" onSelect={onStage ? (i) => onStage(keys[i]!) : undefined} items={keys.map((k, i) => ({ label: stageName(k), value: f.entered[k], note: notesFor(k, f.entered[k], i === 0 ? 0 : ev?.undocumented[keys[i - 1]!]) }))} /></ChartFrame>
     {bigGaps.length > 0 && <p className="chart-note" role="status" data-funnel-gap>فرق كبير بين مرحلتين: {bigGaps.join(' · ')}.</p>}
     <p className="chart-note" data-conversion>التحويل = وصل مدفوع ÷ أسر الكوهورت: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}% ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
   </>;

@@ -558,7 +558,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .cp-top, .cp-bottom, .cp-controls { display: contents; }
   .cp-crumbs { grid-area: crumbs; min-width: 0; overflow: hidden; }
   .cp-crumbs .topbar-title { flex: 0 1 auto; min-width: 0; }
-  .cp-crumbs .topbar-title strong { font-size: 15px; }
+  /* على الموبايل عنوان الصفحة بياخد عرض الشريط كله: «الفواتير والمدفوعات» كان مقصوص (QA 5 ديسمبر) */
+  .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: none; }
+  .cp-crumbs .topbar-title strong { font-size: 14px; }
   .cp-search, .cp-search-empty { grid-area: search; min-width: 0; flex: none; }
   .cp-search-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cp-search input { min-width: 0; width: 100%; min-height: 26px; height: 26px; font-size: .82rem; }

@@ -53,9 +53,11 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
   const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01',to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';
   const as_of=now.toISOString(),period={from,to},end=zonedToUtc(to,'00:00',CAIRO_TZ).toISOString();
-  const savedMetaSpend = await ctx.db.prepare(
+  // أداء: نداء إنفاق ميتا بيتفتح بدري ويتجمّع مع باقي النداءات بدل ما يستنى دوره.
+  const savedMetaSpendQuery = ctx.db.prepare(
     "SELECT COUNT(*) AS observed_days, SUM(spend) AS total_minor FROM ad_spend_daily WHERE account='usd' AND created_by='job:meta.pullDailySpend' AND deleted_at IS NULL AND date>=?1 AND date<?2",
   ).bind(from,to).first<{observed_days: number; total_minor: number | null}>();
+  const savedMetaSpend = await savedMetaSpendQuery;
   const meta_spend = savedMetaSpend && Number.isSafeInteger(savedMetaSpend.total_minor)
     ? savedMetaSpend : {observed_days: 0, total_minor: null};
   if(end>as_of){
@@ -63,9 +65,11 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     for(const c of dto.currencies)c.metrics=c.metrics.map(v=>({...v,...unavailable('incomplete_period')}));
     return {...dto,meta_spend,spend_coverage:null,attended_trials:unavailable('incomplete_period')};
   }
-  const [activity,first,cohorts,touches]=await Promise.all([
+  // أداء: تكلفة الاكتساب بتتحسب مرة واحدة للشهر (كانت بتتنفذ مرتين، مرة لكل عملة).
+  const [activity,first,cohorts,touches,salesCosts]=await Promise.all([
     readActivity(ctx.db,from,to,now),firstQualifyingPayments(ctx.db,as_of),cohortFacts(ctx.db,as_of),
     ctx.db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account,clicked_at FROM first_touch').bind(end).all<FirstTouch>(),
+    salesCostByCurrency(ctx.db,month),
   ]);
   const complement=new Set<Currency>();
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -73,7 +77,7 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   const spend_coverage:NonNullable<DecisionMetricsDto['spend_coverage']>={};
   const currencies=await Promise.all(CURRENCIES.map(async(currency):Promise<DecisionCurrencyInput>=>{
     const account=currency==='USD'?'usd':'egp',c=cohorts.find(r=>r.month===month&&r.currency===currency),total=activity.find(r=>r.level==='total'&&r.currency===currency&&r.ad_account===account);
-    const [coverage,salesCostMinor]=await Promise.all([monthDayCoverage(ctx.db,account,month,now),salesCostFor(ctx.db,month,currency)]);
+    const coverage=await monthDayCoverage(ctx.db,account,month,now),salesCostMinor=salesCosts===null?null:salesCosts[currency]??0;
     const {day_coverage_complete,observed_days,expected_days,basis,reason_code}=coverage;
     spend_coverage[currency]=(total?.observed_days??0)===observed_days?{day_coverage_complete,observed_days,expected_days,basis,reason_code}:null;
     const paid=periodFlowPaidFamilies(first,touches.results,month,currency);

@@ -105,4 +105,15 @@ describe('ledger treasury screen', () => {
     expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده — مفيش قيود مكررة.');
     expect(text).not.toContain('اتسجّلت الصفوف.');
   });
+
+  it('جدول المطابقة بيعرض الرقم قبل الاسم والعملة عشان صفين لنفس الحساب يبقوا واضحين (ملاحظة الـQA)', async () => {
+    const rows = [
+      { account_id: 'la_bank', number: '1020', label: 'البنك', currency: 'EGP', ledger_balance: 47585794, check: null },
+      { account_id: 'la_bank', number: '1020', label: 'البنك', currency: 'USD', ledger_balance: 2100, check: null },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: rows } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts)));
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const cells = [...host.querySelectorAll('section[aria-label="المطابقة الشهرية"] tbody tr td:first-child')].map((c) => c.textContent);
+    expect(cells).toEqual(['1020 البنك (EGP)', '1020 البنك (USD)']);
+  });
 });

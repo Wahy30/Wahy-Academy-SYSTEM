@@ -8,7 +8,7 @@ import { canChangePeriodLock } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
 
 interface Cash { account_id: string; code: string; number?: string | null; label: string }
-interface Recon { account_id: string; label: string; currency: string; ledger_balance: number; check: null | { statement_balance: number; difference: number; reconciled: boolean; checked_at: string; stale: boolean } }
+interface Recon { account_id: string; number?: string | null; label: string; currency: string; ledger_balance: number; check: null | { statement_balance: number; difference: number; reconciled: boolean; checked_at: string; stale: boolean } }
 interface Opening { account_id: string; currency: string; amount: number }
 const CURS = ['EGP', 'USD'] as const;
 export function LedgerTreasury({ me }: { me: Me }) {
@@ -111,7 +111,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <div className="billing-fields"><label>الشهر<input dir="ltr" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></label></div>
         {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <p className="hint">مفيش حركة على حسابات نقدية لحد الشهر ده.</p> : <Table label="المطابقة الشهرية">
           <thead><tr><th scope="col">الحساب</th><th scope="col">رصيد الدفاتر</th><th scope="col">رصيد الكشف</th><th scope="col">الفرق</th><th scope="col">الحالة</th></tr></thead>
-          <tbody>{d.accounts.map((x) => <tr key={x.account_id + x.currency}><td>{x.label}</td><td dir="ltr">{moneyText(x.ledger_balance, x.currency)}</td><td dir="ltr">{x.check ? moneyText(x.check.statement_balance, x.currency) : ''}</td><td dir="ltr">{x.check ? moneyText(x.check.difference, x.currency) : ''}</td><td>{!x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق'}</td></tr>)}</tbody>
+          <tbody>{d.accounts.map((x) => <tr key={x.account_id + x.currency}><td>{x.number ? x.number + ' ' + x.label : x.label}{' (' + x.currency + ')'}</td><td dir="ltr">{moneyText(x.ledger_balance, x.currency)}</td><td dir="ltr">{x.check ? moneyText(x.check.statement_balance, x.currency) : ''}</td><td dir="ltr">{x.check ? moneyText(x.check.difference, x.currency) : ''}</td><td>{!x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق'}</td></tr>)}</tbody>
         </Table>}</Result>}
         <div className="billing-fields">
           <label>الحساب<select value={rAcc} onChange={(e) => setRAcc(e.target.value)}>{opts(a.accounts)}</select></label>

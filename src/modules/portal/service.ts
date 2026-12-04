@@ -144,7 +144,7 @@ export const requestLogin: RouteHandler = async (c) => {
   const perIp = (await db.prepare('SELECT COUNT(*) AS n FROM portal_login_attempts WHERE ip = ?1 AND at > ?2').bind(ip, windowStart).first<{ n: number }>())?.n ?? 0;
   const infra = tx as unknown as { addInfra: (...stmts: D1PreparedStatement[]) => void };
   const record = (outcome: 'sent' | 'unregistered' | 'cooldown' | 'limited') => {
-    infra.addInfra(db.prepare('INSERT INTO portal_login_attempts (id, email_hash, ip, outcome, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(ulid(), emailHash, ip, outcome, at));
+    infra.addInfra(db.prepare('INSERT INTO portal_login_attempts (id, email_hash, ip, outcome, at, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(ulid(), emailHash, ip, outcome, at, at, 'portal'));
   };
   if (perEmail >= maxPerHour || (ip !== 'unknown' && perIp >= maxPerHour)) {
     record('limited');

@@ -60,7 +60,7 @@ const EVIDENCE_SQL=COHORT_CTE+`,
         AND h.to_stage_key IN ('trial_booked','trial_attended','offer_sent')) THEN 1 ELSE 0 END AS trial_path,
       CASE WHEN EXISTS (SELECT 1 FROM trials t WHERE t.family_id=roots.root_id AND t.deleted_at IS NULL AND t.status='attended') THEN 1 ELSE 0 END AS attended,
       CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.family_id=roots.root_id AND s.deleted_at IS NULL) THEN 1 ELSE 0 END AS subscribed
-    FROM roots JOIN families f ON f.id=roots.root_id
+    FROM roots JOIN families f ON f.id=roots.root_id AND f.deleted_at IS NULL
   )
   SELECT family_id, stage, trial_path, attended, subscribed FROM flags`;
 export interface StageEvidence {

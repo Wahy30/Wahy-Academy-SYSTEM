@@ -8,7 +8,7 @@ export const NAV_GROUPS: { title: string | null; pages: Page[] }[] = [
   { title: null, pages: ['home'] },
   { title: 'المبيعات والعملاء', pages: ['families', 'pipeline', 'conversations', 'broadcasts', 'trials', 'tasks'] },
   { title: 'التعليم', pages: ['teachers', 'subscriptions', 'lessons', 'progressReports'] },
-  { title: 'الفلوس', pages: ['billing', 'corrections', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'ledgerReports', 'exchangeRates', 'ledgerAccounts', 'ledgerTreasury', 'fxSettings', 'ledgerAudit', 'financeSettings'] },
+  { title: 'الحسابات', pages: ['billing', 'corrections', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'ledgerReports', 'exchangeRates', 'ledgerAccounts', 'ledgerTreasury', 'fxSettings', 'ledgerAudit', 'financeSettings'] },
   { title: 'الأرقام والتقارير', pages: ['decisionMetrics', 'reports'] },
   { title: 'النظام', pages: ['users', 'systemHealth', 'settings', 'imports', 'account'] },
 ];

@@ -60,7 +60,7 @@ const shown = (kind: Kind, v: number) => kind === 'bps' ? `${v / 100}%` : kind =
 export function FinanceSettings({ me }: { me: Me }) {
   if (!canEditFinanceSettings(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>إعدادات الفلوس</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الفلوس. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
+    <div className="screen-heading"><div><h2>إعدادات الحسابات</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الحسابات. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
     <ConfigGroup me={me} group="finance" />
     <LedgerSources me={me} />
     <PortalPreview me={me} />

@@ -74,7 +74,8 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     {SECTIONS.map(sec => {
       const its = visibleItems(me, sec);
       const active = sec.key === section.key;
-      if (!its.length) return <button type="button" key={sec.key} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => onNavigate(sec.home)}>{sec.label}</button>;
+      // قسم من غير بنود مسموحة: بيتعرض بس لو صفحته الأساسية مسموحة، وإلا مبيتعرضش خالص
+      if (!its.length) return canOpenPage(me, sec.home) ? <button type="button" key={sec.key} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => onNavigate(sec.home)}>{sec.label}</button> : null;
       return <div className="shell-more" key={sec.key}>
         <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === sec.key} onClick={() => setOpenMenu(o => o === sec.key ? null : sec.key)}>{sec.label}<span aria-hidden="true"> ▾</span></button>
         <div className="shell-drop" role="menu" hidden={openMenu !== sec.key}>

@@ -6,7 +6,7 @@ import { VOID_REASONS } from './client';
 import { SOURCE_LABELS } from './FinanceSettings';
 import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
-import { Result, Table } from './parts';
+import { Pager, Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 
@@ -107,7 +107,7 @@ export function LedgerAudit({ me }: { me: Me }) {
           <thead><tr><th scope="col">الوقت (القاهرة)</th><th scope="col">مين</th><th scope="col">إيه اللي حصل</th></tr></thead>
           <tbody>{r.events.map((e) => <tr key={e.id}><td>{when(e.at)}</td><td>{actorDisplayName(e)}</td><td>{describeEvent(e)}</td></tr>)}</tbody>
         </Table>}
-        <div className="billing-pager"><button type="button" className="billing-secondary" disabled={cursors.length === 0} onClick={() => setCursors(cursors.slice(0, -1))}>السابقة</button><button type="button" className="billing-secondary" disabled={!r.next_cursor} onClick={() => setCursors([...cursors, r.next_cursor!])}>التالية</button></div>
+        <Pager count={cursors.length} next={r.next_cursor} onBack={() => setCursors(cursors.slice(0, -1))} onNext={(c) => setCursors([...cursors, c])}/>
       </>}</Result>
     </section>
   </section>;

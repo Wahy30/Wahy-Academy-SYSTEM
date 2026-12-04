@@ -69,7 +69,7 @@ const rate = (n: number | null, d: number | null, source: Metric['source'], dn: 
     : { value: Math.round((n / d) * 10000) / 10000, source, small_sample: dn < SMALL, reason: null };
 
 async function requireAdsReader(db: D1Database, auth: Authorization) {
-  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
+  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي متاحة لصلاحية «كل التقارير» بس.');
   const p = auth.principal;
   // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
   // /reports/marketing-ads (التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).

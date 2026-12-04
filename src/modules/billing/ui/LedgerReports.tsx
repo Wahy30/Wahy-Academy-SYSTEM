@@ -2,7 +2,7 @@ import './billing.css';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { Money, Result, Table } from './parts';
+import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
 
@@ -64,7 +64,7 @@ function Reports({ me }: { me: Me }) {
           {kind === 'income_statement' && <tr>{NUM_COL[kind] && <td />}<th scope="row">صافي الدخل</th><td colSpan={NUM_COL[kind] ? 2 : 3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</tfoot>}
         {kind === 'balances' && <tfoot><tr><td colSpan={4} className="hint">مفيش إجمالي في الأرصدة: الحسابات أنواع مختلفة (أصول والتزامات) ومش بيتجمعوا في رقم واحد.</td></tr></tfoot>}
       </Table>}
-      <div className="billing-pager"><button type="button" className="billing-secondary" disabled={cursors.length === 0} onClick={() => { setCursors(cursors.slice(0, -1)); setOpen(null); }}>السابقة</button><button type="button" className="billing-secondary" disabled={!r.next_cursor} onClick={() => { setCursors([...cursors, r.next_cursor!]); setOpen(null); }}>التالية</button></div>
+      <Pager count={cursors.length} next={r.next_cursor} onBack={() => { setCursors(cursors.slice(0, -1)); setOpen(null); }} onNext={(c) => { setCursors([...cursors, c]); setOpen(null); }}/>
     </>}</Result>}
     {journal && <JournalView me={me} id={journal} onClose={() => setJournal(null)} acct={acctNames} />}
   </section>;

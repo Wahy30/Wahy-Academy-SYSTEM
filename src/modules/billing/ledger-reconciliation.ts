@@ -27,8 +27,9 @@ function cursor(v:unknown):LegacyIssue{
 export async function reconcileLedger(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['limit','after']),limit=v.limit,after=v.after===null?null:cursor(v.after);
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('reconciliation limit must be 1–100');
-  const pages=await Promise.all(RECONCILIATION_VIEWS.map(async view=>(await ctx.db.prepare(`SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ${view}
-    WHERE (?1 IS NULL OR (source_type,COALESCE(source_id,''),issue)>(?1,?2,?3)) ORDER BY source_type,COALESCE(source_id,''),issue LIMIT ?4`).bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1).all<LegacyIssue>()).results));
+  // أداء: كل الـviews في batch واحد (رحلة D1 واحدة) بدل ١٣ رحلة — نفس النتيجة ونفس الترتيب.
+  const pages=(await ctx.db.batch(RECONCILIATION_VIEWS.map(view=>ctx.db.prepare(`SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ${view}
+    WHERE (?1 IS NULL OR (source_type,COALESCE(source_id,''),issue)>(?1,?2,?3)) ORDER BY source_type,COALESCE(source_id,''),issue LIMIT ?4`).bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1)))).map(r=>(r.results??[]) as LegacyIssue[]);
   const page=pages.flat().sort((a,b)=>binaryCompare(a.source_type,b.source_type)||binaryCompare(a.source_id,b.source_id)||binaryCompare(a.issue,b.issue));
   const issues=page.slice(0,limit);
   return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};

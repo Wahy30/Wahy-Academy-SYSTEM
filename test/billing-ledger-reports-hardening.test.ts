@@ -91,14 +91,24 @@ afterEach(async()=>{
 // Fault injection only at the COUNT(*) result boundary; every other query uses real D1.
 // No mutation of persisted data, views, SQL predicates or production functions.
 function countFault(overrides:ReadonlyMap<string,unknown>){
-  const hits=new Set<string>(),db=env.DB;
+  // الأداء خلّى العدّادات تمر في db.batch: الحقن بقى بيغطي المسارين (first و batch) بنفس الحراسة.
+  const hits=new Set<string>(),db=env.DB,sqlOf=new WeakMap<object,string>();
   const wrapped=new Proxy(db,{get(target,key){
     if(key==='prepare')return (sql:string)=>{
-      const stmt=target.prepare(sql);if(!overrides.has(sql))return stmt;
-      return new Proxy(stmt,{get(s,k){
+      const stmt=target.prepare(sql);
+      const out=!overrides.has(sql)?stmt:new Proxy(stmt,{get(s,k){
         if(k==='first')return async()=>{hits.add(sql);return overrides.get(sql);};
         const v=Reflect.get(s,k,s);return typeof v==='function'?v.bind(s):v;
       }});
+      sqlOf.set(out as object,sql);return out;
+    };
+    if(key==='batch')return async(stmts:D1PreparedStatement[])=>{
+      const res=await target.batch(stmts);
+      return res.map((r,i)=>{
+        const sql=sqlOf.get(stmts[i] as object);
+        if(sql===undefined||!overrides.has(sql))return r;
+        hits.add(sql);return {...r,results:[overrides.get(sql)]};
+      });
     };
     const v=Reflect.get(target,key,target);return typeof v==='function'?v.bind(target):v;
   }});

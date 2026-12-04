@@ -38,7 +38,6 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   // نافبار أودو 19 بقى الشريط الافتراضي (قرار أحمد 4 ديسمبر 2026). ?owl=0 بيرجّع الشريط القديم للمقارنة بس
   // في jsdom الجزيرة مش بتتركب (Owl + استيراد ديناميكي)، فالاختبارات بتشتغل على شريط React القديم
   const testEnv = typeof import.meta !== 'undefined' && (import.meta as { env?: { MODE?: string } }).env?.MODE === 'test';
-  const owlBar = !testEnv && (typeof location === 'undefined' || !location.search.includes('owl=0'));
   // الشجرة بتتفلتر بصلاحيات الدور قبل ما تدخل الجزيرة — منيو مش مسموح مايتعرضش
   const menus = useMemo(() => menusFor(MENUS, (p) => canOpenPage(me, p)), [me]);
   // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
@@ -51,6 +50,9 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     on(); mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
+  // الموبايل بيرجع للشريط القديم (بيت + تابات القسم الحالي): جزيرة أودو في المقاس الصغير بتخفي 4 أقسام
+  // ومفيش فيها بيت (ملاحظة أحمد 5 ديسمبر: «البيت على اليمين والمنيوز بتاعة القسم»).
+  const owlBar = !testEnv && !isSmall && (typeof location === 'undefined' || !location.search.includes('owl=0'));
   const profile = <div className="shell-user">
     <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={() => setUser(o => !o)}>
       <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>

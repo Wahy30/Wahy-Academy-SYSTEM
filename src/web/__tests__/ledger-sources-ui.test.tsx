@@ -23,7 +23,7 @@ describe('ledger source switches', () => {
     await act(async () => root.render(<FinanceSettings me={me('owner')} />));
     const panel = host.querySelector('[aria-label="مصادر دفتر الحسابات"]')!;
     expect(panel.textContent).toContain('إصدار الفواتير');
-    const item = Array.from(panel.querySelectorAll('li')).find((li) => li.textContent!.includes('(invoice)'))!;
+    const item = Array.from(panel.querySelectorAll('li')).find((li) => li.textContent!.includes('إصدار الفواتير'))!;
     await act(async () => item.querySelector('button')!.click());
     expect(fetch.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(false);
     const confirm = Array.from(item.querySelectorAll('button')).find((b) => b.textContent === 'أيوه، شغّله')!;

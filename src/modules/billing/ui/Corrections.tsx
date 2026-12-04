@@ -47,7 +47,7 @@ export function Corrections({ me }: { me: Me }) {
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتمسح.</p></div></div>
     <OverdueSection me={me} />
-    <ReversalSection />
+    <ReversalSection me={me} />
     <CreditNoteSection me={me} />
     <RefundSection me={me} />
   </section>;
@@ -96,13 +96,13 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
   const f = lookup.facts?.payment;
   return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()} {...reasonAttrs(lookup.id.trim() ? null : 'paylookup-reason', 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
-    {!lookup.id.trim() && <DisabledReason id="paylookup-reason">اكتب رقم الدفعة.</DisabledReason>}
+    {!lookup.id.trim() && <DisabledReason id="paylookup-reason">اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
     {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
 }
 
-function ReversalSection() {
+function ReversalSection({ me }: { me: Me }) {
   const lookup = usePaymentLookup(), [mode, setMode] = useState<'cash_correction' | 'to_credit'>('cash_correction'), [reason, setReason] = useState('recording_error'), [written, setWritten] = useState('');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false);
   // The confirmation belongs to one payment and one choice: loading another payment or changing type/reason clears it.
@@ -112,10 +112,11 @@ function ReversalSection() {
   const creditBlocked = !!lookup.facts?.allocations.some((a) => !!a.credit_blocked);
   const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && !creditBlocked && sure && written.trim().length >= 8;
   // B8-07: أول شرط ناقص بس، بسبب واحد وخطوة واحدة، والمحال إليه اسم المسؤول.
+  const owner = me.user.role === 'owner';
   const revReason = !p ? 'هات بيانات الدفعة الأول.'
-    : p.reversed ? 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.'
-    : p.kind !== 'payment' ? 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.'
-    : creditBlocked ? 'الدفعة دي محجوبة ومش ممكن تتعكس. كلّم المالك.'
+    : p.reversed ? (owner ? 'الدفعة دي اتعكست قبل كده، ومينفعش تتعكس تاني من هنا.' : 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.')
+    : p.kind !== 'payment' ? (owner ? 'دي مش دفعة عادية، فمينفعش تتعكس من هنا.' : 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.')
+    : creditBlocked ? (owner ? 'الدفعة دي محجوبة بسبب إشعار دائن مؤكد أو رصيد مطبّق، فمينفعش تتعكس.' : 'الدفعة دي محجوبة ومش ممكن تتعكس. كلّم المالك.')
     : !sure ? 'علّم على خانة التأكيد.'
     : written.trim().length < 8 ? 'اكتب سبب العكس، 8 حروف على الأقل.'
     : null;
@@ -188,13 +189,23 @@ function CreditNoteSection({ me }: { me: Me }) {
     try { await fn(); setNotice({ ok: true, text: ok }); await load(data!.invoice.id); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   const i = data?.invoice, amount = parseMinor(amountText), canCreate = !!i && i.managed && !!reason && amount !== null && amount > 0 && amount <= (data?.creditable ?? 0);
+  // B8: سبب واضح للزرار المعطّل، أول شرط ناقص بس.
+  const createReason = !i ? 'هات بيانات الفاتورة الأول.'
+    : !i.managed ? 'الفاتورة دي مش متأكدة في الحسابات، فالإشعار عليها بيتعمل من قسم المرتجعات.'
+    : data!.reasons === null ? 'أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.'
+    : !reason ? 'اختار سبب الإشعار.'
+    : amount === null ? 'اكتب مبلغ صحيح، رقمين عشريين على الأكثر.'
+    : amount <= 0 ? 'المبلغ لازم يكون أكبر من صفر.'
+    : amount > (data?.creditable ?? 0) ? 'المبلغ أكبر من الفاضل على الفاتورة.'
+    : null;
   const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'تمّ إنشاء مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
   const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مدفوعة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
   return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
       <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161" /></label>
-        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()}>هات بيانات الفاتورة</button></div></div>
+        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'invoice-lookup-reason', 'invoice-lookup-reason')}>هات بيانات الفاتورة</button></div></div>
+      {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
       {data && data.notes.length > 0 && <Table label="الإشعارات الدائنة على الفاتورة"><thead><tr><th scope="col">الرقم</th><th scope="col">المبلغ</th><th scope="col">السبب</th><th scope="col">الحالة</th><th scope="col">اتشال من الدين</th><th scope="col">بقى رصيد</th><th scope="col">إجراء</th></tr></thead>
@@ -205,7 +216,8 @@ function CreditNoteSection({ me }: { me: Me }) {
         <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{(data!.reasons ?? []).map((r) => <option key={r} value={r}>{CREDIT_REASONS[r] ?? r}</option>)}</select></label>
       </div>
       {data!.reasons === null && <p role="alert" className="billing-notice">أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.</p>}
-      <div className="billing-form-footer"><button type="submit" disabled={busy || !canCreate}>اعمل مسودة إشعار دائن</button></div></>}
+      {createReason && <DisabledReason id="credit-create-reason">{createReason}</DisabledReason>}
+      <div className="billing-form-footer"><button type="submit" disabled={busy || !canCreate} {...reasonAttrs(createReason, 'credit-create-reason')}>اعمل مسودة إشعار دائن</button></div></>}
             {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     </fieldset></form></section>;
 }

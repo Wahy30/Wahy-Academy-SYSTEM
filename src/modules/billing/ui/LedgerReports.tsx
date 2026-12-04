@@ -95,10 +95,10 @@ function JournalView({ me, id, onClose, acct }: { me: Me; id: string; onClose: (
   </section>;
 }
 /** B8-10: أول شرط ناقص بس، بسبب واحد وخطوة واحدة. */
-export const closeReason = (c: Checklist): string | null => c.can_close ? null
+export const closeReason = (c: Checklist, owner = false): string | null => c.can_close ? null
   : c.draft_journal_count > 0 ? 'فيه قيود مسودة. اعتمدها أو احذفها قبل الإقفال.'
-  : c.issue_count > 0 ? 'فيه فروق في الحسابات. راجع تقرير الفروق قبل الإقفال، ولو الفرق مش واضح كلّم المالك.'
-  : 'الشهر مش جاهز للإقفال. راجع تقرير الفروق قبل الإقفال، ولو مش واضح كلّم المالك.';
+  : c.issue_count > 0 ? (owner ? 'فيه فروق في الحسابات. راجع تقرير الفروق وصلّح الفرق قبل الإقفال.' : 'فيه فروق في الحسابات. راجع تقرير الفروق قبل الإقفال، ولو الفرق مش واضح كلّم المالك.')
+  : (owner ? 'الشهر مش جاهز للإقفال. راجع تقرير الفروق قبل الإقفال.' : 'الشهر مش جاهز للإقفال. راجع تقرير الفروق قبل الإقفال، ولو مش واضح كلّم المالك.');
 
 function PeriodClose({ me }: { me: Me }) {
   const [period, setPeriod] = useState(prevMonth()), [reason, setReason] = useState(''), [confirm, setConfirm] = useState<'close' | 'reopen' | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -121,8 +121,8 @@ function PeriodClose({ me }: { me: Me }) {
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
       {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس.' : 'إقفال الشهر للمالك بس.'}</p>}
       {owner && !c.locked && <>
-        <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c), 'close-reason')}>إقفال الشهر</button>
-        {closeReason(c) && <DisabledReason id="close-reason">{closeReason(c)}</DisabledReason>}
+        <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c, owner), 'close-reason')}>إقفال الشهر</button>
+        {closeReason(c, owner) && <DisabledReason id="close-reason">{closeReason(c, owner)}</DisabledReason>}
       </>}
       {owner && c.locked && <>
         <label>سبب الفتح<input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>

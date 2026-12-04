@@ -12,6 +12,10 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   opening_equity: 'حقوق الملكية الافتتاحية', owner_current: 'حساب المالك الجاري', admin_pay: 'مستحقات الإدارة', fx_difference: 'فروق العملة', gateway_fees: 'رسوم بوابة الدفع',
   other_expense: 'مصروفات أخرى', teacher_pay: 'مستحقات المدرسين', expense_payable: 'مصروفات مستحقة', family_credit: 'رصيد الأسر الدائن', salary_payable: 'مرتبات مستحقة',
   tax_payable: 'ضرايب مستحقة', tuition_revenue: 'إيراد الاشتراكات', tuition_returns: 'مردودات وخصومات الاشتراكات', discounts: 'الخصومات',
+  // الأكواد الحقيقية في البذور (0031/0097) بأسمائها العربية (دفعة التعريب، بند ٢؛ وتسمية 4020 من مراجعة جيميناي 5:44 ص).
+  gateway: 'حساب بوابات الدفع المعلّق', tuition: 'إيراد التعليم', returns: 'مرتجعات ومسموحات الرسوم الدراسية',
+  discount: 'خصم مسموح به', registration: 'رسوم تسجيل', courses: 'إيراد دورات', training: 'إيراد تدريب', materials: 'إيراد مواد', other_income: 'إيرادات أخرى',
+  marketing: 'تسويق', ads: 'إعلانات', bonuses: 'مكافآت', charity: 'تبرعات', software: 'برامج واشتراكات', tax: 'ضرائب ورسوم حكومية', commissions: 'عمولات ومكافآت',
 };
 export interface AccountRow { account_id: string; code: string; number?: string | null; label: string; account_type: string; active: boolean; is_cash_type?: boolean; updated_at: string }
 export const TYPES: Record<string, string> = { asset: 'أصل (كاش، بنك، محفظة)', liability: 'التزام', equity: 'حقوق ملكية', revenue: 'إيراد', contra_revenue: 'خصم من الإيراد', expense: 'مصروف' };

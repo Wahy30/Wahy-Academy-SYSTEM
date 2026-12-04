@@ -11,7 +11,7 @@ import { invoiceDocument } from './service';
 import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
 import { familyNameStates } from '../families/queries';
-import { RETURN_GUARD_MESSAGES } from './finance-invoice';
+import { firstReturnGuard, RETURN_GUARD_MESSAGES } from './finance-invoice';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
 type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
@@ -154,6 +154,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     if (!safe) balances = { currency: inv.currency, balance: null, reserved: null, available: null, max_apply: null, lots: [] };
   }
 
+  const returnBlock = issued && status !== 'paid' && managed ? (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null) : null;
   const actions: Actions = {
     edit_draft: hidden,
     confirm_draft: hidden,
@@ -161,7 +162,8 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     record_payment: g.finance ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
     apply_credit: g.finance ? (issued && status !== 'paid' && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,
-    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && noMoney && !pendingRequest && !creditLinked && !locked && !paymentLink ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : pendingRequest ? REASONS.pendingRequest : paymentLink ? REASONS.paymentLink : locked ? REASONS.locked : creditLinked ? REASONS.creditLinked : REASONS.moneyLinked)) : hidden,
+    // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.
+    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,

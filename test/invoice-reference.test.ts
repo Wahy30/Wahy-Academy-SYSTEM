@@ -111,6 +111,22 @@ it('the invoice list can be looked up by the stored reference instead of the int
 
 // مرآة rollback-0137.sql المسلّم للمنسق + تراجع 0140 — لو الملف اتغير حدّث الاختبار ده. لازم يفضل آخر اختبار في الملف: بيسقط الأعمدة.
 // تراجع 0140 أولًا بالترتيب العكسي: الـ view والفهرسين بيستخدموا reference/journal، وحارس الإشعارات المتراخي بيرجع لصيغة 0037 الصارمة.
+it('فلتر «ملغاة» بيعرض الأصلية اللي اترجعت لمسودة بعلامة بديلتها، والقايمة الافتراضية بتفضل مخبيّاها', async () => {
+  const b = await fixture(), d = await createInvoiceDraft(ctx(), b as never), inv = await confirmInvoiceDraft(ctx(), { draft_id: d.draft_id });
+  const ref = await storedRef(inv.invoice_id);
+  const ret = await returnInvoiceToDraft(ctx(), correction(d.draft_id));
+  const inv2 = await confirmInvoiceDraft(ctx(), { draft_id: ret.draft_id! });
+  const ref2 = await storedRef(inv2.invoice_id);
+  const voidRows = async () => ((await (await call(frt, 'GET', '/api/billing/invoices?status=void', { role: 'admin' })).json()) as { rows: { id: string; reference?: string | null; status: string; was_returned?: number | boolean; replacement_reference?: string | null }[] }).rows;
+  // القايمة الافتراضية: لسه مخبيّة، عشان مفيش صف مكرر بيزحمها.
+  expect((await list()).some((r) => r.id === inv.invoice_id)).toBe(false);
+  // فلتر «ملغاة»: الأصلية ظاهرة برقمها وبعلامة إنها اترجعت، ومعاها رقم بديلتها.
+  const orig = (await voidRows()).find((r) => r.id === inv.invoice_id)!;
+  expect(orig).toMatchObject({ reference: ref, status: 'void', was_returned: 1, replacement_reference: ref2 });
+  // والبديلة الحيّة مش داخلة في «ملغاة».
+  expect((await voidRows()).some((r) => r.id === inv2.invoice_id)).toBe(false);
+});
+
 it('rollback drops the additive columns cleanly',async()=>{
   const cols=async(t:string)=>((await env.DB.prepare('PRAGMA table_info('+t+')').all<{name:string}>()).results.map(r=>r.name));
   expect(await cols('invoices')).toContain('reference');expect(await cols('invoice_drafts')).toContain('reference');

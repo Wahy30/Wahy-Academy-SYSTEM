@@ -53,6 +53,9 @@ function replay(row:Saved,hash:string,actor:string,family:string):Receipt{
 /** Caller supplies all facts explicitly. Same actor + key + normalized input returns the original ID, even after payment status changes.
  * No approval flag from input, no new permission grant, no HTTP route. The trusted context must carry existing billing authorization.
  */
+/** 0145: نوع بند الفاتورة. الإصدار الأول كله tuition، والفصل على 4040/4050/4060/4070 مؤجل للإصدار التاني. */
+export const INVOICE_LINE_KIND='tuition';
+
 export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
@@ -143,8 +146,9 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   ctx.tx.run("UPDATE invoices SET journal='INV',reference=?2 WHERE id=?1 AND reference IS NULL",[invoiceId,reference],{entity:'invoices',entityId:invoiceId,action:'update',before:{reference:null},after:{reference}});
   for(const l of v.lines){
     const lineId=ulid();
-    ctx.tx.run('INSERT INTO invoice_lines(id,invoice_id,subscription_id,currency,amount,discount_amount,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?7)',
-      [lineId,invoiceId,l.subscription_id,l.currency,l.amount,l.discount_amount,at,actor],{entity:'invoice_lines',entityId:lineId,action:'create',after:{invoice_id:invoiceId,...l}});
+    // 0145: نوع البند بيتثبت وقت الإصدار (كل الخدمات الحالية tuition) — مش بيتحسب وقت التقرير.
+    ctx.tx.run('INSERT INTO invoice_lines(id,invoice_id,subscription_id,currency,amount,discount_amount,kind,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?8)',
+      [lineId,invoiceId,l.subscription_id,l.currency,l.amount,l.discount_amount,INVOICE_LINE_KIND,at,actor],{entity:'invoice_lines',entityId:lineId,action:'create',after:{invoice_id:invoiceId,...l,kind:INVOICE_LINE_KIND}});
   }
   ctx.tx.run('INSERT INTO invoice_issuances(id,invoice_id,idempotency_key_hash,request_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6)',[receiptId,invoiceId,key,hash,at,actor],{entity:'invoice_issuances',entityId:receiptId,action:'create',after:{invoice_id:invoiceId}});
   ctx.tx.emit('invoice.issued',{invoiceId,familyId:family});

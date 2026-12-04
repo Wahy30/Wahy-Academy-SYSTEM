@@ -30,6 +30,12 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const locked=mutation.locked;
+  // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح.
+  const blockReason=locked?'الاشتراك مقفول بعد محاولة إرسال سابقة، راجع حالة الطلب الأول من الرسالة فوق.'
+    :!plan?'لسه ناقص بيانات: اختار الطفل والمدرس والباقة، وظبط الجدول والعملة.'
+    :capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
+    :capacity.resource.status!=='ready'?'بنتأكد من سعة المدرس، الزرار هيتفتح لوحده أول ما الفحص يخلص.'
+    :null;
   return <section className="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>
     {families.resource.status==='error'&&<ErrorState message={families.resource.message} retry={families.reload}/>}
@@ -42,6 +48,6 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState message={capacity.resource.message} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     {invalid&&<ErrorState message="راجع بيانات الاشتراك والجدول."/>}{mutation.message&&<ErrorState message={mutation.message}/>}
-    {mutation.busy&&<LoadingState/>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!plan||capacity.resource.status!=='ready'}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>
+    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason">{blockReason}</p>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>
     {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة اشتراكات الطفل من السيرفر</button>}</section>;
 }

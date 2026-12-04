@@ -38,8 +38,9 @@ export async function listOpenDrafts(ctx: Ctx) {
 export async function readDraftView(ctx: Ctx, id: string) {
   const d = await liveDraft(ctx, id), lines = await draftLines(ctx.db, id);
   const origin = (await ctx.db.prepare(`SELECT c2.invoice_id AS id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=?1 ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1`).bind(d.root_id).first<{ id: string }>())?.id ?? null;
+  // البديلة بقت بلا رقم (قرار 4 Dec)، فبوابة المرجع كانت بتخفي زر «الأصلية الملغاة» في المسودة البديلة — بنربط بالسلسلة على طول.
   return {
-    id: d.id, status: d.status, version: d.version, invoice_id: d.invoice_id ?? null, reference: d.reference ?? null, origin_invoice_id: d.reference === null ? null : origin, standard_cap_bps: d.standard_cap_bps ?? null, owner_override: d.owner_override ?? null,
+    id: d.id, status: d.status, version: d.version, invoice_id: d.invoice_id ?? null, reference: d.reference ?? null, origin_invoice_id: origin, standard_cap_bps: d.standard_cap_bps ?? null, owner_override: d.owner_override ?? null,
     family_id: d.family_id, period_start: d.period_start, period_end: d.period_end, due_date: d.due_date, currency: d.currency,
     subtotal: d.subtotal, discount_mode: d.discount_mode, discount_value: d.discount_value, invoice_discount: d.invoice_discount, discount_total: d.discount_total, total: d.total, cap_bps: d.cap_bps,
     lines: lines.map((l) => ({ subscription_id: l.subscription_id, currency: l.currency, amount: l.amount, discount_mode: l.discount_mode, discount_value: l.discount_value, line_discount: l.line_discount, invoice_discount: l.invoice_discount })),
@@ -113,10 +114,24 @@ export const RETURN_GUARD_MESSAGES = {
   payment: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها دفعة سارية. اعكس الدفعة الأول من «المتأخرات والتصحيحات» ← «عكس دفعة» بموظف مخوّل (بترجع رصيد للأسرة)، وبعدها ارجع الفاتورة لمسودة.',
   creditApplied: 'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.',
   creditNote: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها إشعار دائن مؤكد. التصحيح في الحالة دي بيتعمل بمسار التصحيحات من شاشة التصحيحات.',
-  paymentLink: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع مفتوح عليها. اقفل اللينك الأول من شاشة الفاتورة، وبعدها تقدر ترجعها.',
+  paymentLink: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع شغّال عليها. افتح كارت الأسرة، وفي قسم «رابطات الدفع» اضغط «إلغاء» على اللينك، وبعدها ارجع الفاتورة لمسودة. ولو اللينك واقف على «بيتلغي…» اضغط «إعادة محاولة الإلغاء»، ولو فضل واقف المالك أو أمين الحسابات يقدر «ينهيه يدويًا» من نفس القسم.',
   pendingRequest: 'مش هينفع ترجع الفاتورة لمسودة لأن في طلب دفع معلق عليها. اعتمد الطلب أو ارفضه الأول من شاشة طلبات الدفع، وبعدها تقدر ترجعها.',
   lockedPeriod: 'مش هينفع ترجع الفاتورة لمسودة لأن شهر إصدارها اتقفل محاسبيًا. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.',
 } as const;
+
+/** ترتيب حراسات الإرجاع لمسودة — مصدر واحد: التنفيذ وصفحة الفاتورة بيقيّموه بنفس الترتيب، فاللي الشاشة بتطلبه أولًا هو اللي السيرفر هيرفض بسببه أولًا (DEF-2). */
+export const RETURN_GUARDS: readonly { key: keyof typeof RETURN_GUARD_MESSAGES; sql: string }[] = [
+  { key: 'payment', sql: "SELECT 1 FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id) LIMIT 1" },
+  { key: 'creditApplied', sql: 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1' },
+  { key: 'creditNote', sql: "SELECT 1 FROM credit_notes n JOIN credit_note_history x ON x.note_id=n.id WHERE n.invoice_id=?1 AND x.status='confirmed' LIMIT 1" },
+  { key: 'paymentLink', sql: "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1" },
+  { key: 'pendingRequest', sql: "SELECT 1 FROM payment_request_allocations a JOIN payment_requests q ON q.id=a.request_id AND q.currency=a.currency WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND q.status='pending' LIMIT 1" },
+];
+/** أول حارس واقع بالترتيب الموحد (نص عربي)، أو null لو مفيش. */
+export async function firstReturnGuard(db: D1Database, invoiceId: string): Promise<string | null> {
+  for (const g of RETURN_GUARDS) if (await db.prepare(g.sql).bind(invoiceId).first()) return RETURN_GUARD_MESSAGES[g.key];
+  return null;
+}
 
 export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown) {
   // قرار المنسق (رِلي 6:31 م): الإرجاع لمسودة للمالك أو أمين الحسابات، مش المالك بس — الحراسات والسبب الإجباري والتدقيق بيمنعوا سوء الاستخدام.
@@ -147,19 +162,8 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
     return conflict(fam && fam.anonymized_at !== null
       ? 'أسرة الفاتورة دي مجهّلة بطلب صاحبها، ومينفعش ترجع الفاتورة لمسودة لأن مفيش أسرة شغالة تتفتح ليها المسودة.'
       : 'أسرة الفاتورة دي مش شغالة (اتحذفت أو اتدمجت في أسرة تانية)، ومينفعش ترجع الفاتورة لمسودة. لو الدمج هو السبب، راجع الفاتورة من كارت الأسرة الجديدة.');
-  const guards: { sql: string; msg: string }[] = [
-    { sql: "SELECT 1 FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id) LIMIT 1",
-      msg: RETURN_GUARD_MESSAGES.payment },
-    { sql: 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1',
-      msg: RETURN_GUARD_MESSAGES.creditApplied },
-    { sql: "SELECT 1 FROM credit_notes n JOIN credit_note_history x ON x.note_id=n.id WHERE n.invoice_id=?1 AND x.status='confirmed' LIMIT 1",
-      msg: RETURN_GUARD_MESSAGES.creditNote },
-    { sql: "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1",
-      msg: RETURN_GUARD_MESSAGES.paymentLink },
-    { sql: "SELECT 1 FROM payment_request_allocations a JOIN payment_requests q ON q.id=a.request_id AND q.currency=a.currency WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND q.status='pending' LIMIT 1",
-      msg: RETURN_GUARD_MESSAGES.pendingRequest },
-  ];
-  for (const g of guards) if (await ctx.db.prepare(g.sql).bind(invoiceId).first()) return conflict(g.msg);
+  const blocked = await firstReturnGuard(ctx.db, invoiceId);
+  if (blocked) return conflict(blocked);
   const original = await ctx.db.prepare("SELECT posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(invoiceId).first<{ posting_date: string }>();
   if (original && await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(original.posting_date.slice(0, 7)).first())
     return conflict(RETURN_GUARD_MESSAGES.lockedPeriod);

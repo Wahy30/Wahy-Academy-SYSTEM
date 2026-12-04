@@ -9,6 +9,7 @@ import { def } from '../src/modules/billing/module';
 import type { Ctx } from '../src/modules/billing/service';
 import { record } from '../src/modules/billing/service';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
+import { RETURN_GUARD_MESSAGES } from '../src/modules/billing/finance-invoice';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { ulid } from '../src/shared/ulid';
@@ -77,7 +78,7 @@ it('page: a recorded payment blocks return-to-draft with a safe reason and shows
   expect(j.paid_amount).toBe(300); expect(j.remaining).toBe(600);
   expect(j.payments).toEqual([expect.objectContaining({ reference: rec.reference, amount: 300, reversed: false })]);
   expect(j.actions.record_payment).toEqual({ visible: true, allowed: true });
-  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المتأخرات والتصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.' });
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: RETURN_GUARD_MESSAGES.payment });
 });
 
 it('notes: a notes-permission user writes an immutable note; it appears in the chatter with its audit row', async () => {
@@ -167,7 +168,7 @@ it('لينك دفع مفتوح بيمنع الإرجاع لمسودة بسبب �
   const { invoice_id, family_id } = await fixture('2026-05-01', '2026-06-01', '2026-05-05');
   await run("INSERT INTO payment_links(id,family_id,invoice_id,provider,mode,amount,currency,status,provider_invoice_id,url,expires_at,created_at,updated_at) VALUES(?1,?2,?3,'paypal','sandbox',900,'USD','open','INV-1','https://example.test/pay/1','2026-02-01T00:00:00.000Z',?4,?4)", ulid(), family_id, invoice_id, at);
   const j = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
-  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع مفتوح عليها. اقفل اللينك الأول من شاشة الفاتورة، وبعدها تقدر ترجعها.' });
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: RETURN_GUARD_MESSAGES.paymentLink });
   // ولينك مقفول مبيأثرش
   await run("UPDATE payment_links SET status='cancelled',closed_at=?2 WHERE invoice_id=?1", invoice_id, at);
   expect((await (await page(invoice_id, 'owner')).json<Record<string, any>>()).actions.return_to_draft).toMatchObject({ allowed: true });
@@ -215,4 +216,22 @@ it('بعد الإرجاع لمسودة: الأصل ملغاة و«رجعت لم�
   // الفاتورة اللي لسه صادرة من غير إرجاع: مفيش مسودة بديلة
   const other = await fixtureViaRoutes('2026-09-01', '2026-10-01', '2026-09-05');
   expect((await (await page(other.invoice_id)).json<Record<string, any>>()).replacement_draft_id).toBeNull();
+});
+
+it('DEF-2: سبب «إرجاع لمسودة» على الشاشة هو نفس سبب السيرفر بنفس ترتيب الحراسات', async () => {
+  const { RETURN_GUARDS, firstReturnGuard } = await import('../src/modules/billing/finance-invoice');
+  // الترتيب الموحد: دفعة، رصيد مطبّق، إشعار دائن مؤكد، لينك دفع حي، طلب دفع معلّق.
+  expect(RETURN_GUARDS.map((g) => g.key)).toEqual(['payment', 'creditApplied', 'creditNote', 'paymentLink', 'pendingRequest']);
+  const { invoice_id, family_id } = await fixture('2026-05-01', '2026-06-01', '2026-05-05');
+  const ts = new Date().toISOString();
+  await run("INSERT INTO payment_links(id,family_id,invoice_id,provider,mode,amount,currency,status,provider_invoice_id,url,expires_at,created_at,created_by,updated_at) VALUES(?1,?2,?3,'paypal','sandbox',900,'USD','open','INV2-QA000001','https://www.sandbox.paypal.com/invoice/p/#INV2-QA000001','2027-01-31T00:00:00.000Z',?4,'user:u_admin',?4)", ulid(), family_id, invoice_id, ts);
+  const j = await (await page(invoice_id)).json<Record<string, any>>();
+  // الشاشة بقت بتقرأ نفس الحارس اللي السيرفر بيرفض بيه، فالسبب اللي الموظف بيشوفه هو السبب اللي هيظهر فعلًا.
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: RETURN_GUARD_MESSAGES.paymentLink });
+  expect(await firstReturnGuard(env.DB, invoice_id)).toBe(RETURN_GUARD_MESSAGES.paymentLink);
+  // ولما اللينك يتقفل، الحراسة بتتشال والشاشة بتسمح بالإرجاع من غير ما نغيّر كود الشاشة.
+  await run("UPDATE payment_links SET status='cancelled', closed_at=?2, updated_at=?2 WHERE invoice_id=?1", invoice_id, ts);
+  const j2 = await (await page(invoice_id)).json<Record<string, any>>();
+  expect(j2.actions.return_to_draft).toMatchObject({ visible: true, allowed: true });
+  expect(await firstReturnGuard(env.DB, invoice_id)).toBeNull();
 });

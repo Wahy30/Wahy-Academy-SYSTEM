@@ -15,8 +15,9 @@ const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'د�
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? ACCOUNTS[code] ?? 'حساب آخر';
 // بند ٥: عمود رقم في ميزان المراجعة وقائمة الدخل بس.
-const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true };
+const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true, cash_movements: true, balances: true };
 // اسم الحساب مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
+const numOrder = (row: ReportRow, nums: Record<string, string>) => Number(nums[row.account_code ?? ''] ?? '') || Number.MAX_SAFE_INTEGER;
 const name = (r: ReportRow, acct: Record<string, string>) => {
   if (r.source_type && !r.account_code) return srcName(r.source_type);
   const account = r.account_code ? acctName(acct, r.account_code) : '';
@@ -43,9 +44,10 @@ function Reports({ me }: { me: Me }) {
   const after = cursors.length ? cursors[cursors.length - 1]! : null, valid = /^\d{4}-\d{2}-\d{2}$/.test(end) && (kind === 'balances' || /^\d{4}-\d{2}-\d{2}$/.test(start) && start <= end);
   const { resource, reload } = useResource(valid ? ['ledger-report', me.user.id, kind, currency, kind === 'balances' ? '' : start, end, after ?? ''].join(':') : null, (s) => loadReport(me, { kind, currency, start: kind === 'balances' ? null : start, end, after }, s));
   const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])).catch(() => [] as { code: string; label: string; number?: string | null }[]));
+  // عمود «البند» اسم بس، والرقم في عموده (ملاحظة الـQA).
   const acctNames: Record<string, string> = {};
   const acctNums: Record<string, string> = {};
-  if (accts.resource.status === 'ready') for (const a of accts.resource.data) { acctNames[a.code] = a.number ? a.number + ' ' + a.label : a.label; acctNums[a.code] = a.number ?? ''; }
+  if (accts.resource.status === 'ready') for (const a of accts.resource.data) { acctNames[a.code] = a.label; acctNums[a.code] = a.number ?? ''; }
   const reset = () => { setCursors([]); setOpen(null); setJournal(null); };
   return <section className="billing-panel" aria-label="التقارير">
     <h3>التقارير</h3>
@@ -60,9 +62,10 @@ function Reports({ me }: { me: Me }) {
       <p className="hint">{r.row_count.toLocaleString('en-US')} صف من {r.line_count.toLocaleString('en-US')} سطر. {kind === 'balances' ? 'الرصيد تراكمي لحد التاريخ ده.' : ''}</p>
       {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش حركة مرحَّلة في الفترة دي.</p> : <Table label={REPORT_LABELS[kind]}>
         <thead><tr>{NUM_COL[kind] && <th scope="col">الرقم</th>}<th scope="col">البند</th>{kind === 'trial_balance' && <><th scope="col">مدين</th><th scope="col">دائن</th></>}{kind === 'income_statement' && <><th scope="col">إيراد</th><th scope="col">مصروف</th></>}{kind === 'cash_movements' && <><th scope="col">داخل</th><th scope="col">خارج</th><th scope="col">الصافي</th></>}{kind === 'balances' && <th scope="col">الرصيد</th>}<th scope="col">الأسطر</th></tr></thead>
-        <tbody>{r.rows.map((x) => <RowView key={x.key} kind={kind} cur={currency} row={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)} onJournal={setJournal} acct={acctNames} nums={acctNums} />)}</tbody>
-        <tfoot><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}{kind === 'balances' && <td />}<td /></tr>
-          {kind === 'income_statement' && <tr>{NUM_COL[kind] && <td />}<th scope="row">صافي الدخل</th><td colSpan={NUM_COL[kind] ? 2 : 3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</tfoot>
+        <tbody>{[...r.rows].sort((a, b) => numOrder(a, acctNums) - numOrder(b, acctNums)).map((x) => <RowView key={x.key} kind={kind} cur={currency} row={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)} onJournal={setJournal} acct={acctNames} nums={acctNums} />)}</tbody>
+        {kind !== 'balances' && <tfoot><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}<td /></tr>
+          {kind === 'income_statement' && <tr>{NUM_COL[kind] && <td />}<th scope="row">صافي الدخل</th><td colSpan={NUM_COL[kind] ? 2 : 3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</tfoot>}
+        {kind === 'balances' && <tfoot><tr><td colSpan={4} className="hint">مفيش إجمالي في الأرصدة: الحسابات أنواع مختلفة (أصول والتزامات) ومش بيتجمعوا في رقم واحد.</td></tr></tfoot>}
       </Table>}
       <div className="billing-pager"><button type="button" className="billing-secondary" disabled={cursors.length === 0} onClick={() => { setCursors(cursors.slice(0, -1)); setOpen(null); }}>السابقة</button><button type="button" className="billing-secondary" disabled={!r.next_cursor} onClick={() => { setCursors([...cursors, r.next_cursor!]); setOpen(null); }}>التالية</button></div>
     </>}</Result>}

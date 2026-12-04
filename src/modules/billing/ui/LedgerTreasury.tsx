@@ -34,7 +34,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   }
   const zeroOk = (v: string) => /^\s*[٠0]([.٫][٠0]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
   const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt), cu = parseMinor(cUa), ce = parseMinor(cEa), w = parseMinor(wAmt);
-  const name = (id: string) => accounts.resource.status === 'ready' ? accounts.resource.data.accounts.find((a) => a.account_id === id)?.label ?? id : id;
+  // جدول المطابقة: الرقم قبل الاسم زي باقي القوائم.
+  const name = (id: string) => accounts.resource.status === 'ready' ? (() => { const a = accounts.resource.data.accounts.find((x) => x.account_id === id); return a ? (a.number ? a.number + ' ' + a.label : a.label) : id; })() : id;
   const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.number ? x.number + ' ' + x.label : x.label}</option>)}</>;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>

@@ -12,7 +12,7 @@ const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',account='01ARZ3NDEKTSV4RRFFQ69G5FAX',entry
 const actor=(role:Role,id='fictional-'+role):Me=>({user:{id,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const facts:ExpenseFacts={category_code:'demo_operations',currency:'USD',amount:4801,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null};
 const spend:ManualSpend={account_id:account,day,campaign_key:'account',currency:'EGP',amount:-1205,kind:'adjustment',reason_code:'platform_credit',idempotency_key:key};
-const catalog={can_manage:true,rows:[{code:facts.category_code,label:'تصنيف تجريبي'}]},adCatalog={can_enter_manual:true,rows:[{id:account,label:'حساب تجريبي بالجنيه',currency:'EGP',sync_start_date:null},{id:otherAccount,label:'حساب تجريبي بالدولار',currency:'USD',sync_start_date:null}]};
+const catalog={can_manage:true,rows:[{code:facts.category_code,number:'5090',label:'تصنيف تجريبي'}]},adCatalog={can_enter_manual:true,rows:[{id:account,label:'حساب تجريبي بالجنيه',currency:'EGP',sync_start_date:null},{id:otherAccount,label:'حساب تجريبي بالدولار',currency:'USD',sync_start_date:null}]};
 const draft={...facts,expense_id:id,version:1,status:'draft',journal_id:null,posting_date:null};
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 const error=(status:number,code:string)=>response({error:{code,message:'FICTIONAL_PRIVATE_ERROR'}},status);

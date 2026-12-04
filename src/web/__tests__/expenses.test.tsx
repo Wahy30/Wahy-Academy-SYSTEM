@@ -40,6 +40,15 @@ describe('expense screen, proposed endpoints only',()=>{
   for(const me of [{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:['payroll.manage']},{...actor('marketing'),permissions:['adSpend.manage','adSpend.read','billing.recordPayment','payroll.manage']}]){expect(canOpenPage(me,'expenses')).toBe(false);await expect(execute(me,{kind:'create',facts,key},signal())).rejects.toMatchObject({status:403});}
   expect(fetch).not.toHaveBeenCalled();
  });
+ it('B8-14: untouched form switches tabs freely; a changed new expense asks, and «حفظ وانتقال» saves a draft only',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  await click('الصرف الإعلاني');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');await click('المصروفات العامة');
+  await fillExpense();await click('الصرف الإعلاني');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
+  await click('فضل هنا');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(field('المبلغ')).toBeTruthy();
+  await click('الصرف الإعلاني');await click('حفظ وانتقال');
+  const posts=fetch.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(1);expect(String(posts[0]![0])).not.toContain('confirm');
+  expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(button('الصرف الإعلاني')?.getAttribute('aria-pressed')).toBe('true');
+ });
  it.each([403,404,'network'] as const)('shows unavailable, not an empty or editable form (%s)',async status=>{
   const fetch=vi.fn(async()=>{if(status==='network')throw Error('FICTIONAL_PRIVATE_ERROR');return failure(status,status===403?'forbidden':'not_found');});vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('لا توجد تصنيفات');expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
  });

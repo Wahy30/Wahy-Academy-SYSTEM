@@ -10,6 +10,7 @@ import { useMutation } from '../../../web/useMutation';
 import { CURRENCIES,type Currency } from '../../../contracts/types';
 import { AddManualAdAccount, MetaSpend } from './MetaSpend';
 import { Money,Unavailable } from './parts';
+import { UnsavedPrompt } from '../../../web/unsaved-prompt';
 import { parseMinor } from './money';
 import { expenseGrant,adGrant,payees,descriptions,cancelReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,drafts,readExpense,createExpenseWriter,load,validFacts,type Loaded,type Category,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend } from './expense-client';
 type Tab='expense'|'ad';
@@ -37,7 +38,7 @@ export function Expenses({me}:{me:Me}){
  return <Screen key={me.user.id+accessKey(me)} me={me}/>;
 }
 function Screen({me}:{me:Me}){
- const [tab,setTab]=useState<Tab>(expenseGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[reconcile,setReconcile]=useState(false);
+ const [tab,setTab]=useState<Tab>(expenseGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null);
  const [write]=useState(()=>createExpenseWriter(me));
  const mutation=useMutation(),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
  const catalog=useResource(tab==='expense'&&expenseGrant(me)?'expense-catalog':null,s=>load(()=>categories(me,s)));
@@ -51,33 +52,41 @@ function Screen({me}:{me:Me}){
  const heading=useFinanceHeadingFocus(stage);
  function start(i:Intent){if(reviewRef.current||busy)return;setFeedback(null);setRetryChecked(false);reviewRef.current=i;setReview(i);}
  function clearReview(){if(busy)return;reviewRef.current=null;setReview(null);setFeedback(null);}
- function switchTab(next:Tab){if(busy||reviewRef.current)return;setTab(next);setFeedback(null);}
- function prepareExpense(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;setFeedback(null);const n=parseMinor(input.amount);
-  if(n===null||!input.currency||!cats.some(c=>c.code===input.category)||!validDay(input.date)){setFeedback({unavailable:false,message:'راجع التصنيف والعملة والمبلغ والتاريخ؛ التاريخ المستقبلي غير مسموح.'});return;}
+ // B8-14: التنقل حر. فورم جديد متغيّر بيسأل قبل ما يسيب، وغير المتغيّر بينتقل علطول. المراجعة المفتوحة لسه بتقفل التابات (زرار «رجوع» بيقفلها).
+ const expenseDirty=tab==='expense'&&!record&&!adReceipt&&JSON.stringify(input)!==JSON.stringify(initialExpense()),adDirty=tab==='ad'&&!adReceipt&&JSON.stringify(ad)!==JSON.stringify(initialAd()),dirty=expenseDirty||adDirty;
+ function switchTab(next:Tab){if(busy||reviewRef.current||next===tab)return;if(dirty){setPendingTab(next);return;}setTab(next);setFeedback(null);}
+ function leaveTo(next:Tab){setPendingTab(null);setInput(initialExpense());setAd(initialAd());setTab(next);setFeedback(null);}
+ function buildExpenseIntent():Intent|null{setFeedback(null);const n=parseMinor(input.amount);
+  if(n===null||!input.currency||!cats.some(c=>c.code===input.category)||!validDay(input.date)){setFeedback({unavailable:false,message:'راجع التصنيف والعملة والمبلغ والتاريخ؛ التاريخ المستقبلي غير مسموح.'});return null;}
   const facts:ExpenseFacts={category_code:input.category,payee_label:input.payee,description:input.description,currency:input.currency,amount:n,expense_date:input.date,receipt_ref:input.receipt?'internal_receipt':null};
-  if(!validFacts(facts)||record&&(!row||row.status!=='draft'||record.terminal)){setFeedback({unavailable:false,message:'راجع بيانات المسودة وحالتها الحالية.'});return;}
-  try{start(record&&row?{kind:'revise',facts,id:row.expense_id,version:row.version}:{kind:'create',facts,key:crypto.randomUUID()});}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية.'});}
+  if(!validFacts(facts)||record&&(!row||row.status!=='draft'||record.terminal)){setFeedback({unavailable:false,message:'راجع بيانات المسودة وحالتها الحالية.'});return null;}
+  try{return record&&row?{kind:'revise',facts,id:row.expense_id,version:row.version}:{kind:'create',facts,key:crypto.randomUUID()};}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية.'});return null;}
  }
+ function prepareExpense(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(i)start(i);}
+ // «حفظ وانتقال» لفورم المصروف: حفظ مسودة فقط (من غير ترحيل)، وبعدها الانتقال. لو الخانات ناقصة بنفضل هنا والرسالة ظاهرة.
+ async function saveAndLeave(next:Tab){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingTab(null);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveTo(next);else setPendingTab(null);}
  function prepareAd(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;setFeedback(null);const n=parseSpendMinor(ad.amount,ad.kind);
   if(!chosen||!validDay(ad.day)||n===null||ad.kind==='base'&&chosen.sync_start_date!==null&&ad.day>=chosen.sync_start_date||ad.kind==='adjustment'&&!Object.hasOwn(adReasons,ad.reason)){setFeedback({unavailable:false,message:'راجع الحساب واليوم والمبلغ ونوع السجل. بعد بدء المزامنة لا يُسمح بسجل أساسي يدوي؛ التسوية تحتاج سببًا ومبلغًا غير صفري.'});return;}
   try{start({kind:'ad',spend:{account_id:chosen.id,day:ad.day,campaign_key:'account',currency:chosen.currency,amount:n,kind:ad.kind,reason_code:ad.kind==='base'?null:ad.reason,idempotency_key:crypto.randomUUID()}});}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية.'});}
  }
- async function send(){
-  const i=reviewRef.current;if(!i||mutation.pending||reconcile||feedback?.unavailable&&!mutation.uncertain)return;
-  if(i.kind==='ad'?!adGrant(me):!expenseGrant(me)){setFeedback({unavailable:true,message:'الإجراء غير متاح لحسابك.'});return;}
-  if(mutation.uncertain){if(!retryChecked)return;mutation.resetAfterReview();}
+ async function send():Promise<boolean>{
+  const i=reviewRef.current;if(!i||mutation.pending||reconcile||feedback?.unavailable&&!mutation.uncertain)return false;
+  if(i.kind==='ad'?!adGrant(me):!expenseGrant(me)){setFeedback({unavailable:true,message:'الإجراء غير متاح لحسابك.'});return false;}
+  if(mutation.uncertain){if(!retryChecked)return false;mutation.resetAfterReview();}
   setRetryChecked(false);setFeedback(null);
   const result=await mutation.run(s=>write(me,i,s));
   if(result.status==='success'){
    uncertainRef.current=false;reviewRef.current=null;setReview(null);
    if(result.data.kind==='expense'){setRecord({...result.data.ack,terminal:result.data.terminal});setEditing(false);setCancelReason('');stored.reload();}
    else if(i.kind==='ad')setAdReceipt({spend:i.spend,entry_id:result.data.entry_id,label:adAccounts.find(a=>a.id===i.spend.account_id)?.label??'غير متاح'});
+   return true;
   }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية غير مؤكدة أو الاتصال غير متاح. راجع السجل قبل إعادة نفس الطلب، ولا تنشئ طلبًا آخر.'});}
   else if(result.status==='error'){
-   if(uncertainRef.current){setReconcile(true);setFeedback({unavailable:true,message:'لم تتأكد نتيجة المحاولة السابقة. راجع السجل مع الإدارة قبل أي عملية جديدة.'});return;}
+   if(uncertainRef.current){setReconcile(true);setFeedback({unavailable:true,message:'لم تتأكد نتيجة المحاولة السابقة. راجع السجل مع الإدارة قبل أي عملية جديدة.'});return false;}
    setFeedback({unavailable:result.code==='forbidden'||result.code==='not_found'||result.code==='csrf',message:result.message});
    if(result.code==='conflict'&&record)stored.reload();
   }
+  return false;
  }
  function newExpense(){if(busy||reviewRef.current)return;setDraftsRev(n=>n+1);setRecord(null);setInput(initialExpense());setEditing(true);setFeedback(null);}
  const showFeedback=feedback&&(feedback.unavailable?<UnavailablePanel message={feedback.message}/>:<ErrorState message={feedback.message}/>);
@@ -97,6 +106,7 @@ function Screen({me}:{me:Me}){
  }
  return <section className="billing-screen expense-screen" dir="rtl"><PageHeader title="المصروفات والصرف الإعلاني"><p className="billing-intro">تسجيل المصروفات ومراجعتها، والصرف الإعلاني لكل حساب وعملة. تسجيل السداد خارج نطاق هذه الشاشة.</p></PageHeader>
  <nav className="billing-tabs" aria-label="أقسام المصروفات"><button type="button" aria-pressed={tab==='expense'} disabled={busy||!!review} onClick={()=>switchTab('expense')}>المصروفات العامة</button><button type="button" aria-pressed={tab==='ad'} disabled={busy||!!review} onClick={()=>switchTab('ad')}>الصرف الإعلاني</button></nav>
+ {pendingTab&&!review&&<UnsavedPrompt busy={busy} canSave={expenseDirty&&expenseGrant(me)} saveNote="تسجيل الصرف الإعلاني محتاج مراجعة قبل الحفظ، فمفيش حفظ مباشر من هنا." onSave={()=>void saveAndLeave(pendingTab)} onDiscard={()=>leaveTo(pendingTab)} onStay={()=>setPendingTab(null)}/>}
  {tab==='ad'&&!review&&adGrant(me)&&permissionScope(me,'settings.manage')==='all'&&<MetaSpend/>}
  {review?renderReview(review):tab==='expense'?(!expenseGrant(me)?<UnavailablePanel message="إدارة المصروفات غير متاحة لحسابك."/>:<>
   {!record&&(()=>{const r=draftList.resource;if(r.status!=='ready'&&r.status!=='error')return null;if(r.status==='error'||r.data.kind!=='ready')return <p className="expense-drafts-note" role="status">تعذر تحميل المسودات المحفوظة. <button type="button" className="billing-secondary" onClick={draftList.reload}>إعادة المحاولة</button></p>;const d=r.data.value;return d.rows.length===0?null:<section className="billing-panel expense-drafts" aria-label="المسودات المحفوظة"><header className="billing-panel-heading"><h3>المسودات المحفوظة</h3><p>{d.truncated?'أحدث 100 مسودة. افتح مسودة لمراجعتها أو تأكيدها.':'افتح مسودة لمراجعتها أو تأكيدها.'}</p></header><ul className="expense-draft-list">{d.rows.map(r=><li key={r.expense_id}><span>{formatDate(r.expense_date)}</span><span>{optionLabel(payees,r.payee_label)}</span><Money amount={r.amount} currency={r.currency}/><button type="button" className="billing-secondary" disabled={busy} onClick={()=>{setInput(initialExpense());setRecord({expense_id:r.expense_id,version:r.version,terminal:false});setEditing(false);setFeedback(null);}}>فتح</button></li>)}</ul></section>;})()}

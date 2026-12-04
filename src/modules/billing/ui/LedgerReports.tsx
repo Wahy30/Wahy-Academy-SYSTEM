@@ -6,14 +6,10 @@ import { Money, Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'قائمة الدخل', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
-export const ACCOUNTS: Record<string, string> = { cash: 'نقدية', bank: 'بنك', gateway: 'بوابة دفع', receivable: 'مستحقات الأسر', family_credit: 'رصيد الأسر', expense_payable: 'مصروفات مستحقة', salary_payable: 'مرتبات مستحقة',
-  tax_payable: 'ضرائب مستحقة', opening_equity: 'رصيد افتتاحي', tuition: 'إيراد الاشتراكات', registration: 'رسوم التسجيل', courses: 'كورسات ودروس خاصة', materials: 'كتب ومواد', other_income: 'إيرادات أخرى',
-  teacher_pay: 'مرتبات المدرسين', bonuses: 'مكافآت', training: 'تدريب', admin_pay: 'مرتبات الإدارة', commissions: 'عمولات المبيعات والإحالات', ads: 'إعلانات', marketing: 'إنتاج تسويقي', software: 'برامج ومنصات',
-  gateway_fees: 'رسوم البوابة والبنك', tax: 'مصروف ضرائب', charity: 'صدقات وزكاة', other_expense: 'مصروفات أخرى', discount: 'خصومات', returns: 'مرتجعات الاشتراكات وإشعارات دائنة', fx_clearing: 'تسوية تحويل العملة',
-  owner_current: 'الحساب الجاري للمالك', fx_difference: 'فرق تحويل العملة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
-const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? ACCOUNTS[code] ?? 'حساب آخر';
+// الأسماء من الداتا بس (ledger_accounts.label)؛ مش موجود = «غير متاح»، وممنوع الكود يظهر كبديل.
+const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'غير متاح';
 // بند ٥: عمود رقم في ميزان المراجعة وقائمة الدخل بس.
 const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true, cash_movements: true, balances: true };
 // اسم الحساب مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
@@ -21,7 +17,7 @@ const numOrder = (row: ReportRow, nums: Record<string, string>) => Number(nums[r
 const name = (r: ReportRow, acct: Record<string, string>) => {
   if (r.source_type && !r.account_code) return srcName(r.source_type);
   const account = r.account_code ? acctName(acct, r.account_code) : '';
-  const category = r.category_code ? acctName(acct, r.category_code) : '';
+  const category = r.category_label ?? '';
   const shown = category && category !== account ? account + ' / ' + category : account;
   return shown + (r.source_type ? ' (' + srcName(r.source_type) + ')' : '');
 };

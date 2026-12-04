@@ -1,6 +1,7 @@
 // Phase H: posted ledger only. Unconfirmed, owner to confirm; reviewed by ChatGPT only.
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
+import { categoryLabel } from './account-labels';
 import { fields,date,sourceId,ledgerAuth } from './ledger-common';
 import { currency } from './correction-common';
 import { invalid,conflict } from './validation';
@@ -48,7 +49,7 @@ function normalBalance(accountType:string|null,debitBalance:number):number{
     default:return conflict('unknown ledger account type');
   }
 }
-interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;source_type:string|null;line_count:number;lines:LedgerLine[];lines_truncated:boolean;journal_ids:string[];normal_balance:number}
+interface ReportRow extends Totals{key:string;account_id:string|null;account_code:string|null;account_type:string|null;category_code:string|null;category_label:string|null;source_type:string|null;line_count:number;lines:LedgerLine[];lines_truncated:boolean;journal_ids:string[];normal_balance:number}
 /** Drill-down lines kept per row. Totals are always computed in SQL over the whole selection, never from these lines. */
 export const MAX_ROW_LINES=200;
 /** Drill-down lines kept in one whole response; rows past the budget keep their totals and say lines_truncated. */
@@ -109,7 +110,7 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
   let budget=MAX_RESPONSE_LINES;
   const rows:ReportRow[]=page.map(({g,t})=>{
     const all=byKey.get(g.gk)??[],ls=all.slice(0,Math.max(0,budget));budget-=ls.length;
-    return {...t,key:g.gk,account_id:source?null:g.account_id,account_code:source?null:g.account_code,account_type:source?null:g.account_type,category_code:income?g.category_code:null,source_type:source||income?g.effective:null,line_count:g.line_count,lines:ls,lines_truncated:g.line_count>ls.length,journal_ids:[...new Set(ls.map(l=>l.journal_id))],normal_balance:normalBalance(source?null:g.account_type,t.debit_balance)};
+    return {...t,key:g.gk,account_id:source?null:g.account_id,account_code:source?null:g.account_code,account_type:source?null:g.account_type,category_code:income?g.category_code:null,category_label:income?categoryLabel(g.category_code,null):null,source_type:source||income?g.effective:null,line_count:g.line_count,lines:ls,lines_truncated:g.line_count>ls.length,journal_ids:[...new Set(ls.map(l=>l.journal_id))],normal_balance:normalBalance(source?null:g.account_type,t.debit_balance)};
   });
   return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }

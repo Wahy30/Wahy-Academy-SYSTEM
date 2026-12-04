@@ -44,8 +44,11 @@ describe('ledger accounts screen', () => {
     await act(async () => { setValue('1040'); search.dispatchEvent(new Event('input', { bubbles: true })); });
     expect([...host.querySelectorAll('tbody tr')].length).toBe(1);
     expect(host.querySelector('tbody')!.textContent).toContain('مدينو الرسوم');
-    await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { setValue('كاش'); search.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(host.querySelector('tbody')!.textContent).toContain('1010');
+    // الاسم من الداتا: كود معروف من غير خريطة واجهة، فالبحث بيستخدم الاسم المخزّن.
+    await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(host.querySelector('tbody')!.textContent).toBe('');
   });
 
   it('بند ٦ و٧: المسافة بتتشال من خانة الرقم، والزر بيفضل مقفول بسبب مكتوب', async () => {

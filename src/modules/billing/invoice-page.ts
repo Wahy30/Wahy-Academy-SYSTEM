@@ -12,7 +12,6 @@ import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
 import { familyNameStates } from '../families/queries';
 import { RETURN_GUARD_MESSAGES } from './finance-invoice';
-import { accountLabel } from './account-labels';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
 type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
@@ -214,5 +213,5 @@ export async function readInvoiceLedger(ctx: Ctx, id: string) {
   const entries = (await ctx.db.prepare(LEDGER_ENTRIES_SQL).bind(id).all<{ id: string; posting_date: string; currency: string; posting_kind: string; source_type: string; status: string; amount: number }>()).results;
   const lines = entries.length ? (await ctx.db.prepare(LEDGER_LINES_SQL).bind(JSON.stringify(entries.map(e => e.id))).all<{ entry_id: string; debit: number; credit: number; account_code: string | null; account_number: string | null; account_label: string | null }>()).results : [];
   // اسم الحساب بس؛ كود الحساب معرّف داخلي وممنوع يظهر كبديل.
-  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, account_code, account_number, ...rest }) => ({ ...rest, account_number: account_number ?? null, account_label: accountLabel(account_code, rest.account_label) })) })) };
+  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, account_code, account_number, ...rest }) => ({ ...rest, account_number: account_number ?? null, account_label: rest.account_label && rest.account_label.trim() ? rest.account_label : null })) })) };
 }

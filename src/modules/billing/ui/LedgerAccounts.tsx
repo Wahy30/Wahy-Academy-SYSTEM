@@ -7,8 +7,6 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
-export { ACCOUNT_LABELS } from '../account-labels';
-import { ACCOUNT_LABELS } from '../account-labels';
 
 export interface AccountRow { account_id: string; code: string; number?: string | null; label: string; account_type: string; active: boolean; is_cash_type?: boolean; updated_at: string }
 export const TYPES: Record<string, string> = { asset: 'أصل (كاش، بنك، محفظة)', liability: 'التزام', equity: 'حقوق ملكية', revenue: 'إيراد', contra_revenue: 'خصم من الإيراد', expense: 'مصروف' };
@@ -37,9 +35,9 @@ export function LedgerAccounts({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
       <label className="billing-search">بحث بالرقم أو الاسم<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="1040 أو مدينو الرسوم" /></label>
-      <Result resource={resource} reload={reload}>{(r) => { const needle = q.trim(); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => ((a.number ?? '') + ' ' + (ACCOUNT_LABELS[a.code] ?? a.label)).includes(needle)); return <Table label="الحسابات المالية">
+      <Result resource={resource} reload={reload}>{(r) => { const needle = q.trim(); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => ((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <Table label="الحسابات المالية">
         <thead><tr><th scope="col">الرقم</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{ACCOUNT_LABELS[a.code] ?? a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
+        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{a.label && a.label.trim() ? a.label : 'غير متاح'}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
       </Table>; }}</Result>
     </section>
     <section className="billing-panel" aria-label="إضافة حساب">

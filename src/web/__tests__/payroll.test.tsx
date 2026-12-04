@@ -169,6 +169,17 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية');expect(button('حفظ المسودة')).toBeUndefined();expect(writes()).toHaveLength(0);
     await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await click('مراجعة المسودة');expect(button('حفظ المسودة')).toBeDefined();expect(writes()).toHaveLength(0);
   });
+  it('names only the first missing payroll field in order, after the period line, and focuses it',async()=>{
+    await render();await click('+ استحقاق جديد');await change('نهاية الفترة / تاريخ الترحيل','');await click('مراجعة المسودة');
+    expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.');expect(document.activeElement).not.toBe(host.querySelector('#payroll-teacher'));
+    await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);
+    await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: المدرس. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-teacher'));
+    await change('المدرس',teacherId);await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: التصنيف. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-category'));
+    await change('تصنيف المصروف','salary');await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: المبلغ. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-amount'));
+    await change('المبلغ','4500.01');await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: العملة. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-currency'));
+    expect(host.textContent).not.toContain('المدرس والتصنيف والمبلغ والعملة والفترة');
+    await change('العملة','EGP');await click('مراجعة المسودة');expect(button('حفظ المسودة')).toBeDefined();expect(writes()).toHaveLength(0);
+  });
   it('keeps historical same-day draft readable and revisable but prevents confirmation',async()=>{
     current={...draft,period_end:draft.period_start};rows=[current];await render();await click('عرض التفاصيل');
     expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية');expect(button('تعديل المسودة')?.disabled).toBe(false);expect(button('إلغاء المسودة')?.disabled).toBe(false);expect(writes()).toHaveLength(0);

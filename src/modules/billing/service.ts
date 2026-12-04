@@ -14,13 +14,13 @@ import { guardPossibleDuplicate } from './duplicates';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date;appEnv?:unknown}
 export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
-  if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported');
+  if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported','not_permitted');
 }
 async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput):Promise<PaymentView|null>{
   const p=await byKey(db,key);if(!p)return null;
-  if(p.deleted_at!==null||p.request_hash!==fingerprint)return conflict('idempotency key already used for a different payment');
+  if(p.deleted_at!==null||p.request_hash!==fingerprint)return conflict('idempotency key already used for a different payment','record_changed');
   const saved=await paymentView(db,p),requested=new Map(v.allocations.map(a=>[a.invoice_id,a.amount]));
-  if(saved.amount!==v.amount||saved.currency!==v.currency||saved.allocations.length!==v.allocations.length||saved.allocations.some(a=>requested.get(a.invoice_id)!==a.amount)||await db.prepare('SELECT 1 FROM ledger_payment_allocation_audit_issues WHERE source_id=?1').bind(p.id).first())return conflict('recorded payment allocation facts differ');
+  if(saved.amount!==v.amount||saved.currency!==v.currency||saved.allocations.length!==v.allocations.length||saved.allocations.some(a=>requested.get(a.invoice_id)!==a.amount)||await db.prepare('SELECT 1 FROM ledger_payment_allocation_audit_issues WHERE source_id=?1').bind(p.id).first())return conflict('recorded payment allocation facts differ','record_changed');
   return saved;
 }
 const CASH_ACCOUNT_SQL="SELECT 1 FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'";
@@ -34,7 +34,7 @@ export async function paymentIdentity(v:PaymentInput){
 // Permanent reservation across request states. Confirmation may consume only its own reservation.
 const NO_OTHER_REQUEST='SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payment_requests WHERE (idempotency_key_hash=?1 OR txn_ref_hash=?2) AND (?3 IS NULL OR id<>?3))';
 async function checkRequestIdentity(db:D1Database,key:string,ref:string|null,exceptId:string|null=null){
-  if(!await db.prepare(NO_OTHER_REQUEST).bind(key,ref,exceptId).first())return conflict();
+  if(!await db.prepare(NO_OTHER_REQUEST).bind(key,ref,exceptId).first())return conflict(undefined,'duplicate_record');
 }
 export async function guardRequestIdentity(ctx:Ctx,key:string,ref:string|null,exceptId:string|null=null){
   await checkRequestIdentity(ctx.db,key,ref,exceptId);
@@ -44,15 +44,15 @@ export async function guardRequestIdentity(ctx:Ctx,key:string,ref:string|null,ex
 export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   // 3D1: configurable clock skew, with an invariant five-minute ceiling. Exact replays bypass this check.
   const skew=Math.min(5,await readConfig(ctx.db,'finance.future_skew_minutes'));
-  if(Date.parse(v.paid_at)>ctx.now.getTime()+skew*60*1000)return invalid('paid_at must not be more than '+skew+' minutes in the future');
+  if(Date.parse(v.paid_at)>ctx.now.getTime()+skew*60*1000)return invalid('paid_at must not be more than '+skew+' minutes in the future','field_invalid_format','date');
   const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
-  if(!live)return conflict('family unavailable');
+  if(!live)return conflict('family unavailable','invalid_state');
   const rows=await invoiceRows(ctx.db,v.allocations.map(a=>a.invoice_id)),byId=new Map(rows.map(r=>[r.id,r]));
   const allocations:AllocationView[]=v.allocations.map(a=>{
     const i=byId.get(a.invoice_id);
     // Uniform error: sales cannot use this route to read another family's invoice details or balance.
     if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||i.allocated<0
-      ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0))||a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation');
+      ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0))||a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation','invalid_state');
     // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
     return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',...(i.reference?{invoice_reference:i.reference}:{})};
   });
@@ -70,7 +70,7 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   if(ledgerActive)guardActor(ctx,await ledgerAuth(ctx));
   const accountId=v.account_id??null;
   if(accountId!==null){
-    if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account');
+    if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account','invalid_state');
     ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId]);
   }
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
@@ -98,9 +98,9 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const p=ctx.auth.principal;
   // a staff user who is not owner/admin gets the administration message even with own scope (sales)
-  if(p.kind==='user'&&p.role!=='owner'&&p.role!=='admin')throw new ApiError('forbidden','direct payment requires administration');
+  if(p.kind==='user'&&p.role!=='owner'&&p.role!=='admin')throw new ApiError('forbidden','direct payment requires administration','not_permitted');
   requireScope(ctx.auth,'billing.recordPayment');
-  if(p.kind!=='user')throw new ApiError('forbidden','direct payment requires administration');
+  if(p.kind!=='user')throw new ApiError('forbidden','direct payment requires administration','not_permitted');
   const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true,true),identity=await paymentIdentity(v),{key,ref,fingerprint}=identity;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // DECISIONS.md Q31: permanent idempotency; request-owned identity is never a direct-route replay.
@@ -108,7 +108,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const existing=await replay(ctx.db,key,fingerprint,v);if(existing){await checkRequestIdentity(ctx.db,key,ref);return existing;}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Acknowledgment never overrides a permanent reference collision.
-  if(ref!==null&&await ctx.db.prepare('SELECT 1 FROM payments WHERE txn_ref_hash=?1 AND idempotency_key_hash<>?2').bind(ref,key).first())return conflict();
+  if(ref!==null&&await ctx.db.prepare('SELECT 1 FROM payments WHERE txn_ref_hash=?1 AND idempotency_key_hash<>?2').bind(ref,key).first())return conflict(undefined,'duplicate_record');
   checkAllocationLimit(v.allocations.length,limit);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   let pending:Awaited<ReturnType<typeof guardPossibleDuplicate>>=[];
@@ -117,23 +117,23 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   try{await ctx.tx.commit();}
   catch(e){
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    if(pending.length&&/family_anonymized/i.test(String(e)))return conflict();
+    if(pending.length&&/family_anonymized/i.test(String(e)))return conflict(undefined,'duplicate_record');
     if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict|billing_request_(rejection_conflict|supersede_conflict)/i.test(String(e)))throw e;
     const winner=await replay(ctx.db,key,fingerprint,v);if(winner){await checkRequestIdentity(ctx.db,key,ref);return winner;}
-    return conflict('payment conflicts with existing records');
+    return conflict('payment conflicts with existing records','record_changed');
   }
   return result;
 }
 export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
-  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status','reference'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
+  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status','reference'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
   const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
-  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
-  if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('invalid status');
+  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
+  if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('invalid status','field_invalid_format','status');
   // 0140 (أحمد 12:48 ص): الشاشة بتقبل رقم الفاتورة (INV/YYYY/NNNNN أو INV-XXXXXXXX) بدل المعرّف الداخلي.
   const ref=q.reference?.[0]??null;
-  if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('invalid invoice reference');
-  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
+  if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('invalid invoice reference','field_invalid_format');
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size','field_invalid_format','limit');
   const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names only for a human owner/admin (billing.read is granted to those two roles today; checked explicitly so a
   // later grant to another role does not leak names). Service tokens and other roles get null. Anonymized cards give null.
@@ -156,7 +156,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
  */
 export async function invoiceDocument(ctx:Ctx,id:string){
   requireScope(ctx.auth,'billing.read');
-  if(!isId(id))return invalid('invalid invoice id');
+  if(!isId(id))return invalid('invalid invoice id','field_invalid_format');
   const inv=await ctx.db.prepare('SELECT id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{id:string;family_id:string;reference:string|null;period_start:string;period_end:string;due_date:string;currency:string;subtotal:number;discount_total:number;total:number;status:string;created_at:string}>();
   if(!inv){
     // مسودة: لسه متصدرتش، مفيش صورة. بنرجّع حالتها بس (من التاريخ، آخر نسخة).

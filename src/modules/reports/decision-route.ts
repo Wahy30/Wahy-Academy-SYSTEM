@@ -66,9 +66,13 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
     return {...dto,meta_spend,spend_coverage:null,attended_trials:unavailable('incomplete_period')};
   }
   // أداء: تكلفة الاكتساب بتتحسب مرة واحدة للشهر (كانت بتتنفذ مرتين، مرة لكل عملة).
+  // أداء: أول دفعة مؤهّلة و«اللمسة الأولى» كانوا بيتنفذوا مرتين (مرة هنا ومرة جوه cohortFacts)؛ بنحسبهم مرة وبنمرّرهم.
+  const firstP=firstQualifyingPayments(ctx.db,as_of);
+  const touchesP=ctx.db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account,clicked_at FROM first_touch').bind(end).all<FirstTouch>();
   const [activity,first,cohorts,touches,salesCosts]=await Promise.all([
-    readActivity(ctx.db,from,to,now),firstQualifyingPayments(ctx.db,as_of),cohortFacts(ctx.db,as_of),
-    ctx.db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account,clicked_at FROM first_touch').bind(end).all<FirstTouch>(),
+    readActivity(ctx.db,from,to,now),firstP,
+    Promise.all([firstP,touchesP]).then(([f,t])=>cohortFacts(ctx.db,as_of,3,{first:f,touches:t.results})),
+    touchesP,
     salesCostByCurrency(ctx.db,month),
   ]);
   const complement=new Set<Currency>();

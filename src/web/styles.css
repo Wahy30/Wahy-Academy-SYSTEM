@@ -487,6 +487,11 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop button.active { background: var(--brand-soft); color: var(--brand-hover); }
 .shell-drop button.danger { color: var(--danger); }
 .shell-drop button.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+.shell-drop[hidden] { display: none; }
+/* ديسكتوب: دروداون لكل قسم في نفس الشريط الأخضر (قرار المنسق 5 ديسمبر) */
+.shell-menu.shell-sections { gap: .15rem; }
+.shell-menu.shell-sections > button, .shell-menu.shell-sections .shell-more > button { color: #e4f0ec; }
+.shell-menu.shell-sections > button.active, .shell-menu.shell-sections .shell-more > button.active { background: #ffffff29; color: #fff; font-weight: 700; box-shadow: inset 0 -2px 0 var(--gold); }
 .shell-trailing { display: flex; align-items: center; gap: .5rem; flex: none; }
 .shell-bar .shell-settings { width: 34px; min-height: 34px; padding: 0; display: grid; place-items: center; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; }
 .shell-bar .shell-settings:hover:not(:disabled) { background: #ffffff33; color: #fff; }

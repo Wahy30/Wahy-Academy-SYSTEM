@@ -685,3 +685,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* QA: main table كانت overflow:hidden فبتخلي الجدول نفسه سكرول كونتينر، ورأس الليست الثابت كان بيلتصق
    بالنسبة للجدول فبيظهر تحت الصف الأول. الليست لازم overflow:visible عشان الرأس يتثبت على الشاشة. */
 main table.lv-table { overflow: visible; }
+
+/* شريط أودو: قوايم الأقسام صف واحد أفقي جوه النافبار (عيب 5 ديسمبر: كانت بتتراص أعمدة فوق عنوان الصفحة وتغطي الفلاتر) */
+.o_main_navbar { display: flex; flex-wrap: nowrap; align-items: center; }
+.o_main_navbar .o_menu_sections { display: flex !important; flex-direction: row !important; align-items: center; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+.o_main_navbar .o_menu_sections > * { flex: 0 0 auto; white-space: nowrap; }
+.o_main_navbar .o_menu_sections .dropdown-toggle { display: inline-flex; align-items: center; gap: .25rem; }

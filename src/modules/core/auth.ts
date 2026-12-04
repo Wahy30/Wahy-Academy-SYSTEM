@@ -111,6 +111,8 @@ export const usernameKey = (username: string) => keyHash(`u:${username.trim().to
 export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
 /** مفتاح منفصل لطلبات «نسيت كلمة السر» (رِلي المنسق 2:20:45 — Dot round55): العداد بتاعها مايقفلش الدخول ولا العكس. */
 export const resetIpKey = (req: Request) => keyHash(`reset-ip:${clientIp(req)}`);
+/** مفتاح منفصل لفتح روابط بوابة الأهل (مراجعة 4 Dec 2026، نقطة ٥): محاولات الرابط البايظ متقفلش الدخول ولا العكس. */
+export const portalVerifyIpKey = (req: Request) => keyHash(`portal-verify-ip:${clientIp(req)}`);
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');

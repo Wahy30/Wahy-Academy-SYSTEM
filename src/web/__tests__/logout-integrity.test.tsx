@@ -70,14 +70,14 @@ describe('staff logout (App)', () => {
 });
 
 describe('family portal (PublicPages)', () => {
-  let fetchMock: ReturnType<typeof vi.fn>, meCalls: number, verifyStatus: number, logoutStatus: number;
+  let fetchMock: ReturnType<typeof vi.fn>, meCalls: number, verifyStatus: number, logoutStatus: number, meStatus: number;
   beforeEach(() => {
     localStorage.setItem('wahy_portal_lang', 'ar'); // these flows assert the Arabic strings; English is the default and is covered in portal-arabic.test.tsx
-    meCalls = 0; verifyStatus = 200; logoutStatus = 200;
+    meCalls = 0; verifyStatus = 200; logoutStatus = 200; meStatus = 200;
     fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/portal/verify') return response(verifyStatus === 200 ? { ok: true } : { error: { code: 'unauthorized' } }, verifyStatus);
       if (url === '/api/portal/logout') return response({ ok: true }, logoutStatus);
-      if (url === '/api/portal/me') { meCalls++; return response(meView); }
+      if (url === '/api/portal/me') { meCalls++; return meStatus === 200 ? response(meView) : response({ error: { code: 'unauthorized' } }, meStatus); }
       if (url === '/api/portal/login') return response({ ok: true });
       return response({ error: { code: 'not_found' } }, 404);
     });
@@ -129,12 +129,21 @@ describe('family portal (PublicPages)', () => {
     expect(host.textContent).toContain('مقدرناش نسجّل خروجك'); // شاشة إعادة المحاولة مش loading للأبد
     expect(meCalls).toBe(0);
   });
-  it('a failed link verify never loads /portal/me (no previous family data)', async () => {
-    window.history.replaceState(null, '', '/portal?t=fake-link-token');
-    verifyStatus = 401;
+  // مراجعة 4 Dec 2026 (نقطة ١ و٣): الرابط المستعمل مع متصفح من غير جلسة = رسالة بس، من غير logout ومن غير بيانات.
+  it('a used link with no live session shows an error and never calls logout or loads family data', async () => {
+    window.history.replaceState(null, '', '/portal#t=fake-link-token');
+    verifyStatus = 401; meStatus = 401;
     await render(<Portal />);
-    expect(meCalls).toBe(0);
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(host.textContent).not.toContain('السلام عليكم');
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
+  });
+  // ونفس الرابط المستعمل مع متصفح معاه جلسة سارية بيكمّل بيها (نقطة ١: صاحب الكوكي مش بيتطرد).
+  it('a used link in a browser with a live session continues with that session', async () => {
+    window.history.replaceState(null, '', '/portal#t=fake-link-token');
+    verifyStatus = 401; meStatus = 200;
+    await render(<Portal />);
+    expect(host.textContent).toContain('السلام عليكم يا Amina');
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
   });
 });

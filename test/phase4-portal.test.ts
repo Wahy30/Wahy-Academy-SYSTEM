@@ -49,7 +49,7 @@ const portal = async (method: string, path: string, body?: unknown, cookie?: str
 async function signIn(email: string) {
   expect((await portal('POST', '/portal/login', { email })).json).toEqual({ status: 'sent' });
   await settle();
-  const t = /\/portal\?t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
+  const t = /\/portal[?#]t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
   expect(t).toBeTruthy();
   return t!;
 }
@@ -88,22 +88,14 @@ describe('بوابة ولي الأمر', () => {
     expect(v.status).toBe(200);
     expect(v.setCookie).toMatch(new RegExp('^' + PORTAL_COOKIE + '=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; Secure; SameSite=Lax$'));
     const cookie = v.setCookie!.split(';')[0]!;
-    // QA 4 Dec 2026: سماحية دقيقتين لنفس الرابط (نقرة مزدوجة/معاينة من برنامج الإيميل) بترجّع جلسة بدل «مش شغّال».
-    expect((await portal('POST', '/portal/verify', { t })).status).toBe(200);
-    // وبعد السماحية، الرابط المستخدم بيترفض زي الأول.
-    const usedOld = ulid();
-    const later = new Date(Date.now() + 30 * 60_000).toISOString(), before = new Date(Date.now() - 5 * 60_000).toISOString();
-    const ver = (await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(c.family.id).first<{ portal_auth_version: number }>())!.portal_auth_version;
-    await env.DB.prepare("INSERT INTO portal_logins(id,family_id,portal_auth_version,status,expires_at,used_at,created_at,created_by,updated_at) VALUES(?1,?2,?3,'used',?4,?5,?5,'portal',?5)").bind(usedOld, c.family.id, ver, later, before).run();
-    const staleToken = (await signLink(local, 'portal_login', usedOld))!;
-    expect((await portal('POST', '/portal/verify', { t: staleToken })).status).toBe(401);
+    // مراجعة 4 Dec 2026 (3/3 NO GO): الرابط المستعمل مبيعمّلش جلسة تانية لمجرد إن معاه الرابط.
+    expect((await portal('POST', '/portal/verify', { t })).status).toBe(401);
 
     const me = await portal('GET', '/portal/me', undefined, cookie);
     expect(me.status).toBe(200);
     expect(me.json).toMatchObject({ parent_first_name: 'Amina', invoices: [{ currency: 'USD', total: 9000, balance: 9000, pay_url: null }] });
     expect(JSON.stringify(me.json)).not.toMatch(/\+1212|phone|email/i);
-    // جلسة تانية من إعادة الفتح جوه السماحية (QA 4 Dec 2026) — الرابط نفسه لسه مستعمل مرة واحدة بعد السماحية.
-    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(2);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
     expect(JSON.stringify(await env.DB.prepare('SELECT * FROM portal_sessions').all())).not.toContain(cookie.split('=')[1]!);
 
     // الكارت اتقفل (اتمسح أو اتخفى) ← الجلسة مبقتش شغالة
@@ -185,6 +177,61 @@ describe('بوابة ولي الأمر', () => {
     await seed(new Date(Date.now() - 61 * 60_000).toISOString());
     const after = await portal('POST', '/portal/login', { email: 'stuck@example.test' });
     expect(after.status).toBe(200);
+  });
+
+  it('نقرتين في نفس اللحظة على نفس الرابط = جلسة واحدة بس', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'dbl@example.test' });
+    const t = await signIn('dbl@example.test');
+    const [a, b] = await Promise.all([portal('POST', '/portal/verify', { t }), portal('POST', '/portal/verify', { t })]);
+    // واحدة بس 200؛ التانية بتترفض (401 أو 409 من tx.expect) — مش بتعمل جلسة.
+    expect([a.status, b.status].filter((x) => x === 200).length).toBe(1);
+    expect([a.status, b.status].filter((x) => x !== 200).every((x) => x === 401 || x === 409)).toBe(true);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
+  });
+
+  it('متصفح تاني بنفس الرابط بيترفض، وبعد الخروج الرابط مبيشتغلش', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'other@example.test' });
+    const t = await signIn('other@example.test');
+    const first = await portal('POST', '/portal/verify', { t });
+    expect(first.status).toBe(200);
+    const cookie = first.setCookie!.split(';')[0]!;
+    expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // متصفح تاني: مفيش كوكي
+    expect((await portal('POST', '/portal/logout', {}, cookie)).status).toBe(200);
+    expect((await portal('GET', '/portal/me', undefined, cookie)).status).toBe(401);
+    expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // بعد الخروج كمان
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
+  });
+
+  it('تغيير إيميل الأسرة بيبطل الروابط والجلسات القديمة', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'before@example.test' });
+    const t = await signIn('before@example.test');
+    const v = await portal('POST', '/portal/verify', { t });
+    expect(v.status).toBe(200);
+    const cookie = v.setCookie!.split(';')[0]!;
+    // نفس اللي بيعمله معالج تغيير الإيميل: نسخة الدخول بتتزوّد.
+    await env.DB.prepare('UPDATE families SET email = ?2, portal_auth_version = portal_auth_version + 1 WHERE id = ?1').bind(c.family.id, 'after@example.test').run();
+    expect((await portal('GET', '/portal/me', undefined, cookie)).status).toBe(401);
+    expect((await portal('POST', '/portal/verify', { t })).status).toBe(401);
+  });
+
+  it('مسار فتح الرابط عنده حد محاولات لوحده (٥ محاولات بايظة من نفس العنوان ← 429)', async () => {
+    await enable(true);
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'limit@example.test' });
+    // رابط موقّع صح لكن مستعمل: ده اللي بيوصل للهاندلر (التوكن المجهول بيترفض في guard التوقيع قبل كده).
+    const usedId = ulid();
+    const at = new Date().toISOString();
+    const ver = (await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(c.family.id).first<{ portal_auth_version: number }>())!.portal_auth_version;
+    await env.DB.prepare("INSERT INTO portal_logins(id,family_id,portal_auth_version,status,expires_at,used_at,created_at,created_by,updated_at) VALUES(?1,?2,?3,'used',?4,?5,?5,'portal',?5)").bind(usedId, c.family.id, ver, new Date(Date.now() + 600_000).toISOString(), at).run();
+    const t = (await signLink(local, 'portal_login', usedId))!;
+    const ip = { 'CF-Connecting-IP': '198.51.100.7' };
+    const bad = async (headers: Record<string, string>) => (await call(frt, 'POST', '/api/portal/verify', { body: { t }, envOverride: local, headers })).status;
+    for (let i = 0; i < 5; i++) expect(await bad(ip)).toBe(401);
+    expect(await bad(ip)).toBe(429);
+    // عنوان تاني مش متأثر.
+    expect(await bad({ 'CF-Connecting-IP': '198.51.100.8' })).toBe(401);
   });
 
   it('الخروج بيلغي الجلسة', async () => {

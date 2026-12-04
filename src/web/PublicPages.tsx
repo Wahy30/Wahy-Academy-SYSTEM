@@ -12,7 +12,9 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; status:
   } catch { return { ok: false, status: 0, json: null }; }
 }
 function takeToken(): string | null {
-  const t = new URLSearchParams(window.location.search).get('t');
+  // مراجعة 4 Dec 2026: التوكن في جزء # بعد الرابط عشان ما يتسجلش في سجلات الـCDN؛ ?t= لسه مقبول للروابط القديمة.
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('t');
+  const t = hash ?? new URLSearchParams(window.location.search).get('t');
   window.history.replaceState(null, '', window.location.pathname);
   return t;
 }
@@ -119,10 +121,13 @@ export function Portal() {
       if (p.ok || p.status === 401) clearLogoutPending('portal');
       else return setState('logoutpending');
     }
+    // مراجعة 4 Dec 2026 (نقطة ١): الكوكي السارية الأول — المتصفح اللي معاه جلسة من نفس الرابط بيكمّل بيها.
+    // مفيش logout عند فشل التحقق (كان بيقتل جلسة سليمة)؛ الرابط المستعمل مع متصفح من غير جلسة = رسالة بس.
+    const live = await fetch('/api/portal/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
     if (token) {
       const r = await post('/portal/verify', { t: token });
       if (r.status === 404) return setState('off');
-      if (!r.ok) { await post('/portal/logout', {}); return setState('badlink'); } // رابط بايظ ← منعرضش بيانات أي جلسة قديمة
+      if (!r.ok && !(live && live.ok)) return setState('badlink');
     }
     await load();
   };

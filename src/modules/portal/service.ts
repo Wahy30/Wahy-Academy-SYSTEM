@@ -18,6 +18,7 @@ import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { invoiceRows } from '../billing/queries';
 import { gmailSender, readTemplate, render, siteOrigin } from '../email/queries';
 import { readAcademyProfile } from '../core/academy-profile';
+import { assertNotLocked, portalVerifyIpKey, recordFailure } from '../core/auth';
 
 export const PORTAL_SEND_JOB = 'portal.sendLogin';
 export const LOGIN_TTL_MS = 30 * 60_000;
@@ -228,7 +229,7 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
     // قراءة أخيرة للصف نفسه قبل نداء المزوّد: لو اتلغى، أو نسخته اتغيرت، أو فيه حدث تغيير إيميل لسه ما اتعالجش (نسخة الدخول بتتزوّد في معالجته) ← مفيش إرسال.
     const still = await db.prepare("SELECT 1 AS ok FROM portal_logins l JOIN families f ON f.id = l.family_id WHERE l.id = ?1 AND l.status = 'queued' AND l.sent_at IS NULL AND l.deleted_at IS NULL AND l.portal_auth_version = f.portal_auth_version AND lower(trim(f.email)) = ?2 AND f.contact_opt_out = 0 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.name = 'family.updated' AND json_extract(e.payload_json, '$.familyId') = l.family_id AND e.at >= l.created_at AND e.payload_json LIKE '%\"email\"%')").bind(r.id, to).first<{ ok: number }>();
     if (!still) { mark(r.id, 'expired', null); continue; }
-    const vars = { parent_first_name: (f.parent_name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there', link: origin + '/portal?t=' + token };
+    const vars = { parent_first_name: (f.parent_name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there', link: origin + '/portal#t=' + token };
     try {
       await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(orderedBody(tpl.body, f.language ?? null), vars) });
       mark(r.id, 'sent', null);
@@ -240,30 +241,46 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
 }
 
 // ===== فتح اللينك ← جلسة =====
+/**
+ * حد محاولات منفصل لمسار الفتح (مراجعة 4 Dec 2026، نقطة ٥): ٥ محاولات بايظة من نفس العنوان في ٥ دقايق بتقفل
+ * المسار ده بس — مسار طلب الرابط والدخول للإدارة ليهم مفاتيحهم. العدّاد نفسه في login_attempts،
+ * والفحص هنا في أول الهاندلر عشان مفيش اسم guard جديد يتسجل في العقد.
+ */
+async function assertVerifyNotLocked(c: C) {
+  await assertNotLocked(c.env.DB, [await portalVerifyIpKey(c.req.raw)], new Date());
+}
+
+/** بتتسجل مباشرة (مش جوه tx) لأن الرفض بيطلع استثناء والـ runtime مش بيكمّل كتابات الطلب الفاشل. */
+async function recordVerifyFailure(c: C) {
+  const stmts: D1PreparedStatement[] = [];
+  const sink = { actor: 'portal', run: (sql: string, params: unknown[]) => { stmts.push(c.env.DB.prepare(sql).bind(...params)); } } as unknown as Parameters<typeof recordFailure>[0];
+  recordFailure(sink, [await portalVerifyIpKey(c.req.raw)], new Date(), 'portal_link_rejected');
+  try { await c.env.DB.batch(stmts); } catch { /* فشل تسجيل المحاولة مش بيمنع الرفض */ }
+}
+
 export const verifyLogin: RouteHandler = async (c) => {
   await requireEnabled(c);
+  await assertVerifyNotLocked(c);
   const b = await readJsonObject(c.req.raw);
   if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', 'unexpected fields');
   const loginId = await verifyLink(c.env, 'portal_login', b.t);
-  if (!loginId) throw new ApiError('unauthorized', 'this link is not valid');
+  if (!loginId) { await recordVerifyFailure(c); throw new ApiError('unauthorized', 'this link is not valid'); }
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
-  // QA 4 Dec 2026: أول رابط كان بيرجع «مش شغّال» لما نفس المتصفح يفتحه مرتين (نقرة مزدوجة أو معاينة من برنامج الإيميل)
-  // لأن أول فتح بيستهلكه. سماحية دقيقتين: الرابط المستخدم قريب بيفتح جلسة جديدة بدل الرفض، وبعدها يبقى مستعمل خلاص.
-  const grace = new Date(now.getTime() - 120_000).toISOString();
+  // مراجعة 4 Dec 2026 (3/3 NO GO على سماحية إعادة الفتح): الرابط المستعمل مبيعمّلش جلسة جديدة لمجرد إن معاه الرابط.
+  // المتصفح اللي معاه كوكي سارية بيكمّل من غير verify أصلًا (الكلاينت بيجرّب /portal/me الأول).
   const l = await db.prepare(
-    `SELECT l.id, l.family_id, l.updated_at, l.status, f.portal_auth_version FROM portal_logins l JOIN families f ON f.id = l.family_id
-     WHERE l.id = ?1 AND l.expires_at > ?2 AND (l.status = 'sent' OR (l.status = 'used' AND l.used_at > ?3))
+    `SELECT l.id, l.family_id, l.updated_at, f.portal_auth_version FROM portal_logins l JOIN families f ON f.id = l.family_id
+     WHERE l.id = ?1 AND l.status = 'sent' AND l.expires_at > ?2 AND l.deleted_at IS NULL
        AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
        AND l.portal_auth_version = f.portal_auth_version`,
-  ).bind(loginId, at, grace).first<{ id: string; family_id: string; updated_at: string; status: string; portal_auth_version: number }>();
-  if (!l) throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
+  ).bind(loginId, at).first<{ id: string; family_id: string; updated_at: string; portal_auth_version: number }>();
+  if (!l) { await recordVerifyFailure(c); throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one'); }
   const token = randomToken(), sid = ulid();
   // مرة واحدة بس: لو لينك اتفتح مرتين في نفس اللحظة، واحد بس بيعدي (optimistic check).
-  if (l.status === 'sent') {
-    tx.expect('portal_logins', l.id, l.updated_at);
-    tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
-      { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
-  }
+  // استهلاك الرابط وإنشاء الجلسة في نفس المعاملة: لو الاستهلاك فشل (نقرة تانية في نفس اللحظة) مفيش جلسة بتتعمل.
+  tx.expect('portal_logins', l.id, l.updated_at);
+  tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
+    { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
   tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
     [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor, l.portal_auth_version],
     { entity: 'portal_sessions', entityId: sid, action: 'create', after: { family_id: l.family_id } });

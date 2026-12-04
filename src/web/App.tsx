@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
 import { accessKey, can, canOpenPage, type Page } from './access';
@@ -13,36 +13,36 @@ import { Settings } from '../modules/core/ui/Settings';
 import { isDriveReturn } from '../modules/core/ui/BackupSettings';
 import { isGmailReturn } from '../modules/email/ui/GmailConnection';
 import { Account } from '../modules/core/ui/Account';
-import { Imports } from '../modules/imports/ui/Imports';
 import { Families } from '../modules/families/ui/Families';
 import { Pipeline } from '../modules/pipeline/ui/Pipeline';
 import { Teachers } from '../modules/teachers/ui/Teachers';
 import { Trials } from '../modules/trials/ui/Trials';
 import { Subscriptions } from '../modules/subscriptions/ui/Subscriptions';
 import { Lessons } from '../modules/subscriptions/ui/Lessons';
-import { ProgressReports } from '../modules/subscriptions/ui/ProgressReports';
-import { Conversations } from '../modules/conversations/ui/Conversations';
-import { Broadcasts } from '../modules/conversations/ui/Broadcasts';
-import { DecisionMetrics } from '../modules/reports/ui/DecisionMetrics';
 import { WeeklySummary } from '../modules/assistant/ui/WeeklySummary';
 import { AssistantChat } from '../modules/assistant/ui/AssistantChat';
-import { Billing } from '../modules/billing/ui/Billing';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
-import { Expenses } from '../modules/billing/ui/Expenses';
-import { Payroll } from '../modules/billing/ui/Payroll';
-import { Prices } from '../modules/billing/ui/Prices';
 import { FinanceSettings } from '../modules/billing/ui/FinanceSettings';
-import { LedgerReports } from '../modules/billing/ui/LedgerReports';
-import { ExchangeRates } from '../modules/billing/ui/ExchangeRates';
-import { LedgerAccounts } from '../modules/billing/ui/LedgerAccounts';
 import { FxRateSettings } from '../modules/billing/ui/FxRateSettings';
-import { LedgerTreasury } from '../modules/billing/ui/LedgerTreasury';
-import { LedgerAudit } from '../modules/billing/ui/LedgerAudit';
 import { Corrections } from '../modules/billing/ui/Corrections';
-import { Reports } from '../modules/reports/ui/Reports';
-import { SystemHealth } from '../modules/reports/ui/SystemHealth';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { Tasks } from '../modules/tasks/ui/Tasks';
+const Imports = lazy(() => import('../modules/imports/ui/Imports').then(m => ({ default: m.Imports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const ProgressReports = lazy(() => import('../modules/subscriptions/ui/ProgressReports').then(m => ({ default: m.ProgressReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Conversations = lazy(() => import('../modules/conversations/ui/Conversations').then(m => ({ default: m.Conversations }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Broadcasts = lazy(() => import('../modules/conversations/ui/Broadcasts').then(m => ({ default: m.Broadcasts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const DecisionMetrics = lazy(() => import('../modules/reports/ui/DecisionMetrics').then(m => ({ default: m.DecisionMetrics }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Billing = lazy(() => import('../modules/billing/ui/Billing').then(m => ({ default: m.Billing }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Expenses = lazy(() => import('../modules/billing/ui/Expenses').then(m => ({ default: m.Expenses }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Payroll = lazy(() => import('../modules/billing/ui/Payroll').then(m => ({ default: m.Payroll }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Prices = lazy(() => import('../modules/billing/ui/Prices').then(m => ({ default: m.Prices }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const LedgerReports = lazy(() => import('../modules/billing/ui/LedgerReports').then(m => ({ default: m.LedgerReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const ExchangeRates = lazy(() => import('../modules/billing/ui/ExchangeRates').then(m => ({ default: m.ExchangeRates }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const LedgerAccounts = lazy(() => import('../modules/billing/ui/LedgerAccounts').then(m => ({ default: m.LedgerAccounts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const LedgerTreasury = lazy(() => import('../modules/billing/ui/LedgerTreasury').then(m => ({ default: m.LedgerTreasury }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const LedgerAudit = lazy(() => import('../modules/billing/ui/LedgerAudit').then(m => ({ default: m.LedgerAudit }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Reports = lazy(() => import('../modules/reports/ui/Reports').then(m => ({ default: m.Reports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').then(m => ({ default: m.SystemHealth }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 
 /** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
 export type { PageArgs } from './hash-route';
@@ -139,7 +139,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
         <div className="user-chip"><span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span><span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span></div>
         <button type="button" className="logout" onClick={logout}>خروج</button>
       </header>
-      <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
+      <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
     </div>
     <AssistantChat page={pageLabel(page)} />
   </div>;

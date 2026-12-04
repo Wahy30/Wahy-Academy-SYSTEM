@@ -23,6 +23,8 @@ async function mount(session: Me) {
   vi.mocked(api).mockResolvedValue(session);
   await act(async () => root.render(<App />));
 }
+// الشاشات بقت lazy (أداء): بعد التنقل لازم نستنى تحميل الشاشة قبل ما نقرا نصها.
+async function settle() { for (let i = 0; i < 40 && host.textContent?.includes('جاري التحميل…'); i++) await act(async () => { await new Promise(r => setTimeout(r, 5)); }); }
 async function click(label: string) {
   const el = button(label); expect(el).toBeDefined();
   await act(async () => el!.click());
@@ -31,12 +33,12 @@ async function click(label: string) {
 test('G01: import navigation requires role AND permission, and open page is hidden on revocation', async () => {
   await mount(me('admin', [])); expect(button('الاستيراد')).toBeUndefined();
   await mount(me('marketing', ['imports.manage'])); expect(button('الاستيراد')).toBeUndefined();
-  await mount(me('owner', ['imports.manage'])); await click('الاستيراد');
+  await mount(me('owner', ['imports.manage'])); await click('الاستيراد'); await settle();
   expect(host.textContent).toContain('استيراد البيانات');
   await click('حسابي');
   let resolve!: (value: Me) => void;
   vi.mocked(api).mockImplementationOnce(() => new Promise<Me>(r => { resolve = r; }) as ReturnType<typeof api>);
-  await click('Refresh test session'); await click('الاستيراد');
+  await click('Refresh test session'); await click('الاستيراد'); await settle();
   expect(host.textContent).toContain('استيراد البيانات');
   await act(async () => resolve(me('owner', [])));
   expect(button('الاستيراد')).toBeUndefined(); expect(host.textContent).not.toContain('استيراد البيانات');

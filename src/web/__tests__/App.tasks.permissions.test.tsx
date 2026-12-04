@@ -98,10 +98,10 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('lists, pages, filters and opens details without exposing raw fields',async()=>{
     await openList();expectArabicControlNames(host,2);
     expect(host.querySelector('table[aria-label="قائمة المهام"]')).not.toBeNull();
-    await click('الصفحة التالية');
+    await click('التالية');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('الخطوة الجاية');
-    await click('الصفحة السابقة');await field('حالة المهمة','all','select');
+    await click('السابقة');await field('حالة المهمة','all','select');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('status')).toBe('all');
     await click('متابعة');
     expect(host.textContent).toContain('تفاصيل المهمة');

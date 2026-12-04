@@ -25,7 +25,7 @@ function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload
   if(resource.data.kind==='not_teacher')return <Unavailable retry={reload}>لا يوجد ملف مدرس نشط مرتبط بحسابك.</Unavailable>;
   return resource.data.kind==='unavailable'?<Unavailable retry={reload}/>:<>{children(resource.data.data)}</>;
 }
-const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغى',voided:'معكوس'};
+const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغي',voided:'معكوس'};
 const teacherName=(teachers:readonly Teacher[]|undefined,id:string)=>teachers?.find(t=>t.id===id)?.name.trim()||'غير متاح';
 function Period({start,end}:{start:string;end:string}){return <bdi>{formatDate(start)} — {formatDate(end)}</bdi>;}
 function Facts({row,name,category}:{row:PayrollFacts;name:string;category:string}){return <dl className="payroll-facts"><div><dt>المدرس</dt><dd>{name}</dd></div><div><dt>التصنيف</dt><dd>{category}</dd></div><div><dt>فترة الاستحقاق</dt><dd><Period start={row.period_start} end={row.period_end}/></dd></div><div><dt>قيمة الاستحقاق</dt><dd><Money amount={row.amount} currency={row.currency}/></dd></div></dl>;}

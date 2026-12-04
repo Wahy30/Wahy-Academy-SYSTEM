@@ -20,7 +20,7 @@ export const PACKAGE_LABELS: Record<string, string> = Object.fromEntries(
 
 export const SUBSCRIPTION_STATUS_KEYS = ['active', 'paused', 'stopped'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS_KEYS)[number];
-export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = { active: 'نشط', paused: 'متوقف مؤقتًا', stopped: 'وقف' };
+export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = { active: 'نشط', paused: 'موقوف مؤقتًا', stopped: 'وقف' };
 
 export const LESSON_STATUS_KEYS = ['scheduled', 'held', 'student_absent', 'teacher_absent', 'cancelled', 'rescheduled'] as const;
 export type LessonStatus = (typeof LESSON_STATUS_KEYS)[number];

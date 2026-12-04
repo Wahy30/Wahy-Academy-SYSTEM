@@ -40,7 +40,7 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
   return <>
     <FilterBar>
       <label>حالة المهمة<select value={status} onChange={e=>{setStatus(e.target.value as TaskFilters['status']);setCursors([]);}}>
-        <option value="open">مفتوحة</option><option value="done">مكتملة</option><option value="cancelled">ملغاة</option><option value="all">كل الحالات</option>
+        <option value="open">مفتوحة</option><option value="done">مكتملة</option><option value="cancelled">ملغي</option><option value="all">كل الحالات</option>
       </select></label>
       <label>نطاق المهمة<select value={scope} onChange={e=>{setScope(e.target.value as TaskFilters['scope']);setCursors([]);}}>
         <option value="">كل المهام المتاحة</option><option value="family">أسرة</option>
@@ -55,9 +55,9 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
       {resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} مهمة.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       <div className="screen-actions task-pagination">
-        <button type="button" className="link" disabled={!cursors.length} {...reasonAttrs(!cursors.length ? 'دي أول صفحة.' : null, 'tasks-prev-reason')} onClick={()=>setCursors(c=>c.slice(0,-1))}>الصفحة السابقة</button>
+        <button type="button" className="link" disabled={!cursors.length} {...reasonAttrs(!cursors.length ? 'دي أول صفحة.' : null, 'tasks-prev-reason')} onClick={()=>setCursors(c=>c.slice(0,-1))}>السابقة</button>
         <span>صفحة {new Intl.NumberFormat('ar-EG-u-nu-latn').format(cursors.length+1)}</span>
-        <button type="button" disabled={!resource.data.next_cursor} {...reasonAttrs(!resource.data.next_cursor ? 'مفيش صفحة تالية.' : null, 'tasks-next-reason')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>الصفحة التالية</button>
+        <button type="button" disabled={!resource.data.next_cursor} {...reasonAttrs(!resource.data.next_cursor ? 'مفيش صفحة تالية.' : null, 'tasks-next-reason')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>التالية</button>
         {!cursors.length && <DisabledReason id="tasks-prev-reason">دي أول صفحة.</DisabledReason>}
         {!resource.data.next_cursor && <DisabledReason id="tasks-next-reason">مفيش صفحة تالية.</DisabledReason>}
       </div>

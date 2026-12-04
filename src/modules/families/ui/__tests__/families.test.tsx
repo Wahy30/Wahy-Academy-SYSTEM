@@ -167,7 +167,7 @@ describe('families sales guards',()=>{
     expect(answerChange('email','  ',labels.qualification_questions,a)).toBeNull();
   });
   it('loads_next_family_cursor',async()=>{
-    listCursor='fictional-cursor';await render('sales');await click('الصفحة التالية');
+    listCursor='fictional-cursor';await render('sales');await click('التالية');
     expect(requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('cursor'))).toEqual([null,'fictional-cursor']);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
     expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');
@@ -189,7 +189,8 @@ describe('families sales guards',()=>{
     const names=requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('name'));
     expect(names).toContain('سيف');
     expect(host.textContent).toContain('أسرة سيف');
-    expect(host.textContent).not.toContain('الصفحة التالية');
+    // بعد البحث مفيش صفحة تالية: زرار «التالية» موجود بس معطّل (النص لوحده مش دليل لأن «الخطوة التالية» بتظهر في الصفوف).
+    expect(Array.from(host.querySelectorAll('button')).some(b=>b.textContent==='التالية')).toBe(false);
   });
   it('searches family names on the server after a debounce, not inside the loaded page',async()=>{
     await render('owner');await input('بحث باسم الأسرة أو الطفل','هال');

@@ -31,7 +31,7 @@ const entityName = (e: AuditEvent, code: string | null, dict?: Record<string, st
 const refOf = (e: AuditEvent): string | null => (typeof e.after?.reference === 'string' && e.after.reference ? e.after.reference : null) ?? (e.reference ? e.reference : null);
 const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${refOf(e) ? `${LRI}${refOf(e)}${PDI}` : '— المرجع وقت الحدث غير مسجّل'}`;
 // حالات الفاتورة بالعربي؛ قيمة ناقصة ≠ حالة معروفة.
-const INVOICE_STATUS: Record<string, string> = { open: 'مفتوحة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
+const INVOICE_STATUS: Record<string, string> = { open: 'مفتوحة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغي' };
 const statusTransition = (e: AuditEvent): string => {
   const b = typeof e.before?.status === 'string' ? INVOICE_STATUS[e.before.status] ?? null : null;
   const a = typeof e.after?.status === 'string' ? INVOICE_STATUS[e.after.status] ?? null : null;

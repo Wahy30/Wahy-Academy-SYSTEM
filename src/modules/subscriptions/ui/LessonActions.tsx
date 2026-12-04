@@ -10,13 +10,13 @@ import { SubstituteForm } from './SubstituteForm';
 import { LessonChangeForm } from './LessonChangeForm';
 import type { Lesson, LessonAction, LessonLabels } from './types';
 const options=[['attendance','تسجيل الحضور'],['substitute','مدرس بديل'],['cancel','إلغاء الحصة'],['reschedule','تأجيل الحصة']] as const;
-export function LessonActions({me,lesson,own,labels,locked,onSubmit}:{me:Me;lesson:Lesson;own:Teacher|null;labels:LessonLabels;locked:boolean;onSubmit:(a:LessonAction)=>void}){
+export function LessonActions({me,lesson,own,labels,locked,onSubmit,message}:{me:Me;lesson:Lesson;own:Teacher|null;labels:LessonLabels;locked:boolean;onSubmit:(a:LessonAction)=>void|boolean|Promise<boolean|void>;message?:string|null}){
   const [open,setOpen]=useState<LessonAction['kind']|null>(null);
   const choices=options.filter(([k])=>canLessonAction(me,lesson,own,k));
   const active=open&&choices.some(([k])=>k===open)?open:null;
   const needsTeachers=active==='substitute'||active==='reschedule';
   const teachers=useResource(needsTeachers&&!locked&&permissionScope(me,'teachers.read')==='all'?'action-teachers':null,s=>listActionTeachers(me,s));
-  const submit=(a:LessonAction)=>{if(a.kind!==active||!canLessonAction(me,lesson,own,a.kind))return;setOpen(null);onSubmit(a);};
+  const submit=(a:LessonAction)=>{if(a.kind!==active||!canLessonAction(me,lesson,own,a.kind))return;void (async()=>{const r=await onSubmit(a);if(r!==false)setOpen(null);})();};
   if(!choices.length)return null;
   const available=teachers.resource.status==='ready'?teachers.resource.data:[];
   const props={lesson,busy:locked,onSubmit:submit,onCancel:()=>setOpen(null)};
@@ -24,5 +24,6 @@ export function LessonActions({me,lesson,own,labels,locked,onSubmit}:{me:Me;less
     {!locked&&active==='attendance'&&<AttendanceForm {...props} labels={labels}/>}
     {!locked&&active==='cancel'&&<LessonChangeForm {...props} kind="cancel" labels={labels} teachers={[]}/>}
     {!locked&&needsTeachers&&(permissionScope(me,'teachers.read')!=='all'?active==='reschedule'?<LessonChangeForm {...props} kind="reschedule" labels={labels} teachers={[]}/>:<><ErrorState message="صلاحية قراءة المدرسين مش متاحة."/><button type="button" onClick={()=>setOpen(null)}>رجوع</button></>:teachers.resource.status==='error'?<><ErrorState message={teachers.resource.message} retry={teachers.reload}/><button type="button" onClick={()=>setOpen(null)}>رجوع</button></>:teachers.resource.status!=='ready'?<LoadingState/>:active==='substitute'?<SubstituteForm {...props} teachers={available}/>:<LessonChangeForm {...props} kind="reschedule" labels={labels} teachers={available}/>)}
+    {active&&message&&<ErrorState message={message}/>}
   </section>;
 }

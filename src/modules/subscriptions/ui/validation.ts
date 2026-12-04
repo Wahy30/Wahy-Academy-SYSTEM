@@ -1,6 +1,6 @@
 import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, PACKAGE_KEYS, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
@@ -55,7 +55,7 @@ export function parseLesson(v:unknown):Lesson{
 }
 
 export const ATTENDANCE_STATUSES=['held','student_absent','teacher_absent'] as const;
-export const validNote=(v:unknown):v is string=>typeof v==='string'&&v.length<=NOTE_MAX;
+export const validNote=(v:unknown):v is string=>typeof v==='string'&&v.length<=NOTE_MAX&&!hasPhoneLike(v);
 export const futureMinute=(v:unknown,now:Date)=>minute(v)&&Date.parse(v)>now.getTime();
 export function lessonActionBody(row:Lesson,a:LessonAction,now=new Date()):Record<string,unknown>|null{
   if(!nonempty(row.id)||!instant(row.updated_at))return null;

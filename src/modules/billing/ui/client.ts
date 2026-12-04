@@ -121,7 +121,7 @@ export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]
   return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total,reference:typeof o.reference==='string'&&validInvoiceReference(o.reference)?o.reference:null,returned:o.returned===true,origin_invoice_id:typeof o.origin_invoice_id==='string'&&validId(o.origin_invoice_id)?o.origin_invoice_id:null}]:[];});
 }
 
-export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','الخدمة اتلغت'],['other','سبب تاني']] as const;
+export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','إلغاء الخدمة'],['other','سبب تاني']] as const;
 export const canVoid=(me:Me)=>me?.user?.role==='owner'&&writeBilling(me);
 // الإرجاع لمسودة: مالك أو أمين حسابات — لازم يطابق السيرفر بالظبط (finance-invoice.ts returnToDraft)، وإلا الشاشة بتكذب على المستخدم (قرار المالك، رِلي المنسق 6:42 م).
 export const canReturn=(me:Me)=>(me?.user?.role==='owner'||me?.user?.role==='admin')&&writeBilling(me);

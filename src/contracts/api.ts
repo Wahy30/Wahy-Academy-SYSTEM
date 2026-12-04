@@ -54,7 +54,7 @@ export const API_ERROR_REASONS = [
   // 403 — صلاحية واعتماد مزدوج
   'not_permitted', 'maker_checker', 'recorder_cannot_reverse',
   // 400 — تحقق
-  'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'too_many_matches',
+  'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'too_many_matches', 'phone_in_note',
   // 500 — خطأ غير متوقع
   'unexpected',
 ] as const;

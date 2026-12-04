@@ -149,7 +149,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </form>}
       {cnOpen && <form className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
         <label>المبلغ<input inputMode="decimal" dir="ltr" value={cnAmount} onChange={e => setCnAmount(e.target.value)} placeholder="0.00" /></label>
-        <label>السبب<select value={cnReason} onChange={e => setCnReason(e.target.value)}>{(cnData?.reasons ?? []).map(r => <option key={r} value={r}>{r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'الخدمة اتلغت' : 'سبب تاني'}</option>)}</select></label>
+        <label>السبب<select value={cnReason} onChange={e => setCnReason(e.target.value)}>{(cnData?.reasons ?? []).map(r => <option key={r} value={r}>{r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}</option>)}</select></label>
         <button type="submit" className="billing-secondary" disabled={busy}>حفظ المسودة</button>
         <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
       </form>}

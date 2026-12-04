@@ -61,6 +61,12 @@ export const STOP_REASON_LABELS: Record<StopReason, string> = {
 
 /** ملاحظة اختيارية على الإيقاف/الإيقاف المؤقت/حل التضارب — نص حر شخصي (privacy.ts)، بحد أقصى. */
 export const NOTE_MAX = 500;
+export const PHONE_NOTE_MESSAGE = 'ماينفعش تكتب رقم تليفون في الملاحظة.';
+/** رقم تليفون في ملاحظة: 8 أرقام متتالية أو أكتر بعد شيل المسافات والشرطات والنقط والأقواس و+، بأرقام لاتينية أو عربية هندية أو فارسية. التواريخ بصيغة YYYY-MM-DD مستثناة. الأسماء مش بتتكشف. */
+export function hasPhoneLike(v: string): boolean {
+  const latin = v.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));
+  return /\d{8,}/.test(latin.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/[\s\-.()+\u200f\u200e]/g, ''));
+}
 
 /** رابط الحصة (0091): https بس، host حقيقي، من غير user:pass ولا مسافات، أقصاه 500 حرف. مشترك بين السيرفر والواجهة. */
 export const JOIN_URL_MAX = 500;

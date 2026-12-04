@@ -56,7 +56,7 @@ const UNDOCUMENTED_SQL=COHORT_CTE+`,
   roots AS (SELECT c.family_id AS family_id, r.id AS root_id FROM cohort c JOIN family_roots r ON r.family_id=c.family_id)
   SELECT COUNT(DISTINCT roots.family_id) AS n
     FROM roots JOIN families f ON f.id=roots.root_id AND f.deleted_at IS NULL
-    WHERE f.stage_key IN ('trial_booked','trial_attended','offer_sent','subscribed_unpaid','paid','active')
+    WHERE f.stage_key IN ('trial_booked','trial_attended','offer_sent','paid','active','subscribed_unpaid')
       AND NOT EXISTS (SELECT 1 FROM stage_history h WHERE h.family_id=roots.root_id AND h.deleted_at IS NULL AND h.actor<>?3
         AND h.to_stage_key IN ('trial_booked','trial_attended','offer_sent'))`;
 export async function undocumentedPathFamilies(db:D1Database,fromIso:string,toIso:string):Promise<number>{

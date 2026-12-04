@@ -159,11 +159,14 @@ describe('family portal (PublicPages)', () => {
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
   });
   // ونفس الرابط المستعمل مع متصفح معاه جلسة سارية بيكمّل بيها (نقطة ١: صاحب الكوكي مش بيتطرد).
-  it('a used link in a browser with a live session continues with that session', async () => {
+  // مراجعة 4 Dec 2026 (نقطة ٤): نجاح /portal/me مش دليل — السيرفر هو اللي بيقرر، والرفض = رسالة بس.
+  it('a rejected verify never falls back to whatever session /portal/me reports', async () => {
     window.history.replaceState(null, '', '/portal#t=fake-link-token');
     verifyStatus = 401; meStatus = 200;
     await render(<Portal />);
-    expect(host.textContent).toContain('السلام عليكم يا Amina');
+    expect(host.textContent).not.toContain('السلام عليكم يا Amina'); // مفيش بيانات أسرة تانية
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
   });
+
 });

@@ -49,7 +49,8 @@ const portal = async (method: string, path: string, body?: unknown, cookie?: str
 async function signIn(email: string) {
   expect((await portal('POST', '/portal/login', { email })).json).toEqual({ status: 'sent' });
   await settle();
-  const t = /\/portal[?#]t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
+  // مراجعة 4 Dec 2026: الروابط الجديدة بتطلع في الـfragment (#t=) عشان ما تتسجلش في سجلات الـCDN؛ ?t= مقبول للروابط القديمة بس.
+  const t = /\/portal#t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
   expect(t).toBeTruthy();
   return t!;
 }
@@ -58,6 +59,8 @@ beforeAll(resetFamilies);
 beforeEach(async () => {
   mails.length = 0;
   await env.DB.batch(['gmail_credentials', 'jobs', 'event_handlers_done', 'events'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  // عدّاد محاولات الفتح بقى بيعد كل محاولة (مراجعة 4 Dec 2026) — بنصفّره بين التستات عشان كل تست يبدأ نضيف.
+  await env.DB.prepare('DELETE FROM login_attempts').run();
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('network forbidden'));
   setGmailFetcher(google);
 });
@@ -202,6 +205,26 @@ describe('بوابة ولي الأمر', () => {
     expect((await portal('GET', '/portal/me', undefined, cookie)).status).toBe(401);
     expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // بعد الخروج كمان
     expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
+  });
+
+  it('نفس الرابط بكوكيه بيكمّل جلسة واحدة، وكوكي أسرة تانية مع رابط مستعمل بيترفض', async () => {
+    await enable(true); await linkGmail();
+    const a = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'same@example.test' });
+    const t = await signIn('same@example.test');
+    const first = await portal('POST', '/portal/verify', { t });
+    expect(first.status).toBe(200);
+    const cookie = first.setCookie!.split(';')[0]!;
+    // نفس الرابط + نفس الكوكي: 200 من غير جلسة تانية (الربط بـlogin_id على السيرفر).
+    expect((await portal('POST', '/portal/verify', { t }, cookie)).status).toBe(200);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', a.family.id)).toBe(1);
+    // أسرة تانية بكوكي سارية + نفس الرابط المستعمل: رفض.
+    const b = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'other2@example.test' });
+    const tb = await signIn('other2@example.test');
+    const other = await portal('POST', '/portal/verify', { t: tb });
+    expect(other.status).toBe(200);
+    const otherCookie = other.setCookie!.split(';')[0]!;
+    expect((await portal('POST', '/portal/verify', { t }, otherCookie)).status).toBe(401);
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', b.family.id)).toBe(1);
   });
 
   it('تغيير إيميل الأسرة بيبطل الروابط والجلسات القديمة', async () => {

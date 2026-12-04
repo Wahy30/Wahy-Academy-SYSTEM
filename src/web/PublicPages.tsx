@@ -122,16 +122,12 @@ export function Portal() {
       if (p.ok || p.status === 401) clearLogoutPending('portal');
       else return setState('logoutpending');
     }
-    // مراجعة 4 Dec 2026 (نقطة ١): الرابط المستعمل مبيعمّلش جلسة، لكن المتصفح اللي معاه كوكي سارية بيكمّل بيها
-    // (بنفحص /portal/me بس لما التحقق يفشل، عشان أول فتح لرابط جديد يفضل رحلة واحدة).
-    // مفيش logout عند فشل التحقق (كان بيقتل جلسة سليمة).
+    // مراجعة 4 Dec 2026 (نقطة ١): السيرفر هو اللي بيقرر — بيرجّع 200 للرابط الجديد، أو للرابط المستعمل
+    // لو الكوكي الحالية اتعملت من نفس الرابط بالظبط. مفيش «نجاح /portal/me» بيعتبر دليل، ومفيش logout.
     if (token) {
       const r = await post('/portal/verify', { t: token });
       if (r.status === 404) return setState('off');
-      if (!r.ok) {
-        const me = await fetch('/api/portal/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
-        if (!me || !me.ok) return setState('badlink');
-      }
+      if (!r.ok) return setState('badlink');
     }
     await load();
     } catch { setAskError(t.error); setState('signin'); } // الشبكة وقعت في الفتح: الفورم بتفضل موجودة برسالة

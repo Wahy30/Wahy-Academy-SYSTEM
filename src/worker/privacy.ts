@@ -242,7 +242,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'family_id', 'kind', 'template_key', 'ref_id', 'dedupe_key', 'status', 'skip_reason', 'attempts', 'next_attempt_at', 'last_error', 'external_id', 'sent_at'],
   },
   portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error', 'portal_auth_version'] },
-  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at', 'portal_auth_version'] },
+  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at', 'portal_auth_version', 'login_id'] },
   whatsapp_windows: {
     // cache مشتق من message_log (تواريخ بس).
     owner: 'conversations',

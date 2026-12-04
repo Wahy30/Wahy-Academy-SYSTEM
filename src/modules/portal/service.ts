@@ -49,13 +49,13 @@ function readCookie(req: Request): string | null {
 const cookie = (token: string, ms: number) => `${PORTAL_COOKIE}=${token}; Path=/; Max-Age=${Math.floor(ms / 1000)}; HttpOnly; Secure; SameSite=Lax`;
 const clearCookie = () => `${PORTAL_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 
-interface SessionRow { id: string; family_id: string; expires_at: string; updated_at: string; created_by: string }
+interface SessionRow { id: string; family_id: string; expires_at: string; updated_at: string; created_by: string; login_id: string | null }
 /** الجلسة السارية لكارت لسه شغال (مش متدمج ولا متمسح ولا متخفي)، أو null. */
 async function currentSession(c: C, now: Date): Promise<SessionRow | null> {
   const token = readCookie(c.req.raw);
   if (!token || token.length > 100) return null;
   return c.env.DB.prepare(
-    `SELECT s.id, s.family_id, s.expires_at, s.updated_at, s.created_by FROM portal_sessions s JOIN families f ON f.id = s.family_id
+    `SELECT s.id, s.family_id, s.expires_at, s.updated_at, s.created_by, s.login_id FROM portal_sessions s JOIN families f ON f.id = s.family_id
      WHERE s.token_hash = ?1 AND s.revoked_at IS NULL AND s.deleted_at IS NULL AND s.expires_at > ?2
        AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
        AND s.portal_auth_version = f.portal_auth_version`,
@@ -274,15 +274,30 @@ export const verifyLogin: RouteHandler = async (c) => {
        AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
        AND l.portal_auth_version = f.portal_auth_version`,
   ).bind(loginId, at).first<{ id: string; family_id: string; updated_at: string; portal_auth_version: number }>();
-  if (!l) { await recordVerifyFailure(c); throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one'); }
+  if (!l) {
+    // مراجعة 4 Dec 2026 (نقطة ١): «كوكي سارية من نفس الرابط» بتتحقق هنا على السيرفر — لازم الجلسة تكون
+    // اتعملت من نفس الرابط ده بالظبط (login_id)، مش أي جلسة شغالة. جلسة أسرة تانية مع رابط أسرة تانية = رفض.
+    const s = await currentSession(c, now);
+    if (s && s.login_id === loginId) return c.json({ ok: true });
+    await recordVerifyFailure(c);
+    throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
+  }
   const token = randomToken(), sid = ulid();
   // مرة واحدة بس: لو لينك اتفتح مرتين في نفس اللحظة، واحد بس بيعدي (optimistic check).
   // استهلاك الرابط وإنشاء الجلسة في نفس المعاملة: لو الاستهلاك فشل (نقرة تانية في نفس اللحظة) مفيش جلسة بتتعمل.
   tx.expect('portal_logins', l.id, l.updated_at);
+  // نقطة ٢: الحراسة جوه المعاملة نفسها (بتتنفذ قبل الكتابة) — الحالة والانتهاء وإصدار مصادقة الأسرة.
+  // لو أي شرط اتغير بين القراءة والكتابة، الـbatch كله بيرجع، فمفيش جلسة بتتعمل من غير استهلاك الرابط.
+  tx.assert(
+    `SELECT 1 FROM portal_logins l JOIN families f ON f.id = l.family_id
+      WHERE l.id = ?1 AND l.status = 'sent' AND l.updated_at = ?2 AND l.expires_at > ?3 AND l.deleted_at IS NULL
+        AND l.portal_auth_version = f.portal_auth_version AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL`,
+    [l.id, l.updated_at, at],
+  );
   tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
     { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
-  tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
-    [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor, l.portal_auth_version],
+  tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at, login_id) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5, ?8)',
+    [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor, l.portal_auth_version, l.id],
     { entity: 'portal_sessions', entityId: sid, action: 'create', after: { family_id: l.family_id } });
   await tx.commit();
   c.header('Set-Cookie', cookie(token, SESSION_TTL_MS));

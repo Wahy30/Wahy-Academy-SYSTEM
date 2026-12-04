@@ -103,7 +103,8 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
   const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
-  useEffect(() => { // Back/Forward: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
+  useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
+    const follow = () => setRoute(guarded(parseHash(window.location.hash)));
     const onPop = () => {
       const who = (window.history.state as { who?: unknown } | null)?.who;
       if (who !== me.user.id) { // M4/C1: رجوع لمدخل مستخدم سابق أو مدخل بلا صاحب (قبل التعليم) ← الرئيسية، ممنوع يوصل لشاشة المستخدم السابق
@@ -111,10 +112,13 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
         setRoute({ page: 'home', args: {} });
         return;
       }
-      setRoute(guarded(parseHash(window.location.hash)));
+      follow();
     };
+    // لينك مباشر اتفتح في تاب شغّال (مفيش history state ومفيش popstate) بيوصل كـ hashchange بس — من غيره الشاشة بتفضل الرئيسية (QA على 22ff327)
+    const onHash = () => follow();
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onHash);
+    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
   }, [me]);
   const [menuOpen, setMenuOpen] = useState(false);
   const go = (next: Page, nextArgs?: PageArgs) => { setMenuOpen(false); navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };

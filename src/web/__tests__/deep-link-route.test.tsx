@@ -1,0 +1,60 @@
+// QA على 22ff327: أي لينك مباشر في الهاش لازم يفتح شاشته مهما كانت طريقة الدخول (لينك ملزوق، تاب جديد،
+// من غير history state)، والصلاحيات زي ما هي: route مش مسموح بيرجع للرئيسية. بيانات وهمية.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+import type { Me } from '../api';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+import type { Role } from '../../contracts/types';
+
+const me = (role: Role): Me => ({ user: { id: 'fictional-user-' + role, name: 'موظف تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
+const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+let host: HTMLDivElement, root: Root;
+const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
+const title = () => host.querySelector('.topbar-title strong')?.textContent;
+const boot = (role: Role) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me' ? response(me(role)) : response({ error: { code: 'not_found' } }, 404)));
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  sessionStorage.clear(); localStorage.clear();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
+
+describe('لينك مباشر في الهاش', () => {
+  it('تاب جديد من غير history state بيفتح الشاشة المطلوبة', async () => {
+    window.history.replaceState(null, '', '/#/ledgerReports');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('تقارير الحسابات وإقفال الشهر');
+    expect(window.location.hash).toBe('#/ledgerReports');
+  });
+
+  it('لينك اتلزق في تاب شغّال (hashchange من غير popstate) بينقل للشاشة', async () => {
+    window.history.replaceState(null, '', '/#/');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+    await act(async () => {
+      window.history.replaceState(null, '', '/#/ledgerAccounts');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(title()).toBe('الحسابات المالية');
+  });
+
+  it('صفحة مش مسموحة للدور بترجع للرئيسية زي قبل كده', async () => {
+    window.history.replaceState(null, '', '/#/users');
+    boot('teacher');
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it('هاش لصفحة مش معروفة بيرجع للرئيسية', async () => {
+    window.history.replaceState(null, '', '/#/notAPage');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+  });
+});

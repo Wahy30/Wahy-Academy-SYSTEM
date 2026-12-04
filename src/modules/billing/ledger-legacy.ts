@@ -118,7 +118,7 @@ async function stagePaymentLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLi
     ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period]);
     return stageMappedLegacy(ctx,d,original,expectedLines);
   }
-  if(!allowDeferral)return conflict('closed payment period requires authorized deferral');
+  if(!allowDeferral)return conflict('closed payment period requires authorized deferral','period_locked');
   const day=await deferralDay(ctx,original),action=await ctx.db.prepare('SELECT id FROM period_lock_actions WHERE period=?1 ORDER BY version DESC LIMIT 1').bind(period).first<{id:string}>();
   const j=await stageMappedLegacy(ctx,d,day,expectedLines),id=ulid(),at=ctx.now.toISOString(),reason='closed_period_late_receipt';
   ctx.tx.run('INSERT INTO payment_posting_deferrals(id,payment_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',

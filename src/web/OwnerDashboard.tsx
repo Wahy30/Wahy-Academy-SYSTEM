@@ -124,9 +124,9 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
             <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? 'طفل بدون اسم'}</bdi></td><td dir="ltr">{r.schedule_tz || 'غير محدد'}</td><td>{formatDate(r.pause_return_date, 'غير محدد')}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : 'غير محدد'}</td></tr>)}</tbody></table>{d.rows.length > 8 && <p className="hint" data-showing>بيعرض أول 8 من {numberText(d.rows.length)}{d.limitReached ? '+' : ''} اشتراك.</p>}</div>}</State>
       </Panel>}
 
-      {health && <Panel id="dash-health-h" title="تنبيهات النظام" hint="الـ Cron والأحداث والمهام المجدولة" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>
+      {health && <Panel id="dash-health-h" title="تنبيهات النظام" hint="المهام المجدولة والأحداث" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>
         <State r={sys.resource} retry={sys.reload}>{h => <ul className="dash-list dash-health">
-          {([['الـ Cron (كل 5 دقايق)', h.cron.every5m.status], ['الـ Cron اليومي', h.cron.daily.status], ['الأحداث', h.events.status], ['المهام المجدولة', h.jobs.status], ['الأرقام اليومية', h.dailyStats.status], ['تنبيهات مفتوحة', h.alerts.status]] as [string, HealthStatus][]).map(([l, s]) =>
+          {([['المهام الدورية (كل ٥ دقايق)', h.cron.every5m.status], ['المهام اليومية', h.cron.daily.status], ['الأحداث', h.events.status], ['المهام المجدولة', h.jobs.status], ['الأرقام اليومية', h.dailyStats.status], ['تنبيهات مفتوحة', h.alerts.status]] as [string, HealthStatus][]).map(([l, s]) =>
             <li key={l} className={'h-' + s}><strong>{l}</strong><span>{HEALTH[s]}</span></li>)}
           {h.events.failed !== null && h.events.failed > 0 && <li className="h-failed"><strong>أحداث فشلت نهائيًا</strong><span>{numberText(h.events.failed)}</span></li>}
         </ul>}</State>

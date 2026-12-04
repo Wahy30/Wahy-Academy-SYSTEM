@@ -27,6 +27,15 @@ describe('بحث باسم الطفل', () => {
     expect(r.json.families.map((f: { id: string }) => f.id)).toEqual([a.family.id]);
   });
 
+  it('matches the same box by the last digits of the mobile number, with the phones permission only', async () => {
+    const a = await createCard('+12125550203');
+    await addChild(a.family.id, 'child-omar', 'عمر');
+    const byDigits = await req('GET', '/families?name=' + encodeURIComponent('0203'), 'admin');
+    expect(byDigits.json.families.map((f: { id: string }) => f.id)).toEqual([a.family.id]);
+    const noPhones = await req('GET', '/families?name=' + encodeURIComponent('0203'), 'marketing');
+    expect(noPhones.json.families).toHaveLength(0);
+  });
+
   it('never returns an anonymized family through a child match', async () => {
     const a = await createCard('+12125550202');
     await addChild(a.family.id, 'child-hidden', 'يوسف');

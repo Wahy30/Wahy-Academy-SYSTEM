@@ -116,6 +116,16 @@ async function chatNames(db: D1Database): Promise<{ names: string[]; overflow: b
   return { names: [...parents.results.map((r) => r.parent_name), ...kids.results.map((r) => r.name), ...(await academyStaffNames(db))].filter(Boolean), overflow };
 }
 /** إرجاع الرموز لأسمائها في مدخلات الأداة (الموديل بيقتبس الرمز اللي شافه في السؤال). */
+const PLACEHOLDER_LIKE = /\[[^\]]*اسم[^\]]*\]|الاسم محجوب|\[اسم\]/;
+/** قرار أحمد 4 Dec 2026 (D-ADD-02): الحجب على العرض بس. لو الموديل رجّع رمز/placeholder في وسيط أداة، بنحط مكانه
+ *  الاسم الحقيقي اللي المستخدم كتبه بنفسه في سؤاله — البحث بالاسم المركّب لازم يشتغل. */
+function fillPlaceholders(v: unknown, realName: string): unknown {
+  if (!realName) return v;
+  if (typeof v === 'string') return PLACEHOLDER_LIKE.test(v) ? v.replace(new RegExp(PLACEHOLDER_LIKE.source, 'g'), realName) : v;
+  if (Array.isArray(v)) return v.map((x) => fillPlaceholders(x, realName));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([a, b]) => [a, fillPlaceholders(b, realName)]));
+  return v;
+}
 function restoreArgs(v: unknown, restore: (s: string) => string): unknown {
   if (typeof v === 'string') return restore(v);
   if (Array.isArray(v)) return v.map((x) => restoreArgs(x, restore));
@@ -392,6 +402,8 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     return [`سؤال سابق: ${cutPreservingTokens(q, 280)}\nردك: ${cutPreservingTokens(a, 280)}`];
   });
   const question = cutPreservingTokens(masker.mask(scrub(row.question)), 950);
+  // الأسماء اللي المستخدم كتبها بنفسه في السؤال — دي اللي بترجع في وسطاء الأدوات بدل الرمز (D-ADD-02).
+  const askedName = names.filter((n) => n.length >= 2 && row.question.includes(n)).join(' ');
   // خطوة ١: الموديل يختار أداة قراءة واحدة (أو ولا حاجة). مفيش SQL حر.
   let toolResult = '';
   try {
@@ -409,7 +421,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
       if (typeof pick.tool === 'string' && pick.tool !== 'none') {
         const args = pick.args && typeof pick.args === 'object' ? pick.args as Record<string, unknown> : {};
         try { // خطأ الأداة مبيوصلش للموديل أبدًا — بيتحول ل«مفيش بيانات» من غير نص الخطأ، وبيتسجل بنوعه بس من غير محتوى
-          toolResult = cutPreservingTokens(masker.mask(await runTool(ctx.env.DB, user, pick.tool, restoreArgs(args, masker.restore) as Record<string, unknown>, ctx.now)), 1900); // النتيجة بترجع بأسماء ← تترمّز قبل الموديل
+          toolResult = cutPreservingTokens(masker.mask(await runTool(ctx.env.DB, user, pick.tool, fillPlaceholders(restoreArgs(args, masker.restore), askedName) as Record<string, unknown>, ctx.now)), 1900); // النتيجة بترجع بأسماء ← تترمّز قبل الموديل
         } catch (toolErr) { console.warn('assistant tool failed:', toolErr instanceof Error ? toolErr.constructor.name : 'unknown'); toolResult = ''; }
       }
     }
@@ -453,5 +465,6 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
 export function displayText(text: string): string {
   // ١) أي شكل لرمز الاسم (مملح، متداخل، أو ناقص) ← «الاسم محجوب». ٢) أي قوس مربع فاضل بيتشال خالص.
   const out = text.replace(/\[[0-9A-Za-z]{0,8}\[?اسم\]?[٠-٩0-9]*\]/g, 'الاسم محجوب');
-  return out.replace(/[\[\]]/g, '');
+  // قرار أحمد: ممنوع «الاسم محجوب» أكتر من مرة في نفس الجملة.
+  return out.replace(/[\[\]]/g, '').replace(/(?:الاسم محجوب)(?:\s*(?:و|،|,|\/)\s*الاسم محجوب)+/g, 'الاسم محجوب');
 }

@@ -5,7 +5,7 @@ import { runOutbox } from '../src/worker/outbox';
 import { runJobs } from '../src/worker/jobs';
 import { b64url } from '../src/shared/crypto';
 import { AiUnavailable, setFakeAssistantModel } from '../src/integrations/workers-ai';
-import { frt, req as baseReq, resetFamilies } from './support/families-harness';
+import { createCard, frt, req as baseReq, resetFamilies } from './support/families-harness';
 import type { Env } from '../src/worker/env';
 import type { Role } from '../src/contracts/types';
 
@@ -112,6 +112,18 @@ describe('دورة حياة شات المساعد', () => {
     expect(row?.failure_reason).toBeNull();
   });
 
+  it('D-ADD-02: الأداة بتاخد الاسم الحقيقي اللي المستخدم كتبه حتى لو الموديل رجّع placeholder', async () => {
+    await createCard('+12025550191', { parent_name: 'هبة توفيق' });
+    const prompts: string[] = [];
+    setFakeAssistantModel({ async complete(p) { prompts.push(p); return p.endsWith('JSON:') ? '{"tool":"find_family","args":{"name":"[اسم]"}}' : 'الأسرة موجودة.'; } });
+    expect((await req('POST', '/assistant/chat', 'admin', { question: 'إيه تفاصيل أسرة هبة توفيق؟' })).status).toBe(202);
+    await settle();
+    const second = prompts.find((p) => !p.endsWith('JSON:'))!;
+    expect(second).toContain('call back'); // البحث اتنفّذ بالاسم الحقيقي فلقى الكارت، مش placeholder
+    const row = await env.DB.prepare('SELECT answer FROM assistant_chats').first<{ answer: string | null }>();
+    expect(row!.answer).not.toMatch(/[[\]]/);
+  });
+
   it('رد الموديل فيه رمز اسم خام ← الرد المخزن مفيهوش أقواس ولا رمز', async () => {
     setFakeAssistantModel({ complete: async (p) => (p.endsWith('JSON:') ? '{"tool":"none"}' : 'كارت أسرة [IICLQ0[اسم]٢] و [IICLQ0اسم١] موجود') });
     expect((await req('POST', '/assistant/chat', 'teacher', { question: 'كارت أسرة هبة توفيق فين؟' })).status).toBe(202);
@@ -120,7 +132,7 @@ describe('دورة حياة شات المساعد', () => {
     expect(row?.answer).toBeTruthy();
     expect(row!.answer).not.toMatch(/[[\]]/);
     expect(row!.answer).not.toMatch(/IICLQ0|اسم[٠-٩0-9]/);
-    expect(row!.answer).toContain('الاسم محجوب');
+    expect(row!.answer.match(/الاسم محجوب/g)).toHaveLength(1); // ممنوع التكرار
   });
 
   it('الحد اليومي: الشحن المرحّل من نداء التوجيه بيتحسب في فحص نداء الرد (نفس الـ job)', async () => {

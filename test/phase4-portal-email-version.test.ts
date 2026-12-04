@@ -7,7 +7,7 @@ import { runJobs } from '../src/worker/jobs';
 import { b64url } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { setGmailFetcher } from '../src/modules/email/connection';
-import { PORTAL_COOKIE } from '../src/modules/portal/service';
+import { orderedBody, PORTAL_COOKIE } from '../src/modules/portal/service';
 import { createCard, frt, req as baseReq, resetFamilies } from './support/families-harness';
 import { call, ORIGIN } from './support/harness';
 import type { Env } from '../src/worker/env';
@@ -165,4 +165,15 @@ it('MAIL-T27: an address that now belongs to two cards gets no email', async () 
   await runSendOnly();
   expect(mails).toHaveLength(0);
   expect(await loginStatus(a.family.id)).toMatchObject({ status: 'failed', error: 'address_not_unique' });
+});
+
+// 0150 (قرار أحمد ٥:٣١ م): إيميل الدخول بالنسختين، والإنجليزي افتراضي، والأسرة العربية بتاخد العربي الأول.
+it('portal login email carries both versions and defaults to English', async () => {
+  const tpl = await env.DB.prepare("SELECT subject, body FROM email_templates WHERE template_key = 'portal_login'").first<{ subject: string; body: string }>();
+  expect(tpl!.body).toContain('Use this link to open your family page');
+  expect(tpl!.body).toContain('السلام عليكم');
+  const both = 'EN\n\n---\n\nAR';
+  expect(orderedBody(both, null)).toBe(both);
+  expect(orderedBody(both, 'en')).toBe(both);
+  expect(orderedBody(both, 'ar')).toBe('AR\n\n---\n\nEN');
 });

@@ -143,6 +143,13 @@ export const requestLogin: RouteHandler = async (c) => {
   return c.json({ ok: true });
 };
 
+/** النسختين في نفس الرسالة (0150): الإنجليزي الأول افتراضيًا، والأسرة اللي لغتها عربي بتاخد العربي الأول. */
+export function orderedBody(body: string, language: string | null): string {
+  const parts = body.split('\n\n---\n\n');
+  if (parts.length !== 2) return body;
+  return language === 'ar' ? parts[1] + '\n\n---\n\n' + parts[0] : body;
+}
+
 /** job: يبعت إيميلات الدخول المستنية (Gmail بعد الطلب). */
 export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, db = env.DB, at = now.toISOString();
@@ -157,7 +164,7 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
     if (r.expires_at <= at) { mark(r.id, 'expired', null); continue; }
     if (!sender || !origin || !tpl || !(await enabled(db))) { mark(r.id, 'failed', 'not_configured'); continue; }
     // MAIL-T27 (Dot): الحالة اللي بتهم بتتقرا وقت التنفيذ مش وقت الجدولة — نسخة الدخول، ملكية العنوان لكارت واحد، وعدم الاشتراك في «ماتتواصلوش».
-    const f = await db.prepare('SELECT parent_name, email, portal_auth_version, contact_opt_out FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(r.family_id).first<{ parent_name: string | null; email: string | null; portal_auth_version: number; contact_opt_out: number | null }>();
+    const f = await db.prepare('SELECT parent_name, email, portal_auth_version, contact_opt_out, language FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(r.family_id).first<{ parent_name: string | null; email: string | null; portal_auth_version: number; contact_opt_out: number | null; language: string | null }>();
     const to = f?.email?.trim().toLowerCase() ?? '';
     const token = await signLink(env, 'portal_login', r.id);
     if (!f || !EMAIL_RE.test(to) || !token) { mark(r.id, 'failed', 'no_email'); continue; }
@@ -170,7 +177,7 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
     if (!still) { mark(r.id, 'expired', null); continue; }
     const vars = { parent_first_name: (f.parent_name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there', link: origin + '/portal?t=' + token };
     try {
-      await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(tpl.body, vars) });
+      await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(orderedBody(tpl.body, f.language ?? null), vars) });
       mark(r.id, 'sent', null);
     } catch (e) {
       mark(r.id, 'failed', e instanceof GmailError && e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');

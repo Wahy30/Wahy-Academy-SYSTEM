@@ -442,8 +442,9 @@ th.cell-actions { background: var(--surface-2); }
 .families-table table { width: 100%; min-width: 0; }
 .families-table th, .families-table td { padding: .5rem .55rem; white-space: normal; overflow-wrap: anywhere; }
 .families-table th:first-child, .families-table td:first-child { width: 15rem; min-width: 0; max-width: 15rem; }
-/* «المرحلة» قصيرة لكن قيمها طويلة («مشترك (مستني الدفع)») — تتكسر على سطرين بحد أقصى بدل ما تمدد الجدول */
-.families-table td[data-label="المرحلة"] { min-width: 8rem; }
+/* «المرحلة» قيمها طويلة («مشترك (مستني الدفع)») — سطر واحد، والأعمدة القصيرة تاخد حد أدنى مقروء */
+.families-table td[data-label="المرحلة"] { white-space: nowrap; }
+.families-table td[data-label="المصدر"], .families-table td[data-label="الأولوية"] { min-width: 4.5rem; }
 .families-table thead tr::before, .families-table tbody tr::before { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--surface-2); }
 .families-table th:first-child, .families-table td:first-child { position: sticky; inset-inline-start: 3rem; z-index: 2; background: var(--surface); }
 .families-table thead th:first-child { background: var(--surface-2); }

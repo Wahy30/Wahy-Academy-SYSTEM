@@ -18,6 +18,6 @@ export function SearchInput({ label, value, onChange, placeholder, numeric = fal
 }) {
   const clean = (raw: string) => (numeric ? normalizeDigits(raw).replace(/[^\d+]/g, '') : raw);
   return <label>{label}<input {...{ [SEARCH_INPUT_MARK]: '' }} value={value} disabled={disabled} dir={numeric ? 'ltr' : undefined}
-    inputMode={numeric ? 'numeric' : undefined} type={numeric ? 'tel' : 'text'} placeholder={placeholder} autoComplete="off"
+    inputMode={numeric ? 'numeric' : undefined} type={numeric ? 'tel' : 'search'} placeholder={placeholder} autoComplete="off"
     onChange={(e) => onChange(clean(e.target.value))} /></label>;
 }

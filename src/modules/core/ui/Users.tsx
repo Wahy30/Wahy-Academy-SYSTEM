@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
-import { DataTable, StatusBadge } from '../../../web/components';
+import { DataTable, NameText, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 
 interface User {
@@ -111,7 +111,6 @@ export function Users({ meId }: { meId: string }) {
         <thead>
           <tr>
             <th>الاسم</th>
-            <th>اسم المستخدم</th>
             <th>الإيميل</th>
             <th>الدور</th>
             <th>التحقق بخطوتين</th>
@@ -123,8 +122,7 @@ export function Users({ meId }: { meId: string }) {
         <tbody>
           {users.map((u) => (
             <tr key={u.id} className={u.active ? '' : 'muted'}>
-              <td>{u.name}</td>
-              <td dir="ltr">{u.username}</td>
+              <td><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div></td>
               <td dir="ltr">{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>
                   <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
@@ -160,8 +158,13 @@ export function Users({ meId }: { meId: string }) {
                 {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.'}</DisabledReason>}
               </td>
               <td className="cell-actions">
-                <button type="button" className="link" onClick={() => resetPw(u)}>كود استعادة</button>
-                {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>مسح التحقق بخطوتين</button>}
+                <details className="row-menu">
+                  <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
+                  <div className="row-menu-panel">
+                    <button type="button" className="link" onClick={() => resetPw(u)}>كود استعادة</button>
+                    {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>مسح التحقق بخطوتين</button>}
+                  </div>
+                </details>
               </td>
             </tr>
           ))}

@@ -35,7 +35,7 @@ describe('لينك مباشر في الهاش', () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الداشبورد');
+    expect(title()).toBe('الرئيسية');
     await act(async () => {
       window.history.replaceState(null, '', '/#/ledgerAccounts');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -47,7 +47,7 @@ describe('لينك مباشر في الهاش', () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الداشبورد');
+    expect(title()).toBe('الرئيسية');
     await act(async () => {
       // زي المتصفح بالظبط: مدخل جديد بـ state فاضي، وبعده popstate ثم hashchange
       window.history.replaceState(null, '', '/#/families');
@@ -73,6 +73,6 @@ describe('لينك مباشر في الهاش', () => {
     window.history.replaceState(null, '', '/#/notAPage');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الداشبورد');
+    expect(title()).toBe('الرئيسية');
   });
 });

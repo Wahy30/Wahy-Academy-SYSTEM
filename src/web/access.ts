@@ -8,7 +8,7 @@ export const ledgerUiGrant = (me: Me): boolean => (me.user.role==='owner'||me.us
 export const expenseUiGrant = ledgerUiGrant;
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [
-  { key: 'home', label: 'الداشبورد' },
+  { key: 'home', label: 'الرئيسية' }, // القسم اسمه «الداشبورد» — العنصر «الرئيسية» عشان مفيش تكرار (QA جيميناي)
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'decisionMetrics', label: 'لوحة القرارات' },
   { key: 'reports', label: 'التقارير' },

@@ -173,8 +173,10 @@ export function Portal() {
       <p>{t.signin}</p>{emailField}<button type="submit">{t.send}</button></form>}
     {(state === 'sent' || state === 'unregistered' || state === 'limited' || state === 'cooldown') && <>
       <p role={state === 'sent' ? 'status' : 'alert'}>{state === 'sent' ? t.sent : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : t.cooldown}</p>
-      <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else setState('signin'); }}>{t.back}</button>
-      <button type="button" disabled={wait > 0} onClick={() => { void ask(); }}>{t.resend}{wait > 0 ? ' (' + t.wait + ' ' + wait + ' ' + t.seconds + ')' : ''}</button>
+      <div className="screen-actions">
+        <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else setState('signin'); }}>{t.back}</button>
+        <button type="button" disabled={wait > 0} onClick={() => { void ask(); }}>{t.resend}{wait > 0 ? ' (' + t.wait + ' ' + wait + ' ' + t.seconds + ')' : ''}</button>
+      </div>
     </>}
     {state === 'ready' && view && <>
       <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>

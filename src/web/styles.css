@@ -158,6 +158,12 @@ td button.link.row-link { margin-inline-start: .5rem; font-weight: 600; }
 /* أعمدة ما تتلفش: التاريخ وحالة الحساب وإجراءات الصف تفضل سطر واحد، والجدول بيسكرول أفقي بدل ما يتقص. */
 td.cell-nowrap, td.cell-actions { white-space: nowrap; }
 td.cell-actions button.link + button.link { margin-inline-start: .25rem; }
+/* QA: 8 أعمدة كانت بتخرج 1514px جوه 935 — قايمة «⋯» بتلم الإجراءات في عمود ضيق. */
+.row-menu { position: relative; }
+.row-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-weight: 700; }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu-panel { position: absolute; z-index: 5; inset-inline-start: 0; top: 40px; display: flex; flex-direction: column; gap: .25rem; min-width: 12rem; padding: .4rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); }
+.row-menu-panel button.link { text-align: start; white-space: nowrap; }
 /* الترقيم: عمود # أول كل جدول */
 table { counter-reset: row var(--row-start, 0); }
 table > tbody > tr { counter-increment: row; }

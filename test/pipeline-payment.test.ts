@@ -77,7 +77,7 @@ describe('first recorded payment: real route, outbox, cache and funnel',()=>{
     expect(await computeStage(env.DB,f)).toMatchObject({stage_key:'paid',last_history_id:h!.id});
     expect(await cache(f)).toMatchObject({stage_key:'paid',lost_reason_key:null,disqualify_reason_key:null,updated_at:before.updated_at});
     const changed=(await eventRows()).map(e=>JSON.parse(e.payload_json)).filter(p=>p.to==='paid');
-    expect(changed).toEqual([{familyId:f,from:stage,to:'paid',at:h!.at}]);
+    expect(changed).toEqual([{familyId:f,from:stage,to:'paid',at:h!.at,source:'event'}]);
     expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND action='create'")).toBe(n+1);
     expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     const event=await env.DB.prepare("SELECT id,status FROM events WHERE name='payment.recorded'").first<{id:string;status:string}>();
@@ -105,7 +105,7 @@ describe('first recorded payment: real route, outbox, cache and funnel',()=>{
     expect(await computeStage(env.DB,f)).toMatchObject({stage_key:'paid',last_history_id:h.id});
     expect(await cache(f)).toMatchObject({stage_key:'paid',lost_reason_key:null,disqualify_reason_key:null});
     const events=await eventRows();expect(events).toHaveLength(1);
-    expect(JSON.parse(events[0]!.payload_json)).toEqual({familyId:f,from:'lost',to:'paid',at:h.at});
+    expect(JSON.parse(events[0]!.payload_json)).toEqual({familyId:f,from:'lost',to:'paid',at:h.at,source:'event'});
     expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='stage_history' AND action='create'")).toBe(auditBefore+1);
     expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     expect((await post(f,i,2,true)).status).toBe(200);

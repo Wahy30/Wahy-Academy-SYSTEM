@@ -19,7 +19,7 @@ export const onStageChanged: EventHandler<'family.stageChanged'> = async (event,
   const c = await computeStage(env.DB, familyId);
   if (f.stage_key === c.stage_key && f.lost_reason_key === c.lost_reason_key && f.disqualify_reason_key === c.disqualify_reason_key) return;
   // حدث المرحلة (قرار الأربعة ٣:٤٤ م): سطر append-only بتاريخه ومصدره، ومفتاحه بيمنع التكرار.
-  recordStageEvent(tx, {
+  recordStageEvent(env.DB, tx, {
     familyId,
     stageKey: event.payload.to,
     at: event.payload.at,

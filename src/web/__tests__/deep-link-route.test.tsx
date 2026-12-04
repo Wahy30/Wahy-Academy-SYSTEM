@@ -43,6 +43,21 @@ describe('لينك مباشر في الهاش', () => {
     expect(title()).toBe('الحسابات المالية');
   });
 
+  it('D-ADD-01: تنقّل الهاش في تاب مفتوح بيجيب popstate كمان — الشاشة تتغيّر والهاش يفضل زي ما هو', async () => {
+    window.history.replaceState(null, '', '/#/');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+    await act(async () => {
+      // زي المتصفح بالظبط: مدخل جديد بـ state فاضي، وبعده popstate ثم hashchange
+      window.history.replaceState(null, '', '/#/families');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(title()).toBe('الأسر والعملاء');
+    expect(window.location.hash).toBe('#/families');
+  });
+
   it('صفحة مش مسموحة للدور بتطلّع رسالة ومين صاحب القرار بدل الرجوع الصامت', async () => {
     window.history.replaceState(null, '', '/#/users');
     boot('teacher');

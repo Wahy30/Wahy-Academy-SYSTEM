@@ -97,7 +97,8 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     return guarded(parseHash(window.location.hash)); // الريفرش بيرجع لنفس الشاشة
   });
   const { page, familyId, args } = route;
-  useEffect(() => { window.history.replaceState({ who: me.user.id }, ''); }, [me.user.id]); // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول (من غير تغيير الرابط) — مفيش مدخل من غير صاحب
+  // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول. لازم الرابط الحالي نفسه — السلسلة الفاضية بتشيل الهاش وترجّع الرئيسية.
+  useEffect(() => { window.history.replaceState({ who: me.user.id }, '', window.location.href); }, [me.user.id]); // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول (من غير تغيير الرابط) — مفيش مدخل من غير صاحب
   const push = (r: RouteState) => { setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
@@ -105,16 +106,18 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
     const follow = () => setRoute(guarded(parseHash(window.location.hash)));
     const onPop = () => {
-      const who = (window.history.state as { who?: unknown } | null)?.who;
-      if (who !== me.user.id) { // M4/C1: رجوع لمدخل مستخدم سابق أو مدخل بلا صاحب (قبل التعليم) ← الرئيسية، ممنوع يوصل لشاشة المستخدم السابق
+      const st = window.history.state as { who?: unknown } | null;
+      // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.
+      if (st && st.who !== undefined && st.who !== me.user.id) { // M4/C1: رجوع لمدخل مستخدم سابق ← الرئيسية، ممنوع يوصل لشاشة المستخدم السابق
         window.history.replaceState({ who: me.user.id }, '', '#/');
         setRoute({ page: 'home', args: {} });
         return;
       }
+      window.history.replaceState({ who: me.user.id }, '', window.location.href);
       follow();
     };
     // لينك مباشر اتفتح في تاب شغّال (مفيش history state ومفيش popstate) بيوصل كـ hashchange بس — من غيره الشاشة بتفضل الرئيسية (QA على 22ff327)
-    const onHash = () => follow();
+    const onHash = () => { window.history.replaceState({ who: me.user.id }, '', window.location.href); follow(); };
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };

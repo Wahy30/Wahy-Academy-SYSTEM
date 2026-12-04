@@ -133,7 +133,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {labels.length > 0 && <div className="screen-table-scroll"><table aria-label="أسماء المراحل">
         <thead>
           <tr>
-            <th>المفتاح (ثابت)</th>
+            <th>المرحلة</th>
             <th>الاسم المعروض</th>
             <th>الافتراضي</th>
             <th />
@@ -142,7 +142,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
         <tbody>
           {labels.map((l) => (
             <tr key={l.key}>
-              <td dir="ltr"><code>{l.key}</code></td>
+              <td>{l.default_label}</td>
               <td>
                 <input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
               </td>

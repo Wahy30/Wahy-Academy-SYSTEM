@@ -69,7 +69,8 @@ describe('0143: الرقم المحاسبي على الحساب', () => {
     expect(byCode.get('cash')).toBe('1010');
     expect(byCode.get('bank')).toBe('1020');
     expect(byCode.get('gateway')).toBe('1030');
-    expect(byCode.get('receivable')).toBe('1100');
+    expect(byCode.get('receivable')).toBe('1040');
+    expect(byCode.get('fx_clearing')).toBe('1050');
     expect(byCode.get('salary_payable')).toBe('2010');
     expect(byCode.get('tuition')).toBe('4010');
     expect(byCode.get('teacher_pay')).toBe('5010');

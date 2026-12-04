@@ -16,8 +16,9 @@ UPDATE ledger_accounts SET number = CASE code
   WHEN 'cash' THEN '1010'
   WHEN 'bank' THEN '1020'
   WHEN 'gateway' THEN '1030'
-  WHEN 'fx_clearing' THEN '1040'
-  WHEN 'receivable' THEN '1100'
+  WHEN 'receivable' THEN '1040'
+  -- 1050 بدل 1100: الطبقة 1 متصلة بفجوة 10 زي باقي الطبقات — قرار أحمد (رِلي المنسق 6:49 ص).
+  WHEN 'fx_clearing' THEN '1050'
   -- 2000 الالتزامات
   WHEN 'salary_payable' THEN '2010'
   WHEN 'expense_payable' THEN '2020'

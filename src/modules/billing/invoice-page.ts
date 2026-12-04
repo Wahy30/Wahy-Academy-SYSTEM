@@ -29,7 +29,8 @@ const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_am
   FROM credit_balance_lots l WHERE l.family_id=?1 AND l.currency=?2 ORDER BY l.id LIMIT 201`;
 const MANAGED_SQL = "SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
 const PENDING_REQUEST_SQL = "SELECT 1 FROM payment_request_allocations a JOIN payment_requests r ON r.id=a.request_id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status='pending' LIMIT 1";
-const INVOICE_NOTES_SQL = 'SELECT id,body,created_by,created_at FROM invoice_notes WHERE invoice_id=?1 ORDER BY created_at DESC,id DESC LIMIT 50';
+// P10-تكملة (QA المرحلة 2): اسم كاتب الملاحظة لازم يظهر في السجل، مش الوقت بس.
+const INVOICE_NOTES_SQL = 'SELECT n.id,n.body,n.created_by,u.name AS created_by_name,n.created_at FROM invoice_notes n LEFT JOIN users u ON u.id=n.created_by WHERE n.invoice_id=?1 ORDER BY n.created_at DESC,n.id DESC LIMIT 50';
 const CONFIRMED_NOTE_SQL = "SELECT 1 FROM credit_notes n WHERE n.invoice_id=?1 AND (SELECT h.status FROM credit_note_history h WHERE h.note_id=n.id ORDER BY h.version DESC LIMIT 1)='confirmed' LIMIT 1";
 const CREDIT_APPLICATION_SQL = 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1';
 const PAYMENT_LINK_SQL = "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1";
@@ -82,10 +83,10 @@ const REASONS = {
 
 type ChatterItem = { kind: 'event' | 'note'; id: string; at: string } & Record<string, unknown>;
 /** تيار واحد للأحداث والملاحظات: الأحدث الأول، بحد 50، ومن غير أي عنصر محجوب عن القارئ. */
-function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: string; body: string; created_by: string; created_at: string }[] | null): ChatterItem[] {
+function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: string; body: string; created_by: string; created_by_name?: string | null; created_at: string }[] | null): ChatterItem[] {
   const items: ChatterItem[] = [];
   for (const e of activity ?? []) items.push({ kind: 'event', ...e, id: String(e['id']), at: String(e['at']) });
-  for (const n of notes ?? []) items.push({ kind: 'note', id: n.id, at: n.created_at, body: n.body, created_by: n.created_by });
+  for (const n of notes ?? []) items.push({ kind: 'note', id: n.id, at: n.created_at, body: n.body, created_by: n.created_by, created_by_name: n.created_by_name ?? null });
   return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1)).slice(0, 50);
 }
 
@@ -108,7 +109,7 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
     note: hidden, // الملاحظات على الفواتير الصادرة بس؛ مسار الكتابة بيرفض المسودة، فالمحرر ميظهرش أصلاً
     ledger: g.ledger ? show(true) : hidden,
   };
-  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
+  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   const activity = g.ledger && d.origin_invoice_id ? (await readInvoiceActivity(ctx, d.origin_invoice_id, 30)).events : null;
   return {
     draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'unknown', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
@@ -168,7 +169,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
   };
-  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
+  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   // الشاتر: أحداث المستند من audit_log (بفلتر الكيان) + الملاحظات الداخلية، لمن عنده قراءة القيد.
   const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
   // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،

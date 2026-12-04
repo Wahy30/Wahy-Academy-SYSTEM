@@ -9,6 +9,7 @@ import { useResource } from '../../../web/useResource';
 import { Pager, Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
+import { moneyText } from './money';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
 // مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل التغييرات المحاسبية»):
@@ -60,6 +61,25 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'credit_note') return `${head}: اتعمل إشعار دائن.${statusTransition(e)}`;
     if (e.action === 'credit_application') return `${head}: اتطبّق عليها رصيد دائن.${statusTransition(e)}`;
     return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+  }
+  // P10-تكملة (QA المرحلة 2): الدفعات وتخصيصها وتطبيق الرصيد بقت تظهر في السجل بوصف عربي كامل.
+  if (e.entity === 'payments') {
+    const ref = typeof e.after?.reference === 'string' && e.after.reference ? e.after.reference : null;
+    const head = `دفعة${ref ? ` ${LRI}${ref}${PDI}` : ' — المرجع وقت الحدث غير مسجّل'}`;
+    const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
+    if (e.action === 'create') return `${head}: اتسجلت.${amt}`;
+    if (e.action === 'reverse') return `${head}: اتعكست.${amt}`;
+    return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+  }
+  if (e.entity === 'payment_allocations') {
+    const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
+    if (e.action === 'create') return `تخصيص دفعة على فاتورة: اتسجل.${amt}`;
+    return `تخصيص دفعة على فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+  }
+  if (e.entity === 'credit_applications') {
+    const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
+    if (e.action === 'create') return `تطبيق رصيد دائن على فاتورة: اتسجل.${amt}`;
+    return `تطبيق رصيد دائن على فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
   }
   if (e.entity === 'invoice_drafts') {
     // P10: حفظ المسودة كان مش ظاهر في السجل خالص (الكيان ماكانش في قايمة المسموح).

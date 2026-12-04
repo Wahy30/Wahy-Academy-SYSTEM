@@ -5,7 +5,7 @@ import { Money, UnavailableInline, noInvoiceReference, settlementLabels } from '
 import { returnToDraft, validId } from '../client';
 import { parseMinor } from '../money';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
-import { describeEvent } from '../LedgerAudit';
+import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 
 /**
@@ -24,10 +24,12 @@ type PageData = (DraftDoc extends never ? never : { draft: DraftDoc } | IssuedDo
   balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots?: Lot[] } | null;
   payments: { id: string; reference: string | null; paid_at: string; amount: number; currency: 'USD' | 'EGP'; reversed: boolean }[] | null;
   credit_notes: { id: string; reference: string | null; amount: number; currency: 'USD' | 'EGP'; status: string; debt_reduction: number; credit_amount: number; created_by?: string | null }[] | null;
-  chatter: ({ kind: 'event'; id: string; at: string; action?: string; actor_name?: string | null } | { kind: 'note'; id: string; at: string; body: string })[] | null;
+  chatter: ({ kind: 'event'; id: string; at: string; action?: string; actor?: string; actor_name?: string | null } | { kind: 'note'; id: string; at: string; body: string; created_by?: string; created_by_name?: string | null })[] | null;
   notes: { id: string; body: string; created_at: string }[] | null;
 };
 
+// P10-تكملة: كاتب الملاحظة بالاسم؛ معرّف خام ممنوع.
+const noteAuthor = (c: { created_by_name?: string | null; created_by?: string }): string => c.created_by_name ?? (c.created_by ? 'مستخدم غير معروف' : 'النظام');
 const DRAFT_LABELS: Record<string, string> = { draft: 'مسودة', returned: 'رجعت لمسودة', confirmed: 'صادرة', cancelled: 'ملغي', voided: 'ملغي', superseded: 'مستبدلة' };
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
@@ -143,7 +145,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       {tab === 'credit_notes' && (!data.credit_notes ? <p>الإشعارات غير متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <div className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : n.status === 'cancelled' || n.status === 'void' ? 'ملغاة' : <>مسودة {n.created_by !== `user:${me.user.id}` && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button>} <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}), 'مسودة الإشعار اتلغت.')}>إلغاء المسودة</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table></div>)}
       {tab === 'ledger' && (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : ledger.entries.length === 0 ? <p>مفيش قيود معروضة.</p> : <div className="table-scroll"><table className="billing-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الحسابات</th></tr></thead><tbody>{ledger.entries.map(e => <tr key={e.id}><td>{formatDate(e.posting_date, 'غير متاح')}</td><td>{e.source_type === 'invoice' ? 'فاتورة' : e.source_type === 'payment' ? 'دفعة' : e.source_type === 'credit_note' ? 'إشعار دائن' : 'قيد'}</td><td><Money amount={e.amount} currency={e.currency} /></td><td>{e.lines.map(l => `${(l.account_number ? l.account_number + ' ' : '') + (l.account_label ?? l.account_code ?? 'غير متاح')} ${(l.debit / 100).toFixed(2)}/${(l.credit / 100).toFixed(2)}`).join(' · ') || 'غير متاح'}</td></tr>)}</tbody></table></div>) : null)}
       <section className="invoice-chatter" aria-label="سجل التغييرات والملاحظات"><h4>سجل التغييرات والملاحظات</h4>
-        {!data.chatter?.length ? <p>مفيش تغييرات أو ملاحظات معروضة.</p> : <ul>{data.chatter.map(c => <li key={c.kind + c.id}><time dateTime={c.at}>{formatInstant(c.at, undefined, 'غير متاح')}</time> {c.kind === 'note' ? <span>{c.body}</span> : <span>{describeEvent(c as never)}</span>}</li>)}</ul>}
+        {!data.chatter?.length ? <p>مفيش تغييرات أو ملاحظات معروضة.</p> : <ul>{data.chatter.map(c => <li key={c.kind + c.id}><time dateTime={c.at}>{formatInstant(c.at, undefined, 'غير متاح')}</time> {c.kind === 'note' ? <span>{noteAuthor(c)} — {c.body}</span> : <span>{actorDisplayName(c as never)} — {describeEvent(c as never)}</span>}</li>)}</ul>}
       </section>
       {actions.note?.visible && <form noValidate className="invoice-note" onSubmit={e => { e.preventDefault(); if (!noteText.trim()) { setFlash('اكتب ملاحظة الأول.'); return; } void act(() => api('POST', '/billing/invoices/' + id + '/notes', { body: noteText.trim() }), 'الملاحظة اتضافت.').then(() => setNoteText('')); }}>
         <label>ملاحظة داخلية<textarea value={noteText} onChange={e => setNoteText(e.target.value)} maxLength={2000} /></label>

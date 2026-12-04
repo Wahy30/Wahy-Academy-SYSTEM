@@ -532,7 +532,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-pager button { min-height: 26px; min-width: 44px; width: 44px; padding: 0; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border-strong); color: var(--ink-2); border-radius: 8px; font-size: 1rem; line-height: 1; }
 .cp-pager button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-hover); }
 .cp-range-note { font-size: .72rem; color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cp-range-note::before { content: '·'; margin-inline-end: .3rem; color: var(--border-strong); }
 .cp-range { font-size: .82rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; padding: 0 .35rem; white-space: nowrap; }
 .cp-bottom .disabled-reason { position: absolute; }
 @media (max-width: 900px) {

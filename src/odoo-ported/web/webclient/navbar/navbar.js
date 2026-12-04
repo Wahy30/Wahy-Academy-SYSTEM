@@ -1,4 +1,5 @@
-/* المصدر: odoo/odoo addons/web/static/src/webclient/navbar/navbar.js — الفرع 20.0 — الكوميت 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — الترخيص LGPL-3 (شوف NOTICE). الملف منقول زي ما هو. */
+// المصدر: odoo/odoo 20.0 — 5ba74248b5e7e83ab9eca1540bfe85349a164d42 — addons/web/static/src/webclient/navbar/navbar.js
+// الترخيص: LGPL-3.0 (نفس رأس الملف الأصلي بالأسفل). شوف NOTICE.
 import {
     Component,
     onMounted,

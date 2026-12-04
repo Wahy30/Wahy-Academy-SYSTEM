@@ -18,7 +18,9 @@ export async function mountNavbar(target, { menus, onSelect, isSmall, session })
   globalThis.odoo = { ...(globalThis.odoo || {}), __session_info__: session || { uid: null, name: '', username: '', is_system: false } };
   const { NavBar } = await import('../../odoo-ported/web/webclient/navbar/navbar.js');
   const bus = new EventBus();
-  const app = { ...APP, childrenTree: menus };
+  // أودو بتقرا childrenTree مش children — بنحوّل الشجرة عند التركيب ونسيب ملف menus.ts زي ما هو
+  const toTree = (items) => (items || []).map(({ children, ...rest }) => ({ ...rest, childrenTree: toTree(children) }));
+  const app = { ...APP, childrenTree: toTree(menus) };
   const menuService = {
     getApps: () => [app],
     getCurrentApp: () => app,

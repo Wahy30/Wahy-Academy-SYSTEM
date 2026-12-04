@@ -9,7 +9,7 @@ import { lazy, Suspense } from 'react';
 // جزيرة أودو lazy: باندلها لوحده، ومابتتحمّلش غير لما الشريط يحتاجها
 import { OdooNavbarBoundary } from '../odoo/OdooNavbar';
 const OdooNavbar = lazy(() => import('../odoo/OdooNavbar').then(m => ({ default: m.OdooNavbar })));
-import { defaultMenus } from '../odoo/menu-tree';
+import { MENUS } from '../odoo/menus';
 
 // الشريط العلوي المشترك: أيقونة الرئيسية، اسم القسم، قائمة القسم الأفقية بالعنصر النشط،
 // وقائمة المستخدم (الملف الشخصي / إعداداتي / تسجيل الخروج). القائمة نفسها جاية من sections.ts.
@@ -37,7 +37,7 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   </nav>;
   // تجربة الـnavbar المنقول من أودو 19: بيظهر بس مع ?owl=1 لحد ما الشكل يطابق أودو
   const owlBar = typeof location !== 'undefined' && location.search.includes('owl=1');
-  const menus = defaultMenus();
+  const menus = MENUS;
   // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
   const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined'
     && (typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)').matches : window.innerWidth < 900));

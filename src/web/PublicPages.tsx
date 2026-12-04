@@ -76,7 +76,7 @@ type MeView = { parent_first_name: string; timezone: string | null; children: { 
   reports: { month: string; child: string; memorized_from: string | null; memorized_to: string | null; rating: number | null; surah_completed: boolean }[] };
 const TXT = {
   en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
-    badlink: 'This link is not valid or has expired. Request a new one.', invalidEmail: 'Enter a valid email address, like name@example.com.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
+    badlink: 'This link is not valid or has expired. Request a new one.', invalidEmail: 'Enter a valid email address, like name@example.com.', enter: 'Open my family page', enterHint: 'Tap the button to sign in. This link works once.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
     sent: 'A sign-in link has been sent to your email. It works once and lasts 30 minutes.',
     unregistered: 'This email is not registered with us. Check that you typed it correctly, or contact the academy to register the right email.',
     limited: 'Too many attempts. Please wait a while and try again.',
@@ -85,7 +85,7 @@ const TXT = {
     lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', total: 'Total', paid: 'Settled or credited', remaining: 'remaining', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
   ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني بعد شوية، ولو اتكررت كلّم الأكاديمية.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
-    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', invalidEmail: 'اكتب إيميل صح، زي name@example.com.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
+    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', invalidEmail: 'اكتب إيميل صح، زي name@example.com.', enter: 'افتح صفحة الأسرة', enterHint: 'دوس على الزرار عشان تدخل. الرابط ده بيشتغل مرة واحدة.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
     sent: 'تم إرسال رابط الدخول إلى بريدك. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.',
     unregistered: 'هذا البريد غير مسجل لدينا. تأكد من كتابته صح، أو تواصل مع الأكاديمية لتسجيل البريد الصحيح.',
     limited: 'عدد المحاولات كتير. استنى شوية وجرّب تاني.',
@@ -105,7 +105,7 @@ function monthName(m: string, locale: string): string {
 export function Portal() {
   const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(() => readLang('en')), t = TXT[lang];
   useDocumentLang(lang);
-  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0), [askError, setAskError] = useState<string | null>(null);
+  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending' | 'enter'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0), [askError, setAskError] = useState<string | null>(null);
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const load = async () => {
     try {
@@ -124,10 +124,13 @@ export function Portal() {
     }
     // مراجعة 4 Dec 2026 (نقطة ١): السيرفر هو اللي بيقرر — بيرجّع 200 للرابط الجديد، أو للرابط المستعمل
     // لو الكوكي الحالية اتعملت من نفس الرابط بالظبط. مفيش «نجاح /portal/me» بيعتبر دليل، ومفيش logout.
+    // QA 4 Dec 2026 (أحمد: لينك جديد طلع «not valid»): التوكن مبيتستهلكش عند التحميل خالص.
+    // معاينة الإيميل أو سكانر أو إعادة تحميل مش بتكمل الرابط؛ الاستهلاك بيحصل بعد ضغطة «افتح صفحة الأسرة» بس.
     if (token) {
-      const r = await post('/portal/verify', { t: token });
-      if (r.status === 404) return setState('off');
-      if (!r.ok) return setState('badlink');
+      const live = await fetch('/api/portal/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+      if (live && live.ok) { setView(await live.json()); return setState('ready'); } // جلسة سارية أصلًا: مفيش استهلاك
+      if (live && live.status === 404) return setState('off');
+      return setState('enter');
     }
     await load();
     } catch { setAskError(t.error); setState('signin'); } // الشبكة وقعت في الفتح: الفورم بتفضل موجودة برسالة
@@ -152,6 +155,15 @@ export function Portal() {
     if (d?.status === 'cooldown') { const secs = Number(d.retry_after_seconds) || 120; setWait((w) => (w > 0 ? Math.min(w, secs) : secs)); return setState('cooldown'); }
     if (d?.status === 'sent') { setWait(60); return setState('sent'); }
     setState('error');
+  };
+  const enter = async () => {
+    setState('loading');
+    try {
+      const r = await post('/portal/verify', { t: token! });
+      if (r.status === 404) return setState('off');
+      if (!r.ok) return setState('badlink');
+      await load();
+    } catch { setAskError(t.error); setState('signin'); }
   };
   const out = async () => {
     if (logoutBusy) return;
@@ -179,6 +191,10 @@ export function Portal() {
   return <Shell ar={lang === 'ar'} extra={<LangSwitch lang={lang} set={setLang} />}>
     {state === 'loading' && <p role="status">{t.loading}</p>}
     {state === 'off' && <p>{t.off}</p>}
+    {state === 'enter' && <>
+      <p>{t.enterHint}</p>
+      <button type="button" onClick={() => void enter()}>{t.enter}</button>
+    </>}
     {state === 'error' && <p role="alert">{t.error}</p>}
     {state === 'logoutpending' && <>
       <p role="alert">{t.outFail}</p>

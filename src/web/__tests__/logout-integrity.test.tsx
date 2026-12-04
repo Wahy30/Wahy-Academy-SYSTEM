@@ -149,24 +149,25 @@ describe('family portal (PublicPages)', () => {
     expect(after.value).toBe('abc'); // والقيمة اللي كتبها فاضلة
   });
 
-  // مراجعة 4 Dec 2026 (نقطة ١ و٣): الرابط المستعمل مع متصفح من غير جلسة = رسالة بس، من غير logout ومن غير بيانات.
-  it('a used link with no live session shows an error and never calls logout or loads family data', async () => {
+  // QA 4 Dec 2026 (أحمد: لينك جديد طلع «not valid»): التحميل مبيكمّلش الرابط — الضغط بس هو اللي بيكمّله.
+  it('opening a link does not consume it; the button consumes it and a rejection shows the error', async () => {
     window.history.replaceState(null, '', '/portal#t=fake-link-token');
     verifyStatus = 401; meStatus = 401;
     await render(<Portal />);
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/verify')).toBe(false); // مفيش استهلاك عند التحميل
+    await click('افتح صفحة الأسرة');
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/portal/verify')).toHaveLength(1);
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(host.textContent).not.toContain('السلام عليكم');
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
   });
-  // ونفس الرابط المستعمل مع متصفح معاه جلسة سارية بيكمّل بيها (نقطة ١: صاحب الكوكي مش بيتطرد).
-  // مراجعة 4 Dec 2026 (نقطة ٤): نجاح /portal/me مش دليل — السيرفر هو اللي بيقرر، والرفض = رسالة بس.
-  it('a rejected verify never falls back to whatever session /portal/me reports', async () => {
+
+  // ومع جلسة سارية، الصفحة بتفتح على بيانات صاحب الجلسة من غير ما تلمس الرابط خالص.
+  it('a live session opens straight away and never consumes the link', async () => {
     window.history.replaceState(null, '', '/portal#t=fake-link-token');
     verifyStatus = 401; meStatus = 200;
     await render(<Portal />);
-    expect(host.textContent).not.toContain('السلام عليكم يا Amina'); // مفيش بيانات أسرة تانية
-    expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
+    expect(host.textContent).toContain('السلام عليكم يا Amina');
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/verify')).toBe(false);
   });
-
 });

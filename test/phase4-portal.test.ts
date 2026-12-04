@@ -47,7 +47,7 @@ const portal = async (method: string, path: string, body?: unknown, cookie?: str
   return { status: res.status, json: (await res.json().catch(() => null)) as any, setCookie: res.headers.get('set-cookie') };
 };
 async function signIn(email: string) {
-  expect((await portal('POST', '/portal/login', { email })).json).toEqual({ status: 'sent' });
+  expect((await portal('POST', '/portal/login', { email })).json).toMatchObject({ status: 'sent', retry_after_seconds: 120 });
   await settle();
   // مراجعة 4 Dec 2026: الروابط الجديدة بتطلع في الـfragment (#t=) عشان ما تتسجلش في سجلات الـCDN؛ ?t= مقبول للروابط القديمة بس.
   const t = /\/portal#t=([A-Za-z0-9._-]+)/.exec(mails.at(-1) ?? '')?.[1];
@@ -208,6 +208,24 @@ describe('بوابة ولي الأمر', () => {
     expect((await portal('GET', '/portal/me', undefined, cookie)).status).toBe(401);
     expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // بعد الخروج كمان
     expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
+  });
+
+  // QA 4 Dec 2026: رابط أقدم بيتقفل لما ينزل أحدث، ورسالته «اتبعتلك رابط أحدث» مش «اتفتح قبل كده».
+  it('an older link superseded by a newer one answers with its own reason', async () => {
+    await enable(true); await linkGmail();
+    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'superseded@example.test' });
+    const oldToken = await signIn('superseded@example.test');
+    const fam = c.family.id;
+    // رابط أحدث للأسرة نفسها (زي ما runSendLogin بيعمل: الجديد sent والقديم expired).
+    const now = new Date().toISOString();
+    const newerId = ulid();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO portal_logins(id,family_id,status,expires_at,sent_at,created_at,created_by,updated_at,portal_auth_version) VALUES(?1,?2,'sent',?3,?4,?4,'portal',?4,0)").bind(newerId, fam, new Date(Date.now() + 18e5).toISOString(), now),
+      env.DB.prepare("UPDATE portal_logins SET status='expired', updated_at=?2 WHERE family_id=?1 AND status='sent' AND id<>?3").bind(fam, now, newerId),
+    ]);
+    const r = await portal('POST', '/portal/verify', { t: oldToken });
+    expect(r.status).toBe(401);
+    expect(r.json.error).toMatchObject({ code: 'unauthorized', reason: 'link_superseded' });
   });
 
   it('نفس الرابط بكوكيه بيكمّل جلسة واحدة، وكوكي أسرة تانية مع رابط مستعمل بيترفض', async () => {

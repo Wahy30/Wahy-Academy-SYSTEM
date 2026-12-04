@@ -194,7 +194,8 @@ export const requestLogin: RouteHandler = async (c) => {
   tx.enqueueJob(PORTAL_SEND_JOB, {});
   record('sent');
   await tx.commit();
-  return c.json({ status: 'sent' });
+  // QA 4 Dec 2026: العدّاد في الواجهة كان 60 ثانية والسيرفر 120 — الرقم بقى جاي من السيرفر في الحالتين.
+  return c.json({ status: 'sent', retry_after_seconds: Math.ceil(LOGIN_COOLDOWN_MS / 1000) });
 };
 
 /** النسختين في نفس الرسالة (0150): الإنجليزي الأول افتراضيًا، والأسرة اللي لغتها عربي بتاخد العربي الأول. */
@@ -233,6 +234,10 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
     try {
       await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to, subject: render(tpl.subject, vars), text: render(orderedBody(tpl.body, f.language ?? null), vars) });
       mark(r.id, 'sent', null);
+      // QA 4 Dec 2026: لما ينزل رابط جديد للأسرة، القديم بيتقفل بحالة مستقلة (expired + سبب superseded في الرد)
+      // عشان الرسالة تقول «اتبعتلك رابط أحدث» بدل «اتفتح قبل كده».
+      tx.run("UPDATE portal_logins SET status = 'expired', updated_at = ?2 WHERE family_id = ?1 AND status = 'sent' AND id <> ?3", [r.family_id, at, r.id],
+        { entity: 'portal_logins', entityId: r.family_id, action: 'supersede', after: { newer: r.id } });
     } catch (e) {
       mark(r.id, 'failed', e instanceof GmailError && e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : e instanceof GmailError ? e.code.slice(0, 120) : 'send_failed');
     }
@@ -294,7 +299,13 @@ export const verifyLogin: RouteHandler = async (c) => {
     const raw = await db.prepare(`SELECT status, expires_at, deleted_at FROM portal_logins WHERE id = ?1`).bind(loginId)
       .first<{ status: string; expires_at: string; deleted_at: string | null }>();
     if (!raw || raw.deleted_at) { trace('not_found'); throw new ApiError('unauthorized', 'this link is not valid', 'link_invalid'); }
-    if (raw.status !== 'sent') { trace('used'); throw new ApiError('unauthorized', 'this link was already used — ask for a new one', 'link_used'); }
+    if (raw.status !== 'sent') {
+      // رابط أقدم اتقفل بسبب رابط أحدث ← رسالة مختلفة عن «اتفتح قبل كده».
+      const newer = await db.prepare(`SELECT 1 AS x FROM portal_logins WHERE family_id = (SELECT family_id FROM portal_logins WHERE id = ?1) AND created_at > (SELECT created_at FROM portal_logins WHERE id = ?1) AND status IN ('sent','queued') AND deleted_at IS NULL LIMIT 1`).bind(loginId).first<{ x: number }>();
+      if (newer) { trace('superseded'); throw new ApiError('unauthorized', 'a newer link was sent — use the latest email', 'link_superseded'); }
+      trace('used');
+      throw new ApiError('unauthorized', 'this link was already used — ask for a new one', 'link_used');
+    }
     trace('expired');
     throw new ApiError('unauthorized', 'this link has expired — ask for a new one', 'link_expired');
   }

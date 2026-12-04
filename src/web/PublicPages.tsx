@@ -87,7 +87,7 @@ type MeView = { parent_first_name: string; timezone: string | null; children: { 
   reports: { month: string; child: string; memorized_from: string | null; memorized_to: string | null; rating: number | null; surah_completed: boolean }[] };
 const TXT = {
   en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
-    badlink: 'This link is not valid or has expired. Request a new one.', linkUsed: 'This link was already used. Ask for a new one below and it will open here.', linkExpired: 'This link has expired. Ask for a new one below.', tooMany: 'Too many attempts from this connection. Wait a few minutes, then ask for a new link.', invalidEmail: 'Enter a valid email address, like name@example.com.', enter: 'Open my family page', enterHint: 'Tap the button to sign in. This link works once.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
+    badlink: 'This link is not valid or has expired. Request a new one.', linkUsed: 'This link was already used. Ask for a new one below and it will open here.', linkSuperseded: 'A newer link was sent to you. Use the latest email; an older link stops working when a new one is sent.', linkExpired: 'This link has expired. Ask for a new one below.', tooMany: 'Too many attempts from this connection. Wait a few minutes, then ask for a new link.', invalidEmail: 'Enter a valid email address, like name@example.com.', enter: 'Open my family page', enterHint: 'Tap the button to sign in. This link works once.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
     sent: 'We received your request. Check your inbox and the spam folder. The link works once and is valid for 30 minutes.',
     unregistered: 'This email is not registered with us. Check that you typed it correctly, or contact the academy to register the right email.',
     limited: 'Too many attempts. Please wait a while and try again.',
@@ -96,7 +96,7 @@ const TXT = {
     lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', total: 'Total', paid: 'Settled or credited', remaining: 'remaining', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
   ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني بعد شوية، ولو اتكررت كلّم الأكاديمية.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
-    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', linkUsed: 'الرابط ده اتفتح قبل كده. اطلب رابط جديد من تحت وهيفتح هنا.', linkExpired: 'الرابط ده خلصت مدته. اطلب رابط جديد من تحت.', tooMany: 'محاولات كتير من نفس الاتصال. استنى شوية وبعدين اطلب رابط جديد.', invalidEmail: 'اكتب إيميل صح، زي name@example.com.', enter: 'افتح صفحة الأسرة', enterHint: 'دوس على الزرار عشان تدخل. الرابط ده بيشتغل مرة واحدة.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
+    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', linkUsed: 'الرابط ده اتفتح قبل كده. اطلب رابط جديد من تحت وهيفتح هنا.', linkSuperseded: 'اتبعتلك رابط أحدث، استخدم آخر إيميل وصلك. الرابط القديم بيتوقف لما ينزل رابط جديد.', linkExpired: 'الرابط ده خلصت مدته. اطلب رابط جديد من تحت.', tooMany: 'محاولات كتير من نفس الاتصال. استنى شوية وبعدين اطلب رابط جديد.', invalidEmail: 'اكتب إيميل صح، زي name@example.com.', enter: 'افتح صفحة الأسرة', enterHint: 'دوس على الزرار عشان تدخل. الرابط ده بيشتغل مرة واحدة.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
     sent: 'تم استلام طلب رابط الدخول. تحقق من بريدك ومجلد الرسائل غير المرغوب فيها. الرابط لمرة واحدة وصالح 30 دقيقة.',
     unregistered: 'هذا البريد غير مسجل لدينا. تأكد من كتابته صح، أو تواصل مع الأكاديمية لتسجيل البريد الصحيح.',
     limited: 'عدد المحاولات كتير. استنى شوية وجرّب تاني.',
@@ -164,7 +164,8 @@ export function Portal() {
     if (d?.status === 'unregistered') return setState('unregistered');
     // العدّاد مبيزيدش لو حاول بدري: بياخد الأقل بين اللي فاضل واللي الخادم رجّعه.
     if (d?.status === 'cooldown') { const secs = Number(d.retry_after_seconds) || 120; setWait((w) => (w > 0 ? Math.min(w, secs) : secs)); return setState('cooldown'); }
-    if (d?.status === 'sent') { setWait(60); return setState('sent'); }
+    // العدّاد بيقرا من رد السيرفر (نفس نافذة الـcooldown) بدل رقم ثابت في الواجهة.
+    if (d?.status === 'sent') { setWait(Number(d?.retry_after_seconds) || 120); return setState('sent'); }
     setState('error');
   };
   const enter = async () => {
@@ -177,7 +178,7 @@ export function Portal() {
         const reason = (r.json as { error?: { reason?: string } } | null)?.error?.reason;
         // 429 / 5xx / فشل شبكة: مشكلة مؤقتة — زرار «جرّب تاني» بنفس التوكن بدل ما اللينك يتحرق.
         if (r.status === 0 || r.status === 429 || r.status >= 500) { setVerifyMsg(r.status === 429 ? t.tooMany : t.error); return setState('retry'); }
-        setVerifyMsg(reason === 'link_used' ? t.linkUsed : reason === 'link_expired' ? t.linkExpired : t.badlink);
+        setVerifyMsg(reason === 'link_used' ? t.linkUsed : reason === 'link_superseded' ? t.linkSuperseded : reason === 'link_expired' ? t.linkExpired : t.badlink);
         return setState('badlink');
       }
       clearToken();

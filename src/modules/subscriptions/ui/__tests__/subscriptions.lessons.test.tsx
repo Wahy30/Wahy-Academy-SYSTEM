@@ -142,6 +142,27 @@ describe('lesson actions DOM and form gates',()=>{
     await click('تسجيل الحضور');await set('form select','held');eligible.mockReturnValue(false);await submit();expect(onSubmit).not.toHaveBeenCalled();
   });
   it('attendance open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
+  it('open reschedule form keeps its values through a locked round-trip',async()=>{
+    vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);
+    const onSubmit=vi.fn(async()=>false);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await click('تأجيل الحصة');
+    await act(async()=>{});
+    await set('form.lesson-action-form select','family');
+    await set('form.lesson-action-form input[type=datetime-local]','2026-12-21T17:00');
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={true} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=datetime-local]')!.value).toBe('2026-12-21T17:00');
+    expect(host.querySelector<HTMLSelectElement>('form.lesson-action-form select')!.value).toBe('family');
+  });
+  it('failure message clears when another action form opens after it',async()=>{
+    const onSubmit=vi.fn(async()=>false);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await click('إلغاء الحصة');
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit} message="المدرس مشغول في الميعاد ده"/>);
+    expect(host.textContent).toContain('المدرس مشغول في الميعاد ده');
+    await click('رجوع');await click('تأجيل الحصة');expect(host.textContent).not.toContain('المدرس مشغول في الميعاد ده');
+  });
   it('cancel open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('إلغاء الحصة');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
   it('substitute opens teacher loader exactly once and never before explicit open',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);await render(actions(me(),later));expect(spy).not.toHaveBeenCalled();await click('مدرس بديل');expect(spy).toHaveBeenCalledTimes(1);expect(host.textContent).toContain(other.name);
@@ -149,14 +170,15 @@ describe('lesson actions DOM and form gates',()=>{
   it('reschedule with revoked teachers.read does not invoke client loader',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers');await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');expect(spy).not.toHaveBeenCalled();expect(host.textContent).toContain('نفس المدرس الحالي');
   });
-  it('locked action form is not rendered even when previously opened',async()=>{
+  it('locked action form stays mounted with its fields instead of unmounting',async()=>{
     await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('form')).not.toBeNull();
-    await render(actions(me(),started,null,true));expect(host.querySelector('form')).toBeNull();
+    await set('form textarea','ملاحظة قبل الحفظ');
+    await render(actions(me(),started,null,true));expect(host.querySelector('form')).not.toBeNull();expect(host.querySelector<HTMLTextAreaElement>('form textarea')!.value).toBe('ملاحظة قبل الحفظ');
   });
-  it('reschedule loader is blocked while locked even when an already open form becomes eligible',async()=>{
+  it('locking an open reschedule form does not refire the teacher loader',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([other]);
-    await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');
-    await render(actions(me(),started,null,true));expect(spy).not.toHaveBeenCalled();
+    await render(actions(me(),started));await click('تأجيل الحصة');await act(async()=>{});expect(spy).toHaveBeenCalledTimes(1);
+    await render(actions(me(),started,null,true));expect(spy).toHaveBeenCalledTimes(1);
   });
   const form=(kind:'attendance'|'cancel'|'reschedule',onSubmit:(a:LessonAction)=>void)=>kind==='attendance'?<AttendanceForm lesson={started} labels={labels} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>:<LessonChangeForm kind={kind} lesson={started} labels={labels} teachers={[other]} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>;
   async function fill(kind:'attendance'|'cancel'|'reschedule',text:string){

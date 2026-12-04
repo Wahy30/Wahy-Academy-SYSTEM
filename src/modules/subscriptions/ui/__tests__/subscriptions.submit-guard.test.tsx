@@ -117,7 +117,7 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     const click=async(text:string)=>{expect(button(text)).toBeDefined();await act(async()=>button(text).click());};
     await click(row.id);await click('تسجيل الحضور');
     await act(async()=>{const select=host.querySelector<HTMLSelectElement>('form select')!;select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,secret);area.dispatchEvent(new Event('input',{bubbles:true}));});
-    await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(button('تسجيل الحضور').disabled).toBe(true);expect(host.querySelector('textarea')).toBeNull();
+    await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(button('تسجيل الحضور').disabled).toBe(true);const kept=host.querySelector<HTMLTextAreaElement>('textarea');expect(kept).not.toBeNull();expect(kept!.disabled).toBe(true);expect(kept!.value).toBe(secret);
     await click('مراجعة الحصة من النظام');expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(writeCount).toBe(1);
     reviewed=true;await click('مراجعة الحصة من النظام');expect(button('رجوع للحصص').disabled).toBe(false);expect(button('تسجيل الحضور')).toBeUndefined();expect(writeCount).toBe(1);
     expect(host.textContent).not.toContain(secret);expect(f.mock.calls.every(c=>!c[0].includes(secret))).toBe(true);expect(storage).not.toHaveBeenCalled();

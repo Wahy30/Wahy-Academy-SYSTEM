@@ -89,6 +89,15 @@ describe('0143: الرقم المحاسبي على الحساب', () => {
   });
 });
 
+describe('ترتيب الحسابات بالرقم تصاعدي', () => {
+  it('القايمة بترجع مرتبة بالرقم، والأول 1010', async () => {
+    const rows = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts as { number: string | null }[];
+    const numbers = rows.map((r) => r.number).filter((n): n is string => !!n);
+    expect(numbers[0]).toBe('1010');
+    expect([...numbers].sort()).toEqual(numbers);
+  });
+});
+
 describe('رقم الحساب المحاسبي إلزامي وفريد عند الإنشاء', () => {
   it('من غير رقم ← 400، برقم مكرر ← 409، برقم صالح ← الحساب بيتعمل بالرقم', async () => {
     expect((await req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_nonum', label: 'من غير رقم', account_type: 'asset', active: true })).status).toBe(400);

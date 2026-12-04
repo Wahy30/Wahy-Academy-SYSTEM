@@ -102,6 +102,6 @@ export async function listCashAccounts(ctx:Ctx){
 /** M6: owner-only read of the account catalog, with the version stamp the update needs. */
 export async function listLedgerAccounts(ctx:Ctx){
   await ledgerAuth(ctx,true);
-  const r=await ctx.db.prepare('SELECT id,code,number,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY account_type,code LIMIT 500').all<Account>();
+  const r=await ctx.db.prepare('SELECT id,code,number,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY (number IS NULL),number,code LIMIT 500').all<Account>();
   return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,number:a.number??null,label:a.label,account_type:a.account_type,active:a.active===1,is_cash_type:a.is_cash_type===1,updated_at:a.updated_at}))};
 }

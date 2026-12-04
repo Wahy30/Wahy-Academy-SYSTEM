@@ -29,3 +29,10 @@ export const CATEGORY_LABELS: Record<string, string> = {
 /** اسم عربي لفئة من كودها، وبعده الاسم المخزّن، وبعده null (الشاشة بتعرض «غير متاح») — ممنوع الكود نفسه كبديل. */
 export const categoryLabel = (code: string | null | undefined, stored: string | null | undefined): string | null =>
   (code && CATEGORY_LABELS[code]) || (stored && stored.trim()) || null;
+
+/** «الرقم + مسافة + الاسم» — الشكل المعتمد لعرض أي حساب (قرار أحمد 7:46 ص). لو مفيش رقم، الاسم لوحده. */
+export const numberedLabel = (number: string | null | undefined, label: string | null | undefined): string | null => {
+  const name = label && label.trim() ? label.trim() : null;
+  if (!name) return null;
+  return number && number.trim() ? number.trim() + ' ' + name : name;
+};

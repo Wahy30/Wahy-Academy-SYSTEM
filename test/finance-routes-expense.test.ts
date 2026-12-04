@@ -41,9 +41,9 @@ describe('EXP gate (route key billing.recordPayment per addendum; owner/admin on
 
 describe('EXP-01..06', () => {
   it('categories: authorized bounded catalog with labels', async () => {
-    const r = await ok<{ can_manage: boolean; rows: { code: string; label: string }[] }>(http('GET', '/billing/expense-categories', { role: 'admin' }));
-    expect(r.can_manage).toBe(true);expect(r.rows).toContainEqual({ code: 'software', label: 'اشتراكات برامج وتقنية' });
-    expect(r.rows.every((x) => Object.keys(x).join() === 'code,label')).toBe(true);
+    const r = await ok<{ can_manage: boolean; rows: { code: string; number: string | null; label: string }[] }>(http('GET', '/billing/expense-categories', { role: 'admin' }));
+    expect(r.can_manage).toBe(true);expect(r.rows).toContainEqual({ code: 'software', number: '5110', label: 'اشتراكات برامج وتقنية' });
+    expect(r.rows.every((x) => Object.keys(x).join() === 'code,number,label')).toBe(true);
     await expectError(snapshot, () => http('GET', '/billing/expense-categories?limit=5', { role: 'admin' }), 400, 'validation');
   });
   it('create: UUIDv4 replay (same actor+facts) vs changed facts/actor 409, invalid key 400, concurrent one effect, draft only', async () => {

@@ -36,7 +36,7 @@ describe('PAY gates (PR / PW / PO)', () => {
     }
   });
   it('static routes are not parsed as ids; invalid id 400; missing 404; unknown query 400', async () => {
-    expect(await ok(http('GET', '/billing/payroll/categories', { role: 'admin' }))).toMatchObject({ rows: expect.arrayContaining([{ code: 'teacher_pay', label: expect.any(String) }]) });
+    expect(await ok(http('GET', '/billing/payroll/categories', { role: 'admin' }))).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ code: 'teacher_pay', number: '5010', label: expect.any(String) })]) });
     await expectError(snapshot, () => http('GET', '/billing/payroll/mine', { role: 'admin' }), 403, 'forbidden');
     await expectError(snapshot, () => http('GET', pp('nope'), { role: 'admin' }), 400, 'validation');
     await expectError(snapshot, () => http('GET', pp(ulid()), { role: 'admin' }), 404, 'not_found');

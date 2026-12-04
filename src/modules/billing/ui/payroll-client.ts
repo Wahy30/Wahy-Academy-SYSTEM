@@ -11,7 +11,7 @@ export type PayrollStatus='draft'|'confirmed'|'cancelled'|'voided';
 export interface PayrollRow extends PayrollFacts {payroll_id:string;version:number;status:PayrollStatus;posting_date:string|null;paid_amount:number|null;outstanding:number|null;category_label:string|null}
 export type ConfirmBlock={kind:'closed_period'}|{kind:'overlap';period_start:string;period_end:string};
 export interface PayrollDetail {row:PayrollRow;confirmation_block:ConfirmBlock|null}
-export interface PayrollCategory {code:string;label:string}
+export interface PayrollCategory {code:string;label:string;number?:string|null}
 export interface PayrollPage {rows:PayrollRow[];next_cursor:string|null;teacher_name?:string}
 export interface PayrollAck {payroll_id:string;version:number}
 export interface PayrollDraftInput {teacher_id:string;category_code:string;period_start:string;period_end:string;amount:string;currency:string}
@@ -83,7 +83,7 @@ export async function payrollDetail(me:Me,id:string,signal:AbortSignal):Promise<
 export async function payrollCategories(me:Me,signal:AbortSignal):Promise<PayrollCategory[]>{
   if(!canManagePayroll(me))throw denied();const v=await api<unknown>('GET','/billing/payroll/categories',undefined,signal);
   if(!object(v)||!Array.isArray(v.rows)||v.rows.length>500)throw bad();
-  const rows=v.rows.map((c:unknown)=>{if(!object(c)||!code(c.code)||!label(c.label))throw bad();return {code:c.code,label:c.label};});if(new Set(rows.map(c=>c.code)).size!==rows.length)throw bad();return rows;
+  const rows=v.rows.map((c:unknown)=>{if(!object(c)||!code(c.code)||!label(c.label))throw bad();return {code:c.code,label:c.label,number:typeof c.number==='string'?c.number:null};});if(new Set(rows.map(c=>c.code)).size!==rows.length)throw bad();return rows;
 }
 function ack(v:unknown,id?:string,expected?:number):PayrollAck{
   if(!object(v)||!validId(v.payroll_id)||!version(v.version)||id!==undefined&&v.payroll_id!==id||expected!==undefined&&v.version!==expected)throw bad();

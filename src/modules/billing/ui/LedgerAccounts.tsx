@@ -16,7 +16,7 @@ export const validCode = (v: string) => /^[a-z0-9_]{1,64}$/.test(v);
 
 export function LedgerAccounts({ me }: { me: Me }) {
   if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  const [code, setCode] = useState(''), [num, setNum] = useState(''), [name, setName] = useState(''), [type, setType] = useState('asset'), [cashType, setCashType] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [code, setCode] = useState(''), [num, setNum] = useState(''), [name, setName] = useState(''), [type, setType] = useState('asset'), [cashType, setCashType] = useState(false), [busy, setBusy] = useState(false), [q, setQ] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const { resource, reload } = useResource('ledger-accounts:' + me.user.id, (s) => api<{ accounts: AccountRow[] }>('GET', '/billing/ledger/accounts', undefined, s));
   async function run(op: () => Promise<unknown>, ok: string) {
     setBusy(true); setNotice(null);
@@ -29,10 +29,11 @@ export function LedgerAccounts({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (كاش، بنك، بوابة دفع، محافظ). مفيش مسح: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
-      <Result resource={resource} reload={reload}>{(r) => <Table label="الحسابات المالية">
-        <thead><tr><th scope="col">الكود</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{ACCOUNT_LABELS[a.code] ?? a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
-      </Table>}</Result>
+      <label className="billing-search">بحث بالرقم أو الاسم<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="1040 أو مدينو الرسوم" /></label>
+      <Result resource={resource} reload={reload}>{(r) => { const needle = q.trim(); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => ((a.number ?? '') + ' ' + (ACCOUNT_LABELS[a.code] ?? a.label)).includes(needle)); return <Table label="الحسابات المالية">
+        <thead><tr><th scope="col">الرقم</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
+        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{ACCOUNT_LABELS[a.code] ?? a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
+      </Table>; }}</Result>
     </section>
     <section className="billing-panel" aria-label="إضافة حساب">
       <h3>إضافة حساب</h3>

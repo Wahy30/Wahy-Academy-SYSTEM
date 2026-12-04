@@ -28,7 +28,7 @@ const CATEGORY_FROM=" FROM financial_categories c JOIN financial_category_histor
 const CATEGORY_ACTIVE="c.category_type='expense' AND a.account_type='expense' AND a.active=1 AND h.active=1 AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id)";
 const CATEGORY="SELECT h.id AS version_id,h.account_id"+CATEGORY_FROM+"c.code=?1 AND "+CATEGORY_ACTIVE;
 /** Same canonical active-mapping predicate as expenseCategory; bounded list (caller rejects >500, no silent truncation). */
-export const EXPENSE_CATEGORY_LIST_SQL="SELECT c.code,h.label"+CATEGORY_FROM+CATEGORY_ACTIVE+" ORDER BY c.code LIMIT 501";
+export const EXPENSE_CATEGORY_LIST_SQL="SELECT c.code,h.label,a.number AS number"+CATEGORY_FROM+CATEGORY_ACTIVE+" ORDER BY a.number,c.code LIMIT 501";
 export async function expenseCategory(ctx:Ctx,key:string){
   const c=await ctx.db.prepare(CATEGORY).bind(key).first<{version_id:string;account_id:string}>();
   if(!c)return conflict('expense category unavailable');

@@ -33,9 +33,9 @@ function Reports({ me }: { me: Me }) {
   const [cursors, setCursors] = useState<string[]>([]), [open, setOpen] = useState<string | null>(null), [journal, setJournal] = useState<string | null>(null);
   const after = cursors.length ? cursors[cursors.length - 1]! : null, valid = /^\d{4}-\d{2}-\d{2}$/.test(end) && (kind === 'balances' || /^\d{4}-\d{2}-\d{2}$/.test(start) && start <= end);
   const { resource, reload } = useResource(valid ? ['ledger-report', me.user.id, kind, currency, kind === 'balances' ? '' : start, end, after ?? ''].join(':') : null, (s) => loadReport(me, { kind, currency, start: kind === 'balances' ? null : start, end, after }, s));
-  const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])).catch(() => [] as { code: string; label: string }[]));
+  const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])).catch(() => [] as { code: string; label: string; number?: string | null }[]));
   const acctNames: Record<string, string> = {};
-  if (accts.resource.status === 'ready') for (const a of accts.resource.data) acctNames[a.code] = a.label;
+  if (accts.resource.status === 'ready') for (const a of accts.resource.data) acctNames[a.code] = a.number ? a.number + ' ' + a.label : a.label;
   const reset = () => { setCursors([]); setOpen(null); setJournal(null); };
   return <section className="billing-panel" aria-label="التقارير">
     <h3>التقارير</h3>

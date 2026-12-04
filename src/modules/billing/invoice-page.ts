@@ -200,7 +200,7 @@ const LEDGER_ENTRIES_SQL = `SELECT j.id,j.posting_date,j.currency,j.posting_kind
     OR (j.source_type='payment' AND j.source_id IN (SELECT a.payment_id FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL))
     OR (j.source_type='credit_note' AND j.source_id IN (SELECT n.id FROM credit_notes n WHERE n.invoice_id=?1))
   ) ORDER BY j.posting_date DESC,j.id DESC LIMIT 100`;
-const LEDGER_LINES_SQL = `SELECT l.entry_id,l.debit,l.credit,a.code AS account_code,a.label AS account_label
+const LEDGER_LINES_SQL = `SELECT l.entry_id,l.debit,l.credit,a.code AS account_code,a.number AS account_number,a.label AS account_label
   FROM journal_lines l LEFT JOIN ledger_accounts a ON a.id=l.account_id
   WHERE l.entry_id IN (SELECT value FROM json_each(?1)) ORDER BY l.entry_id,l.id`;
 
@@ -212,7 +212,7 @@ export async function readInvoiceLedger(ctx: Ctx, id: string) {
   const inv = await ctx.db.prepare('SELECT id FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first();
   if (!inv) throw new ApiError('not_found', 'invoice not found');
   const entries = (await ctx.db.prepare(LEDGER_ENTRIES_SQL).bind(id).all<{ id: string; posting_date: string; currency: string; posting_kind: string; source_type: string; status: string; amount: number }>()).results;
-  const lines = entries.length ? (await ctx.db.prepare(LEDGER_LINES_SQL).bind(JSON.stringify(entries.map(e => e.id))).all<{ entry_id: string; debit: number; credit: number; account_code: string | null; account_label: string | null }>()).results : [];
+  const lines = entries.length ? (await ctx.db.prepare(LEDGER_LINES_SQL).bind(JSON.stringify(entries.map(e => e.id))).all<{ entry_id: string; debit: number; credit: number; account_code: string | null; account_number: string | null; account_label: string | null }>()).results : [];
   // اسم الحساب بس؛ كود الحساب معرّف داخلي وممنوع يظهر كبديل.
-  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, account_code, ...rest }) => ({ ...rest, account_label: accountLabel(account_code, rest.account_label) })) })) };
+  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, account_code, account_number, ...rest }) => ({ ...rest, account_number: account_number ?? null, account_label: accountLabel(account_code, rest.account_label) })) })) };
 }

@@ -26,7 +26,7 @@ export function parseSpendMinor(input:string,kind:'base'|'adjustment'):number|nu
  const n=parseMinor(s.startsWith('-')?s.slice(1):s);return n===null?null:s.startsWith('-')?-n:n;
 }
 export const minorInput=(n:number)=>{const x=BigInt(n);return String(x/100n)+'.'+String(x%100n).padStart(2,'0');};
-export interface Category{code:string;label:string}
+export interface Category{code:string;label:string;number?:string|null}
 export interface Account{id:string;label:string;currency:Currency;sync_start_date:string|null}
 export interface ExpenseFacts{category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string;receipt_ref:'internal_receipt'|null}
 export interface ManualSpend{account_id:string;day:string;campaign_key:'account';currency:Currency;amount:number;kind:'base'|'adjustment';reason_code:string|null;idempotency_key:string}
@@ -45,7 +45,7 @@ async function call(method:string,path:string,body:unknown,signal:AbortSignal):P
 export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة غير متاحة حاليًا. لم تصل بيانات مؤكدة من السيرفر.'}:{kind:'error',message:errorText(e)};}}
 function rows<T>(raw:unknown,decode:(v:unknown)=>T,key:(v:T)=>string):T[]{if(!Array.isArray(raw)||raw.length>500)throw malformed();const all=raw.map(decode);if(new Set(all.map(key)).size!==all.length)throw malformed();return all;}
 export async function categories(me:Me,s:AbortSignal){if(!expenseGrant(me))throw denied();const p=object(await call('GET','/billing/expense-categories',undefined,s));if(p.can_manage!==true)throw denied();
- return rows<Category>(p.rows,v=>{const x=object(v);if(!code(x.code)||!label(x.label))throw malformed();return {code:x.code,label:x.label};},v=>v.code);
+ return rows<Category>(p.rows,v=>{const x=object(v);if(!code(x.code)||!label(x.label))throw malformed();return {code:x.code,label:x.label,number:typeof x.number==='string'?x.number:null};},v=>v.code);
 }
 export async function accounts(me:Me,s:AbortSignal){if(!adGrant(me))throw denied();const p=object(await call('GET','/billing/ad-spend/accounts',undefined,s));if(p.can_enter_manual!==true)throw denied();
  return rows<Account>(p.rows,v=>{const x=object(v);if(!validId(x.id)||!label(x.label)||!validCurrency(x.currency)||!(x.sync_start_date===null||isIsoDate(x.sync_start_date)))throw malformed();return {id:x.id,label:x.label,currency:x.currency,sync_start_date:x.sync_start_date};},v=>v.id);

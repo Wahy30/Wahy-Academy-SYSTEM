@@ -29,4 +29,22 @@ describe('ledger accounts screen', () => {
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/ledger/accounts/a1'); expect(JSON.parse(String(post[1]!.body))).toEqual({ label: 'كاش', active: false, expected_updated_at: acct.updated_at });
   });
+
+  it('header says الرقم, rows keep the number order from the server, and search matches number or name', async () => {
+    const rows = [
+      { account_id: 'a1', code: 'cash', number: '1010', label: 'كاش', account_type: 'asset', active: true, updated_at: 'x' },
+      { account_id: 'a2', code: 'receivable', number: '1040', label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset', active: true, updated_at: 'x' },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => json({ accounts: rows })));
+    await act(async () => root.render(<LedgerAccounts me={me('owner')} />));
+    expect([...host.querySelectorAll('th')].map((t) => t.textContent)).toContain('الرقم');
+    expect([...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent)).toEqual([expect.stringContaining('1010'), expect.stringContaining('1040')]);
+    const search = host.querySelector('input[type="search"]') as HTMLInputElement;
+    const setValue = (v: string) => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(search, v); };
+    await act(async () => { setValue('1040'); search.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect([...host.querySelectorAll('tbody tr')].length).toBe(1);
+    expect(host.querySelector('tbody')!.textContent).toContain('مدينو الرسوم');
+    await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(host.querySelector('tbody')!.textContent).toContain('1010');
+  });
 });

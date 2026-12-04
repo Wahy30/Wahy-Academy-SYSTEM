@@ -95,6 +95,8 @@ export function menusFor(menus: OdooMenuItem[], canOpen: (page: Page) => boolean
     const selfOk = !!m.page && canOpen(m.page);
     if (!children.length && !selfOk) return [];
     const kept: OdooMenuItem = { ...m };
+    // منيو رئيسية صفحتها ممنوعة بس عندها أطفال مسموحين: تتشال منها الصفحة نفسها
+    if (!selfOk) { delete kept.page; delete kept.args; }
     if (m.children) kept.children = children;
     return [kept];
   });

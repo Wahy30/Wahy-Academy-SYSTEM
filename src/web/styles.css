@@ -531,6 +531,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-pager { display: flex; align-items: center; gap: .25rem; }
 .cp-pager button { min-height: 26px; min-width: 44px; width: 44px; padding: 0; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border-strong); color: var(--ink-2); border-radius: 8px; font-size: 1rem; line-height: 1; }
 .cp-pager button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-hover); }
+.cp-range-note { font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .cp-range { font-size: .82rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; padding: 0 .35rem; white-space: nowrap; }
 .cp-bottom .disabled-reason { position: absolute; }
 @media (max-width: 900px) {
@@ -612,6 +613,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .lv-table tbody td.cell-date, .lv-table thead th.cell-date { min-width: 7.5rem; }
   /* الـcheckbox كان بياخد 40px فبيرفع الصف لـ51 — هنا بقى 16px */
   .lv-table .lv-check input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; margin: 0; }
+  /* محاذاة العناصر على middle بدل baseline: الـbaseline كان بيضيف ~12px تحت الشارة */
+  .lv-table tbody td { line-height: 1.2; }
+  .lv-table tbody td > *, .lv-table tbody td .billing-status, .lv-table tbody td .badge { vertical-align: middle; }
 }
 .list-empty { padding: 1rem .5rem; color: var(--muted); font-size: var(--list-font); }
 .lv-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-sm); padding: .6rem .75rem; margin-block-end: .55rem; display: grid; gap: .3rem; }

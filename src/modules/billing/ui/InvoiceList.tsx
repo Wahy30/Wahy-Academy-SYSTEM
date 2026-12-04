@@ -130,6 +130,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
     pager: {
       from, to, total,
+      note: draftRows.length ? 'و' + draftRows.length.toLocaleString('ar-EG-u-nu-latn') + ' مسودة فوق القايمة' : undefined,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,
       prevReason: cursors.length ? null : 'دي أول صفحة.',
       nextReason: page?.next_cursor ? null : 'مفيش صفحة تالية.',

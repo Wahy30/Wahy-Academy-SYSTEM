@@ -10,7 +10,7 @@ import { sectionForRoute } from './sections';
 // «شريط التحكم» — مكوّن واحد في الكور: المسار + صف الأزرار + البحث + فلاتر/تجميع حسب/المفضلة + الندّافة.
 // كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
 export type Crumb = { label: string; page?: Page; args?: PageArgs };
-export type PagerInfo = { from: number; to: number; total?: number; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
+export type PagerInfo = { from: number; to: number; total?: number; /** شرح الفرق بين عدد الصفوف والإجمالي (مثال: مسودات فوق القائمة) */ note?: string; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
 export type ViewMode = 'rows' | 'cards';
 export type PanelConfig = {
   record?: Crumb;
@@ -90,7 +90,7 @@ export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { pa
         </div>}
         {cfg?.pager && <div className="cp-pager">
           <button type="button" aria-label="الصفحة السابقة" disabled={!cfg.pager.canPrev} {...reasonAttrs(cfg.pager.prevReason ?? null, 'cp-prev-reason')} onClick={cfg.pager.onPrev}>‹</button>
-          <span className="cp-range" dir="ltr">{range(cfg.pager)}</span>
+          <span className="cp-range" dir="ltr">{range(cfg.pager)}</span>{cfg.pager.note && <span className="cp-range-note">{cfg.pager.note}</span>}
           <button type="button" aria-label="الصفحة التالية" disabled={!cfg.pager.canNext} {...reasonAttrs(cfg.pager.nextReason ?? null, 'cp-next-reason')} onClick={cfg.pager.onNext}>›</button>
         </div>}
       </div>

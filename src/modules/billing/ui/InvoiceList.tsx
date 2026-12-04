@@ -92,9 +92,10 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         {r.kind === 'draft'
           ? <button type="button" className="link billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</button>
           : <button type="button" className="link billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</button>}
-        <button type="button" className="link billing-invoice-link" onClick={() => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}>
-          {r.kind === 'draft' ? <>مسودة{v.reference !== 'مسودة' ? <> <bdi dir="ltr">{v.reference}</bdi></> : null}</> : <>فاتورة <bdi dir="ltr">{v.reference}</bdi></>}
-        </button>
+        {/* المسودة اللي لسه من غير رقم: الحالة عندها عمودها بالبادج، فمفيش كلمة «مسودة» تتكرر هنا (ملاحظة أحمد 4 ديسمبر) */}
+        {r.kind === 'draft'
+          ? (v.reference !== 'مسودة' ? <button type="button" className="link billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></button> : null)
+          : <button type="button" className="link billing-invoice-link" onClick={() => onOpenInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></button>}
         {r.kind === 'draft' ? (r.draft.returned && <span className="billing-note"> · رجعت لمسودة</span>) : <ReturnedVoidNote row={r.inv}/>}
       </div>;
     } },
@@ -167,7 +168,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         date: formatDate(v.due, 'غير محدد'),
         amount: moneyText(v.total, v.currency),
         badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/>,
-        sub: r.kind === 'draft' ? 'مسودة' : 'فاتورة ' + v.reference,
+        sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
       }; }}
       empty={<EmptyState message={status || typed ? 'لا توجد فواتير مطابقة للفلتر الحالي.' : 'لا توجد فواتير مسجلة.'}/>}
     />}

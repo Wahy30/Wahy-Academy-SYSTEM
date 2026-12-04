@@ -9,6 +9,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,voidConfirmedInvoice,returnInvoiceToDraft,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { REFUND_CREDIT_BLOCK, REVERSAL_CREDIT_BLOCK } from '../src/modules/billing/credit-block';
 import { reconcileLedger,backfillLedgerSource,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { postJournal } from '../src/modules/billing/ledger-posting';
@@ -281,7 +282,8 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
     const v=refundInput(f.p.payment_id,String(a.id),200,f.lot),{credit_lot_id:_,...unlinked}=v;
     await rejected(()=>createRefundApproval(ctx(),unlinked));
-    await expect(createRefundApproval(ctx(),unlinked)).rejects.toMatchObject({code:'conflict',message:'refund blocked: confirmed invoice needs a credit note first'}); // QA-I15
+    // الرفض زي ما هو (نفس الكود ونفس المنع)؛ اللي اتغيّر نص السبب بس: قرار 4:56 ص بقى عربي وبيقول المسار البديل.
+    await expect(createRefundApproval(ctx(),unlinked)).rejects.toMatchObject({code:'conflict',message:REFUND_CREDIT_BLOCK}); // QA-I15
     const approved=await createRefundApproval(ctx(owner),v);
     // t21: applications respect the pending reservation too — only 100 of the 300 lot is free.
     await rejectedMessage(()=>applyCredit(ctx(admin),applicationInput(f.lot,target.i,101)),'credit lot balance exceeded');
@@ -498,9 +500,10 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
   });
   it('payment reversal blocks a confirmed credit note or application on any affected invoice',async()=>{
     const f=await surplus(),target=await secondInvoice(f);await enable('payment_reversal');await enable('credit_application');
-    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)),'payment allocation requires reviewed correction');
+    // قرار 4:56 ص: الرسالة بقت عربية وبتقول السبب والمسار البديل (المعنى نفسه: ممنوع العكس)
+    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)),REVERSAL_CREDIT_BLOCK);
     const p=await postedPayment(f.f,target.i,200);await applyCredit(ctx(admin),applicationInput(f.lot,target.i,100));
-    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(p.payment_id)),'payment allocation requires reviewed correction');
+    await rejectedMessage(()=>reversePayment(ctx(),reversalInput(p.payment_id)),REVERSAL_CREDIT_BLOCK);
   });
   it('payment reversal rejects an actual linked refund before considering any allocation change',async()=>{
     const f=await surplus();await enable('refund');await enable('payment_reversal');await cap(true,REFUND_ENABLE_KEY);

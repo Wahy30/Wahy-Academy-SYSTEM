@@ -41,7 +41,7 @@ export default function Wizard({userId}:{userId:string}){
   // B8-12: سبب واحد وخطوة واحدة لزرار فتح التقرير.
   const reportReason = session ? null
     : !lookup.trim() ? 'اكتب رقم الاستيراد.'
-    : !validImportId(lookup.trim()) ? 'رقم الاستيراد مش صحيح. راجع الرقم من قايمة الاستيراد.'
+    : !validImportId(lookup.trim()) ? 'رقم الاستيراد مش صحيح. راجع الرقم من «التقرير الدائم» تحت.'
     : preview ? 'فيه معاينة مفتوحة. اقفلها الأول عشان تفتح تقرير استيراد تاني.'
     : null;
   const clearAll=()=>{clearInput();setSession('');setReport(null);setLookup('');setLocked(false);setUncertainCreate(false);setError('');};
@@ -65,7 +65,7 @@ export default function Wizard({userId}:{userId:string}){
     }catch(e){if(!created&&!signal.aborted){setUncertainCreate(true);clearInput();}throw e;}
   });
   // Gemini-98: رقم تقرير غلط بيظهر رسالة عربية جنب خانة الـ Import ID، مش كود خام تحت كارت الإكسل
-  const LOOKUP_MISS='مفيش تقرير بالرقم ده. اتأكد من الـ Import ID وجرب تاني.';
+  const LOOKUP_MISS='مفيش تقرير بالرقم ده. اتأكد من رقم الاستيراد وجرب تاني.';
   const fetchReport=(cursor?:Cursor)=>void operation(async signal=>{
     const id=session||lookup.trim();
     if(!validImportId(id)){setLookupError(LOOKUP_MISS);return;}
@@ -90,7 +90,7 @@ export default function Wizard({userId}:{userId:string}){
     {preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
     <button type="button" disabled={busy||!confirmed||uncertainCreate} onClick={start}>{session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'}</button></>}
     <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ بمعرّف الجلسة في مكان آمن. إعادة فتح التقرير لا تستكمل إرسال ملف مغلق أو ملغى.</p>
-    {session?<p>Import ID: <code dir="ltr">{session}</code></p>:<><label>Import ID<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>{setLookup(e.target.value);setLookupError('');}} maxLength={80}/></label>{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
+    {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><label>رقم الاستيراد<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>{setLookup(e.target.value);setLookupError('');}} maxLength={80}/></label>{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     {/* B8-12: أول شرط ناقص بس. */}
     {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
     <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()} {...reasonAttrs(reportReason, 'import-report-reason')}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>

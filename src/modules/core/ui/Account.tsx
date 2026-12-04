@@ -22,7 +22,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
   };
 
   // B8-17: أول شرط ناقص بس — الزرار معطّل بس بسبب مقروء.
-  const pwReason = !pw.current && !pw.next ? 'مفيش تغيير للحفظ.'
+  const pwReason = !pw.current && !pw.next ? 'اكتب كلمة السر الحالية والجديدة.'
     : pw.next.length < 10 ? 'اكتب كلمة السر الجديدة، 10 حروف على الأقل.'
     : !pw.current ? 'اكتب كلمة السر الحالية.'
     : null;

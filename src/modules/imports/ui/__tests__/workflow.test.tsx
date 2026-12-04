@@ -98,7 +98,7 @@ test('Gemini-98: wrong Import ID shows an Arabic message next to the field, neve
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
   await act(async () => { setter.call(input, 'WRONGID123'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   await click('فتح / تحديث التقرير');
-  expect(host.textContent).toContain('مفيش تقرير بالرقم ده. اتأكد من الـ Import ID وجرب تاني.');
+  expect(host.textContent).toContain('مفيش تقرير بالرقم ده. اتأكد من رقم الاستيراد وجرب تاني.');
   expect(host.textContent).not.toContain('not_found');
   const card = Array.from(host.querySelectorAll('section.card')).find(c => c.textContent?.includes('التقرير الدائم'))!;
   expect(card.textContent).toContain('مفيش تقرير بالرقم ده');

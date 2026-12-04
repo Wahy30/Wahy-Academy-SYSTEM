@@ -35,8 +35,8 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   const navFallback = <nav className="shell-menu" aria-label={'قائمة ' + section.label}>
     {visible.map(item => <button type="button" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} aria-current={sameItem(item, page, args) ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>)}
   </nav>;
-  // تجربة الـnavbar المنقول من أودو 19: بيظهر بس مع ?owl=1 لحد ما الشكل يطابق أودو
-  const owlBar = typeof location !== 'undefined' && location.search.includes('owl=1');
+  // نافبار أودو 19 بقى الشريط الافتراضي (قرار أحمد 4 ديسمبر 2026). ?owl=0 بيرجّع الشريط القديم للمقارنة بس
+  const owlBar = typeof location === 'undefined' || !location.search.includes('owl=0');
   const menus = MENUS;
   // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
   const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined'

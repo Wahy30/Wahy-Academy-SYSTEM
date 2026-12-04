@@ -80,7 +80,7 @@ export function isEventName(x: string): x is EventName {
 export interface EventPayloads {
   'family.created': { familyId: Ulid };
   'family.updated': { familyId: Ulid; fields: string[] };
-  'family.stageChanged': { familyId: Ulid; from: StageKey | null; to: StageKey; at: IsoDateTime };
+  'family.stageChanged': { familyId: Ulid; from: StageKey | null; to: StageKey; at: IsoDateTime; source?: 'event' | 'direct' };
   'family.qualified': { familyId: Ulid };
   'family.lost': { familyId: Ulid; reasonKey: string };
   'family.disqualified': { familyId: Ulid; reasonKey: string };

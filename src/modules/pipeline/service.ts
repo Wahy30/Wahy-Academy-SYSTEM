@@ -196,7 +196,7 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
     { entity: 'stage_history', entityId: id, action: 'create', after: row },
   );
   // الحمولة معرفات ومفاتيح بس (مفيش note).
-  tx.emit('family.stageChanged', { familyId, from: current.stage_key, to: toStage, at });
+  tx.emit('family.stageChanged', { familyId, from: current.stage_key, to: toStage, at, source: 'direct' });
   if (toStage === 'lost') tx.emit('family.lost', { familyId, reasonKey: reason! });
   if (toStage === 'disqualified') tx.emit('family.disqualified', { familyId, reasonKey: reason! });
   if (firstQualified) tx.emit('family.qualified', { familyId });

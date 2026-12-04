@@ -3,6 +3,7 @@ import type { EventHandler } from '../../contracts/module';
 import { computeStage } from '../pipeline/queries';
 import { mergePath } from './queries';
 import { suppressionIdentities, writeSuppression } from './opt-out';
+import { recordStageEvent } from './stage-events';
 
 /**
  * cache المرحلة (CLAUDE.md §٦: المرحلة الحالية = آخر سطر في stage_history، و families.stage_key cache جنبه).
@@ -17,6 +18,14 @@ export const onStageChanged: EventHandler<'family.stageChanged'> = async (event,
   if (!f || f.deleted_at) return;
   const c = await computeStage(env.DB, familyId);
   if (f.stage_key === c.stage_key && f.lost_reason_key === c.lost_reason_key && f.disqualify_reason_key === c.disqualify_reason_key) return;
+  // حدث المرحلة (قرار الأربعة ٣:٤٤ م): سطر append-only بتاريخه ومصدره، ومفتاحه بيمنع التكرار.
+  recordStageEvent(tx, {
+    familyId,
+    stageKey: event.payload.to,
+    at: event.payload.at,
+    source: event.payload.source ?? 'direct',
+    externalId: 'stage:' + familyId + ':' + event.payload.to + ':' + event.payload.at,
+  });
   tx.run(
     `UPDATE families SET stage_key = ?2, lost_reason_key = ?3, disqualify_reason_key = ?4, stage_cached_at = ?5 WHERE id = ?1`,
     [familyId, c.stage_key, c.lost_reason_key, c.disqualify_reason_key, now.toISOString()],

@@ -1,4 +1,5 @@
-import { MAX_NAME_UNITS, likeContains, normalizedMultilineText, searchNameKey, searchNameSql } from '../../shared/text';
+import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
+import { nameSearchClause, phoneSearchClause } from '../../shared/search';
 // منطق وحدة families — الكاتب الوحيد لجداولها.
 // قاعدة الـ race (TASKS.md مهمة ٣): أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` في الـ UPDATE نفسه
 // + tx.expect() اللي بيحوّل «الصف اتغير» (changes = 0) لـ conflict ويرفض الـ batch كله (مفيش audit ولا حدث كذابين).
@@ -146,21 +147,15 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push('f.stage_key = ?');
     params.push(q.stage);
   }
-  // بحث الاسم: مطابقة جزئية في أي موضع بعد تطبيع الحروف (همزات/تاء مربوطة/ياء/تشكيل/مسافات) — أحمد 2026-12-04.
-  const nameKey = q.name ? searchNameKey(q.name) : '';
-  if (nameKey) {
-    where.push(`${searchNameSql('f.parent_name')} LIKE ? ESCAPE '\\'`);
-    params.push(likeContains(nameKey));
-  }
-  // بحث الرقم: جزئي على الأرقام (كان مطابقة كاملة) — نفس الطلب.
+  // بحث الاسم والرقم من الطبقة المشتركة (src/shared/search.ts) — نفس السلوك في كل الشاشات.
+  const nameClause = q.name ? nameSearchClause('f.parent_name', q.name) : null;
+  if (nameClause) { where.push(nameClause.sql); params.push(...nameClause.params); }
   if (q.phone) {
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
-    // طبّع الرقم الأول (010… / 0020… / +20… كلهم لصيغة واحدة)، ولو مش رقم كامل ابحث بالجزء الخام.
-    let digits: string;
-    try { digits = phone(q.phone).replace(/\D/g, ''); } catch { digits = String(q.phone).replace(/\D/g, ''); }
-    if (digits.length < 3) fail('رقم البحث قصير');
-    where.push('f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND phone_e164 LIKE ?)');
-    params.push('%' + digits + '%');
+    const phoneClause = phoneSearchClause('phone_e164', q.phone);
+    if (!phoneClause) fail('رقم البحث قصير');
+    where.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql})`);
+    params.push(...phoneClause!.params);
   }
   // بند 5 من دفعة الأرقام (رِلي المنسق): إجمالي حقيقي بنفس الفلاتر من غير مؤشر الصفحة، زي المهام.
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;

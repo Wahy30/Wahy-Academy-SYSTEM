@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useEffect, useState } from 'react';
+import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
@@ -7,14 +8,14 @@ import { bookingFamilies, type BookingFamily, type FamilyChoice } from './client
 import { familyOpen } from './validation';
 const familyLabel=(f:FamilyChoice,all:readonly FamilyChoice[])=>{const n=f.parent_name??'أسرة بدون اسم',same=all.filter(x=>(x.parent_name??'أسرة بدون اسم')===n);if(same.length<2)return n;return n+' ('+(same.indexOf(f)+1)+')';};
 export function FamilyChildPicker({me,familyId,childId,family,busy,onFamily,onChild}:{me:Me;familyId:string;childId:string;family:BookingFamily|null;busy:boolean;onFamily:(id:string)=>void;onChild:(id:string)=>void}){
-  const [cursors,setCursors]=useState<(string|undefined)[]>([undefined]),[search,setSearch]=useState(''),[query,setQuery]=useState('');
-  // بحث الاسم تلقائي مع debounce 350 مللي وعلى السيرفر على كل الأسر (أحمد 2026-12-04).
-  useEffect(()=>{const t=setTimeout(()=>setQuery(search.trim()),350);return()=>clearTimeout(t);},[search]);
+  const [cursors,setCursors]=useState<(string|undefined)[]>([undefined]),[search,setSearch]=useState('');
+  // بحث الاسم بالكومبوننت المشترك وعلى السيرفر على كل الأسر.
+  const query=useDebouncedValue(search.trim());
   useEffect(()=>{setCursors([undefined]);},[query]);
   const cursor=cursors[cursors.length-1],{resource,reload}=useResource('trial-family-picker:'+(cursor??'')+':'+query,s=>bookingFamilies(me,cursor,s,query));
   const page=resource.status==='ready'?resource.data:null,rows=page?.families??[];
   return <section className="trial-picker"><h3>الأسرة والطفل</h3><p className="hint">الحجز الجديد من الأسر اللي مسموح لحسابك يقراها فقط. البحث على كل الأسر.</p>
-    <label>بحث عن أسرة<input disabled={busy} value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <SearchInput label="بحث عن أسرة" value={search} onChange={setSearch} disabled={busy} placeholder="اكتب اسم الأسرة"/>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {page&&<><label>الأسرة<select required disabled={busy} value={familyId} onChange={e=>onFamily(e.target.value)}><option value="">اختار الأسرة</option>
       {familyId&&!rows.some(f=>f.id===familyId)&&<option dir="auto" value={familyId}>{family ? (family.parent_name??'أسرة بدون اسم') : 'الأسرة المختارة'}</option>}

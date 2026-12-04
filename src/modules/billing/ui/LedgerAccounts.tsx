@@ -1,5 +1,7 @@
 // Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
 import './billing.css';
+import { SearchInput } from '../../../web/search';
+import { browserSearchKey } from '../../../shared/search';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -34,8 +36,8 @@ export function LedgerAccounts({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (كاش، بنك، بوابة دفع، محافظ). مفيش مسح: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
-      <label className="billing-search">بحث بالرقم أو الاسم<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="1040 أو مدينو الرسوم" /></label>
-      <Result resource={resource} reload={reload}>{(r) => { const needle = q.trim(); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => ((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <Table label="الحسابات المالية">
+      <div className="billing-search"><SearchInput label="بحث بالرقم أو الاسم" value={q} onChange={setQ} placeholder="1040 أو مدينو الرسوم" /></div>
+      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <Table label="الحسابات المالية">
         <thead><tr><th scope="col">الرقم</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
         <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{a.label && a.label.trim() ? a.label : 'غير متاح'}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
       </Table>; }}</Result>

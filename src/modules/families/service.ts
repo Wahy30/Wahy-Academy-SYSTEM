@@ -1,4 +1,4 @@
-import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
+import { MAX_NAME_UNITS, likeContains, normalizedMultilineText, searchNameKey, searchNameSql } from '../../shared/text';
 // منطق وحدة families — الكاتب الوحيد لجداولها.
 // قاعدة الـ race (TASKS.md مهمة ٣): أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` في الـ UPDATE نفسه
 // + tx.expect() اللي بيحوّل «الصف اتغير» (changes = 0) لـ conflict ويرفض الـ batch كله (مفيش audit ولا حدث كذابين).
@@ -138,7 +138,7 @@ export async function getCard(ctx: Ctx, id: string) {
   };
 }
 
-export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string }) {
+export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string; name?: string }) {
   const s = scopeWhere(ctx.auth, 'f.assignee_id');
   const where = ['f.deleted_at IS NULL', s.sql];
   const params: unknown[] = [...s.params];
@@ -146,10 +146,19 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push('f.stage_key = ?');
     params.push(q.stage);
   }
+  // بحث الاسم: مطابقة جزئية في أي موضع بعد تطبيع الحروف (همزات/تاء مربوطة/ياء/تشكيل/مسافات) — أحمد 2026-12-04.
+  const nameKey = q.name ? searchNameKey(q.name) : '';
+  if (nameKey) {
+    where.push(`${searchNameSql('f.parent_name')} LIKE ? ESCAPE '\\'`);
+    params.push(likeContains(nameKey));
+  }
+  // بحث الرقم: جزئي على الأرقام (كان مطابقة كاملة) — نفس الطلب.
   if (q.phone) {
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
-    where.push('f.id IN (SELECT family_id FROM family_contacts WHERE phone_e164 = ?)');
-    params.push(phone(q.phone));
+    const digits = String(q.phone).replace(/\D/g, '');
+    if (digits.length < 3) fail('رقم البحث قصير');
+    where.push('f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND phone_e164 LIKE ?)');
+    params.push('%' + digits + '%');
   }
   // بند 5 من دفعة الأرقام (رِلي المنسق): إجمالي حقيقي بنفس الفلاتر من غير مؤشر الصفحة، زي المهام.
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;

@@ -4,6 +4,7 @@ import { scopeFor } from '../../contracts/permissions';
 import { parseLimit } from '../../shared/limit';
 import { b64url, fromB64url } from '../../shared/crypto';
 import { ACTIVE_USER_IDS_SQL } from '../core/queries';
+import { likeContains, searchNameKey, searchNameSql } from '../../shared/text';
 
 export interface FamilyRow {
   id: string;
@@ -381,9 +382,9 @@ export async function newFamiliesCount(db: D1Database, fromIso: string, toIso: s
 /** للمساعد: بحث بالاسم في الكروت اللي الدور يشوفها (من غير تليفونات ولا إيميلات). */
 export async function searchFamiliesForAssistant(db: D1Database, auth: Authorization, q: string, limit = 5) {
   const s = scopeWhere(auth);
-  const like = '%' + q.replace(/[%_\\]/g, (m) => '\\' + m) + '%';
+  const like = likeContains(searchNameKey(q));
   const { results } = await db.prepare(`SELECT id, parent_name, stage_key, priority, next_step, next_step_at, assignee_id, contact_opt_out, country, timezone
-    FROM families WHERE deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL AND parent_name LIKE ? ESCAPE '\\' AND ${s.sql} ORDER BY updated_at DESC LIMIT ?`)
+    FROM families WHERE deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL AND ${searchNameSql('parent_name')} LIKE ? ESCAPE '\\' AND ${s.sql} ORDER BY updated_at DESC LIMIT ?`)
     .bind(like, ...s.params, limit).all<{ id: string; parent_name: string | null; stage_key: string; priority: string | null; next_step: string | null; next_step_at: string | null; assignee_id: string | null; contact_opt_out: number; country: string | null; timezone: string | null }>();
   return results;
 }

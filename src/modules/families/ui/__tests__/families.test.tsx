@@ -172,6 +172,13 @@ describe('families sales guards',()=>{
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
     expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');
   });
+  it('searches family names on the server after a debounce, not inside the loaded page',async()=>{
+    await render('owner');await input('بحث بالاسم','هال');
+    await act(async()=>{await new Promise(r=>setTimeout(r,450));});
+    const names=requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('name'));
+    expect(names).toContain('هال');
+    expect(host.textContent).not.toContain('(الصفحة الحالية)');
+  });
   it('lost_list_uses_server_reasons_and_sales_scope',async()=>{
     await render('sales');await click('عملاء يحتاجون متابعة');expect(requests('GET','/api/families/lost')).toHaveLength(1);
     const table=host.querySelector('table');expect(table?.textContent).toContain('المسؤول غير فعال');expect(table?.textContent).not.toContain('أسرة خارج النطاق');expect(table?.textContent).not.toContain('موعد متابعة فات');

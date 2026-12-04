@@ -71,9 +71,9 @@ export async function getTrial(me:Me,id:string,own:Teacher|null,signal:AbortSign
   if(t.id!==id||!inTrialScope(me,t,own))throw notFound();
   return t;
 }
-export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal):Promise<{families:FamilyChoice[];next_cursor:string|null}>{
+export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal,name?:string):Promise<{families:FamilyChoice[];next_cursor:string|null}>{
   if(!canBook(me))throw denied();
-  const data=await listFamilies(me,{stage:'',phone:'',cursor},signal);
+  const data=await listFamilies(me,{stage:'',phone:'',...(name?{name}:{}),cursor},signal);
   if(!Array.isArray(data.families)||!(data.next_cursor===null||nonempty(data.next_cursor)))throw malformed();
   const rows=data.families.map(f=>{if(!isRecord(f)||!nonempty(f.id)||!nonempty(f.assignee_id)||!(f.parent_name===null||typeof f.parent_name==='string'))throw malformed();return {id:f.id,assignee_id:f.assignee_id,parent_name:f.parent_name};});
   if(duplicate(rows))throw malformed();

@@ -25,9 +25,9 @@ export async function policy(me:Me,signal:AbortSignal):Promise<Policy>{
 }
 // Sibling discount policy (Q39). Anything malformed is treated as off; the server still enforces the cap.
 function sibling(v:unknown):v is SiblingPolicy{const o=object(v),f=object(o?.fixed);return !!o&&!!f&&(SIBLING_MODES as readonly unknown[]).includes(o.mode)&&(SIBLING_SCOPES as readonly unknown[]).includes(o.scope)&&cap(o.bps)&&Number.isSafeInteger(f.USD)&&(f.USD as number)>=0&&Number.isSafeInteger(f.EGP)&&(f.EGP as number)>=0;}
-export async function families(me:Me,signal:AbortSignal,cursor?:string):Promise<{rows:FamilyChoice[];next:string|null}>{
+export async function families(me:Me,signal:AbortSignal,cursor?:string,name?:string):Promise<{rows:FamilyChoice[];next:string|null}>{
   guard(me);if(permissionScope(me,'families.read')!=='all')throw denied();
-  const r=await listFamilies(me,{stage:'',phone:'',...(cursor?{cursor}:{})},signal);if(!r||!Array.isArray(r.families)||r.families.some(f=>!f||!validId(f.id))||(r.next_cursor!==null&&typeof r.next_cursor!=='string'))throw bad();
+  const r=await listFamilies(me,{stage:'',phone:'',...(name?{name}:{}),...(cursor?{cursor}:{})},signal);if(!r||!Array.isArray(r.families)||r.families.some(f=>!f||!validId(f.id))||(r.next_cursor!==null&&typeof r.next_cursor!=='string'))throw bad();
   return {rows:r.families.map(f=>({id:f.id,name:text(f.parent_name)})),next:r.next_cursor};
 }
 export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<FamilyData>{

@@ -1,4 +1,4 @@
-import { MAX_NAME_UNITS } from '../../shared/text';
+import { MAX_NAME_UNITS, likeContains, searchNameKey, searchNameSql } from '../../shared/text';
 // منطق وحدة teachers — الكاتب الوحيد لـ teachers و teacher_availability و teacher_rates.
 // قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` + tx.expect (conflict ويترفض الـ batch كله).
 // شروط على جداول وحدات تانية (المستخدم لسه مدرس نشط) ← tx.assert جوه نفس الـ batch.
@@ -68,12 +68,15 @@ const slotView = (a: AvailabilityRow) => ({
 });
 
 /** المدرسين جوه النطاق (المدرس ← ملفه بس). */
-export async function listTeachers(ctx: Ctx, q: { active?: string }) {
+export async function listTeachers(ctx: Ctx, q: { active?: string; name?: string }) {
   const s = teacherScopeWhere(ctx.auth);
   const active = q.active === undefined ? null : q.active === 'true' ? 1 : q.active === 'false' ? 0 : fail('active must be true/false');
+  // بحث الاسم: جزئي في أي موضع بعد تطبيع الحروف — على السيرفر على كل المدرسين (أحمد 2026-12-04).
+  const nameKey = q.name ? searchNameKey(q.name) : '';
+  const nameSql = nameKey ? ` AND ${searchNameSql('name')} LIKE ? ESCAPE '\\'` : '';
   const { results } = await ctx.db
-    .prepare(`SELECT * FROM teachers WHERE deleted_at IS NULL AND ${s.sql} ${active === null ? '' : 'AND active = ?'} ORDER BY name, id LIMIT 500`)
-    .bind(...s.params, ...(active === null ? [] : [active]))
+    .prepare(`SELECT * FROM teachers WHERE deleted_at IS NULL AND ${s.sql} ${active === null ? '' : 'AND active = ?'}${nameSql} ORDER BY name, id LIMIT 500`)
+    .bind(...s.params, ...(active === null ? [] : [active]), ...(nameKey ? [likeContains(nameKey)] : []))
     .all<TeacherRow>();
   return { teachers: results.map(teacherView) };
 }

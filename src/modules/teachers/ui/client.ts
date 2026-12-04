@@ -43,10 +43,12 @@ export async function teacherLabels(signal:AbortSignal):Promise<TeacherLabels>{
   const entries=await Promise.all(teacherCatalogs.map(async k=>[k,await loadLabels(k,signal)] as const));
   return Object.fromEntries(entries) as TeacherLabels;
 }
-export async function listTeachers(me:Me,active:string,signal:AbortSignal):Promise<Teacher[]>{
+export async function listTeachers(me:Me,active:string,signal:AbortSignal,name=''):Promise<Teacher[]>{
   if(!readTeachers(me))throw denied();
   if(active!==''&&active!=='true'&&active!=='false')throw invalid();
-  const data=await api<unknown>('GET','/teachers'+(active?'?active='+active:''),undefined,signal);
+  // بحث الاسم على السيرفر على كل المدرسين — مش على الصفحة المحملة.
+  const q=new URLSearchParams();if(active)q.set('active',active);if(name.trim())q.set('name',name.trim());
+  const data=await api<unknown>('GET','/teachers'+(q.size?'?'+q:''),undefined,signal);
   if(!record(data)||!Array.isArray(data.teachers))throw malformed();
   return orderedTeachers(data.teachers.map(parseTeacher).filter(t=>inTeacherScope(me,t)&&(active===''||t.active===(active==='true'))));
 }

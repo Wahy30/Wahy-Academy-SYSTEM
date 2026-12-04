@@ -37,11 +37,14 @@ export async function familyLabels(signal: AbortSignal): Promise<FamilyLabels> {
   const pairs = await Promise.all(FAMILY_CATALOGS.map(async k => [k, await loadLabels(k, signal)] as const));
   return Object.fromEntries(pairs) as FamilyLabels;
 }
-export async function listFamilies(me: Me, filters: { stage: string; phone: string; cursor?: string }, signal: AbortSignal): Promise<FamilyPage> {
+export async function listFamilies(me: Me, filters: { stage: string; phone: string; name?: string; cursor?: string }, signal: AbortSignal): Promise<FamilyPage> {
   if (!readFamilies(me) || (filters.phone && !seePhones(me))) throw denied();
   const q = new URLSearchParams({ limit: String(FAMILY_PAGE_SIZE) });
   if (filters.stage) q.set('stage', filters.stage);
-  if (filters.phone) q.set('phone', normalizedPhone(filters.phone));
+  // بحث الرقم جزئي على الأرقام (السيرفر بيعمل LIKE) — مش لازم رقم كامل.
+  const phoneDigits = filters.phone.replace(/\D/g, '');
+  if (phoneDigits) q.set('phone', phoneDigits);
+  if (filters.name) q.set('name', filters.name);
   if (filters.cursor) q.set('cursor', filters.cursor);
   return api<FamilyPage>('GET','/families?' + q,undefined,signal);
 }

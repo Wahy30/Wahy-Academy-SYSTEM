@@ -77,12 +77,19 @@ const TXT = {
     sent: 'If this email is registered with us, a sign-in link is on its way. The link works once and lasts 30 minutes.', hello: 'Assalamu alaikum', kids: 'Children', noKids: 'No children registered.',
     lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', total: 'Total', paid: 'Settled or credited', remaining: 'remaining', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
-  ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
+  ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني بعد شوية، ولو اتكررت كلّم الأكاديمية.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
     badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
     sent: 'لو الإيميل ده متسجّل عندنا هيوصلك رابط دخول. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.', hello: 'السلام عليكم يا', kids: 'الأولاد', noKids: 'مفيش أولاد متسجّلين لسه.',
-    lessons: 'الحصص الجاية', noLessons: 'مفيش حصص في الأسبوعين الجايين.', with: 'مع', min: 'دقيقة', invoices: 'الفواتير', from: 'من', to: 'إلى', total: 'قيمة الفاتورة', paid: 'المسدَّد أو المخصوم', remaining: 'المتبقي', due: 'الاستحقاق', pay: 'ادفع بـ PayPal', noInv: 'مفيش مبالغ مستحقة عليك دلوقتي. شكرًا ليك!',
+    lessons: 'الحصص الجاية', noLessons: 'مفيش حصص في الأسبوعين الجايين.', with: 'مع', min: 'دقيقة', invoices: 'الفواتير', from: 'من', to: 'إلى', total: 'قيمة الفاتورة', paid: 'اللي اتدفع', remaining: 'المتبقي', due: 'الاستحقاق', pay: 'ادفع بـ PayPal', noInv: 'مفيش مبالغ مستحقة عليك دلوقتي. شكرًا ليك!',
     reports: 'تقارير التقدم', memFrom: 'حفظ من', memTo: 'إلى', rating: 'التقييم', surah: 'خلّص سورة', noRep: 'لسه مفيش تقارير.', out: 'تسجيل الخروج', switchTo: 'English', locale: 'ar-u-nu-latn' },
 } as const;
+
+/** «2026-12» ← «ديسمبر 2026» (أو December 2026). أي صيغة غير معروفة بتتعرض زي ما هي. */
+function monthName(m: string, locale: string): string {
+  const x = /^(\d{4})-(\d{2})$/.exec(m);
+  if (!x || +x[2]! < 1 || +x[2]! > 12) return m;
+  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(+x[1]!, +x[2]! - 1, 1)));
+}
 
 export function Portal() {
   const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(readLang), t = TXT[lang];
@@ -149,7 +156,7 @@ export function Portal() {
       <section><h2>{t.kids}</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>{t.noKids}</p>}</section>
       <section><h2>{t.lessons}</h2>{view.lessons.length ? <ul>{view.lessons.map((l, i) => <li key={i}><bdi>{when(l.starts_at)}</bdi> · <bdi>{l.child}</bdi>{l.teacher ? <> · {t.with} <bdi>{l.teacher}</bdi></> : null} · <bdi>{l.duration_min}</bdi> {t.min}</li>)}</ul> : <p>{t.noLessons}</p>}</section>
       <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi>{day(i.period_start)}</bdi> {t.to} <bdi>{day(addDays(i.period_end, -1))}</bdi> · {t.total} <bdi dir="ltr">{moneyText(i.total, i.currency)}</bdi> · {t.paid} <bdi dir="ltr">{moneyText(i.total - i.balance, i.currency)}</bdi> · {t.remaining} <bdi dir="ltr">{moneyText(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi>{day(i.due_date)}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
-      <section><h2>{t.reports}</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi dir="ltr">{r.month}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · {t.memFrom} <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> {t.memTo} <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · {t.rating} <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ` · ${t.surah}` : ''}</li>)}</ul> : <p>{t.noRep}</p>}</section>
+      <section><h2>{t.reports}</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi>{monthName(r.month, t.locale)}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · {t.memFrom} <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> {t.memTo} <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · {t.rating} <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ` · ${t.surah}` : ''}</li>)}</ul> : <p>{t.noRep}</p>}</section>
       {logoutFailed && <p role="alert">{t.outFail}</p>}
       <button type="button" disabled={logoutBusy} onClick={() => void out()}>{t.out}</button>
     </>}

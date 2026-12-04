@@ -100,7 +100,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <div><dt>إجمالي الفاتورة</dt><dd>{note(doc.total, currency)}</dd></div>
         {!isDraft && <>
           <div><dt>المسدّد بالدفعات</dt><dd>{note((data as IssuedDoc).paid_amount, currency)}</dd></div>
-          <div><dt>اتخصم بإشعار دائن</dt><dd>{note((data as IssuedDoc).credit_note_reduction, currency)}</dd></div>
+          <div><dt>مخصوم بإشعار دائن</dt><dd>{note((data as IssuedDoc).credit_note_reduction, currency)}</dd></div>
           <div><dt>الرصيد المطبّق</dt><dd>{note((data as IssuedDoc).credit_applied, currency)}</dd></div>
           <div><dt>المتبقي للتحصيل</dt><dd>{note((data as IssuedDoc).remaining, currency)}</dd></div>
         </>}

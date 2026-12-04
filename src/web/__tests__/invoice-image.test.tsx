@@ -155,15 +155,15 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   const mixed = { status: 'partial', paid_amount: 1800, credit_applied: 2400, credit_note_reduction: 0, remaining: 1800 };
   expect(labels(mixed)).toEqual(['Invoice total', 'Paid', 'Settled from credit', 'Amount due']);
   expect(b(mixed).totals.map(t => t.value)).toEqual(['60.00 USD', '18.00 USD', '24.00 USD', '18.00 USD']);
-  expect(labels(mixed, 'ar')).toEqual(['إجمالي الفاتورة', 'المدفوع', 'مسدد من الرصيد', 'المبلغ المستحق']);
+  expect(labels(mixed, 'ar')).toEqual(['إجمالي الفاتورة', 'المدفوع', 'مسدد من رصيد الأسرة', 'المبلغ المستحق']);
   const fullCredit = { status: 'paid', paid_amount: 0, credit_applied: 6000, credit_note_reduction: 0, remaining: 0 };
   expect(labels(fullCredit)).toEqual(['Invoice total', 'Settled from credit', 'Amount due']);
   expect(b(fullCredit).balance).toMatchObject({ kind: 'paid' });
-  expect(labels(fullCredit, 'ar')).toContain('مسدد من الرصيد');
+  expect(labels(fullCredit, 'ar')).toContain('مسدد من رصيد الأسرة');
   const noteOnly = { status: 'paid', paid_amount: 0, credit_applied: 0, credit_note_reduction: 6000, remaining: 0 };
   expect(labels(noteOnly)).toEqual(['Invoice total', 'Reduced by credit note', 'Amount due']);
   // بند 10 (رِلي المنسق 2:43 ص): خصم الإشعار الدائن في الصورة «اتخصم بإشعار دائن»، مش «رصيد من الأسرة».
-  expect(labels(noteOnly, 'ar')).toContain('اتخصم بإشعار دائن');
+  expect(labels(noteOnly, 'ar')).toContain('مخصوم بإشعار دائن');
   expect(labels(noteOnly, 'ar')).not.toContain('رصيد من الأسرة');
   const cashOnly = { status: 'paid', paid_amount: 6000, credit_applied: 0, credit_note_reduction: 0, remaining: 0 };
   expect(labels(cashOnly)).toEqual(['Invoice total', 'Paid', 'Amount due']);
@@ -201,13 +201,14 @@ it('erased names never print the raw marker on the invoice image model (stored o
   const d2 = { ...data, family: { ...data.family, name: '[REDACTED]' }, subscriptions: [{ ...data.subscriptions[0]!, childName: '[REDACTED]' }, data.subscriptions[1]!] } as unknown as FamilyData;
   for (const lang of ['ar', 'en'] as const) {
     const m = buildInvoiceImageModel(facts, d2, '01JABCDEFGHJKMNPQRSTVW1234', { lang });
-    expect(m.lines[0]!.label).toBe('مخفي بطلب صاحبه');
-    expect(m.family).toBe('مخفي بطلب صاحبه');
+    const hidden = lang === 'en' ? "Hidden at the owner's request" : 'مخفي بطلب صاحبه';
+    expect(m.lines[0]!.label).toBe(hidden);
+    expect(m.family).toBe(hidden);
     expect(JSON.stringify(m)).not.toContain('[REDACTED]');
   }
   const s = buildStoredInvoiceModel(stored({ family_name: '[REDACTED]', lines: [{ amount: 6000, discount_amount: 0, child_name: '[REDACTED]', package_key: 'm30_w2' }] }) as never, {}, { now: NOW });
-  expect(s.lines[0]!.label).toBe('مخفي بطلب صاحبه');
-  expect(s.family).toBe('مخفي بطلب صاحبه');
+  expect(s.lines[0]!.label).toBe("Hidden at the owner's request");
+  expect(s.family).toBe("Hidden at the owner's request");
   expect(JSON.stringify(s)).not.toContain('[REDACTED]');
 });
 

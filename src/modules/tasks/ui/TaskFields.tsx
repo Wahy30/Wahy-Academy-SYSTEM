@@ -44,7 +44,7 @@ export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact
       <ChoiceSelect label="اختيار الأسرة" choices={choices} value={value} onChange={onChange} busy={busy}/>
       <div className="screen-actions">
         <button type="button" className="link" disabled={busy||!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
-        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>المزيد من الأسر</button>
+        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>عرض المزيد</button>
       </div>
     </>}
     <label>مرجع الأسرة<input dir="ltr" value={value} disabled={busy} autoComplete="off" maxLength={26} onChange={e=>onChange(e.target.value.trim())}/></label>

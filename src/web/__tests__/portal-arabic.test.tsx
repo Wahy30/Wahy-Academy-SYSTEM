@@ -70,7 +70,7 @@ it('the switch flips to English LTR, remembers the choice, and flips back', asyn
   expect(b.el.querySelector('main')!.getAttribute('dir')).toBe('rtl'); expect(localStorage.getItem('wahy_portal_lang')).toBe('ar');
   await act(async () => b.root.unmount()); b.el.remove();
 });
-it('a partly settled invoice (family credit / credit note) shows «المسدَّد أو المخصوم» as total minus remaining', async () => {
+it('a partly settled invoice (family credit / credit note) shows «اللي اتدفع» as total minus remaining', async () => {
   const settled = { ...view, invoices: [{ period_start: '2026-12-03', period_end: '2027-01-03', due_date: '2026-12-10', currency: 'USD', total: 6000, balance: 2400, pay_url: null }] };
   localStorage.setItem('wahy_portal_lang', 'ar');
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(settled), { status: 200 })));
@@ -78,7 +78,7 @@ it('a partly settled invoice (family credit / credit note) shows «المسدَ�
   const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
   await act(async () => root.render(<Portal />));
   const text = el.textContent ?? '';
-  expect(text).toContain('المسدَّد أو المخصوم'); expect(text).not.toContain('المدفوع ');
+  expect(text).toContain('اللي اتدفع'); expect(text).not.toContain('المدفوع ');
   expect(text).toContain('36.00 USD'); // 60.00 - 24.00: كاش + رصيد + إشعار دائن مع بعض
   expect(text).toContain('24.00 USD');
   await act(async () => root.unmount()); el.remove();
@@ -92,7 +92,7 @@ it('renders Arabic RTL with isolated names and no English UI text', async () => 
   const main = el.querySelector('main')!;
   expect(main.getAttribute('dir')).toBe('rtl'); expect(main.getAttribute('lang')).toBe('ar');
   const text = main.textContent ?? '';
-  for (const w of ['السلام عليكم يا', 'الحصص الجاية', 'الفواتير', 'تقارير التقدم', 'لسه مفيش تقارير', 'تسجيل الخروج', 'قيمة الفاتورة', 'المسدَّد أو المخصوم', 'المتبقي', 'دقيقة']) expect(text).toContain(w);
+  for (const w of ['السلام عليكم يا', 'الحصص الجاية', 'الفواتير', 'تقارير التقدم', 'لسه مفيش تقارير', 'تسجيل الخروج', 'قيمة الفاتورة', 'اللي اتدفع', 'المتبقي', 'دقيقة']) expect(text).toContain(w);
   for (const w of ['Upcoming', 'Invoices', 'Progress reports', 'Sign out', 'remaining', ' min', 'No reports']) expect(text).not.toContain(w);
   expect(text).toContain('الخميس 3 ديسمبر، 10:00 ص'); // حصة الخميس 10:00 ص بتوقيت القاهرة
   expect(text).not.toContain('الخميس،');

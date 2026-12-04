@@ -4,6 +4,7 @@
 -- ليه قبل الإطلاق: بعد التشغيل البيانات القديمة هتفضل مجهولة النوع للأبد، والتصحيح بعدين بيبقى قيود إعادة تصنيف
 -- مش تصحيح بيانات. والقيمة بتتثبت على البند وقت الإصدار من نوع الخدمة، مش بتتحسب وقت التقرير، عشان لو التصنيف
 -- اتغير بعدين ما يعيدش تصنيف قيود قديمة.
-ALTER TABLE invoice_lines ADD COLUMN kind TEXT NOT NULL DEFAULT 'tuition';
+-- القيم المسموحة مقفولة بـ CHECK عشان ما يدخلش نوع غلط من أي مسار (قرار المنسق بعد مراجعة النص).
+ALTER TABLE invoice_lines ADD COLUMN kind TEXT NOT NULL DEFAULT 'tuition' CHECK (kind IN ('tuition','registration','courses','materials','other_income'));
 
 -- الرجوع (rollback) اليدوي في db/rollback/0145_invoice_lines_kind.sql

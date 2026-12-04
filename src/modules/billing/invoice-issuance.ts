@@ -53,8 +53,9 @@ function replay(row:Saved,hash:string,actor:string,family:string):Receipt{
 /** Caller supplies all facts explicitly. Same actor + key + normalized input returns the original ID, even after payment status changes.
  * No approval flag from input, no new permission grant, no HTTP route. The trusted context must carry existing billing authorization.
  */
-/** 0145: نوع بند الفاتورة. الإصدار الأول كله tuition، والفصل على 4040/4050/4060/4070 مؤجل للإصدار التاني. */
-export const INVOICE_LINE_KIND='tuition';
+/** 0145: أنواع بند الفاتورة المسموحة (CHECK في القاعدة). الإصدار الأول كله tuition، والفصل على 4040/4050/4060/4070 مؤجل للإصدار التاني. */
+export const INVOICE_LINE_KINDS=['tuition','registration','courses','materials','other_income'] as const;
+export const INVOICE_LINE_KIND:typeof INVOICE_LINE_KINDS[number]='tuition';
 
 export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   requireScope(ctx.auth,'billing.recordPayment');

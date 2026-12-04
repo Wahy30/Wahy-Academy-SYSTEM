@@ -154,6 +154,10 @@ it('تبويب «القيود»: بيرجع قيود الفاتورة ودفعا
   expect(j.entries[0]).toMatchObject({ source_type: 'invoice', posting_kind: expect.any(String), currency: 'USD' });
   expect(Array.isArray(j.entries[0].lines)).toBe(true);
   expect(j.entries[0].lines.length).toBeGreaterThan(1);
+  // أسماء الحسابات عربي في تبويب القيود، ومفيش كود حساب ولا كود نصي على الشاشة (دفعة التعريب، بند ٧)
+  const line = j.entries[0].lines[0];
+  expect(Object.keys(line)).not.toContain('account_code');
+  expect(line.account_label).toMatch(/[\u0600-\u06FF]/);
   const denied = await call(frt, 'GET', '/api/billing/invoices/' + invoice_id + '/ledger', { role: 'sales' });
   expect(denied.status).toBe(403);
   expect((await call(frt, 'GET', '/api/billing/invoices/' + ulid() + '/ledger', { role: 'admin' })).status).toBe(404);

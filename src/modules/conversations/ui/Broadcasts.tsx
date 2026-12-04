@@ -1,5 +1,6 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
 import { useState, type FormEvent } from 'react';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
@@ -45,6 +46,9 @@ export function Broadcasts({ me }: { me: Me }) {
     if (await act('POST', '/conversations/broadcasts', { segment_id: segment, ...message() }, 'تمّ إنشاء مسودة إرسال. محتاجة موافقة الإدارة أو المالك.')) { setPreview(null); setText(''); setTpl(''); }
   }
   const msgReady = tpl !== '' || text.trim().length > 0;
+  // B8-11: أول شرط ناقص بس، بسبب واحد وخطوة واحدة.
+  const segmentReason = !name.trim() ? 'اكتب اسم الشريحة.' : !f ? 'حدد شرط واحد على الأقل للشريحة.' : null;
+  const sendReason = !segment ? 'اختار الشريحة.' : !msgReady ? 'اكتب نص الرسالة قبل المعاينة.' : null;
   return <section className="conversations" dir="rtl">
     <PageHeader title="الإرسال لشريحة"><p className="hint">كل مستلم بيعدي على نفس حارس الإرسال الفردي: طلب عدم التواصل، الشباك، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
     <section className="card"><h3>الشرائح</h3>
@@ -57,7 +61,9 @@ export function Broadcasts({ me }: { me: Me }) {
         <label>الفلتر<select value={filter} required disabled={busy} onChange={e => setFilter(e.target.value)}><option value="">اختار</option>{filters.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
         {f?.params.includes('days') && <label>عدد الأيام{days.trim() ? ` (${days.trim()})` : ''}<input dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} onChange={e => setDays(e.target.value)} /></label>}
         {f?.params.includes('stage_key') && <label>المرحلة<select value={stage} required disabled={busy} onChange={e => setStage(e.target.value)}><option value="">اختار</option>{stages.resource.status === 'ready' && stages.resource.data.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
-        <button type="submit" disabled={busy || !f || !name.trim()}>حفظ الشريحة</button>
+        {/* B8-11: أول شرط ناقص بس. */}
+        {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}
+        <button type="submit" disabled={busy || !f || !name.trim()} {...reasonAttrs(segmentReason, 'segment-reason')}>حفظ الشريحة</button>
       </form>
     </section>
 
@@ -66,8 +72,9 @@ export function Broadcasts({ me }: { me: Me }) {
         <label>الشريحة<select value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>قالب<select value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي شباكهم مفتوح بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>
         {!tpl && <label>الرسالة<textarea rows={3} maxLength={1024} value={text} disabled={busy} onChange={e => { setText(e.target.value); setPreview(null); }} /></label>}
-        <div className="screen-actions"><button type="button" disabled={busy || !segment || !msgReady} onClick={() => void doPreview()}>معاينة</button>
-          <button type="button" className="primary-action" disabled={busy || !segment || !msgReady || !preview} onClick={() => void createBroadcast()}>حفظ كمسودة</button></div>
+        {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
+        <div className="screen-actions"><button type="button" disabled={busy || !segment || !msgReady} onClick={() => void doPreview()} {...reasonAttrs(sendReason, 'send-reason')}>معاينة</button>
+          <button type="button" className="primary-action" disabled={busy || !segment || !msgReady || !preview} onClick={() => void createBroadcast()} {...reasonAttrs(sendReason ?? (preview ? null : 'اعمل معاينة الأول، وبعدها احفظ كمسودة.'), 'send-reason')}>حفظ كمسودة</button></div>
       </div>
       {preview && <PreviewBox p={preview} />}
     </section>

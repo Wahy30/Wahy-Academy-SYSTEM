@@ -1,4 +1,5 @@
 // Master plan M6: financial account catalog over HTTP. Fictional data, local D1 only.
+import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { req, resetFamilies } from './support/families-harness';
 beforeAll(async () => { await resetFamilies(); });
@@ -31,6 +32,26 @@ describe('ledger account catalog routes', () => {
     const after = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts.find((a: { code: string }) => a.code === 'wallet_x');
     expect(after).toMatchObject({ label: 'محفظة فودافون كاش', active: false });
     expect((await upd({ label: 'x', active: false, expected_updated_at: row.updated_at })).status).toBe(409);
+  });
+});
+
+describe('0144: الأسماء عربي في البيانات نفسها', () => {
+  it('الحسابات المخزّنة أسماؤها عربي في الداتا (مش mapping في الواجهة)، والكود والنوع ما اتغيروش', async () => {
+    const stored = (await env.DB.prepare("SELECT code,label,account_type,number FROM ledger_accounts WHERE code IN ('cash','receivable','tuition','teacher_pay','fx_difference') ORDER BY code").all<{ code: string; label: string; account_type: string; number: string }>()).results;
+    const byCode = new Map(stored.map((r) => [r.code, r]));
+    expect(byCode.get('cash')).toMatchObject({ label: 'النقدية', account_type: 'asset', number: '1010' });
+    expect(byCode.get('receivable')).toMatchObject({ label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset' });
+    expect(byCode.get('tuition')).toMatchObject({ label: 'إيرادات الرسوم الدراسية', account_type: 'revenue', number: '4010' });
+    expect(byCode.get('teacher_pay')).toMatchObject({ label: 'مرتبات المدرسين', account_type: 'expense' });
+    expect(byCode.get('fx_difference')).toMatchObject({ label: 'أرباح وخسائر فروق العملة', account_type: 'expense' });
+    // شاشة بتقرا من الداتا لوحدها (بدون خريطة الواجهة) لازم تطلع عربي
+    const rows = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts as { code: string; label: string }[];
+    expect(rows.find((r) => r.code === 'cash')!.label).toBe('النقدية');
+    expect(rows.some((r) => /^[A-Za-z ]+$/.test(r.label))).toBe(false);
+  });
+  it('فئات المصروفات: أحدث نسخة عربي في الداتا', async () => {
+    const rows = (await env.DB.prepare("SELECT c.code,h.label FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id) WHERE c.code IN ('ads','teacher_pay')").all<{ code: string; label: string }>()).results;
+    expect(rows).toEqual(expect.arrayContaining([{ code: 'ads', label: 'مصروفات الإعلان والدعاية' }, { code: 'teacher_pay', label: 'مرتبات المدرسين' }]));
   });
 });
 

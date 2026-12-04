@@ -277,6 +277,14 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await expect(applyCredit(ctx(admin,proxy),v)).rejects.toMatchObject({code:'conflict'});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await balance(f.f)).toMatchObject({balance:100});
   });
+  it('الرصيد الناقص بيرجع insufficient_balance (وفصل سبب الرصيد التالف عن الناقص في الكود)',async()=>{
+    const f=await surplus();await enable('refund');await cap(true,REFUND_ENABLE_KEY);
+    const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
+    const v=refundInput(f.p.payment_id,String(a.id),100000,f.lot);
+    await rejectedReason(()=>createRefundApproval(ctx(owner),v),'refund credit unavailable','insufficient_balance'); // المسار السليم: المبلغ أكبر من المتاح
+    // فرع «الرصيد التالف» (مش رقم صحيح) دفاعي: مفيش مسار تطبيقي بيكتب رصيد كسري (credit_balance_lots عرض من credit_ledger)،
+    // فمفيش fixture بيوصله؛ اللي بيتأكد هنا هو إن الرصيد الناقص بس بيرجع insufficient_balance.
+  });
   it('linked two-person refund consumes the same origin as applications, never recognizes returns twice',async()=>{
     const f=await surplus(),target=await secondInvoice(f);await enable('refund');await enable('credit_application');await cap(true,REFUND_ENABLE_KEY);
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
@@ -366,6 +374,9 @@ describe('Phase D2 settlement and credit consumption',()=>{
   });
 });
 
+async function rejectedReason(f:()=>Promise<unknown>,message:string,reason:string,code='conflict'){
+  const before=await snapshot();await expect(f()).rejects.toMatchObject({code,message,reasonCode:reason});expect(await snapshot()).toEqual(before);
+}
 async function rejectedMessage(f:()=>Promise<unknown>,message:string,code='conflict'){
   const before=await snapshot();await expect(f()).rejects.toMatchObject({code,message});expect(await snapshot()).toEqual(before);
 }

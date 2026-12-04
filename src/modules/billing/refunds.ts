@@ -89,7 +89,9 @@ async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment,excludeApprov
   if(l.currency!==p.currency)return conflict('refund credit currency mismatch','field_invalid_format');
   if(l.source_type!=='credit_note'&&l.source_type!=='payment_reversal')return conflict('refund credit type unavailable','invalid_state');
   if(a.length!==1)return conflict('refund credit needs exactly one allocation','field_invalid_format');
-  if(!Number.isSafeInteger(l.balance)||l.balance-reserved<v.amount)return conflict('refund credit unavailable','insufficient_balance');
+  // ملاحظة باحث أودو: رصيد تالف (مش رقم صحيح) كان بيقرأ للموظف «الرصيد مش كافي» — السببين اتفصلوا
+  if(!Number.isSafeInteger(l.balance))return conflict('refund credit unavailable','invalid_state');
+  if(l.balance-reserved<v.amount)return conflict('refund credit unavailable','insufficient_balance');
   if(l.source_type==='payment_reversal'){
     // credit left by a to_credit reversal of this same payment (voided paid invoice): the allocation must be one that reversal released
     const rq="SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id JOIN payment_allocation_reversals x ON x.reversal_id=r.id WHERE r.id=?1 AND r.payment_id=?2 AND r.mode='to_credit' AND x.allocation_id=?3";

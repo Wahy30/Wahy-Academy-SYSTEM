@@ -6,7 +6,7 @@ import { cairoToday } from '../../shared/time';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
-import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
+import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, countRows, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
@@ -126,7 +126,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
 }
 export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
-  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status','reference'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
+  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status','reference','count'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
   const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
   if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('invalid status','field_invalid_format','status');
@@ -147,7 +147,10 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
     // FIN-47: paid_amount نقدي بس زي المستند، والمسدد الكلي في settled — اسمين لرقمين مختلفين، مش اسم واحد لرقمين.
     return {...rest,paid_amount:Number.isSafeInteger(cash)?cash:null,settled:Number.isSafeInteger(allocated)?allocated:null,remaining};
   });
-  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  // «1-80 / الإجمالي»: العدّ بيتحسب على نفس الفلاتر، وبيتبعت بس لما الشاشة تطلبه (count=1) عشان شكل الرد القديم ما يتغيرش.
+  const wantTotal=q.count?.[0]==='1';
+  const total=wantTotal?await countRows(ctx.db,kind,family,status,ref):undefined;
+  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total===undefined?{}:{total})};
 }
 
 /**

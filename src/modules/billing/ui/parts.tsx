@@ -36,3 +36,8 @@ export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;
 export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){
   return items.length?<Table label={label}><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td>{a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>}</td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<SettlementBadge status={a.status}/>:null}</td></tr>)}</tbody></Table>:<EmptyState message="لا توجد تخصيصات معروضة."/>;
 }
+/** QA: الأصلية الملغاة اللي اترجعت لمسودة لازم تبان في فلتر «ملغاة» بعلامة وبديلتها، مش تختفي. */
+export function ReturnedVoidNote({ row }: { row: { status: string; was_returned?: boolean | null; replacement_reference?: string | null } }) {
+  if (row.status !== 'void' || !row.was_returned) return null;
+  return <span className="billing-note"> · اترجعت لمسودة{row.replacement_reference ? <> — بديلتها رقم <bdi dir="ltr">{row.replacement_reference}</bdi></> : null}</span>;
+}

@@ -18,6 +18,8 @@ export type ListViewProps<T> = {
   onSort?: (next: SortState) => void;
   view?: 'list' | 'kanban';
   kanban?: (row: T) => KanbanCard;
+  /** تجميع حقيقي: بيرجّع اسم المجموعة لكل صف، والمكوّن بيرسم رأس مجموعة قبل صفوفها. */
+  groupBy?: (row: T) => string | null;
   empty?: ReactNode;
 };
 
@@ -34,21 +36,28 @@ export function useDefaultView(): 'list' | 'kanban' {
   return view;
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, empty }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const allSelected = rows.length > 0 && rows.every(r => selected.includes(rowKey(r)));
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
   if (!rows.length) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
+  // صفوف الليست بالترتيب مع رؤوس المجموعات لما يكون فيه تجميع
+  const items: ({ g: string } | { r: T })[] = [];
+  for (const row of rows) {
+    const g = groupBy?.(row) ?? null;
+    if (g && !(items.length && 'g' in items[items.length - 1]! && (items[items.length - 1] as { g: string }).g === g)) items.push({ g });
+    items.push({ r: row });
+  }
   if (view === 'kanban' && kanban) {
     return <div className="list-view" data-view="kanban" role="list" aria-label={label}>
-      {rows.map(row => {
-        const card = kanban(row);
+      {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{item.g}</p> : (() => {
+        const row = item.r, card = kanban(row);
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? e => { if (e.key === 'Enter') onOpen(row); } : undefined}>
           <div className="lv-card-top"><strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
           {card.amount && <div className="lv-card-amount">{card.amount}</div>}
           <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}</div>
         </div>;
-      })}
+      })())}
     </div>;
   }
   return <div className="list-view" data-view="list">
@@ -60,15 +69,15 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, selectable, 
         </th>)}
       </tr></thead>
       <tbody>
-        {rows.map(row => {
-          const id = rowKey(row);
+        {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0)}>{item.g}</td></tr> : (() => {
+          const row = item.r, id = rowKey(row);
           return <tr key={id} className={selected.includes(id) ? 'lv-selected' : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {columns.map((c, i) => <td key={c.key} className={c.align === 'end' ? 'lv-end' : undefined}>
               {i === 0 && onOpen ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </td>)}
           </tr>;
-        })}
+        })())}
       </tbody>
     </table>
   </div>;

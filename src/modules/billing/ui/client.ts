@@ -11,7 +11,7 @@ export interface Receipt {payment_id:string;reference?:string|null;amount:number
 export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;allocations:Allocation[]}
 export interface RequestAck {request_id:string;status:RequestStatus}
 export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
-export interface Page<T> {rows:T[];next_cursor:string|null}
+export interface Page<T> {rows:T[];next_cursor:string|null;total?:number}
 export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true;account_id?:string}
 /** QA-I13: the server warns on an equal payment (same family, currency, amount and invoice split within 7 days). A person can confirm it is a separate installment. */
 export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر 7 أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
@@ -46,17 +46,27 @@ export interface BillingGaps {
 // remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
 const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
 export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
-function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus){
-  const q=new URLSearchParams({limit:'25'});if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);return '?'+q;
+// 80 صف للصفحة (مواصفة الليست الموحد، 4 ديسمبر 2026) + العدّ الإجمالي على نفس الفلاتر.
+export const BILLING_PAGE_SIZE=80;
+function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true){
+  const q=new URLSearchParams({limit:String(BILLING_PAGE_SIZE)});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
   const p=await api<Page<T>>('GET',path,undefined,signal);
   if(!p||!Array.isArray(p.rows)||p.rows.some(r=>!r||!check(r))||(p.next_cursor!==null&&!validId(p.next_cursor)))throw malformed();return p;
 }
 const facts=(r:{id:string;family_id:string;currency:Currency})=>validId(r.id)&&validId(r.family_id)&&validCurrency(r.currency);
-export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus){
+// العدّ الإجمالي بيتبعت للسيرفر مع الصفحة. أثناء النشر المتدرج (واجهة جديدة على API قديم) بنرجع لصفحة من غير إجمالي
+// بدل ما الشاشة تبوظ؛ الندّافة بتعرض «من-إلى» بس لحد ما نسخة الـAPI الجديدة تنشر.
+let countSupported=true;
+async function pageWithTotal<T>(build:(withCount:boolean)=>string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
+  if(!countSupported)return page<T>(build(false),signal,check);
+  try{return await page<T>(build(true),signal,check);}
+  catch(e){if((e as {status?:number}).status===400){countSupported=false;return page<T>(build(false),signal,check);}throw e;}
+}
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus,reference?:string){
   if(!readBilling(me))throw denied();
-  return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  return pageWithTotal<Invoice>(withCount=>'/billing/invoices'+query(cursor,family,status,reference,withCount),signal,r=>facts(r)&&(!status||r.status===status)&&(!reference||r.reference===reference)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
 export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string|null;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string;reference?:string|null}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */
@@ -71,7 +81,7 @@ export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promis
 }
 export async function payments(me:Me,signal:AbortSignal,cursor?:string){
   if(!readBilling(me))throw denied();
-  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&optionalName(r.family_name)&&(r.reference==null||validPaymentReference(r.reference))&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
+  return pageWithTotal<Payment>(withCount=>'/billing/payments'+query(cursor,undefined,undefined,undefined,withCount),signal,r=>facts(r)&&optionalName(r.family_name)&&(r.reference==null||validPaymentReference(r.reference))&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
 }
 function allocationsMatch(items:unknown,total:number):items is Allocation[]{
   if(!Array.isArray(items)||!items.length||items.length>50)return false;

@@ -51,7 +51,8 @@ export function PanelHost({ page, args, onNavigate, children }: { page: Page; ar
   </PanelCtx.Provider>;
 }
 
-const range = (p: PagerInfo) => `${p.from}-${p.to} / ${p.total === undefined ? '؟' : p.total}`;
+// «من-إلى / الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
+const range = (p: PagerInfo) => p.total === undefined ? `${p.from}-${p.to}` : `${p.from}-${p.to} / ${p.total}`;
 
 export function ControlPanel({ page, args, cfg, onNavigate, innerRef }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: RefObject<HTMLElement | null> }) {
   const section = sectionForRoute(page, args);

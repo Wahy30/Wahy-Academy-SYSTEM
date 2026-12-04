@@ -606,3 +606,11 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop.shell-more-menu { position: fixed; inset-inline-start: auto; z-index: 60; max-height: 70vh; overflow-y: auto; }
 /* QA: اسم القسم/الصفحة كان بيتكرر مرتين (مسار شريط التحكم + عنوان الصفحة) — العنوان بقى مخفي بصريًا وبيفضل لقارئ الشاشة */
 .screen-heading > div > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* رؤوس مجموعات الليست (تجميع حسب) — سطر رفيع بلون الخلفية، مش صف بيانات */
+.list-view .lv-group-row td { background: var(--surface-2, #f3f6f5); font-weight: 700; font-size: 12px; color: var(--ink-2, #44564f); padding: 4px 8px; }
+.list-view .lv-group { font-weight: 700; font-size: 12px; margin: .5rem 0 .25rem; color: var(--ink-2, #44564f); }
+/* فلاتر سريعة في شريط التحكم (بدل كروت العدادات اللي كانت جوّه الصفحة) */
+.cp-chip { background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: .2rem .6rem; font-size: .8rem; font-weight: 600; min-height: 30px; color: var(--ink); }
+.cp-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink, #0f3d31); }
+.billing-cell { display: grid; gap: .1rem; }
+.billing-cell-actions { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: flex-end; }

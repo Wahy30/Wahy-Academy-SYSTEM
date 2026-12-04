@@ -132,7 +132,7 @@ describe('دورة حياة شات المساعد', () => {
     expect(row?.answer).toBeTruthy();
     expect(row!.answer).not.toMatch(/[[\]]/);
     expect(row!.answer).not.toMatch(/IICLQ0|اسم[٠-٩0-9]/);
-    expect(row!.answer.match(/الاسم محجوب/g)).toHaveLength(1); // ممنوع التكرار
+    expect((row?.answer ?? '').match(/الاسم محجوب/g)).toHaveLength(1); // ممنوع التكرار
   });
 
   it('الحد اليومي: الشحن المرحّل من نداء التوجيه بيتحسب في فحص نداء الرد (نفس الـ job)', async () => {

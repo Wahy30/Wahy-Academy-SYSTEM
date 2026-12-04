@@ -38,8 +38,11 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   // تجربة الـnavbar المنقول من أودو 19: بيظهر بس مع ?owl=1 لحد ما الشكل يطابق أودو
   const owlBar = typeof location !== 'undefined' && location.search.includes('owl=1');
   const menus = defaultMenus();
-  const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900);
+  // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
+  const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined'
+    && (typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)').matches : window.innerWidth < 900));
   useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(max-width: 900px)');
     const on = () => setIsSmall(mq.matches);
     on(); mq.addEventListener('change', on);

@@ -1,7 +1,14 @@
 // جزيرة أودو (Owl 2) — ملفنا: بيركّب مكوّن NavBar المنقول من أودو 19 جوه React.
 // المكوّن نفسه من odoo/odoo 19.0 (LGPL-3.0) ومش بنعدّل فيه؛ اللي هنا هو طبقة التوصيل بس.
 import { EventBus, mount } from '@odoo/owl';
-import navbarXml from '../../odoo-ported/web/webclient/navbar/navbar.xml?raw';
+import { inlineTemplates } from '../../odoo-ported/inline-templates.js';
+import navbarTpl from '../../odoo-ported/web/webclient/navbar/navbar.xml';
+import dropdownItemTpl from '../../odoo-ported/web/core/dropdown/dropdown_item.xml';
+import accordionItemTpl from '../../odoo-ported/web/core/dropdown/accordion_item.xml';
+import blockUiTpl from '../../odoo-ported/web/core/ui/block_ui.xml';
+
+// القوالب متجمّعة وقت البناء (بلجن odooQweb في vite.config.ts) — مفيش eval وقت التشغيل.
+const xmlTemplates = { ...navbarTpl, ...dropdownItemTpl, ...accordionItemTpl, ...blockUiTpl };
 
 const APP = { id: 'wahy', name: 'وحي أكاديمي', xmlid: 'wahy.root' };
 
@@ -31,9 +38,11 @@ export async function mountNavbar(target, { menus, onSelect, isSmall, session })
   };
   // الجزيرة ممنوع تسقّط الشل: أي خطأ بيتكتب جوه الحاوية نفسها وبيظهر في الشكل بدل شاشة بيضاء
   try {
-    const instance = mount(NavBar, target, { templates: navbarXml, env });
+    globalThis.__wahyOwl = { mount, NavBar, env, xml: { ...inlineTemplates, ...xmlTemplates } };
+    const instance = await mount(NavBar, target, { templates: { ...inlineTemplates, ...xmlTemplates }, env });
     return () => { try { instance.destroy(); } catch { /* خلاص */ } };
   } catch (error) {
+    globalThis.__wahyOwlError = error && (error.stack || error.message);
     target.innerHTML = '';
     const box = document.createElement('div');
     box.className = 'odoo-navbar-error';

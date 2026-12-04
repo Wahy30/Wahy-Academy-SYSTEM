@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { odooQweb } from './vite-plugins/odoo-qweb';
 
 // الواجهة (Cloudflare Pages). في التطوير /api بيروح لـ wrangler dev على 8787.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [odooQweb(), react()],
   // كود أودو المنقول بيستورد بمسارات أودو نفسها (@web/…) — الألياس بيخلي الملفات تفضل زي ما هي
-  resolve: { alias: { '@web': fileURLToPath(new URL('./src/odoo-ported/web', import.meta.url)) } },
+  resolve: { alias: { '@web': fileURLToPath(new URL('./src/odoo-ported/web', import.meta.url)), '@odoo/inline': fileURLToPath(new URL('./src/odoo-ported/inline-templates.js', import.meta.url)) } },
   build: { outDir: 'dist' },
   server: { proxy: { '/api': 'http://127.0.0.1:8787' } },
 });

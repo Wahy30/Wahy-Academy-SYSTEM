@@ -46,7 +46,8 @@ async function allocationsPayload(ctx: Awaited<ReturnType<typeof financeCtx>>, i
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
     .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
   if (!p) return null;
-  const { results } = await ctx.db.prepare(`SELECT a.id,a.invoice_id,a.amount,i.reference AS invoice_reference,i.status AS invoice_status,i.total-(${ALLOCATED}) AS invoice_balance FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.id LIMIT 50`).bind(id).all<{ id: string; invoice_id: string; amount: number; invoice_reference: string | null; invoice_status: string; invoice_balance: number }>();
+  // credit_blocked: الفاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق ← عكس الدفعة مرفوض من الخادم، والزر بيتعطّل بنفس السبب (قرار 4:56 ص).
+  const { results } = await ctx.db.prepare(`SELECT a.id,a.invoice_id,a.amount,i.reference AS invoice_reference,i.status AS invoice_status,i.total-(${ALLOCATED}) AS invoice_balance,(EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed') OR EXISTS(SELECT 1 FROM credit_applications c WHERE c.invoice_id=i.id)) AS credit_blocked FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.id LIMIT 50`).bind(id).all<{ id: string; invoice_id: string; amount: number; invoice_reference: string | null; invoice_status: string; invoice_balance: number; credit_blocked: number }>();
   for (const r of results) if (r.invoice_reference === null) console.error('posted invoice without stored reference', JSON.stringify({ invoice_id: r.invoice_id }));
   return { payment: { ...p, reversed: p.reversed === 1 }, allocations: results };
 }

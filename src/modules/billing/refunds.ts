@@ -1,4 +1,5 @@
 // Service-only refund recording. Policy unconfirmed, owner to confirm. Money logic reviewed by ChatGPT only.
+import { REFUND_CREDIT_BLOCK } from './credit-block';
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -102,6 +103,7 @@ const BLOCKERS:[string,string][]=[
   ["SELECT 1 FROM payments p WHERE p.id=?1 AND p.amount<>COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.payment_id=p.id AND a.deleted_at IS NULL),0)",'refund blocked: payment not fully allocated'],
   ["SELECT 1 FROM payments p JOIN payments l ON l.kind='refund' AND l.family_id=p.family_id WHERE p.id=?1",'refund blocked: family has a legacy refund record'],
 ];
+const CREDIT_ALLOC="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.deleted_at IS NULL AND (EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=a.invoice_id AND h.status='confirmed') OR EXISTS(SELECT 1 FROM credit_applications c WHERE c.invoice_id=a.invoice_id))";
 const MANAGED="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') JOIN invoice_draft_history h ON h.invoice_id=a.invoice_id AND h.status='confirmed'";
 // دوت round62 بند 1 (رِلي المنسق 4:34:10 م): الغطاء على مستوى التخصيص — المسجل منه (غير الملغي) + المعلّق في موافقات تانية. الحارسان billing_refund_approval_guard/billing_refund_insert_guard (0135) هما القفل، وده تسمية السبب قبل الخطأ العام (نمط QA-I15) + assert وقت الاعتماد.
 const ALLOCATION_COVER="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.payment_id=?2 AND a.deleted_at IS NULL AND json_extract(j.value,'$.amount')>a.amount-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refunds r,json_each(r.allocations_json) x WHERE r.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=r.id) OR (r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores rz WHERE rz.refund_id=r.id)))),0)-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refund_approvals pa,json_each(pa.allocations_json) x WHERE pa.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refunds rr WHERE rr.approval_id=pa.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations pc WHERE pc.approval_id=pa.id)),0)";
@@ -113,6 +115,7 @@ async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
   const reversalLot=v.credit_lot_id!==null&&!!await ctx.db.prepare("SELECT 1 FROM credit_ledger WHERE id=?1 AND source_type='payment_reversal'").bind(v.credit_lot_id).first();
   for(const [sql,message] of BLOCKERS)if(!(reversalLot&&message==='refund blocked: payment already reversed')&&await ctx.db.prepare(sql).bind(v.payment_id).first())return conflict(message);
   // Policy (ACCOUNTING-RUNBOOK credit note line): a confirmed (ledger-managed) invoice is refunded only from its credit-note credit lot.
+  if(await ctx.db.prepare(CREDIT_ALLOC).bind(v.allocations_json).first())return conflict(REFUND_CREDIT_BLOCK);
   if(v.credit_lot_id===null&&await ctx.db.prepare(MANAGED).bind(v.allocations_json).first())return conflict('refund blocked: confirmed invoice needs a credit note first');
 }
 /** Approver authorizes exact refund facts for a distinct, mandatory requester. Approval never reserves a balance.

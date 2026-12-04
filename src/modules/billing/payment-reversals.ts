@@ -1,4 +1,5 @@
 // Phase D2: full payment correction or unallocation to credit; no external cash transfer.
+import { CREDIT_ON_INVOICE_SQL, REVERSAL_CREDIT_BLOCK } from './credit-block';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
@@ -18,10 +19,10 @@ const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount,p.paid_at,p.created_b
 const REVERSAL="SELECT r.*,EXISTS(SELECT 1 FROM payment_reversal_receipts s WHERE s.id=r.id) AS sealed FROM payment_reversals r WHERE ";
 const byKey=(db:D1Database,key:string)=>db.prepare(REVERSAL+'r.idempotency_key_hash=?1').bind(key).first<Reversal>();
 const byPayment=(db:D1Database,id:string)=>db.prepare(REVERSAL+'r.payment_id=?1').bind(id).first<Reversal>();
-const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
-const NO_CORRECTIONS="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed') AND NOT EXISTS(SELECT 1 FROM credit_applications a WHERE a.invoice_id=?1)";
 const NO_REFUNDS="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE payment_id=?1)";
 const ORIGINAL="SELECT id,posting_date FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND posting_kind='record' AND status='posted' AND reversal_of IS NULL";
+const MANAGED="SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
+const NO_CORRECTIONS="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed') AND NOT EXISTS(SELECT 1 FROM credit_applications a WHERE a.invoice_id=?1)";
 async function livePayment(ctx:Ctx,id:string,cur:Currency){const p=await ctx.db.prepare(PAYMENT).bind(id).first<Payment>();if(!p||p.currency!==cur)return conflict('payment unavailable');return p;}
 async function result(db:D1Database,r:Reversal){
   const lot=await db.prepare("SELECT id FROM credit_ledger WHERE source_type='payment_reversal' AND source_id=?1 AND origin_id IS NULL").bind(r.id).first<{id:string}>();
@@ -63,6 +64,8 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   guardActor(ctx,actor);ctx.tx.assert(PAYMENT+' AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4 AND p.paid_at=?5',[id,p.family_id,cur,p.amount,p.paid_at]);ctx.tx.assert(NO_REFUNDS,[id]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
   for(const a of allocations){
+    // الحارس بيسبق أي كتابة، وبيرجع 409 برسالة عربية تشرح السبب والمسار البديل.
+    if(await ctx.db.prepare(CREDIT_ON_INVOICE_SQL).bind(a.invoice_id).first())return conflict(REVERSAL_CREDIT_BLOCK);
     const i=invoices.get(a.invoice_id);
     if(!i||i.family_id!==p.family_id||i.currency!==cur||!Number.isSafeInteger(i.allocated)||i.allocated<a.amount||i.allocated>i.total||!await ctx.db.prepare(MANAGED).bind(i.id).first()||!await ctx.db.prepare(NO_CORRECTIONS).bind(i.id).first())return conflict('payment allocation requires reviewed correction');
     await guardReconciledInvoice(ctx,i.id,true);ctx.tx.assert(MANAGED,[i.id]);ctx.tx.assert(NO_CORRECTIONS,[i.id]);ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,cur,i.total,i.status,i.allocated]);

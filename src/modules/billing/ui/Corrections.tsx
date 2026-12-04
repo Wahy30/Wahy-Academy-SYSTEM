@@ -8,11 +8,12 @@ import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
+import { REFUND_CREDIT_BLOCK, REVERSAL_CREDIT_BLOCK } from '../credit-block';
 import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
 import { canRecord, validId, validInvoiceReference, validPaymentReference } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
-type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number }[] };
+type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number; credit_blocked?: boolean | number }[] };
 type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; reference?: string | null; payment_id?: string | null };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
@@ -22,6 +23,7 @@ export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',
   'payment must reconcile before reversal': 'الدفعة دي ملهاش قيد مرحّل في دفتر الحسابات (غالبًا اتسجلت والمصدر مقفول). المالك يرحّل القيد الناقص من «الأرصدة والتحويلات»، وبعدها يعكسها.',
   'refunded payment cannot be reversed': 'الدفعة دي عليها مرتجع، فمينفعش تتعكس.',
+  [REVERSAL_CREDIT_BLOCK]: 'مش هينفع نعكس الدفعة لأن الفاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق. عكسها بيرجّع التخفيض ويسيب الرصيد، فالأسرة تاخد نفس المنفعة مرتين. المسار البديل: تسوية بالتصحيحات المحاسبية المعتمدة.',
   'original payment period locked or unavailable': 'شهر الدفعة الأصلي مقفول أو القيد الأصلي مش متاح. افتح الشهر الأول أو راجع المالك.',
 };
 // QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
@@ -30,6 +32,7 @@ export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund credit unavailable': 'رصيد الإشعار الدائن مش كفاية أو مش متاح للمبلغ ده.',
   'refund credit does not match allocation': 'رصيد الإشعار الدائن ده مش على نفس الفاتورة اللي الدفعة متخصصة عليها.',
   'refund blocked: payment already reversed': 'الدفعة دي اتعكست قبل كده، فمينفعش يتعمل عليها مرتجع.',
+  [REFUND_CREDIT_BLOCK]: 'مش هينفع نردّ فلوس عن دفعة على فاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق. الردّ بيرجّع التخفيض ويسيب الرصيد، فالأسرة تاخد نفس المنفعة مرتين. المسار البديل: تسوية بالتصحيحات المحاسبية المعتمدة.',
   'refund blocked: payment not fully allocated': 'الدفعة دي مش متخصصة بالكامل على فواتير، والمرتجع محتاج تخصيص كامل.',
   'refund blocked: family has a legacy refund record': 'الأسرة دي عليها مرتجع قديم متسجل بالطريقة القديمة، فالمرتجع الجديد محتاج مراجعة من المهندس.',
   'refund approval was cancelled': 'الموافقة دي اتلغت. اعمل موافقة جديدة.',
@@ -103,7 +106,9 @@ function ReversalSection() {
   // The confirmation belongs to one payment and one choice: loading another payment or changing type/reason clears it.
   const confirmedFor = useRef<PaymentFacts | null>(null);
   if (confirmedFor.current !== lookup.facts) { confirmedFor.current = lookup.facts; if (sure) setSure(false); }
-  const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && sure && written.trim().length >= 8;
+  // الزر بيتعطّل لو أي فاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق — نفس حارس الخادم (قرار 4:56 ص).
+  const creditBlocked = !!lookup.facts?.allocations.some((a) => !!a.credit_blocked);
+  const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && !creditBlocked && sure && written.trim().length >= 8;
   const submit = async () => {
     if (!p) return; setBusy(true); setNotice(null);
     try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, reversal_reason: written.trim(), idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: mode === 'to_credit' ? 'اتعكست الدفعة: المبلغ بقى رصيد للأسرة، مش مرتجع نقدي. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' : 'اتعكست الدفعة كتصحيح نقدي مسجل في الدفاتر. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' }); setSure(false); setWritten(''); await lookup.load(); }
@@ -118,6 +123,7 @@ function ReversalSection() {
         <label>سبب العكس كتابةً<textarea value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
       </div>
       <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
+      {creditBlocked && <p role="alert" className="billing-notice">{REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK]}</p>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || !ready}>اعكس الدفعة</button></div>
     </fieldset></form></section>;
@@ -189,7 +195,7 @@ function CreditNoteSection({ me }: { me: Me }) {
       </div>
       {data!.reasons === null && <p role="alert" className="billing-notice">أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.</p>}
       <div className="billing-form-footer"><button type="submit" disabled={busy || !canCreate}>اعمل مسودة إشعار دائن</button></div></>}
-      {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+            {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     </fieldset></form></section>;
 }
 

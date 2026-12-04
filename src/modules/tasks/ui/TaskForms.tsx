@@ -4,6 +4,7 @@ import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
 
 export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;onSubmit:(input:TaskCreate)=>void;onCancel:()=>void}){
@@ -12,6 +13,14 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
   const due=cairoInputToUtc(when);
   const body:TaskCreate={scope,type_key:type,family_id:scope==='family'?family:null,teacher_id:scope==='teacher'?teacher:null,assignee_id:assignee,due_at:due??''};
   const valid=validCreate(body);
+  // B8-13: أول شرط ناقص بس، بسبب واحد وخطوة واحدة.
+  const reason = scope==='family'&&!family ? 'اختار الأسرة المتعلقة بالمهمة.'
+    : scope==='teacher'&&!teacher ? 'اختار المدرس المتعلق بالمهمة.'
+    : !validAssignee(assignee) ? 'اختار المسؤول عن المهمة.'
+    : !when ? 'حدد موعد التنفيذ.'
+    : !validInstant(body.due_at) ? 'الموعد غير صالح بتوقيت القاهرة.'
+    : !valid ? 'راجع بيانات المهمة قبل الإنشاء.'
+    : null;
   function changeScope(next:TaskScope){
     setScope(next);setType('next_step');setFamily('');setTeacher('');setAssignee(me.user.id);
   }
@@ -37,8 +46,9 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     </fieldset>
     {when&&!due&&<p role="alert">الموعد غير صالح بتوقيت القاهرة.</p>}
     <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من النظام، مش من شاشة الإنشاء اليدوي.</p>
+    {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'الطلب قيد المراجعة…':'إنشاء المهمة'}</button>
+      <button className="primary-action" type="submit" disabled={busy||!valid} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'الطلب قيد المراجعة…':'إنشاء المهمة'}</button>
       <button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</button>
     </div>
   </form>;

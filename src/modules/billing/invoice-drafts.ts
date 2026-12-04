@@ -48,6 +48,8 @@ export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v
 export function normalizeDraft(input:unknown,cap:number):DraftFacts{
   const v=fields(input,['family_id','period_start','period_end','due_date','currency','discount','lines']),family_id=sourceId(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date);
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
+  // QA 5 ديسمبر (C3/V4): الاستحقاق مينفعش يسبق بداية الفترة — فحص على السيرفر، مش على الواجهة بس.
+  if(due_date<period_start)return invalid('invoice due date precedes the period start','field_invalid_format','due_date');
   const currency=v.currency as Currency,d=discount(v.discount),seen=new Set<string>();
   let subtotal=0,lineTotal=0;
   const lines=Array.from(v.lines,(raw:unknown):DraftLine=>{

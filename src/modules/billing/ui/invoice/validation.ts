@@ -16,6 +16,7 @@ export const overlaps=(start:string,end:string|null,from:string,to:string)=>isIs
 export function dateProblem(from:string,to:string,due:string):string|null{
   if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ويجب أن يكون تاريخًا صالحًا.';
   if(!isIsoDate(from)||!isIsoDate(to)||to<=from)return 'نهاية الفترة يجب أن تكون بعد البداية، والتاريخان صالحان.';
+  if(due<from)return 'تاريخ الاستحقاق لا يسبق بداية الفترة.';
   return null;
 }
 export const CAP_EXCEEDED='إجمالي الخصم يتجاوز الحد المسموح للحساب الحالي. راجع المسودة وسياسة الخصم.';

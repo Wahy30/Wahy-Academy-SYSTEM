@@ -40,7 +40,8 @@ function Reports({ me }: { me: Me }) {
   const [cursors, setCursors] = useState<string[]>([]), [open, setOpen] = useState<string | null>(null), [journal, setJournal] = useState<string | null>(null);
   const after = cursors.length ? cursors[cursors.length - 1]! : null, valid = /^\d{4}-\d{2}-\d{2}$/.test(end) && (kind === 'balances' || /^\d{4}-\d{2}-\d{2}$/.test(start) && start <= end);
   const { resource, reload } = useResource(valid ? ['ledger-report', me.user.id, kind, currency, kind === 'balances' ? '' : start, end, after ?? ''].join(':') : null, (s) => loadReport(me, { kind, currency, start: kind === 'balances' ? null : start, end, after }, s));
-  const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])).catch(() => [] as { code: string; label: string; number?: string | null }[]));
+  // QA 4 Dec 2026: الفشل هنا كان بيتبلع بـ.catch(() => [])، فالأسماء تفضل «غير متاح» من غير ما حد يعرف. بقى خطأ ظاهر مع إعادة محاولة.
+  const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])));
   // عمود «البند» اسم بس، والرقم في عموده (ملاحظة الـQA).
   const acctNames: Record<string, string> = {};
   const acctNums: Record<string, string> = {};
@@ -55,6 +56,7 @@ function Reports({ me }: { me: Me }) {
       <label>{kind === 'balances' ? 'الرصيد لحد' : 'إلى'}<input type="date" dir="ltr" value={end} onChange={(e) => { setEnd(e.target.value); reset(); }} /></label>
     </div>
     {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
+    {accts.resource.status === 'error' && <p role="alert" className="billing-notice" data-account-names-error>تعذّر تحميل أسماء الحسابات، فبعض البنود هتظهر بالكود أو من غير اسم. <button type="button" className="link" onClick={accts.reload}>إعادة المحاولة</button></p>}
     {valid && <Result resource={resource} reload={reload}>{(r) => <>
       <p className="hint">{r.row_count.toLocaleString('en-US')} صف من {r.line_count.toLocaleString('en-US')} سطر. {kind === 'balances' ? 'الرصيد تراكمي لحد التاريخ ده.' : ''}</p>
       {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش حركة مرحَّلة في الفترة دي.</p> : <Table label={REPORT_LABELS[kind]}>

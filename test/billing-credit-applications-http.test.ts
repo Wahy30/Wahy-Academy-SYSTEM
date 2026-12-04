@@ -135,13 +135,13 @@ describe('أرصدة الأسر — تطبيق رصيد على فاتورة عب
   });
 
   // T-3 (QA 4 Dec 2026): اختلاف العملة سبب منفصل عن «السجل مش في حالة» — بيسمّي خانة currency.
-  it('عملة مختلفة عن الفاتورة ← 400 بسبب field_invalid_format على خانة currency', async () => {
+  it('عملة مختلفة عن الفاتورة ← 400 بسبب currency_mismatch على خانة currency', async () => {
     const f = await surplus(), target = await secondInvoice(f); await enable('credit_application');
     const before = await snapshot();
     const r = await http('POST', '/billing/credit-applications', { role: 'owner', body: { ...applicationInput(f.lot, target.i, 100), currency: 'EGP' } });
     expect(r.status).toBe(400);
     const err = await r.json<{ error: { reason?: string; field?: string; message: string } }>();
-    expect(err.error).toMatchObject({ reason: 'field_invalid_format', field: 'currency', message: REASON_TEXT.field_invalid_format });
+    expect(err.error).toMatchObject({ reason: 'currency_mismatch', field: 'currency', message: REASON_TEXT.currency_mismatch });
     expect(await snapshot()).toEqual(before);
   });
 

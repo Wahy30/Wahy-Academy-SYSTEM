@@ -412,7 +412,9 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
   });
   it('rejects wrong currency, unmanaged or void invoice and distinguishes original versus remaining note limit',async()=>{
     const f=await confirmed(),legacy=await legacyTarget(f);
-    await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(f.i,1,'EGP')),'confirmed invoice unavailable');
+    // قرار أحمد 4 Dec 2026: اختلاف العملة سبب مستقل (currency_mismatch) مش «السجل مش متاح».
+    const wrongCurrency=await createCreditNote(ctx(admin),noteInput(f.i,1,'EGP')).catch(e=>e);
+    expect(wrongCurrency).toMatchObject({code:'validation',reasonCode:'currency_mismatch',field:'currency'});
     await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(legacy,1)),'confirmed invoice unavailable');
     await rejectedMessage(()=>createCreditNote(ctx(admin),noteInput(f.i,857)),'credit note exceeds invoice total','validation');
     const id=await note(f.i,600),pending=await note(f.i,257);await confirmCreditNote(ctx(),id);
@@ -473,7 +475,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,legacy,1)),'credit or invoice unavailable');
     // T-3: العملة مختلفة → field_invalid_format على خانة currency (نص السبب العربي في REASON_TEXT).
     const wrongCurrency=await applyCredit(ctx(),{...applicationInput(f.lot,i,1),currency:'EGP'}).catch(e=>e);
-    expect(wrongCurrency).toMatchObject({code:'validation',reasonCode:'field_invalid_format',field:'currency'});
+    expect(wrongCurrency).toMatchObject({code:'validation',reasonCode:'currency_mismatch',field:'currency'});
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,301)),'credit lot balance exceeded');
     await postedPayment(f.f,i,600);
     await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,257)),'invoice balance exceeded');

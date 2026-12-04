@@ -31,7 +31,9 @@ async function reason(ctx:Ctx,v:unknown){
 }
 async function liveInvoice(ctx:Ctx,id:string,cur:Currency){
   const i=(await invoiceRows(ctx.db,[id]))[0];
-  if(!i||i.currency!==cur||!['open','partial','paid'].includes(i.status)||!await ctx.db.prepare(MANAGED).bind(id).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('confirmed invoice unavailable','invalid_state');
+  // قرار أحمد 4 Dec 2026: اختلاف العملة سبب مستقل — خطوة الإصلاح مختلفة («اختار نفس عملة الفاتورة») عن «السجل مش في حالة».
+  if(i&&i.currency!==cur)return invalid('credit note currency differs from invoice currency','currency_mismatch','currency');
+  if(!i||!['open','partial','paid'].includes(i.status)||!await ctx.db.prepare(MANAGED).bind(id).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('confirmed invoice unavailable','invalid_state');
   return i;
 }
 function guardInvoice(ctx:Ctx,i:Awaited<ReturnType<typeof liveInvoice>>){

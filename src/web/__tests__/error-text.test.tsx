@@ -24,9 +24,17 @@ describe('نص سبب الخطأ', () => {
     expect(reasonText('period_locked')).toBe('الشهر ده مقفول فمينفعش تتسجل فيه. لو المستند لازم يفضل في الشهر ده، كلّم المالك. ولو التاريخ نفسه غلط، راجعه مع المحاسب المسؤول.');
     expect(reasonText('not_permitted')).toBe('حسابك ملوش صلاحية يعمل العملية دي. لو محتاجها كلّم المالك أو المحاسب المسؤول.');
     expect(reasonText('duplicate_record')).toBe('السجل ده موجود قبل كده. راجع السجل الموجود قبل ما تضيفه تاني.');
-    expect(reasonText('field_required')).toBe('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');
-    expect(reasonText('field_invalid_format')).toBe('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');
+    // قاعدة أحمد 4 Dec 2026: كل سبب بنص عربي واحد وخطوة إصلاح واحدة — ممنوع سببين بنفس النص.
+    expect(reasonText('field_required')).toBe('فيه خانة مطلوبة فاضية. اكتبها وبعدها احفظ.');
+    expect(reasonText('field_invalid_format')).toBe('القيمة في الخانة مش بالصيغة الصح. صحّحها وبعدها احفظ.');
+    expect(reasonText('currency_mismatch')).toBe('العملة مختلفة عن عملة الفاتورة. اختار نفس عملة الفاتورة وبعدها كمّل.');
     expect(reasonText('unexpected')).toBe('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.');
+  });
+
+  it('كل_سبب_في_القاموس_ليه_نص_عربي_مختلف_ومفيش_سببين_بنفس_النص', () => {
+    const texts = API_ERROR_REASONS.map((r) => reasonText(r));
+    for (const t of texts) expect(t).toMatch(/[\u0600-\u06FF]/);
+    expect(new Set(texts).size).toBe(texts.length);
   });
 
   it('بيسمّي_الحقل_المعروف_من_غير_كود_داخلي', () => {

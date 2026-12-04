@@ -16,7 +16,7 @@ function same(a:Application,lot:string,invoice:string,cur:Currency,n:number,acto
 async function liveTarget(ctx:Ctx,id:string,origin:string,cur:Currency){
   const i=(await invoiceRows(ctx.db,[id]))[0],l=await creditLot(ctx.db,origin);
   // T-3 (QA 4 Dec 2026): اختلاف العملة سبب منفصل عن «السجل مش في حالة تسمح»، عشان الرسالة تقول للمستخدم يعمل إيه.
-  if(i&&l&&i.family_id===l.family_id&&(i.currency!==cur||l.currency!==cur))return invalid('currency mismatch between invoice, credit lot and request','field_invalid_format','currency');
+  if(i&&l&&i.family_id===l.family_id&&(i.currency!==cur||l.currency!==cur))return invalid('currency mismatch between invoice, credit lot and request','currency_mismatch','currency');
   if(!i||!l||i.family_id!==l.family_id||i.currency!==cur||l.currency!==cur||!await ctx.db.prepare(MANAGED).bind(id).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('credit or invoice unavailable','invalid_state');
   return {i,l};
 }

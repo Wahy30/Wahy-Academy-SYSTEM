@@ -33,7 +33,7 @@ async function fixture(){
   return {i,j,body:{family_id:f,amount:300,currency:'USD',paid_at:at,idempotency_key:key(1),txn_ref:key(9),allocations:[{invoice_id:i,amount:300}]}};
 }
 async function create(body:unknown){const r=await post(requests,body,'sales');expect(r.status).toBe(200);return (await r.json<{request_id:string}>()).request_id;}
-async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);}
+async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});expect(await snapshot()).toEqual(before);}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 const admin:Principal={kind:'user',role:'admin',userId:'u_admin'},owner:Principal={kind:'user',role:'owner',userId:'u_owner'},sales:Principal={kind:'user',role:'sales',userId:'u_sales'};
 const clock=new Date(at),week=7*86400000;

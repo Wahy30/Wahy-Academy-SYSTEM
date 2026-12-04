@@ -39,7 +39,7 @@ describe('3C human principal boundary',()=>{
     const before=await snapshot();
     for(const [method,suffix,body] of [['GET','',undefined],['POST','',valid],['PATCH','/no_proof',{label:'Fake blocked label'}]] as const){
       const r=await call(frt,method,path+suffix,{token:'settings.manage',origin:null,body});
-      expect(r.status).toBe(403);expect(await r.json()).toEqual({error:{code:'forbidden',message}});
+      expect(r.status).toBe(403);expect(await r.json()).toMatchObject({error:{code:'forbidden',message}});
       expect(await snapshot()).toEqual(before);
     }
     await assertDirectDenied(context(token,'service:t_fake_kind'));

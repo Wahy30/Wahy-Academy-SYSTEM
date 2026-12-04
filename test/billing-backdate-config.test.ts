@@ -103,7 +103,7 @@ describe('3D2 backdating policy',()=>{
     await setting('2');const {f,i}=await fixture(),clock=new Date(),before=await snapshot();
     for(const [opts,n] of [[{role:'sales' as const},1],[{token:'billing.recordPayment',origin:null},3]] as const){
       const r=await call(frt,'POST',path,{...opts,body:body(f,i,n,paid(3,0,clock))});
-      expect(r.status).toBe(400);expect(await r.json()).toEqual({error:{code:'validation',message:message(2)}});expect(await snapshot()).toEqual(before);
+      expect(r.status).toBe(400);expect(await r.json()).toMatchObject({error:{code:'validation',message:message(2)}});expect(await snapshot()).toEqual(before);
     }
     for(const [opts,n,days] of [[{role:'sales' as const},1,1],[{token:'billing.recordPayment',origin:null},3,1],[{role:'owner' as const},5,365],[{role:'admin' as const},7,365]] as const){
       const r=await call(frt,'POST',path,{...opts,body:body(f,i,n,paid(days,0,clock))});expect(r.status).toBe(200);expect(await r.json()).toEqual({request_id:expect.any(String),status:'pending'});

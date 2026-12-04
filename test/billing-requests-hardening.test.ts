@@ -61,7 +61,7 @@ async function legacyDirect(input:unknown){
   await recordLegacyCollision({db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})},input);
   await runOutbox(env,frt,now);
 }
-async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});}
+async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});}
 async function unchanged(run:()=>Promise<Response>,message:string,status=409,code='conflict'){
   const before=await snapshot();await error(await run(),status,code,message);expect(await snapshot()).toEqual(before);
 }

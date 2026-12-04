@@ -43,3 +43,12 @@ it('اسم الصفحة مش بيتكرر: عنوان الصفحة مخفي بص
   expect(decl('.screen-heading > div > h2', 'clip-path')).toBe('inset(50%)');
   expect(decl('.screen-heading > div > h2', 'position')).toBe('absolute');
 });
+
+// طلب أحمد 5 ديسمبر 2026 (عن طريق المنسق): أيقونة البيت لازم تفضل في النافبار على الديسكتوب كمان،
+// مش على الموبايل بس، وتروح على صفحة الأقسام (#/launcher) مش الداشبورد.
+it('زرار البيت موجود في النافبار على الديسكتوب وفي الموبايل، وبيروح على صفحة الأقسام', () => {
+  const src = readFileSync(new NodeURL('../shell/ShellBar.tsx', import.meta.url), 'utf8');
+  expect(src).not.toMatch(/owlBar\s*\?\s*null\s*:\s*<button[^>]*shell-home/);
+  expect(src).toMatch(/<button[^>]*className="shell-home"[^>]*onClick=\{\(\) => onNavigate\('launcher'\)\}/);
+  expect(decl('.shell-bar.odoo-shell .shell-home', 'align-self')).toBe('center');
+});

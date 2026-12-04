@@ -70,7 +70,8 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   </header>;
   // شريط أودو الجديد: هو الشريط نفسه، فمفيش خلفية داكنة ولا أيقونة بيت ولا اسم قسم فوقه
   return <header className={owlBar ? 'shell-bar odoo-shell' : 'shell-bar'} ref={bar}>
-    {owlBar ? null : <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('launcher')}><Icon name="home" size={19} /></button>}
+    {/* زرار البيت على الديسكتوب كمان (طلب أحمد 5 ديسمبر): أول عنصر على اليمين جنب الشعار، بيروح على صفحة الأقسام */}
+    <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('launcher')}><Icon name="home" size={19} /></button>
     {/* صفحة الأقسام (#/launcher) مالهاش تابات أقسام ولا اسم قسم فوقها (طلب أحمد 4 ديسمبر) */}
     {!owlBar && <span className="shell-section-name">{section.label}</span>}
     {owlBar

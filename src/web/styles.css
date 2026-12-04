@@ -503,6 +503,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-bar.odoo-shell { background: transparent; padding: 0; gap: 0; align-items: stretch; height: auto; }
 .shell-bar.odoo-shell .odoo-navbar-host { flex: 1; min-width: 0; }
 .shell-bar.odoo-shell .shell-trailing { background: var(--brand); padding-inline: 10px; }
+.shell-bar.odoo-shell .shell-home { align-self: center; margin-inline: 8px; }
 .shell-bar.odoo-shell .shell-user-menu { z-index: 60; }
 .odoo-navbar-host .o_main_navbar { border-radius: 0; }
 

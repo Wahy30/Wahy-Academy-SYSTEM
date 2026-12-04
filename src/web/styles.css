@@ -167,8 +167,8 @@ td.cell-actions button.link + button.link { margin-inline-start: .25rem; }
 /* الترقيم: عمود # أول كل جدول */
 table { counter-reset: row var(--row-start, 0); }
 table > tbody > tr { counter-increment: row; }
-table > thead > tr::before { content: '#'; display: table-cell; width: 3rem; padding: .75rem .9rem; background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: .78rem; border-bottom: 1px solid var(--border); text-align: center; }
-table > tbody > tr::before { content: counter(row); display: table-cell; width: 3rem; padding: .75rem .5rem; color: var(--muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; border-bottom: 1px solid var(--border); vertical-align: middle; }
+table > thead > tr::before { content: '#'; display: table-cell; width: 3rem; padding: .45rem .9rem; line-height: 1; background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: .78rem; border-bottom: 1px solid var(--border); text-align: center; }
+table > tbody > tr::before { content: counter(row); display: table-cell; width: 3rem; padding: .22rem .5rem; line-height: 1; color: var(--muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table > tbody > tr:last-child::before { border-bottom: 0; }
 table.no-number > thead > tr::before, table.no-number > tbody > tr::before { content: none; display: none; }
 

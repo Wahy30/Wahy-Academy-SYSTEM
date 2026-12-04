@@ -30,7 +30,7 @@ export async function families(me:Me,signal:AbortSignal,cursor?:string,name?:str
   const r=await listFamilies(me,{stage:'',phone:'',...(name?{name}:{}),...(cursor?{cursor}:{})},signal);if(!r||!Array.isArray(r.families)||(r.next_cursor!==null&&typeof r.next_cursor!=='string'))throw bad();
   // صف واحد بمعرّف مش ULID (بيانات اختبار اتزرعت في الستيدج) مش بيسقّط الشاشة كلها: المعرّف ده السيرفر بيرفضه
   // أصلًا فمستحيل يتفوتر، فبيتشال من الاختيار بدل ما «إصدار فاتورة» تبقى غير متاحة للمالك (QA 5 ديسمبر).
-  const rows=r.families.filter((f):f is {id:string;parent_name?:unknown}=>!!f&&validId((f as {id?:unknown}).id)).map(f=>({id:f.id,name:text(f.parent_name)}));
+  const rows=r.families.filter(f=>!!f&&validId(f.id)).map(f=>({id:f.id,name:text(f.parent_name)}));
   return {rows,next:r.next_cursor};
 }
 export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<FamilyData>{

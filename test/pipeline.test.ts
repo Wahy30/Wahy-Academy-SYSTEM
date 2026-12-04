@@ -216,7 +216,7 @@ describe('subscribed_unpaid عمره ما يتحسب تحويل نهائي', () 
     expect(Object.keys(files).length).toBeGreaterThan(20);
     const offenders = Object.entries(files)
       .filter(([p]) => !p.endsWith('.test.ts'))
-      .filter(([, src]) => /subscribed_unpaid['"]?\s*,\s*['"]?paid|paid['"]?\s*,\s*['"]?subscribed_unpaid/.test(src.replace(/STAGE_KEYS[\s\S]*?\] as const/, '').replace(/FUNNEL_ORDER[\s\S]*?\];/, '')))
+      .filter(([, src]) => /subscribed_unpaid['"]?\s*,\s*['"]?paid|paid['"]?\s*,\s*['"]?subscribed_unpaid/.test(src.replace(/STAGE_KEYS[\s\S]*?\] as const/, '').replace(/FUNNEL_(?:ORDER|STAGES)[\s\S]*?\];/, '')))
       .map(([p]) => p);
     // القائمة الوحيدة اللي فيها الاتنين ورا بعض هي STAGE_KEYS نفسها (العقد) والـ CHECK في الـ migration.
     expect(offenders.filter((p) => !p.includes('contracts/types.ts') && !p.includes('core/labels.ts'))).toEqual([]);

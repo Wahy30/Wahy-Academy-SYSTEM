@@ -127,7 +127,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
 
       {health && <Panel id="dash-health-h" title="تنبيهات النظام" hint="المهام المجدولة والأحداث" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>
         <State r={sys.resource} retry={sys.reload}>{h => <ul className="dash-list dash-health">
-          {([['المهام الدورية (كل ٥ دقايق)', h.cron.every5m.status, HEALTH[h.cron.every5m.status]], ['المهام اليومية', h.cron.daily.status, HEALTH[h.cron.daily.status]], ['الأحداث', h.events.status, HEALTH[h.events.status]], ['المهام المجدولة', h.jobs.status, HEALTH[h.jobs.status]], ['الأرقام اليومية', h.dailyStats.status, HEALTH[h.dailyStats.status]], ['تنبيهات مفتوحة', h.alerts.status, h.alerts.status === 'ok' ? 'سليم' : 'يحتاج انتباه']] as [string, HealthStatus, string][]).map(([l, s, label]) =>
+          {([['المهام الدورية (كل ٥ دقايق)', h.cron.every5m.status, HEALTH[h.cron.every5m.status]], ['المهام اليومية', h.cron.daily.status, HEALTH[h.cron.daily.status]], ['الأحداث', h.events.status, HEALTH[h.events.status]], ['المهام المجدولة', h.jobs.status, HEALTH[h.jobs.status]], ['الأرقام اليومية', h.dailyStats.status, HEALTH[h.dailyStats.status]], ['تنبيهات مفتوحة', h.alerts.status, h.alerts.status === 'ok' ? 'سليم' : 'محتاج متابعة']] as [string, HealthStatus, string][]).map(([l, s, label]) =>
             <li key={l} className={'h-' + s}><strong>{l}</strong><span>{label}</span></li>)}
           {h.events.failed !== null && h.events.failed > 0 && <li className="h-failed"><strong>أحداث فشلت نهائيًا</strong><span>{numberText(h.events.failed)}</span></li>}
         </ul>}</State>

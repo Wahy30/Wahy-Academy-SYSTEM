@@ -468,7 +468,9 @@ th.cell-actions { background: var(--surface-2); }
 /* ---------- الشل المشترك (مواصفة أحمد، 4 ديسمبر 2026) ----------
    شريط قسم 48px بلون القسم، وتحته «شريط التحكم» 88px (مسار 44 + بحث/فلاتر/ندّافة 44)،
    والقسم بيعلن قائمته من sections.ts وبيرسم محتواه بس. */
-.app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+.app-shell { display: flex; flex-direction: column; min-height: 100vh; min-width: 0; }
+html, body { overflow-x: clip; max-width: 100%; }
+html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem; height: var(--shell-bar-h); padding: 0 16px; background: var(--brand); color: #fff; }
 .shell-bar .shell-home { flex: none; width: 34px; min-height: 34px; padding: 0; display: grid; place-items: center; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; }
 .shell-bar .shell-home:hover:not(:disabled) { background: #ffffff33; color: #fff; }
@@ -497,7 +499,7 @@ th.cell-actions { background: var(--surface-2); }
 .shell-user-menu { inset-inline-start: auto; inset-inline-end: 0; }
 
 /* شريط التحكم: صف المسار 44px + صف البحث والفلاتر والندّافة 44px = 88px، ونفس حشو المحتوى */
-.control-panel { background: var(--surface); border-bottom: 1px solid var(--border); padding: 5px 16px; }
+.control-panel { position: sticky; top: var(--shell-bar-h); z-index: 25; background: var(--surface); border-bottom: 1px solid var(--border); padding: 5px 16px; }
 .cp-top { display: flex; align-items: center; gap: 1rem; min-height: 30px; }
 .cp-crumbs { display: flex; align-items: center; gap: .35rem; min-width: 0; flex: 1; overflow: hidden; }
 .cp-crumb { background: transparent; border: 0; box-shadow: none; color: var(--muted); font-weight: 600; font-size: .8rem; padding: .2rem .2rem; min-height: 26px; white-space: nowrap; }
@@ -531,7 +533,6 @@ th.cell-actions { background: var(--surface-2); }
 .cp-pager button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-hover); }
 .cp-range { font-size: .82rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; padding: 0 .35rem; white-space: nowrap; }
 .cp-bottom .disabled-reason { position: absolute; }
-.control-panel { position: relative; }
 @media (max-width: 900px) {
   .control-panel { padding: 0 1rem; }
   .cp-top, .cp-bottom { min-height: 0; padding: .4rem 0; flex-wrap: wrap; }
@@ -550,7 +551,8 @@ th.cell-actions { background: var(--surface-2); }
 .families-table.force-cards td[data-label="الأسرة"]::before { display: none; }
 .families-table.force-cards td:first-child { position: static; background: transparent; }
 /* كل صفحات النظام في nav واحد مخفي بصريًا: تنقّل مباشر بدون ما يبان في الشكل */
-.shell-all-pages { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* مخفي تمامًا: مكانش في الـflow لكن أزراره الممدودة كانت بتوسّع عرض الصفحة على الموبايل (QA جيميناي 4 ديسمبر) */
+.shell-all-pages { display: none; }
 /* القوايم المخفية بـ hidden لازم تختفي فعلاً: قاعدة display: grid بتغلب [hidden] الافتراضي */
 .shell-drop[hidden], .shell-all-pages[hidden] { display: none; }
 /* <details> المقفول لازم يخفي محتواه: قاعدة display: grid على الجسم بتغلب سلوك المتصفح */
@@ -567,7 +569,7 @@ th.cell-actions { background: var(--surface-2); }
 /* ---------- الليست الموحد (4 ديسمبر 2026) ---------- */
 .list-view { width: 100%; min-width: 0; }
 .lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
-.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
+.lv-table thead th { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
 .lv-table tbody td { height: var(--list-row-h); padding: 0 .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .lv-table tbody tr:hover { background: var(--brand-soft); }
 .lv-table tbody tr.lv-selected { background: var(--brand-soft); }
@@ -593,3 +595,5 @@ th.cell-actions { background: var(--surface-2); }
 }
 /* «المزيد» قائمة ثابتة على الشاشة: مش جوه القائمة القابلة للسحب فمش بتتقص */
 .shell-drop.shell-more-menu { position: fixed; inset-inline-start: auto; z-index: 60; max-height: 70vh; overflow-y: auto; }
+/* QA: اسم القسم/الصفحة كان بيتكرر مرتين (مسار شريط التحكم + عنوان الصفحة) — العنوان بقى مخفي بصريًا وبيفضل لقارئ الشاشة */
+.screen-heading > div > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

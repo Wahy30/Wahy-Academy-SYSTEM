@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Page } from '../access';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
@@ -38,19 +38,26 @@ export function PanelHost({ page, args, onNavigate, children }: { page: Page; ar
   const [store] = useState<Store>(() => ({ set: setCfg })); // مرجع ثابت: لو اتغير كل رندر هيحصل حلقة تحديث
   const route = page + ':' + JSON.stringify(args);
   useEffect(() => { setCfg(null); }, [route]); // صفحة جديدة = شريط جديد (مفيش شريط صفحة قديمة)
+  // ارتفاع شريط التحكم الثابت: رأس الجدول الثابت والـscroll-padding بيقفوا تحته بالظبط (بيتغير لو الشريط لفّ سطر).
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = panel.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--cp-h', el.offsetHeight + 'px'));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
   return <PanelCtx.Provider value={store}>
-    <ControlPanel page={page} args={args} cfg={cfg} onNavigate={onNavigate} />
+    <ControlPanel innerRef={panel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} />
     {children}
   </PanelCtx.Provider>;
 }
 
 const range = (p: PagerInfo) => `${p.from}-${p.to} / ${p.total === undefined ? '؟' : p.total}`;
 
-export function ControlPanel({ page, args, cfg, onNavigate }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void }) {
+export function ControlPanel({ page, args, cfg, onNavigate, innerRef }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: RefObject<HTMLElement | null> }) {
   const section = sectionForRoute(page, args);
   const crumbs: Crumb[] = [{ label: section.label, page: section.home }, { label: pageLabel(page), page, args }, ...(cfg?.record ? [cfg.record] : [])];
   const favReason = cfg?.favorites?.reason ?? null;
-  return <section className="control-panel" aria-label="شريط التحكم">
+  return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
     <div className="cp-top">
       <nav className="cp-crumbs" aria-label="مسار التنقل">
         {crumbs.map((c, i) => i === crumbs.length - 1

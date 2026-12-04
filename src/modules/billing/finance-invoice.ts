@@ -25,7 +25,7 @@ export async function invoicePolicy(ctx: Ctx) {
 /** Scoped missing = 404 without revealing whether a non-live family's draft exists. */
 async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
   const d = await draftRow(ctx.db, id);
-  if (!d || !await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()) return notFound('draft unavailable');
+  if (!d || !await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()) return notFound('draft unavailable','invalid_state');
   return d;
 }
 /** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. بتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. المسودة البديلة بتحمل مرجع فاتورتها الأصلية (0137) ومرجعها origin_invoice_id عشان الشاشة توصّلها. */
@@ -48,7 +48,7 @@ const fingerprint = (f: DraftFacts) => sha256(JSON.stringify([f.family_id, f.per
 const requestByKey = (db: D1Database, key: string) => db.prepare('SELECT draft_id,request_hash,created_by FROM invoice_draft_requests WHERE key_hash=?1').bind(key).first<{ draft_id: string; request_hash: string; created_by: string }>();
 async function replay(ctx: Ctx, key: string, hash: string) {
   const old = await requestByKey(ctx.db, key); if (!old) return null;
-  if (old.request_hash !== hash || old.created_by !== ctx.tx.actor) return conflict('invoice draft replay differs');
+  if (old.request_hash !== hash || old.created_by !== ctx.tx.actor) return conflict('invoice draft replay differs','record_changed');
   await liveDraft(ctx, old.draft_id); // I03: a replay never acknowledges a draft whose family is no longer live
   return { draft_id: old.draft_id };
 }
@@ -139,7 +139,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
       const d = await ctx.db.prepare('SELECT id FROM invoice_drafts WHERE id=?1').bind(invoiceId).first();
       if (d) return conflict('الفاتورة دي لسه مسودة، ما اتصدرتش أصلًا — عدّلها من شاشة الإصدار على طول، مفيش حاجة تترجّع.');
     }
-    return notFound('invoice unavailable');
+    return notFound('invoice unavailable','invalid_state');
   }
   const fam = await ctx.db.prepare('SELECT deleted_at, merged_into_id, anonymized_at FROM families WHERE id=?1').bind(inv!.family_id).first<{ deleted_at: string | null; merged_into_id: string | null; anonymized_at: string | null }>();
   if (!fam || fam.deleted_at !== null || fam.merged_into_id !== null || fam.anonymized_at !== null)
@@ -186,5 +186,5 @@ export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   body(input);
   const issued = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first();
   if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.');
-  throw notFound('invoice unavailable');
+  throw notFound('invoice unavailable','invalid_state');
 }

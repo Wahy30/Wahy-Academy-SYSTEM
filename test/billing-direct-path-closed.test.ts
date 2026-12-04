@@ -27,7 +27,8 @@ const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY 
 const financial=async()=>({payments:await rows('payments'),allocations:await rows('payment_allocations'),invoices:await rows('invoices'),lines:await rows('invoice_lines'),events:await rows('events'),markers:await rows('event_handlers_done'),families:await rows('families'),history:await rows('stage_history')});
 const snapshot=async()=>({financial:await financial(),requests:await rows('payment_requests'),requested:await rows('payment_request_allocations'),audit:await rows('audit_log')});
 async function denied(run:()=>Promise<Response>,expected=message,status=403,code='forbidden'){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message:expected}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);// عقد رسائل الخطأ: رفض الدور بيحمل سبب not_permitted؛ رفض توكن الخدمة مالوش سبب (مسار تاني)
+  expect(await r.json()).toEqual({error:{code,message:expected,...(expected.startsWith('token ')?{}:{reason:'not_permitted'})}});expect(await snapshot()).toEqual(before);
 }
 describe('E4 direct payment is human administration only',()=>{
   it('sales cannot record a valid direct payment or probe validation, but can create and read its pending request',async()=>{

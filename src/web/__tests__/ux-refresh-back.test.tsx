@@ -109,22 +109,23 @@ describe('session survival (C5/C15)', () => {
 });
 
 describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
-  it('boot with a hash the role cannot open lands on home with the hash replaced (H1)', async () => {
+  // قرار أحمد 4 Dec 2026: المسار المحظور مابيتحولش للرئيسية بصمت — رسالة واضحة والرابط يفضل زي ما هو.
+  it('boot with a hash the role cannot open keeps the link and shows the reason (H1)', async () => {
     window.history.replaceState(null, '', '/#/users'); // المستخدمين: users.manage — المدرس ممنوع
     const teacher = (): Me => ({ user: { id: 'fictional-teacher', name: 'معلم تجريبي', username: 'fteacher', role: 'teacher', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.teacher) });
     vi.stubGlobal('fetch', baseMocks(async () => response(teacher())));
     await render(<App />);
-    expect(title()).not.toBe('المستخدمين'); // مفيش شاشة مالك/إدارة اتعرضت
-    expect(window.location.hash).toBe('#/');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك'); // مفيش شاشة مالك/إدارة اتعرضت
+    expect(window.location.hash).toBe('#/users'); // الرابط بيفضل زي ما المستخدم فتحه
   });
-  it('popstate to a forbidden page goes home (H1)', async () => {
+  it('popstate to a forbidden page keeps the link and shows the reason (H1)', async () => {
     const teacher = (): Me => ({ user: { id: 'fictional-teacher', name: 'معلم تجريبي', username: 'fteacher', role: 'teacher', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.teacher) });
     vi.stubGlobal('fetch', baseMocks(async () => response(teacher())));
     await render(<App />);
     window.history.pushState({ who: 'fictional-teacher' }, '', '#/users');
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(title()).not.toBe('المستخدمين');
-    expect(window.location.hash).toBe('#/');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
+    expect(window.location.hash).toBe('#/users');
   });
   it('popstate to an entry tagged with a previous user goes home, never to that user\'s page (M4)', async () => {
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
@@ -153,14 +154,14 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     expect(title()).toBe('المستخدمين'); // الرابط اتحافظ عليه
     expect((window.history.state as { who?: string } | null)?.who).toBe('fictional-user-a');
   });
-  it('boot with a page+tab the role cannot read goes home, hash replaced (B2/B4: #/reports?tab=ads as sales)', async () => {
+  it('boot with a page+tab the role cannot read keeps the link and shows the reason (B2/B4: #/reports?tab=ads as sales)', async () => {
     window.history.replaceState(null, '', '/#/reports?tab=ads');
     const sales = (): Me => ({ user: { id: 'fictional-sales', name: 'مبيعات تجريبي', username: 'fsales', role: 'sales', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.sales) });
     vi.stubGlobal('fetch', baseMocks(async () => response(sales())));
     await render(<App />);
     // المبيعات reports.read=team مش all: الصفحة نفسها مقفولة له — ومفيش دور يفتح التقارير من غير قراءة الإعلانات (owner/admin/marketing بس)، فسيناريو التاب الممنوع مش موجود أصلًا عند الطرف (B2 اتأكد إنه مش بق).
-    expect(title()).toBe('الرئيسية');
-    expect(window.location.hash).toBe('#/');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
+    expect(window.location.hash).toBe('#/reports?tab=ads');
   });
   it('real history.back() to a previous entry re-tagged as another user bounces home (M4/C1, real traversal)', async () => {
     window.history.replaceState(null, '', '/');

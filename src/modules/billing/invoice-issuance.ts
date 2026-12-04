@@ -18,28 +18,28 @@ interface Input{family_id:string;period_start:string;period_end:string;due_date:
 interface Receipt{invoice_id:string}
 interface Saved extends Receipt{request_hash:string;created_by:string;family_id:string;deleted_at:string|null}
 function obj(v:unknown,keys:readonly string[]):Record<string,unknown>{
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))return invalid('invalid invoice fields');
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))return invalid('invalid invoice fields','field_invalid_format');
   return v as Record<string,unknown>;
 }
-function id(v:unknown):string{if(!isId(v))return invalid('invalid invoice reference');return v;}
-function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid invoice date');return v;}
-function money(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice amount in minor units');return v;}
+function id(v:unknown):string{if(!isId(v))return invalid('invalid invoice reference','field_invalid_format');return v;}
+function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid invoice date','field_invalid_format');return v;}
+function money(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice amount in minor units','field_invalid_format');return v;}
 function normalize(input:unknown):Input{
   const v=obj(input,['family_id','period_start','period_end','due_date','currency','subtotal','discount_total','total','idempotency_key','lines']);
   const family_id=id(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date);
-  if(period_end<=period_start)return invalid('invalid invoice period');
-  if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required');
+  if(period_end<=period_start)return invalid('invalid invoice period','field_invalid_format');
+  if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required','field_invalid_format');
   const currency=v.currency as Currency,subtotal=money(v.subtotal,1),discount_total=money(v.discount_total),total=money(v.total,1);
-  if(discount_total>subtotal||total!==subtotal-discount_total)return invalid('invoice totals mismatch');
-  if(typeof v.idempotency_key!=='string'||!UUID.test(v.idempotency_key))return invalid('invoice idempotency key must be UUID v4');
-  if(!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>MAX_LINES)return invalid('expected 1–50 invoice lines');
+  if(discount_total>subtotal||total!==subtotal-discount_total)return invalid('invoice totals mismatch','field_invalid_format');
+  if(typeof v.idempotency_key!=='string'||!UUID.test(v.idempotency_key))return invalid('invoice idempotency key must be UUID v4','field_invalid_format');
+  if(!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>MAX_LINES)return invalid('expected 1–50 invoice lines','field_invalid_format');
   let remainingSubtotal=subtotal,remainingDiscount=discount_total;const seen=new Set<string>();
   const lines=Array.from(v.lines,(raw:unknown):Line=>{
     const l=obj(raw,['subscription_id','currency','amount','discount_amount']),subscription_id=id(l.subscription_id),amount=money(l.amount,1),discount_amount=money(l.discount_amount);
-    if(l.currency!==currency||seen.has(subscription_id)||discount_amount>amount||amount>remainingSubtotal||discount_amount>remainingDiscount)return invalid('invoice line currency, reference or totals mismatch');
+    if(l.currency!==currency||seen.has(subscription_id)||discount_amount>amount||amount>remainingSubtotal||discount_amount>remainingDiscount)return invalid('invoice line currency, reference or totals mismatch','field_invalid_format');
     seen.add(subscription_id);remainingSubtotal-=amount;remainingDiscount-=discount_amount;return {subscription_id,currency,amount,discount_amount};
   }).sort((a,b)=>a.subscription_id.localeCompare(b.subscription_id));
-  if(remainingSubtotal!==0||remainingDiscount!==0)return invalid('invoice line totals mismatch');
+  if(remainingSubtotal!==0||remainingDiscount!==0)return invalid('invoice line totals mismatch','field_invalid_format');
   return {family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,idempotency_key:v.idempotency_key.toLowerCase(),lines};
 }
 const ACTOR_SQL="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
@@ -47,7 +47,7 @@ const NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE fam
 const LINE_SQL="SELECT 1 FROM subscriptions WHERE id=?1 AND family_id=?2 AND currency=?3 AND deleted_at IS NULL AND start_date<?5 AND (end_date IS NULL OR end_date>?4) AND (end_date IS NULL OR end_date>start_date)";
 const byKey=(db:D1Database,key:string)=>db.prepare('SELECT r.invoice_id,r.request_hash,r.created_by,i.family_id,i.deleted_at FROM invoice_issuances r JOIN invoices i ON i.id=r.invoice_id WHERE r.idempotency_key_hash=?1').bind(key).first<Saved>();
 function replay(row:Saved,hash:string,actor:string,family:string):Receipt{
-  if(row.request_hash!==hash||row.created_by!==actor||row.family_id!==family||row.deleted_at!==null)return conflict('invoice issuance conflicts with existing records');
+  if(row.request_hash!==hash||row.created_by!==actor||row.family_id!==family||row.deleted_at!==null)return conflict('invoice issuance conflicts with existing records','record_changed');
   return {invoice_id:row.invoice_id};
 }
 /** Caller supplies all facts explicitly. Same actor + key + normalized input returns the original ID, even after payment status changes.
@@ -61,7 +61,7 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   const actor=ctx.tx.actor,actorArgs=[p.userId,p.role];
   if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first())throw new ApiError('forbidden','invoice issuer unavailable');
   const v=normalize(input),family=v.family_id;
-  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('family unavailable');
+  if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('family unavailable','invalid_state');
   const key=await sha256('invoice:key:'+v.idempotency_key);
   const hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
   const existing=await byKey(ctx.db,key);if(existing)return replay(existing,hash,actor,family);
@@ -73,10 +73,10 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
     if(!(e instanceof ApiError&&e.code==='conflict')&&!/billing_issuance_conflict|billing_family_closed|UNIQUE constraint failed: invoice_issuances\./i.test(String(e)))throw e;
     const winner=await byKey(ctx.db,key);
     if(winner){
-      if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable');
+      if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable','invalid_state');
       return replay(winner,hash,actor,family);
     }
-    return conflict('invoice issuance conflicts with existing records');
+    return conflict('invoice issuance conflicts with existing records','record_changed');
   }
   return {invoice_id:invoiceId};
 }
@@ -95,7 +95,7 @@ export async function guardReconciledInvoice(ctx:Ctx,id:string,requireSinglePost
     'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_invoice_posting_mismatches WHERE source_id=?1)',
   ];
   if(requireSinglePosting)checks.push("SELECT 1 WHERE (SELECT COUNT(*) FROM journal_entries WHERE source_type='invoice' AND source_id=?1)=1");
-  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(id).first())return conflict('invoice must reconcile before correction');ctx.tx.assert(sql,[id]);}
+  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(id).first())return conflict('invoice must reconcile before correction','invalid_state');ctx.tx.assert(sql,[id]);}
 }
 // AUD-010: the same three reconciliation predicates as guardReconciledInvoice(false),
 // checked over the complete, bounded ancestor set without one D1 round trip/guard per ancestor.
@@ -106,7 +106,7 @@ async function guardReconciledAncestors(ctx:Ctx,ids:string[]){
     "SELECT COUNT(DISTINCT source_id) FROM journal_entries WHERE source_type='invoice' AND posting_kind='issue' AND status='posted' AND source_id IN (SELECT value FROM json_each(?1)) HAVING COUNT(DISTINCT source_id)=json_array_length(?1)",
     "SELECT COUNT(*) FROM ledger_legacy_invoice_posting_mismatches WHERE source_id IN (SELECT value FROM json_each(?1)) HAVING COUNT(*)=0",
   ];
-  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(...args).first())return conflict('invoice must reconcile before correction');ctx.tx.assert(sql,args);}
+  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(...args).first())return conflict('invoice must reconcile before correction','invalid_state');ctx.tx.assert(sql,args);}
 }
 async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs:string[],draftId?:string):Promise<Receipt>{
   const family=v.family_id,actor=ctx.tx.actor;
@@ -114,12 +114,12 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   const periodArgs:(string|null)[]=[family,v.period_start,v.period_end,draftId??null,'[]',v.currency];
   const overlapSql=draftId===undefined?NO_OVERLAP_SQL:DRAFT_NO_OVERLAP_SQL;
   const overlaps=draftId===undefined?[]:(await ctx.db.prepare(OVERLAP_IDS_SQL+' ORDER BY i.id LIMIT 501').bind(...periodArgs).all<{id:string}>()).results;
-  if(overlaps.length>500)return conflict('invoice overlap review limit 500 exceeded');
+  if(overlaps.length>500)return conflict('invoice overlap review limit 500 exceeded','too_many_matches');
   if(draftId!==undefined)periodArgs[4]=JSON.stringify(overlaps.map(i=>i.id));
-  if(!await ctx.db.prepare(overlapSql).bind(...periodArgs).first())return conflict('invoice period already issued');
+  if(!await ctx.db.prepare(overlapSql).bind(...periodArgs).first())return conflict('invoice period already issued','duplicate_record');
   await guardReconciledAncestors(ctx,overlaps.map(i=>i.id));
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
-  for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch');
+  for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch','invalid_state');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await guardConfirmedInvoicePrices(ctx,v.lines.map(l=>l.subscription_id));
   ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
@@ -135,7 +135,7 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
     const m=await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,10) AS INTEGER)) AS m FROM (SELECT reference FROM invoices WHERE reference LIKE ?1 UNION ALL SELECT reference FROM invoice_drafts WHERE reference LIKE ?1)").bind(prefix+'%').first<{m:number|null}>();
     reference=prefix+String((m?.m??0)+1).padStart(5,'0');
   // الرقم الموروث بيتثبت جوه معاملة الإصدار نفسها؛ إعادة الإصدار في سنة مختلفة عن سنة الرقم ممنوعة برسالة واضحة (أصرم من أودو).
-  }else if(!reference.startsWith(prefix))return conflict('invoice year must match its number');
+  }else if(!reference.startsWith(prefix))return conflict('invoice year must match its number','field_invalid_format');
   // الحجز بتحديث واحد جوه معاملة الإصدار: الإدخال بلا رقم ثم UPDATE يربط الرقم بالصف؛ الفهرس الفريد (journal, reference) ضمان صارم،
   // والمسار بيعيد المحاولة كلها عند تعارض الفهرس (finance-api confirmInvoiceDraftRoute).
   ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,NULL,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10)",
@@ -156,7 +156,7 @@ export async function stageDraftInvoiceIssuance(ctx:Ctx,draftId:string,input:unk
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','invoice issuance requires human administration');
   const actorArgs=[p.userId,p.role],v=normalize(input),family=v.family_id;
-  if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable');
+  if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable','invalid_state');
   ctx.tx.assert("SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND d.currency=?3 AND d.period_start=?4 AND d.period_end=?5 AND d.due_date=?6 AND d.subtotal=?7 AND d.discount_total=?8 AND d.total=?9 AND h.status='draft'",[id(draftId),family,v.currency,v.period_start,v.period_end,v.due_date,v.subtotal,v.discount_total,v.total]);
   const key=await sha256('invoice:draft:'+draftId),hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
   return stageInvoiceRows(ctx,v,key,hash,actorArgs,draftId);

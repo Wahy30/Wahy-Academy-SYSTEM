@@ -39,12 +39,12 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   if(reason!==null)requireAccountingReason('payroll_defer',reason);
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');
-  if(reason===null&&await isPeriodLocked(ctx.db,e.period_end))return conflict('payroll period locked; explicit deferral required');
+  if(reason===null&&await isPeriodLocked(ctx.db,e.period_end))return conflict('payroll period locked; explicit deferral required','period_locked');
   const day=reason===null?e.period_end:await deferralDay(ctx,e.period_end),category=await expenseCategory(ctx,e.category_code);
   await guardPayrollTeacher(ctx,e.teacher_id);
   const overlap=PAYROLL_OVERLAP_SQL;
   const args=[e.teacher_id,id,e.period_end,e.period_start];
-  if(await ctx.db.prepare(overlap).bind(...args).first())return conflict('payroll period overlaps confirmed document');
+  if(await ctx.db.prepare(overlap).bind(...args).first())return conflict('payroll period overlaps confirmed document','duplicate_record');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+overlap+')',args);
   guardActor(ctx,actor);guardPayroll(ctx,e);
   const j=await stageExpenseAccrual(ctx,'payroll_accrual',id,'confirm',day,e.currency,e.amount,category,'salary_payable');

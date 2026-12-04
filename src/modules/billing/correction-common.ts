@@ -14,13 +14,13 @@ export const correctionConflict=(e:unknown)=>ledgerConflict(e)||/billing_credit_
 export async function enabledSource(ctx:Ctx,type:string){
   if(await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(type).first())return;
   switch(type){
-    case 'expense':return conflict('expense ledger source disabled');
-    case 'expense_payment':return conflict('expense_payment ledger source disabled');
-    case 'payroll_accrual':return conflict('payroll_accrual ledger source disabled');
-    case 'payroll_payment':return conflict('payroll_payment ledger source disabled');
-    case 'journal_reversal':return conflict('journal_reversal ledger source disabled');
-    case 'ad_spend':return conflict('ad_spend ledger source disabled');
-    default:return conflict('correction ledger source disabled');
+    case 'expense':return conflict('expense ledger source disabled','invalid_state');
+    case 'expense_payment':return conflict('expense_payment ledger source disabled','invalid_state');
+    case 'payroll_accrual':return conflict('payroll_accrual ledger source disabled','invalid_state');
+    case 'payroll_payment':return conflict('payroll_payment ledger source disabled','invalid_state');
+    case 'journal_reversal':return conflict('journal_reversal ledger source disabled','invalid_state');
+    case 'ad_spend':return conflict('ad_spend ledger source disabled','invalid_state');
+    default:return conflict('correction ledger source disabled','invalid_state');
   }
 }
 export async function openDay(ctx:Ctx){

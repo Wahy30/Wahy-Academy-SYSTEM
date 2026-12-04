@@ -10,7 +10,11 @@ describe('invoice conflict message contract',()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({error:{code:'conflict',message:detail}}),{status:409})));
     await expect(api('POST','/billing/invoice-drafts',{},undefined,map)).rejects.toMatchObject({status:409,code:'conflict',safeConflictMessage:copy});
   });
+  // كود السبب المتوقع لكل حالة بالاسم (العقد الجديد: نفس الرسالة + reason)
+  const REASONS:Readonly<Record<string,string>>={'invoice draft replay differs':'record_changed','invoice period already issued':'duplicate_record','invoice ledger source disabled':'invalid_state'};
   it.skipIf(!integrated).each(cases)('pins server source %s / %s (integration only)',(file,detail,map,copy)=>{
-    expect((map as Readonly<Record<string,string>>)[detail]).toBe(copy);expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"')");
+    expect((map as Readonly<Record<string,string>>)[detail]).toBe(copy);
+    const reason=REASONS[detail];expect(reason,'reason for '+detail).toBeDefined();
+    expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"','"+reason+"')");
   });
 });

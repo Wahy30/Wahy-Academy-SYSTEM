@@ -95,13 +95,13 @@ export async function enterManualAdSpend(ctx:Ctx,input:unknown,opts:{requireOpen
   const n=minor(v.amount,kind==='base'?0:-Number.MAX_SAFE_INTEGER),reason=v.reason_code===null?null:code(v.reason_code),a=await activeAccount(ctx,k);
   if(kind==='adjustment'&&(n===0||reason===null))return invalid('nonzero adjustment and reason required');
   const old=await ctx.db.prepare('SELECT * FROM ad_spend_entries WHERE idempotency_key_hash=?1').bind(hash).first<AdSpendEntry>();
-  if(old){if(!sameKey(old,k)||old.amount!==n||old.kind!==kind||old.source!=='manual'||old.reason_code!==reason||old.created_by!==ctx.tx.actor)return conflict('manual spend replay differs');return {entry_id:old.id};}
+  if(old){if(!sameKey(old,k)||old.amount!==n||old.kind!==kind||old.source!=='manual'||old.reason_code!==reason||old.created_by!==ctx.tx.actor)return conflict('manual spend replay differs','record_changed');return {entry_id:old.id};}
   if(kind==='base'){if(reason!==null)return invalid('base spend must not have a reason');}else requireAccountingReason('ad_manual',reason);
-  if(opts.requireOpenPeriod&&await isPeriodLocked(ctx.db,k.day))return conflict('ad spend period locked');
+  if(opts.requireOpenPeriod&&await isPeriodLocked(ctx.db,k.day))return conflict('ad spend period locked','period_locked');
   const base=await ctx.db.prepare(BASE).bind(...KEY_ARGS(k)).first<AdSpendEntry>();
-  if(kind==='base'&&base)return conflict('manual base already recorded for this day: use an adjustment');
-  if(kind==='base'&&apiDay(a,k.day))return conflict('manual base not permitted');
-  if(kind==='adjustment'&&(!base||(apiDay(a,k.day)&&base.source!=='api')))return conflict('adjustment requires existing base');
+  if(kind==='base'&&base)return conflict('manual base already recorded for this day: use an adjustment','duplicate_record');
+  if(kind==='base'&&apiDay(a,k.day))return conflict('manual base not permitted','not_permitted');
+  if(kind==='adjustment'&&(!base||(apiDay(a,k.day)&&base.source!=='api')))return conflict('adjustment requires existing base','invalid_state');
   await guardLevel(ctx,k);guardActor(ctx,actor);guardAccount(ctx,a);
   ctx.tx.assert('SELECT 1 WHERE ('+BASE.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),base?.id??null]);
   if(opts.requireOpenPeriod)ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[k.day.slice(0,7)]);

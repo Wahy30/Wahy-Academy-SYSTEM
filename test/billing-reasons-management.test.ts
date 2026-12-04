@@ -20,9 +20,10 @@ const run=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args).run(
 const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY '+(table==='event_handlers_done'?'event_id,handler':'id')).all()).results;
 const snapshot=()=>Promise.all(['payment_rejection_reasons','payment_requests','payment_request_allocations','payments','payment_allocations','invoices','invoice_lines','events','event_handlers_done','stage_history','settings','audit_log'].map(rows));
 const business=()=>Promise.all(['payment_requests','payment_request_allocations','payments','payment_allocations','invoices','invoice_lines','events','event_handlers_done','stage_history','settings'].map(rows));
-async function fail(fn:()=>Promise<Response>,status:number,code:string,message?:string){
+async function fail(fn:()=>Promise<Response>,status:number,code:string,message?:string,reason?:string){
   const before=await snapshot(),r=await fn();expect(r.status).toBe(status);
-  expect(await r.json()).toEqual({error:{code,message:message??expect.any(String)}});expect(await snapshot()).toEqual(before);
+  // عقد رسائل الخطأ: رفض الدور بيحمل reason صريح لكل حالة؛ الباقي زي ما هو
+  expect(await r.json()).toEqual({error:{code,message:message??expect.any(String),...(reason?{reason}:{})}});expect(await snapshot()).toEqual(before);
 }
 async function audit(id:string){
   return (await env.DB.prepare("SELECT action,actor,before_json,after_json FROM audit_log WHERE entity=?1 AND entity_id=?2 ORDER BY at,id").bind(entity,id).all<{action:string;actor:string;before_json:string|null;after_json:string|null}>()).results;
@@ -83,8 +84,8 @@ async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<
 describe('3C catalog management permissions and validation',()=>{
   it.each(['sales','marketing','coordinator','teacher'] as const)('%s cannot list, create or patch',async role=>{
     const message='role "'+role+'" lacks "settings.manage"';
-    await fail(()=>send('GET','',{role}),403,'forbidden',message);
-    await fail(()=>post(valid,{role}),403,'forbidden',message);await fail(()=>patch('no_proof',{active:false},{role}),403,'forbidden',message);
+    await fail(()=>send('GET','',{role}),403,'forbidden',message,'not_permitted');
+    await fail(()=>post(valid,{role}),403,'forbidden',message,'not_permitted');await fail(()=>patch('no_proof',{active:false},{role}),403,'forbidden',message,'not_permitted');
   });
   it('anonymous and both scoped and unscoped service tokens are denied',async()=>{
     for(const opts of [{},{token:'billing.recordPayment',origin:null},{token:'settings.manage',origin:null}] as Options[]){

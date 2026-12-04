@@ -96,7 +96,7 @@ async function stageMappedLegacy(ctx:LedgerStageCtx,d:LegacyDocument,day:string,
   return stageJournal(ctx,{source_type:d.source_type,source_id:d.source_id,posting_kind:d.posting_kind,posting_date:day,currency:d.currency,reversal_of:null,lines});
 }
 export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;total:number;subtotal:number;discount_total:number}){
-  if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled');
+  if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled','invalid_state');
   const d:LegacyDocument={source_type:'invoice',source_id:id,posting_kind:'issue',currency:v.currency,instant:ctx.now.toISOString(),amount:v.total,gross:v.subtotal,discount:v.discount_total,valid:1};
   const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,debit,credit,currency:v.currency});
   const lines=[l('receivable',0,v.total,0),l('tuition',1,0,v.subtotal)];if(v.discount_total>0)lines.push(l('discount',1,v.discount_total,0));

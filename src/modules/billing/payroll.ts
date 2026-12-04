@@ -35,7 +35,7 @@ export function stagePayrollHistory(ctx:Ctx,id:string,version:number,status:Payr
 }
 const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM payroll_documents e JOIN payroll_history h ON h.payroll_id=e.id AND h.version=1 WHERE e.idempotency_key_hash=?1').bind(key).first<PayrollState>();
 function sameFacts(a:PayrollFacts,b:PayrollFacts){return FACTS.every(k=>a[k]===b[k]);}
-function replayCreate(e:PayrollState,f:PayrollFacts,actor:string){if(!sameFacts(e,f)||e.created_by!==actor)return conflict('payroll replay differs');return {payroll_id:e.payroll_id,version:1};}
+function replayCreate(e:PayrollState,f:PayrollFacts,actor:string){if(!sameFacts(e,f)||e.created_by!==actor)return conflict('payroll replay differs','record_changed');return {payroll_id:e.payroll_id,version:1};}
 export async function createPayroll(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll','idempotency_key']),f=payrollFacts(ctx,v.payroll),key=await correctionKey('payroll',v.idempotency_key),old=await firstByKey(ctx.db,key);
   if(old)return replayCreate(old,f,ctx.tx.actor);

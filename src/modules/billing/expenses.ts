@@ -42,7 +42,7 @@ export function stageExpenseHistory(ctx:Ctx,id:string,version:number,status:Expe
 }
 const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM expenses e JOIN expense_history h ON h.expense_id=e.id AND h.version=1 WHERE e.idempotency_key_hash=?1').bind(key).first<ExpenseState>();
 function sameFacts(a:ExpenseFacts,b:ExpenseFacts){return FACTS.every(k=>a[k]===b[k]);}
-function replayCreate(e:ExpenseState,f:ExpenseFacts,actor:string){if((!sameFacts(e,f)&&!sameFacts(e,normalizeExpenseReceipt(f,e.expense_id)))||e.created_by!==actor)return conflict('expense replay differs');return {expense_id:e.expense_id,version:1};}
+function replayCreate(e:ExpenseState,f:ExpenseFacts,actor:string){if((!sameFacts(e,f)&&!sameFacts(e,normalizeExpenseReceipt(f,e.expense_id)))||e.created_by!==actor)return conflict('expense replay differs','record_changed');return {expense_id:e.expense_id,version:1};}
 export async function createExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense','idempotency_key']),f=expenseFacts(ctx,v.expense),key=await correctionKey('expense',v.idempotency_key),old=await firstByKey(ctx.db,key);
   if(old)return replayCreate(old,f,ctx.tx.actor);
@@ -58,7 +58,7 @@ function expenseNotDraft(e:ExpenseState|null,version:number):never{
   if(e?.status==='voided')return conflict('voided expense is final');
   if(e?.status==='cancelled')return conflict('expense already cancelled');
   // Literal call: expense-conflict-source.test.tsx pins this exact message in this file.
-  return conflict('expense draft changed');
+  return conflict('expense draft changed','record_changed');
 }
 export async function reviseExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);

@@ -37,12 +37,12 @@ async function readReplay(ctx:Ctx,e:ExpenseState){if(!await ctx.db.prepare(VALID
 export async function confirmExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','deferral_reason']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await expenseState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
-  if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed');
+  if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed','record_changed');
   // t21: the creator or last editor cannot confirm their own draft (sole-owner exception OFF in ledger-common).
   const draftAuthor="SELECT created_by FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='draft'";
   const editor=await ctx.db.prepare(draftAuthor).bind(id,version).first<{created_by:string}>();
   const creator=await ctx.db.prepare('SELECT created_by FROM expenses WHERE id=?1').bind(id).first<{created_by:string}>();
-  if(!editor||!creator)return conflict('expense draft changed');
+  if(!editor||!creator)return conflict('expense draft changed','record_changed');
   let soleOwner=false;
   if(creator.created_by===ctx.tx.actor||editor.created_by===ctx.tx.actor){
     if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
@@ -53,7 +53,7 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
   if(reason!==null)requireAccountingReason('expense_defer',reason);
   await enabledSource(ctx,'expense');const today=cairoToday(ctx.now);
   if(e.expense_date>today)return conflict('expense date is in the future');
-  if(reason===null&&await isPeriodLocked(ctx.db,e.expense_date))return conflict('expense period locked; explicit deferral required');
+  if(reason===null&&await isPeriodLocked(ctx.db,e.expense_date))return conflict('expense period locked; explicit deferral required','period_locked');
   const day=reason===null?e.expense_date:await deferralDay(ctx,e.expense_date),category=await expenseCategory(ctx,e.category_code);
   guardActor(ctx,actor);guardExpense(ctx,e);
   const j=await stageExpenseAccrual(ctx,'expense',id,'confirm',day,e.currency,e.amount,category);

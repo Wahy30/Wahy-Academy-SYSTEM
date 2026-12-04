@@ -10,8 +10,12 @@ describe('expense conflict message contract',()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({error:{code:'conflict',message:detail}}),{status:409})));
     try{await api('POST','/billing/expenses',{},undefined,EXPENSE_CONFLICTS);throw Error('expected rejection');}catch(e){expect(errorText(e)).toBe(copy);}
   });
+  // كود السبب المتوقع لكل حالة بالاسم (العقد الجديد: نفس الرسالة + reason)
+  const REASONS:Readonly<Record<string,string>>={'expense replay differs':'record_changed','expense draft changed':'record_changed','expense period locked; explicit deferral required':'period_locked','ad spend period locked':'period_locked','manual spend replay differs':'record_changed','manual base not permitted':'not_permitted','manual base already recorded for this day: use an adjustment':'duplicate_record','adjustment requires existing base':'invalid_state','correction ledger source disabled':'invalid_state','expense ledger source disabled':'invalid_state','expense_payment ledger source disabled':'invalid_state','journal_reversal ledger source disabled':'invalid_state'};
   it.skipIf(!integrated).each(cases)('pins server source %s / %s (integration only)',(file,detail,copy)=>{
-    expect(EXPENSE_CONFLICTS[detail]).toBe(copy);expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"')");
+    expect(EXPENSE_CONFLICTS[detail]).toBe(copy);
+    const reason=REASONS[detail];expect(reason,'reason for '+detail).toBeDefined();
+    expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"','"+reason+"')");
   });
 });
 

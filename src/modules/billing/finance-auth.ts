@@ -1,7 +1,7 @@
 // Finance screens integration authorization (docs/CLAUDE-CODE-API-REQUESTS.md AC-G01/AC-G02). Pilot only, owner unconfirmed.
 // The route key alone is never enough: every administrative handler re-checks the full grant set of the real principal,
 // builds a billing.recordPayment/all service context only after that check, and then runs ledgerAuth (live users row).
-import { ApiError, type Authorization } from '../../contracts/api';
+import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import type { RouteHandler, Tx } from '../../contracts/module';
 import { scopeFor, type Permission } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
@@ -30,7 +30,7 @@ export const GATES = {
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;
 const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required'); };
-export const notFound = (message: string): never => { throw new ApiError('not_found', message); };
+export const notFound = (message: string, reason?: ApiErrorReason): never => { throw new ApiError('not_found', message, reason); };
 
 function routeAuth(c: C): Authorization {
   const auth = c.var.auth;

@@ -18,7 +18,7 @@ export const REASON_TEXT: Record<ApiErrorReason, string> = {
   recorder_cannot_reverse: 'مينفعش تلغي عملية انت سجلتها بنفسك. لازم حد تاني (المالك أو محاسب مسؤول) يعملها.',
   // تحقق — 400
   field_required: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
-  field_too_long: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
+  field_too_long: 'النص في الخانة أطول من المسموح. اختصره وبعدها احفظ.',
   field_invalid_format: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
   field_unknown: 'فيه بيانات مش متوقعة في الطلب. حمّل الصفحة تاني وجرّب، ولو بتتكرر كلّم الإدارة.',
   too_many_matches: 'فيه أكتر من 50 عملية شبه دي، ومراجعتها مرة واحدة مش آمنة. ضيّق البحث بالعائلة أو المبلغ وبعدها راجع.',
@@ -31,6 +31,9 @@ const FIELD_LABELS: Record<string, string> = {
   name: 'الاسم', label: 'الاسم', reason: 'السبب', title: 'العنوان', note: 'الملاحظة', notes: 'الملاحظات',
   amount: 'المبلغ', currency: 'العملة', period: 'الشهر', date: 'التاريخ', phone: 'رقم التليفون', email: 'البريد الإلكتروني',
   username: 'اسم المستخدم', code: 'الكود', number: 'الرقم', description: 'الوصف', allocations: 'توزيعات الدفعة',
+  // أسماء الحقول اللي بتظهر للموظف فعلًا في الشاشات (قائمة المالك المصححة، 4 Dec 2026)
+  account_id: 'الحساب المستلم', duplicate_ack: 'الإقرار', reason_code: 'سبب الرفض', reason_note: 'الملاحظة',
+  requester_user_id: 'مقدم الطلب', status: 'الحالة',
 };
 
 const isReason = (v: unknown): v is ApiErrorReason => typeof v === 'string' && (API_ERROR_REASONS as readonly string[]).includes(v);

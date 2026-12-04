@@ -26,9 +26,22 @@
 .billing-scroll { max-width: 100%; overflow: auto; border: 1px solid #e8ddc7; border-radius: 12px; margin-block: .85rem; }
 .billing-scroll .screen-table-scroll { overflow: visible; }
 .billing-scroll table { min-width: 40rem; border-radius: 0; background: #fff; }
+.billing-scroll th { white-space: nowrap; }
+.billing-scroll .cell-date { white-space: nowrap; }
+.billing-scroll .cell-id { white-space: nowrap; overflow-wrap: normal; }
 .billing-scroll th { background: #f3ead6; color: #61491e; font-size: .83rem; white-space: nowrap; }
 .billing-scroll td, .billing-scroll th { padding: .85rem .9rem; vertical-align: middle; border-block-end: 1px solid #eee7db; }
 .billing-scroll tbody tr:last-child td { border-block-end: 0; }
+
+/* QA على 02k: الجدول (٧٤١px) أوسع من الغلاف (٦٣٠px) عند 1024 ← سكرول داخلي.
+   تحت 1100px: شيل الـ min-width وضيّق الحشو عشان الجدول يدخل الغلاف، وخلية الحالة تفضل nowrap. */
+@media (max-width: 1100px) {
+  .billing-scroll.overdue-table table { min-width: 0; }
+  .billing-scroll.overdue-table td, .billing-scroll.overdue-table th { padding: .5rem .45rem; font-size: .8rem; }
+  .billing-scroll.overdue-table .cell-status { min-width: 5.5rem; }
+  /* QA على 02l: رقم الفاتورة (ULID بعرض كامل) كان بيقصّ العمود ويوسّع الجدول — اقتطاع بنقاط + title بالكامل. */
+  .billing-scroll.overdue-table .cell-id { display: inline-block; max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+}
 .billing-scroll tbody tr:hover { background: #fcf9f2; }
 .billing-money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: #2e342b; display: inline-block; letter-spacing: .015em; }
 .billing-id { font-size: .76rem; overflow-wrap: anywhere; word-break: break-word; color: #6c6254; font-variant-numeric: tabular-nums; }
@@ -111,6 +124,10 @@
 .billing-scroll tbody tr,.reports-desktop-reasons tbody tr,.followup-desktop tbody tr { height:60px; }
 .billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within,.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within,.followup-desktop tbody tr:hover,.followup-desktop tbody tr:focus-within { background:#F0F6F3; }
 .billing-money,.billing-unavailable-inline { white-space:normal; overflow-wrap:anywhere; }
+/* مراجعة QA موبايل (D-V1): جوه الجداول المبلغ بالعملة يفضل سطر واحد — اللف كان بيكسر «40.00 USD» على 4 سطور؛ الزيادة في العرض بتتحول لسكرول أفقي جوه الكارت */
+.billing-scroll .billing-money { white-space:nowrap; overflow-wrap:normal; }
+/* وكمان رؤوس الأعمدة — قاعدة السطر 113 فوق (white-space:normal+overflow-wrap:anywhere) كانت بتكسر «الإجمالي» نصّين. اللف على حدود الكلمات بس في كل العروض (D1: nowrap الكامل كان بيوسّع الجدول ويطلّع سكرول على لابتوب 1024-1280) — كلمة واحدة طويلة بتوسّع العمود والكارت بيسكرول أفقيًا */
+.billing-scroll thead th { white-space:normal; overflow-wrap:normal; }
 .billing-row-card dd,.reports-reason-card dd,.followup-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 .billing-row-card dl>div,.reports-reason-card dl>div,.followup-card dl>div { align-items:baseline; }
 @media(max-width:640px){
@@ -246,3 +263,17 @@
 .billing-price-list li { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.5rem 0; border-block-end:1px solid var(--border); }
 .billing-price-list li:last-child { border-block-end:0; }
 .billing-screen .billing-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+.expense-draft-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.expense-draft-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--border,#e5e7eb)}
+@media (max-width:480px){.expense-draft-list li{flex-direction:column;align-items:stretch}.expense-draft-list li button{width:100%}}
+@media (max-width: 480px) {
+  .billing-scroll.overdue-table { overflow-x: visible; }
+  .billing-scroll.overdue-table .cell-status { min-width: 0; }
+  .billing-scroll.overdue-table .cell-id { max-width: 100%; }
+  .billing-scroll .screen-table-scroll.mobile-cards tbody tr { height: auto; }
+}
+.billing-invoice-link{display:block;padding:0;margin-top:2px;font-size:.85em}
+.billing-note{color:#5a6b66;font-size:.9em}
+.billing-danger-link{color:var(--danger);font-size:.9em}
+.open-invoice-void{margin:.6rem 0 0}
+.open-invoice-void.screen-actions{margin-top:.8rem;border-top:1px dashed var(--border);padding-top:.8rem}

@@ -15,4 +15,5 @@ export const connectionTest = secure(async (c) => { await empty(c); return c.jso
 export const connectionDisconnect = secure(async (c) => { await empty(c); return c.json(await s.disconnect(ctx(c), c.env)); });
 export const familyLinks = secure(async (c) => c.json(await s.listForFamily(ctx(c), c.req.param('familyId') ?? '')));
 export const create = secure(async (c) => c.json(await s.createLink(ctx(c), await readJsonObject(c.req.raw)), 202));
+export const forceClose = secure(async (c) => c.json(await s.forceCloseLink(ctx(c), c.req.param('id') ?? '', await readJsonObject(c.req.raw))));
 export const cancel = secure(async (c) => { await empty(c); return c.json(await s.cancelLink(ctx(c), c.req.param('id') ?? ''), 202); });

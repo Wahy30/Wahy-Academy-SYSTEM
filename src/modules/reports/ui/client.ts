@@ -6,8 +6,9 @@ export const canReadReports=(me:Me)=>permissionScope(me,'reports.read')==='all';
 export type Sample={count:number;small_sample:boolean};
 export type Measure=number|null;
 export type FunnelBasis='event_date'|'first_conversation';
-export type Funnel={from:string;to:string;basis:FunnelBasis;available:boolean;entered:Record<StageKey,Measure>;converted:Measure;stageSamples:Record<StageKey,Sample|null>;convertedSample:Sample|null;cohortSize:Measure;conversionPercent:Measure;cohortSample:Sample|null};
-export const HOUR_KEYS=['opening_hours','closing_hours','added_hours','new_hours','upgrade_hours','stopped_hours','lost_hours','reduction_hours','erased_hours','reserved_hours','taught_hours','hours_churn_percent','students_active_start','students_stopped','student_churn_percent'] as const;
+export type StageEvidence={undocumented:Partial<Record<StageKey,number|null>>;direct:Partial<Record<StageKey,number|null>>;attendedDocumented:number|null};
+export type Funnel={from:string;to:string;basis:FunnelBasis;available:boolean;entered:Record<StageKey,Measure>;converted:Measure;stageSamples:Record<StageKey,Sample|null>;convertedSample:Sample|null;cohortSize:Measure;conversionPercent:Measure;cohortSample:Sample|null;undocumentedPath:Measure;evidence:StageEvidence|null};
+export const HOUR_KEYS=['opening_hours','closing_hours','added_hours','new_hours','upgrade_hours','stopped_hours','lost_hours','lost_from_opening_hours','lost_in_month_hours','reduction_hours','reduction_from_opening_hours','erased_hours','reserved_hours','taught_hours','hours_churn_percent','students_active_start','students_stopped','student_churn_percent'] as const;
 export type HourKey=typeof HOUR_KEYS[number];
 export type Hours={month:string;metrics:Record<HourKey,Measure>;samples:{opening:Sample|null;stopped:Sample|null;hoursChurn:Sample|null;studentChurn:Sample|null};volumeSamples:Record<string,Sample|null>};
 export type Reason={key:string;count:Measure;hours:Measure;previousCount:Measure;previousHours:Measure;countDelta:Measure;hoursDelta:Measure;smallSample:boolean|null;previousSmallSample:boolean|null};
@@ -40,8 +41,25 @@ export function parseFunnel(r:Record<string,unknown>,from:string,to:string,basis
   // Sparse entered map: the server explicitly emits a zero sample for a stage with no transitions.
   // Without that explicit zero, absent/invalid values stay null. Never default a missing response field to zero.
   const counts=Object.fromEntries(STAGE_KEYS.map(k=>[k,!available?null:Object.hasOwn(entered,k)?value(entered[k],false,true):stages[k]?.count===0?0:null])) as Funnel['entered'];
-  return {from,to,basis,available,entered:counts,converted:available?value(r.converted,false,true):null,stageSamples:stages,convertedSample:sample(samples?.converted),
-    cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort)};
+  const ev=object(r.stage_evidence),perStage=(v:unknown)=>{const o=object(v);return Object.fromEntries(STAGE_KEYS.map(k=>[k,o&&Object.hasOwn(o,k)?value(o[k],false,true):null])) as Partial<Record<StageKey,number|null>>;};
+  const evidence=!available||!ev?null:{undocumented:perStage(ev.undocumented),direct:perStage(ev.direct),attendedDocumented:value(ev.attended_documented,false,true)};
+  return {from,to,basis,available,entered:counts,converted:available?value(r.converted,false,true):null,stageSamples:stages,convertedSample:sample(samples?.converted),evidence,
+    cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'&&available?value(r.undocumented_path_families,false,true):null};
+}
+// قايمة الأسر ورا كل رقم (قرار الأربعة ٣:٤٤ م): نفس الفترة، والعدّ جاي من السيرفر من نفس استعلام الرقم.
+export type StageEntrySource='event'|'direct'|'import';
+export type StageFamily={id:string;name:string|null;current_stage:StageKey;entry_source:StageEntrySource};
+export type StageFamilies={stage:StageKey;count:number;returned:number;limit:number;families:StageFamily[]};
+export async function loadFunnelFamilies(me:Me,from:string,to:string,stage:StageKey,signal:AbortSignal):Promise<StageFamilies>{
+  if(!canReadReports(me))throw new HttpError(403,'forbidden');if(!validRange(from,to))throw new HttpError(400,'validation');
+  const r=envelope(await api<unknown>('GET','/reports/funnel/families?'+new URLSearchParams({from,to,stage}),undefined,signal));
+  if(r.from!==from||r.to!==to||r.to_exclusive!==true||r.stage!==stage)throw malformed();
+  const count=value(r.count,false,true),returned=value(r.returned,false,true),limit=value(r.limit,false,true),rows=r.families;
+  if(count===null||returned===null||limit===null||!Array.isArray(rows)||returned!==rows.length)throw malformed();
+  const families=rows.map(row=>{const o=object(row),id=typeof o?.id==='string'?o.id:null,stageKey=typeof o?.current_stage==='string'&&(STAGE_KEYS as readonly string[]).includes(o.current_stage)?o.current_stage as StageKey:null,src=o?.entry_source;
+    if(!id||!stageKey||(src!=='event'&&src!=='direct'&&src!=='import'))throw malformed();
+    return {id,name:typeof o?.name==='string'?o.name:null,current_stage:stageKey,entry_source:src as StageEntrySource};});
+  return {stage,count,returned,limit,families};
 }
 export async function loadHours(me:Me,month:string,signal:AbortSignal):Promise<Hours>{
   if(!canReadReports(me))throw new HttpError(403,'forbidden');if(!validMonth(month))throw new HttpError(400,'validation');
@@ -106,4 +124,35 @@ export async function loadSystemHealth(me:Me,signal:AbortSignal):Promise<SystemH
   return {asOf:r.as_of,cron:{every5m:cron(c.every5m),daily:cron(c.daily)},events:{status:status(e.status),failed:value(e.failed_count,false,true),retryable:value(e.retryable_failed_count,false,true)},
     jobs:{status:status(j.status),queued:value(j.queued_count,false,true),running:value(j.running_count,false,true),failed:value(j.failed_count,false,true)},
     dailyStats:{status:status(d.status),stale:metrics.filter(m=>m?.status!=='ok').length,total:metrics.length},alerts:{status:status(a.status),open:value(a.open_count,false,true)}};
+}
+
+// ===== part 74: owner charts =====
+export const canReadRevenueSeries=(me:Me)=>canReadReports(me)&&permissionScope(me,'billing.revenueAggregate')==='all'&&permissionScope(me,'billing.read')==='all';
+export type RevenueCell={currency:'USD'|'EGP';gross_received:number;refunded:number;refunded_from_credit:number;reversed_cash:number;reversed_to_credit:number;net:number};
+export type RevenueMonth={month:string;recorded:boolean;currencies:RevenueCell[]|null;unsupported?:boolean};
+export type RevenueSeries={to_month:string;current_month_partial:boolean;months:RevenueMonth[]};
+const safeInt=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+const REVENUE_CONFLICTS:Readonly<Record<string,string>>={
+  'monthly revenue contains unsupported financial facts':'فيه مردودات قديمة بصيغة غير مدعومة في آخر 12 شهر، فالرقم مخفي عشان ميبقاش غلط.',
+  'monthly revenue amount outside safe integer range':'مبلغ في آخر 12 شهر أكبر من الحد الآمن للحساب، فالرقم مخفي.',
+};
+export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<RevenueSeries>{
+  if(!canReadRevenueSeries(me))throw new HttpError(403,'forbidden');
+  const r=object(await api<unknown>('GET','/reports/revenue-series',undefined,signal,REVENUE_CONFLICTS));
+  if(!r||r.timezone!=='Africa/Cairo'||typeof r.to_month!=='string'||!Array.isArray(r.months)||r.months.length!==12||typeof r.current_month_partial!=='boolean')throw malformed();
+  const months=r.months.map((raw):RevenueMonth=>{
+    const m=object(raw);if(!m||typeof m.month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m.month)||typeof m.recorded!=='boolean')throw malformed();
+    if(!m.recorded)return {month:m.month,recorded:false,currencies:null};
+    if(m.currencies===null&&m.unavailable_reason==='unsupported_financial_facts')return {month:m.month,recorded:true,currencies:null,unsupported:true};
+    if(!Array.isArray(m.currencies))throw malformed();
+    const cells=m.currencies.map((c):RevenueCell=>{const o=object(c);if(!o||(o.currency!=='USD'&&o.currency!=='EGP')||!safeInt(o.gross_received)||!safeInt(o.refunded)||!safeInt(o.refunded_from_credit)||!safeInt(o.reversed_cash)||!safeInt(o.reversed_to_credit)||!safeInt(o.net))throw malformed();return {currency:o.currency,gross_received:o.gross_received,refunded:o.refunded,refunded_from_credit:o.refunded_from_credit,reversed_cash:o.reversed_cash,reversed_to_credit:o.reversed_to_credit,net:o.net};});
+    return {month:m.month,recorded:true,currencies:cells};
+  });
+  return {to_month:r.to_month,current_month_partial:r.current_month_partial,months};
+}
+/** One conversion definition for the owner screens: paid ÷ new families, both from the same cohort funnel response (families whose first conversation is in the period). */
+export function paidOverNew(f:Pick<Funnel,'available'|'entered'|'basis'>):{percent:number|null;paid:Measure;newFamilies:Measure}{
+  const paid=f.entered.paid,newFamilies=f.entered.new_conversation;
+  if(f.basis!=='first_conversation'||!f.available||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
+  return {percent:Math.round((paid*10000)/newFamilies)/100,paid,newFamilies};
 }

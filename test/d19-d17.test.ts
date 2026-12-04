@@ -48,6 +48,42 @@ it('D19 refuses an already anonymized target without touching source audit',asyn
   expect(await audits()).toEqual(before);
   expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id=?1 AND after_json LIKE '%Fake source audit marker%'",s.f)).toBeGreaterThan(0);
 });
+it('PR39-a: merge with a NULL-email target inheriting the source email succeeds and bumps portal_auth_version',async()=>{
+  const sc=await createCard('+12025550164',{email:'src.fake@example.test'}),tc=await createCard('+12025550165',{email:null});
+  const s=sc.family.id,t=tc.family.id;
+  expect((await env.DB.prepare('SELECT email, portal_auth_version FROM families WHERE id = ?1').bind(t).first<any>())).toMatchObject({email:null,portal_auth_version:0});
+  const body=await mergeBody(s,t);
+  const r=await req('POST','/families/'+t+'/merge','admin',body);
+  expect(r.status).toBe(200);
+  expect((await env.DB.prepare('SELECT email, portal_auth_version FROM families WHERE id = ?1').bind(t).first<any>())).toMatchObject({email:'src.fake@example.test',portal_auth_version:1});
+  // same-email merge (no identity change) does not bump again
+  const s2c=await createCard('+12025550166',{email:'SRC.FAKE@example.test'});
+  const body2=await mergeBody(s2c.family.id,t);
+  expect((await req('POST','/families/'+t+'/merge','admin',body2)).status).toBe(200);
+  expect((await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(t).first<any>())!.portal_auth_version).toBe(1);
+});
+it('PR39-f3: email normalization at write keeps merge/trigger consistent (case, whitespace set, empty)',async()=>{
+  // NBSP/tab/newline around the address are stripped at write; stored value is lowercase canonical
+  const w=await createCard('+12025550167',{email:'\u00a0\tMixed.Case@Example.TEST\r\n'});
+  expect((await env.DB.prepare('SELECT email FROM families WHERE id = ?1').bind(w.family.id).first<any>())!.email).toBe('mixed.case@example.test');
+  // empty string is stored as NULL, never as ''
+  const e0=await createCard('+12025550168',{email:''});
+  expect((await env.DB.prepare('SELECT email FROM families WHERE id = ?1').bind(e0.family.id).first<any>())!.email).toBeNull();
+  // merge of two NULL-email cards: no abort, no bump
+  const n1=await createCard('+12025550169',{email:null}),n2=await createCard('+12025550170',{email:''});
+  expect((await req('POST','/families/'+n2.family.id+'/merge','admin',await mergeBody(n1.family.id,n2.family.id))).status).toBe(200);
+  expect((await env.DB.prepare('SELECT email, portal_auth_version FROM families WHERE id = ?1').bind(n2.family.id).first<any>())).toMatchObject({email:null,portal_auth_version:0});
+  // whitespace/case-only difference between source and target: treated as the same identity, no bump
+  const t1=await createCard('+12025550171',{email:'same.mail@example.test'});
+  const s1=await createCard('+12025550172',{email:' Same.Mail@Example.Test '});
+  expect((await req('POST','/families/'+t1.family.id+'/merge','admin',await mergeBody(s1.family.id,t1.family.id))).status).toBe(200);
+  expect((await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(t1.family.id).first<any>())!.portal_auth_version).toBe(0);
+  // tab-separated difference that survives as a REAL difference still bumps (source has a genuinely different email)
+  const t2=await createCard('+12025550173',{email:'real.one@example.test'});
+  const s2=await createCard('+12025550174',{email:'real.two@example.test'});
+  expect((await req('POST','/families/'+t2.family.id+'/merge','admin',await mergeBody(s2.family.id,t2.family.id))).status).toBe(200);
+  expect((await env.DB.prepare('SELECT email, portal_auth_version FROM families WHERE id = ?1').bind(t2.family.id).first<any>())).toMatchObject({email:'real.one@example.test',portal_auth_version:0}); // target keeps its own email
+});
 it('D19 a forced merge batch failure rolls back all audit and child movement',async()=>{
   const s=await family('+12025550162'),t=await family('+12025550163'),body=await mergeBody(s.f,t.f),before=await audits();
   const {db,didFire}=failBatchOn('UPDATE children SET family_id');

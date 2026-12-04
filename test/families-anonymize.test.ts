@@ -10,6 +10,32 @@ beforeEach(resetFamilies);
 
 const PII = /Fake Parent|Fake Kid|example\.test|\+1212555|2125550|evenings after 6/;
 
+describe('الستر في القائمة (Gemini 134)', () => {
+  it('صف الأسرة المخفية في قائمة الأسر: مفيش «[REDACTED]» خام — next_step بيتعرض «مخفي بطلب صاحبه»', async () => {
+    const card = await createCard('+12125550220', { notes: 'Fake Parent prefers evenings after 6' });
+    const id = card.family.id;
+    await req('POST', `/families/${id}/children`, 'admin', { name: 'Fake Kid' });
+    await req('POST', `/families/${id}/qualification`, 'admin', { question_key: 'email', answer: 'fake.parent@example.test' });
+    await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: card.family.updated_at });
+    const list = await req('GET', '/families', 'admin');
+    expect(list.status).toBe(200);
+    const row = (list.json.families as Record<string, unknown>[]).find((f) => f.id === id);
+    expect(row).toBeDefined();
+    expect(JSON.stringify(row)).not.toContain(REDACTED);
+    expect(row!.next_step).toBe('مخفي بطلب صاحبه');
+  });
+
+  it('تفاصيل الأسرة المخفية: next_step بيتعرض «مخفي بطلب صاحبه» مش «[REDACTED]» خام', async () => {
+    const card = await createCard('+12125550221', { notes: 'x' });
+    const id = card.family.id;
+    await req('POST', `/families/${id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: card.family.updated_at });
+    const detail = await req('GET', `/families/${id}`, 'admin');
+    expect(detail.status).toBe(200);
+    expect(detail.json.family.next_step).toBe('مخفي بطلب صاحبه');
+    expect(JSON.stringify(detail.json.family)).not.toContain(REDACTED);
+  });
+});
+
 describe('route الإخفاء: الإدارة بس', () => {
   it('المبيعات والتسويق والتنسيق والمدرس ← 403؛ الإدارة والمالك ← مسموح', async () => {
     const c = await createCard('+12125550200');

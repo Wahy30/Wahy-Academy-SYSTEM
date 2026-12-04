@@ -56,7 +56,7 @@ it('refuses poison requeue for current and legacy malformed events without chang
   const rows=()=>env.DB.prepare('SELECT id,status,attempts,failure_kind,last_error,next_attempt_at FROM events ORDER BY id').all();
   const before=(await rows()).results;
   for(const id of [current,legacy])for(const role of ['owner','admin'] as const){
-    const res=await call(http,'POST','/api/system/outbox/'+id+'/requeue',{role});expect(res.status).toBe(409);expect(await res.json()).toEqual({error:{code:'conflict',message:'بيانات الحدث غير صالحة لإعادة التشغيل'}});
+    const res=await call(http,'POST','/api/system/outbox/'+id+'/requeue',{role});expect(res.status).toBe(409);expect(await res.json()).toMatchObject({error:{code:'conflict',message:'بيانات الحدث غير صالحة لإعادة التشغيل'}});
     expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='events' AND entity_id=?1 AND action='requeue'",id)).toBe(0);
   }
   expect((await rows()).results).toEqual(before);
@@ -78,7 +78,7 @@ it('requeue clears expired locks, rejects live locks without audit, and uses the
   const before=await row(live), auditBefore=await count('SELECT COUNT(*) AS n FROM audit_log');
   for(const role of ['owner','admin'] as const){
     const res=await requeue(live,role);expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({error:{code:'conflict',message:'locked by a running worker'}});
+    expect(await res.json()).toMatchObject({error:{code:'conflict',message:'locked by a running worker'}});
   }
   expect(await row(live)).toEqual(before);expect(await count('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore);
   for(const [id,role] of [[expired,'owner'],[boundary,'admin']] as const){

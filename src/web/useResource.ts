@@ -1,23 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError } from './api';
 import type { ApiErrorCode } from '../contracts/api';
+import { dropFresh, readFresh, writeFresh } from './resource-cache';
 
+/** كاش للقوايم الثابتة (لابلز وقوائم مرجعية) جوّ الجلسة: بتتغير نادرًا، وأي تغيير بيتمسح مع تغيير الجلسة أو reload(). */
+export const LABELS_STALE_MS = 60_000;
 export type Resource<T> = { status: 'idle' | 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string; code: ApiErrorCode };
 /** key must change when the request's identity or filters change. Data lives only in this mounted screen. */
-export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): { resource: Resource<T>; reload: () => void } {
+export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, staleMs = 0): { resource: Resource<T>; reload: () => void } {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; revision: number; resource: Resource<T> } | null>(null);
-  const generation = useRef(0), controller = useRef<AbortController | null>(null), loader = useRef(load);
-  loader.current = load;
-  const reload = useCallback(() => { generation.current++; controller.current?.abort(); setRevision(v => v + 1); }, []);
+  const generation = useRef(0), controller = useRef<AbortController | null>(null), loader = useRef(load), keyRef = useRef<string | null>(key);
+  loader.current = load; keyRef.current = key;
+  const reload = useCallback(() => { if (keyRef.current !== null) dropFresh(keyRef.current); generation.current++; controller.current?.abort(); setRevision(v => v + 1); }, []);
   useEffect(() => {
     if (key === null) { setResult(null); return; }
     const seq = ++generation.current, abort = new AbortController(); controller.current = abort;
+    const fresh = readFresh<T>(key, staleMs);
+    if (fresh) { setResult({ key, revision, resource: { status: 'ready', data: fresh.data } }); return; } // أداء: داخل staleMs نفس النتيجة من غير طلب
     setResult({ key, revision, resource: { status: 'loading' } });
     void (async () => {
       try {
         const data = await loader.current(abort.signal);
-        if (seq === generation.current) setResult({ key, revision, resource: { status: 'ready', data } });
+        if (seq === generation.current) { writeFresh(key, staleMs, data); setResult({ key, revision, resource: { status: 'ready', data } }); }
       } catch (e) {
         if (seq === generation.current) setResult({ key, revision, resource: { status: 'error', message: errorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
       }

@@ -17,7 +17,7 @@ import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
-import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
+import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
 import { currentPrice, currentPrices, getConflict, getPackage, hoursReport, lessonScopeWhere, LESSON_UNCHANGED_SQL, listPackages, PRICE_CURRENT_SQL, schedulesOf, subscriptionScopeWhere, type ConflictRow, SUBSCRIPTION_UNCHANGED_SQL, usedWeeklyMinutes, type LessonRow, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
 import { agreedPauseDates, assertPauseSnapshot, endPauseHold, pauseDates, pausePolicy } from './pause-policy';
 import { readConfig } from '../../config/read';
@@ -52,7 +52,9 @@ function utcInstant(v: unknown, field: string): Date {
 }
 function note(v: unknown): string | null {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  return normalizedText(v,'note',NOTE_MAX,false,false);
+  const text = normalizedText(v,'note',NOTE_MAX,false,false);
+  if (text && hasPhoneLike(text)) throw new ApiError('validation', 'phone number in note', 'phone_in_note', 'note');
+  return text;
 }
 const party = (v: unknown): ChangedByParty => oneOf(v, CHANGED_BY_PARTY_KEYS, 'changed_by_party');
 
@@ -88,16 +90,14 @@ const canSeeNotes = (auth: Authorization) =>
 /** L-03: الباقات والجداول لكل القائمة بقراية واحدة (batch) بدل اتنين لكل اشتراك. */
 async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date) {
   if (!rows.length) return [];
-  const [pk, sc] = await db.batch([
+  const [[pk, sc], visible] = await Promise.all([db.batch([
     db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active FROM packages WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...new Set(rows.map((r) => r.package_id))])),
     db.prepare(`SELECT id, subscription_id, weekday, start_local, tz FROM schedules WHERE subscription_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
       ORDER BY weekday, start_local, id`).bind(JSON.stringify(rows.map((r) => r.id))),
-  ]);
+  ]), nonAnonymizedFamilyIds(db, canSeeNotes(auth) ? rows.map(r => r.family_id) : [])]);
   const pkgs = new Map((pk!.results as PackageRow[]).map((p) => [p.id, p]));
   const scheds = new Map<string, ScheduleRow[]>();
   for (const r of sc!.results as ScheduleRow[]) scheds.set(r.subscription_id, [...(scheds.get(r.subscription_id) ?? []), r]);
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const visible = await nonAnonymizedFamilyIds(db, canSeeNotes(auth) ? rows.map(r => r.family_id) : []);
   return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now, visible.has(r.family_id)));
 }
 
@@ -146,10 +146,16 @@ const canSeeJoinUrl = (auth: Authorization) =>
 async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[]) {
   const showLink = canSeeJoinUrl(auth);
   const ids = rows.map(r => r.family_id);
-  const tz = await familyTimezones(db, ids);
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const visible = await nonAnonymizedFamilyIds(db, ids);
-  const defaults = showLink ? await teacherDefaultJoinUrls(db, rows.map(r => r.teacher_id)) : new Map<string, string>();
+  // القراءات المستقلة بالتوازي (كل واحدة رحلة لـ D1)؛ اسم الطفل بعد ما نعرف الأسر المسموحة.
+  const [tz, visible, defaults] = await Promise.all([familyTimezones(db, ids), nonAnonymizedFamilyIds(db, ids), showLink ? teacherDefaultJoinUrls(db, rows.map(r => r.teacher_id)) : Promise.resolve(new Map<string, string>())]);
+  // اسم الطفل بس (مش سجل الأسرة) للحصة المسموح بيها؛ المدرس بيعرف يتعرف على الطالب من غير صلاحية families.read. أسرة مخفية الهوية ← مفيش اسم.
+  const childNames = new Map<string, string>();
+  const subIds = [...new Set(rows.filter((r) => visible.has(r.family_id)).map((r) => r.subscription_id))];
+  for (let i = 0; i < subIds.length; i += 90) {
+    const part = subIds.slice(i, i + 90);
+    const res = await db.prepare(`SELECT s.id AS id, c.name AS name FROM subscriptions s JOIN children c ON c.id = s.child_id WHERE s.id IN (${part.map((_, k) => '?' + (k + 1)).join(',')})`).bind(...part).all<{ id: string; name: string }>();
+    for (const r of res.results) childNames.set(r.id, r.name);
+  }
   return rows.map((l) => {
     const link = visible.has(l.family_id) ? (l.join_url ?? defaults.get(l.teacher_id) ?? null) : null;
     const ends = new Date(Date.parse(l.starts_at) + l.duration_min * 60_000).toISOString();
@@ -160,6 +166,7 @@ async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[
       cairo: localSide(l.starts_at, ends, CAIRO_TZ), client: clientTz ? localSide(l.starts_at, ends, clientTz) : null,
       status: l.status, changed_by_party: l.changed_by_party, rescheduled_to_id: l.rescheduled_to_id, makeup_of_id: l.makeup_of_id, note: visible.has(l.family_id) ? l.note : null,
       ...(showLink ? { join_url: link, join_url_source: link === null ? null : l.join_url ? 'lesson' : 'teacher' } : {}),
+      child_name: visible.has(l.family_id) ? (childNames.get(l.subscription_id) ?? null) : null,
       updated_at: l.updated_at,
     };
   });
@@ -229,6 +236,12 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
     if (v === undefined) continue;
     if (!isIsoDate(v)) fail(`${k} must be YYYY-MM-DD (Cairo)`);
     where.push(`starts_at ${op} ?`), params.push(zonedToUtc(v, '00:00', CAIRO_TZ).toISOString());
+  }
+  // صفحات بمؤشر (starts_at,id) بنفس ترتيب القايمة: after=<ISO starts_at>|<id>. من غيره السلوك زي ما كان.
+  if (q.after !== undefined) {
+    const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)\|([A-Za-z0-9_-]{1,64})$/.exec(q.after);
+    if (!m) fail('after must be <starts_at>|<id>');
+    where.push('(starts_at > ? OR (starts_at = ? AND id > ?))'), params.push(m![1], m![1], m![2]);
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
@@ -481,7 +494,7 @@ export async function attendance(ctx: Ctx, lessonId: string, input: Input) {
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(l.id).first<LessonRow>())!]))[0] };
 }
 
-/** الميعاد ده جوه إتاحة المدرس (لكل تاريخ لوحده) + الفترات متغيرتش لحد الـ commit. */
+/** الموعد ده جوه إتاحة المدرس (لكل تاريخ لوحده) + الفترات متغيرتش لحد الـ commit. */
 async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, end: Date) {
   const rows = await availabilityOf(ctx.db, teacherId);
   const tz = rows[0]?.tz ?? CAIRO_TZ;
@@ -499,7 +512,7 @@ async function assertBookable(ctx: Ctx, teacherId: string) {
   ctx.tx.assert(BOOKABLE_TEACHER_SQL, [teacherId]);
 }
 
-/** مدرس بديل للحصة دي بس (teacher_id = اللي هيدّيها فعلًا). البديل نشط، الميعاد جوه إتاحته، وفاضي. */
+/** مدرس بديل للحصة دي بس (teacher_id = اللي هيدّيها فعلًا). البديل نشط، الموعد جوه إتاحته، وفاضي. */
 export async function substitute(ctx: Ctx, lessonId: string, input: Input) {
   const teacherId = id(input.teacher_id, 'teacher_id');
   const { l, exp, at } = await loadLesson(ctx, lessonId, input);
@@ -546,7 +559,7 @@ export async function cancelLesson(ctx: Ctx, lessonId: string, input: Input) {
 
 /**
  * تأجيل الحصة لميعاد تاني (حصة جديدة بتشاور عليها القديمة: rescheduled_to_id). `changed_by_party` إجباري.
- * الميعاد الجديد: في المستقبل، جوه إتاحة المدرس، والمدرس والطفل فاضيين (الواجهة المشتركة — في الاتجاهين مع التجارب).
+ * الموعد الجديد: في المستقبل، جوه إتاحة المدرس، والمدرس والطفل فاضيين (الواجهة المشتركة — في الاتجاهين مع التجارب).
  */
 export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input) {
   const by = party(input.changed_by_party);
@@ -573,9 +586,10 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
   await assertChildFree(ctx.db, ctx.tx, sub.child_id, start, end, { source: 'lessons', id: l.id });
   const newId = ulid();
   ctx.tx.run(
-    `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, status, join_url, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'scheduled', ?9, ?7, ?8, ?7)`,
-    [newId, l.subscription_id, familyId, teacherId, start.toISOString(), l.duration_min, at, ctx.tx.actor, l.join_url ?? null],
+    // الحصة الجديدة بتتدخل مؤقتًا 'cancelled' (من غير تأثير على التريجر) وبعد ما القديمة تبقى 'rescheduled' بنفعّلها؛ غير كده الحصة المنقولة بتتضارب مع نفسها لو الموعد الجديد متداخل معاها.
+    `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, status, changed_by_party, join_url, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'cancelled', ?10, ?9, ?7, ?8, ?7)`,
+    [newId, l.subscription_id, familyId, teacherId, start.toISOString(), l.duration_min, at, ctx.tx.actor, l.join_url ?? null, by],
     { entity: 'lessons', entityId: newId, action: 'create', after: { subscription_id: l.subscription_id, teacher_id: teacherId, starts_at: start.toISOString(), rescheduled_from: l.id } },
   );
   ctx.tx.run(
@@ -583,6 +597,9 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
     [l.id, at, exp, by, newId, n],
     { entity: 'lessons', entityId: l.id, action: 'reschedule', before: { status: l.status }, after: { status: 'rescheduled', changed_by_party: by, rescheduled_to_id: newId, note: n } },
   );
+  // التفعيل مشروط بإن القديمة فعلًا بقت 'rescheduled' ومشاورة على الجديدة؛ وبعده تأكيد للحالة النهائية جوه نفس الـ batch (لو أي حاجة غلط ← rollback كامل مش حصة متكررة أو معلّقة).
+  ctx.tx.run(`UPDATE lessons SET status = 'scheduled', changed_by_party = NULL WHERE id = ?1 AND status = 'cancelled' AND EXISTS (SELECT 1 FROM lessons o WHERE o.id = ?2 AND o.status = 'rescheduled' AND o.rescheduled_to_id = ?1)`, [newId, l.id], { entity: 'lessons', entityId: newId, action: 'activate', before: { status: 'cancelled' }, after: { status: 'scheduled' } });
+  ctx.tx.assertAfter(`SELECT 1 FROM lessons n JOIN lessons o ON o.rescheduled_to_id = n.id WHERE n.id = ?1 AND n.status = 'scheduled' AND n.deleted_at IS NULL AND o.id = ?2 AND o.status = 'rescheduled' AND (SELECT COUNT(*) FROM lessons x WHERE x.id IN (?1, ?2)) = 2`, [newId, l.id]);
   ctx.tx.emit('lesson.rescheduled', { lessonId: l.id, subscriptionId: l.subscription_id, rescheduledToId: newId, changedByParty: by });
   await commit(ctx.tx);
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(newId).first<LessonRow>())!]))[0] };

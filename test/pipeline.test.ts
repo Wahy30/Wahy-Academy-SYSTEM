@@ -211,15 +211,26 @@ describe('subscribed_unpaid عمره ما يتحسب تحويل نهائي', () 
     expect(f.converted).toBe(1);
   });
 
-  it('مفيش استعلام في الكود بيحط subscribed_unpaid جنب paid كتحويل', async () => {
-    const files = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    expect(Object.keys(files).length).toBeGreaterThan(20);
-    const offenders = Object.entries(files)
-      .filter(([p]) => !p.endsWith('.test.ts'))
-      .filter(([, src]) => /subscribed_unpaid['"]?\s*,\s*['"]?paid|paid['"]?\s*,\s*['"]?subscribed_unpaid/.test(src.replace(/STAGE_KEYS[\s\S]*?\] as const/, '').replace(/FUNNEL_ORDER[\s\S]*?\];/, '')))
-      .map(([p]) => p);
-    // القائمة الوحيدة اللي فيها الاتنين ورا بعض هي STAGE_KEYS نفسها (العقد) والـ CHECK في الـ migration.
-    expect(offenders.filter((p) => !p.includes('contracts/types.ts') && !p.includes('core/labels.ts'))).toEqual([]);
+  it('حارس دلالي: subscribed_unpaid عمره ما بيأثر على converted، وactive بيتحسب جوّه paid', async () => {
+    const from = new Date(Date.now() - 60_000).toISOString(), to = new Date(Date.now() + 60_000).toISOString();
+    const unpaid = await createCard('+12125550233'), payer = await createCard('+12125550234'), renewer = await createCard('+12125550235'), idle = await createCard('+12125550236');
+    for (const s of ['qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid']) await move(unpaid.family.id, s);
+    await move(payer.family.id, 'qualified');
+    const at = new Date().toISOString(), lastPaid = await token(payer.family.id), lastRenew = await token(renewer.family.id);
+    await env.DB.prepare(
+      `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at)
+       VALUES ('h_paid_sem', ?1, 'qualified', 'paid', ?2, 'handler:test', ?3, ?2, ?2)`,
+    ).bind(payer.family.id, at, lastPaid).run();
+    await env.DB.prepare(
+      `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at)
+       VALUES ('h_active_sem', ?1, 'new_conversation', 'active', ?2, 'handler:test', ?3, ?2, ?2)`,
+    ).bind(renewer.family.id, at, lastRenew).run();
+    const f = await funnelCounts(env.DB, from, to);
+    // التحويل = وصل paid أو active. المشتركة المستنية الدفع واللي لسه في الأول مش تحويل.
+    expect(f.converted).toBe(2);
+    expect(f.entered.subscribed_unpaid).toBe(1);
+    expect(f.entered.paid).toBe(1);
+    void idle;
   });
 
   it('النقل اليدوي لـ paid أو active مرفوض (بييجوا من الأحداث)', async () => {
@@ -349,7 +360,7 @@ describe('Kanban — نقل الكارت (صلاحيات + optimistic check)', (
          VALUES (?1, ?2, 'new_conversation', 'qualified', 'x', 'user:x', NULL, 'x', 'x')`,
       ).bind(id, c.family.id).run();
     await ins('h1');
-    await expect(ins('h2')).rejects.toThrow(/UNIQUE/);
+    await expect(ins('h2')).rejects.toThrow(/UNIQUE|core_stage_history_immutable/);
   });
 
   it('نفس المرحلة أو مرحلة مش موجودة ← 400', async () => {
@@ -360,6 +371,17 @@ describe('Kanban — نقل الكارت (صلاحيات + optimistic check)', (
 });
 
 describe('الدمج والإخفاء', () => {
+  it('Gemini 134 (البورد): كارت الأسرة المخفية مفيهوش «[REDACTED]» خام — next_step بيتعرض «مخفي بطلب صاحبه»', async () => {
+    const a = await createCard('+12125550285');
+    await req('POST', `/families/${a.family.id}/anonymize`, 'admin', { reason: 'erasure_request', expected_updated_at: a.family.updated_at });
+    const r = await req('GET', '/pipeline/board?stage=new_conversation', 'admin');
+    expect(r.status).toBe(200);
+    const card = (r.json.columns as any[]).flatMap((c) => c.cards).find((c: any) => c.id === a.family.id);
+    expect(card).toBeDefined();
+    expect(card.next_step).toBe('مخفي بطلب صاحبه');
+    expect(JSON.stringify(card)).not.toContain('[REDACTED]');
+  });
+
   it('family.merged ← انتقالات source بتتنقل لـ target (مرة واحدة)، و target بياخد المرحلة الأبعد بسطر دمج', async () => {
     const t = await createCard('+12125550280');
     const s = await createCard('+12125550281');
@@ -395,6 +417,24 @@ describe('الدمج والإخفاء', () => {
     expect(f.entered.qualified).toBe(1);
     expect(f.entered.offer_sent).toBe(1);
     expect((await req('GET', '/pipeline/cache-check', 'admin')).json.drift).toEqual([]);
+  });
+
+  it('family.merged ← target من غير أي انتقالات: سطر الدمج (prev NULL) مش تكرار للسطر المنقول', async () => {
+    const t = await createCard('+12125550284');
+    const s = await createCard('+12125550285');
+    await move(s.family.id, 'qualified');
+    const [tf, sf] = [await cache(t.family.id), await cache(s.family.id)];
+    const r = await req('POST', `/families/${t.family.id}/merge`, 'admin', {
+      source_family_id: s.family.id, expected_updated_at: tf.updated_at, source_expected_updated_at: sf.updated_at,
+    });
+    expect(r.status).toBe(200);
+    const ev = await env.DB.prepare("SELECT id, status FROM events WHERE name = 'family.merged'").first<{ id: string; status: string }>();
+    expect(ev!.status).toBe('done');
+    expect(await n('SELECT COUNT(*) AS n FROM stage_history WHERE family_id = ?1 AND merged_from_family_id = ?2', t.family.id, s.family.id)).toBe(1);
+    const mr = await env.DB.prepare('SELECT * FROM stage_history WHERE actor = ?1').bind(MERGE_ACTOR).all<any>();
+    expect(mr.results).toHaveLength(1);
+    expect(mr.results[0]).toMatchObject({ family_id: t.family.id, from_stage_key: 'new_conversation', to_stage_key: 'qualified', prev_id: null, merged_from_family_id: null });
+    expect((await cache(t.family.id)).stage_key).toBe('qualified');
   });
 
   it('المرحلة الأبعد: المفتوحة تكسب على المقفولة، والأبعد بين المفتوحتين، والمقفولتين ← target', () => {
@@ -623,6 +663,22 @@ describe('مراجعة ChatGPT (ب) — الكارت النهائي لازم ي�
   });
 });
 
+describe('tx.assertAfter (الحالة بعد الكتابة)', () => {
+  it('بيتنفذ بعد كتابات الـ batch: حالة نهائية صح ← ينجح، حالة غلط ← الـ batch كله يترفض', async () => {
+    const { TxImpl } = await import('../src/worker/tx');
+    const c = await createCard('+12125550318');
+    const mk = () => new TxImpl({ db: env.DB, module: { name: 'pipeline', tables: ['stage_history'], emits: [] }, actor: 'cron:test' });
+    const ins = (t: InstanceType<typeof TxImpl>, id: string) => t.run(`INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at) VALUES (?2, ?1, 'new_conversation', 'qualified', 'x', 'test', NULL, 'x', 'x')`, [c.family.id, id], { entity: 'stage_history', entityId: id, action: 'create' });
+    expect(() => mk().assertAfter('DELETE FROM families', [])).toThrow(/read-only SELECT/);
+    const ok = mk(); ins(ok, 'sh_after_1'); ok.assertAfter("SELECT 1 FROM stage_history WHERE id = ?1", ['sh_after_1']);
+    await ok.commit();
+    expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_after_1'")).toBe(1);
+    const bad = mk(); ins(bad, 'sh_after_2'); bad.assertAfter("SELECT 1 FROM stage_history WHERE id = ?1", ['not_there']);
+    await expect(bad.commit()).rejects.toBeTruthy();
+    expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_after_2'")).toBe(0);
+  });
+});
+
 describe('tx.assert (عقد الـ Tx)', () => {
   it('SELECT بس، والشرط اللي مرجعش صفوف بيرفض الـ batch كله', async () => {
     const { TxImpl } = await import('../src/worker/tx');
@@ -639,5 +695,15 @@ describe('tx.assert (عقد الـ Tx)', () => {
     expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_2'")).toBe(0);
     await ok.commit();
     expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_1'")).toBe(1);
+  });
+});
+describe('QA-I04: the stage history names who moved the card', () => {
+  it('shows the user name, not an id', async () => {
+    const c = await createCard('+12125550209');
+    expect((await move(c.family.id, 'qualified', {}, 'sales')).status).toBe(200);
+    const name = (await env.DB.prepare("SELECT name FROM users WHERE id='u_sales'").first<{ name: string }>())!.name;
+    const h = (await req('GET', `/pipeline/families/${c.family.id}/history`, 'sales')).json;
+    expect(h.history[0].by_name).toBe(name);
+    expect(JSON.stringify(h.history[0].by_name)).not.toMatch(/^"u_/);
   });
 });

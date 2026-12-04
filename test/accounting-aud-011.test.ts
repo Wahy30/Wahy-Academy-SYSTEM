@@ -25,7 +25,7 @@ async function seed(f:string,i:string,n:number){
   }
 }
 const merge=(source:string,target:string)=>run('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1',source,target,at);
-const erase=(f:string)=>run("UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=?2,anonymized_at=?2,updated_at=?2 WHERE id=?1",f,at);
+const erase=(f:string)=>run("UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=?2,anonymized_at=?2,updated_at=?2 WHERE id=?1",f,at);
 const remaining=()=>count('SELECT COUNT(*) AS n FROM payment_requests WHERE reason_note IS NOT NULL');
 const auditRemaining=()=>count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='payment_requests' AND json_extract(after_json,'$.reason_note')='Fictional QA note'");
 const financialFacts=()=>Promise.all(['invoices','payments','payment_allocations','payment_request_allocations'].map(async t=>(await stmt('SELECT * FROM '+t+' ORDER BY id').all()).results));

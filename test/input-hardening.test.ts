@@ -6,7 +6,7 @@ import { cardInput, createCard, n, req, resetFamilies } from './support/families
 beforeEach(resetFamilies);
 describe('strict request input (fictional fixtures)', () => {
   it('rejects non-boolean user active before writing any user', async () => {
-    const body = { name: 'Fake User', username: 'fake.strict', password: 'Fake-password-123', role: 'sales' };
+    const body = { name: 'Fake User', username: 'fake.strict', email: 'fake.strict@example.test', password: 'Fake-password-123', role: 'sales' };
     const before = await n('SELECT COUNT(*) AS n FROM users');
     for (const active of ['false', 'true', 0, 1, null]) {
       const r = await req('POST', '/users', 'owner', { ...body, active });

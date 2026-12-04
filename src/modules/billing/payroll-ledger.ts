@@ -1,3 +1,4 @@
+import { categoryLabel } from './account-labels';
 // Phase F2. Atomic manual payroll recognition, settlement and historical void.
 import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -34,16 +35,16 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   // payrollState is the latest history row; guardPayroll pins its immutable version at commit.
   const document=await ctx.db.prepare('SELECT created_by FROM payroll_documents WHERE id=?1').bind(id).first<{created_by:string}>();
   if(!document)return conflict('payroll draft changed');
-  const soleOwner=await guardDistinctConfirmer(ctx,document.created_by,e.created_by);
+  const soleOwner=await guardDistinctConfirmer(ctx,document.created_by,e.created_by,'payroll');
   if(reason!==null)requireAccountingReason('payroll_defer',reason);
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');
-  if(reason===null&&await isPeriodLocked(ctx.db,e.period_end))return conflict('payroll period locked; explicit deferral required');
+  if(reason===null&&await isPeriodLocked(ctx.db,e.period_end))return conflict('payroll period locked; explicit deferral required','period_locked');
   const day=reason===null?e.period_end:await deferralDay(ctx,e.period_end),category=await expenseCategory(ctx,e.category_code);
   await guardPayrollTeacher(ctx,e.teacher_id);
   const overlap=PAYROLL_OVERLAP_SQL;
   const args=[e.teacher_id,id,e.period_end,e.period_start];
-  if(await ctx.db.prepare(overlap).bind(...args).first())return conflict('payroll period overlaps confirmed document');
+  if(await ctx.db.prepare(overlap).bind(...args).first())return conflict('payroll period overlaps confirmed document','duplicate_record');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+overlap+')',args);
   guardActor(ctx,actor);guardPayroll(ctx,e);
   const j=await stageExpenseAccrual(ctx,'payroll_accrual',id,'confirm',day,e.currency,e.amount,category,'salary_payable');
@@ -124,6 +125,6 @@ export async function readPayrollByPeriod(ctx:Ctx,input:unknown){
   if(movements.length>500)return conflict('payroll period requires a narrower selection');
   const groups=new Map<string,{category_code:string;recognized_amount:number;paid_amount:number;movements:Movement[]}>();
   let recognized=0,paid=0;
-  for(const m of movements){let g=groups.get(m.category_code);if(!g){g={category_code:m.category_code,recognized_amount:0,paid_amount:0,movements:[]};groups.set(m.category_code,g);}g.recognized_amount=add(g.recognized_amount,m.recognized_amount);g.paid_amount=add(g.paid_amount,m.paid_amount);g.movements.push(m);recognized=add(recognized,m.recognized_amount);paid=add(paid,m.paid_amount);}
+  for(const m of movements){m.category_label=categoryLabel(m.category_code,m.category_label) as string;let g=groups.get(m.category_code);if(!g){g={category_code:m.category_code,recognized_amount:0,paid_amount:0,movements:[]};groups.set(m.category_code,g);}g.recognized_amount=add(g.recognized_amount,m.recognized_amount);g.paid_amount=add(g.paid_amount,m.paid_amount);g.movements.push(m);recognized=add(recognized,m.recognized_amount);paid=add(paid,m.paid_amount);}
   return {period_start:start,period_end:end,currency:cur,recognized_amount:recognized,paid_amount:paid,categories:[...groups.values()].sort((a,b)=>a.category_code<b.category_code?-1:a.category_code>b.category_code?1:0)};
 }

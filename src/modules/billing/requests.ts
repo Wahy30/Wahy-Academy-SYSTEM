@@ -17,7 +17,7 @@ function isReasonCode(value:unknown):value is string{
 export { isReasonCode };
 function normalizeReasonNote(value:unknown):string|null{
   if(value===undefined)return null;
-  if(typeof value!=='string'||Array.from(value).length>200||value.includes('\0')||/[\uD800-\uDFFF]/u.test(value))return invalid('invalid payment request reason note');
+  if(typeof value!=='string'||Array.from(value).length>200||value.includes('\0')||/[\uD800-\uDFFF]/u.test(value))return invalid('invalid payment request reason note','field_too_long','reason_note');
   return value.trim()||null;
 }
 type Status='pending'|'confirmed'|'rejected';
@@ -25,8 +25,16 @@ interface RequestRow {
   id:string;family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key_hash:string;request_hash:string;txn_ref_hash:string|null;
   status:Status;created_by:string;decided_by:string|null;decided_at:string|null;reason_code:string|null;confirmed_payment_id:string|null;
 }
-interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null}
-const view=(r:RequestRow):RequestView=>({request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id});
+interface RequestView {request_id:string;status:Status;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;ledger_warning?:string}
+// رقم الدفعة المقروء (PAY/YYYY/NNNNN) بدل المعرّف الداخلي؛ بيتحسب من جدول المدفوعات.
+async function paymentReference(db:Ctx['db'],id:string|null):Promise<string|null>{
+  if(!id)return null;
+  return (await db.prepare('SELECT reference FROM payments WHERE id=?1').bind(id).first<{reference:string|null}>())?.reference??null;
+}
+async function view(db:Ctx['db'],r:RequestRow):Promise<RequestView>{
+  const reference=await paymentReference(db,r.confirmed_payment_id);
+  return {request_id:r.id,status:r.status,confirmed_payment_id:r.confirmed_payment_id,...(reference?{confirmed_payment_reference:reference}:{})};
+}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 function requireRequestScope(ctx:Ctx){
   const a=ctx.auth;
@@ -36,25 +44,25 @@ function requireRequestScope(ctx:Ctx){
 function actor(ctx:Ctx):ActorRef{
   requireRequestScope(ctx);
   const p=ctx.auth.principal,a:ActorRef=p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`;
-  if(ctx.tx.actor!==a)throw new ApiError('forbidden','request actor mismatch');
+  if(ctx.tx.actor!==a)throw new ApiError('forbidden','request actor mismatch','not_permitted');
   return a;
 }
 const byKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM payment_requests WHERE idempotency_key_hash=?1').bind(key).first<RequestRow>();
 const NO_PAYMENT='SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE idempotency_key_hash=?1 OR txn_ref_hash=?2)';
 async function noExistingPayment(ctx:Ctx,key:string,ref:string|null){
-  if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict();
+  if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict(undefined,'duplicate_record');
   ctx.tx.assert(NO_PAYMENT,[key,ref]);
 }
-function requestReplay(r:RequestRow,fingerprint:string,createdBy:string):RequestView{
-  if(r.request_hash!==fingerprint||r.created_by!==createdBy)return conflict('idempotency key already used for a different payment request');
-  return view(r);
+async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string):Promise<RequestView>{
+  if(r.request_hash!==fingerprint||r.created_by!==createdBy)return conflict('idempotency key already used for a different payment request','record_changed');
+  return view(db,r);
 }
 function isConflict(e:unknown){
   return ledgerConflict(e)||/billing_payment_deferral_conflict|UNIQUE constraint failed: (payment_requests|payments|payment_request_allocations)\.|billing_family_closed|billing_allocation_conflict|billing_request_(unavailable|allocation_conflict|confirmation_conflict|rejection_conflict)/i.test(String(e));
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
-  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(existing,fingerprint,createdBy);
+  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(ctx.db,existing,fingerprint,createdBy);
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(ctx.auth.scope==='own'){
@@ -65,7 +73,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const p=ctx.auth.principal;
   if(!(p.kind==='user'&&(p.role==='owner'||p.role==='admin'))){
     const days=await readConfig(ctx.db,'finance.backdate_days_sales');
-    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past');
+    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past','field_invalid_format','date');
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
@@ -81,29 +89,30 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   try{await ctx.tx.commit();}catch(e){
     if(!isConflict(e))throw e;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(winner,fingerprint,createdBy);
-    return conflict('payment request conflicts with existing records');
+    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(ctx.db,winner,fingerprint,createdBy);
+    return conflict('payment request conflicts with existing records','record_changed');
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};
 }
 export function requireDecisionAdmin(ctx:Ctx){
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request decision requires administration');
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request decision requires administration','not_permitted');
 }
 export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestView>{
   const decidedBy=actor(ctx);requireDecisionAdmin(ctx);
-  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code','reason_note','duplicate_ack'].includes(k)))return invalid('invalid payment request decision');
+  if(!isId(id)||!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['decision','reason_code','reason_note','duplicate_ack'].includes(k)))return invalid('invalid payment request decision','field_invalid_format','decision');
   const {decision,reason_code,reason_note,duplicate_ack}=input as Record<string,unknown>;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const ack=duplicateAck(duplicate_ack);
-  if(decision!=='confirm'&&decision!=='reject')return invalid('invalid payment request decision');
-  if(decision==='confirm'&&(reason_code!==undefined||reason_note!==undefined)||decision==='reject'&&(!isReasonCode(reason_code)||Object.prototype.hasOwnProperty.call(input,'duplicate_ack')))return invalid('invalid payment request reason');
+  if(decision!=='confirm'&&decision!=='reject')return invalid('invalid payment request decision','field_invalid_format','decision');
+  if(decision==='confirm'&&(reason_code!==undefined||reason_note!==undefined)||decision==='reject'&&(!isReasonCode(reason_code)||Object.prototype.hasOwnProperty.call(input,'duplicate_ack')))return invalid('invalid payment request reason','field_invalid_format','reason_code');
   const note=decision==='reject'?normalizeReasonNote(reason_note):null;
   const r=await ctx.db.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first<RequestRow>();
   if(!r)throw new ApiError('not_found','payment request not found');
-  if(r.status!=='pending')return conflict('payment request already decided');
-  if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request');
+  if(r.status!=='pending')return conflict('payment request already decided','invalid_state');
+  if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request','maker_checker');
   ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
+  let ledgerWarning:string|undefined;
   let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as string:null,at=ctx.now.toISOString();
   if(decision==='confirm'){
     const allocations=(await ctx.db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 ORDER BY invoice_id').bind(id).all<AllocationInput>()).results;
@@ -113,38 +122,39 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     // Confirm only this request's identity; never adopt a historical payment or another reservation.
     await guardRequestIdentity(ctx,r.idempotency_key_hash,r.txn_ref_hash,id);
     await noExistingPayment(ctx,r.idempotency_key_hash,r.txn_ref_hash);
-    paymentId=(await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash},{duplicateAck:ack,beforeWrite:async()=>{await guardPossibleDuplicate(ctx,{...r,allocations},ack,id);}})).payment_id;
+    const planned=await planPayment(ctx,{...r,allocations},{key:r.idempotency_key_hash,ref:r.txn_ref_hash,fingerprint:r.request_hash},{duplicateAck:ack,beforeWrite:async()=>{await guardPossibleDuplicate(ctx,{...r,allocations},ack,id);}});
+    paymentId=planned.payment_id;ledgerWarning=planned.ledger_warning;
   }else{
     await guardRejectionReason(ctx,reason,note);
   }
   ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,reason_note=?7,updated_at=?4 WHERE id=?1 AND status='pending'",
     [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId,...(decision==='reject'?{has_reason_note:note!==null}:{})}});
-  try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict(REJECTION_CONFLICT);if(note!==null&&/family_anonymized/i.test(String(e)))return conflict('payment request conflicts with existing records');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records');}
-  return {request_id:id,status,confirmed_payment_id:paymentId};
+  try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict(REJECTION_CONFLICT,'field_required');if(note!==null&&/family_anonymized/i.test(String(e)))return conflict('payment request conflicts with existing records','record_changed');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records','record_changed');}
+  return {...await view(ctx.db,{...r,status,confirmed_payment_id:paymentId}),...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
 }
 
 // Financial list is for human administrators only. Explicit projection never exposes internal hashes.
-type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null};
+type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null;confirmed_payment_reference:string|null};
 export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request list requires administration');
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request list requires administration','not_permitted');
   return readRequestPage(ctx,q,null);
 }
 // The mine scope comes only from authenticated identity, never from a query parameter.
 export async function listMyRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
   requireRequestScope(ctx);
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin','sales'].includes(p.role))throw new ApiError('forbidden','payment request mine requires a staff user');
+  if(p.kind!=='user'||!['owner','admin','sales'].includes(p.role))throw new ApiError('forbidden','payment request mine requires a staff user','not_permitted');
   return readRequestPage(ctx,q,'user:'+p.userId);
 }
 async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creator:string|null){
-  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters');
+  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
   const family=q.family_id?.[0]??null,status=q.status?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
-  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor');
-  if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status');
-  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size');
-  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
+  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
+  if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status','field_invalid_format','status');
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size','field_invalid_format','limit');
+  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,(SELECT p2.reference FROM payments p2 WHERE p2.id=payment_requests.confirmed_payment_id) AS confirmed_payment_reference,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Preserve creator status history, but apply live family scope to details and family filters.
   const p=ctx.auth.principal, assignee=creator!==null&&p.kind==='user'&&p.role==='sales'?p.userId:null;
@@ -153,12 +163,12 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,limit);
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const visibleIds=page.filter(r=>r.family_visible).map(r=>r.id);
-  const allocations=visibleIds.length?(await ctx.db.prepare('SELECT request_id,invoice_id,amount FROM payment_request_allocations WHERE deleted_at IS NULL AND request_id IN (SELECT value FROM json_each(?1)) ORDER BY request_id,invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string}>()).results:[];
-  const byRequest=new Map<string,AllocationInput[]>();
-  for(const {request_id,invoice_id,amount} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount});byRequest.set(request_id,a);}
+  const allocations=visibleIds.length?(await ctx.db.prepare('SELECT a.request_id,a.invoice_id,a.amount,i.reference AS invoice_reference FROM payment_request_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.deleted_at IS NULL AND a.request_id IN (SELECT value FROM json_each(?1)) ORDER BY a.request_id,a.invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string;invoice_reference:string|null}>()).results:[];
+  const byRequest=new Map<string,(AllocationInput&{invoice_reference:string|null})[]>();
+  for(const {request_id,invoice_id,amount,invoice_reference} of allocations){const a=byRequest.get(request_id)??[];a.push({invoice_id,amount,invoice_reference});byRequest.set(request_id,a);}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Apply the existing visibility rule to the new superseded payment link and generated note too.
-  return {rows:page.map(({family_visible,superseded_payment_id,system_note,...r})=>family_visible?{...r,...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  return {rows:page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>family_visible?{...r,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

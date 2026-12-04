@@ -21,7 +21,7 @@ function windowOf(from:string,to:string,basis:FunnelBasis):Window {
   const fromIso=zonedToUtc(from,'00:00',CAIRO_TZ).toISOString(),toIso=zonedToUtc(to,'00:00',CAIRO_TZ).toISOString();
   // A UTC boundary day may include facts outside the Cairo interval: extra invalidation is safe.
   const dates=Array.from({length:countDays(fromIso.slice(0,10),toIso.slice(0,10))+1},(_,i)=>shift(fromIso.slice(0,10),i));
-  const prefix=(basis==='event_date'?'funnel.v1.':'funnel.cohort.v1.')+days+'.';
+  const prefix=(basis==='event_date'?'funnel.v1.':'funnel.cohort.v2.')+days+'.';
   return {statDate:shift(to,-1),days,fromIso,toIso,utcDays:JSON.stringify(dates),keys:JSON.stringify(metricNames.map(k=>prefix+k)),prefix,basis};
 }
 

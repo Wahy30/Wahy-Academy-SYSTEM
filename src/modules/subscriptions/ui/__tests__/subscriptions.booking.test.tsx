@@ -142,7 +142,7 @@ describe('booking DOM, loader gates and submit',()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(bookingNow);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s);
+  const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s||b.dataset.id===s);
   const click=async(s:string)=>{const b=button(s);expect(b).toBeDefined();await act(async()=>b!.click());};
   function input(label:string){return Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent?.startsWith(label))?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');}
   async function set(label:string,value:string){
@@ -168,6 +168,17 @@ describe('booking DOM, loader gates and submit',()=>{
     await render(<Subscriptions me={actor}/>);expect(button('إنشاء اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
     await click('إنشاء اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
   });
+  it('B8-03: tabs stay enabled with an open create form; untouched navigates, changed asks first',async()=>{
+    loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
+    await render(<Subscriptions me={actor}/>);await click('إنشاء اشتراك');
+    expect(button('الباقات')?.disabled).toBe(false);
+    await click('الباقات');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(host.querySelector('form.subscription-booking-form')).toBeNull();
+    await click('الاشتراكات');await click('إنشاء اشتراك');await set('الأسرة',family.id);
+    await click('الباقات');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
+    expect(button('حفظ وانتقال')).toBeDefined();expect(button('انتقال من غير حفظ')).toBeDefined();
+    await click('فضل هنا');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(host.querySelector('form.subscription-booking-form')).not.toBeNull();
+    await click('الباقات');await click('انتقال من غير حفظ');expect(host.querySelector('form.subscription-booking-form')).toBeNull();expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');
+  });
   it.each(['paused','stopped'] as const)('no change control for %s direct action',async status=>{
     await render(<SubscriptionActions me={actor} subscription={{...old,status}} onChange={vi.fn()}/>);expect(button('تغيير الاشتراك')).toBeUndefined();
   });
@@ -189,7 +200,7 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it('create requires explicitly chosen currency even when all other fields valid and server at limit',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:created,capacity}),snapshot=vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
-    await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('غير مؤكد، المالك يأكد');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
+    await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('محتاجة تأكيد المالك');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
     await set('الأسرة',family.id);expect(spy.family).toHaveBeenCalledTimes(1);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);expect(spy.capacity).toHaveBeenCalledTimes(1);await set('الباقة',pkg.id);
     await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);
     expect(pkg.lessons_per_week).toBe(2);

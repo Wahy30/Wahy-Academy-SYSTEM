@@ -37,18 +37,18 @@ export function RespondioConnection() {
   }
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return <section className="card meta-connection" dir="rtl" aria-labelledby="respondio-title">
-    <header className="meta-connection-header"><div><h3 id="respondio-title">ربط respond.io</h3><p className="hint">الرسايل الداخلة بتعمل كروت تلقائي، والإرسال بيعدي على حارس الشباك وعدم التواصل.</p></div>{d && <StatusBadge>{d.configured ? 'محفوظ' : 'غير مربوط'}</StatusBadge>}</header>
+    <header className="meta-connection-header"><div><h3 id="respondio-title">ربط respond.io</h3><p className="hint">الرسايل الداخلة بتعمل كروت تلقائي، والإرسال بيحترم قواعد التواصل وعدم التواصل.</p></div>{d && <StatusBadge>{d.configured ? 'محفوظ' : 'غير مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>
-      {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على السيرفر لسه (بيتحط مرة واحدة وقت النشر). الحفظ مقفول لحد وقتها.</p>}
+      {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على النظام لسه (بيتحط مرة واحدة وقت النشر). الحفظ مقفول لحد وقتها.</p>}
       <dl className="meta-connection-status">
-        <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? d.test_error}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
+        <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? 'مشكلة غير معروفة'}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
         <div><dt>آخر رسالة وصلت</dt><dd>{d.last_webhook_at ? formatInstant(d.last_webhook_at) : 'لسه مفيش'}</dd></div>
         <div><dt>آخر طلب اترفض (توقيع غلط)</dt><dd>{d.last_webhook_rejected_at ? formatInstant(d.last_webhook_rejected_at) : 'مفيش'}</dd></div>
         <div><dt>رابط الـ webhook</dt><dd><bdi dir="ltr">{origin + d.webhook_path}</bdi></dd></div>
       </dl>
       <p className="hint">التوكن ومفتاح التوقيع مبيظهروش تاني بعد الحفظ. سيب الخانة فاضية عشان تحتفظ بالقديم. {d.has_api_token ? 'التوكن محفوظ.' : ''} {d.has_webhook_key ? 'مفتاح التوقيع محفوظ.' : 'من غير مفتاح التوقيع كل الرسايل الداخلة بتترفض.'}</p>
-      <form className="meta-connection-form" onSubmit={save} autoComplete="off">
+      <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>API token من respond.io<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_api_token} /></label>
         <label>مفتاح توقيع الـ webhook<input ref={hook} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} /></label>
         <label>رقم القناة (Channel ID)<input dir="ltr" inputMode="numeric" pattern="[0-9]{0,15}" value={channel ?? (d.channel_id ? String(d.channel_id) : '')} disabled={busy} onChange={e => setChannel(e.target.value)} /></label>

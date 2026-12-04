@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, configDefaults } from 'vitest/config';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
@@ -22,6 +22,8 @@ export default defineConfig({
   ],
   test: {
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    // أداة يدوية بملفات أوراكل خارجية — مش جزء من تستات CI الافتراضية (رِلي المنسق 7:32 م)
+    exclude: [...configDefaults.exclude, 'test/odoo-comparison.test.ts'],
     setupFiles: ['./test/apply-migrations.ts'],
   },
 });

@@ -12,7 +12,7 @@ const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',account='01ARZ3NDEKTSV4RRFFQ69G5FAX',entry
 const actor=(role:Role,id='fictional-'+role):Me=>({user:{id,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const facts:ExpenseFacts={category_code:'demo_operations',currency:'USD',amount:4801,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null};
 const spend:ManualSpend={account_id:account,day,campaign_key:'account',currency:'EGP',amount:-1205,kind:'adjustment',reason_code:'platform_credit',idempotency_key:key};
-const catalog={can_manage:true,rows:[{code:facts.category_code,label:'تصنيف تجريبي'}]},adCatalog={can_enter_manual:true,rows:[{id:account,label:'حساب تجريبي بالجنيه',currency:'EGP',sync_start_date:null},{id:otherAccount,label:'حساب تجريبي بالدولار',currency:'USD',sync_start_date:null}]};
+const catalog={can_manage:true,rows:[{code:facts.category_code,number:'5090',label:'تصنيف تجريبي'}]},adCatalog={can_enter_manual:true,rows:[{id:account,label:'حساب تجريبي بالجنيه',currency:'EGP',sync_start_date:null},{id:otherAccount,label:'حساب تجريبي بالدولار',currency:'USD',sync_start_date:null}]};
 const draft={...facts,expense_id:id,version:1,status:'draft',journal_id:null,posting_date:null};
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 const error=(status:number,code:string)=>response({error:{code,message:'FICTIONAL_PRIVATE_ERROR'}},status);
@@ -72,7 +72,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>response(catalog));vi.stubGlobal('fetch',fetch);
   await render(actor('admin'));await click('الصرف الإعلاني');expect(host.textContent).toContain('غير متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
   await render(actor('marketing'));expect(host.querySelector('form')).toBeNull();expect(button('الصرف الإعلاني')).toBeUndefined();
-  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories']);
+  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories','/api/billing/expenses']);
  });
  it('requires a UUIDv4 for both create and manual spend before any fetch',async()=>{
   const me=actor('owner'),fetch=vi.fn();vi.stubGlobal('fetch',fetch);
@@ -99,7 +99,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  it('shows a closed-period confirm conflict with null deferral, keeps draft and never posts automatically again',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/confirm')?response({error:{code:'conflict',message:'expense period locked; explicit deferral required'}},409):init?.method==='POST'?response({expense_id:id,version:1}):response({expense:draft,payment_status:null,paid_amount:null,outstanding:null}));vi.stubGlobal('fetch',fetch);
   await render();await reviewExpense();await click('حفظ المسودة');await click('مراجعة ترحيل المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4801,'USD'));await click('تأكيد الترحيل');
-  expect(host.textContent).toContain('الفترة المحاسبية مغلقة');expect(host.textContent).toContain('لا يوجد تأجيل تلقائي');expect(host.textContent).not.toContain('راجع البيانات المدخلة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
+  expect(host.textContent).toContain('الفترة المحاسبية مغلقة');expect(host.textContent).toContain('لا يوجد تأجيل تلقائي');expect(host.textContent).not.toContain('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
   await click('رجوع');expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).not.toContain('مصروف مؤكد');
   const posts=writes(fetch.mock.calls);expect(posts).toHaveLength(2);expect(JSON.parse(String(posts[1]?.[1]?.body))).toEqual({expense_id:id,expected_version:1,deferral_reason:null});
  });

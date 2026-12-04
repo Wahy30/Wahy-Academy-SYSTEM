@@ -2,6 +2,7 @@
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 export const OLD_CHAT_SETTING='imports.old_chats.classifier', OLD_CHAT_MODEL='@cf/meta/llama-3.2-1b-instruct';
 export const AI_RESERVE=50, MAX_DAILY_NEURONS=9000; // conservative estimate for up to five bounded attempts; actual quota enforced by Workers Free.
 export type Provider='off'|'fake'|'workers_ai';
@@ -24,5 +25,6 @@ export async function readOldChatConfig(env:Env):Promise<OldChatConfig>{
   try{const v:unknown=JSON.parse(r.value_json);if(configValid(v))return v;}catch{/* fail closed */}
   return {provider:'off',daily_neurons:MAX_DAILY_NEURONS};
 }
-export function providerReady(env:Env,c:OldChatConfig){return c.provider==='fake'?env.APP_ENV==='local':c.provider==='workers_ai'&&deploymentReady(env);}
+// حكم جاهزية واحد بيشمل مفتاح الإرسال المشترك: المحول والإعدادات والاستئناف كلهم على نفس النتيجة — مفيش "جاهز" معروض أو إعادة جدولة والإرسال مقفول فعليا.
+export function providerReady(env:Env,c:OldChatConfig){return c.provider==='fake'?env.APP_ENV==='local':c.provider==='workers_ai'&&deploymentReady(env)&&stagingOutboundAllowed(env);}
 export function uploadEnvironment(env:Env){if(env.APP_ENV!=='local'&&!deploymentReady(env))throw new ApiError('forbidden','historical import not enabled');}

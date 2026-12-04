@@ -5,11 +5,13 @@
 // - التحويل النهائي = أول دفعة (القاعدة الذهبية). ROAS أول شهر = إيراد أول دفعة من الأسر دي ÷ الصرف.
 // - CAC = (الصرف + تكلفة المبيعات) ÷ الأسر المدفوعة. تكلفة المبيعات أوتوماتيك من مرتبات أقسام الاكتساب المؤكدة (salesCostByCurrency)،
 //   الجنيه بسعر صرف آخر يوم في الشهر. أي شهر في الفترة من غير مرتبات مؤكدة ← unavailable.
+import { DIRECTION_BOUNDS } from '../billing/exchange-rates';
+import { cashCorrectedExists, POSTED_NOW } from './cash-corrected';
 import { ApiError, type Authorization } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import { STAGE_KEYS } from '../../contracts/types';
 import { getUserRef } from '../core/queries';
-import { addDays, CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
+import { addDays, CAIRO_TZ, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 import { salesCostByCurrency } from './decision-route';
 
 export type AdsLevel = 'campaign' | 'adset' | 'ad';
@@ -27,15 +29,31 @@ export interface AdsRow {
   reconciliation: { conversations_gap: number; leads_vs_qualified_gap: number };
 }
 
+/** Usable rows for the two supported directions, up to the latest date any conversion in the report needs (maxDate, inclusive). toUsdMinor still picks the latest row at or before each transaction date, so nothing after maxDate can change a result. */
+export async function loadAdsRates(db: D1Database, maxDate?: string): Promise<Rate[]> {
+  const pairs = Object.keys(DIRECTION_BOUNDS);
+  const sql = `SELECT id, from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE status <> 'held' AND (from_currency || ':' || to_currency) IN (${pairs.map(() => '?').join(',')})${maxDate ? ` AND effective_date <= ?${pairs.length + 1}` : ''}`;
+  return (await db.prepare(sql).bind(...pairs, ...(maxDate ? [maxDate] : [])).all<Rate>()).results;
+}
+/** Cairo accounting date of a stored UTC payment timestamp (not its first 10 characters). null when unparseable. */
+export function paymentCairoDate(paidAt: string): string | null {
+  const t = new Date(paidAt);
+  return Number.isNaN(t.getTime()) ? null : localDate(t, CAIRO_TZ);
+}
 const fail = (m: string): never => { throw new ApiError('validation', m); };
-type Rate = { from_currency: string; to_currency: string; effective_date: string; rate_scaled: number };
+type Rate = { id?: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number };
 
 /** EGP → USD بأحدث سعر قبل/في التاريخ (أي اتجاه متسجل). null = مفيش سعر. */
 export function toUsdMinor(minor: number, currency: string, date: string, rates: readonly Rate[]): number | null {
   if (currency === 'USD') return minor;
   if (currency !== 'EGP') return null;
   let best: Rate | null = null;
-  for (const r of rates) if (r.effective_date <= date && (!best || r.effective_date > best.effective_date)) best = r;
+  // تدقيق ٣٠ M4/مراجعة جزء ٢٣ N1: صف خارج حدود اتجاهه (موروث ما قبل الحارس) ميدخلش في التقييم — مفيش سعر سليم يبقى unavailable مش رقم غلط.
+  for (const r of rates) {
+    const b = DIRECTION_BOUNDS[r.from_currency + ':' + r.to_currency];
+    if (!b || !Number.isSafeInteger(r.rate_scaled) || r.rate_scaled < b[0] || r.rate_scaled > b[1]) continue; // تدقيق ٣٣ L2: اتجاه مجهول (من غير حدود) بيتخطى — fail closed
+    if (r.effective_date <= date && (!best || r.effective_date > best.effective_date || (r.effective_date === best.effective_date && (r.id ?? '') > (best.id ?? '')))) best = r; // same day: latest-created id wins, same as ORDER BY effective_date DESC, id DESC elsewhere
+  }
   if (!best) return null;
   const m = BigInt(minor), k = BigInt(best.rate_scaled), S = 1_000_000n;
   // تقريب لأقرب سنت.
@@ -51,10 +69,12 @@ const rate = (n: number | null, d: number | null, source: Metric['source'], dn: 
     : { value: Math.round((n / d) * 10000) / 10000, source, small_sample: dn < SMALL, reason: null };
 
 async function requireAdsReader(db: D1Database, auth: Authorization) {
-  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
+  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي متاحة لصلاحية «كل التقارير» بس.');
   const p = auth.principal;
-  // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة والتسويق. المبيعات «أرقام الفريق» بس ← ممنوع هنا.
-  if (p.kind !== 'user' || !['owner', 'admin', 'marketing'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
+  // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
+  // /reports/marketing-ads (التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
+  // المبيعات «أرقام الفريق» بس ← ممنوع هنا.
+  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
   const u = await getUserRef(db, p.userId);
   if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
 }
@@ -69,7 +89,13 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
   const days = (Date.parse(to!) - Date.parse(from!)) / 86_400_000;
   if (days <= 0 || days > ADS_MAX_DAYS) fail('range must be 1–92 days, to exclusive');
   if (!['campaign', 'adset', 'ad'].includes(level)) fail('level must be campaign, adset or ad');
-  const fromUtc = zonedToUtc(from!, '00:00', CAIRO_TZ).toISOString(), toUtc = zonedToUtc(to!, '00:00', CAIRO_TZ).toISOString();
+  return adsReportData(ctx.db, from!, to!, level);
+}
+
+// الحساب نفسه من غير فحص صلاحيات: النداء الداخلي لسطح التسويق /reports/marketing-ads اللي بيفلتر الحقول بعد كده.
+export async function adsReportData(db: D1Database, from: string, to: string, level: AdsLevel) {
+  const ctx = { db };
+  const fromUtc = zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), toUtc = zonedToUtc(to, '00:00', CAIRO_TZ).toISOString();
   const cols = keyCols(level);
   // الإسناد من respond.io ساعات بيجيب ad_id بس ← الحملة والمجموعة والحساب بيتكملوا من صفوف الصرف اللي فيها نفس الإعلان.
   const attrKey = ['ad_account', ...cols].map((c, i) => `COALESCE(NULLIF(a.${c}, ''), m.${c === 'ad_account' ? 'account' : c}) AS k${i}`).join(', ');
@@ -93,8 +119,8 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
          EXISTS (SELECT 1 FROM stage_history h JOIN family_roots r ON r.id = h.family_id WHERE r.family_id = c.family_id AND h.to_stage_key IN (SELECT value FROM json_each(?3))) AS qualified,
          EXISTS (SELECT 1 FROM trials t JOIN family_roots r ON r.id = t.family_id WHERE r.family_id = c.family_id AND t.deleted_at IS NULL) AS booked,
          EXISTS (SELECT 1 FROM trials t JOIN family_roots r ON r.id = t.family_id WHERE r.family_id = c.family_id AND t.deleted_at IS NULL AND t.status = 'attended') AS attended,
-         (SELECT p.amount || ':' || p.currency || ':' || substr(p.paid_at, 1, 10) FROM payments p JOIN family_roots r ON r.id = p.family_id
-            WHERE r.family_id = c.family_id AND p.kind = 'payment' AND p.deleted_at IS NULL ORDER BY p.paid_at, p.id LIMIT 1) AS first_payment
+         (SELECT p.amount || '|' || p.currency || '|' || p.paid_at FROM payments p JOIN family_roots r ON r.id = p.family_id
+            WHERE r.family_id = c.family_id AND p.kind = 'payment' AND p.deleted_at IS NULL AND NOT ${cashCorrectedExists(POSTED_NOW)} ORDER BY p.paid_at, p.id LIMIT 1) AS first_payment
        FROM cohort c)
      SELECT ${cols.map((_, i) => `k${i + 1}`).join(', ')}, k0, MAX(name) AS name, COUNT(*) AS conversations, SUM(qualified) AS qualified, SUM(booked) AS booked, SUM(attended) AS attended,
        COUNT(first_payment) AS paid, json_group_array(first_payment) AS payments
@@ -108,7 +134,12 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
      FROM ad_spend_daily WHERE deleted_at IS NULL AND date >= ?1 AND date < ?2
      GROUP BY account, ${cols.map((_, i) => `k${i + 1}`).join(', ')}, date, currency`,
   ).bind(from, to).all<Record<string, unknown>>()).results;
-  const rates = (await ctx.db.prepare("SELECT from_currency, to_currency, effective_date, rate_scaled FROM exchange_rates WHERE effective_date < ?1").bind(to).all<Rate>()).results;
+  // Codex re-review on PR #25: held rates (jump over 3%, awaiting owner) are never usable, same as ledger conversions.
+  // Bound the rate load by the latest date any conversion below needs: spend dates, first-payment (Cairo) dates, and the month-end sales-cost date of the last report month.
+  let maxDate = addDays(addDays(to!, -1).slice(0, 7) + '-01', 40).slice(0, 7) + '-01'; maxDate = addDays(maxDate, -1);
+  for (const s of spend) if (String(s.date) > maxDate) maxDate = String(s.date);
+  for (const s of system) for (const p of JSON.parse(String(s.payments)) as (string | null)[]) { const d = p ? paymentCairoDate(p.split('|')[2] ?? '') : null; if (d && d > maxDate) maxDate = d; }
+  const rates = await loadAdsRates(ctx.db, maxDate);
 
   const key = (r: Record<string, unknown>) => JSON.stringify([r.k0 ?? null, ...cols.map((_, i) => r['k' + (i + 1)] ?? null)]);
   const rows = new Map<string, AdsRow & { _usd: number | null; _rev: number | null }>();
@@ -133,8 +164,9 @@ export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q:
     row.system.trials_attended = Number(s.attended); row.system.paid_families = Number(s.paid);
     for (const p of JSON.parse(String(s.payments)) as (string | null)[]) {
       if (!p) continue;
-      const [amount, currency, date] = p.split(':') as [string, string, string];
-      const usd = toUsdMinor(Number(amount), currency, date, rates);
+      const [amount, currency, paidAt] = p.split('|') as [string, string, string];
+      const date = paymentCairoDate(paidAt);
+      const usd = date === null ? null : toUsdMinor(Number(amount), currency, date, rates);
       row._rev = row._rev === null || usd === null ? null : row._rev + usd;
     }
   }

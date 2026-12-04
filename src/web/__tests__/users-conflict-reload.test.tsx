@@ -25,7 +25,8 @@ it('reloads users on 409 and sends the fresh version on explicit retry', async (
     throw new Error('Unexpected fictional request');
   });
   vi.stubGlobal('fetch', fetchMock);
-  const toggle = () => host.querySelector<HTMLButtonElement>('tbody button')!;
+  vi.stubGlobal('confirm', vi.fn(() => true)); // حوار تأكيد التعطيل الجديد (م111) — موافقة دائمة في الاختبار
+  const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'تعطيل')!;
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
     expect(reads).toBe(1);

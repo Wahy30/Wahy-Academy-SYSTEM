@@ -3,6 +3,7 @@ import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
+import { REASON_TEXT } from '../shared/reason-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -11,7 +12,7 @@ import { assertSameOrigin } from './csrf';
 import { TxImpl, TxError, auditStatement } from './tx';
 import { dispatchEvent } from './outbox';
 import { ulid } from '../shared/ulid';
-import { BodyTooLarge, capBody, readJson, readJsonObject, requireMedia } from '../shared/body';
+import { BodyTooLarge, MAX_REQUEST_BODY_BYTES, capBody, readJson, readJsonObject, requireMedia, bodyKindMax, type BodyKind} from '../shared/body';
 
 /**
  * مين بيكلم الـ API. التنفيذ الحقيقي (كوكي الجلسة + Bearer api_tokens) في `modules/core/auth.ts`
@@ -25,8 +26,11 @@ export interface AppOptions {
   now?: () => Date;
 }
 
-function errorBody(code: ApiErrorBody['error']['code'], message: string): ApiErrorBody {
-  return { error: { code, message } };
+function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string): ApiErrorBody {
+  // قرار أحمد 4 Dec 2026: أي عميل API بيقرا message لازم يلاقي عربي مفهوم، مش رسالة إنجليزية داخلية.
+  // الرسالة الأصلية تفضل للسجلات بس (logRejected)، والجسم بياخد نص السبب العربي من المصدر الواحد.
+  const shown = reason === undefined ? message : REASON_TEXT[reason];
+  return { error: reason === undefined ? { code, message: shown } : { code, message: shown, reason, ...(field === undefined ? {} : { field }) } };
 }
 
 function actorOf(p: Principal | null): ActorRef {
@@ -57,12 +61,12 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
     else console.error('unhandled', err);
-    return c.json(errorBody('internal', 'internal error'), 500);
+    return c.json(errorBody('internal', 'internal error', 'unexpected'), 500);
   });
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 
@@ -123,6 +127,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       c.set('auth', auth);
       c.set('tx', tx);
       c.set('registeredJobNames', registeredJobNames);
+      c.set('runtime', rt);
       if (guard && !csrfExempt) await guard(c);
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       // Keep guard precedence (contracts/module.ts:94; public-guarded.test.ts:73-114).
@@ -136,15 +141,18 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         const length=req.headers.get('content-length'),allowEmpty=length===null||/^0+$/.test(length);
         if(media&&!allowEmpty)requireMedia(req,media);
         // Guards that inspect a body must use the shared bounded reader, not consume the raw stream.
+        // سياسة الحجم بتتبع المسار، بس السقف الصلب (413) يفضل العام 64KB إلا لو المسار سامح بأكتر (اللوجو 768KB).
+        // تجاوز حد السياسة الأصغر (payment 16KB مثلًا) بيفضل 400 من readJson زي ما كان — مفيش تغيير في دلالات الأخطاء.
+        const bodyKind:BodyKind=route.path==='/settings/academy/logo'?'image':route.path==='/meta/spend'?'meta':(route.path==='/imports'||route.path.startsWith('/imports/'))?'import':route.path.startsWith('/billing/')?'payment':'general';
         let bytes:Uint8Array|null;
-        try{bytes=await capBody(req);}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
+        try{bytes=await capBody(req,Math.max(MAX_REQUEST_BODY_BYTES,bodyKindMax(bodyKind)));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
         const emptyLogout=allowEmpty&&bytes?.byteLength===0;
         if(media&&allowEmpty&&!emptyLogout)requireMedia(req,media);
         if(media==='application/json'&&req.body&&!emptyLogout){
-          if(route.path.startsWith('/billing/'))await readJson(req,'payment');
-          else if(route.path==='/meta/spend')await readJson(req,'meta');
-          else if(route.path==='/imports'||route.path.startsWith('/imports/'))await readJsonObject(req,'import');
-          else await readJsonObject(req);
+          if(route.path==='/billing/exchange-rates/manual')await readJson(req); // a rate has decimals; the handler checks scale and range
+          else if(route.path.startsWith('/billing/'))await readJson(req,'payment');
+          else if(route.path==='/meta/spend')await readJson(req,'meta'); // الهاندلر بيتحقق من الشكل برسائله هو
+          else await readJsonObject(req,bodyKind);
         }
       }
 

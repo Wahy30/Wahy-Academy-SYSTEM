@@ -4,6 +4,7 @@ import type { Me } from '../../../web/api';
 import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
 import { DataTable, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
@@ -12,16 +13,19 @@ import { TaskActionForm, TaskCreateForm } from './TaskForms';
 
 const unavailable='غير متاح';
 // TASKS.md:181 — reference cadence only, not fabricated family-specific dates or history.
-const FOLLOWUP_DAYS=['١','٣','٧','١٤','٣٠'] as const;
-const due=(value:string)=>{const label=formatInstant(value);return label==='—'?unavailable:label;};
-const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?'مسؤول محدد':unavailable;
+const FOLLOWUP_DAYS=['1','3','7','14','30'] as const;
+const due=(value:string)=>formatInstant(value);
+const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?(row.assignee_name??'مسؤول محدد'):unavailable;
+// Gemini 150: اسم الأسرة ظاهر في القائمة والتفاصيل؛ «أسرة بدون اسم» زي قائمة الأسر، و«غير مرتبطة بأسرة» لمهمة مدرس أو نظام (D2 — المعيار غياب الربط scope مش غياب الاسم، رِلي المنسق 2:41:30 م).
+const familyName=(row:TaskView)=>row.family_name??(row.scope==='family'?'أسرة بدون اسم':'غير مرتبطة بأسرة');
 
 function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>void}){
   if(!rows.length)return <EmptyState/>;
   return <DataTable label="قائمة المهام" mobileCards>
-    <thead><tr><th>المهمة</th><th>النطاق</th><th>الموعد (القاهرة)</th><th>المسؤول</th><th>الحالة</th></tr></thead>
+    <thead><tr><th>المهمة</th><th>الأسرة</th><th>النطاق</th><th>الموعد (القاهرة)</th><th>المسؤول</th><th>الحالة</th></tr></thead>
     <tbody>{rows.map(row=><tr key={row.id}>
       <td data-label="المهمة">{onOpen?<button type="button" className="link" onClick={()=>onOpen(row.id)}>{taskLabel(row)}</button>:taskLabel(row)}</td>
+      <td data-label="الأسرة">{familyName(row)}</td>
       <td data-label="النطاق">{scopeLabels[row.scope]??unavailable}</td>
       <td data-label="الموعد (القاهرة)">{due(row.due_at)}</td>
       <td data-label="المسؤول">{assignee(row,me)}</td>
@@ -36,7 +40,7 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
   return <>
     <FilterBar>
       <label>حالة المهمة<select value={status} onChange={e=>{setStatus(e.target.value as TaskFilters['status']);setCursors([]);}}>
-        <option value="open">مفتوحة</option><option value="done">مكتملة</option><option value="cancelled">ملغاة</option><option value="all">كل الحالات</option>
+        <option value="open">مفتوحة</option><option value="done">مكتملة</option><option value="cancelled">ملغي</option><option value="all">كل الحالات</option>
       </select></label>
       <label>نطاق المهمة<select value={scope} onChange={e=>{setScope(e.target.value as TaskFilters['scope']);setCursors([]);}}>
         <option value="">كل المهام المتاحة</option><option value="family">أسرة</option>
@@ -48,11 +52,14 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<>
+      {resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} مهمة.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       <div className="screen-actions task-pagination">
-        <button type="button" className="link" disabled={!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الصفحة السابقة</button>
+        <button type="button" className="link" disabled={!cursors.length} {...reasonAttrs(!cursors.length ? 'دي أول صفحة.' : null, 'tasks-prev-reason')} onClick={()=>setCursors(c=>c.slice(0,-1))}>السابقة</button>
         <span>صفحة {new Intl.NumberFormat('ar-EG-u-nu-latn').format(cursors.length+1)}</span>
-        <button type="button" disabled={!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>الصفحة التالية</button>
+        <button type="button" disabled={!resource.data.next_cursor} {...reasonAttrs(!resource.data.next_cursor ? 'مفيش صفحة تالية.' : null, 'tasks-next-reason')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>التالية</button>
+        {!cursors.length && <DisabledReason id="tasks-prev-reason">دي أول صفحة.</DisabledReason>}
+        {!resource.data.next_cursor && <DisabledReason id="tasks-next-reason">مفيش صفحة تالية.</DisabledReason>}
       </div>
     </>}
   </>;
@@ -79,7 +86,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية غير مؤكدة.'}/>}
-    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيرفر</button>}
+    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={mutation.pending?undefined:reload}/>}
@@ -89,11 +96,10 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
         <section className="card">
           <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge>{statusLabels[row.status]}</StatusBadge></div>
           <dl className="sales-details">
+            <div><dt>الأسرة</dt><dd>{familyName(row)}</dd></div>
             <div><dt>النطاق</dt><dd>{scopeLabels[row.scope]}</dd></div>
             <div><dt>الموعد (القاهرة)</dt><dd>{due(row.due_at)}</dd></div>
             <div><dt>المسؤول</dt><dd>{assignee(row,me)}</dd></div>
-            <div><dt>مرجع المهمة</dt><dd><bdi dir="ltr">{row.id}</bdi></dd></div>
-            {writable&&<div><dt>مرجع المسؤول الحالي</dt><dd>{row.assignee_id?<bdi dir="ltr">{row.assignee_id}</bdi>:unavailable}</dd></div>}
           </dl>
           {isUlid(row.family_id)&&canOpenPage(me,'families')&&<div className="task-family-link">
             <button type="button" className="link" disabled={mutation.pending} onClick={()=>onOpenFamily(row.family_id!)}>فتح ملف الأسرة</button>
@@ -152,7 +158,7 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
     {message&&<ErrorState message={message}/>}
     {needsReview&&<section className="card" aria-label="مراجعة طلب الإنشاء">
       <h3>مراجعة طلب الإنشاء</h3>
-      <p>ممكن تكون المهمة اتعملت بالفعل. بيانات الطلب ومفتاحه محفوظين في الشاشة الحالية لمنع إنشاء مهمة مكررة.</p>
+      <p>ممكن تكون المهمة تمّت بالفعل. بيانات الطلب ومفتاحه محفوظين في الشاشة الحالية لمنع إنشاء مهمة مكررة.</p>
       {!reviewing&&<button type="button" disabled={mutation.pending} onClick={()=>setReviewing(true)}>مراجعة قائمة المهام</button>}
       {reviewing&&resource.status==='loading'&&<LoadingState/>}
       {reviewing&&resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}

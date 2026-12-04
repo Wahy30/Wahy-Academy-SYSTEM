@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional fixtures; money logic reviewed by ChatGPT only, not an independent human review.
 import { env } from 'cloudflare:test';
@@ -33,7 +34,7 @@ async function fixture(){
   return {i,j,body:{family_id:f,amount:300,currency:'USD',paid_at:at,idempotency_key:key(1),txn_ref:key(9),allocations:[{invoice_id:i,amount:300}]}};
 }
 async function create(body:unknown){const r=await post(requests,body,'sales');expect(r.status).toBe(200);return (await r.json<{request_id:string}>()).request_id;}
-async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);}
+async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message);expect(await snapshot()).toEqual(before);}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 const admin:Principal={kind:'user',role:'admin',userId:'u_admin'},owner:Principal={kind:'user',role:'owner',userId:'u_owner'},sales:Principal={kind:'user',role:'sales',userId:'u_sales'};
 const clock=new Date(at),week=7*86400000;
@@ -45,7 +46,7 @@ const other=(body:Awaited<ReturnType<typeof fixture>>['body'])=>({...body,idempo
 const receiptCount=()=>env.DB.prepare('SELECT COUNT(*) AS n,SUM(amount) AS amount FROM payments').first();
 const row=(id:string)=>env.DB.prepare('SELECT status,reason_code,reason_note,confirmed_payment_id,superseded_payment_id FROM payment_requests WHERE id=?1').bind(id).first();
 
-it('same key or same reference cannot be overridden by an acknowledgment; different key requires acknowledgment and closes the request',async()=>{
+it('same key or same reference cannot be overridden by an acknowledgment; acknowledgment records a genuinely separate receipt and leaves the matching request pending for review',async()=>{
   const {body,i}=await fixture(),id=await create(body),second=other(body);
   await denied(()=>post(direct,{...body,duplicate_ack:true}),'payment conflicts with existing records');
   await denied(()=>post(direct,{...second,txn_ref:body.txn_ref,duplicate_ack:true}),'payment conflicts with existing records');
@@ -53,23 +54,24 @@ it('same key or same reference cannot be overridden by an acknowledgment; differ
   await denied(()=>post(direct,{...second,duplicate_ack:false}),'possible duplicate');
   await denied(()=>post(direct,{...second,duplicate_ack:'true'}),'duplicate_ack must be boolean',400,'validation');
   const paid=await post(direct,{...second,duplicate_ack:true});expect(paid.status).toBe(200);const {payment_id}=await paid.json<{payment_id:string}>();
-  const note='superseded by payment '+payment_id;
-  expect(await row(id)).toEqual({status:'rejected',reason_code:'duplicate',reason_note:note,confirmed_payment_id:null,superseded_payment_id:payment_id});
+  // الإقرار بيسجّل الدفعة بس — الطلب المطابق يفضل معلق لحد ما مسؤول يراجعه منفصل (مفيش رفض تلقائي بدون دليل إيصال).
+  expect(await row(id)).toEqual({status:'pending',reason_code:null,reason_note:null,confirmed_payment_id:null,superseded_payment_id:null});
   expect(await receiptCount()).toEqual({n:1,amount:300});
   expect(await env.DB.prepare('SELECT SUM(amount) AS amount FROM payment_allocations WHERE invoice_id=?1').bind(i).first()).toEqual({amount:300});
-  const audit=await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='reject'").bind(id).first<{after_json:string}>();
-  expect(JSON.parse(audit!.after_json)).toMatchObject({reason_code:'duplicate',superseded_payment_id:payment_id,duplicate_ack:true,has_reason_note:true});
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='reject'").bind(id).first()).toEqual({n:0});
   for(const [path,role] of [[requests,'admin'],[requests+'/mine','sales']] as const){
     const list=await call(frt,'GET',path,{role});expect(list.status).toBe(200);
-    expect(await list.json()).toMatchObject({rows:[{id,status:'rejected',reason_code:'duplicate',reason_note:note,superseded_payment_id:payment_id,confirmed_payment_id:null}]});
+    expect(await list.json()).toMatchObject({rows:[{id,status:'pending',reason_code:null,confirmed_payment_id:null}]});
   }
-  await denied(()=>confirm(id,{duplicate_ack:true}),'payment request already decided');
-  await denied(()=>post(requests+'/'+id+'/reject',{reason_code:'duplicate'}),'payment request already decided');
   for(const input of [second,{...second,duplicate_ack:true}]){const replay=await post(direct,input);expect(replay.status).toBe(200);expect(await replay.json()).toMatchObject({payment_id});expect(await receiptCount()).toEqual({n:1,amount:300});}
   await denied(()=>post(direct,{...second,idempotency_key:key(3),duplicate_ack:true}),'payment conflicts with existing records');
-  const before=await snapshot();await expect(env.DB.prepare('UPDATE payment_requests SET superseded_payment_id=NULL WHERE id=?1').bind(id).run()).rejects.toThrow(/billing_request_supersede_conflict/);expect(await snapshot()).toEqual(before);
+  // المراجعة المنفصلة: مسؤول تاني يرفض الطلب يدويًا بسبب من الكتالوج النشط.
+  const rejected=await post(requests+'/'+id+'/reject',{reason_code:'duplicate'});expect(rejected.status).toBe(200);
+  expect(await row(id)).toMatchObject({status:'rejected',reason_code:'duplicate',reason_note:null,confirmed_payment_id:null,superseded_payment_id:null});
+  await denied(()=>confirm(id,{duplicate_ack:true}),'payment request already decided');
+  await denied(()=>post(requests+'/'+id+'/reject',{reason_code:'duplicate'}),'payment request already decided');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // Merge regression: retain the supersede outcome but hide the financial link from the former assignee.
+  // Merge regression: hide the financial details of a decided request from a former assignee.
   const familyPath='/api/families/'+body.family_id,card=await call(frt,'GET',familyPath,{role:'admin'});expect(card.status).toBe(200);
   const {family}=await card.json<{family:{updated_at:string}}>();
   expect((await call(frt,'PATCH',familyPath,{role:'admin',body:{assignee_id:'u_sales2',expected_updated_at:family.updated_at}})).status).toBe(200);
@@ -78,8 +80,8 @@ it('same key or same reference cannot be overridden by an acknowledgment; differ
   expect(rows[0]).toMatchObject({id,status:'rejected',reason_code:'duplicate',family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]});
   expect(rows[0]).not.toHaveProperty('superseded_payment_id');expect(rows[0]).not.toHaveProperty('reason_note');expect(rows[0]).not.toHaveProperty('family_visible');
   const visible=await call(frt,'GET',requests,{role:'admin'});expect(visible.status).toBe(200);
-  expect(await visible.json()).toMatchObject({rows:[{id,superseded_payment_id:payment_id,reason_note:note}]});
-  expect(await row(id)).toEqual({status:'rejected',reason_code:'duplicate',reason_note:note,confirmed_payment_id:null,superseded_payment_id:payment_id});
+  expect(await visible.json()).toMatchObject({rows:[{id,status:'rejected',reason_code:'duplicate'}]});
+  expect(await row(id)).toMatchObject({status:'rejected',reason_code:'duplicate',confirmed_payment_id:null,superseded_payment_id:null});
 });
 
 it('historical equal receipt blocks stale confirm despite room; a human may acknowledge a genuinely separate receipt',async()=>{
@@ -100,15 +102,17 @@ it('acknowledgment cannot override invoice balance, even for a historical pendin
   expect(await receiptCount()).toEqual({n:1,amount:600});expect(await row(id)).toMatchObject({status:'pending'});
 });
 
-it('different amount or invoice is not a duplicate; a direct-first equal payment is',async()=>{
+it('different amount or invoice is not a duplicate; an equal installment toward an open invoice is allowed without ack (I13)',async()=>{
   const {body,i,j}=await fixture(),id=await create(body);
   expect((await post(direct,{...other(body),amount:200,allocations:[{invoice_id:i,amount:200}],duplicate_ack:false})).status).toBe(200);
   expect((await post(direct,{...other(body),idempotency_key:key(3),txn_ref:key(7),allocations:[{invoice_id:j,amount:300}]})).status).toBe(200);
   expect((await confirm(id)).status).toBe(200);
   const equal={...other(body),idempotency_key:key(4),txn_ref:key(6)};
-  await denied(()=>post(direct,equal),'possible duplicate');
-  expect((await post(direct,{...equal,duplicate_ack:true})).status).toBe(200);
+  expect((await post(direct,equal)).status).toBe(200); // قسط متساوٍ وفاتورة i لسه مفتوحة — مفيش ack
   expect(await receiptCount()).toEqual({n:4,amount:1100});
+  // اقفل الفاتورة: أي محاولة بعد كده مرفوضة على مستوى التخصيص (مفيش رصيد متبقي) حتى مع ack
+  expect((await post(direct,{...body,amount:200,idempotency_key:key(5),txn_ref:key(11),allocations:[{invoice_id:i,amount:200}]})).status).toBe(200); // i: 200+300+300+200 = 1000 مقفولة
+  await denied(()=>post(direct,{...equal,idempotency_key:key(12),txn_ref:key(13),duplicate_ack:true}),'invoice cannot accept allocation');
 });
 
 it('a second pending request is also a warning on confirmation',async()=>{
@@ -118,12 +122,11 @@ it('a second pending request is also a warning on confirmation',async()=>{
   await denied(()=>confirm(b),'possible duplicate');expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
 });
 
-it.each([0,1])('seven-day boundary (extra milliseconds: %i) uses injected clock, not paid_at',async extra=>{
+it.each([0,1])('installment exemption (I13) applies at the seven-day boundary (extra milliseconds: %i), injected clock',async extra=>{
+  // فاتورة مفتوحة: التكرار المتساوي قسط مشروع حتى جوه النافذة — حارس التكرار للدفعات المقفولة فواتيرها بس.
   const {body}=await fixture(),older=new Date(clock.getTime()-week-extra);
   await record(ctx(admin,older),{...body,paid_at:older.toISOString()});
-  const input=other(body),before=await snapshot();
-  if(extra===0){await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate'});expect(await snapshot()).toEqual(before);}
-  else{expect((await record(ctx(),input)).amount).toBe(300);expect(await receiptCount()).toEqual({n:2,amount:600});}
+  expect((await record(ctx(),other(body))).amount).toBe(300);expect(await receiptCount()).toEqual({n:2,amount:600});
 });
 
 it.each([0,1])('pending boundary (extra milliseconds: %i) uses injected clock',async extra=>{
@@ -131,7 +134,7 @@ it.each([0,1])('pending boundary (extra milliseconds: %i) uses injected clock',a
   const input=other(body),before=await snapshot();
   if(extra===0){
     await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate'});expect(await snapshot()).toEqual(before);
-    const payment=await record(ctx(),{...input,duplicate_ack:true});expect(await row(r.request_id)).toMatchObject({status:'rejected',superseded_payment_id:payment.payment_id});
+    await record(ctx(),{...input,duplicate_ack:true});expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});
   }else{await record(ctx(),input);expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});}
   expect(await receiptCount()).toEqual({n:1,amount:300});
 });
@@ -147,14 +150,62 @@ it.each(['direct','confirm'] as const)('concurrent %s loser rolls back with exac
   }return real.batch(stmts);};
   const pending=loser==='direct'?record(ctx(admin,clock,proxy),input):decide(ctx(owner,clock,proxy),r.request_id,{decision:'confirm'});
   await expect(pending).rejects.toMatchObject({code:'conflict'});expect(fired).toBe(true);expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
-  expect(await receiptCount()).toEqual({n:1,amount:300});expect(await row(r.request_id)).toMatchObject({status:loser==='direct'?'confirmed':'rejected'});
+  // الإقرار مبيحسمش الطلب: الخاسر confirm يفضل الطلب معلق بعد ما الدفعة المباشرة اتسجلت، والخاسر direct يفضل مؤكد.
+  expect(await receiptCount()).toEqual({n:1,amount:300});expect(await row(r.request_id)).toMatchObject({status:loser==='direct'?'confirmed':'pending'});
 });
 
-it('auto-close preserves the different-human rule and active reason catalog',async()=>{
+it('acknowledgment never decides a request; the separate review keeps the different-human rule and active reason catalog',async()=>{
   const {body}=await fixture(),r=await createRequest(ctx(admin),body),input={...other(body),duplicate_ack:true},before=await snapshot();
-  await expect(record(ctx(admin),input)).rejects.toMatchObject({code:'forbidden',message:'cannot decide own payment request'});expect(await snapshot()).toEqual(before);
+  // تسجيل الدفعة بالإقرار بينجح حتى لو نفس الشخص أنشأ الطلب — مفيش قرار بيحصل هنا أصلًا.
+  const payment=await record(ctx(admin),input);expect(payment.amount).toBe(300);expect(await row(r.request_id)).toMatchObject({status:'pending'});
+  // القرار المنفصل يحتفظ بقاعدة الشخص المختلف وكتالوج الأسباب النشط.
+  await expect(decide(ctx(admin),r.request_id,{decision:'reject',reason_code:'duplicate'})).rejects.toMatchObject({code:'forbidden',message:'cannot decide own payment request'});expect(await snapshot()).not.toEqual(before);expect(await row(r.request_id)).toMatchObject({status:'pending'});
   await env.DB.prepare("UPDATE payment_rejection_reasons SET active=0 WHERE code='duplicate'").run();
-  try{const disabled=await snapshot();await expect(record(ctx(owner),input)).rejects.toMatchObject({code:'conflict',message:'payment request rejection reason unavailable or requires a note'});expect(await snapshot()).toEqual(disabled);}
+  try{await expect(decide(ctx(owner),r.request_id,{decision:'reject',reason_code:'duplicate'})).rejects.toMatchObject({code:'conflict',message:'payment request rejection reason unavailable or requires a note'});expect(await row(r.request_id)).toMatchObject({status:'pending'});}
   finally{await env.DB.prepare("UPDATE payment_rejection_reasons SET active=1 WHERE code='duplicate'").run();}
-  expect(await row(r.request_id)).toMatchObject({status:'pending'});
+  expect((await decide(ctx(owner),r.request_id,{decision:'reject',reason_code:'duplicate'})).status).toBe('rejected');
+});
+
+it('two independent equal receipts: recording one with acknowledgment leaves the other pending request open',async()=>{
+  // حالة QA: إيصالين مستقلين بنفس المبلغ والتقسيم — تسجيل واحد منهم ميرفضش طلب التاني تلقائيًا.
+  const {body,i}=await fixture(),id=await create(body);
+  const first=await post(direct,{...other(body),duplicate_ack:false});expect(first.status).toBe(409);
+  const paid=await post(direct,{...other(body),duplicate_ack:true});expect(paid.status).toBe(200);
+  // ChatGPT 22 PAYMENT-H02 ٣ب: الاعتراف المالي مضبوط — دفعة واحدة، تخصيص واحد، مفيش قرار على الطلب.
+  expect(await receiptCount()).toEqual({n:1,amount:300});
+  expect(await env.DB.prepare('SELECT COUNT(*) AS n,SUM(amount) AS amount FROM payment_allocations').first()).toEqual({n:1,amount:300});
+  expect(await row(id)).toEqual({status:'pending',reason_code:null,reason_note:null,confirmed_payment_id:null,superseded_payment_id:null});
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='reject'").bind(id).first()).toEqual({n:0});
+  // الطلب المعلق مش فلوس مستلمة: المتبقي على الفاتورة ٧٠٠ (١٠٠٠ − ٣٠٠ مسجلة بس).
+  expect(await env.DB.prepare("SELECT total-(SELECT COALESCE(SUM(amount),0) FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL) AS balance FROM invoices WHERE id=?1").bind(i).first()).toEqual({balance:700});
+  // الطلب لسه قابل للمراجعة: تأكيده دلوقتي محتاج إقرار لأن فيه دفعة مطابقة متسجلة.
+  await denied(()=>confirm(id),'possible duplicate');
+  expect((await confirm(id,{duplicate_ack:true})).status).toBe(200);
+  // التسوية النهائية: بالظبط الإيصالين الحقيقيين، من غير تكرار ولا فقدان.
+  expect(await receiptCount()).toEqual({n:2,amount:600});
+  expect(await row(id)).toMatchObject({status:'confirmed'});
+});
+
+it('one acknowledgment never resolves multiple matching pending requests',async()=>{
+  // ChatGPT 22 PAY-AT03: إقرار واحد ميحسمش أكتر من طلب مطابق — الاتنين يفضلوا معلقين للمراجعة المنفصلة.
+  const {body}=await fixture(),a=await create(body),b=await create(other(body));
+  const paid=await post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6),duplicate_ack:true});expect(paid.status).toBe(200);
+  expect(await receiptCount()).toEqual({n:1,amount:300});
+  expect(await row(a)).toMatchObject({status:'pending',superseded_payment_id:null});
+  expect(await row(b)).toMatchObject({status:'pending',superseded_payment_id:null});
+  // كل طلب بيتقرر لوحده بصلاحية صريحة: رفض a مش بيأثر على b.
+  expect((await post(requests+'/'+a+'/reject',{reason_code:'duplicate'})).status).toBe(200);
+  expect(await row(a)).toMatchObject({status:'rejected'});
+  expect(await row(b)).toMatchObject({status:'pending'});
+});
+
+// I13 (QA على staging): قسطين متساويين لنفس الفاتورة اللسه مفتوحة ميحتاجوش ack — الحارس للتكرار الحقيقي بس.
+it('equal installments toward the same open invoice need no ack; a repeat after full payment still conflicts',async()=>{
+  const {body,i}=await fixture(); // فاتورة 1000 — قسط 300
+  const first=await post(direct,body);expect(first.status).toBe(200);
+  const second=await post(direct,other(body));expect(second.status).toBe(200); // قسط تاني من غير ack
+  expect(await receiptCount()).toEqual({n:2,amount:600});
+  // كمّل الفاتورة (400): أي تكرار بعد القفل مرفوض — مفيش رصيد متبقي (invoice cannot accept allocation) حتى مع ack
+  const third=await post(direct,{...body,amount:400,idempotency_key:key(3),txn_ref:key(7),allocations:[{invoice_id:i,amount:400}]});expect(third.status).toBe(200);
+  await denied(()=>post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6)}),'invoice cannot accept allocation');
 });

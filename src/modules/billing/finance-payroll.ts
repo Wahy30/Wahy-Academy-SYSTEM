@@ -7,6 +7,7 @@ import { payrollState, createPayroll, revisePayroll, cancelPayroll } from './pay
 import { confirmPayroll, recordPayrollPayment, PAYROLL_OVERLAP_SQL } from './payroll-ledger';
 import { categoryRows } from './finance-expense';
 import { body, bindId, notFound } from './finance-auth';
+import { categoryLabel } from './account-labels';
 
 interface Row { payroll_id: string; version: number; status: 'draft' | 'confirmed' | 'cancelled' | 'voided'; teacher_id: string; category_code: string; period_start: string; period_end: string; amount: number; currency: string; posting_date: string | null; version_label: string | null; latest_label: string | null; paid: number }
 const ROW_SQL = `SELECT s.payroll_id,s.version,s.status,s.teacher_id,s.category_code,s.period_start,s.period_end,s.amount,s.currency,s.posting_date,
@@ -17,7 +18,7 @@ const ROW_SQL = `SELECT s.payroll_id,s.version,s.status,s.teacher_id,s.category_
 function project(r: Row) {
   const confirmed = r.status === 'confirmed';
   if (!Number.isSafeInteger(r.paid) || r.paid < 0 || r.paid > r.amount || (!confirmed && r.paid !== 0)) return conflict('payroll balance invalid');
-  return { payroll_id: r.payroll_id, version: r.version, status: r.status, teacher_id: r.teacher_id, category_code: r.category_code, category_label: r.version_label ?? r.latest_label ?? null,
+  return { payroll_id: r.payroll_id, version: r.version, status: r.status, teacher_id: r.teacher_id, category_code: r.category_code, category_label: categoryLabel(r.category_code, r.version_label ?? r.latest_label),
     period_start: r.period_start, period_end: r.period_end, amount: r.amount, currency: r.currency, posting_date: r.status === 'confirmed' || r.status === 'voided' ? r.posting_date : null,
     paid_amount: confirmed ? r.paid : null, outstanding: confirmed ? r.amount - r.paid : null };
 }

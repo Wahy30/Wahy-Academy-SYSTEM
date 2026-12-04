@@ -3,12 +3,13 @@
 // تقرير كويس (rating ≥ الحد) أو ختم سورة ← referral.askSuggested (families بتسجل الطلب والمهام بتطلّع المهمة لو مسموح).
 import { ApiError, type Authorization } from '../../contracts/api';
 import { readConfig } from '../../config/read';
-import { normalizedText } from '../../shared/text';
+import { likeContains, normalizedText, searchNameKey, searchNameSql } from '../../shared/text';
+import { parseLimit } from '../../shared/limit';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import { CANONICAL_FAMILY_SQL } from '../families/queries';
 import { teacherIdByUser } from '../teachers/queries';
-import { getProgressReport, type ProgressReportRow } from './queries';
+import { getProgressReport, salesFamilyScope, type ProgressReportRow } from './queries';
 import type { Ctx } from './booking';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
@@ -23,11 +24,23 @@ async function myTeacherId(ctx: Pick<Ctx, 'db' | 'auth'>): Promise<string | null
   return id;
 }
 
-/** القائمة: المدرس تقاريره بس. فلاتر: status، month، subscription_id. */
+/** مؤشر الترقيم: آخر صف في الصفحة اللي فاتت (`month|submitted_at|id`). */
+function reportCursor(raw: string | undefined): [string, string, string] | null {
+  if (!raw) return null;
+  const parts = raw.split('|');
+  if (parts.length !== 3 || parts.some((p) => !p)) invalid('cursor must be month|submitted_at|id');
+  const [month, submittedAt, id] = parts as [string, string, string];
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) invalid('cursor must be month|submitted_at|id');
+  return [month, submittedAt, id];
+}
+
+/** القائمة: المدرس تقاريره بس. فلاتر: status، month، subscription_id، وبحث q في الطالب/الأسرة/المدرس. ترقيم بمؤشر. */
 export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string | undefined>) {
   const mine = await myTeacherId(ctx);
   const where = ['p.deleted_at IS NULL'], params: unknown[] = [];
   if (mine) (where.push('p.teacher_id = ?'), params.push(mine));
+  const own = salesFamilyScope(ctx.auth, 'p');
+  if (own) (where.push(own.sql), params.push(...own.params));
   if (q.status) {
     if (!['submitted', 'reviewed', 'sent'].includes(q.status)) invalid('status: submitted / reviewed / sent');
     where.push('p.status = ?'); params.push(q.status);
@@ -37,26 +50,40 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
     where.push('p.month = ?'); params.push(q.month);
   }
   if (q.subscription_id) (where.push('p.subscription_id = ?'), params.push(q.subscription_id));
+  const term = (q.q ?? '').trim();
+  if (term) {
+    if (term.length > 60) invalid('q max 60 chars');
+    const like = likeContains(searchNameKey(term));
+    where.push(`(${searchNameSql('c.name')} LIKE ? ESCAPE '\\' OR ${searchNameSql('f.parent_name')} LIKE ? ESCAPE '\\' OR ${searchNameSql('t.name')} LIKE ? ESCAPE '\\')`);
+    params.push(like, like, like);
+  }
+  const limit = parseLimit(q.limit, 50, 100), cursor = reportCursor(q.cursor);
+  if (cursor) {
+    where.push('(p.month < ? OR (p.month = ? AND (p.submitted_at < ? OR (p.submitted_at = ? AND p.id < ?))))');
+    params.push(cursor[0], cursor[0], cursor[1], cursor[1], cursor[2]);
+  }
   const { results } = await ctx.db.prepare(
-    `SELECT p.id, p.subscription_id, p.family_id, p.child_id, c.name AS child_name, p.teacher_id, t.name AS teacher_name, p.month, p.memorized_from, p.memorized_to,
+    `SELECT p.id, p.subscription_id, p.family_id, f.parent_name AS family_name, p.child_id, c.name AS child_name, p.teacher_id, t.name AS teacher_name, p.month, p.memorized_from, p.memorized_to,
        p.level_key, p.rating, p.surah_completed, p.teacher_notes, p.status, p.submitted_at, p.reviewed_by, p.reviewed_at, p.sent_to_parent_at, p.sent_by, p.updated_at
      FROM progress_reports p JOIN children c ON c.id = p.child_id JOIN teachers t ON t.id = p.teacher_id
-     WHERE ${where.join(' AND ')} ORDER BY p.month DESC, p.submitted_at DESC LIMIT 200`,
-  ).bind(...params).all();
-  return { items: results };
+       LEFT JOIN families f ON f.id = p.family_id AND f.deleted_at IS NULL
+     WHERE ${where.join(' AND ')} ORDER BY p.month DESC, p.submitted_at DESC, p.id DESC LIMIT ${limit + 1}`,
+  ).bind(...params).all<{ month: string; submitted_at: string; id: string }>();
+  const items = results.slice(0, limit), last = items[items.length - 1];
+  return { items, next_cursor: results.length > limit && last ? `${last.month}|${last.submitted_at}|${last.id}` : null };
 }
 
 /** الاشتراكات اللي محتاجة تقرير الشهر ده (للمدرس: طلابه النشطين). */
 export async function pendingReports(ctx: Omit<Ctx, 'tx'>) {
   const mine = await myTeacherId(ctx);
-  const month = cairoToday(ctx.now).slice(0, 7);
+  const month = cairoToday(ctx.now).slice(0, 7), own = salesFamilyScope(ctx.auth, 's', mine ? 3 : 2);
   const { results } = await ctx.db.prepare(
     `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name
-     FROM subscriptions s JOIN children c ON c.id = s.child_id JOIN teachers t ON t.id = s.teacher_id
-     WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''}
+     FROM subscriptions s JOIN children c ON c.id = s.child_id AND c.deleted_at IS NULL JOIN teachers t ON t.id = s.teacher_id
+     WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''} ${own ? 'AND ' + own.sql : ''}
        AND NOT EXISTS (SELECT 1 FROM progress_reports p WHERE p.subscription_id = s.id AND p.month = ?1 AND p.deleted_at IS NULL)
      ORDER BY t.name, c.name LIMIT 300`,
-  ).bind(month, ...(mine ? [mine] : [])).all();
+  ).bind(month, ...(mine ? [mine] : []), ...(own ? own.params : [])).all();
   return { month, items: results };
 }
 
@@ -121,6 +148,12 @@ async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) 
   if (isTeacher(ctx.auth)) throw new ApiError('forbidden', 'teachers cannot send reports to parents');
   const r = await getProgressReport(ctx.db, id);
   if (!r) throw new ApiError('not_found', 'report not found');
+  const own = salesFamilyScope(ctx.auth, 'x');
+  if (own) {
+    const ownerSql = `SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`;
+    if (!(await ctx.db.prepare(ownerSql).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', 'report not found');
+    ctx.tx.assert(ownerSql, [r.family_id, own.params[0]]); // still true at commit
+  }
   if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required (reload)');
   return r;
 }

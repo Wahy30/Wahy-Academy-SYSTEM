@@ -4,13 +4,15 @@ import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import { PUBLIC, PUBLIC_GUARDED } from '../../contracts/permissions';
 import { loginRateLimitGuard, logoutSessionGuard } from './auth';
 import * as api from './api';
-import { createImport, rejectImportRow, sealImport, completeImport, importReport } from './import-api';
+import { createImport, rejectImportRow, sealImport, completeImport, importReport, importAutoComplete } from './import-api';
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
+import { academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe } from './academy-profile';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
 import { backupStatusGet, backupRunNow } from './backup-api';
 import { DRIVE_LINK_JOB, driveClientSave, driveLinkFinish, driveLinkStart, driveUnlink, runDriveLink } from './drive-link';
+import { PASSWORD_RESET_EMAIL_JOB, runSendPasswordReset } from './users';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -18,6 +20,10 @@ export const def: ModuleDef = {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/settings/old-chats', handler: 'oldChatSettingsGet', permission: 'settings.manage' },
     { method: 'PATCH', path: '/settings/old-chats', handler: 'oldChatSettingsSet', permission: 'settings.manage' },
+    { method: 'GET', path: '/settings/academy', handler: 'academyProfileGet', permission: 'account.self' },
+    { method: 'POST', path: '/settings/academy/logo', handler: 'academyLogoUpload', permission: 'settings.manage', bodyMedia: 'application/json' },
+    { method: 'GET', path: '/assets/academy-logo/:id', handler: 'academyLogoServe', permission: PUBLIC },
+    { method: 'PATCH', path: '/settings/academy', handler: 'academyProfileSet', permission: 'settings.manage' },
     { method: 'POST', path: '/imports', handler: 'createImport', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/rejections', handler: 'rejectImportRow', permission: 'imports.manage' },
     { method: 'POST', path: '/imports/:importId/seal', handler: 'sealImport', permission: 'imports.manage' },
@@ -25,6 +31,8 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/imports/:importId/report', handler: 'importReport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
+    // QA-I38: تفريغ يدوي لطابور الـ jobs على staging لما الـ cron الخمس دقايق مقفول — staging بس ومالك بس (الفحص جوه الـ handler).
+    { method: 'POST', path: '/system/jobs/run-once', handler: 'jobsRunOnce', permission: 'system.health' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'POST', path: '/system/outbox/:id/requeue', handler: 'outboxRequeue', permission: 'system.health' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -41,17 +49,21 @@ export const def: ModuleDef = {
     // Former account.self route (base line 32): allow revocation before MFA completes, not access to account.self.
     { method: 'POST', path: '/auth/logout', handler: 'authLogout', permission: PUBLIC_GUARDED, guard: 'logout_session', bodyMedia: 'application/json' },
     { method: 'POST', path: '/auth/password', handler: 'authChangePassword', permission: 'account.self' },
+    // استرداد كود استعادة كلمة السر (عام بنفس rate limit الدخول — التخمين قفل مش كشف)
+    { method: 'POST', path: '/auth/password-reset/redeem', handler: 'authRedeemResetCode', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
+    { method: 'POST', path: '/auth/password-reset/request', handler: 'authRequestPasswordReset', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     // المستخدمين (المالك بس)
     { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
     { method: 'POST', path: '/users', handler: 'usersCreate', permission: 'users.manage' },
     { method: 'PATCH', path: '/users/:id', handler: 'usersUpdate', permission: 'users.manage' },
-    { method: 'POST', path: '/users/:id/password', handler: 'usersResetPassword', permission: 'users.manage' },
+    { method: 'POST', path: '/users/:id/password-reset-code', handler: 'usersIssueResetCode', permission: 'users.manage' },
     { method: 'POST', path: '/users/:id/2fa/reset', handler: 'usersReset2fa', permission: 'users.manage' },
     // الأسماء المعروضة (المفاتيح ثابتة في الكود)
+    { method: 'GET', path: '/settings/labels', handler: 'labelsBatch', permission: 'account.self' },
     { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
     { method: 'PATCH', path: '/settings/labels/:catalog/:key', handler: 'labelsSet', permission: 'settings.manage' },
     { method: 'GET', path: '/settings/config', handler: 'configList', permission: 'settings.manage' },
-    // Ahmed 29 Nov 2026: Google Drive backup status and a manual run (owner/admin with settings.manage).
+    // QA-I39: قراءة إعدادات النسخ الاحتياطي للمالك بس (الفحص جوه الـ handler)؛ التشغيل اليدوي owner/admin.
     { method: 'GET', path: '/settings/backup', handler: 'backupStatusGet', permission: 'settings.manage' },
     { method: 'POST', path: '/settings/backup/run', handler: 'backupRunNow', permission: 'settings.manage' },
     // Ahmed 29 Nov 2026: link Google Drive from the screen (owner only, checked in the handler).
@@ -64,15 +76,15 @@ export const def: ModuleDef = {
   // events / event_handlers_done / audit_log: بنية تحتية بتكتبها الـ Tx والـ dispatcher بس.
   tables: [
     'settings', 'settings_change_history', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
-    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials',
+    'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials', 'password_reset_codes', 'academy_assets',
   ],
-  emits: [],
+  emits: ['auth.resetCodeIssued', 'auth.resetCodeFlagged'],
   handles: {
     'teacher.suspended': 'onTeacherSuspended',
     'family.mergeAuditRedaction': 'onMergeAuditRedaction',
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink } };
+  every5m: { importAutoComplete }, daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink, [PASSWORD_RESET_EMAIL_JOB]: runSendPasswordReset } };

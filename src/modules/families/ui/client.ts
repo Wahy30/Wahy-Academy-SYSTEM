@@ -6,7 +6,7 @@ import { normalizePhone } from '../../../shared/phone';
 
 // TODO(owner): Unconfirmed, owner to confirm — family page size 25.
 export const FAMILY_PAGE_SIZE = 25;
-export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; timezone: string | null; updated_at: string; primary_phone?: string | null }
+export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; ads_opt_out: boolean; timezone: string | null; updated_at: string; primary_phone?: string | null; matched_child?: string | null }
 export interface Family extends FamilySummary { email: string | null; country: string | null; state_city: string | null; language: string | null; notes: string | null; timezone_source: 'auto' | 'manual'; anonymized_at: string | null; merged_into_id: string | null; deleted_at: string | null }
 export interface Contact { id: string; phone_e164?: string | null; relation: string; is_primary: boolean; has_whatsapp: boolean | null; updated_at: string }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -14,7 +14,7 @@ export interface Child { id: string; name: string | null; birth_year: number | n
 export interface Answer { id: string; question_key: string; answer: string; updated_at: string }
 export interface Objection { id: string; objection_key: string; note: string | null; at: string }
 export interface FamilyCard { family: Family; contacts: Contact[]; children: Child[]; qualification_answers: Answer[]; objections: Objection[] }
-export interface FamilyPage { families: FamilySummary[]; next_cursor: string | null }
+export interface FamilyPage { families: FamilySummary[]; next_cursor: string | null; total?: number }
 export interface LostFamily { id:string; parent_name:string|null; source_key:string; stage_key:string; next_step:string; next_step_at:string; assignee_id:string; lost_reason:'next_step_overdue'|'assignee_inactive' }
 export interface Lookup { exists: boolean; family_id: string | null; phone_e164: string }
 export interface Staff { id: string; name: string; role: Role; active: boolean }
@@ -37,11 +37,14 @@ export async function familyLabels(signal: AbortSignal): Promise<FamilyLabels> {
   const pairs = await Promise.all(FAMILY_CATALOGS.map(async k => [k, await loadLabels(k, signal)] as const));
   return Object.fromEntries(pairs) as FamilyLabels;
 }
-export async function listFamilies(me: Me, filters: { stage: string; phone: string; cursor?: string }, signal: AbortSignal): Promise<FamilyPage> {
+export async function listFamilies(me: Me, filters: { stage: string; phone: string; name?: string; cursor?: string }, signal: AbortSignal): Promise<FamilyPage> {
   if (!readFamilies(me) || (filters.phone && !seePhones(me))) throw denied();
   const q = new URLSearchParams({ limit: String(FAMILY_PAGE_SIZE) });
   if (filters.stage) q.set('stage', filters.stage);
-  if (filters.phone) q.set('phone', normalizedPhone(filters.phone));
+  // بحث الرقم جزئي على الأرقام (السيرفر بيعمل LIKE) — مش لازم رقم كامل.
+  const phoneDigits = filters.phone.replace(/\D/g, '');
+  if (phoneDigits) q.set('phone', phoneDigits);
+  if (filters.name) q.set('name', filters.name);
   if (filters.cursor) q.set('cursor', filters.cursor);
   return api<FamilyPage>('GET','/families?' + q,undefined,signal);
 }

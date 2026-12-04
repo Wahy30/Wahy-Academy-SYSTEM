@@ -40,6 +40,12 @@ export const PERMISSIONS = [
   // الفواتير والمدفوعات
   'billing.read',
   'billing.recordPayment',
+  // الخيار أ (قرار أحمد، 1:06 ص): إلغاء/إرجاع فاتورة صادرة صلاحية صريحة — المالك والإدارة بس، ومفيش إلغاء مباشر للصادرة.
+  'billing.voidInvoice',
+  // قرار أحمد (رِلي المنسق 1:40 ص): ملاحظات داخلية على الفاتورة، وقراءة القيد — صلاحيتان مستقلتان.
+  // الموظف اللي بيكتب ملاحظات مش لازم يمسك فلوس، وقراءة القيد مش لازم تكون معاها صلاحية تسجيل دفع.
+  'billing.notes',
+  'billing.readLedger',
   'billing.revenueAggregate',
   // أجور المدرسين والمصاريف
   'payroll.read',
@@ -117,8 +123,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'consents.read': 'active_only',
     'broadcasts.draft': 'all',
     'billing.revenueAggregate': 'all',
-    'adSpend.read': 'all',
-    'adSpend.manage': 'all',
+    'adSpend.read': 'all', // الصرف الإعلاني قراءة بس للتسويق (افتراضي تصميم قابل للعكس بانتظار تأكيد المالك)
     'reports.read': 'all',
     'export.aggregate': 'all',
   },

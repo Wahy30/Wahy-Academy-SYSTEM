@@ -70,12 +70,12 @@ it('AUD-003 refuses moving a recorded allocation to ordinary or credited invoice
       const err=await capture(()=>run('UPDATE payment_allocations SET invoice_id=?2 WHERE id=?1',before.id,target));
       assertAllocationRefusal(err,label);
       expect.soft(await allocationSnapshot(p.payment_id),label+' immutable allocation snapshot').toEqual(before);
-      expect(await record(ctx(),p.input)).toEqual({payment_id:p.payment_id,amount:p.amount,currency:p.currency,allocations:p.allocations});
+      expect(await record(ctx(),p.input)).toEqual({payment_id:p.payment_id,reference:expect.stringMatching(/^PAY\/\d{4}\/\d{5}$/),amount:p.amount,currency:p.currency,allocations:p.allocations});
     }
     // Positive control: ordinary new allocations still work, without rewriting either original.
     const before=await allocationSnapshot(p1.payment_id),next=await paid(f.f,a.id,800);
     await backfill(next.payment_id);
     expect(await stmt('SELECT status FROM invoices WHERE id=?1',a.id).first()).toEqual({status:'paid'});
     expect(await allocationSnapshot(p1.payment_id)).toEqual(before);
-    expect(await record(ctx(),p1.input)).toEqual({payment_id:p1.payment_id,amount:p1.amount,currency:p1.currency,allocations:p1.allocations});
+    expect(await record(ctx(),p1.input)).toEqual({payment_id:p1.payment_id,reference:expect.stringMatching(/^PAY\/\d{4}\/\d{5}$/),amount:p1.amount,currency:p1.currency,allocations:p1.allocations});
   },timeout);

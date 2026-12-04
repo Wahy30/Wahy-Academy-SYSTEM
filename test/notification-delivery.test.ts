@@ -180,7 +180,7 @@ describe('N3 delivery state machine with fake adapter only',()=>{
     ["UPDATE families SET language='ar' WHERE id=?1",'family','language_unavailable'],
     // Match the anonymized family invariant in 0010: marking alone leaves personal fields
     // that make resetFamilies' UPDATE merged_into_id fail, even when it sets the same value.
-    ["UPDATE families SET anonymized_at='2026-01-15T14:00:00.000Z',parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL WHERE id=?1",'family','family_unavailable']
+    ["UPDATE families SET anonymized_at='2026-01-15T14:00:00.000Z',parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL WHERE id=?1",'family','family_unavailable']
   ])('dispatch cancels ineligible intent: %s',async(sql,target,code)=>{
     const x=await seed(),fake=new Fake();
     try{

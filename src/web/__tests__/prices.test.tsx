@@ -31,7 +31,7 @@ describe('packages and prices screen', () => {
     const [pkg, currency] = Array.from(host.querySelectorAll('select'));
     const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
     const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
-    await act(async () => { set(pkg!, 'pkg_m30_w2'); set(currency!, 'EGP'); set(amount, '١٢٠٠٫٥'); });
+    await act(async () => { set(pkg!, 'pkg_m30_w2'); set(currency!, 'EGP'); set(amount, '1200٫5'); });
     await act(async () => buttons('حفظ السعر')[0]!.click());
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/prices');

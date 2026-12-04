@@ -73,15 +73,16 @@ export async function listPackages(me:Me,signal:AbortSignal):Promise<Package[]>{
   const rows=array(await api<unknown>('GET','/subscriptions/packages',undefined,signal),'packages').map(v=>parsePackage(v,me));
   if(!unique(rows))throw malformed();return orderedPackages(rows);
 }
-export async function listLessons(me:Me,q:LessonQuery,own:Teacher|null,signal:AbortSignal):Promise<Limited<Lesson>>{
+export async function listLessons(me:Me,q:LessonQuery,own:Teacher|null,signal:AbortSignal,after?:{starts_at:string;id:string}):Promise<Limited<Lesson>>{
   if(!readLessons(me))throw denied();
   if(permissionScope(me,'subscriptions.read')==='own'&&!ownProfile(me,own))throw denied();
   if(!validLessonQuery(q))throw invalid();
   if(q.teacher_id&&!inLessonScope(me,{teacher_id:q.teacher_id},own))throw denied();
   const p=new URLSearchParams({from:q.from,to:q.to,limit:String(q.limit)});for(const k of ['status','teacher_id','subscription_id'] as const)if(q[k])p.set(k,q[k]);
+  if(after)p.set('after',after.starts_at+'|'+after.id);
   const rows=array(await api<unknown>('GET','/lessons?'+p,undefined,signal),'lessons').map(parseLesson);
   if(!unique(rows))throw malformed();
-  return {rows:orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to)),limitReached:rows.length>=q.limit};
+  return {rows:orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to)),limitReached:rows.length>=q.limit,...(rows.length>=q.limit?{next:{starts_at:rows[rows.length-1]!.starts_at,id:rows[rows.length-1]!.id}}:{})};
 }
 // The server scopes family detail; never keep the full family payload or contacts.
 export async function familyNames(me:Me,id:string,signal:AbortSignal):Promise<FamilyNames>{
@@ -149,11 +150,23 @@ export async function reviewLessonWrite(me:Me,row:Lesson,own:Teacher|null,a:Less
   assertReplacement(row,replacement,a);
   return {lesson:old,replacement};
 }
+const BUSY_SETS=['trials','lessons','schedules','trials, lessons','trials, schedules','lessons, schedules','trials, lessons, schedules'];
+/** نصوص 409 المعروفة من السيرفر للحصص (تأجيل/بديل) بالعربي؛ أي نص تاني بيفضل الرسالة العامة. */
+export const LESSON_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
+  ['المدرس مشغول في الموعد ده','المدرس مشغول في الموعد ده (عنده حصة أو تجربة أو جدول تاني).'],
+  ["outside the teacher's availability",'الموعد برا مواعيد إتاحة المدرس. اختار ميعاد جوه أوقات التدريس المتاحة.'],
+  ['lesson already started','الحصة بدأت بالفعل.'],
+  ['lesson has not started yet','الحصة لسه ما بدأتش.'],
+  ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
+  ['subscription is stopped','الاشتراك موقوف نهائيًا ومينفعش يتعدل.'],
+  ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
+  ...['teacher','child'].flatMap(w=>BUSY_SETS.map(s=>[w+' is busy in this period ('+s+')',(w==='teacher'?'المدرس':'الطفل')+' مشغول في الموعد ده (عنده حصة أو تجربة أو جدول تاني).'])),
+]);
 export async function writeLesson(me:Me,row:Lesson,own:Teacher|null,a:LessonAction,signal:AbortSignal,now=new Date()):Promise<LessonWriteResult>{
   if(!canLessonAction(me,row,own,a.kind,now))throw denied();
   const body=lessonActionBody(row,a,now);
   if(!body)throw invalid();
-  const ack=ackLesson(await api<unknown>('POST','/lessons/'+encodeURIComponent(row.id)+'/'+a.kind,body,signal)),intent=lessonIntent(a);
+  const ack=ackLesson(await api<unknown>('POST','/lessons/'+encodeURIComponent(row.id)+'/'+a.kind,body,signal,LESSON_CONFLICTS)),intent=lessonIntent(a);
   if(intent.kind!=='reschedule'){verifyLessonChange(row,ack,intent);return {lesson:ack};}
   assertReplacement(row,ack,intent);
   // POST succeeded; a failed or incomplete verification (even HTTP 4xx) is uncertain, never a retryable write.
@@ -210,11 +223,25 @@ export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):P
   if(!nonempty(childId))throw invalid();
   return listSubscriptions(me,{...defaultSubscriptions(),child_id:childId,limit:200},signal);
 }
+const DST=' (in at least one DST period of the year)';
+/** Exact server conflict texts (booking.ts) mapped to safe Arabic reasons; anything else keeps the generic message. */
+export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
+  ["schedule is outside the teacher's availability",'الموعد برا مواعيد إتاحة المدرس (بتوقيت إتاحته). اختار ميعاد جوه أوقات التدريس المتاحة أو عدّل إتاحة المدرس.'],
+  ['schedule overlaps another subscription of this teacher','الموعد بيتعارض مع اشتراك تاني للمدرس ده.'],
+  ['schedule overlaps another subscription of this child','الموعد بيتعارض مع اشتراك تاني للطفل ده.'],
+  ['schedule overlaps an upcoming trial or lesson','الموعد بيتعارض مع تجربة أو حصة جاية.'],
+  ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
+  ['family is disqualified','الأسرة مستبعدة، مينفعش اشتراك جديد ليها.'],
+  ['family was merged; reload','الأسرة اتدمجت في أسرة تانية. حدّث الصفحة.'],
+  ['family was anonymized','الأسرة اتعمل لها إخفاء بيانات.'],
+  ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
+  ['subscription changed since you loaded it; reload','الاشتراك اتغير بعد ما فتحته. حدّث الصفحة.'],
+].flatMap(([k,v])=>[[k,v],[k+DST,v]]));
 export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,signal:AbortSignal,old?:Subscription,now=new Date()):Promise<BookingResult>{
   if(!canBookSubscription(me)||(old&&!canChangeSubscription(me,old)))throw denied();
   const plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now);
   if(!plan)throw invalid();
-  const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal);
+  const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal,BOOKING_CONFLICTS);
   if(!record(v))throw malformed();
   const subscription=parseSubscription(v.subscription,me);
   if(!matchesBooking(subscription,plan)||(seeMoney(me)&&((plan.currency!==undefined&&subscription.currency!==plan.currency)||!matchesBookingMoney(subscription,plan))))throw malformed();

@@ -126,4 +126,49 @@ Other operational/notification settings are in src/config/registry.ts and the ow
 - Late legacy receipt decision A19, full legacy raw immutability A06, legacy adoption, paid expense/payroll correction, reversal-origin refunds, final teacher/child privacy/retention, accounting/legal sign-off. Missing or corrupt documents outside the supported paths have no safe generic repair service.
 - This is a static code-grounded operating guide. No live workflow was exercised; exact UI route names, operational escalation SLA, accounting/legal validity, actual D1 production capacity and real settings are unverified. Obtain owner approval and independent human accountant/lawyer review before real use.
 
+## 9. FX legacy inventory (audit t30 M4)
+
+New conversions and ratio calculations never select an out-of-direction-bounds rate (fail closed at selection). Before relying on that, inventory rows that predate the 0105/0120 guards on each environment (staging first, then production at go-live):
+
+```sql
+SELECT from_currency, to_currency, COUNT(*) AS rows_total,
+  SUM(CASE WHEN (from_currency='USD' AND to_currency='EGP' AND (rate_scaled<5000000 OR rate_scaled>500000000))
+        OR (from_currency='EGP' AND to_currency='USD' AND (rate_scaled<2000 OR rate_scaled>200000)) THEN 1 ELSE 0 END) AS out_of_bounds
+FROM exchange_rates WHERE status<>'held' GROUP BY 1,2;
+```
+
+- `out_of_bounds = 0`: item closed, documented. Nothing else to do — selection already fails closed.
+- `out_of_bounds > 0`: record a reviewed replacement manual rate for the affected direction/day range (owner, confirm_large_change flow); the bad rows stay in place untouched (immutable history) and are simply never selected.
+- Historical journals keep their original stored reference; replay is unaffected either way.
+
 Technical reference: src/modules/billing/{ledger-common,ledger-catalog,ledger-posting,ledger-legacy,ledger-reconciliation,ledger-periods,ledger-close-checklist,ledger-deferral,ledger-reports,invoice-drafts,invoice-lifecycle,credit-notes,credit-applications,payment-reversals,refunds,ad-spend,ad-spend-ledger,expenses,expense-ledger,payroll,payroll-ledger,service,requests}.ts; src/config/registry.ts; migrations/0030–0044. Policy references use the current owner register IDs; do not treat this snapshot as another approval register.
+
+## 10. Reopening a pending Meta removal that hit the give-up cap
+A row in `meta_pending_removals` stops retrying after 3 attempts: `completed_at` is set and one owner alert is raised (dedupe key `meta_pending_remove_gave_up:<pendingId>`). The alert means the removal was NOT confirmed by Meta. After the owner fixes the cause (token, audience id, Meta outage), reopen it on staging/production only with a deliberate approved D1 statement: set `completed_at = NULL` and `attempts = 0` for that single row id, then run the meta job once and confirm `completed_at` is set with a real acknowledgement. Do not reopen in bulk and do not delete the row.
+
+Notes on reopening: a reopened row that fails again raises no new owner alert (same dedupe key `meta_pending_remove_gave_up:<pendingId>`), so watch its `last_error` and `attempts` directly. A row given up as failed and later removed through the ledger path stays recorded as failed in `last_error` (report drift only, the removal itself is real). Migration 0123 closes (does not delete) duplicate open rows from before the unique index, keeping the oldest, with `last_error = 'deduped_by_0123'`.
+
+Marketing revenue and ads reports: `paying_families` is counted per currency row, so a family that paid in both USD and EGP appears in each currency's count. Never add the two counts or the two net amounts. A payment with a posted `cash_correction` is excluded from revenue and from paying-family counts in payment-facts, marketing-revenue and the ads report through one shared predicate (`reports/cash-corrected.ts`). `to_credit` keeps the cash and is not excluded. A cash correction always reverses the full receipt, one per receipt, and a receipt with a refund cannot be reversed (and the reverse), so a refund never lands on an excluded receipt.
+
+Note on the shared cash-corrected predicate: the original-journal lookup is a scalar subquery (`LIMIT`-less, first row). A receipt with two `record` journals would return one of them silently. payment-facts is protected by its `COUNT=1` check on the original journal; marketing-revenue and the ads report rely on the one-record-journal-per-receipt invariant. If that invariant is ever relaxed, add the same COUNT guard there.
+
+Legacy suppression hashes (audit-29 medium 6): rows written before the canonical email normalization (Gmail dots and plus tags removed) carry the old hash of the exact spelling. For live flagged cards, `backfillOptOutSuppression` writes the canonical hash from the stored value, so those are covered after the backfill runs. For an erased card whose only record is the old hash of a spelling like `a.b+tag@gmail.com`, the alias `ab@gmail.com` cannot be reconstructed from the hash. Lookups check both the canonical and the legacy hash of the incoming spelling, so the same spelling is still caught. The residual gap is the different-alias case for erased legacy-only rows. Open owner question: accept it, or block Gmail-family imports that match no identity until the owner reviews them. Default kept: accept and document.
+
+Verifying the opt-out backfill ran: the backfill is a manual owner/admin call (`POST /families/backfill-opt-out-suppression`) and is never assumed. After running it, check for a `families.optOutSuppressionBackfilled` row in `events` (`SELECT at, payload_json FROM events WHERE name='families.optOutSuppressionBackfilled' ORDER BY at DESC LIMIT 1`). The payload carries `families`, `rows`, `skipped`, `unrecoverableAnonymized` and `unhashable` counts. No such row means the backfill has not run and legacy-flagged cards are not yet covered.
+Decision 14 (open): a non-blocking log of Gmail imports that match no identity, for periodic review. Not implemented. Blocking such imports is not recommended because it would stop every new parent import.
+
+Merge chains: a merge asserts that both cards are live and canonical (not already merged), so a card is never merged into a card that is itself merged. The chain CTEs use UNION (not UNION ALL) as a cycle safeguard. The system is single-tenant (one academy), so there is no cross-tenant case for these lookups.
+
+AI budget: migration 0124 is not needed now. Chat jobs run one at a time, so the daily limit is checked before each job and a parallel overrun cannot happen. Revisit only if the job runner becomes parallel: the worst overrun would then be (parallelism - 1) times the cost of one chat, a soft cap. Charging policy: the routing and answer charges are applied only when the chat finishes ready, so a question that ends failed with no reply is not charged.
+
+Meta privacy removals (migration 0124): a pending removal has a status. pending is drained; retry_exhausted means 3 attempts failed with no Meta confirmation, the row stays open with its hashes kept and is never drained again on its own; confirmed_removed is set only after Meta acknowledges the exact count. An exhausted row raises one owner alert (one per row, or one summary alert per hour when more than 5 exhaust together) naming the audience, last error and a short member id. Alerts are never auto-resolved. Recovery: after fixing the connection, the owner presses retry failed in the Meta settings (POST /meta/capi/retry), which re-arms every retry_exhausted row. Migration 0124 (needs a fresh GO like 0118-0123) reclassifies rows that older code closed by exhaustion as retry_exhausted. The AI budget migration number is now 0125 if it is ever needed. Sync and removal never overlap because jobs run one at a time; revisit if the runner becomes parallel.
+
+Marketing revenue and later cash corrections: marketing revenue is computed live, so a cash correction made after a report was read changes that period's figure afterwards. Kept as is (decision: stay as-is, reversible). Read the correction log when comparing an old export with a new one.
+
+Assistant chat history and permissions: only history rows written by the approved local path (names masked, scrubbed, version marker v=1) go to the model; old or unmarked rows are skipped. Clearing a chat redacts the question and removes the answer and safe history. The chat's role is read from the user row when the job runs, so a role change takes effect on the next question; the account-active check is repeated when the answer is written. The removal alert list is built in memory before the guarded update (sequential jobs make this safe); revisit if the runner becomes parallel. A late finish of a superseded sync updates zero rows because the run update requires status running.
+
+First deploy of the versioned chat history (part 52): chat history written before the v=1 marker is intentionally not sent to the model, so the first questions after deploy start without earlier context. This is by design (privacy over continuity).
+
+Suppression pepper (part 56): the Worker secret SUPPRESSION_PEPPER (base64, 32 random bytes) switches new suppression hashes to HMAC-SHA256. Lookups always also match old plain hashes. Before setting it on any environment the owner must keep an offline backup of the value: losing it means keyed rows stop matching and the suppression list is effectively lost. Rotation is not supported yet (one key). Never put the value in chat or the repo.
+
+Pepper rollout check (part 56): an invalid SUPPRESSION_PEPPER makes every request and cron run fail (5xx) on purpose. After setting it on staging, watch 5xx immediately and keep the rollback ready (delete the secret, or put back the previous value) so the Worker returns to plain hashes.

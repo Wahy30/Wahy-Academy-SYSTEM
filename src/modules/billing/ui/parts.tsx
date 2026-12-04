@@ -1,8 +1,16 @@
 import type { ReactNode } from 'react';
 import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import type { Resource } from '../../../web/useResource';
 import { moneyText } from './money';
-export const statusLabels:Record<string,string>={open:'مفتوحة',partial:'مدفوعة جزئيًا',paid:'مدفوعة',void:'ملغاة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
+/** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
+export const noInvoiceReference = '\u2014';
+export const statusLabels:Record<string,string>={open:'مفتوحة',partial:'مدفوعة جزئيًا',paid:'مدفوعة',void:'ملغي',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
+// قرار أحمد (رِلي المنسق 2:43 ص): شارات الفاتورة والسداد لها تسمياتها — «مفتوحة/مدفوعة» للفلاتر والسجل بس.
+export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة بالكامل',void:'ملغي',draft:'مسودة'};
+export const invoiceDocLabels:Record<string,string>={open:'صادرة',partial:'صادرة',paid:'صادرة',void:'ملغي',draft:'مسودة'};
+export function SettlementBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{settlementLabels[status]??'غير متاحة'}</StatusBadge></span>;}
+export function InvoiceDocBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{invoiceDocLabels[status]??'غير متاحة'}</StatusBadge></span>;}
 export function Badge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{statusLabels[status]??'غير متاحة'}</StatusBadge></span>;}
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">غير متاح حاليًا</span><small>{children}</small></span>;}
@@ -11,18 +19,20 @@ export function Result<T>({resource,reload,children}:{resource:Resource<T>;reloa
   if(resource.status==='ready')return <>{children(resource.data)}</>;
   return <LoadingState/>;
 }
-export function Table({label,children}:{label:string;children:ReactNode}){return <div className="billing-scroll" role="region" aria-label={label} tabIndex={0}><DataTable label={label}>{children}</DataTable></div>;}
+export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <div className={'billing-scroll'+(className?' '+className:'')} role="region" aria-label={label} tabIndex={0}><DataTable label={label} mobileCards={mobileCards}>{children}</DataTable></div>;}
 // CSS selects exactly one presentation; both use the same row values and actions.
-export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode};
-function RowId({value,mobile=false}:{value:string;mobile?:boolean}){return <bdi className={'billing-id '+(mobile?'billing-full-id':'billing-truncated-id')} dir="ltr" title={value}>{value}</bdi>;}
+export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};
 export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[]}){
-  return <><div className="billing-desktop-rows"><Table label={label}><thead><tr><th scope="col">{headingLabel}</th>{columns.map(c=><th key={c} scope="col">{c}</th>)}{actionLabel&&<th scope="col">{actionLabel}</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.heading}<small className="billing-subline"><RowId value={r.id}/></small><small className="billing-subline">الأسرة: <RowId value={r.familyId}/></small></td>{columns.map((c,i)=><td key={c}>{r.values[i]}</td>)}{actionLabel&&<td>{r.action??'—'}</td>}</tr>)}</tbody></Table></div>
-    <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl><details className="billing-row-details"><summary>تفاصيل المعرّفات</summary><div>معرّف السجل: <RowId value={r.id} mobile/></div><div>معرّف الأسرة: <RowId value={r.familyId} mobile/></div></details>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
+  return <><div className="billing-desktop-rows"><Table label={label}><thead><tr><th scope="col">{headingLabel}</th>{columns.map(c=><th key={c} scope="col">{c}</th>)}{actionLabel&&<th scope="col">{actionLabel}</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td data-id={r.noId?undefined:r.id} data-family-id={r.noId?undefined:r.familyId}>{r.heading}</td>{columns.map((c,i)=><td key={c}>{r.values[i]}</td>)}{actionLabel&&<td>{r.action??null}</td>}</tr>)}</tbody></Table></div>
+    <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">غير متاح</span>;}
 export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){
-  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} onClick={()=>{if(next)onNext(next);}}>التالية</button></div>;
+  // سبب التعطيل مكتوب في سطر ظاهر (B8) — واحد بس في المرة.
+  const why = count === 0 && !next ? 'مفيش صفحات تانية.' : count === 0 ? 'دي أول صفحة.' : !next ? 'مفيش صفحة تالية.' : null;
+  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} {...reasonAttrs(why, 'pager-reason')} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} {...reasonAttrs(why, 'pager-reason')} onClick={()=>{if(next)onNext(next);}}>التالية</button>{why && <DisabledReason id="pager-reason">{why}</DisabledReason>}</div>;
 }
-export function AllocationList({items,currency}:{items:readonly {invoice_id:string;amount:number;status?:string}[];currency:string}){
-  return items.length?<Table label="تخصيصات الدفعة"><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td><bdi className="billing-id">{a.invoice_id}</bdi></td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<Badge status={a.status}/>:'—'}</td></tr>)}</tbody></Table>:<EmptyState message="لا توجد تخصيصات معروضة."/>;
+// رقم الفاتورة المقروء بدل المعرّف الداخلي؛ ولو مش موجود «غير متاح» (أحمد 1:11 ص).
+export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){
+  return items.length?<Table label={label}><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td>{a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>}</td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<SettlementBadge status={a.status}/>:null}</td></tr>)}</tbody></Table>:<EmptyState message="لا توجد تخصيصات معروضة."/>;
 }

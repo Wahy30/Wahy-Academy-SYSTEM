@@ -6,7 +6,11 @@ import { requireScope,type Ctx } from './service';
 
 export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/ledger_(duplicate|immutable|mapping_conflict|post_conflict|line_conflict|finalize_conflict|unposted)|UNIQUE constraint failed: (journal_|ledger_|financial_|period_locks)/i.test(String(e));
 export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k))||keys.some(k=>!Object.prototype.hasOwnProperty.call(input,k)))return invalid('invalid ledger fields');
+  if(!input||typeof input!=='object'||Array.isArray(input))return invalid('invalid ledger fields: an object is required');
+  const unknown=Object.keys(input).find(k=>!keys.includes(k));
+  if(unknown)return invalid(`invalid ledger fields: unknown field ${unknown}`);
+  const missing=keys.find(k=>!Object.prototype.hasOwnProperty.call(input,k));
+  if(missing)return invalid(`invalid ledger fields: missing field ${missing}`);
   return input as Record<string,unknown>;
 }
 export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid('invalid ledger code');return v;}
@@ -16,24 +20,31 @@ export function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid 
 export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid('invalid catalog label');return v;}
 export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid('explicit active flag required');return v?1:0;}
 const ACTOR="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
-export async function ledgerAuth(ctx:Ctx,ownerOnly=false){
+export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false){
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required');
-  if(ctx.tx.pending!==0)return conflict('fresh ledger transaction required');
+  if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
+  if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
   const args=[p.userId,p.role];
-  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable');
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
   return args;
 }
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";
+// Ahmed has NOT confirmed the sole-owner self-approval exception as a rule; keep it OFF.
+// The maker/checker database triggers (0107, 0109) have no exception path either - enabling this needs new migrations.
+export const SOLE_OWNER_SELF_APPROVAL=false;
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // D8 extends the original creator-only comparison (base ledger-common.ts:31–32); sole-owner exception unchanged.
-export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string,lastEditor:string):Promise<boolean>{
+export type ConfirmerScope='payroll';
+export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string,lastEditor:string,scope?:ConfirmerScope):Promise<boolean>{
   if(createdBy!==ctx.tx.actor&&lastEditor!==ctx.tx.actor)return false;
+  // كودكس (رِلي المنسق 3:59:22 م): الاستثناء يتقرأ جوه الدالة نفسها مش عند المتصلين.
+  // قرار المنسق 4:17:01 م (بتفويض أحمد): استثناء المالك الوحيد شغال في نطاق المرتبات بس — المرتبة دورة شهرية متكررة وصاحب الأكاديمية لازم يقدر يقفلها لوحده. إشعارات الدائن فلوس بترجع لولي أمر ولازم maker-checker؛ المصروفات وعكس الدفعات عندهم الفحص عند المتصل وبتريجرات القاعدة. الفلاج العام يفضل false.
+  if(scope!=='payroll'&&!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
+  if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
   ctx.tx.assert(SOLE_OWNER,[p.userId]);return true;
 }
 export async function commitCatalog(ctx:Ctx){

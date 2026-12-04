@@ -166,7 +166,7 @@ it('AUD-011b B4 merge lineage changes between audit pages; stale clear rejects a
     ]);await seed(id,n);
   }
   await note(f,currentId,101);await note(g,lateId,1);
-  await stmt("UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=?2,anonymized_at=?2,updated_at=?2 WHERE id=?1",f,at).run();
+  await stmt("UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=?2,anonymized_at=?2,updated_at=?2 WHERE id=?1",f,at).run();
   const current=await auditRows(currentId),late=await auditRows(lateId);
   const notes=()=>stmt('SELECT id,reason_note FROM payment_requests WHERE id IN (?1,?2) ORDER BY id',currentId,lateId).all().then(r=>r.results);
   const facts=()=>Promise.all([

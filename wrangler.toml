@@ -1,6 +1,6 @@
 # Worker (API) — Hono على Cloudflare Workers.
 # الإعدادات اللي فوق = local dev (wrangler dev / Vitest). staging و production تحت.
-# مفيش أي IDs حقيقية هنا: كل *_ID placeholder والمالك يحطها (شوف DEPLOY.md).
+# IDs الـ D1 الحقيقية متسجلة هنا (staging و production) — الـ id مش سر، عادي يتكتب في git (شوف DEPLOY.md).
 name = "wahy-api"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-20"
@@ -29,10 +29,18 @@ workers_dev = true
 preview_urls = false
 
 [env.staging.triggers]
+# Staging runs the same schedule as production: 5-minute cron plus the daily one.
 crons = ["*/5 * * * *", "0 3 * * *"]
+
+# D1 staging بيشتغل في WNAM والمستخدمين في مصر: كل استعلام كان رحلة عبر المحيط. Smart Placement بيقرّب الـ Worker من الـ D1 (رحلة واحدة من المتصفح بدل رحلة لكل استعلام).
+# staging بس لحد ما يتقاس قبل/بعد؛ مش على production.
+[env.staging.placement]
+mode = "smart"
 
 [env.staging.vars]
 APP_ENV = "staging"
+# قرار أحمد ٠٣/١٢: staging يبعت إيميل حقيقي بس لقائمة السماح (email.staging_allowlist) — الفحص على العنوان النهائي وقت الإرسال.
+STAGING_OUTBOUND_ENABLED = "yes"
 
 # المساعد الذكي (مرحلة ٢): Workers AI المجاني (10K neurons/يوم) — من غير مفتاح ولا كارت. الحد اليومي في الإعدادات.
 [env.staging.ai]

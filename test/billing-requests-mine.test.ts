@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E2b fictional fixtures.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
@@ -46,8 +47,8 @@ async function checkedPage(run:()=>Promise<Response>){
   const before=await snapshot(),r=await run();expect(r.status).toBe(200);const result=await r.json<Page>();expect(await snapshot()).toEqual(before);return result;
 }
 const page=(q='',opts:Options={role:'sales'},url=mine)=>checkedPage(()=>get(q,opts,url));
-async function fail(run:()=>Promise<Response>,status:number,code:string,message:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);
+async function fail(run:()=>Promise<Response>,status:number,code:string,message:string,reason?:string,field?:string){
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message,reason);expect(await snapshot()).toEqual(before);
 }
 // Separate authenticated salesperson through the normal app middleware, not a query-supplied identity.
 async function sales2(q=''){
@@ -64,16 +65,16 @@ describe('E2b mine authorization and ownership',()=>{
       const p=await page('',opts),expected=role==='owner'?[9]:role==='admin'?[8]:[2,4,6];
       expect(ids(p)).toEqual(expected.map(id));expect(p.next_cursor).toBeNull();
       for(const row of p.rows){expect(row.created_by).toBe('user:u_'+role);expect(row).not.toHaveProperty('decided_by');}
-    }else await fail(()=>get('',opts),403,'forbidden',missing(role,'billing.recordPayment'));
+    }else await fail(()=>get('',opts),403,'forbidden',missing(role,'billing.recordPayment'),'not_permitted');
     if(role==='owner'||role==='admin'){
       const all=await page('',opts,path);expect(ids(all)).toEqual(Array.from({length:10},(_,n)=>id(n+1)));
       expect(all.rows.every(r=>Object.prototype.hasOwnProperty.call(r,'decided_by'))).toBe(true);
-    }else await fail(()=>get('',opts,path),403,'forbidden',missing(role,'billing.read'));
+    }else await fail(()=>get('',opts,path),403,'forbidden',missing(role,'billing.read'),'not_permitted');
   });
   it('anonymous and all service-token combinations cannot read mine',async()=>{
     await fixture();
     await fail(()=>get('',{}),401,'unauthorized','login required');
-    for(const token of ['billing.recordPayment','billing.read,billing.recordPayment'])await fail(()=>get('',{token}),403,'forbidden','payment request mine requires a staff user');
+    for(const token of ['billing.recordPayment','billing.read,billing.recordPayment'])await fail(()=>get('',{token}),403,'forbidden','payment request mine requires a staff user','not_permitted');
     for(const token of ['billing.read','billing.revenueAggregate'])await fail(()=>get('',{token}),403,'forbidden','token lacks "billing.recordPayment"');
   });
   it('two sales users see disjoint sets even on the same family; known foreign IDs cannot override ownership',async()=>{
@@ -87,7 +88,7 @@ describe('E2b mine authorization and ownership',()=>{
     expect(ids(await page('?cursor='+id(3)))).toEqual([4,6].map(id));
     expect(await page('?cursor='+id(7))).toEqual({rows:[],next_cursor:null});
     for(const q of ['?id='+id(1),'?request_id='+id(1),'?created_by=user:u_sales2','?user_id=u_sales2','?userId=u_sales2','?scope=all','?family_id='+f+'&family_id='+g]){
-      await fail(()=>get(q),400,'validation','invalid query parameters');
+      await fail(()=>get(q),400,'validation','invalid query parameters','field_unknown');
     }
     const noDetail=await snapshot(),detail=await call(frt,'GET',mine+'/'+id(1),{role:'sales'});
     expect(detail.status).toBe(404);expect(await detail.json()).toEqual({error:{code:'not_found',message:'not found'}});expect(await snapshot()).toEqual(noDetail);
@@ -116,7 +117,7 @@ describe('E2b mine authorization and ownership',()=>{
     expect(seen).toEqual([2,4,6].map(id));expect(new Set(seen).size).toBe(3);
     expect(await page('?limit=1&cursor='+id(6))).toEqual({rows:[],next_cursor:null});
     expect(ids(await page('?limit=100'))).toEqual(seen);
-    for(const [q,message] of [['?limit=0','invalid page size'],['?limit=101','invalid page size'],['?cursor=x','invalid family or cursor'],['?status=paid','invalid payment request status'],['?status=pending&status=rejected','invalid query parameters']] as const)await fail(()=>get(q),400,'validation',message);
+    for(const [q,message,reason,field] of [['?limit=0','invalid page size','field_invalid_format','limit'],['?limit=101','invalid page size','field_invalid_format','limit'],['?cursor=x','invalid family or cursor','field_invalid_format'],['?status=paid','invalid payment request status','field_invalid_format','status'],['?status=pending&status=rejected','invalid query parameters','field_unknown']] as const)await fail(()=>get(q),400,'validation',message,reason,field);
   });
   it('own pending, confirmed and rejected rows expose only approved fields and allocations, never hashes or decider',async()=>{
     const {f,i}=await fixture();
@@ -124,10 +125,10 @@ describe('E2b mine authorization and ownership',()=>{
     const c=await confirmed.json<{confirmed_payment_id:string}>();
     const rejected=await call(frt,'POST',path+'/'+id(6)+'/reject',{role:'owner',body:{reason_code:'no_proof'}});expect(rejected.status).toBe(200);
     const foreign=await call(frt,'POST',path+'/'+id(3)+'/reject',{role:'admin',body:{reason_code:'duplicate'}});expect(foreign.status).toBe(200);
-    const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',allocations:[{invoice_id:i,amount:100}]};
+    const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',allocations:[{invoice_id:i,amount:100,invoice_reference:null}]};
     expect(all.rows).toEqual([
       {...common,id:id(2),status:'pending',decided_at:null,reason_code:null,confirmed_payment_id:null},
-      {...common,id:id(4),status:'confirmed',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:c.confirmed_payment_id},
+      {...common,id:id(4),status:'confirmed',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:c.confirmed_payment_id,confirmed_payment_reference:expect.any(String)},
       {...common,id:id(6),status:'rejected',decided_at:expect.any(String),reason_code:'no_proof',confirmed_payment_id:null}
     ]);
     expect(JSON.stringify(all)).not.toMatch(/txn_ref|request_hash|idempotency_key_hash|decided_by/);

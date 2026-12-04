@@ -27,7 +27,7 @@ async function checkReceipt(ctx:Ctx,e:AdSpendEntry,r:Receipt){
   if(issue||!await ctx.db.prepare("SELECT 1 FROM journal_entries WHERE id=?1 AND source_type='ad_spend' AND source_id=?2 AND status='posted'").bind(r.journal_id,e.id).first())return conflict('advertising posting does not reconcile');
   return {journal_id:r.journal_id,inserted:false};
 }
-async function post(ctx:Ctx,id:string,reason:string|null){
+async function post(ctx:Ctx,id:string,reason:string|null,why?:{reason:string}){
   const actor=await ledgerAuth(ctx),e=await ctx.db.prepare(ENTRY).bind(id).first<AdSpendEntry>();
   if(!e||!Number.isSafeInteger(e.amount))return conflict('ad spend entry unavailable');
   const old=await receipt(ctx.db,id);
@@ -42,11 +42,11 @@ async function post(ctx:Ctx,id:string,reason:string|null){
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ad_spend_postings WHERE id=?1)',[id]);
   const debit=Math.max(e.amount,0),credit=Math.max(-e.amount,0),cur=e.currency;
   const j=await stageJournal(ctx,{source_type:'ad_spend',source_id:id,posting_kind:'spend',posting_date:day,currency:cur,reversal_of:null,lines:[{account_id:category.account_id,category_version_id:category.version_id,currency:cur,debit,credit,reverses_line_id:null},{account_id:payable.id,category_version_id:null,currency:cur,debit:credit,credit:debit,reverses_line_id:null}]});
-  ctx.tx.run('INSERT INTO ad_spend_postings(id,journal_id,posting_date,category_version_id,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[id,j.journal_id,day,category.version_id,reason,ctx.now.toISOString(),ctx.tx.actor],{entity:'ad_spend_postings',entityId:id,action:reason===null?'post':'defer',after:{journal_id:j.journal_id,spend_day:e.day,posting_date:day,category_version_id:category.version_id,reason_code:reason,amount:e.amount,currency:cur}});
-  try{await ctx.tx.commit();}catch(err){if(!adSpendConflict(err))throw err;const winner=await receipt(ctx.db,id);if(winner){await ledgerAuth(ctx);if(winner.posting_date!==day||winner.reason_code!==reason)return conflict('ad spend posting changed');return checkReceipt(ctx,e,winner);}return conflict('ad spend posting changed');}
+  ctx.tx.run('INSERT INTO ad_spend_postings(id,journal_id,posting_date,category_version_id,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[id,j.journal_id,day,category.version_id,reason,ctx.now.toISOString(),ctx.tx.actor],{entity:'ad_spend_postings',entityId:id,action:reason===null?'post':'defer',after:{journal_id:j.journal_id,spend_day:e.day,posting_date:day,category_version_id:category.version_id,reason_code:reason,amount:e.amount,currency:cur,backfill_reason:why?.reason??null}});
+  try{await ctx.tx.commit();}catch(err){if(!adSpendConflict(err))throw err;const winner=await receipt(ctx.db,id);if(winner){await ledgerAuth(ctx);if(winner.posting_date!==day||winner.reason_code!==reason)return conflict('ad spend posting changed','record_changed');return checkReceipt(ctx,e,winner);}return conflict('ad spend posting changed','record_changed');}
   return {journal_id:j.journal_id,inserted:true};
 }
-export async function backfillAdSpend(ctx:Ctx,input:unknown){return post(ctx,sourceId(input),null);}
+export async function backfillAdSpend(ctx:Ctx,input:unknown,why?:{reason:string}){return post(ctx,sourceId(input),null,why);}
 export async function postDeferredAdSpend(ctx:Ctx,input:unknown){const v=fields(input,['entry_id','reason_code']);return post(ctx,sourceId(v.entry_id),code(v.reason_code));}
 interface ReadEntry extends Omit<AdSpendEntry,'idempotency_key_hash'>{journal_id:string|null;posting_date:string|null;posting_reason:string|null;ledger_amount:number;posted_count:number}
 function safeAdd(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('ad spend total exceeds safe integer');return n;}

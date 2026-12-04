@@ -11,7 +11,7 @@ export type PayrollStatus='draft'|'confirmed'|'cancelled'|'voided';
 export interface PayrollRow extends PayrollFacts {payroll_id:string;version:number;status:PayrollStatus;posting_date:string|null;paid_amount:number|null;outstanding:number|null;category_label:string|null}
 export type ConfirmBlock={kind:'closed_period'}|{kind:'overlap';period_start:string;period_end:string};
 export interface PayrollDetail {row:PayrollRow;confirmation_block:ConfirmBlock|null}
-export interface PayrollCategory {code:string;label:string}
+export interface PayrollCategory {code:string;label:string;number?:string|null}
 export interface PayrollPage {rows:PayrollRow[];next_cursor:string|null;teacher_name?:string}
 export interface PayrollAck {payroll_id:string;version:number}
 export interface PayrollDraftInput {teacher_id:string;category_code:string;period_start:string;period_end:string;amount:string;currency:string}
@@ -49,7 +49,7 @@ function row(v:unknown):PayrollRow{
   if((v.status==='confirmed'||v.status==='voided')!==(v.posting_date!==null))throw bad();
   return {payroll_id:v.payroll_id,teacher_id:v.teacher_id,category_code:v.category_code,category_label:label(v.category_label)?v.category_label:null,period_start:v.period_start,period_end:v.period_end,amount:v.amount,currency:v.currency,version:v.version,status:v.status as PayrollStatus,posting_date:v.posting_date,paid_amount:paid,outstanding:remaining};
 }
-export const PAYROLL_CONFLICTS:Readonly<Record<string,string>>={"payroll replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","payroll draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","payroll period locked; explicit deferral required":"الفترة المحاسبية مغلقة. لا يمكن اعتماد الاستحقاق؛ الترحيل المؤجل غير متاح.","payroll period overlaps confirmed document":"الفترة متداخلة مع استحقاق معتمد لنفس المدرس. راجع الفترة قبل الاعتماد.","correction ledger source disabled":"الترحيل لدفتر الحسابات مقفول لنوع العملية دي، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات»."};
+export const PAYROLL_CONFLICTS:Readonly<Record<string,string>>={"payroll replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","payroll draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","payroll period locked; explicit deferral required":"الفترة المحاسبية مغلقة. لا يمكن اعتماد الاستحقاق؛ الترحيل المؤجل غير متاح.","payroll period overlaps confirmed document":"الفترة متداخلة مع استحقاق معتمد لنفس المدرس. راجع الفترة قبل الاعتماد.","correction ledger source disabled":"الترحيل لدفتر الحسابات مقفول لنوع العملية دي، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","payroll_accrual ledger source disabled":"مصدر «استحقاق المرتبات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","payroll_payment ledger source disabled":"مصدر «دفع المرتبات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","journal_reversal ledger source disabled":"مصدر «عكس القيود» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات»."};
 export const PAYROLL_RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.';
 async function write(method:string,path:string,body:unknown,signal:AbortSignal):Promise<unknown>{
   try{return await api<unknown>(method,path,body,signal,PAYROLL_CONFLICTS);}catch(e){if(e instanceof HttpError&&e.status===403)throw denied();if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??PAYROLL_RECORD_CONFLICT);throw e;}
@@ -83,7 +83,7 @@ export async function payrollDetail(me:Me,id:string,signal:AbortSignal):Promise<
 export async function payrollCategories(me:Me,signal:AbortSignal):Promise<PayrollCategory[]>{
   if(!canManagePayroll(me))throw denied();const v=await api<unknown>('GET','/billing/payroll/categories',undefined,signal);
   if(!object(v)||!Array.isArray(v.rows)||v.rows.length>500)throw bad();
-  const rows=v.rows.map((c:unknown)=>{if(!object(c)||!code(c.code)||!label(c.label))throw bad();return {code:c.code,label:c.label};});if(new Set(rows.map(c=>c.code)).size!==rows.length)throw bad();return rows;
+  const rows=v.rows.map((c:unknown)=>{if(!object(c)||!code(c.code)||!label(c.label))throw bad();return {code:c.code,label:c.label,number:typeof c.number==='string'?c.number:null};});if(new Set(rows.map(c=>c.code)).size!==rows.length)throw bad();return rows;
 }
 function ack(v:unknown,id?:string,expected?:number):PayrollAck{
   if(!object(v)||!validId(v.payroll_id)||!version(v.version)||id!==undefined&&v.payroll_id!==id||expected!==undefined&&v.version!==expected)throw bad();

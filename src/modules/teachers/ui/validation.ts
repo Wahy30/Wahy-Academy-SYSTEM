@@ -15,6 +15,17 @@ const keysIn=(values:string[],keys:readonly string[])=>values.every(v=>keys.incl
 export const compareText=(a:string,b:string)=>a<b?-1:a>b?1:0;
 export const orderedTeachers=(rows:readonly Teacher[])=>[...rows].sort((a,b)=>compareText(a.name,b.name)||compareText(a.id,b.id));
 export const orderedSlots=(rows:readonly Slot[])=>[...rows].sort((a,b)=>a.weekday-b.weekday||compareText(a.start_local,b.start_local)||compareText(a.id,b.id));
+/** B8-16: الخانات الإلزامية اللي ناقصة فعلًا، بالترتيب اللي بيتقال بيه الرسالة. */
+export type TeacherFieldKey='name'|'gender'|'max_weekly_minutes';
+export const TEACHER_FIELD_LABELS:Record<TeacherFieldKey,string>={name:'اسم المدرس',gender:'النوع',max_weekly_minutes:'الحد الأسبوعي بالدقائق'};
+export const TEACHER_FIELD_MESSAGES:Record<TeacherFieldKey,string>={name:'اكتب اسم المدرس، 120 حرف كحد أقصى.',gender:'اختار النوع.',max_weekly_minutes:'اكتب الحد الأسبوعي بالدقائق، من 1 إلى 10080.'};
+export function teacherMissing(d:TeacherDraft):TeacherFieldKey[]{
+  const name=d.name.trim(),minutes=Number(d.max_weekly_minutes),out:TeacherFieldKey[]=[];
+  if(!name||name.length>120)out.push('name');
+  if(!hasKey(GENDER_KEYS,d.gender))out.push('gender');
+  if(d.max_weekly_minutes.trim()===''||!Number.isInteger(minutes)||minutes<1||minutes>10080)out.push('max_weekly_minutes');
+  return out;
+}
 export const teacherDraft=(t?:Teacher):TeacherDraft=>({name:t?.name??'',gender:t?.gender??'',subjects:t?[...t.subjects]:[],languages:t?[...t.languages]:[],max_weekly_minutes:t?String(t.max_weekly_minutes):'',active:t?.active??true,user_id:t?.user_id??null});
 export function teacherBody(d:TeacherDraft,original:Teacher|undefined,staff:readonly Staff[],canLink:boolean):TeacherBody|null {
   const name=d.name.trim(), minutes=Number(d.max_weekly_minutes);

@@ -2,6 +2,7 @@
 // حدث متأخر أو متعاد: بيقرا حالة التجربة الحالية (trials/queries) — مبيعملش تذكير لتجربة مبقتش محجوزة.
 import type { EventHandler, HandlerCtx, PeriodicHook } from '../../contracts/module';
 import { CAIRO_TZ, cairoToday, zonedToUtc } from '../../shared/time';
+import { ulid } from '../../shared/ulid';
 import { settingNumber } from '../core/queries';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFamily, isOptedOut, mergePath } from '../families/queries';
 import {
@@ -292,4 +293,30 @@ export const onTeacherSuspended: EventHandler<'teacher.suspended'> = async (even
   await createTask(env.DB, tx, {
     scope: 'teacher', teacherId, typeKey: 'teacher_reassign', dueAt: now.toISOString(), assigneeId: null, dedupeKey: teacherReassignKey(teacherId, suspendedAt),
   }, now);
+};
+
+/** بند الاستعادة ١: تنبيه نظام لطابور الإدارة بنفس شكل تنبيهات worker/alerts (assignee من الإعدادات، dedupe على المفتاح). */
+function resetCodeAlert(tx: HandlerCtx['tx'], now: Date, dedupeKey: string, title: string, actor: string) {
+  const alertId = ulid();
+  tx.run(
+    `INSERT INTO tasks (id, scope, type_key, title, due_at, assignee_id, status, dedupe_key, created_at, created_by, updated_at)
+     VALUES (?1, 'system', 'system_alert', ?2, ?3,
+       COALESCE((SELECT json_extract(value_json, '$') FROM settings WHERE key = 'tasks.system_alert_assignee_id' AND deleted_at IS NULL), 'role:admin'),
+       'open', ?4, ?3, ?5, ?3)
+     ON CONFLICT (dedupe_key) DO NOTHING`,
+    [alertId, title, now.toISOString(), dedupeKey, actor],
+    { entity: 'tasks', entityId: alertId, action: 'create', after: { type_key: 'system_alert', dedupe_key: dedupeKey } },
+  );
+}
+
+/** كل كود استعادة بيتصدر لازم يرفع تنبيه — مفيش إصدار صامت. */
+export const onResetCodeIssued: EventHandler<'auth.resetCodeIssued'> = async (event, { tx, now }) => {
+  const p = event.payload;
+  resetCodeAlert(tx, now, `reset_code_issued:${p.codeId}`, `كود استعادة كلمة سر اتصدر لحساب ${p.userId} بواسطة ${p.issuedBy}.`, `user:${p.issuedBy}`);
+};
+
+/** استرداد من نفس عنوان شبكة المُصدر ← تنبيه منفصل للمراجعة. */
+export const onResetCodeFlagged: EventHandler<'auth.resetCodeFlagged'> = async (event, { tx, now }) => {
+  const p = event.payload;
+  resetCodeAlert(tx, now, `reset_code_flagged:${p.codeId}`, `كود استعادة كلمة السر لحساب ${p.userId} اتسترد من نفس عنوان الشبكة الخاص بمُصدره (${p.issuedBy}). راجع إن كان الاسترداد سليمًا.`, `user:${p.userId}`);
 };

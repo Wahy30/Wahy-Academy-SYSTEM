@@ -41,9 +41,9 @@ describe('EXP gate (route key billing.recordPayment per addendum; owner/admin on
 
 describe('EXP-01..06', () => {
   it('categories: authorized bounded catalog with labels', async () => {
-    const r = await ok<{ can_manage: boolean; rows: { code: string; label: string }[] }>(http('GET', '/billing/expense-categories', { role: 'admin' }));
-    expect(r.can_manage).toBe(true);expect(r.rows).toContainEqual({ code: 'software', label: 'Software and platforms' });
-    expect(r.rows.every((x) => Object.keys(x).join() === 'code,label')).toBe(true);
+    const r = await ok<{ can_manage: boolean; rows: { code: string; number: string | null; label: string }[] }>(http('GET', '/billing/expense-categories', { role: 'admin' }));
+    expect(r.can_manage).toBe(true);expect(r.rows).toContainEqual({ code: 'software', number: '5110', label: 'اشتراكات برامج وتقنية' });
+    expect(r.rows.every((x) => Object.keys(x).join() === 'code,number,label')).toBe(true);
     await expectError(snapshot, () => http('GET', '/billing/expense-categories?limit=5', { role: 'admin' }), 400, 'validation');
   });
   it('create: UUIDv4 replay (same actor+facts) vs changed facts/actor 409, invalid key 400, concurrent one effect, draft only', async () => {
@@ -86,15 +86,15 @@ describe('EXP-01..06', () => {
     const id = await draft(), body = { expense_id: id, expected_version: 1, deferral_reason: null };
     await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body: { ...body, deferral_reason: 'late_expense' } }), 400, 'validation');
     await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body: { expense_id: id, expected_version: 1 } }), 400, 'validation');
-    await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body }), 409, 'conflict');
+    await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'owner', body }), 409, 'conflict');
     await setSource('expense', true);
-    const r = await ok<{ expense_id: string; version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'admin', body }));
+    const r = await ok<{ expense_id: string; version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'owner', body }));
     expect(r).toEqual({ expense_id: id, version: 2, journal_id: expect.any(String) });
     const stable = await business();expect(await ok(http('POST', e(id, 'confirm'), { role: 'admin', body }))).toEqual(r);expect(await business()).toEqual(stable);
     expect(await ok(http('GET', e(id), { role: 'admin' }))).toMatchObject({ payment_status: 'unpaid', paid_amount: 0, outstanding: 1000, expense: { status: 'confirmed', journal_id: r.journal_id, posting_date: today() } });
     await expectError(snapshot, () => http('POST', e(id, 'cancel'), { role: 'admin', body: { expense_id: id, expected_version: 2, reason_code: 'duplicate' } }), 409, 'conflict');
     const locked = await draft();await closeMonth();
-    await expectError(snapshot, () => http('POST', e(locked, 'confirm'), { role: 'admin', body: { expense_id: locked, expected_version: 1, deferral_reason: null } }), 409, 'conflict');
+    await expectError(snapshot, () => http('POST', e(locked, 'confirm'), { role: 'owner', body: { expense_id: locked, expected_version: 1, deferral_reason: null } }), 409, 'conflict');
   });
   it('cancel: approved reason only, draft only, version+1, no posting', async () => {
     const id = await draft();
@@ -116,7 +116,10 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
       expect(JSON.stringify(r)).not.toContain('fake_');
       await ok(http('POST', '/billing/ad-spend/manual', { role, body: spend(a) }));
     } else {
-      await expectError(snapshot, () => http('GET', '/billing/ad-spend/accounts', { role }), 403, 'forbidden');
+      if (role === 'admin') {// QA-I31: admin may read the account list, read-only
+        const r = await ok<{ can_enter_manual: boolean; rows: unknown[] }>(http('GET', '/billing/ad-spend/accounts', { role }));
+        expect(r.can_enter_manual).toBe(false);
+      } else await expectError(snapshot, () => http('GET', '/billing/ad-spend/accounts', { role }), 403, 'forbidden');
       await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role, body: spend(a) }), 403, 'forbidden');
     }
   });
@@ -143,7 +146,7 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
     for (const bad of [{ campaign_key: 'c1' }, { amount: -1 }, { amount: 1.5 }, { currency: 'EUR' }, { kind: 'x' }, { reason_code: 'correction' }, { kind: 'adjustment', amount: 0, reason_code: 'correction' }, { idempotency_key: 'x' }, { extra: 1 }])
       await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a, bad) }), 400, 'validation');
     await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a, { currency: 'EGP' }) }), 409, 'conflict');
-    await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict', 'manual base not permitted');
+    await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict', 'manual base already recorded for this day: use an adjustment');
     expect(await ok(http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a, { kind: 'adjustment', amount: -20, reason_code: 'platform_credit' }) }))).toEqual({ entry_id: expect.any(String) });
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM journal_entries').first('n')).toBe(0);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM ad_spend_daily').first('n')).toBe(0);

@@ -74,7 +74,7 @@ describe('request domain: separate from financial ledger',()=>{
   it('confirms once with exact financial facts and one payment.recorded event, with atomic audit',async()=>{
     const {f,i,body}=await fixture(),r=await createRequest(ctx(),body),base=await audit();
     const result=await confirm(r.request_id);
-    expect(result).toEqual({request_id:r.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(result).toMatchObject({request_id:r.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     const pid=result.confirmed_payment_id!;
     expect(await requestRow(r.request_id)).toMatchObject({status:'confirmed',decided_by:decided,decided_at:at,reason_code:null,confirmed_payment_id:pid});
     expect(await rows('payments')).toMatchObject([{id:pid,family_id:f,kind:'payment',amount:100,currency:'USD',paid_at:at,created_by:decided}]);
@@ -87,7 +87,7 @@ describe('request domain: separate from financial ledger',()=>{
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // Request-owned identity is reserved even after confirmation; exact same-route replay stays read-only.
     await unchanged(()=>record(ctx(admin),body),'conflict');
-    const settled=await snapshot();expect(await createRequest(ctx(),body)).toEqual(result);expect(await snapshot()).toEqual(settled);
+    const settled=await snapshot();expect(await createRequest(ctx(),body)).toEqual((({ledger_warning:_w,...c})=>c)(result));expect(await snapshot()).toEqual(settled);
   });
   it('reject requires an allowed reason and remains permanently nonfinancial',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body),before=await financial(),base=await audit();
@@ -149,7 +149,7 @@ describe('0023 database constraints independently of domain',()=>{
   });
   it('unique replay key, no family reassignment, financial fact rewrite, soft-delete or physical delete',async()=>{
     const {f}=await fixture(),g=await family(),id=await insertRaw(f);
-    await expect(insertRaw(f)).rejects.toThrow(/UNIQUE/);
+    await expect(insertRaw(f)).rejects.toThrow(/UNIQUE|billing_payment_request_immutable/); // the 0102 no_replace guard fires before the UNIQUE error; the duplicate is still refused
     for(const [set,value] of [['amount=?2',101],['family_id=?2',g],['currency=?2','EGP'],['deleted_at=?2',at],['created_by=?2',decided],['request_hash=?2','c'.repeat(64)],['idempotency_key_hash=?2','d'.repeat(64)],['txn_ref_hash=?2','e'.repeat(64)],['paid_at=?2','2026-01-14T12:00:00.000Z']] as const)await expect(update(id,set,value)).rejects.toThrow(/append_only/);
     await expect(env.DB.prepare('DELETE FROM payment_requests WHERE id=?1').bind(id).run()).rejects.toThrow(/append_only/);
     expect(await requestRow(id)).toMatchObject({status:'pending',amount:100,family_id:f});

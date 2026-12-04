@@ -38,6 +38,7 @@ const postedRefund="j.source_type='refund' AND j.posting_kind='refund'";
 const currency="p.currency IN ('USD','EGP')";
 const correctionLink="r.journal_id=j.id AND r.id=j.source_id AND r.currency=j.currency AND r.mode='cash_correction'";
 const originalLink="p.id=j.source_id AND p.currency=j.currency AND p.kind='payment'";
+import { cashCorrectedExists } from './cash-corrected';
 const firstSql=FAMILY_ROOTS_CTE+`,
  ranked AS (
  SELECT m.family_id AS family_root_id,p.currency,p.id AS payment_id,p.paid_at,p.amount AS amount_minor,
@@ -47,9 +48,7 @@ const firstSql=FAMILY_ROOTS_CTE+`,
  WHERE p.deleted_at IS NULL AND ${currency} AND typeof(p.amount)='integer' AND p.amount BETWEEN 1 AND 9007199254740991
  AND p.paid_at<?1 AND length(p.paid_at)=24 AND strftime('%Y-%m-%dT%H:%M:%fZ',p.paid_at) IS p.paid_at
  AND (SELECT COUNT(*) FROM journal_entries x WHERE x.source_type='payment' AND x.source_id=p.id AND x.status='posted' AND x.reversal_of IS NULL AND x.posted_at<?1 AND x.posting_date<=?2)=1
- AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id
-   JOIN journal_entries j ON ${correctionLink} AND ${correction} AND ${posted}
-   WHERE r.payment_id=p.id AND r.currency=p.currency AND r.original_journal_id=(SELECT o.id FROM journal_entries o WHERE o.source_type='payment' AND o.source_id=p.id AND o.posting_kind='record' AND o.reversal_of IS NULL AND o.currency=p.currency))
+ AND NOT ${cashCorrectedExists(posted)}
  )
  SELECT family_root_id,currency,payment_id,paid_at,amount_minor FROM ranked WHERE rn=1 ORDER BY family_root_id,currency`;
 function checkRoot(row:{family_root_id:string;currency:Currency}){
@@ -62,6 +61,7 @@ export async function firstQualifyingPayments(db:D1Database,cutoffIso:string):Pr
 }
 // Include original receipt cash even if later corrected: the posted correction offsets it once.
 // Linked refunds are the authoritative posted refund representation; never add legacy refund rows again.
+// عكس إلغاء المرتجع (journal_reversal لقيد refund) بيرجع النقد — القيد الأصلي بيفضل وعكسه بيظهر في نافذته (قرار المنسق 5:08:31 م).
 // Posted ledger history is not discarded merely because a payment row was soft-deleted.
 const netSql=FAMILY_ROOTS_CTE+`,
  customer_journals AS (
@@ -73,11 +73,15 @@ const netSql=FAMILY_ROOTS_CTE+`,
  SELECT j.id,p.family_id,j.currency FROM journal_entries j JOIN payment_reversals r ON ${correctionLink}
  JOIN payment_reversal_receipts s ON s.id=r.id JOIN payments p ON p.id=r.payment_id AND p.currency=r.currency AND p.kind='payment'
  WHERE ${correction} AND ${posted}
+ UNION ALL
+ SELECT j.id,p.family_id,j.currency FROM journal_entries j JOIN journal_entries o ON o.id=j.reversal_of AND o.source_type='refund'
+ JOIN refunds r ON r.id=o.source_id JOIN payments p ON p.id=r.payment_id AND p.currency=r.currency AND p.kind='payment'
+ WHERE j.source_type='journal_reversal' AND j.status='posted' AND j.currency=o.currency AND j.posted_at<?1 AND j.posting_date<=?2 AND EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=r.id) AND (r.credit_lot_id IS NULL OR EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=r.id))
  )
  SELECT m.family_id AS family_root_id,j.currency,CAST(SUM(l.debit-l.credit) AS TEXT) AS net_cash_minor
  FROM customer_journals j LEFT JOIN family_roots m ON m.id=j.family_id
  JOIN journal_lines l ON l.entry_id=j.id AND l.currency=j.currency JOIN ledger_accounts a ON a.id=l.account_id
- WHERE a.code IN (SELECT value FROM json_each(?3))
+ WHERE (a.is_cash_type=1 OR a.code IN (SELECT value FROM json_each(?3)))
  GROUP BY m.family_id,j.currency ORDER BY m.family_id,j.currency`;
 export async function netCashByRootFamily(db:D1Database,cutoffIso:string):Promise<NetCashFact[]>{
   const params=cutoff(cutoffIso);

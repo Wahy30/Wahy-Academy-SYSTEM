@@ -15,7 +15,7 @@ export const SOURCE_LABELS: Record<(typeof SOURCE_KEYS)[number], string> = {
   other: 'أخرى',
 };
 
-/** أسئلة التأهيل الأساسية (CLAUDE.md §٧ «تعريف المؤهل»). */
+/** أسئلة التأهيل الأساسية (CLAUDE.md §7 «تعريف المؤهل»). */
 export const QUALIFICATION_QUESTION_KEYS = ['child_age', 'child_level', 'goal', 'timezone', 'preferred_times', 'email', 'service_interest'] as const;
 export const QUALIFICATION_QUESTION_LABELS: Record<(typeof QUALIFICATION_QUESTION_KEYS)[number], string> = {
   child_age: 'سن الطفل',
@@ -45,7 +45,7 @@ export const CHILD_LEVEL_LABELS: Record<(typeof CHILD_LEVEL_KEYS)[number], strin
   advanced: 'متقدم',
 };
 
-/** من الخدمات المؤكدة بس (CLAUDE.md §١٤ ملاحظة). */
+/** من الخدمات المؤكدة بس (CLAUDE.md §14 ملاحظة). */
 export const CHILD_GOAL_KEYS = ['recitation', 'tajweed', 'memorization', 'quran_circle', 'islamic_studies', 'arabic'] as const;
 export const CHILD_GOAL_LABELS: Record<(typeof CHILD_GOAL_KEYS)[number], string> = {
   recitation: 'تصحيح التلاوة',
@@ -61,7 +61,7 @@ export const TEACHER_GENDER_PREFS = ['male', 'female', 'any'] as const;
 export const PRIORITIES = ['hot', 'warm', 'cold'] as const;
 
 /**
- * سبب إخفاء الهوية (مراجعة الأمان نقطة ٤): مفتاح من قائمة ثابتة — مفيش نص حر ممكن يتكتب فيه اسم في audit_log.
+ * سبب إخفاء الهوية (مراجعة الأمان نقطة 4): مفتاح من قائمة ثابتة — مفيش نص حر ممكن يتكتب فيه اسم في audit_log.
  * TODO(الواجهة): الأسماء المعروضة. TODO(مراجعة المالك): القائمة.
  */
 export const ANONYMIZE_REASON_KEYS = ['erasure_request', 'legal_request', 'test_data', 'other'] as const;

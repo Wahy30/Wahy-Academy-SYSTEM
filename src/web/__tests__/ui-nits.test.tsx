@@ -19,7 +19,7 @@ it('isolates mixed-direction names in lists and cards without changing the text'
   const names = () => Array.from(host.querySelectorAll('bdi[dir="auto"]'), node => node.textContent);
   try {
     await act(async () => root.render(<><NameText>{parent}</NameText><FamilyChildren children={children} labels={labels} privateFields={false} writable={false} busy={false} onChange={() => {}}/><SubscriptionDetail me={me()} subscription={sub} labels={subLabels} family={{ ...family, parent_name: parent, children: [{ id: sub.child_id, name: child }] }}/></>));
-    expect(names()).toEqual([parent, child, parent, child]);
+    expect(names()).toEqual([parent, child, 'باقة تجريبية مخصصة', parent, child]);
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('/api/settings/labels/') ? response({ labels: [] }) : response({ teachers: [{ id: 'fictional-teacher', user_id: null, name: teacher, gender: 'male', subjects: [], languages: [], max_weekly_minutes: 600, active: true, updated_at: stamp }] })));
     await act(async () => root.render(<Teachers me={me()}/>));
     expect(names()).toContain(teacher);
@@ -33,7 +33,7 @@ it('keeps the generic safe conflict when teacher assignment counts exist only in
   try {
     const error = await api('PATCH', '/teachers/fictional-teacher', { active: false, expected_updated_at: '2026-11-25T12:00:00.000Z' }).catch(e => e);
     expect(error).toMatchObject({ status: 409, code: 'conflict' });
-    expect(errorText(error)).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');
+    expect(errorText(error)).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');
     expect(errorText(error)).not.toContain(raw);
   } finally { vi.unstubAllGlobals(); }
 });

@@ -12,7 +12,7 @@ beforeAll(resetFamilies,120000);
 it('lists every source to the owner only, with no writes',async()=>{
   const res=await call(frt,'GET',list,{role:'owner'});expect(res.status).toBe(200);
   const body=await res.json() as {sources:{code:string;active:boolean;updated_at:string}[]};
-  expect(body.sources.map(s=>s.code)).toEqual(['ad_spend','credit_application','credit_note','expense','expense_payment','invoice','journal_reversal','payment','payment_reversal','payroll_accrual','payroll_payment','refund']);
+  expect(body.sources.map(s=>s.code)).toEqual(['account_transfer','ad_spend','credit_application','credit_note','expense','expense_payment','fx_conversion','gateway_fee','invoice','journal_reversal','opening_balance','owner_contribution','owner_drawing','payment','payment_reversal','payroll_accrual','payroll_payment','refund']);
   expect(body.sources.every(s=>s.active===false&&typeof s.updated_at==='string')).toBe(true);
   expect((await call(frt,'GET',list)).status).toBe(401);
   for(const role of ['admin','sales','marketing','teacher','coordinator'] as const)expect((await call(frt,'GET',list,{role})).status,role).toBe(403);

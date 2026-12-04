@@ -98,20 +98,50 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('lists, pages, filters and opens details without exposing raw fields',async()=>{
     await openList();expectArabicControlNames(host,2);
     expect(host.querySelector('table[aria-label="قائمة المهام"]')).not.toBeNull();
-    await click('الصفحة التالية');
+    await click('التالية');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('الخطوة الجاية');
-    await click('الصفحة السابقة');await field('حالة المهمة','all','select');
+    await click('السابقة');await field('حالة المهمة','all','select');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('status')).toBe('all');
     await click('متابعة');
     expect(host.textContent).toContain('تفاصيل المهمة');
     const cadence=host.querySelector('[aria-label="دورة المتابعة المرجعية"]');
     expect(cadence).not.toBeNull();
-    for(const day of ['١','٣','٧','١٤','٣٠'])expect(cadence?.textContent).toContain(day);
+    for(const day of ['1','3','7','14','30'])expect(cadence?.textContent).toContain(day);
     expect(cadence?.textContent).toContain('غير متاح');
     expect(host.textContent).not.toMatch(/FAKE_PRIVATE|FAKE_INTERNAL/);
     expect(writes()).toHaveLength(0);
     await click('رجوع للمهام');expect(host.querySelector('table')).not.toBeNull();
+  });
+  it('Gemini 150: the list and the detail show the family name, with honest fallbacks',async()=>{
+    row={...task,family_name:'أسرة أحمد التجريبية'};
+    await openList();
+    expect(Array.from(host.querySelectorAll('th')).map(x=>x.textContent)).toContain('الأسرة');
+    expect(host.textContent).toContain('أسرة أحمد التجريبية');
+    await click('متابعة');
+    expect(host.textContent).toContain('أسرة أحمد التجريبية');
+    await click('رجوع للمهام');
+    row={...task,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    expect(host.textContent).toContain('أسرة بدون اسم');
+    row={...task,scope:'teacher',family_id:null,teacher_id:teacherId,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    // Dot 28: نفس البدائل في فتح التفاصيل نفسه، مش القائمة بس.
+    await click('متابعة');
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    expect(button('فتح ملف الأسرة')).toBeUndefined();
+    await click('رجوع للمهام');
+    row={...task,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    await click('متابعة');
+    expect(host.textContent).toContain('أسرة بدون اسم');
+    await click('رجوع للمهام');
+    row={...task,scope:'system',family_id:null,teacher_id:null,family_name:null};
+    await act(async()=>button('تحديث المهام')!.click());
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    await click('متابعة');
+    expect(host.textContent).toContain('غير مرتبطة بأسرة');
   });
   it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');
@@ -242,7 +272,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('refreshes on conflict and the next submission uses the latest version',async()=>{
     await openDetail();await click('إتمام المهمة');row={...row,version:2};
     await click('تأكيد الإتمام');
-    expect(host.textContent).toContain('البيانات اتغيرت');
+    expect(host.textContent).toContain('البيانات اتغيّرت');
     await click('إتمام المهمة');await click('تأكيد الإتمام');
     expect(writes()).toHaveLength(2);
     expect([bodyAt(0).expected_version,bodyAt(1).expected_version]).toEqual([1,2]);
@@ -253,7 +283,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openDetail();await click('إتمام المهمة');row={...row,version:2};
     await click('تأكيد الإتمام');
     const alert=host.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('البيانات اتغيرت');
+    expect(alert?.textContent).toContain('البيانات اتغيّرت');
     expect(host.querySelector('p.note[role="status"]')).toBeNull();
   });
   it('requires a fresh read and explicit review following an uncertain mutation',async()=>{
@@ -263,7 +293,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إتمام المهمة')?.disabled).toBe(true);
     expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
-    await click('مراجعة البيانات من السيرفر');
+    await click('مراجعة البيانات من النظام');
     await click('راجعت البيانات، السماح بالتعديل');
     expect(button('إتمام المهمة')?.disabled).toBe(false);
     expect(writes()).toHaveLength(1);

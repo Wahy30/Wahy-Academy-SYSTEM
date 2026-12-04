@@ -1,30 +1,47 @@
 // Same-origin /api; the HttpOnly session cookie is never read by the client.
+import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
+import { reasonText } from './error-text';
 
 const MESSAGES: Record<ApiErrorCode, string> = {
   unauthorized: 'البيانات غلط أو الجلسة انتهت.',
   forbidden: 'مش مسموحلك بتنفيذ الإجراء ده.',
   csrf: 'الطلب غير مسموح. حدّث الصفحة.',
   not_found: 'البيانات المطلوبة مش متاحة.',
-  validation: 'راجع البيانات المدخلة.',
-  conflict: 'البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.',
+  validation: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
+  conflict: 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.',
   rate_limited: 'محاولات كتير. جرّب بعد شوية.',
-  internal: 'حصلت مشكلة. جرّب تاني.',
+  internal: 'حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',
 };
+// The one server reason a 403 may map to client text (maker-checker); any other 403 text is never shown.
+export const MAKER_CHECKER_REASON = 'المنشئ لا يعتمد بنفسه';
+/** exact server text when the payment's recorder tries to reverse it (also reached by voiding a paid invoice) */
+export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بنفسه';
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string) {
     const safe = safeCode(code);
-    super(MESSAGES[safe]); this.code = safe;
+    super(businessText ?? MESSAGES[safe]); this.code = safe;
   }
+}
+// قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي اللي السيرفر بيرجعه (400/409) بيتعرض زي ما هو؛
+// الرسالة العامة بتفضل للحالات اللي السيرفر مش بيرجع فيها سبب. أي نص مش عربي (كود داخلي إنجليزي) ميظهرش.
+export const BUSINESS_MESSAGE_STATUSES = [400, 409] as const;
+export function businessMessage(status: number, detail: unknown): string | undefined {
+  if (!(BUSINESS_MESSAGE_STATUSES as readonly number[]).includes(status)) return undefined;
+  if (typeof detail !== 'string') return undefined;
+  const text = detail.trim();
+  if (!text || text.length > 300 || !/[\u0600-\u06FF]/.test(text)) return undefined;
+  return text;
 }
 export class RequestError extends Error {
   constructor() { super('حصلت مشكلة في الاتصال. جرّب تاني.'); }
 }
 let sessionGeneration = 0;
 const expiredListeners = new Set<() => void>();
-export function advanceApiSession() { sessionGeneration++; }
+export function advanceApiSession() { sessionGeneration++; clearResourceCache(); }
+export const apiSessionGeneration = () => sessionGeneration;
 export function onSessionExpired(listener: () => void) { expiredListeners.add(listener); return () => { expiredListeners.delete(listener); }; }
 
 export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, conflictMessages?: Readonly<Record<string,string>>): Promise<T> {
@@ -38,15 +55,17 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch { throw new RequestError(); }
-  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown } } | null;
+  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown } } | null;
   if (!res.ok) {
     const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
     if (res.status === 401 && !path.startsWith('/auth/') && generation === sessionGeneration && !signal?.aborted) {
       for (const listener of expiredListeners) listener();
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
-    const detail=data?.error?.message, mapped=res.status===409&&code==='conflict'&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
-    throw new HttpError(res.status, code, undefined, mapped);
+    const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON)))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
+    // قرار أحمد 4 Dec 2026: سبب منظم من السيرفر ← نص عربي فيه السبب وخطوة الإصلاح، وبعده النص العربي الحالي، وبعده الرسالة العامة.
+    const reason = reasonText(data?.error?.reason, data?.error?.field);
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : reason ?? businessMessage(res.status, detail));
   }
   if (data === null) throw new RequestError();
   return data as T;
@@ -62,7 +81,8 @@ export interface Me {
 }
 /** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {
-  if (e instanceof HttpError) return e.status===409&&e.code==='conflict'&&e.safeConflictMessage?e.safeConflictMessage:MESSAGES[safeCode(e.code)];
+  // نص قاعدة العمل العربي (أو الترجمة المعتمدة للرسالة) بيتعرض قبل الرسالة العامة.
+  if (e instanceof HttpError) return (((e.status===409&&e.code==='conflict')||(e.status===403&&e.code==='forbidden'))&&e.safeConflictMessage)||e.businessText||MESSAGES[safeCode(e.code)];
   if (e instanceof RequestError) return 'حصلت مشكلة في الاتصال. جرّب تاني.';
   return MESSAGES.internal;
 }

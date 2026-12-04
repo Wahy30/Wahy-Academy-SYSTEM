@@ -44,7 +44,10 @@ describe('invoice issuance service only',()=>{
     expect(await rows('invoice_issuances')).toMatchObject([{invoice_id:r.invoice_id,created_by:'user:u_owner',idempotency_key_hash:expect.stringMatching(/^[0-9a-f]{64}$/),request_hash:expect.stringMatching(/^[0-9a-f]{64}$/)}]);
     const events=(await rows('events')).filter(e=>e.name==='invoice.issued');expect(events).toHaveLength(1);expect(JSON.parse(String(events[0]!.payload_json))).toEqual({invoiceId:r.invoice_id,familyId:f});
     const old=new Set(beforeAudit.map(a=>a.id)),added=(await rows('audit_log')).filter(a=>!old.has(a.id));
-    expect(added.map(a=>a.entity).sort()).toEqual(['invoice_issuances','invoice_lines','invoice_lines','invoices']);expect(JSON.stringify(added)).not.toContain(body.idempotency_key);
+    // 0140: الإصدار بقى كتابتين على invoices — الإدخال (بلا رقم) ثم تحديث حجز الرقم بالصيغة الجديدة
+    expect(added.map(a=>a.entity).sort()).toEqual(['invoice_issuances','invoice_lines','invoice_lines','invoices','invoices']);expect(JSON.stringify(added)).not.toContain(body.idempotency_key);
+    const numbering=added.find(a=>a.entity==='invoices'&&a.action==='update');expect(numbering).toBeDefined();
+    expect(JSON.parse(String(numbering!.after_json)).reference).toMatch(/^INV\/\d{4}\/\d{5}$/);
     const settled=await snapshot();expect(await issueInvoice(ctx(owner),{...body,lines:[...body.lines].reverse()})).toEqual(r);expect(await snapshot()).toEqual(settled);
     // Existing real recording flow can still transition status; replay returns original issuance ID.
     await record(ctx(admin),{family_id:f,amount:1900,currency:'USD',paid_at:at,idempotency_key:key(9),allocations:[{invoice_id:r.invoice_id,amount:1900}]});
@@ -60,12 +63,18 @@ describe('invoice issuance service only',()=>{
     await issueInvoice(ctx(),{...body,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',idempotency_key:key(4)});
     expect(await rows('invoices')).toHaveLength(2);
   });
-  it('rejects overlapping legacy invoices across currencies and merged predecessors',async()=>{
+  it('rejects overlapping same-currency legacy invoices of merged predecessors',async()=>{
     const {f,body}=await fixture(),source=(await createCard('+12125550181')).family.id;
-    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','EGP',1000,0,1000,'open',?3,?3)").bind(ulid(),source,at).run();
+    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(ulid(),source,at).run();
     // Explicit committed merge lineage, before asynchronous billing merge handler catches up.
     await env.DB.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(source,f,at).run();
     await unchanged(()=>issueInvoice(ctx(),body),'conflict');
+  });
+  it('Claude Q4: an EGP invoice for the same family and period does not block a USD invoice, but a USD one still does',async()=>{
+    const {f,body}=await fixture();
+    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','EGP',1000,0,1000,'open',?3,?3)").bind(ulid(),f,at).run();
+    const r=await issueInvoice(ctx(owner),body);expect(r).toBeTruthy();
+    await unchanged(()=>issueInvoice(ctx(owner),{...body,idempotency_key:key(9)}),'conflict');
   });
   it('rejects invalid dates/currency/totals, duplicate lines, foreign subscription and DB currency mismatch',async()=>{
     const {body}=await fixture();

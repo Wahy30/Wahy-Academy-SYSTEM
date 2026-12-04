@@ -63,6 +63,8 @@ describe('مهمة ١ — مصفوفة الأدوار (CLAUDE.md §١١)', () =>
     expect(scopeFor('marketing', 'billing.read')).toBeNull();
     expect(scopeFor('marketing', 'payroll.read')).toBeNull();
     expect(scopeFor('marketing', 'billing.revenueAggregate')).toBe('all');
+    expect(scopeFor('marketing', 'adSpend.read')).toBe('all');
+    expect(scopeFor('marketing', 'adSpend.manage')).toBeNull(); // قراءة بس (افتراضي تصميم قابل للعكس)
     expect(scopeFor('marketing', 'consents.read')).toBe('active_only');
   });
 

@@ -12,7 +12,8 @@ import type { Env } from '../src/worker/env';
 
 const rt = buildRuntime(MODULES);
 const KEY = b64url(new Uint8Array(32).fill(41)), BKEY = b64url(new Uint8Array(32).fill(42));
-const e: Env = { ...env, INTEGRATION_ENC_KEY: KEY, BACKUP_ENC_KEY: BKEY, GDRIVE_CLIENT_ID: undefined, GDRIVE_CLIENT_SECRET: undefined, GDRIVE_REFRESH_TOKEN: undefined, GDRIVE_FOLDER_ID: undefined };
+// منطق الربط بيتجرب كإنتاج (Drive إنتاج-بس بعد Dot 14 — الحارس ليه اختباره)
+const e: Env = { ...env, APP_ENV: 'production', INTEGRATION_ENC_KEY: KEY, BACKUP_ENC_KEY: BKEY, GDRIVE_CLIENT_ID: undefined, GDRIVE_CLIENT_SECRET: undefined, GDRIVE_REFRESH_TOKEN: undefined, GDRIVE_FOLDER_ID: undefined };
 const CLIENT = '123456789-fictionalclientabc.apps.googleusercontent.com', SECRET = 'GOCSPX-fictional-secret-1';
 const req = (method: string, path: string, body?: unknown, over: Partial<Parameters<typeof call>[3]> = {}) => call(rt, method, '/api/settings/backup' + path, { role: 'owner', body, envOverride: e, ...over });
 const row = () => env.DB.prepare("SELECT * FROM drive_credentials WHERE id='gdrive'").first<Record<string, string | null>>();
@@ -21,6 +22,7 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 function fakeGoogle() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input)), b = new URLSearchParams(String(init?.body ?? ''));
+    expect(['oauth2.googleapis.com', 'www.googleapis.com']).toContain(url.host); // no call can escape the stub
     expect(init?.redirect).toBe('manual'); // Workers throw on redirect: 'error'
     if (url.host === 'oauth2.googleapis.com' && b.get('grant_type') === 'authorization_code') return google.exchange(b);
     if (url.host === 'oauth2.googleapis.com') { google.token++; return json({ access_token: 'fake-access' }); }

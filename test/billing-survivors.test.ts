@@ -1,3 +1,4 @@
+import { REASON_TEXT } from '../src/shared/reason-text';
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. Fictional fixtures only.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
@@ -30,8 +31,15 @@ const snapshot=async()=>({payments:await rows('payments'),allocations:await rows
 const amountError='amount must be a positive integer in minor units',invoiceError='invoice cannot accept allocation';
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
 const clash=(run:()=>Promise<Response>,message:string)=>reject(run,409,'conflict',message);
+// قرار أحمد 4 Dec 2026: `message` في الجسم = نص السبب العربي من المصدر الواحد، والتفصيل التقني بيتسجل في السجل بس.
 async function reject(run:()=>Promise<Response>,status:number,code:string,message:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);
+  const j=await r.json<{error:{code:string;message:string;reason?:string;field?:string}}>();
+  expect(j).toMatchObject({error:{code}});
+  if(j.error.reason!==undefined)expect(j.error.message).toBe(REASON_TEXT[j.error.reason as keyof typeof REASON_TEXT]);
+  else expect(j.error.message).toBe(message);
+  if(j.error.reason!==undefined)expect(j.error.message).not.toBe(message);
+  expect(await snapshot()).toEqual(before);
 }
 async function family(n=1){return (await createCard('+121255501'+String(70+n).padStart(2,'0'))).family.id;}
 async function invoice(f:string,total=1000,currency='USD',status='open'){
@@ -123,7 +131,7 @@ describe('billing invoice preflight and concurrent balance',()=>{
       return real.batch(stmts);
     };
     const r=await post({...pay(f,[allocation(i,100)],3),duplicate_ack:true},proxy);
-    expect(r.status).toBe(409);expect(await r.json()).toEqual({error:{code:'conflict',message:'payment conflicts with existing records'}});
+    expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'record_changed'}});
     expect(winner).toBeDefined();expect(await snapshot()).toEqual(winner);
     expect((await post({...pay(f,[allocation(i,100)],3),duplicate_ack:true})).status).toBe(200);
   });
@@ -135,7 +143,7 @@ describe('billing invoice preflight and concurrent balance',()=>{
       return real.batch(stmts);
     };
     const r=await post(body,proxy);expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({error:{code:'conflict',message:'payment conflicts with existing records'}});expect(await snapshot()).toEqual(before);
+    expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'record_changed'}});expect(await snapshot()).toEqual(before);
   });
 });
 

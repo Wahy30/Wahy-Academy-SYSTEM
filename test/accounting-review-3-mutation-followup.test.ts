@@ -2,7 +2,7 @@
 // Fictional isolated data only. No existing tests, production triggers or service code changed.
 // Money logic reviewed by ChatGPT only, not an independent human review.
 import { beforeAll,it } from 'vitest';
-import { env,expect,resetFamilies,stmt,ulid,jan,active,invoice,ctx,admin,receipt,issues,snapshot } from './support/accounting-review-2';
+import { env,expect,resetFamilies,stmt,ulid,jan,active,invoice,ctx,admin,owner,receipt,issues,snapshot } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
@@ -22,7 +22,7 @@ it('C09 0038:276 rejects a raw cash allocation of 601 after a real 400 credit ap
   await active('invoice','payment','payment_reversal','credit_application');
   const f=(await createCard('+12025550195')).family.id,origin=(await invoice(f)).id,target=(await invoice(f,'USD',true,'2026-02-01','2026-03-01')).id;
   const p=await record(clock(),{...receipt(f,origin,1000),paid_at:at});
-  const r=await reversePayment(clock(),{payment_id:p.payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',idempotency_key:crypto.randomUUID()});
+  const r=await reversePayment(ctx(owner,env.DB,jan),{payment_id:p.payment_id,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
   expect(r.credit_lot_id).toEqual(expect.any(String));
   const applied=await applyCredit(clock(),{origin_id:r.credit_lot_id,invoice_id:target,amount:400,currency:'USD',idempotency_key:crypto.randomUUID()});
   expect(await stmt('SELECT origin_id,invoice_id,amount,currency FROM credit_applications WHERE id=?1',applied.credit_application_id).first()).toEqual({origin_id:r.credit_lot_id,invoice_id:target,amount:400,currency:'USD'});

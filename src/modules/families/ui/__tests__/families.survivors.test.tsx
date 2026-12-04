@@ -5,7 +5,7 @@ import { canLoadStaff, changeFamily, editFamily, seePhones, staffList, writeFami
 
 const self='fictional-staff',stamp='2026-01-01T12:00:00.000Z';
 const me=(role:Role):Me=>({user:{id:self,name:'موظف تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
-const family=(patch:Partial<Family>={}):Family=>({id:'fictional-family',parent_name:'أسرة تجريبية',source_key:'website',stage_key:'new_conversation',priority:null,next_step:'متابعة تجريبية',next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,timezone:null,updated_at:stamp,email:null,country:null,state_city:null,language:null,notes:null,timezone_source:'auto',anonymized_at:null,merged_into_id:null,deleted_at:null,...patch});
+const family=(patch:Partial<Family>={}):Family=>({id:'fictional-family',parent_name:'أسرة تجريبية',source_key:'website',stage_key:'new_conversation',priority:null,next_step:'متابعة تجريبية',next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,ads_opt_out:false,timezone:null,updated_at:stamp,email:null,country:null,state_city:null,language:null,notes:null,timezone_source:'auto',anonymized_at:null,merged_into_id:null,deleted_at:null,...patch});
 const signal=()=>new AbortController().signal;
 function transport(data:unknown){
   const fetchMock=vi.fn(async (_url:string,_init?:RequestInit)=>new Response(JSON.stringify(data),{status:200}));

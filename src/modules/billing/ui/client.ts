@@ -3,18 +3,18 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
-export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;paid_amount?:number|null;remaining?:number|null}
-export interface Payment {id:string;family_id:string;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null}
-export interface Allocation {invoice_id:string;amount:number}
+export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null;was_returned?:boolean;replacement_reference?:string|null}
+export interface Payment {id:string;family_id:string;reference?:string|null;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
+export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
-export interface Receipt {payment_id:string;amount:number;currency:Currency;allocations:RecordedAllocation[]}
-export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;allocations:Allocation[]}
+export interface Receipt {payment_id:string;reference?:string|null;amount:number;currency:Currency;allocations:RecordedAllocation[]}
+export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;allocations:Allocation[]}
 export interface RequestAck {request_id:string;status:RequestStatus}
 export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
 export interface Page<T> {rows:T[];next_cursor:string|null}
-export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true}
+export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true;account_id?:string}
 /** QA-I13: the server warns on an equal payment (same family, currency, amount and invoice split within 7 days). A person can confirm it is a separate installment. */
-export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر ٧ أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
+export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر 7 أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
 const PAYMENT_CONFLICTS={'possible duplicate':DUPLICATE_WARNING};
 export type Mode='record'|'request';
 export const admin=(me:Me)=>me.user.role==='owner'||me.user.role==='admin';
@@ -26,6 +26,11 @@ export const canRequest=(me:Me)=>(admin(me)&&writeBilling(me))||(me.user.role===
 export const canDecide=(me:Me)=>canRecord(me);
 export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');
 export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);
+/** 0140 (بند حاجز، رِلي المنسق 11:07 م): الواجهة بتقبل الشكلين — القديم INV-XXXXXXXX (الفواتير 135-157) والجديد INV/YYYY/NNNNN — عشان مفيش لحظة كسر وقت الانتقال. */
+export const validInvoiceReference=(v:unknown):v is string=>typeof v==='string'&&/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
+/** رقم الدفعة المقروء PAY/YYYY/NNNNN — زي أرقام الفواتير بالظبط. */
+// PAY للمدفوعات وRPAY لسجلات المرتجع (التعبئة الرجعية بتنتج الاتنين) — الشاشة بتقبل الصيغتين.
+export const validPaymentReference=(v:unknown):v is string=>typeof v==='string'&&/^(PAY|RPAY)\/\d{4}\/\d{5}$/.test(v);
 export const validCurrency=(v:unknown):v is Currency=>CURRENCIES.includes(v as Currency);
 export const validAmount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const denied=()=>new HttpError(403,'forbidden');
@@ -41,7 +46,7 @@ export interface BillingGaps {
 // remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
 const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
 export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
-function query(cursor?:string,family?:string,status?:RequestStatus){
+function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus){
   const q=new URLSearchParams({limit:'25'});if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
@@ -49,13 +54,24 @@ async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Pr
   if(!p||!Array.isArray(p.rows)||p.rows.some(r=>!r||!check(r))||(p.next_cursor!==null&&!validId(p.next_cursor)))throw malformed();return p;
 }
 const facts=(r:{id:string;family_id:string;currency:Currency})=>validId(r.id)&&validId(r.family_id)&&validCurrency(r.currency);
-export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string){
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus){
   if(!readBilling(me))throw denied();
-  return page<Invoice>('/billing/invoices'+query(cursor,family),signal,r=>facts(r)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+}
+export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string|null;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string;reference?:string|null}};
+/** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */
+export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promise<InvoiceDocument>{
+  if(!readBilling(me))throw denied();if(!validId(id))throw malformed();
+  const r=await api<InvoiceDocument>('GET','/billing/invoices/'+encodeURIComponent(id)+'/document',undefined,signal);
+  if(!r||typeof r!=='object')throw malformed();
+  if('draft' in r){if(!r.draft||typeof r.draft.status!=='string'||(r.draft.family_id!==undefined&&!validId(r.draft.family_id)))throw malformed();return r;}
+  const i=r.invoice;
+  if(!i||i.id!==id||!validId(i.family_id)||!validCurrency(i.currency)||(r.reference!=null&&(typeof r.reference!=='string'||!validInvoiceReference(r.reference)))||!Array.isArray(r.lines)||!r.lines.length||r.lines.some(l=>!l||!Number.isSafeInteger(l.amount)||l.amount<1||!Number.isSafeInteger(l.discount_amount)||l.discount_amount<0||l.discount_amount>l.amount))throw malformed();
+  return r;
 }
 export async function payments(me:Me,signal:AbortSignal,cursor?:string){
   if(!readBilling(me))throw denied();
-  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&optionalName(r.family_name)&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
+  return page<Payment>('/billing/payments'+query(cursor),signal,r=>facts(r)&&optionalName(r.family_name)&&(r.reference==null||validPaymentReference(r.reference))&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
 }
 function allocationsMatch(items:unknown,total:number):items is Allocation[]{
   if(!Array.isArray(items)||!items.length||items.length>50)return false;
@@ -65,7 +81,7 @@ function allocationsMatch(items:unknown,total:number):items is Allocation[]{
 }
 export async function requests(me:Me,signal:AbortSignal,cursor?:string,status?:RequestStatus,family?:string,mine=false){
   if(mine?!canRequest(me):!admin(me)||!readBilling(me))throw denied();
-  return page<PaymentRequest>('/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status),signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));
+  return page<PaymentRequest>('/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status),signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&(r.confirmed_payment_reference==null||validPaymentReference(r.confirmed_payment_reference))&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));
 }
 export async function reasons(me:Me,signal:AbortSignal){
   if(!canReasons(me))throw denied();
@@ -73,10 +89,16 @@ export async function reasons(me:Me,signal:AbortSignal){
   if(!Array.isArray(p.rows)||p.rows.some(r=>!r||typeof r.code!=='string'||typeof r.label!=='string'||typeof r.active!=='boolean'||typeof r.requires_note!=='boolean'))throw malformed();
   return p.rows.filter(r=>r.active);
 }
+/** M7: active cash-type accounts (cash, bank, gateway, wallet) a payment can be received into. */
+export async function cashAccounts(signal:AbortSignal){
+  const p=await api<{accounts:{account_id:string;code:string;number?:string|null;label:string}[]}>('GET','/billing/ledger/cash-accounts',undefined,signal);
+  if(!p||!Array.isArray(p.accounts)||p.accounts.some(a=>!a||typeof a.account_id!=='string'||typeof a.label!=='string'))throw malformed();
+  return p.accounts;
+}
 export async function record(me:Me,draft:Draft,signal:AbortSignal):Promise<Receipt>{
   if(!canRecord(me))throw denied();
   const r=await api<Receipt>('POST','/billing/payments',draft,signal,PAYMENT_CONFLICTS);
-  if(!r||!validId(r.payment_id)||r.amount!==draft.amount||r.currency!==draft.currency||!allocationsMatch(r.allocations,draft.amount)||r.allocations.length!==draft.allocations.length||r.allocations.some(a=>!['partial','paid'].includes(a.status)||!draft.allocations.some(b=>b.invoice_id===a.invoice_id&&b.amount===a.amount)))throw malformed();
+  if(!r||!validId(r.payment_id)||(r.reference!=null&&!validPaymentReference(r.reference))||r.amount!==draft.amount||r.currency!==draft.currency||!allocationsMatch(r.allocations,draft.amount)||r.allocations.length!==draft.allocations.length||r.allocations.some(a=>!['partial','paid'].includes(a.status)||!draft.allocations.some(b=>b.invoice_id===a.invoice_id&&b.amount===a.amount)))throw malformed();
   return r;
 }
 export async function submitRequest(me:Me,draft:Draft,signal:AbortSignal):Promise<RequestAck>{
@@ -88,4 +110,30 @@ export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject
   if(!canDecide(me)||row.created_by==='user:'+me.user.id||row.status!=='pending'||(decision==='reject'&&!canReasons(me)))throw denied();
   const r=await api<RequestAck&{confirmed_payment_id:string|null}>('POST','/billing/payment-requests/'+encodeURIComponent(row.id)+'/'+decision,body,signal,PAYMENT_CONFLICTS);
   if(!r||r.request_id!==row.id||r.status!==(decision==='confirm'?'confirmed':'rejected')||(decision==='confirm'?!validId(r.confirmed_payment_id):r.confirmed_payment_id!==null))throw malformed();return r;
+}
+
+/** مسودات الفواتير المفتوحة لقايمة الفواتير. مش فواتير: مفيش رقم، وبتتعرض بحالة «مسودة» ومبتدخلش في أي إجمالي. */
+export interface DraftRow{id:string;family_id:string;family_name:string|null;due_date:string;currency:Currency;total:number;reference:string|null;returned:boolean;origin_invoice_id:string|null}
+export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]>{
+  if(!canRecord(me))return [];
+  const r=await api<{rows?:unknown}>('GET','/billing/invoice-drafts',undefined,signal);
+  if(!r||!Array.isArray(r.rows))throw malformed();
+  return r.rows.flatMap(v=>{const o=v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;return o&&validId(o.id)&&validId(o.family_id)&&typeof o.due_date==='string'&&validCurrency(o.currency)&&typeof o.total==='number'&&Number.isSafeInteger(o.total)?[{id:o.id as string,family_id:o.family_id as string,family_name:typeof o.family_name==='string'?o.family_name:null,due_date:o.due_date,currency:o.currency as Currency,total:o.total,reference:typeof o.reference==='string'&&validInvoiceReference(o.reference)?o.reference:null,returned:o.returned===true,origin_invoice_id:typeof o.origin_invoice_id==='string'&&validId(o.origin_invoice_id)?o.origin_invoice_id:null}]:[];});
+}
+
+export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','إلغاء الخدمة'],['other','سبب تاني']] as const;
+export const canVoid=(me:Me)=>me?.user?.role==='owner'&&writeBilling(me);
+// الإرجاع لمسودة: مالك أو أمين حسابات — لازم يطابق السيرفر بالظبط (finance-invoice.ts returnToDraft)، وإلا الشاشة بتكذب على المستخدم (قرار المالك، رِلي المنسق 6:42 م).
+export const canReturn=(me:Me)=>(me?.user?.role==='owner'||me?.user?.role==='admin')&&writeBilling(me);
+/** إلغاء فاتورة صادرة (للمالك فقط). لو عليها دفعات السيرفر بيعكسها الأول لرصيد للأسرة (to_credit) ويحتاج سبب مكتوب. */
+export async function voidInvoice(me:Me,id:string,reason:string,reversalReason?:string):Promise<void>{
+  if(!canVoid(me)||!validId(id)||!VOID_REASONS.some(r=>r[0]===reason))throw denied();
+  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason,...(reversalReason?{reversal_reason:reversalReason.trim()}:{})},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة اتغيرت أو مش متاحة للإلغاء. حدّث وجرّب تاني.','a payment on this invoice also covers another invoice':'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من «المتأخرات والتصحيحات» ← «عكس دفعة» الأول.','مسجل السداد لا يعكسه بنفسه':'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.','payment must reconcile before reversal':'الدفعة محتاجة مطابقة محاسبية قبل العكس.','payment allocation requires reviewed correction':'الدفعة أو الفاتورة دي مينفعش تتعكس أو تتلغي من هنا: يا مرتبطة برصيد أو إشعار دائن، يا فيها مشكلة مطابقة في الدفاتر، يا الفاتورة مش مُدارة من النظام. راجع «المتأخرات والتصحيحات» ← «عكس دفعة».','invoice has credit applied or a credit note':'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.'});
+}
+/** إرجاع فاتورة صادرة لمسودة (للمالك أو أمين الحسابات) بسبب عربي مكتوب بيظهر في سجل التغييرات. بيرجع المسودة البديلة — ولو نفس الطلب اتبعت تاني بيرجع نفس المسودة. */
+export async function returnToDraft(me:Me,id:string,reason:string):Promise<{invoice_id:string;draft_id:string;replay:boolean}>{
+  if(!canReturn(me)||!validId(id))throw denied();
+  const r=await api<{invoice_id:string;draft_id:string;replay:boolean}>('POST','/billing/invoices/'+id+'/return-to-draft',{reason});
+  if(!r||typeof r!=='object'||typeof r.draft_id!=='string'||!validId(r.draft_id))throw malformed();
+  return r;
 }

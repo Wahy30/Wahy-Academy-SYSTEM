@@ -14,4 +14,4 @@ export const createImport: RouteHandler = async c => {
   return c.json({id,status:'open'},201);
 };
 
-export { rejectImportRow, sealImport, completeImport, importReport } from './import-report';
+export { rejectImportRow, sealImport, completeImport, importReport, importAutoComplete } from './import-report';

@@ -11,6 +11,8 @@ const human = (c: Parameters<RouteHandler>[0]) => {
 };
 export const backupStatusGet: RouteHandler = async (c) => {
   human(c);
+  // QA-I39: قراءة إعدادات النسخ الاحتياطي للمالك بس — بتكشف أسماء مفاتيح البيئة وحالة الربط.
+  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
   if (Object.keys(c.req.queries()).length) throw new ApiError('validation', 'invalid query parameters');
   const env = c.env, cfg = await readConfigs(env.DB, BACKUP_KEYS);
   const link = await driveLinkStatus(env), missing = [...(link.linked ? [] : ['google_drive_link']), ...(backupKeyValid(env) ? [] : ['BACKUP_ENC_KEY'])];
@@ -19,6 +21,8 @@ export const backupStatusGet: RouteHandler = async (c) => {
 };
 export const backupRunNow: RouteHandler = async (c) => {
   human(c);
+  // قاعدة المراجعة (س١): تشغيل النسخ الاحتياطي للمالك بس زي القراءة (QA-I39) — الإدارة ممنوعة.
+  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
   const result = await queueDriveBackup({ env: c.env, tx: c.var.tx, now: new Date() }, true);
   if (result === 'not_configured') { await c.var.tx.commit(); throw new ApiError('conflict', 'google drive backup is not configured yet'); }
   if (result === 'already_running') throw new ApiError('conflict', 'a backup is already running');

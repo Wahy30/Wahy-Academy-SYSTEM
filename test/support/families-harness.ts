@@ -43,7 +43,7 @@ export async function resetFamilies() {
   await env.DB.prepare('DELETE FROM assistant_chats').run();
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
-    ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts']
+    ['referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts', 'opt_out_suppression']
       .map((t) => env.DB.prepare(`DELETE FROM ${t}`))
       .concat([
         env.DB.prepare('UPDATE families SET merged_into_id = NULL'),
@@ -61,8 +61,8 @@ export async function resetFamilies() {
   await env.DB.batch(
     STAFF.map(([id, role]) =>
       env.DB.prepare(
-        `INSERT INTO users (id, name, username, password_hash, role, active, created_at, updated_at) VALUES (?1, ?2, ?3, 'x', ?4, 1, ?5, ?5)`,
-      ).bind(id, `Fake ${role}`, id, role, at),
+        `INSERT INTO users (id, name, username, email, password_hash, role, active, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'x', ?5, 1, ?6, ?6)`,
+      ).bind(id, `Fake ${role}`, id, `${id}@example.test`, role, at),
     ),
   );
 }

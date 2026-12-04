@@ -26,10 +26,10 @@ describe('expense confirm with a stale version', () => {
     const id = (await ok<{ expense_id: string }>(http('POST', '/billing/expenses', { role: 'admin', body: { expense: facts(), idempotency_key: uuid() } }))).expense_id;
     await ok(http('PATCH', e(id), { role: 'admin', body: { expense_id: id, expected_version: 1, expense: facts({ amount: 2000 }) } }));
     await expectError(snapshot, () => http('POST', e(id, 'confirm'), { role: 'admin', body: { expense_id: id, expected_version: 1, deferral_reason: null } }), 409, 'conflict');
-    const r = await ok<{ version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'admin', body: { expense_id: id, expected_version: 2, deferral_reason: null } }));
+    const r = await ok<{ version: number; journal_id: string }>(http('POST', e(id, 'confirm'), { role: 'owner', body: { expense_id: id, expected_version: 2, deferral_reason: null } }));
     expect(r.version).toBe(3);
     const stable = await business();
-    expect(await ok(http('POST', e(id, 'confirm'), { role: 'admin', body: { expense_id: id, expected_version: 2, deferral_reason: null } }))).toEqual(r);
+    expect(await ok(http('POST', e(id, 'confirm'), { role: 'owner', body: { expense_id: id, expected_version: 2, deferral_reason: null } }))).toEqual(r);
     expect(await business()).toEqual(stable);
   });
 });

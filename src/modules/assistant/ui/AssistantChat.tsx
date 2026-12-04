@@ -98,7 +98,7 @@ export function AssistantChat({ page }: { page: string }) {
         })}
       </div>
       {error && <p role="alert" className="assistant-error">{error}</p>}
-      <form className="assistant-input" onSubmit={send}>
+      <form noValidate className="assistant-input" onSubmit={send}>
         <textarea ref={input} rows={1} maxLength={1000} value={text} placeholder={pending ? 'استنى الرد…' : 'اكتب رسالتك…'} disabled={busy} onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} aria-label="رسالتك للمساعد" />
         <button type="submit" className="assistant-send" aria-label="إرسال" disabled={busy || pending || !text.trim()}><SendIcon /></button>

@@ -38,6 +38,33 @@ async function google(url: string, init: RequestInit): Promise<Response> {
   if (url.includes('/messages/send')) { sent.push(decode(JSON.parse(String(init.body)).raw)); return j({ id: 'msg' + sent.length }); }
   return j({}, 404);
 }
+describe('#38/t24: the Gmail link job respects the staging outbound guard', () => {
+  it('never calls Google on staging without STAGING_OUTBOUND_ENABLED, and links with it', async () => {
+    const stagingOff: Env = { ...local, APP_ENV: 'staging' };
+    const stagingOn: Env = { ...local, APP_ENV: 'staging', STAGING_OUTBOUND_ENABLED: 'yes' };
+    const link = async (e: Env) => {
+      const rq = (m: string, p: string, b?: unknown) => baseReq(m, p, 'owner', b, e);
+      expect((await rq('POST', '/email/connection/client', { client_id: '123456789-abcdefghijklmnop.apps.googleusercontent.com', client_secret: 'FAKE-secret-123456', from_address: 'academy@example.test', from_name: 'Wahy Academy' })).status).toBe(200);
+      const start = await rq('POST', '/email/connection/start', { redirect_uri: ORIGIN + '/' });
+      const state = new URL(start.json.url).searchParams.get('state')!;
+      expect((await rq('POST', '/email/connection/finish', { code: 'fake-auth-code-1234', state })).status).toBe(200);
+      for (let i = 0; i < 4; i++) { await runOutbox(e, frt, new Date()); await runJobs(e, frt, new Date(), 20); }
+      return rq('GET', '/email/connection');
+    };
+    const spy = vi.fn(google);
+    setGmailFetcher(spy);
+    try {
+      const off = await link(stagingOff);
+      expect(off.json.linked).not.toBe(true);
+      expect(spy).not.toHaveBeenCalled();
+      const on = await link(stagingOn);
+      expect(on.json).toMatchObject({ linked: true });
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      setGmailFetcher(google);
+    }
+  });
+});
 async function setting(k: string, v: number) {
   await env.DB.prepare('DELETE FROM settings WHERE key = ?1').bind(k).run();
   await env.DB.prepare('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)').bind(ulid(), k, JSON.stringify(v), new Date().toISOString()).run();

@@ -105,7 +105,7 @@ describe('lesson actions DOM and form gates',()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(localNow);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const click=async(label:string)=>{const b=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};
+  const click=async(label:string)=>{const b=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>(b.textContent===label||b.dataset.id===label));expect(b).toBeDefined();await act(async()=>b!.click());};
   const set=async(selector:string,value:string)=>{
     const el=host.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>(selector);expect(el).not.toBeNull();
     const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
@@ -129,7 +129,7 @@ describe('lesson actions DOM and form gates',()=>{
   it.each(['held','cancelled','rescheduled'] as const)('no buttons for terminal status %s',async status=>{await render(actions(me(),{...started,status}));expect(buttons()).toEqual([]);});
   it('lesson detail never renders historical notes or money even if injected',async()=>{
     const row={...started,note,amount:12345,currency:'USD'};await render(<LessonDetail me={me()} lesson={row} own={null} labels={labels} locked={false} onSubmit={vi.fn()}/>);
-    expect(host.textContent).toContain(row.id);for(const s of [note,'12345','USD'])expect(host.textContent).not.toContain(s);
+    expect(host.querySelector('[data-id="'+row.id+'"],[title="'+row.id+'"]')).not.toBeNull();for(const s of [note,'12345','USD'])expect(host.textContent).not.toContain(s);
   });
   it('action form callback rejects a mismatched kind independently of client permission',async()=>{
     const onSubmit=vi.fn(),spy=vi.spyOn(attendanceModule,'AttendanceForm').mockImplementation(props=><button type="button" onClick={()=>props.onSubmit(cancel)}>fictional mismatched submit</button>);
@@ -142,6 +142,27 @@ describe('lesson actions DOM and form gates',()=>{
     await click('تسجيل الحضور');await set('form select','held');eligible.mockReturnValue(false);await submit();expect(onSubmit).not.toHaveBeenCalled();
   });
   it('attendance open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
+  it('open reschedule form keeps its values through a locked round-trip',async()=>{
+    vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);
+    const onSubmit=vi.fn(async()=>false);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await click('تأجيل الحصة');
+    await act(async()=>{});
+    await set('form.lesson-action-form select','family');
+    await set('form.lesson-action-form input[type=datetime-local]','2026-12-21T17:00');
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={true} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=datetime-local]')!.value).toBe('2026-12-21T17:00');
+    expect(host.querySelector<HTMLSelectElement>('form.lesson-action-form select')!.value).toBe('family');
+  });
+  it('failure message clears when another action form opens after it',async()=>{
+    const onSubmit=vi.fn(async()=>false);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await click('إلغاء الحصة');
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit} message="المدرس مشغول في الموعد ده"/>);
+    expect(host.textContent).toContain('المدرس مشغول في الموعد ده');
+    await click('رجوع');await click('تأجيل الحصة');expect(host.textContent).not.toContain('المدرس مشغول في الموعد ده');
+  });
   it('cancel open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('إلغاء الحصة');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
   it('substitute opens teacher loader exactly once and never before explicit open',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);await render(actions(me(),later));expect(spy).not.toHaveBeenCalled();await click('مدرس بديل');expect(spy).toHaveBeenCalledTimes(1);expect(host.textContent).toContain(other.name);
@@ -149,14 +170,15 @@ describe('lesson actions DOM and form gates',()=>{
   it('reschedule with revoked teachers.read does not invoke client loader',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers');await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');expect(spy).not.toHaveBeenCalled();expect(host.textContent).toContain('نفس المدرس الحالي');
   });
-  it('locked action form is not rendered even when previously opened',async()=>{
+  it('locked action form stays mounted with its fields instead of unmounting',async()=>{
     await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('form')).not.toBeNull();
-    await render(actions(me(),started,null,true));expect(host.querySelector('form')).toBeNull();
+    await set('form textarea','ملاحظة قبل الحفظ');
+    await render(actions(me(),started,null,true));expect(host.querySelector('form')).not.toBeNull();expect(host.querySelector<HTMLTextAreaElement>('form textarea')!.value).toBe('ملاحظة قبل الحفظ');
   });
-  it('reschedule loader is blocked while locked even when an already open form becomes eligible',async()=>{
+  it('locking an open reschedule form does not refire the teacher loader',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([other]);
-    await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');
-    await render(actions(me(),started,null,true));expect(spy).not.toHaveBeenCalled();
+    await render(actions(me(),started));await click('تأجيل الحصة');await act(async()=>{});expect(spy).toHaveBeenCalledTimes(1);
+    await render(actions(me(),started,null,true));expect(spy).toHaveBeenCalledTimes(1);
   });
   const form=(kind:'attendance'|'cancel'|'reschedule',onSubmit:(a:LessonAction)=>void)=>kind==='attendance'?<AttendanceForm lesson={started} labels={labels} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>:<LessonChangeForm kind={kind} lesson={started} labels={labels} teachers={[other]} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>;
   async function fill(kind:'attendance'|'cancel'|'reschedule',text:string){
@@ -219,12 +241,29 @@ describe('lesson actions DOM and form gates',()=>{
       return fakeBackend(url,{lessons:[row]});
     });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
     expect(f.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);await submit();
-    const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.textContent).toContain(other.id);
+    const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.querySelector('[data-id="'+other.id+'"],[title="'+other.id+'"]')).not.toBeNull();
   });
   it('real cancel form confirms party and version, then removes terminal actions',async()=>{
     let row=started;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){row={...row,status:'cancelled',changed_by_party:'family',updated_at:version};return response({lesson:row});}return fakeBackend(url,{lessons:[row]});});vi.stubGlobal('fetch',f);
     await render(<Lessons me={me()}/>);await click(started.id);await click('إلغاء الحصة');await set('form select','family');await set('textarea','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/cancel');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',note:'fictional'});expect(buttons()).not.toContain('إلغاء الحصة');
+  });
+  it('after a reschedule and «رجوع للحصص» no lesson-link card stays on the list',async()=>{
+    const withLink=(l:Lesson):Lesson=>({...l,join_url:'https://meet.example.test/x',join_url_source:'lesson'} as Lesson);
+    const replacement=withLink({...later,id:'fictional-new-lesson',updated_at:version}),old=withLink(started);let rows:Lesson[]=[old];
+    const f=vi.fn(async(url:string,init?:RequestInit)=>{
+      if(init?.method==='POST'){rows=[{...old,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version} as Lesson,replacement];return response({lesson:replacement});}
+      if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
+      return fakeBackend(url,{lessons:rows});
+    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
+    await click('رجوع للحصص');
+    expect([...host.querySelectorAll('h3')].filter(h=>h.textContent==='رابط الحصة')).toHaveLength(0);
+    expect(host.querySelector('form.screen-filters input[type=url]')).toBeNull();
+  });
+  it('reschedule to a past time shows the reason instead of silently doing nothing',async()=>{
+    const save=vi.fn();await render(form('reschedule',save));
+    await set('form select','family');await set('input[type=datetime-local]','2020-01-01T10:00');await submit();
+    expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')?.textContent).toContain('الموعد الجديد لازم يكون بعد دلوقتي');
   });
   it('real reschedule form verifies old link before displaying replacement id',async()=>{
     const replacement={...later,id:'fictional-new-lesson',updated_at:version};let rows:Lesson[]=[started];const f=vi.fn(async(url:string,init?:RequestInit)=>{
@@ -233,7 +272,7 @@ describe('lesson actions DOM and form gates',()=>{
       return fakeBackend(url,{lessons:rows});
     });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/reschedule');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
-    expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.textContent).toContain(replacement.id);expect(buttons()).not.toContain('تأجيل الحصة');
+    expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.querySelector('[data-id="'+replacement.id+'"],[title="'+replacement.id+'"]')).not.toBeNull();expect(buttons()).not.toContain('تأجيل الحصة');
   });
 
 });

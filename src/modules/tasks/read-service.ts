@@ -9,7 +9,7 @@ import { isUlid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { TASK_TYPE_LABELS, FALLBACK_ASSIGNEE } from './keys';
 import { DEFAULT_SYSTEM_ALERT_ASSIGNEE } from '../../worker/alerts';
-import { getTaskRow, listTaskRows, type TaskReadFilters, type TaskReadRow } from './queries';
+import { countTaskRows, getTaskRow, listTaskRows, type TaskReadFilters, type TaskReadRow } from './queries';
 
 export interface Ctx { db: D1Database; auth: Authorization }
 const fail=():never=>{throw new ApiError('validation','invalid tasks query');};
@@ -53,12 +53,12 @@ function view(row:TaskReadRow){
   const type_key=knownType(row.type_key)?row.type_key:null;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   return {id:row.id,scope:row.scope,family_id:row.family_id,teacher_id:row.teacher_id,subscription_id:row.subscription_id,type_key,
-    label:type_key?TASK_TYPE_LABELS[type_key]:'مهمة غير مصنفة',due_at:row.due_at,assignee_id:row.assignee_id,status:row.status,version:row.version};
+    label:type_key?TASK_TYPE_LABELS[type_key]:'مهمة غير مصنفة',due_at:row.due_at,assignee_id:row.assignee_id,assignee_name:row.assignee_name??null,family_name:row.family_name??null,status:row.status,version:row.version};
 }
 export async function list(ctx:Ctx,q:URLSearchParams){
   await requireRead(ctx);
-  const {filters,limit}=filtersOf(q), rows=await listTaskRows(ctx.db,ctx.auth,filters,limit+1), page=rows.slice(0,limit), last=page[page.length-1];
-  return {rows:page.map(view),next_cursor:rows.length>limit&&last?`${last.due_at}|${last.id}`:null};
+  const {filters,limit}=filtersOf(q), rows=await listTaskRows(ctx.db,ctx.auth,filters,limit+1), total=await countTaskRows(ctx.db,ctx.auth,filters), page=rows.slice(0,limit), last=page[page.length-1];
+  return {rows:page.map(view),total,next_cursor:rows.length>limit&&last?`${last.due_at}|${last.id}`:null};
 }
 export async function detail(ctx:Ctx,id:string,q:URLSearchParams){
   await requireRead(ctx);

@@ -40,18 +40,21 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily_stats: { owner: 'reports', personal: {}, appendOnly: true, other: ['stat_date','metric_key','currency','value','source_version'] },
   // Billing A: no free text or raw payment references; retain financial facts on erasure.
-  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at'] },
+  ledger_accounts: { owner: 'billing', personal: {}, other: ['id', 'code', 'number', 'label', 'account_type', 'active', 'created_at', 'created_by', 'updated_at', 'is_cash_type'] },
   financial_categories: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'code', 'category_type', 'created_at', 'created_by'] },
   financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
   financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },
+  fx_source_settings: { owner: 'billing', personal: {}, other: ['code', 'enabled', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
   period_lock_actions: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'version', 'action', 'created_at', 'created_by'] },
   period_locks: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'created_at', 'created_by'] },
   journal_entries: { owner: 'billing', personal: {}, other: ['id', 'source_type', 'source_id', 'posting_kind', 'posting_date', 'currency', 'reversal_of', 'status', 'posted_at', 'created_at', 'created_by', 'updated_at'] },
   journal_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'entry_id', 'currency', 'account_id', 'category_version_id', 'debit', 'credit', 'reverses_line_id', 'created_at', 'created_by'] },
-  invoice_drafts: { owner: 'billing', personal: {}, other: ['id','family_id','root_id','parent_id','period_start','period_end','due_date','currency','subtotal','discount_mode','discount_value','invoice_discount','discount_total','total','cap_bps','created_at','created_by','updated_at','standard_cap_bps','owner_override'] },
+  invoice_drafts: { owner: 'billing', personal: {}, other: ['id','family_id','root_id','parent_id','reference','period_start','period_end','due_date','currency','subtotal','discount_mode','discount_value','invoice_discount','discount_total','total','cap_bps','created_at','created_by','updated_at','standard_cap_bps','owner_override'] },
   invoice_draft_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','subscription_id','currency','amount','discount_mode','discount_value','line_discount','invoice_discount','created_at','created_by'] },
+  // 0142: ملاحظات داخلية على الفاتورة — نص موظفين، مش بيانات شخصية، وappend-only.
+  invoice_notes: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','invoice_id','body','created_at','created_by'] },
   invoice_draft_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','version','status','invoice_id','reason_code','created_at','created_by','cap_bps','standard_cap_bps','actor_role','owner_override'] },
-  payment_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','amount','currency','mode','reason_code','original_journal_id','journal_id','idempotency_key_hash','created_at','created_by'] },
+  payment_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_reason','payment_id','amount','currency','mode','reason_code','original_journal_id','journal_id','idempotency_key_hash','created_at','created_by'] },
   payment_allocation_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_id','allocation_id','amount','currency','created_at','created_by'] },
   payment_reversal_receipts: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','created_at','created_by'] },
   credit_applications: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','origin_id','invoice_id','amount','currency','journal_id','idempotency_key_hash','created_at','created_by'] },
@@ -64,7 +67,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Opaque staff linkage is restricted to payroll; no copied names and no family-erasure behavior.
   staff_payroll_documents: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
-  staff_payroll_history: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','staff_member_id','staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code','currency','amount','period_start','period_end','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
+  staff_payroll_history: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','staff_member_id','staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code','currency','amount','period_start','period_end','journal_id','category_version_id','posting_date','reason_code','created_at','created_by','pay_type','sole_owner_exception','confirmed_at','confirmed_by','source_ref'] },
   payroll_documents: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
   payroll_history: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','category_code','currency','amount','period_end','teacher_id','period_start','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   payroll_payments: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },
@@ -77,15 +80,17 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   ad_spend_account_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','account_id','version','sync_start_date','active','created_at','created_by'] },
   ad_spend_observations: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','account_id','account_version','day','campaign_key','currency','amount','delta','previous_id','observed_at','idempotency_key_hash','created_at','created_by'] },
   ad_spend_entries: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','account_id','account_version','day','campaign_key','currency','amount','kind','source','reason_code','observation_id','observed_at','idempotency_key_hash','created_at','created_by'] },
-  credit_notes: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','invoice_id','amount','currency','reason_code','idempotency_key_hash','created_at','created_by'] },
+  credit_notes: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','invoice_id','amount','currency','reason_code','journal','reference','idempotency_key_hash','created_at','created_by'] },
   credit_note_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','note_id','version','status','debt_reduction','credit_amount','journal_id','created_at','created_by'] },
   credit_ledger: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','source_type','source_id','origin_id','currency','amount','created_at','created_by'] },
-  invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status'] },
+  invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'reference', 'journal', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status'] },
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
-  invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount'] },
+  invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount', 'kind'] },
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   refund_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','refund_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
-  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash'] },
+  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id', 'journal', 'reference'] },
+  account_reconciliations: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'account_id', 'currency', 'period', 'statement_balance', 'ledger_balance', 'difference', 'reconciled', 'created_at', 'created_by'] },
+  refund_approval_cancellations: { owner: 'billing', personal: {}, appendOnly: true, other: ['approval_id', 'reason', 'cancelled_by', 'cancelled_at'] },
   refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor','credit_lot_id'] },
   refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id','credit_lot_id'] },
   payment_allocations: { owner: 'billing', personal: {}, other: [...BASE, 'payment_id', 'invoice_id', 'currency', 'amount', 'invoice_status_after'] },
@@ -105,8 +110,13 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [
       ...BASE, 'country', 'timezone', 'timezone_source', 'language', 'source_key', 'stage_key', 'stage_cached_at', 'priority',
       'priority_suggested', 'priority_suggested_at', 'next_step_at', 'assignee_id', 'lost_reason_key', 'disqualify_reason_key',
-      'out_of_market', 'contact_opt_out', 'contact_opt_out_at', 'merged_into_id', 'anonymized_at',
+      'out_of_market', 'contact_opt_out', 'contact_opt_out_at', 'ads_opt_out', 'ads_opt_out_at', 'portal_auth_version', 'merged_into_id', 'anonymized_at',
     ],
+  },
+  family_stage_events: {
+    owner: 'families',
+    personal: {},
+    other: ['id', 'created_at', 'created_by', 'family_id', 'stage_key', 'event_date', 'source', 'external_id'],
   },
   family_contacts: {
     owner: 'families',
@@ -128,6 +138,10 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     personal: { note: N },
     other: [...BASE, 'family_id', 'objection_key', 'at'],
   },
+  // Hashes only (no raw email or phone). Kept on erasure on purpose: the suppression list must survive so a erased contact is not messaged or targeted again. Retention is an owner decision.
+  opt_out_suppression: { owner: 'families', personal: {}, other: ['id', 'channel', 'identity_kind', 'identity_hash', 'family_id', 'evidence', 'reason', 'lifted_at', 'lifted_by', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
+  // Hashes only; privacy removals are sent to Meta by the CAPI job, rows are kept as the ledger of what was sent.
+  meta_audience_members: { owner: 'meta', personal: {}, other: ['audience_id', 'member_hash', 'audience_key', 'em_hash', 'ph_hash', 'family_id', 'first_sent_at', 'last_sent_at', 'removed_at', 'remove_error', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
   ads_attribution: {
     owner: 'families',
     personal: { ctwa_clid: N },
@@ -227,8 +241,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     personal: {},
     other: [...BASE, 'family_id', 'kind', 'template_key', 'ref_id', 'dedupe_key', 'status', 'skip_reason', 'attempts', 'next_attempt_at', 'last_error', 'external_id', 'sent_at'],
   },
-  portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error'] },
-  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at'] },
+  portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error', 'portal_auth_version'] },
+  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at', 'portal_auth_version'] },
   whatsapp_windows: {
     // cache مشتق من message_log (تواريخ بس).
     owner: 'conversations',

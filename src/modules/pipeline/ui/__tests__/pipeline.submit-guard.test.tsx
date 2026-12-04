@@ -39,7 +39,7 @@ const self='fictional-staff',id='fictional-family',stamp='2026-01-01T12:00:00.00
 const sales:Me={user:{id:self,name:'موظف تجريبي',username:'fictional',role:'sales',totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS.sales)};
 const card:BoardCard={id,parent_name:'أسرة تجريبية',priority:null,stage_key:'new_conversation',cache_pending:false,next_step:'متابعة تجريبية',next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,stage_since:stamp,expected_last_history_id:null};
 const board:Board={columns:[{stage_key:'new_conversation',label:'مرحلة أولى تجريبية',count:1,cards:[card],next_cursor:null},{stage_key:'qualified',label:'مرحلة ثانية تجريبية',count:0,cards:[],next_cursor:null}]};
-const detail:FamilyCard={family:{id,parent_name:card.parent_name,priority:null,stage_key:card.stage_key,source_key:'website',next_step:card.next_step,next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,timezone:null,updated_at:stamp,email:null,country:null,state_city:null,language:null,notes:null,timezone_source:'auto',anonymized_at:null,merged_into_id:null,deleted_at:null},contacts:[],children:[],qualification_answers:[],objections:[]};
+const detail:FamilyCard={family:{id,parent_name:card.parent_name,priority:null,stage_key:card.stage_key,source_key:'website',next_step:card.next_step,next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,ads_opt_out:false,timezone:null,updated_at:stamp,email:null,country:null,state_city:null,language:null,notes:null,timezone_source:'auto',anonymized_at:null,merged_into_id:null,deleted_at:null},contacts:[],children:[],qualification_answers:[],objections:[]};
 const ack:MoveAck={family_id:id,stage_key:'qualified',expected_last_history_id:'fictional-history',history_id:'fictional-history',stage_since:stamp};
 const body:MoveBody={to_stage_key:'qualified',expected_last_history_id:null};
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status});
@@ -62,18 +62,18 @@ it('submit_does_not_forward_move_to_mutation_while_uncertain_until_review',async
   async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
   async function choose(){const select=host.querySelector('select');expect(select).toBeTruthy();await act(async()=>{select!.value='qualified';select!.dispatchEvent(new Event('change',{bubbles:true}));});}
   await act(async()=>root.render(<Pipeline me={sales} onOpenFamily={vi.fn()}/>));
-  await click('نقل الكارت');await choose();
+  await click('نقل بطاقة الأسرة');await choose();
   const retainedSubmit=probe.onMove;expect(typeof retainedSubmit).toBe('function');
   await click('تأكيد النقل');
   expect(writes).toBe(1);expect(reads).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
-  expect(button('تأكيد النقل')).toBeUndefined();expect(button('نقل الكارت')?.disabled).toBe(true);
+  expect(button('تأكيد النقل')).toBeUndefined();expect(button('نقل بطاقة الأسرة')?.disabled).toBe(true);
   // Bypass the hidden dialog deliberately: assert the submit guard itself, not
   // merely useMutation's independent protection against sending another POST.
   await act(async()=>{retainedSubmit!(body);});
   expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
-  await click('مراجعة اللوحة من السيرفر');
-  expect(reads).toBe(2);expect(button('نقل الكارت')?.disabled).toBe(false);
-  await click('نقل الكارت');await choose();await click('تأكيد النقل');
+  await click('مراجعة اللوحة من النظام');
+  expect(reads).toBe(2);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(false);
+  await click('نقل بطاقة الأسرة');await choose();await click('تأكيد النقل');
   expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
   expect(button('تأكيد النقل')).toBeUndefined();
 });

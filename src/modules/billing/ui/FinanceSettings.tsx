@@ -1,6 +1,6 @@
 import './billing.css';
-import { useState } from 'react';
-import { errorText, type Me } from '../../../web/api';
+import { useEffect, useState } from 'react';
+import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, canManageLedgerSources, loadLedgerSources, setLedgerSource, type ConfigItem, type LedgerSource } from './finance-settings-client';
@@ -21,7 +21,7 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'finance.max_allocations': { label: 'أقصى عدد فواتير في تخصيص دفعة واحدة', kind: 'int' },
   'subscription.pause_reminder_days_before': { label: 'التنبيه قبل رجوع الإيقاف المؤقت بكام يوم', kind: 'int', hint: 'مهمة للمسؤول عن الأسرة عشان يفكّرها بميعاد الرجوع.' },
   'subscription.retry_key_retention_hours': { label: 'مدة حفظ مفاتيح إعادة المحاولة للاشتراكات (ساعة)', kind: 'int' },
-  'crm_sales.reply_sla_minutes': { label: 'أقصى وقت رد على ولي الأمر (دقيقة شغل)', kind: 'int', hint: 'بعده الكارت بيتصعّد بمهمة للمسؤول.' },
+  'crm_sales.reply_sla_minutes': { label: 'أقصى وقت رد على ولي الأمر (دقيقة شغل)', kind: 'int', hint: 'بعده بطاقة الأسرة بيتصعّد بمهمة للمسؤول.' },
   'crm_sales.work_start_hour': { label: 'بداية الشغل (ساعة بتوقيت القاهرة)', kind: 'int' },
   'crm_sales.work_end_hour': { label: 'نهاية الشغل (ساعة بتوقيت القاهرة)', kind: 'int' },
   'crm_sales.referral_ask_cooldown_days': { label: 'طلب ترشيح من نفس الأسرة مرة كل كام يوم', kind: 'int' },
@@ -30,12 +30,12 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'academic.progress_report_good_rating': { label: 'التقييم اللي يعتبر «تقرير كويس» (يقترح طلب ترشيح)', kind: 'int' },
   'academic.capacity_block_percent': { label: 'نسبة حد ساعات المدرس اللي بتمنع الحجز', kind: 'int' },
   'integrations.ai_enabled': { label: 'المساعد الذكي (Workers AI المجاني)', kind: 'toggle', hint: 'مسودات واقتراح أولوية وملخص أسبوعي — مفيش حاجة بتتبعت من غير موافقة.' },
-  'integrations.ai_daily_neuron_limit': { label: 'الحد اليومي للمساعد (neurons)', kind: 'int', hint: 'الحد المجاني ١٠٬٠٠٠ في اليوم.' },
-  'integrations.paylink_auto_on_invoice': { label: 'لينك دفع PayPal تلقائي مع كل فاتورة دولار', kind: 'toggle', hint: 'محتاج ربط PayPal متفعل. الدفع المؤكد بيوصل كطلب دفعة تراجعه الإدارة.' },
-  'integrations.email_payment_link': { label: 'ابعت لينك الدفع لولي الأمر بالإيميل', kind: 'toggle', hint: 'محتاج ربط Gmail.' },
+  'integrations.ai_daily_neuron_limit': { label: 'الحد اليومي للمساعد (neurons)', kind: 'int', hint: 'الحد المجاني 10,000 في اليوم.' },
+  'integrations.paylink_auto_on_invoice': { label: 'رابط دفع PayPal تلقائي مع كل فاتورة دولار', kind: 'toggle', hint: 'محتاج ربط PayPal متفعل. الدفع المؤكد بيوصل كطلب دفعة تراجعه الإدارة.' },
+  'integrations.email_payment_link': { label: 'ابعت رابط الدفع لولي الأمر بالإيميل', kind: 'toggle', hint: 'محتاج ربط Gmail.' },
   'integrations.email_overdue_reminder': { label: 'إيميل تذكير لما الفاتورة تتأخر', kind: 'toggle' },
   'integrations.parent_portal_enabled': { label: 'بوابة ولي الأمر', kind: 'toggle', hint: 'متفتحهاش غير بعد مراجعة سياسة الخصوصية مع متخصص قانوني.' },
-  'crm_sales.email_followup_enabled': { label: 'متابعة أرقام أمريكا بالإيميل لما الواتساب يسكت', kind: 'toggle', hint: 'بديل الرسايل التسويقية الممنوعة على +1. كل إيميل فيه لينك إلغاء.' },
+  'crm_sales.email_followup_enabled': { label: 'متابعة أرقام أمريكا بالإيميل لما الواتساب يسكت', kind: 'toggle', hint: 'بديل الرسايل التسويقية الممنوعة على +1. كل إيميل فيه رابط إلغاء.' },
   'crm_sales.email_followup_after_days': { label: 'أول إيميل متابعة بعد كام يوم سكوت', kind: 'int' },
   'crm_sales.email_followup_every_days': { label: 'بين كل إيميل متابعة والتاني (يوم)', kind: 'int' },
   'crm_sales.email_followup_max': { label: 'أقصى عدد إيميلات متابعة للأسرة', kind: 'int' },
@@ -45,9 +45,9 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'general.backup_keep_count': { label: 'عدد النسخ اللي تفضل على Drive', kind: 'int', hint: 'الأقدم بيتنقل لسلة Drive.' },
 };
 const ORDER = Object.keys(META);
-const MODES = [['0', 'مقفول'], ['1', 'نسبة'], ['2', 'مبلغ ثابت']] as const;
+const MODES = [['0', 'بدون خصم'], ['1', 'نسبة'], ['2', 'مبلغ ثابت']] as const; // صفر خصم الأخوات معناها «بدون خصم» مش حالة إيقاف (رِلي المنسق 2:41:30 م)
 const SCOPES = [['1', 'كل طفل بعد الأعلى سعرًا'], ['2', 'كل الأطفال']] as const;
-const TOGGLE = [['0', 'مقفول'], ['1', 'شغال']] as const;
+const TOGGLE = [['0', 'غير نشط'], ['1', 'نشط']] as const;
 const choices = (k: Kind) => k === 'mode' ? MODES : k === 'scope' ? SCOPES : TOGGLE;
 const toText = (kind: Kind, v: number) => kind === 'bps' ? String(v / 100) : kind === 'money' ? (v / 100).toFixed(2) : String(v);
 function fromText(kind: Kind, t: string): number | null {
@@ -60,15 +60,32 @@ const shown = (kind: Kind, v: number) => kind === 'bps' ? `${v / 100}%` : kind =
 export function FinanceSettings({ me }: { me: Me }) {
   if (!canEditFinanceSettings(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>إعدادات الفلوس</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الفلوس. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
+    <div className="screen-heading"><div><h2>إعدادات الحسابات</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الحسابات. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
     <ConfigGroup me={me} group="finance" />
     <LedgerSources me={me} />
+    <PortalPreview me={me} />
+  </section>;
+}
+/** Staging only (host staging.*; the API also refuses outside APP_ENV=staging): the owner opens the parent portal as a fake family, no email, portal switch untouched. */
+export function PortalPreview({ me }: { me: Me }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [list, setList] = useState<{ id: string; name: string | null; invoices: number }[]>([]), [pick, setPick] = useState('');
+  const show = me.user.role === 'owner' && window.location.hostname.startsWith('staging.');
+  useEffect(() => { if (!show) return; const c = new AbortController(); api<{ families: { id: string; name: string | null; invoices: number }[] }>('GET', '/portal/preview-families', undefined, c.signal).then(r => { if (!c.signal.aborted) setList(r.families); }).catch(() => {}); return () => c.abort(); }, [show]);
+  if (!show) return null;
+  const open = async () => { setBusy(true); setErr(null); try { await api('POST', '/portal/preview', pick ? { family_id: pick } : {}); window.location.assign('/portal'); } catch (e) { setErr(errorText(e)); setBusy(false); } };
+  return <section className="billing-panel" aria-label="معاينة بوابة ولي الأمر">
+    <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
+    <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
+    {err && <p role="alert" className="billing-notice">{err}</p>}
+    <label>أسرة التجربة<select value={pick} onChange={e => setPick(e.target.value)}><option value="">أنسب أسرة تلقائيًا (عليها فواتير)</option>{list.map(f => <option key={f.id} value={f.id}>{(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}</option>)}</select></label>
+    <button type="button" className="primary-action" disabled={busy} onClick={() => void open()}>افتح معاينة البوابة</button>
   </section>;
 }
 /** Plain-language names for the ledger source codes; unknown codes show as the code itself. */
-const SOURCE_LABELS: Record<string, string> = {
+export const SOURCE_LABELS: Record<string, string> = {
   invoice: 'إصدار الفواتير', payment: 'تسجيل الدفعات', refund: 'المرتجعات', credit_note: 'الإشعارات الدائنة', credit_application: 'استخدام رصيد الأسرة',
   payment_reversal: 'عكس دفعة', expense: 'ترحيل المصروفات', expense_payment: 'سداد المصروفات', payroll_accrual: 'اعتماد استحقاق المدرسين',
+  account_transfer: 'تحويل بين الحسابات', fx_conversion: 'تحويل عملة', gateway_fee: 'رسوم بوابة الدفع', opening_balance: 'رصيد افتتاحي', owner_contribution: 'إيداع من المالك', owner_drawing: 'مسحوبات المالك',
   payroll_payment: 'صرف مرتبات المدرسين', ad_spend: 'الصرف الإعلاني', journal_reversal: 'القيود العكسية (تصحيح)',
 };
 /** Owner-only switches for writing to the ledger. Off = confirm/post for that kind is refused; every change is audited. */
@@ -89,7 +106,8 @@ function LedgerSources({ me }: { me: Me }) {
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
-      <span>{SOURCE_LABELS[src.code] ?? src.code} <bdi dir="ltr">({src.code})</bdi>: <strong>{src.active ? 'شغال' : 'مقفول'}</strong></span>{' '}
+      {/* الاسم العربي بس؛ الكود الإنجليزي معرّف داخلي وممنوع يظهر (دفعة التعريب، بند ٣). */}
+      <span>{SOURCE_LABELS[src.code] ?? 'مصدر غير معروف'}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}
       {pending?.code === src.code
         ? <><button type="button" className="primary-action" disabled={busy} onClick={() => void apply(src)}>{src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'}</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
         : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}
@@ -108,16 +126,18 @@ export function ConfigGroup({ me, group }: { me: Me; group: string }) {
   </>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {
-  const m = META[item.key] ?? { label: item.key, kind: 'int' as Kind }, [text, setText] = useState(toText(m.kind, item.value)), [reason, setReason] = useState(''), [busy, setBusy] = useState(false);
+  const m = META[item.key] ?? { label: item.key, kind: 'int' as Kind }, [text, setText] = useState(toText(m.kind, item.value)), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [tried, setTried] = useState(false);
   const v = fromText(m.kind, text), valid = v !== null && v >= item.min && v <= item.max && v !== item.value && reason.trim().length > 0 && reason.length <= 200;
+  /** QA-I21: a refused save always says why, instead of doing nothing. */
+  const problem = v === null ? 'القيمة مش صحيحة.' : v < item.min || v > item.max ? `القيمة لازم تكون بين ${shown(m.kind, item.min)} و${shown(m.kind, item.max)}.` : v === item.value ? 'القيمة زي الحالية، مفيش حاجة تتغير.' : reason.trim().length === 0 ? 'اكتب سبب التغيير قبل الحفظ.' : reason.length > 200 ? 'السبب أطول من 200 حرف.' : null;
   const input = m.kind === 'mode' || m.kind === 'scope' || m.kind === 'toggle'
     ? <select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     : <input dir="ltr" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={v === null || v < item.min || v > item.max} />;
-  return <form className="billing-form billing-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
+  return <form noValidate className="billing-form billing-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
       <div className="billing-fields"><label>القيمة الجديدة{m.kind === 'bps' ? ' (%)' : ''}{input}</label><label>السبب<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
-      <div className="billing-form-footer"><button type="submit" disabled={busy || !valid}>حفظ</button></div>
+      <div className="billing-form-footer">{tried && problem && <p role="alert" className="billing-notice">{problem}</p>}<button type="submit" disabled={busy}>حفظ</button></div>
     </fieldset>
   </form>;
 }

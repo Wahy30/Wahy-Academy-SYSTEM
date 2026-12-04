@@ -120,7 +120,7 @@ describe('conflict DOM gates, display and input handling',()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const button=(label:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);
+  const button=(label:string)=>Array.from(host.querySelectorAll('button')).find(b=>(b.textContent===label||b.dataset.id===label));
   const click=async(label:string)=>{expect(button(label)).toBeDefined();await act(async()=>button(label)!.click());};
   async function set(el:HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement,value:string){
     const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
@@ -141,9 +141,9 @@ describe('conflict DOM gates, display and input handling',()=>{
     await render(<ConflictDetail me={actor} conflict={c} onBack={vi.fn()} onSaved={vi.fn()}/>);
     for(const label of ['حصة تعويض','إعادة توليد الحصة','تجاهل التضارب'])expect(button(label)).toBeUndefined();
   });
-  it('resolved detail shows resulting lesson ID and resolution kind',async()=>{
+  it('resolved detail says a lesson was created and never prints internal ids',async()=>{
     await render(<ConflictDetail me={actor} conflict={made} onBack={vi.fn()} onSaved={vi.fn()}/>);
-    expect(host.textContent).toContain(makeupLesson.id);expect(host.textContent).toContain('تعويض');expect(host.textContent).toContain('اتحل');
+    expect(host.textContent).toContain('تم إنشاء حصة بديلة');expect(host.textContent).not.toContain(makeupLesson.id);expect(host.textContent).not.toContain(made.id);expect(host.textContent).not.toContain(made.subscription_id);expect(host.querySelector('[data-id="'+makeupLesson.id+'"]')).toBeTruthy();expect(host.textContent).toContain('تعويض');expect(host.textContent).toContain('اتحل');
   });
   it('list limit notice even when empty',async()=>{await render(<ConflictList data={{rows:[],limitReached:true}} onOpen={vi.fn()}/>);expect(host.textContent).toContain('النتائج ممكن تكون غير كاملة');});
   it('direct sales resolution form cannot load or submit',async()=>{

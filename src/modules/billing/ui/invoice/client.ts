@@ -8,12 +8,12 @@ import { cap,minor,preview,sameFacts,confirmationProblem } from './validation';
 import { SIBLING_MODES,SIBLING_SCOPES,type SiblingPolicy } from '../../../../shared/sibling-discount';
 import type { DraftInput,DraftView,FamilyChoice,FamilyData,InvoiceSubscription,Policy,Reason } from './types';
 const denied=()=>new HttpError(403,'forbidden'),bad=()=>new HttpError(500,'internal');
-export const CREATE_CONFLICTS={'invoice draft replay differs':'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة؛ لن يتم إنشاء مفتاح بديل تلقائيًا.'} as const;
-export const CONFIRM_CONFLICTS={'invoice period already issued':'توجد فاتورة للأسرة في فترة متداخلة. راجع الفواتير الصادرة قبل التأكيد.','invoice ledger source disabled':'تسجيل الفواتير في دفتر الحسابات مقفول حاليًا، فالفاتورة متصدرتش. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».'} as const;
+export const CREATE_CONFLICTS={'subscription ended before the invoice period':'اشتراك في الفاتورة انتهى أو اتوقف قبل الفترة دي. شيله من البنود أو غيّر الفترة.','subscription currency differs from the draft currency':'اشتراك في الفاتورة عملته مختلفة عن عملة الفاتورة. اختار اشتراكات بنفس العملة بس.','subscription does not belong to this family':'اشتراك في الفاتورة مش تبع الأسرة دي.','subscription starts after the invoice period':'اشتراك في الفاتورة بيبدأ بعد الفترة دي.','subscription unavailable':'اشتراك في الفاتورة اتحذف أو مش متاح.','invoice draft replay differs':'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة؛ لن يتم إنشاء مفتاح بديل تلقائيًا.'} as const;
+export const CONFIRM_CONFLICTS={'invoice period already issued':'الفاتورة متصدرتش: توجد فاتورة للأسرة في فترة متداخلة. راجع الفواتير الصادرة، ولو عايز تصدر فترة مختلفة ألغِ المسودة وابدأ بفترة تانية.','invoice ledger source disabled':'تسجيل الفواتير في دفتر الحسابات مقفول حاليًا، فالفاتورة متصدرتش. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».'} as const;
 export const CREATE_CONFLICT='تعذر حفظ المسودة بسبب تعارض في السجل. راجع السجل المحاسبي قبل إنشاء مسودة أخرى؛ لن يتم إنشاء مفتاح بديل تلقائيًا.';
-export const RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. راجع حالة المسودة والفترة المحاسبية؛ الخادم لا يحدد سبب التعارض بدقة.';
+export const RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. راجع حالة المسودة والفترة المحاسبية؛ النظام مش بيحدد سبب التعارض بدقة.';
 export function invoiceConflictMessage(e:unknown){return e instanceof HttpError&&e.status===409&&e.code==='conflict'?e.safeConflictMessage:undefined;}
-async function request<T>(method:string,path:string,body:unknown,signal:AbortSignal):Promise<T>{try{return await api<T>(method,path,body,signal,method==='POST'&&path==='/billing/invoice-drafts'?CREATE_CONFLICTS:method==='POST'&&path.endsWith('/confirm')?CONFIRM_CONFLICTS:undefined);}catch(e){if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===403&&e.code!=='csrf')throw new HttpError(403,'forbidden');if(e instanceof HttpError&&e.status===409)throw e.code==='conflict'?e:new HttpError(409,'conflict');if(e instanceof HttpError&&e.status===400)throw new HttpError(400,'validation');throw e;}}
+async function request<T>(method:string,path:string,body:unknown,signal:AbortSignal):Promise<T>{try{return await api<T>(method,path,body,signal,method==='POST'&&(path==='/billing/invoice-drafts'||path.endsWith('/revise'))?CREATE_CONFLICTS:method==='POST'&&path.endsWith('/confirm')?CONFIRM_CONFLICTS:undefined);}catch(e){if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===403&&e.code!=='csrf')throw new HttpError(403,'forbidden');if(e instanceof HttpError&&e.status===409)throw e.code==='conflict'?e:new HttpError(409,'conflict');if(e instanceof HttpError&&e.status===400)throw new HttpError(400,'validation');throw e;}}
 const guard=(me:Me)=>{if(!canOpenPage(me,'issueInvoice'))throw denied();};
 const text=(v:unknown)=>typeof v==='string'&&v.trim()?v:null;
 const object=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
@@ -25,9 +25,9 @@ export async function policy(me:Me,signal:AbortSignal):Promise<Policy>{
 }
 // Sibling discount policy (Q39). Anything malformed is treated as off; the server still enforces the cap.
 function sibling(v:unknown):v is SiblingPolicy{const o=object(v),f=object(o?.fixed);return !!o&&!!f&&(SIBLING_MODES as readonly unknown[]).includes(o.mode)&&(SIBLING_SCOPES as readonly unknown[]).includes(o.scope)&&cap(o.bps)&&Number.isSafeInteger(f.USD)&&(f.USD as number)>=0&&Number.isSafeInteger(f.EGP)&&(f.EGP as number)>=0;}
-export async function families(me:Me,signal:AbortSignal,cursor?:string):Promise<{rows:FamilyChoice[];next:string|null}>{
+export async function families(me:Me,signal:AbortSignal,cursor?:string,name?:string):Promise<{rows:FamilyChoice[];next:string|null}>{
   guard(me);if(permissionScope(me,'families.read')!=='all')throw denied();
-  const r=await listFamilies(me,{stage:'',phone:'',...(cursor?{cursor}:{})},signal);if(!r||!Array.isArray(r.families)||r.families.some(f=>!f||!validId(f.id))||(r.next_cursor!==null&&typeof r.next_cursor!=='string'))throw bad();
+  const r=await listFamilies(me,{stage:'',phone:'',...(name?{name}:{}),...(cursor?{cursor}:{})},signal);if(!r||!Array.isArray(r.families)||r.families.some(f=>!f||!validId(f.id))||(r.next_cursor!==null&&typeof r.next_cursor!=='string'))throw bad();
   return {rows:r.families.map(f=>({id:f.id,name:text(f.parent_name)})),next:r.next_cursor};
 }
 export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<FamilyData>{
@@ -39,7 +39,7 @@ export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<Fam
   const subscriptions:InvoiceSubscription[]=[],seen=new Set<string>();
   for(const value of r.subscriptions){const s=object(value);if(!s||s.family_id!==id||!validId(s.id)||seen.has(s.id)||!isIsoDate(s.start_date)||(s.end_date!==null&&!isIsoDate(s.end_date)))throw bad();
     seen.add(s.id);const child=card.children.find(c=>c.id===s.child_id),pkg=object(s.package),key=text(pkg?.key);
-    if(!child)throw bad();subscriptions.push({id:s.id,childName:text(child.name),packageName:key&&Object.hasOwn(PACKAGE_LABELS,key)?PACKAGE_LABELS[key]??null:null,currency:validCurrency(s.currency)?s.currency:null,agreedAmount:minor(s.agreed_amount,1)?s.agreed_amount:null,start:s.start_date,end:s.end_date});
+    if(!child)throw bad();subscriptions.push({id:s.id,childName:text(child.name),packageKey:key&&Object.hasOwn(PACKAGE_LABELS,key)?key:null,packageName:key&&Object.hasOwn(PACKAGE_LABELS,key)?PACKAGE_LABELS[key]??null:null,currency:validCurrency(s.currency)?s.currency:null,agreedAmount:minor(s.agreed_amount,1)?s.agreed_amount:null,start:s.start_date,end:s.end_date});
   }
   return {family:{id,name:text(card.family.parent_name)},subscriptions,limitReached:r.subscriptions.length===LIST_LIMIT_MAX};
 }
@@ -53,7 +53,7 @@ export async function confirmDraft(me:Me,draft:DraftView,signal:AbortSignal){
   guard(me);if(draft.status!=='draft'||!validId(draft.id))throw new HttpError(409,'conflict');
   const current=await policy(me,signal),problem=confirmationProblem(draft,current);if(problem)throw new InvoiceConfirmValidation(problem);
   try{return ack(await request<unknown>('POST',path(draft.id)+'/confirm',{},signal),'invoice_id');}
-  catch(e){if(e instanceof HttpError&&e.status===400)throw new InvoiceConfirmValidation('رفض الخادم تأكيد المسودة: راجع حد الخصم المسموح للحساب الحالي؛ قد يكون الخصم تجاوز السقف أو توجد بيانات غير صالحة.');throw e;}
+  catch(e){if(e instanceof HttpError&&e.status===400)throw new InvoiceConfirmValidation('النظام رفض تأكيد المسودة: راجع حد الخصم المسموح للحساب الحالي؛ قد يكون الخصم تجاوز السقف أو توجد بيانات غير صالحة.');throw e;}
 }
 export async function readDraft(me:Me,id:string,signal:AbortSignal):Promise<DraftView>{
   guard(me);const r=await api<DraftView>('GET',path(id),undefined,signal);

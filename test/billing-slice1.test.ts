@@ -55,7 +55,7 @@ describe('billing permissions and minimal response',()=>{
     const rt={...frt,handlersByEvent:new Map(frt.handlersByEvent)};
     rt.handlersByEvent.set('payment.recorded',(rt.handlersByEvent.get('payment.recorded')??[]).filter(h=>h.key!=='pipeline.onPaymentRecorded'));
     const r=await call(rt,'POST',path,{role:'admin',body});expect(r.status).toBe(200);const p=await r.json<any>();
-    expect(p).toEqual({payment_id:expect.any(String),amount:1750,currency:'USD',allocations:allocations.map(a=>({...a,status:a.invoice_id===k?'partial':'paid'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id))});
+    expect(p).toEqual({payment_id:expect.any(String),reference:expect.stringMatching(/^PAY\/\d{4}\/\d{5}$/),amount:1750,currency:'USD',allocations:allocations.map(a=>({...a,status:a.invoice_id===k?'partial':'paid'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id)),ledger_warning:expect.any(String)});
     const inv=await rows('invoices');expect(inv.find(x=>x.id===k)!.status).toBe('partial');expect(inv.find(x=>x.id===other)!.status).toBe('open');
     expect(await audits()-before).toBe(7);expect(await events()).toBe(1);
     const e=await env.DB.prepare("SELECT payload_json FROM events WHERE name='payment.recorded'").first<{payload_json:string}>();
@@ -121,7 +121,7 @@ describe('billing privacy and reads',()=>{
         raced=true;
         // Simulate the valid family-row anonymization state, not just the timestamp.
         // Otherwise families_anonymized_guard rejects the next resetFamilies() UPDATE.
-        await real.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?2),updated_at=?2 WHERE id=?1").bind(f,at).run();
+        await real.prepare("UPDATE families SET anonymized_at=?2,parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step='[REDACTED]',priority_suggested_reason=NULL,contact_opt_out=1,contact_opt_out_at=COALESCE(contact_opt_out_at,?2),portal_auth_version=portal_auth_version+1,updated_at=?2 WHERE id=?1").bind(f,at).run();
       }
       return real.batch(stmts);
     };

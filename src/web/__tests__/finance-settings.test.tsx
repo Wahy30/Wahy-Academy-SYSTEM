@@ -27,12 +27,26 @@ describe('finance settings screen', () => {
     const [val, reason] = Array.from(form.querySelectorAll('input'));
     const save = form.querySelector('button')!;
     await act(async () => set(val!, '10'));
-    expect(save.disabled).toBe(true);
     await act(async () => set(reason!, 'نسبة خصم الأخوات'));
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     const call = fetch.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
     expect(call[0]).toBe('/api/settings/config/finance.sibling_discount_bps');
     expect(JSON.parse(String(call[1]!.body))).toEqual({ value: 1000, expected_value: 0, reason: 'نسبة خصم الأخوات' });
+  });
+  it('QA-I21: saving without a reason sends nothing and says why; an unchanged value says so', async () => {
+    const fetch = vi.fn(async (_u: string, _init?: RequestInit) => json(data)); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<FinanceSettings me={me('admin')} />));
+    const form = Array.from(host.querySelectorAll('form'))[1]!;
+    const [val, reason] = Array.from(form.querySelectorAll('input')), save = form.querySelector('button')!;
+    const patches = () => fetch.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'PATCH').length;
+    await act(async () => set(val!, '10'));
+    expect(save.disabled).toBe(false);
+    await act(async () => save.click());
+    expect(patches()).toBe(0); expect(form.querySelector('[role="alert"]')!.textContent).toBe('اكتب سبب التغيير قبل الحفظ.');
+    await act(async () => set(val!, '0'));
+    await act(async () => set(reason!, 'سبب'));
+    await act(async () => save.click());
+    expect(patches()).toBe(0); expect(form.querySelector('[role="alert"]')!.textContent).toBe('القيمة زي الحالية، مفيش حاجة تتغير.');
   });
 });

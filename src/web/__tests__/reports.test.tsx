@@ -37,7 +37,22 @@ describe('reports dashboard pilot',()=>{
     await click('الساعات والنمو');expect(host.textContent).toContain('غير متاح');expect(host.textContent).not.toContain(numberText(9999999));
     await click('أسباب التوقف');expect(host.querySelector('.reports-desktop-reasons table')).not.toBeNull();expect(host.querySelector('.reports-mobile-reasons .reports-reason-card')?.textContent).toContain('سبب تجريبي');
     expect(reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname)).toEqual(['/api/reports/funnel','/api/reports/hours','/api/reports/stop-reasons']);
-    expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/'))).toBe(true);
+    expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/')||url==='/api/settings/academy')).toBe(true);
+  });
+  it('cxn39: marketing ads tab consumes /reports/marketing-ads (never /reports/ads) and shows ad-only metrics with small-sample hiding',async()=>{
+    const actor=me('marketing'),cnt=(v:number|null,s=false)=>({value:v,small_sample:s}),met=(v:number|null,s=false,reason:string|null=null)=>({value:v,small_sample:s,reason});
+    const row={campaign_id:'C1',name:'حملة تجريبية',spend:{native_minor:5000,currency:'USD',usd_minor:5000},counts:{conversations:cnt(30),qualified:cnt(12),trials_booked:cnt(null,true),trials_attended:cnt(null,true),paid_families:cnt(11)},metrics:{cost_per_conversation:met(167),cost_per_qualified_lead:met(417),cost_per_trial_booked:met(null,true),cost_per_trial_attended:met(null,true),cost_per_paying_family_ads_only:met(455),roas_first_month:met(2.5)}};
+    const fetch=vi.fn(async(url:string)=>{
+      if(url==='/api/auth/me')return response(actor);
+      const u=new URL(url,'https://fictional.invalid');
+      if(u.pathname==='/api/reports/marketing-ads')return response({month:u.searchParams.get('month'),closed:true,k:10,rows:[row],total:{...row,campaign_id:null,name:null,metrics:{...row.metrics,hours_added_per_dollar:met(0.5)}},note:'x'});
+      return backend(url);
+    });
+    vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Reports me={actor} initialTab="ads"/>));
+    const paths=reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname);
+    expect(paths).toContain('/api/reports/marketing-ads');expect(paths).not.toContain('/api/reports/ads');
+    expect(host.textContent).toContain('حملة تجريبية');expect(host.textContent).toContain('عينة صغيرة');expect(host.textContent).toContain('$1.67');
+    expect(host.textContent).not.toContain('CAC');
   });
   it.each([true,false])('renders all Arabic stage labels with catalog available=%s',async available=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>!available&&url.startsWith('/api/settings/labels/')?response({error:{code:'internal'}},500):backend(url)));
@@ -51,6 +66,17 @@ describe('reports dashboard pilot',()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));const signal=new AbortController().signal,actor=me('owner'),f=await loadFunnel(actor,'2026-11-01','2026-12-01',signal),h=await loadHours(actor,'2026-11',signal);
     expect(f.entered.active).toBe(0);expect(f.entered.paid).toBeNull();expect(h.metrics.closing_hours).toBe(0);expect(h.metrics.added_hours).toBeNull();expect(h.metrics.hours_churn_percent).toBeNull();expect(h.metrics.student_churn_percent).toBe(0);expect(numberText(null)).toBe('غير متاح');expect(numberText(-0)).toBe(numberText(0));expect(numberText(-.001,true)).toBe(numberText(0));
     expect(validRange('2026-11-01','2026-12-02')).toBe(true);expect(validRange('2026-11-01','2026-12-03')).toBe(false);expect(validRange('2026-02-30','2026-03-02')).toBe(false);expect(validMonth('2026-13')).toBe(false);
+  });
+  it('Gemini 171: an unavailable funnel summary shows one honest notice, not a wall of «غير متاح» cells',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+      if(url.startsWith('/api/reports/funnel')){const u=new URL(url,'https://fictional.invalid');return response({...meta,basis:'event_date',from:u.searchParams.get('from'),to:u.searchParams.get('to'),to_exclusive:true,entered:null,converted:null,summary_status:'unavailable',samples:{entered:{qualified:null},converted:null},converted_note:'x',entered_note:'x'});}
+      return backend(url);
+    }));
+    await act(async()=>root.render(<Reports me={me('owner')}/>));
+    expect(host.textContent).toContain('ملخص الفترة دي لسه بيتحسب');
+    expect(host.querySelectorAll('.reports-metric')).toHaveLength(0);
+    expect(host.querySelectorAll('.reports-bar-row')).toHaveLength(0);
+    expect(host.textContent).not.toContain('حجم العينة');
   });
   it('shows loading and safe error without raw server text',async()=>{
     let finish:(r:Response)=>void=()=>{};const deferred=new Promise<Response>(r=>{finish=r;});vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.startsWith('/api/reports/')?deferred:backend(url)));

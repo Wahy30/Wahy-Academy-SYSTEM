@@ -17,7 +17,7 @@ function ctx(p:Principal=owner,db=env.DB):Ctx{
   return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
 }
 const run=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args).run();
-const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results;
+const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY '+(t==='staff_pay_categories'?'department_code,pay_type':'id')).all()).results;
 const snapshot=()=>Promise.all(['ledger_accounts','financial_categories','financial_category_history','financial_source_types','journal_entries','journal_lines','period_locks','audit_log','events','invoices','payments','refunds'].map(rows));
 async function unchanged(fn:()=>Promise<unknown>,code:string){const before=await snapshot();await expect(fn()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
 const enable=async(source_type='invoice')=>{
@@ -46,20 +46,20 @@ const rawFinalize=(id:string)=>run("UPDATE journal_entries SET status='posted',p
 const rawCredit=(id:string,n=1000)=>rawLine(id,{account_id:'la_tuition',category_version_id:'fv_tuition_1',debit:0,credit:n});
 // D1 state persists between tests in this runner. Restore the exact initial catalog and empty
 // journals/locks in a single test-only batch; never relax a production migration or the shared harness.
-const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types'] as const;
-const deleteOrder=['journal_lines','journal_entries','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types'] as const;
+const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types','staff_pay_categories'] as const;
+const deleteOrder=['staff_pay_categories','journal_lines','journal_entries','period_locks','financial_category_history','financial_categories','ledger_accounts','financial_source_types'] as const;
 let initialCatalog: Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{initialCatalog=await Promise.all(catalogTables.map(rows));});
 beforeEach(resetFamilies);
 afterEach(async()=>{
-  const db=env.DB,names=deleteOrder.map(t=>'ledger_'+t+'_no_delete');
+  const db=env.DB,names=[...deleteOrder.filter(t=>t!=='staff_pay_categories').map(t=>'ledger_'+t+'_no_delete'),'ledger_period_actions_no_delete','billing_staff_pay_categories_insert_guard','billing_staff_pay_categories_update_guard','billing_staff_pay_categories_no_delete'];
   const guards=await Promise.all(names.map(name=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>()));
   if(guards.some(g=>!g?.sql)||initialCatalog.length!==catalogTables.length)throw Error('missing ledger fixture baseline or delete guard');
   const restore=catalogTables.flatMap((table,i)=>initialCatalog[i]!.map(row=>{
     const keys=Object.keys(row);
     return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
-  await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql))]);
+  await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),db.prepare('DELETE FROM period_lock_actions'),...restore,...guards.map(g=>db.prepare(g!.sql))]);
 });
 
 describe('ledger core service',()=>{
@@ -101,7 +101,7 @@ describe('ledger core service',()=>{
     for(const p of [sales,token])await unchanged(()=>postJournal(ctx(p),v),'forbidden');
     const read=ctx(admin);read.auth=authorize(admin,'billing.read')!;await unchanged(()=>postJournal(read,v),'forbidden');
     const bad=ctx(admin);bad.tx=new TxImpl({db:env.DB,module:def,actor:'user:u_owner',now:()=>now});await unchanged(()=>postJournal(bad,v),'forbidden');
-    const account={code:'fake_expense',label:'Fake expense',account_type:'expense',active:true};
+    const account={code:'fake_expense',number:'9010',label:'Fake expense',account_type:'expense',active:true};
     await unchanged(()=>createLedgerAccount(ctx(admin),account),'forbidden');await createLedgerAccount(ctx(),account);
     await run("UPDATE users SET active=0 WHERE id='u_owner'");await unchanged(()=>postJournal(ctx(),v),'forbidden');
   });
@@ -136,6 +136,20 @@ describe('ledger database invariants, no trusted service bypass',()=>{
     const valid=await rawHeader();await rawLine(valid);await rawCredit(valid);
     await expect(run("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2,posting_date='2026-01-16' WHERE id=?1",valid,at)).rejects.toThrow(/ledger_finalize_conflict/);
     await rawFinalize(valid);expect(await env.DB.prepare('SELECT status FROM journal_entries WHERE id=?1').bind(valid).first()).toEqual({status:'posted'});
+  });
+  it('a later closed month blocks draft finalization, and staging into a locked month is a clean conflict (t21)',async()=>{
+    await enable();
+    // t21 finding scenario: a balanced January draft exists, then a LATER month closes behind it.
+    const id=await rawHeader();await rawLine(id);await rawCredit(id);
+    const id2=await rawHeader();await rawLine(id2);await rawCredit(id2); // both drafts exist before any later lock (insert guard 0083 blocks new ones after)
+    await lock('2026-02'); // raw legacy lock; its draft check covers 2026-02 only
+    await expect(rawFinalize(id)).rejects.toThrow(/ledger_finalize_conflict/);
+    // The versioned close already refuses while any draft exists (ledger_period_actions_reconciled), so only raw locks were exposed.
+    await expect(rawFinalize(id2)).rejects.toThrow(/ledger_finalize_conflict/);
+    // App preflight is inclusive like isPeriodLocked: staging into the locked month itself is a clean conflict, not a D1 trigger error.
+    await lock('2026-05');
+    const c=ctx();
+    await expect(stageJournal({db:c.db,tx:c.tx,now},{...body(),posting_date:'2026-05-10'})).rejects.toMatchObject({code:'conflict'});
   });
   it('rejects raw invalid amounts, mapping mismatch, missing P&L category and aggregate unsafe total',async()=>{
     await enable();const id=await rawHeader();
@@ -177,7 +191,7 @@ describe('ledger database invariants, no trusted service bypass',()=>{
 
 describe('versioned catalog and exact reversal',()=>{
   it('new accounts/categories editable by owner via history; old mappings stay traceable, deactivation prevents future posting',async()=>{
-    await enable();const original=await postJournal(ctx(),body()),a=await createLedgerAccount(ctx(),{code:'extra_tuition',label:'Extra tuition',account_type:'revenue',active:true});
+    await enable();const original=await postJournal(ctx(),body()),a=await createLedgerAccount(ctx(),{code:'extra_tuition',number:'9030',label:'Extra tuition',account_type:'revenue',active:true});
     const newCat=await createFinancialCategory(ctx(),{code:'extra_course',category_type:'revenue',label:'Extra course',account_id:a.account_id,active:true});
     expect(newCat.version).toBe(1);
     const v=await reviseFinancialCategory(ctx(),{category_id:'fc_tuition',expected_version:1,label:'Tuition revised',account_id:a.account_id,active:true});
@@ -291,12 +305,12 @@ describe('ledger mutation hardening',()=>{
     const inheritedLine=Object.assign(Object.create({debit:a.debit}),a);delete inheritedLine.debit;
     for(const input of [inherited,Object.assign([],v),{...v,lines:[inheritedLine,b]},{...v,lines:[Object.assign([],a),b]}])
       await unchanged(()=>postJournal(ctx(),input),'validation');
-    const account={code:'fake_catalog',label:'Fake catalog',account_type:'expense',active:true};
+    const account={code:'fake_catalog',number:'9020',label:'Fake catalog',account_type:'expense',active:true};
     const inheritedLabel=Object.assign(Object.create({label:account.label}),account);delete inheritedLabel.label;
     for(const input of [inheritedLabel,Object.assign([],account)])await unchanged(()=>createLedgerAccount(ctx(),input),'validation');
   });
   it('rejects untrimmed, interior control-character and overlong labels; accepts exactly 120 characters',async()=>{
-    const v={code:'fake_label',account_type:'expense',active:true};
+    const v={code:'fake_label',number:'9040',account_type:'expense',active:true};
     for(const label of [' Fake label','Fake label ','Fake\nlabel','Fake\u007flabel','x'.repeat(121)])
       await unchanged(()=>createLedgerAccount(ctx(),{...v,label}),'validation');
     const r=await createLedgerAccount(ctx(),{...v,label:'x'.repeat(120)});

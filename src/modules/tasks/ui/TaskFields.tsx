@@ -6,6 +6,7 @@ import { scopeFor } from '../../../contracts/permissions';
 import type { TaskScope } from '../../../contracts/types';
 import { isUlid } from '../../../shared/ulid';
 import { ErrorState, LoadingState } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useResource } from '../../../web/useResource';
 import { canLoadStaff, staffList, listFamilies, inFamilyScope } from '../../families/ui/client';
 import { listTeachers } from '../../teachers/ui/client';
@@ -16,7 +17,7 @@ interface Choice {id:string;name:string}
 function ChoiceSelect({label,choices,value,onChange,busy}:{label:string;choices:Choice[];value:string;onChange:(v:string)=>void;busy:boolean}){
   return <label>{label}<select value={choices.some(c=>c.id===value)?value:''} disabled={busy} onChange={e=>{if(e.target.value)onChange(e.target.value);}}>
     <option value="">اختار من القائمة</option>
-    {choices.map(c=><option key={c.id} value={c.id}>{c.name} — {c.id.slice(-6)}</option>)}
+    {choices.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
   </select></label>;
 }
 export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:TaskScope}){
@@ -30,7 +31,7 @@ export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:T
     <label>مرجع حساب المسؤول<input dir="ltr" autoComplete="off" maxLength={128} value={value} disabled={busy} onChange={e=>onChange(e.target.value.trim())}/></label>
     <button className="link" type="button" disabled={busy} onClick={()=>onChange(me.user.id)}>اختيار حسابي</button>
     {!allowed&&<p className="hint">استخدم مرجع حساب الموظف أو اختار حسابك. صلاحية دليل المستخدمين لم تتغير.</p>}
-    <p className="hint">السيرفر بيتحقق من نشاط الحساب وصلاحية استلام المهمة.</p>
+    <p className="hint">النظام بيتحقق من نشاط الحساب وصلاحية استلام المهمة.</p>
   </div>;
 }
 export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact:boolean}){
@@ -43,8 +44,10 @@ export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact
     {resource.status==='ready'&&<>
       <ChoiceSelect label="اختيار الأسرة" choices={choices} value={value} onChange={onChange} busy={busy}/>
       <div className="screen-actions">
-        <button type="button" className="link" disabled={busy||!cursors.length} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
-        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>المزيد من الأسر</button>
+        <button type="button" className="link" disabled={busy||!cursors.length} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !cursors.length ? 'دي أول صفحة.' : null, 'task-families-prev')} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
+        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !resource.data.next_cursor ? 'مفيش أسر تانية في البحث ده.' : null, 'task-families-next')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>عرض المزيد</button>
+        {busy ? <DisabledReason id="task-families-prev">الطلب شغال دلوقتي.</DisabledReason> : !cursors.length ? <DisabledReason id="task-families-prev">دي أول صفحة.</DisabledReason> : null}
+        {!busy && !resource.data.next_cursor && <DisabledReason id="task-families-next">مفيش أسر تانية في البحث ده.</DisabledReason>}
       </div>
     </>}
     <label>مرجع الأسرة<input dir="ltr" value={value} disabled={busy} autoComplete="off" maxLength={26} onChange={e=>onChange(e.target.value.trim())}/></label>

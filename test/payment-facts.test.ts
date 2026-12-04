@@ -16,7 +16,7 @@ const family=async(phone:string)=>(await createCard(phone)).family.id;
 async function pay(f:string,id:string,amount:number,currency:Currency,day:number){
   return (await record(ctx(undefined,env.DB,new Date(iso(day))),{...receipt(f,id,amount,currency),paid_at:iso(day)})).payment_id;
 }
-const reverse=(id:string,mode:'cash_correction'|'to_credit',day:number)=>reversePayment(ctx(undefined,env.DB,new Date(iso(day))),{payment_id:id,currency:'USD',mode,reason_code:'correction',idempotency_key:crypto.randomUUID()});
+const reverse=(id:string,mode:'cash_correction'|'to_credit',day:number)=>reversePayment(ctx(owner,env.DB,new Date(iso(day))),{payment_id:id,currency:'USD',mode,reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:crypto.randomUUID()});
 const first=(f:string,currency:Currency,id:string,amount:number,day:number)=>({family_root_id:f,currency,payment_id:id,paid_at:iso(day),amount_minor:amount});
 const net=(f:string,currency:Currency,amount:number)=>({family_root_id:f,currency,net_cash_minor:amount});
 const byKey=<T extends {family_root_id:string;currency:Currency}>(v:T[])=>v.sort((a,b)=>a.family_root_id.localeCompare(b.family_root_id)||a.currency.localeCompare(b.currency));

@@ -55,6 +55,8 @@ export interface AuditEntry {
   action: string;
   before?: unknown;
   after?: unknown;
+  /** سبب مقروء (0136) — بيتخزن في عمود audit_log.reason ويتعرض في سجل التغييرات وشاشة التصحيحات. */
+  reason?: string;
 }
 
 /**
@@ -66,6 +68,8 @@ export interface AuditEntry {
 export interface Tx {
   readonly actor: ActorRef;
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx;
+  /** حدث audit من غير كتابة جدول — لحدث بيزنس حقيقي وقائم على كتابة اتعملت في نفس الـ batch (مثال: صف ربط reissue على الفاتورة الأصلية لما المسودة البديلة بتتسجل بحدث create خاص بيها). */
+  audit(entry: AuditEntry): Tx;
   /**
    * optimistic check (قاعدة الوحدات — race): الصف لازم يكون لسه `updated_at = expected` لحظة الكتابة.
    * بيتحط في أول الـ batch، ولو الصف اتغير الـ batch كله بيترفض (مفيش تغيير ولا audit ولا حدث)
@@ -77,7 +81,11 @@ export interface Tx {
    * مسموح على جداول وحدات تانية (قراءة). مثال: `tx.assert(CANONICAL_FAMILY_SQL, [id])` قبل نقل صفوف لكارت.
    */
   assert(selectSql: string, params: readonly unknown[]): Tx;
+  /** زي assert بس بيتنفذ بعد كل كتابات الـ batch (حالة بعد التعديل): لو مرجعش صف ← الـ batch كله يتلغي. */
+  assertAfter(selectSql: string, params: readonly unknown[]): Tx;
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;
+  /** بعد فشل الـ batch كله (مفيش كتابة) — تصفير للسماح بمحاولة تانية في نفس الطلب (تعارض رقم عابر). */
+  resetAfterFailedCommit?(): void;
   /** شغل تقيل يتقسم دفعات بالـ Cron (CLAUDE.md §٥). */
   enqueueJob(type: string, payload?: unknown): Ulid;
   /** عدد الكتابات المستنية commit. */
@@ -95,6 +103,8 @@ export interface RequestVars {
   tx: Tx;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   registeredJobNames?: readonly string[];
+  /** الـ Runtime الحي (worker/registry) — للمسارات المحروسة اللي بتشغّل الـ jobs يدويًا على staging. */
+  runtime?: unknown;
 }
 
 export type AppEnv = { Bindings: Env; Variables: RequestVars };
@@ -110,7 +120,7 @@ export type RouteGuard = (c: Context<AppEnv>) => Promise<void>;
 export type HandlerTx = Omit<Tx, 'commit'>;
 
 /** Ahmed 29 Nov 2026: single-request provider jobs started right after the reply (waitUntil); the Cron still retries them. */
-export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink', 'conversations.send', 'conversations.testConnection', 'conversations.lifecycle', 'conversations.broadcast', 'assistant.draft', 'assistant.priority', 'assistant.chat', 'meta.capiTest', 'meta.capiSend', 'meta.audienceSync', 'paylinks.test', 'paylinks.create', 'paylinks.cancel', 'email.test', 'email.send', 'email.link', 'portal.sendLogin'];
+export const RUN_AFTER_COMMIT_JOBS: readonly string[] = ['core.driveLink', 'conversations.send', 'conversations.testConnection', 'conversations.lifecycle', 'conversations.broadcast', 'assistant.draft', 'assistant.priority', 'assistant.chat', 'meta.capiTest', 'meta.capiSend', 'meta.audienceSync', 'paylinks.test', 'paylinks.create', 'paylinks.cancel', 'email.test', 'email.send', 'email.link', 'portal.sendLogin', 'auth.passwordResetEmail']; // أمر أحمد 8:47 م: كود الاستعادة يطلع فورًا بعد الرد زي أي موقع، والـ cron fallback
 export interface HandlerCtx {
   env: Env;
   tx: HandlerTx;

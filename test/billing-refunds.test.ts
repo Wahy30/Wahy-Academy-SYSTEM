@@ -128,12 +128,21 @@ describe('refund service: disabled by default, explicit approval and immutable f
   it.each([true,false])('concurrent same-key=%s refunds replay winner or reject over-allocation atomically',async(same)=>{
     const {body,allocations}=await fixture();await gate();
     const v={...body,amount:700,allocations:[{allocation_id:allocations[0]!.id,amount:500},{allocation_id:allocations[1]!.id,amount:200}]};
-    const a=await approve(v),b=same?a:await approve({...v,idempotency_key:key(2)});
+    const a=await approve(v);
+    if(!same){
+      // العقد الجديد (دوت round62 بند 1): الغطاء بيتحجز وقت الموافقة على مستوى التخصيص — الموافقة التانية على نفس التخصيصات بتترفض فورًا من غير ما يحصل سباق أصلًا، والتنفيذ بعدها نظيف بمرتجع واحد.
+      const before=await snapshot();
+      await expect(approve({...v,idempotency_key:key(2)})).rejects.toMatchObject({code:'conflict',message:'refund allocation already reserved'});
+      expect(await snapshot()).toEqual(before);
+      await execute(a.approval_id);
+      expect(await count('refunds')).toBe(1);expect(await events()).toHaveLength(1);return;
+    }
+    const b=a;
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let winner:{refund_id:string}|undefined,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
-    proxy.batch=async statements=>{winner=await execute(b.approval_id,same?1:2);settled=await snapshot();return real.batch(statements);};
+    proxy.batch=async statements=>{winner=await execute(b.approval_id,1);settled=await snapshot();return real.batch(statements);};
     const result=recordRefund(ctx(admin,proxy),{approval_id:a.approval_id,idempotency_key:key()});
-    if(same)expect(await result).toEqual(winner);else await expect(result).rejects.toMatchObject({code:'conflict'});
+    expect(await result).toEqual(winner);
     expect(winner).toBeDefined();expect(await snapshot()).toEqual(settled);expect(await count('refunds')).toBe(1);expect(await events()).toHaveLength(1);
   });
   it.each(['gate','actor','approver','family'] as const)('rechecks %s at commit; stale approval cannot write',async(target)=>{
@@ -290,9 +299,11 @@ describe('refund mutation hardening',()=>{
   it('separately enforces cumulative allocation cap at execution even when total payment has headroom and both approvals existed first',async()=>{
     const {body,allocations}=await fixture();await gate();const first=allocations[0]!.id,second=allocations[1]!.id;
     const make=(n:number,allocation_id:string,amount:number)=>({...body,idempotency_key:key(n),amount,allocations:[{allocation_id,amount}]});
-    const a=await approve(make(1,first,400)),b=await approve(make(2,first,201));
-    await execute(a.approval_id);await unchanged(()=>execute(b.approval_id,2),'conflict');
-    // 400+201 exceeds allocation 600 but is well below payment 1000. Independent approval guard also rejects it.
+    const a=await approve(make(1,first,400));
+    // العقد الجديد (دوت round62 بند 1): 400+201 فوق تخصيص 600 يترفض من وقت الموافقة مش وقت التنفيذ، وده أضيق من غطاء الدفعة (1000).
+    await unchanged(()=>approve(make(2,first,201)),'conflict');
+    await execute(a.approval_id);
+    // وبعد التنفيذ 201 لسه فوق الباقي (200)، والحارس المستقل بيرفضه كمان.
     await unchanged(()=>approve(make(3,first,201)),'conflict');
     const c=await approve(make(4,first,200)),d=await approve(make(5,second,400));
     await execute(c.approval_id,4);await execute(d.approval_id,5);

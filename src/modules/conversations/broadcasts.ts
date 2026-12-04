@@ -11,7 +11,7 @@ import { SEGMENT_TRIAL_ATTENDED_SQL } from '../trials/queries';
 import { SEGMENT_HAS_LIVE_SUBSCRIPTION_SQL, SEGMENT_PAUSED_SINCE_SQL, SEGMENT_STOPPED_SINCE_SQL } from '../subscriptions/queries';
 import { storedClient, readStored } from './connection';
 import { sendBlock } from './guard';
-import { BROADCAST_BATCH, BROADCAST_JOB, SEGMENT_FILTERS, SEGMENT_FILTER_LABELS, SEGMENT_MAX, SEND_BLOCK_LABELS, type SegmentFilter, type SendBlock, type TemplateCategory } from './keys';
+import { BROADCAST_BATCH, BROADCAST_JOB, SEGMENT_FILTERS, SEGMENT_FILTER_LABELS, segmentFilterText, SEGMENT_MAX, SEND_BLOCK_LABELS, type SegmentFilter, type SendBlock, type TemplateCategory } from './keys';
 import { insertMessage, refreshWindow, sendFacts, type Ctx } from './service';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
@@ -57,7 +57,7 @@ export async function listSegments(db: D1Database) {
   const { results } = await db.prepare('SELECT id, name, filter_key, params_json, created_at, updated_at FROM segments WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 200').all<SegmentRow>();
   return {
     filters: SEGMENT_FILTERS.map((k) => ({ key: k, label: SEGMENT_FILTER_LABELS[k], params: k === 'stage_is' ? ['stage_key'] : ['days'] })),
-    items: results.map((r) => ({ ...r, params: JSON.parse(r.params_json), filter_label: SEGMENT_FILTER_LABELS[r.filter_key] })),
+    items: results.map((r) => { const params = JSON.parse(r.params_json) as Record<string, unknown>; return { ...r, params, filter_label: segmentFilterText(r.filter_key, params) }; }),
   };
 }
 
@@ -279,7 +279,7 @@ export async function runBroadcast(job: JobRecord, ctx: HandlerCtx): Promise<Job
     } catch (e) {
       if (!(e instanceof RespondioError)) throw e;
       if (e.retryable && job.attempts < 4) throw new Error('respond.io broadcast failed: ' + e.code);
-      status = 'failed'; code = e.code;
+      status = 'failed'; code = e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : e.code; // منع قائمة سماح staging: نهائي بسبب واضح
     }
     const messageId = insertMessage(ctx.tx, {
       familyId: r.family_id, phone: facts.phone, direction: 'out', body: tpl ? tpl.body : b.body, templateId: tpl?.id ?? null, category: tpl?.category ?? null,

@@ -1,5 +1,6 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
+import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -26,7 +27,8 @@ interface Label {
   customized: boolean;
 }
 
-export type SettingsTab = 'stages' | 'operations' | 'templates' | 'integrations' | 'backup' | 'oldChats';
+import { AcademySettings } from './AcademySettings';
+export type SettingsTab = 'stages' | 'operations' | 'templates' | 'integrations' | 'backup' | 'oldChats' | 'academy';
 const TAB_LABELS: Record<SettingsTab, string> = {
   stages: 'أسماء المراحل',
   operations: 'التشغيل والمتابعة',
@@ -34,12 +36,14 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   integrations: 'الربط والتكاملات',
   backup: 'النسخ الاحتياطي',
   oldChats: 'استيراد المحادثات القديمة',
+  academy: 'بيانات الأكاديمية',
 };
 
 /** التابات المتاحة للحساب ده بالترتيب. نفس شروط الظهور اللي كانت على كل جزء قبل التقسيم. */
 export function settingsTabs(p: { admin: boolean; owner: boolean; oldChats: boolean }): SettingsTab[] {
   return [
     'stages',
+    ...(p.owner ? (['academy'] as const) : []),
     ...(p.admin ? (['operations', 'templates'] as const) : []),
     ...(p.owner ? (['integrations'] as const) : []),
     ...(p.admin ? (['backup'] as const) : []),
@@ -72,6 +76,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
+        {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
           <section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
           <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
@@ -109,6 +114,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
     setMsg(null); setSaving(key);
     try {
       await api('PATCH', `/settings/labels/stages/${key}`, { label: draft[key] });
+      clearLabelCache();
       setMsg({ ok: true, text: 'اتحفظ.' });
       reload();
     } catch (e) {
@@ -119,7 +125,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
   return (
     <section className="billing-panel" aria-labelledby="stage-labels-h">
       <h3 id="stage-labels-h">أسماء المراحل</h3>
-      <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط مع respond.io بالمفتاح.</p>
+      <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط الخارجي بالمفتاح.</p>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -127,7 +133,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {labels.length > 0 && <div className="screen-table-scroll"><table aria-label="أسماء المراحل">
         <thead>
           <tr>
-            <th>المفتاح (ثابت)</th>
+            <th>المرحلة</th>
             <th>الاسم المعروض</th>
             <th>الافتراضي</th>
             <th />
@@ -136,11 +142,11 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
         <tbody>
           {labels.map((l) => (
             <tr key={l.key}>
-              <td dir="ltr"><code>{l.key}</code></td>
+              <td>{l.default_label}</td>
               <td>
                 <input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
               </td>
-              <td className="hint">{l.default_label}{l.customized ? ' · متعدّل' : ''}</td>
+              <td className="hint">{l.default_label}{l.customized ? ' · معدَّل' : ''}</td>
               <td>
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
                   <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>

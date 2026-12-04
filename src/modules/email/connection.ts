@@ -3,6 +3,7 @@
 // ٣) جوجل بيرجع بكود مرة واحدة ← بيتشفر ويتسلم لـ job (مفيش اتصال بجوجل جوه طلب المستخدم) يبدله بـ refresh token.
 // عنوان الرجوع (أصل الموقع) بيتحفظ ويتستخدم كمان لعمل لينكات إلغاء الاشتراك ودخول البوابة في الإيميلات.
 import { ApiError } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, JobBatchResult, JobRecord, RouteHandler } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -69,15 +70,39 @@ export async function siteOrigin(db: D1Database): Promise<string | null> {
   try { return new URL(r.redirect_uri).origin; } catch { return null; }
 }
 
-/** client جاهز للإرسال (jobs بس). null لو مش مربوط أو المفتاح اتغير. */
+// قائمة سماح مستلمي staging (تعليمات أحمد ٣ ديسمبر): staging يبعت حقيقي بس للعناوين دي (+ أي إضافات في settings المفتاح
+// email.staging_allowlist_extra كـ JSON array). أي عنوان تاني — أولياء حقيقيين أو كروت example.com/.test — ممنوع، والقرار بيتاخد
+// على العنوان النهائي لحظة الإرسال في كل مسار (طابور المتابعات، رابط دخول البوابة، اختبار الإعدادات، استعادة كلمة السر، إعادات المحاولة).
+export const STAGING_EMAIL_ALLOWLIST = ['admin@wahyacademy.online', 'ahmedprofservices@gmail.com', 'dev.ahmed.2000@gmail.com'];
+async function stagingAllowlist(db: D1Database): Promise<Set<string>> {
+  const extra = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();
+  let more: string[] = [];
+  try { const p = extra ? JSON.parse(extra.value_json) : []; if (Array.isArray(p)) more = p.filter((x): x is string => typeof x === 'string').map((x) => x.trim().toLowerCase()).filter((x) => EMAIL_RE.test(x)); } catch { /* قيمة معطوبة = مفيش إضافات */ }
+  return new Set([...STAGING_EMAIL_ALLOWLIST, ...more]);
+}
+function allowlistWrap(client: GmailClient, db: D1Database): GmailClient {
+  return {
+    async send(m) {
+      // قراءة جديدة لكل رسالة: لو السماح اتسحب في نص دفعة، الرسايل اللي بعدها بتتمنع فورًا.
+      const allow = await stagingAllowlist(db);
+      const to = (m.to ?? '').trim().toLowerCase();
+      if (!allow.has(to)) throw new GmailError('recipient_not_allowed', false); // منع نهائي — المسجل يسبب staging_recipient_not_allowed وبيقفل، مفيش sent ولا retry
+      return client.send(m);
+    },
+  };
+}
+
+/** client جاهز للإرسال (jobs بس). null لو مش مربوط أو المفتاح اتغير. على staging الـ client ملفوف بقائمة السماح. */
 export async function gmailSender(env: Env): Promise<{ client: GmailClient; fromAddress: string; fromName: string | null } | null> {
   const r = await readGmail(env.DB);
   if (!r?.refresh_token_ciphertext || !r.from_address || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injected) return null;
+  if (!stagingOutboundAllowed(env, !!injected)) return null; // fail-closed خارج الإنتاج، مفيش إرسال Gmail حقيقي
   try {
     const clientSecret = await openIntegrationValue(env, P, 'client_secret:' + r.revision, r.client_secret_ciphertext);
     const refreshToken = await openIntegrationValue(env, P, 'refresh:' + r.revision, r.refresh_token_ciphertext);
-    return { client: gmailClient({ clientId: r.client_id, clientSecret, refreshToken }, injected), fromAddress: r.from_address, fromName: r.from_name };
+    const client = gmailClient({ clientId: r.client_id, clientSecret, refreshToken }, injected);
+    return { client: env.APP_ENV === 'staging' ? allowlistWrap(client, env.DB) : client, fromAddress: r.from_address, fromName: r.from_name };
   } catch { return null; }
 }
 
@@ -196,6 +221,13 @@ export async function runGmailLink(job: JobRecord, ctx: HandlerCtx): Promise<Job
   const r = await readGmail(env.DB);
   if (!r || r.revision !== p?.revision || r.link_job_id !== job.id || !r.code_ciphertext || !r.redirect_uri) return { cursor: 'superseded', done: true };
   const at = ctx.now.toISOString();
+  // #38/t24: the staging outbound guard applies to the OAuth exchange too — never send the client secret or code to Google on staging.
+  if (!stagingOutboundAllowed(env, !!injected)) {
+    ctx.tx.assert(SAME, same(r));
+    ctx.tx.run('UPDATE gmail_credentials SET code_ciphertext=NULL, last_error=?2, updated_at=?3 WHERE id=?1',
+      [ID, 'الاتصال الخارجي مقفول على staging (STAGING_OUTBOUND_ENABLED مش متظبطة قصدًا).', at], { entity: 'gmail_credentials', entityId: ID, action: 'link_failed', after: { error: 'staging_outbound_blocked' } });
+    return { cursor: 'failed', done: true };
+  }
   try {
     if (env.APP_ENV === 'local' && !injected) throw new GmailError('network', false);
     const secret = await openIntegrationValue(env, P, 'client_secret:' + r.revision, r.client_secret_ciphertext);
@@ -214,6 +246,22 @@ export async function runGmailLink(job: JobRecord, ctx: HandlerCtx): Promise<Job
   }
 }
 
+/** مسار مُدقّق لإضافة مستلمي QA على staging (Dot: المفتاح كان بيتكتب من غير مسار). المالك بس، before/after في التدقيق. */
+export const stagingAllowlistSave: RouteHandler = async (c) => {
+  await owner(c);
+  const b = await body(c, ['addresses']);
+  const list: unknown = b.addresses;
+  if (!Array.isArray(list) || list.length > 20 || list.some((x: unknown) => typeof x !== 'string' || !EMAIL_RE.test((x as string).trim().toLowerCase()) || (x as string).trim().length > 120)) invalid('expected up to 20 valid email addresses');
+  const clean = [...new Set((list as string[]).map((x) => x.trim().toLowerCase()))];
+  const db = c.env.DB, at = new Date().toISOString(), tx = c.var.tx;
+  const beforeRow = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();
+  const before = beforeRow ? JSON.parse(beforeRow.value_json) : [];
+  tx.run('INSERT INTO settings(id,key,value_json,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?4) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,deleted_at=NULL',
+    [ulid(), 'email.staging_allowlist_extra', JSON.stringify(clean), at, tx.actor],
+    { entity: 'settings', entityId: 'email.staging_allowlist_extra', action: 'update', before: { addresses: before }, after: { addresses: clean } });
+  return c.json({ addresses: clean });
+};
+
 export async function runGmailTest(job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const p = job.payload as { revision?: unknown } | null;
   const r = await readGmail(ctx.env.DB);
@@ -225,7 +273,7 @@ export async function runGmailTest(job: JobRecord, ctx: HandlerCtx): Promise<Job
     try {
       await s.client.send({ fromAddress: s.fromAddress, fromName: s.fromName, to: s.fromAddress, subject: 'Wahy system: email test', text: 'This is a test email from the Wahy system settings. No action needed.' });
       status = 'connected';
-    } catch (e) { error = reason(e); }
+    } catch (e) { error = e instanceof GmailError && e.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : reason(e); } // نفس سبب باقي المسارات
   }
   ctx.tx.assert('SELECT 1 FROM gmail_credentials WHERE id=?1 AND revision=?2 AND test_job_id=?3', [ID, r.revision, job.id]);
   ctx.tx.run('UPDATE gmail_credentials SET test_status=?2, test_error=?3, tested_at=?4, updated_at=?4 WHERE id=?1', [ID, status, error, ctx.now.toISOString()],

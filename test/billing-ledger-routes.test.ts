@@ -74,13 +74,17 @@ describe('ledger report and period routes', () => {
   });
   it('exchange rates: admin reads, only the owner writes, newest date first, bad input refused', async () => {
     const post = (role: 'owner' | 'admin' | 'sales', b: Record<string, unknown>) => req('POST', '/billing/exchange-rates', role, b);
-    const mk = (day: string, rate: number) => ({ from_currency: 'USD', to_currency: 'EGP', effective_date: day, rate_scaled: rate, idempotency_key: crypto.randomUUID() });
+    const mk = (day: string, rate: number) => ({ from_currency: 'USD', to_currency: 'EGP', effective_date: day, rate_scaled: rate, confirm_large_change: false, source: 'manual_cbe', reference: 'نشرة البنك المركزي', idempotency_key: crypto.randomUUID() });
     expect((await post('admin', mk('2026-11-01', 50_000_000))).status).toBe(403);
     expect((await post('sales', mk('2026-11-01', 50_000_000))).status).toBe(403);
     expect((await post('owner', mk('2026-11-01', 50_000_000))).status).toBe(200);
     expect((await post('owner', mk('2026-12-01', 51_250_000))).status).toBe(200);
     expect((await post('owner', { ...mk('2026-12-01', 0) })).status).toBe(400);
     expect((await post('owner', { ...mk('2026-12-01', 1), extra: 1 })).status).toBe(400);
+    const noProv = mk('2026-12-02', 50_500_000) as Record<string, unknown>; delete noProv.source;
+    expect((await post('owner', noProv)).status).toBe(400);
+    expect((await post('owner', { ...mk('2026-12-02', 50_500_000), source: 'auto', reference: 'x' })).status).toBe(400);
+    expect((await post('owner', { ...mk('2026-12-02', 50_500_000), reference: 'ab' })).status).toBe(400);
     const list = await req('GET', '/billing/exchange-rates?from_currency=USD&to_currency=EGP', 'admin');
     expect(list.status).toBe(200);
     expect(list.json.rates.map((r: { effective_date: string }) => r.effective_date)).toEqual(['2026-12-01', '2026-11-01']);

@@ -1,3 +1,4 @@
+import { expectTechnicalDetailHidden } from './support/reason-body';
 // Finance routes pilot — INV-01..06 over real HTTP. Fictional fixtures only; owner unconfirmed.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -73,7 +74,7 @@ describe('INV-02/03 create + read', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(0);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM journal_entries').first('n')).toBe(0);
     const v = await ok<Record<string, unknown>>(http('GET', p(id), { role: 'owner' }));
-    expect(v).toEqual({ id, status: 'draft', version: 1, invoice_id: null, standard_cap_bps: 2000, owner_override: 0, family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD',
+    expect(v).toEqual({ id, status: 'draft', version: 1, invoice_id: null, standard_cap_bps: 2000, owner_override: 0, reference: null, origin_invoice_id: null, family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD',
       subtotal: 1001, discount_mode: 'bps', discount_value: 500, invoice_discount: 45, discount_total: 145, total: 856, cap_bps: 2000,
       lines: [{ subscription_id: sub, currency: 'USD', amount: 1001, discount_mode: 'amount', discount_value: 100, line_discount: 100, invoice_discount: 45 }] });
   });
@@ -119,6 +120,8 @@ describe('INV-04/05 revise + cancel', () => {
     const r = await ok<{ draft_id: string }>(http('POST', p(id, 'revise'), { role: 'admin', body: { draft_id: id, reason_code: 'correction', draft: draft({ due_date: '2026-01-09' }) } }));
     expect(r.draft_id).not.toBe(id);
     expect((await ok<{ status: string }>(http('GET', p(id), { role: 'admin' }))).status).toBe('superseded');
+    // ChatGPT 22 DRAFT-M05: المسودة القديمة (superseded) ممنوع إصدارها — التأكيد بيرفض.
+    await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 409, 'conflict');
     expect(await ok(http('GET', p(r.draft_id), { role: 'admin' }))).toMatchObject({ status: 'draft', due_date: '2026-01-09', family_id: f });
     await expectError(snapshot, () => http('POST', p(id, 'revise'), { role: 'admin', body: { reason_code: 'correction', draft: draft() } }), 409, 'conflict');
     await expectError(snapshot, () => http('POST', p(ulid(), 'revise'), { role: 'admin', body: { reason_code: 'correction', draft: draft() } }), 404, 'not_found');
@@ -175,5 +178,42 @@ describe('INV-06 confirm', () => {
     expect(ok200.length).toBeGreaterThanOrEqual(1);
     expect(rs.every((r) => r.status === 200 || r.status === 409)).toBe(true);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(1);
+  });
+});
+
+describe('FIN-37: draft rejections name the real cause per line', () => {
+  const zero = { mode: 'amount', value: 0 };
+  async function extra(f: string, over: { currency: 'USD' | 'EGP'; end?: string | null; status?: 'active' | 'stopped' }) {
+    const id = ulid(), child = ulid(), t = ulid();
+    await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)", t, at);
+    await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)", child, f, at);
+    const stopped = over.status === 'stopped';
+    await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,end_date,status,stop_reason_key,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01',?6,?7,?8,'Africa/Cairo',?9,?9)", id, child, f, t, over.currency, over.end ?? null, stopped ? 'stopped' : 'active', stopped ? 'schedule_not_suitable' : null, at);
+    return id;
+  }
+  const body = (f: string, currency: string, sub: string) => ({ family_id: f, period_start: '2026-02-01', period_end: '2026-03-01', due_date: '2026-02-05', currency, discount: zero, lines: [{ subscription_id: sub, currency, amount: 1000, discount: zero }], idempotency_key: uuid() });
+  it('a subscription that ended before the period is named, not the generic conflict', async () => {
+    const { f } = await fixture('EGP'), sub = await extra(f, { currency: 'EGP', end: '2026-01-01', status: 'stopped' });
+    const j = await expectError(snapshot, () => create(body(f, 'EGP', sub)), 409, 'conflict');
+    expectTechnicalDetailHidden(j, 'subscription ended before the invoice period'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
+  });
+  it('a same-day stopped subscription is named', async () => {
+    const { f } = await fixture('EGP'), sub = await extra(f, { currency: 'EGP', end: '2026-01-01', status: 'stopped' });
+    const j = await expectError(snapshot, () => create({ ...body(f, 'EGP', sub), period_start: '2026-01-01', period_end: '2026-02-01' }), 409, 'conflict');
+    expectTechnicalDetailHidden(j, 'subscription ended before the invoice period'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
+  });
+  it('an active EGP subscription in a USD draft names the currency mismatch', async () => {
+    const { f } = await fixture('USD'), sub = await extra(f, { currency: 'EGP' });
+    const j = await expectError(snapshot, () => create(body(f, 'USD', sub)), 409, 'conflict');
+    expectTechnicalDetailHidden(j, 'subscription currency differs from the draft currency'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
+  });
+  it('a subscription of another family is named', async () => {
+    const { f } = await fixture('USD'), other = (await createCard('+12125550181')).family.id, sub = await extra(other, { currency: 'USD' });
+    const j = await expectError(snapshot, () => create(body(f, 'USD', sub)), 409, 'conflict');
+    expectTechnicalDetailHidden(j, 'subscription does not belong to this family'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
+  });
+  it('a valid active subscription still creates a draft', async () => {
+    const { f, sub } = await fixture('USD');
+    await ok(create(body(f, 'USD', sub)));
   });
 });

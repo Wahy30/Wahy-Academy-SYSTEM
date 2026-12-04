@@ -41,7 +41,7 @@ export const taskExistsSql = (keyExpr: string) => `EXISTS (SELECT 1 FROM tasks W
 // Q17 UNCONFIRMED. All reads share this predicate; no raw titles, dedupe keys or diagnostic payloads are selected.
 export interface TaskReadRow {
   id: string; scope: TaskRow['scope']; family_id: string|null; teacher_id: string|null; subscription_id: string|null;
-  type_key: string; due_at: string; assignee_id: string|null; status: TaskRow['status'];
+  type_key: string; due_at: string; assignee_id: string|null; assignee_name?: string|null; family_name?: string|null; status: TaskRow['status'];
   version: number; // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 }
 export interface TaskReadFilters {
@@ -56,7 +56,7 @@ export const OPERATIONAL_TYPES = [
 const ASSIGNEE = "CASE WHEN t.assignee_id IN ('"+FALLBACK_ASSIGNEE+"','"+DEFAULT_SYSTEM_ALERT_ASSIGNEE+"') OR a.id IS NOT NULL THEN t.assignee_id ELSE NULL END";
 const READ_COLUMNS = `t.id,t.scope,CASE WHEN t.scope<>'system' THEN t.family_id END AS family_id,
   CASE WHEN t.scope<>'system' THEN t.teacher_id END AS teacher_id,CASE WHEN t.scope<>'system' THEN t.subscription_id END AS subscription_id,
-  t.type_key,t.due_at,${ASSIGNEE} AS assignee_id,t.status,t.version`;
+  t.type_key,t.due_at,${ASSIGNEE} AS assignee_id,CASE WHEN a.id IS NOT NULL THEN a.name END AS assignee_name,CASE WHEN t.scope<>'system' THEN f.parent_name END AS family_name,t.status,t.version`;
 // Also fence a teacher/system task linked indirectly to a family via subscription (e.g. lesson_conflict).
 const READ_FROM = `FROM tasks t LEFT JOIN subscriptions s ON s.id=t.subscription_id
   LEFT JOIN families f ON f.id=COALESCE(t.family_id,s.family_id)
@@ -97,6 +97,10 @@ function readWhere(auth: Authorization, filters: TaskReadFilters, id?: string) {
 export async function listTaskRows(db:D1Database,auth:Authorization,filters:TaskReadFilters,limit:number):Promise<TaskReadRow[]>{
   const w=readWhere(auth,filters);
   return (await db.prepare(`SELECT ${READ_COLUMNS} ${READ_FROM} WHERE ${w.sql} ORDER BY t.due_at,t.id LIMIT ?`).bind(...w.params,limit).all<TaskReadRow>()).results;
+}
+export async function countTaskRows(db:D1Database,auth:Authorization,filters:TaskReadFilters):Promise<number>{
+  const w=readWhere(auth,{...filters,cursor:undefined});
+  return (await db.prepare(`SELECT COUNT(*) AS n ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<{n:number}>())!.n;
 }
 export async function getTaskRow(db:D1Database,auth:Authorization,id:string):Promise<TaskReadRow|null>{
   const w=readWhere(auth,{},id);

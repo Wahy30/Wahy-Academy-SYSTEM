@@ -62,7 +62,7 @@ describe('every dashboard number = the number on its detail screen', () => {
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />); const d = kpi('conversion');
     expect(d).toBe('44.44');
     await render(<Reports me={owner} initialTab="monthly" />);
-    expect(metric('المدفوع ÷ الحاضرين')).toContain(d!);
+    expect(metric('اتحوّلوا ÷ حضروا التجربة')).toContain(d!);
   });
   it('trials booked = Reports › التقرير الأسبوعي', async () => {
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />); const d = kpi('trials-week');
@@ -117,11 +117,59 @@ describe('no fake numbers', () => {
     expect(gaps.querySelectorAll('li')).toHaveLength(DASHBOARD_GAPS.length);
     for (const li of gaps.querySelectorAll('li strong')) expect(li.textContent).not.toMatch(/\d/);
   });
+  it('unavailable hours churn shows «غير متاح» with its reason, never a percent sign', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const r = await backend(url);
+      if (!url.includes('/reports/hours')) return r;
+      const j = await r.json() as Record<string, unknown>; j.hours_churn_percent = null;
+      return response(j);
+    }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    const t = host.querySelector('[data-kpi="hours-churn"]')?.textContent ?? '';
+    expect(t).toContain('غير متاح');
+    expect(t).toContain('مفيش ساعات افتتاحية');
+    expect(t).not.toContain('%');
+  });
   it('a failing source shows its own error, not zero', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/reports/hours') ? response({ error: { code: 'internal' } }, 500) : backend(url)));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
     expect(host.querySelector('[data-kpi="hours-churn"]')?.textContent).toContain('تعذر التحميل');
     expect(kpi('active-subs')).toBe('7');
+  });
+  it('م214: the conversion KPI is named by what it divides, says it can pass 100%, and the revenue entry is no longer listed as a gap', async () => {
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    const t = host.querySelector('[data-kpi="conversion"]')?.textContent ?? '';
+    expect(t).toContain('اتحوّلوا ÷ حضروا التجربة'); expect(t).not.toContain('أكتر من 100%'); expect(t).not.toContain('المدفوع ÷ الحاضرين');
+    expect(DASHBOARD_GAPS.map(g => g.label)).not.toContain('إجمالي الإيراد الشهري');
+  });
+  it('م214: over 100% the conversion KPI says why', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { const r = await backend(url); if (!url.includes('/reports/monthly')) return r; const j = await r.json() as any; j.current.event_flow_ratios.converted_per_attended.percent = 120; return response(j); }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من 100% — فيه تسجيل بعد التجربة');
+  });
+  it('م214: active subscriptions at the page limit show «N+», open tasks show the server total or the row count, never blank', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url, 'https://fictional.invalid');
+      if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'active') return response({ subscriptions: subs('active', 101) });
+      if (u.pathname === '/api/tasks') return response({ rows: Array.from({ length: 8 }, (_, i) => task(i)), next_cursor: null, total: null });
+      return backend(url);
+    }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    expect(host.querySelector('[data-kpi="open-tasks"] [data-value]')?.textContent).toBe('8');
+    expect(host.querySelector('[data-kpi="active-subs"] [data-value]')?.textContent).toMatch(/^\d+$|^\d+\+$/);
+    expect(host.querySelector('#dash-tasks-h ~ * [data-showing], [data-showing]')?.textContent).toContain('أول 6');
+  });
+  it('م214: the paused table gives empty names and fields real words and says how many rows it shows', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url, 'https://fictional.invalid');
+      if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'paused') return response({ subscriptions: subs('paused', 10).map(r => ({ ...r, paused_at: '2026-11-20T10:00:00.000Z', pause_hold_until: '2026-12-25', pause_warning_on: '2026-12-18' })) });
+      return backend(url);
+    }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    const panel = host.querySelector('#dash-paused-h')!.closest('section')!;
+    expect(panel.textContent).not.toContain('—');
+    expect(panel.textContent).toContain('أسرة بدون اسم'); expect(panel.textContent).toContain('طفل بدون اسم');
+    expect(panel.querySelector('[data-showing]')?.textContent).toContain('أول 8');
   });
   it('only owner and admin get the dashboard; others keep the simple home', async () => {
     expect((['owner', 'admin', 'marketing', 'sales', 'coordinator', 'teacher'] as Role[]).filter(r => canSeeOwnerDashboard(me(r)))).toEqual(['owner', 'admin']);

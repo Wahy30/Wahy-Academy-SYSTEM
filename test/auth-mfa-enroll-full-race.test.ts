@@ -44,7 +44,7 @@ it.each(['logout','expiry','version'] as const)('optional full-session enrollmen
   };
   const result=await send('POST','/auth/2fa/enroll/confirm',{cookie,body:{code:await codeFor(secret)},envOverride:{DB:db}});
   expect(batches).toBe(1);expect(fenced).toBeDefined();
-  expect(result.status).toBe(401);expect(result.json).toEqual({error:{code:'unauthorized',message:'login again'}});expect(result.setCookie).toBeNull();
+  expect(result.status).toBe(401);expect(result.json).toMatchObject({error:{code:'unauthorized',message:'login again'}});expect(result.setCookie).toBeNull();
   expect(await snapshot()).toEqual(fenced);
   expect(await user()).toMatchObject({totp_secret_enc:null,totp_pending_enc:before!.totp_pending_enc,totp_last_step:null});
   expect(await counter()).toEqual(failures);

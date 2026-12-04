@@ -5,9 +5,14 @@ import { ROLES, STAGE_KEYS } from '../src/contracts/types';
 import { STAGE_DEFAULT_LABELS, getLabels } from '../src/modules/core/labels';
 import { base32Decode } from '../src/shared/totp';
 import { codeFor, loginFull, PW, resetAuth, seedUser, send } from './support/auth-harness';
+import { call, testRuntime } from './support/harness';
 import { count } from './support/harness';
 
-beforeEach(resetAuth);
+beforeEach(async () => {
+  // password_reset_codes فيها FK على users ← بتمسح قبل resetAuth (بند الاستعادة ١).
+  await env.DB.prepare('DELETE FROM password_reset_codes').run();
+  await resetAuth();
+});
 
 const ownerCookie = async () => {
   const o = await seedUser('owner', { totp: true });
@@ -18,7 +23,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
   it('المالك بيعمل مستخدم لكل دور من الستة، وكل واحد يدخل بدوره', async () => {
     const { cookie } = await ownerCookie();
     for (const role of ROLES) {
-      const r = await send('POST', '/users', { cookie, body: { name: `Fake ${role}`, username: `fake.${role}`, role, password: PW } });
+      const r = await send('POST', '/users', { cookie, body: { name: `Fake ${role}`, username: `fake.${role}`, email: `fake.${role}@example.test`, role, password: PW } });
       expect(r.status).toBe(201);
       expect(r.json.user).toMatchObject({ role, active: true, totp_enabled: false, mfa_required: role === 'owner' || role === 'admin' });
       expect(r.json.user.password_hash).toBeUndefined();
@@ -39,7 +44,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
       const u = await seedUser(role, { totp: role === 'admin' });
       const c = await loginFull(u, `10.1.0.${ROLES.indexOf(role)}`);
       expect((await send('GET', '/users', { cookie: c })).status).toBe(403);
-      expect((await send('POST', '/users', { cookie: c, body: { name: 'x', username: 'xxx', role: 'owner', password: PW } })).status).toBe(403);
+      expect((await send('POST', '/users', { cookie: c, body: { name: 'x', username: 'xxx', email: 'x@example.test', role: 'owner', password: PW } })).status).toBe(403);
     }
   });
 
@@ -50,6 +55,28 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     const other = await seedUser('owner', { totp: true });
     // تاني مالك يتعطل عادي طالما فيه مالك فعال
     expect((await send('PATCH', `/users/${other.id}`, { cookie, body: { active: false } })).status).toBe(200);
+  });
+
+  it('اسم مستخدم مكرر ← 409 نظيف مش 500 (نتيجة QA على 02k)', async () => {
+    const { cookie } = await ownerCookie();
+    const first = await send('POST', '/users', { cookie, body: { name: 'Fake One', username: 'fake_dup', email: 'fake_dup@example.test', role: 'sales', password: PW } });
+    expect(first.status).toBe(201);
+    const second = await send('POST', '/users', { cookie, body: { name: 'Fake Two', username: 'fake_dup', email: 'fake_dup2@example.test', role: 'sales', password: PW } });
+    expect(second.status).toBe(409);
+  });
+
+  it('آخر مالك فعال ميتعطلش ولا يتنزل دوره (سيناريو الـ QA على أكتر من مالك)', async () => {
+    // زي ستيجنج: أكتر من مالك — التنزيل مسموح لحد ما يفضل مالك واحد بس.
+    const { owner, cookie } = await ownerCookie();
+    const b = await seedUser('owner', { totp: true });
+    const c = await seedUser('owner', { totp: true });
+    expect((await send('PATCH', `/users/${c.id}`, { cookie, body: { active: false } })).status).toBe(200);
+    expect((await send('PATCH', `/users/${b.id}`, { cookie, body: { role: 'admin' } })).status).toBe(200);
+    // فضل مالك واحد (owner) — ميتعطلش ولا يتنزّل.
+    expect((await send('PATCH', `/users/${owner.id}`, { cookie, body: { active: false } })).status).toBe(400);
+    expect((await send('PATCH', `/users/${owner.id}`, { cookie, body: { role: 'coordinator' } })).status).toBe(400);
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL").first<{ n: number }>())!.n;
+    expect(n).toBe(1);
   });
 
   it('تعطيل أو تغيير الدور بيقفل جلسات المستخدم فورًا', async () => {
@@ -82,11 +109,14 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     expect((await send('POST', '/auth/2fa/enroll/confirm', { cookie: r.cookie, body: { code: await codeFor(base32Decode(st.json.secret)) }, ip: '10.4.0.1' })).status).toBe(200);
   });
 
-  it('كلمة سر مؤقتة من المالك، وتغييرها من «حسابي» بالقديمة', async () => {
+  it('كود استعادة من المالك، المستخدم بيختار كلمة سره عند الاسترداد، وتغييرها من «حسابي» بالقديمة', async () => {
     const { cookie } = await ownerCookie();
     const s = await seedUser('teacher');
-    expect((await send('POST', `/users/${s.id}/password`, { cookie, body: { password: 'short' } })).status).toBe(400);
-    expect((await send('POST', `/users/${s.id}/password`, { cookie, body: { password: 'Temp-Fake-Pass-1' } })).status).toBe(200);
+    // بند الاستعادة ١: الإدارة مبتحطش كلمة سر — بتصدر كود والمستخدم يختار كلمة سره عند الاسترداد.
+    const issued = await send('POST', `/users/${s.id}/password-reset-code`, { cookie, body: {} });
+    expect(issued.status).toBe(200);
+    expect((await send('POST', '/auth/password-reset/redeem', { body: { username: s.username, code: issued.json.code, password: 'short' }, ip: '10.5.0.9' })).status).toBe(400);
+    expect((await send('POST', '/auth/password-reset/redeem', { body: { username: s.username, code: issued.json.code, password: 'Temp-Fake-Pass-1' }, ip: '10.5.0.9' })).status).toBe(200);
     const r = await send('POST', '/auth/login', { body: { username: s.username, password: 'Temp-Fake-Pass-1' }, ip: '10.5.0.1' });
     expect(r.status).toBe(200);
     expect((await send('POST', '/auth/password', { cookie: r.cookie, body: { current: 'wrong-one-xx', next: 'New-Fake-Pass-22' } })).status).toBe(400);
@@ -96,7 +126,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
 
   it('كل كتابة على المستخدمين متسجلة في audit', async () => {
     const { cookie } = await ownerCookie();
-    const r = await send('POST', '/users', { cookie, body: { name: 'Fake', username: 'fake.audit', role: 'sales', password: PW } });
+    const r = await send('POST', '/users', { cookie, body: { name: 'Fake', username: 'fake.audit', email: 'fake.audit@example.test', role: 'sales', password: PW } });
     await send('PATCH', `/users/${r.json.user.id}`, { cookie, body: { name: 'Fake 2' } });
     expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'users' AND entity_id = ?1 AND action IN ('create', 'update')", r.json.user.id)).toBe(2);
   });
@@ -146,5 +176,33 @@ describe('الأسماء المعروضة — المفتاح ثابت والاس
       const c = await loginFull(u, `10.6.0.${ROLES.indexOf(role)}`);
       expect((await send('PATCH', '/settings/labels/stages/paid', { cookie: c, body: { label: 'x' } })).status).toBe(403);
     }
+  });
+});
+
+describe('t22 audit: owner-account protections', () => {
+  it('a service token with users.manage cannot create or manage owner accounts', async () => {
+    const { owner } = await ownerCookie();
+    const rt = testRuntime();
+    const t = { token: 'users.manage' as const };
+    expect((await call(rt, 'POST', '/api/users', { ...t, body: { name: 'Tok Owner', username: 'tok.owner', role: 'owner', password: PW } })).status).toBe(403);
+    expect((await call(rt, 'POST', `/api/users/${owner.id}/password-reset-code`, { ...t, body: {} })).status).toBe(403);
+    expect((await call(rt, 'POST', `/api/users/${owner.id}/2fa/reset`, { ...t, body: {} })).status).toBe(403);
+    expect((await call(rt, 'PATCH', `/api/users/${owner.id}`, { ...t, body: { name: 'Hijacked' } })).status).toBe(403);
+    // external audit #3: a token is refused for every target (the old exception for non-owner targets is closed)
+    const admin = await seedUser('admin');
+    expect((await call(rt, 'POST', `/api/users/${admin.id}/2fa/reset`, { ...t, body: {} })).status).toBe(403);
+  });
+
+  it('an in-flight password change cannot overwrite a concurrent reset-code redeem', async () => {
+    const u = await seedUser('teacher');
+    const cookie = await loginFull(u);
+    const { cookie: oc } = await ownerCookie();
+    const issued = await send('POST', `/users/${u.id}/password-reset-code`, { cookie: oc, body: {} });
+    expect(issued.status).toBe(200);
+    const [r1, r2] = await Promise.all([
+      send('POST', '/auth/password', { cookie, body: { current: PW, next: 'NewPass123!' } }),
+      send('POST', '/auth/password-reset/redeem', { body: { username: u.username, code: issued.json.code, password: 'ResetPass123!' } }),
+    ]);
+    expect([r1.status, r2.status].filter((x) => x === 200)).toHaveLength(1);
   });
 });

@@ -6,7 +6,7 @@ import { me, own, family, stamp, start, side, response, deferred, urlPath } from
 import type { FamilySummary } from '../../modules/families/ui/client';
 import type { Trial } from '../../modules/trials/ui/validation';
 
-const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conversation',priority:null,next_step:'متابعة تجريبية',next_step_at:stamp,timezone:null,updated_at:stamp,primary_phone:'+12025550101',out_of_market:false,contact_opt_out:false};
+const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conversation',priority:null,next_step:'متابعة تجريبية',next_step_at:stamp,timezone:null,updated_at:stamp,primary_phone:'+12025550101',out_of_market:false,contact_opt_out:false,ads_opt_out:false};
 const end=new Date(Date.parse(start)+30*60_000).toISOString();
 const trial:Trial={id:'fictional-trial',child_id:family.children[0]!.id,family_id:family.id,teacher_id:own.id,status:'booked',starts_at:start,ends_at:end,duration_min:30,cairo:side(start,end),client:null,rescheduled_from_id:null,waiting_group_link:true,group_stage:'link_pending',group_link_deadline_at:stamp,group_link_sent_at:null,group_joined_at:null,report:null,offer_sent_at:null,created_at:stamp,updated_at:stamp};
 const cases=[
@@ -90,7 +90,7 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   await act(async()=>failure.resolve(response({error:{code:'forbidden',message:RAW}},403)));
   await click(checkError('مش مسموحلك بتنفيذ الإجراء ده.',label));
   expect(reads).toBe(3);
-  await click(checkError('حصلت مشكلة. جرّب تاني.',label));
+  await click(checkError('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',label));
   expect(reads).toBe(4);
   await click(checkError('حصلت مشكلة في الاتصال. جرّب تاني.',label));
   expect(reads).toBe(5);
@@ -111,7 +111,7 @@ it.each(cases)('$nav: label catalog failure shows safe Arabic error and retries 
     return ordinary(p);
   }));
   await open(nav);
-  const retry=checkError('حصلت مشكلة. جرّب تاني.',label),before=labelReads;
+  const retry=checkError('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',label),before=labelReads;
   expect(before).toBeGreaterThan(0);failLabels=false;
   await click(retry);expect(labelReads).toBeGreaterThan(before);checkEmpty(label);
 });

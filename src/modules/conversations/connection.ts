@@ -1,6 +1,7 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3 — أحمد، ٢٩ نوفمبر ٢٠٢٦): التوكن ومفتاح توقيع الـ webhook بيتكتبوا مرة،
 // بيتخزنوا مشفرين بس، ومبيرجعوش للواجهة تاني. المالك بس. الاختبار job بعد الطلب (مفيش اتصال جوه طلب المستخدم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -180,6 +181,28 @@ export async function queueTest(ctx: ConnCtx, env: Env): Promise<ConnectionView>
   return view(env, await readStored(ctx.db));
 }
 
+// قائمة سماح واتساب على staging (قرار أحمد ٢:٣١ و٢:٣٣ ص، ٣ ديسمبر): staging بيبعت للرقمين دول بس.
+// بيانات الاختبار فيها أرقام عشوائية ممكن تكون لناس حقيقيين، فأي رقم تاني بيتمنع نهائيًا بسبب واضح
+// (بيترجّع للمسجل كـ staging_recipient_not_allowed) من غير إعادة محاولة ومن غير sent — نفس فكرة قائمة الإيميل.
+export const STAGING_WHATSAPP_ALLOWLIST = ['+201043183391', '+201062040181'];
+
+// Dot 15: الإرسال ومزامنة المرحلة الاتنين ورا القائمة — كتابة الـ lifecycle على رقم غريب = اتصال خارجي برضه.
+export function stagingWhatsAppWrap(client: RespondioClient, list: readonly string[]): RespondioClient {
+  return {
+    ...client,
+    async sendMessage(phone, message) {
+      if (!list.includes(phone)) throw new RespondioError('recipient_not_allowed', false);
+      return client.sendMessage(phone, message);
+    },
+    async updateLifecycle(phone, name) {
+      if (!list.includes(phone)) throw new RespondioError('recipient_not_allowed', false);
+      return client.updateLifecycle(phone, name);
+    },
+  };
+}
+
+const allowlistWrap = (client: RespondioClient): RespondioClient => stagingWhatsAppWrap(client, STAGING_WHATSAPP_ALLOWLIST);
+
 /** client جاهز للإرسال (من job بس). null = مش مربوط أو المفتاح مش متاح. */
 export async function storedClient(env: Env): Promise<{ client: RespondioClient; stored: StoredCredential } | null> {
   const s = await readStored(env.DB);
@@ -187,7 +210,9 @@ export async function storedClient(env: Env): Promise<{ client: RespondioClient;
   let token: string;
   try { token = await openIntegrationValue(env, ID, 'api_token', s.api_token_ciphertext); } catch { return null; }
   if (env.APP_ENV === 'local' && !injectedFetcher) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
-  return { client: respondioClient({ apiToken: token, channelId: s.channel_id }, injectedFetcher), stored: s };
+  if (!stagingOutboundAllowed(env, !!injectedFetcher)) return null; // fail-closed خارج الإنتاج، مفيش WhatsApp حقيقي
+  const client = respondioClient({ apiToken: token, channelId: s.channel_id }, injectedFetcher);
+  return { client: env.APP_ENV === 'staging' ? allowlistWrap(client) : client, stored: s };
 }
 
 /** مفتاح توقيع الـ webhook (للـ guard). null = مفيش ربط ← كل webhook بيترفض. */

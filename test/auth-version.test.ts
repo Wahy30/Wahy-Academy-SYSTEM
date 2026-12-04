@@ -6,17 +6,25 @@ import { base32Decode } from '../src/shared/totp';
 import { codeFor, loginFull, PW, resetAuth, seedUser, send } from './support/auth-harness';
 import { count } from './support/harness';
 
-beforeEach(resetAuth);
+beforeEach(async () => {
+  // password_reset_codes فيها FK على users ← بتمسح قبل resetAuth (بند الاستعادة ١).
+  await env.DB.prepare('DELETE FROM password_reset_codes').run();
+  await resetAuth();
+});
 
 describe('auth_version', () => {
-  it('دخول في نص الطريق (مستني 2FA) + المالك عمل reset للباسورد ← الكود الصح ميطلّعش جلسة', async () => {
+  it('دخول في نص الطريق (مستني 2FA) + استرداد كود استعادة ← الكود الصح ميطلّعش جلسة', async () => {
     const owner = await seedUser('owner', { totp: true });
     const admin = await seedUser('admin', { totp: true });
     const ownerCookie = await loginFull(owner, '203.0.113.10');
     const step1 = await send('POST', '/auth/login', { body: { username: admin.username, password: PW }, ip: '203.0.113.11' });
     expect(step1.json.next).toBe('totp');
-    expect((await send('POST', `/users/${admin.id}/password`, { cookie: ownerCookie, body: { password: 'fake-New-Password-456' } })).status).toBe(200);
-    const v = await send('POST', '/auth/2fa/verify', { body: { code: await codeFor(admin.secret!) }, cookie: step1.cookie, ip: '203.0.113.11' });
+    // بند الاستعادة ١: المالك بيصدر كود والأدمن بيسترده — الاسترداد بيقتل كل الجلسات (القديمة والنصّية).
+    const issued = await send('POST', `/users/${admin.id}/password-reset-code`, { cookie: ownerCookie, body: {}, ip: '203.0.113.10' });
+    expect(issued.status).toBe(200);
+    const redeemed = await send('POST', '/auth/password-reset/redeem', { body: { username: admin.username, code: issued.json.code, password: 'fake-New-Password-456', totp: await codeFor(admin.secret!) }, ip: '203.0.113.12' });
+    expect(redeemed.status).toBe(200);
+    const v = await send('POST', '/auth/2fa/verify', { body: { code: await codeFor(admin.secret!, 1) }, cookie: step1.cookie, ip: '203.0.113.11' });
     expect(v.status).toBe(401);
     expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND stage = 'full' AND deleted_at IS NULL", admin.id)).toBe(0);
   });

@@ -1,0 +1,23 @@
+// كومبوننت البحث المشترك (قرار المالك 2026-12-04): أي شاشة فيها بحث بتستخدمه، مفيش input بحث بره المكوّن.
+import { useEffect, useState } from 'react';
+import { normalizeDigits } from '../shared/search';
+
+export const SEARCH_DEBOUNCE_MS = 350;
+export const SEARCH_INPUT_MARK = 'data-search-input';
+
+/** debounce واحد لكل الشاشات — القيمة بترجع بعد ما الكتابة تهدى. */
+export function useDebouncedValue<T>(value: T, ms = SEARCH_DEBOUNCE_MS): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setSettled(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return settled;
+}
+
+/** input بحث واحد: لابل عربي، RTL، تحويل الأرقام، ومسح سريع. */
+export function SearchInput({ label, value, onChange, placeholder, numeric = false, disabled }: {
+  label: string; value: string; onChange: (value: string) => void; placeholder?: string; numeric?: boolean; disabled?: boolean;
+}) {
+  const clean = (raw: string) => (numeric ? normalizeDigits(raw).replace(/[^\d+]/g, '') : raw);
+  return <label>{label}<input {...{ [SEARCH_INPUT_MARK]: '' }} value={value} disabled={disabled} dir={numeric ? 'ltr' : undefined}
+    inputMode={numeric ? 'numeric' : undefined} type={numeric ? 'tel' : 'search'} placeholder={placeholder} autoComplete="off"
+    onChange={(e) => onChange(clean(e.target.value))} /></label>;
+}

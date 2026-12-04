@@ -5,7 +5,8 @@ import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
 import { DataTable, EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
-import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, useAct, type Template, items } from './shared';
+import { loadLabels, type Label } from '../../../web/labels';
+import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 
 interface InboxItem { family_id: string; parent_name: string | null; awaiting_since: string | null; escalated_at: string | null; window_24h_until: string | null; last_client_msg_at: string | null; last_body: string | null; last_direction: string | null; waiting_work_minutes: number | null }
@@ -33,14 +34,14 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message={view === 'awaiting' ? 'مفيش حد مستني رد.' : 'مفيش محادثات لسه.'} /> :
-      <DataTable label="المحادثات" mobileCards><thead><tr><th>ولي الأمر</th><th>آخر رسالة</th><th>مستني من</th><th>الشباك (٢٤ ساعة)</th><th></th></tr></thead>
+      <DataTable label="المحادثات" mobileCards><thead><tr><th>ولي الأمر</th><th>آخر رسالة</th><th>مستني من</th><th>نافذة الـ24 ساعة</th><th></th></tr></thead>
         <tbody>{items(resource.data).map(i => {
           const late = i.waiting_work_minutes !== null && i.waiting_work_minutes >= resource.data.sla_minutes;
           return <tr key={i.family_id} className={late ? 'convo-late' : undefined}>
             <td data-label="ولي الأمر"><NameText>{i.parent_name}</NameText>{i.escalated_at && <> <StatusBadge>اتصعّد</StatusBadge></>}</td>
-            <td data-label="آخر رسالة"><bdi dir="auto">{i.last_body ?? '—'}</bdi></td>
-            <td data-label="مستني من">{i.waiting_work_minutes === null ? '—' : `${i.waiting_work_minutes} دقيقة شغل`}{late && <> <StatusBadge>متأخر</StatusBadge></>}</td>
-            <td data-label="الشباك">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
+            <td data-label="آخر رسالة"><bdi dir="auto">{i.last_body ?? 'رسالة ميديا'}</bdi></td>
+            <td data-label="مستني من">{i.waiting_work_minutes == null ? 'غير متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{late && <> <StatusBadge>متأخر</StatusBadge></>}</td>
+            <td data-label="نافذة الـ24 ساعة">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
             <td><button type="button" className="link" onClick={() => setOpen(i.family_id)}>فتح</button></td>
           </tr>;
         })}</tbody></DataTable>)}
@@ -51,6 +52,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
 export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; familyId: string; onClose: () => void; onOpenFamily?: (id: string) => void }) {
   const { resource, reload } = useResource<Thread>('thread:' + familyId, s => api('GET', '/conversations/' + encodeURIComponent(familyId), undefined, s));
   const templates = useResource<{ items: Template[] }>('templates', s => api('GET', '/conversations/templates', undefined, s));
+  const stageLabels = useResource<Label[]>('labels:stages', s => loadLabels('stages', s));
   const drafts = useResource<{ items: Draft[] }>('drafts:' + familyId, s => api('GET', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', undefined, s));
   const ai = useResource<AssistantStatus>('assistant-status', s => api('GET', '/assistant/status', undefined, s));
   const refresh = () => { reload(); drafts.reload(); };
@@ -76,11 +78,11 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
   return <section className="card convo-thread" aria-labelledby="thread-h">
     <div className="screen-heading"><div><h3 id="thread-h"><NameText>{t.family.parent_name}</NameText></h3>
       {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge>عدم التواصل</StatusBadge>}
-      <p className="hint">{t.window_open ? `الشباك مفتوح لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'الشباك مقفول: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا الشباك.'}</p></div>
-      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح الكارت</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
+      <p className="hint">{t.window_open ? `نافذة الـ24 ساعة مفتوحة لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'نافذة الـ24 ساعة مقفولة: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا نافذة الـ24 ساعة.'}</p></div>
+      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
 
     {(t.family.priority_suggested || (writable && aiOn)) && <div className="convo-priority">
-      <span>الأولوية الحالية: {t.family.priority ? PRIORITY[t.family.priority] ?? t.family.priority : '—'}</span>
+      {t.family.priority&&<span>الأولوية الحالية: {PRIORITY[t.family.priority] ?? t.family.priority}</span>}
       {t.family.priority_suggested && <><span> · المساعد بيقترح: <b>{PRIORITY[t.family.priority_suggested] ?? t.family.priority_suggested}</b>{t.family.priority_suggested_reason && ` (${t.family.priority_suggested_reason})`}</span>
         {writable && <><button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'accept', expected_updated_at: t.family.updated_at }, 'اتغيرت الأولوية.')}>اعتماد</button>
           <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'dismiss', expected_updated_at: t.family.updated_at }, 'اتجاهل الاقتراح.')}>تجاهل</button></>}</>}
@@ -89,14 +91,14 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
 
     <ol className="convo-messages">{(t.messages ?? []).length === 0 && <li className="hint">مفيش رسايل.</li>}
       {(t.messages ?? []).map(m => <li key={m.id} className={m.direction === 'in' ? 'in' : 'out'}>
-        <bdi dir="auto">{m.body ?? '—'}</bdi>
-        <small>{formatInstant(m.at)}{m.direction === 'out' && ` · ${MESSAGE_STATUS[m.status] ?? m.status}`}{m.category && ` · ${CATEGORY_LABELS[m.category] ?? m.category}`}{m.broadcast_id && ' · إرسال لشريحة'}{m.error_code && ` · ${blockText(m.error_code)}`}</small>
+        <bdi dir="auto">{m.body ?? 'مرفق بدون نص'}</bdi>
+        <small>{formatInstant(m.at)}{m.direction === 'out' && ` · ${MESSAGE_STATUS[m.status] ?? 'غير معروف'}`}{m.category && ` · ${CATEGORY_LABELS[m.category] ?? m.category}`}{m.broadcast_id && ' · إرسال لشريحة'}{m.error_code && ` · ${blockText(m.error_code)}`}</small>
       </li>)}</ol>
 
     {writable && <>
       {!t.sending_enabled && <p className="hint">الإرسال مقفول لحد ما المالك يربط respond.io ويفعّل الإرسال من الإعدادات.</p>}
-      <form className="convo-send" onSubmit={send}>
-        <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{x.step_key} · {CATEGORY_LABELS[x.category] ?? x.category} · {x.language}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
+      <form noValidate className="convo-send" onSubmit={send}>
+        <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
         {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <label>الرسالة<textarea value={text} maxLength={4000} rows={3} disabled={busy} onChange={e => setText(e.target.value)} /></label>}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}
         {usBlocked && <p className="hint" role="note">{blockText('us_marketing_block')}</p>}

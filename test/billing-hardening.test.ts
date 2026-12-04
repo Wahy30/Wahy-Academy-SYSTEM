@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // Partial Task 9 — Billing hardening C, UNREVIEWED. Fictional data only.
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -31,7 +32,7 @@ async function raw(body:BodyInit|null,length?:string){
 }
 async function bad(text:BodyInit|null,message:string,length?:string){
   const before=await snapshot(),r=await raw(text,length);
-  expect(r.status).toBe(400);expect(await r.json()).toEqual({error:{code:'validation',message}});expect(await snapshot()).toEqual(before);
+  expect(r.status).toBe(400);expectErrorBody(await r.json(),'validation',message);expect(await snapshot()).toEqual(before);
 }
 function serviceCtx(now:Date):Ctx{return {db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};}
 
@@ -84,7 +85,7 @@ describe('strict payment JSON on real HTTP route',()=>{
     await bad('{'+root+','+valid.slice(1),'invalid JSON or UTF-8');
     await bad('{"outer":{"x":1},"outer":2}','invalid JSON or UTF-8');
     const r=await raw(valid);expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({payment_id:expect.any(String),amount:3,currency:'USD',allocations:allocations.map(a=>({...a,status:'partial'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id))});
+    expect(await r.json()).toEqual({payment_id:expect.any(String),reference:expect.stringMatching(/^PAY\/\d{4}\/\d{5}$/),amount:3,currency:'USD',allocations:allocations.map(a=>({...a,status:'partial'})).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id)),ledger_warning:expect.any(String)});
     expect(await count('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f)).toBe(1);
     expect(await count('SELECT COUNT(*) AS n FROM payment_allocations')).toBe(2);
   });
@@ -112,13 +113,13 @@ describe('new payment date, exact replay and fixed skew',()=>{
   it('uses fixed context clock, accepts exactly five minutes, rejects one ms over and preserves exact replay',async()=>{
     const {body}=await fixture(),now=new Date(at),limit=new Date(now.getTime()+300000).toISOString(),over=new Date(now.getTime()+300001).toISOString();
     const before=await snapshot();
-    await expect(record(serviceCtx(now),{...body,paid_at:over})).rejects.toMatchObject({code:'validation',message:dateError});
+    await expect(record(serviceCtx(now),{...body,paid_at:over})).rejects.toMatchObject({code:'validation',reasonCode:'field_invalid_format'});
     expect(await snapshot()).toEqual(before);
     const accepted={...body,paid_at:limit},result=await record(serviceCtx(now),accepted),settled=await snapshot();
     // A replay must remain valid even if the request clock moves backwards.
     const earlier=new Date(now.getTime()-3600000);
     expect(await record(serviceCtx(earlier),accepted)).toEqual(result);expect(await snapshot()).toEqual(settled);
-    await expect(record(serviceCtx(earlier),{...accepted,idempotency_key:key(2)})).rejects.toMatchObject({code:'validation',message:dateError});
+    await expect(record(serviceCtx(earlier),{...accepted,idempotency_key:key(2)})).rejects.toMatchObject({code:'validation',reasonCode:'field_invalid_format'});
     expect(await snapshot()).toEqual(settled);
   });
 });

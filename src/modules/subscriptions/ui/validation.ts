@@ -1,6 +1,6 @@
 import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, PACKAGE_KEYS, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, PACKAGE_KEYS, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
@@ -51,11 +51,11 @@ export function parseLesson(v:unknown):Lesson{
   if('join_url' in v&&!(v.join_url===null||validJoinUrl(v.join_url)))throw malformed();
   if('join_url_source' in v&&!(v.join_url_source===null||v.join_url_source==='lesson'||v.join_url_source==='teacher'))throw malformed();
   // Explicit allowlist: never copy lesson notes or unknown personal fields.
-  return {id:v.id,subscription_id:v.subscription_id,family_id:v.family_id,teacher_id:v.teacher_id,schedule_id:v.schedule_id,local_date:v.local_date,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:parseCairo(v.cairo),client:v.client===null?null:parseSide(v.client),status:v.status,changed_by_party:v.changed_by_party,rescheduled_to_id:v.rescheduled_to_id,makeup_of_id:v.makeup_of_id,updated_at:v.updated_at,...('join_url' in v?{join_url:v.join_url as string|null}:{}),...('join_url_source' in v?{join_url_source:v.join_url_source as 'lesson'|'teacher'|null}:{})};
+  return {id:v.id,subscription_id:v.subscription_id,family_id:v.family_id,teacher_id:v.teacher_id,schedule_id:v.schedule_id,local_date:v.local_date,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:parseCairo(v.cairo),client:v.client===null?null:parseSide(v.client),status:v.status,changed_by_party:v.changed_by_party,rescheduled_to_id:v.rescheduled_to_id,makeup_of_id:v.makeup_of_id,updated_at:v.updated_at,...('join_url' in v?{join_url:v.join_url as string|null}:{}),...('join_url_source' in v?{join_url_source:v.join_url_source as 'lesson'|'teacher'|null}:{}),...(typeof v.child_name==='string'&&v.child_name?{child_name:v.child_name}:{})};
 }
 
 export const ATTENDANCE_STATUSES=['held','student_absent','teacher_absent'] as const;
-export const validNote=(v:unknown):v is string=>typeof v==='string'&&v.length<=NOTE_MAX;
+export const validNote=(v:unknown):v is string=>typeof v==='string'&&v.length<=NOTE_MAX&&!hasPhoneLike(v);
 export const futureMinute=(v:unknown,now:Date)=>minute(v)&&Date.parse(v)>now.getTime();
 export function lessonActionBody(row:Lesson,a:LessonAction,now=new Date()):Record<string,unknown>|null{
   if(!nonempty(row.id)||!instant(row.updated_at))return null;
@@ -101,6 +101,18 @@ export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,a
   }
   if(!isIsoDate(d.start_date)||d.start_date<today||!validCurrency(d.currency))return null;
   return {...common,start_date:d.start_date,currency:d.currency,replaces_subscription_id:null};
+}
+/** عدد الحصص بالعربي بالأرقام اللاتينية: حصة واحدة / حصتين / 3 حصص / 11 حصة. */
+export const lessonsText=(n:number):string=>n===1?'حصة واحدة':n===2?'حصتين':n<=10?`${n} حصص`:`${n} حصة`;
+/** B8-01: الخانة الناقصة نفسها بعد ما الأسرة والمدرس والباقة والجدول يتظبطوا. */
+export function bookingMissing(d:BookingDraft,old?:Subscription):string|null{
+  if(!old&&!isIsoDate(d.start_date))return 'حدد تاريخ البداية (القاهرة).';
+  if(!old&&!validCurrency(d.currency))return 'اختار عملة الاشتراك.';
+  if(!isIanaZone(d.tz))return 'اكتب منطقة زمنية صحيحة، مثال: Africa/Cairo.';
+  if(!Array.isArray(d.schedules)||d.schedules.some(s=>!record(s)||!validWeekday(s.weekday)||!isLocalTime(s.start_local)))return 'اختار اليوم ووقت البداية لكل موعد.';
+  if(new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return 'فيه موعدين بنفس اليوم والوقت، غيّر واحد منهم.';
+  if(d.override_reason&&!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS))return 'اختار سبب تجاوز السعة من القائمة.';
+  return null;
 }
 export function bookingBody(p:BookingPlan):Record<string,unknown>{
   const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};

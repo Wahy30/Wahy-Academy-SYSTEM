@@ -1,4 +1,4 @@
-// المرحلة ٢ في الواجهة: الصفحات حسب الدور، ربط respond.io write-only للمالك بس، وحارس الإرسال ظاهر قبل الطلب. كل القيم وهمية.
+// المرحلة 2 في الواجهة: الصفحات حسب الدور، ربط respond.io write-only للمالك بس، وحارس الإرسال ظاهر قبل الطلب. كل القيم وهمية.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ it('closed window: free text is blocked in the UI with the reason', async () => 
   await act(async () => root.render(<Conversations me={me('sales')} />));
   expect(host.textContent).toContain('متأخر');
   await click('فتح');
-  expect(host.textContent).toContain('الشباك مقفول');
+  expect(host.textContent).toContain('نافذة الـ24 ساعة مقفولة');
   expect(button('إرسال')!.disabled).toBe(true);
   expect(button('اكتبلي مسودة متابعة')).toBeUndefined();
 });

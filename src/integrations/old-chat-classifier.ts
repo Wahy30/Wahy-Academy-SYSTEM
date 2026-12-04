@@ -2,6 +2,7 @@
 import type { Env } from '../worker/env';
 import { fakeClassifier, type ChatClassification, type ClassifierPort } from '../modules/imports/old-chat-fixtures';
 import { OLD_CHAT_MODEL, providerReady, type OldChatConfig } from '../modules/imports/old-chat-policy';
+import { stagingOutboundAllowed } from './outbound-guard';
 // Never forward unstructured historical messages, names, phone numbers, emails or child data.
 // Provisional signals only; validate quality on an approved, anonymized sample before real use.
 export function classificationSignals(raw:string){
@@ -12,6 +13,7 @@ export class ProviderUnavailable extends Error {constructor(){super('old chat pr
 export function providerClassifier(env:Env,config:OldChatConfig):ClassifierPort|null{
   if(!providerReady(env,config))return null;
   if(config.provider==='fake')return fakeClassifier;
+  if(!stagingOutboundAllowed(env))return null; // الحارس المشترك بيغطي المصنف كمان: staging من غير مفتاح صريح = مفيش استدعاء حقيقي (fail-closed)
   const binding=env.AI!;
   return {async classify(rawText:string):Promise<ChatClassification>{
     const signals=classificationSignals(rawText);

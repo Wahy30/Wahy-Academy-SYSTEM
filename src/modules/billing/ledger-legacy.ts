@@ -12,8 +12,8 @@ import { isPeriodLocked,stageJournal,type LedgerStageCtx } from './ledger-postin
 export const LEGACY_TYPES=['invoice','payment','refund'] as const;
 export type LegacyType=(typeof LEGACY_TYPES)[number];
 export interface LegacyDocument{source_type:LegacyType;source_id:string;posting_kind:string;currency:Currency;instant:string;amount:number;gross:number;discount:number;valid:number}
-export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'}
-interface ExpectedLine{role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
+export interface LegacyIssue{source_type:string;source_id:string;issue:'invalid_source'|'missing'|'duplicate'|'orphan'|'amount_mismatch'|'unposted_draft'|'unsupported_source'|'cancellation_without_receipt'|'receipt_without_restore'|'restore_without_receipt'}
+interface ExpectedLine{account_id?:string|null;role_code:string;is_category:number;currency:Currency;debit:number;credit:number}
 interface Mapping{account_id:string;category_version_id:string|null}
 export function legacyType(v:unknown):LegacyType{if(!LEGACY_TYPES.includes(v as LegacyType))return invalid('unsupported legacy source type');return v as LegacyType;}
 export async function sourceEnabled(db:D1Database,type:LegacyType){
@@ -31,6 +31,10 @@ async function postingDate(db:D1Database,instant:string){
   if(!calendar||calendar.day!==day)return conflict('Cairo accounting calendar unavailable or differs');return day;
 }
 async function mapping(db:D1Database,line:ExpectedLine):Promise<Mapping>{
+  if(line.account_id!==undefined&&line.account_id!==null){
+    const r=await db.prepare("SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'").bind(line.account_id).first<Mapping>();
+    if(!r)return conflict('legacy accounting mapping unavailable');return r;
+  }
   const sql=line.is_category===1?"SELECT a.id AS account_id,h.id AS category_version_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND h.active=1 AND a.active=1 AND h.version=(SELECT MAX(h2.version) FROM financial_category_history h2 WHERE h2.category_id=c.id) AND a.account_type=c.category_type"
     :"SELECT id AS account_id,NULL AS category_version_id FROM ledger_accounts WHERE code=?1 AND active=1 AND account_type=CASE WHEN ?1='family_credit' THEN 'liability' ELSE 'asset' END";
   const result=await db.prepare(sql).bind(line.role_code).first<Mapping>();
@@ -53,7 +57,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
     return {journal_id:saved.id,inserted:false};
   }
   if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
-  const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
+  const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit,account_id FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
 
   // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
   ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);
@@ -92,7 +96,7 @@ async function stageMappedLegacy(ctx:LedgerStageCtx,d:LegacyDocument,day:string,
   return stageJournal(ctx,{source_type:d.source_type,source_id:d.source_id,posting_kind:d.posting_kind,posting_date:day,currency:d.currency,reversal_of:null,lines});
 }
 export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;total:number;subtotal:number;discount_total:number}){
-  if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled');
+  if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled','invalid_state');
   const d:LegacyDocument={source_type:'invoice',source_id:id,posting_kind:'issue',currency:v.currency,instant:ctx.now.toISOString(),amount:v.total,gross:v.subtotal,discount:v.discount_total,valid:1};
   const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,debit,credit,currency:v.currency});
   const lines=[l('receivable',0,v.total,0),l('tuition',1,0,v.subtotal)];if(v.discount_total>0)lines.push(l('discount',1,v.discount_total,0));
@@ -102,7 +106,7 @@ export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{curr
 export async function requireOpenInvoicePeriod(ctx:LedgerStageCtx){
   if(!await sourceEnabled(ctx.db,'invoice'))return;
   const day=await postingDate(ctx.db,ctx.now.toISOString()),month=day.slice(0,7);
-  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(month).first())return conflict('invoice accounting period is closed');
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(month).first())return conflict('invoice accounting period is closed','period_locked');
   if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period>?1 LIMIT 1').bind(month).first())return conflict('a later accounting period is closed; reopen that period first');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period>=?1)',[month]);
 }
@@ -114,17 +118,17 @@ async function stagePaymentLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLi
     ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period]);
     return stageMappedLegacy(ctx,d,original,expectedLines);
   }
-  if(!allowDeferral)return conflict('closed payment period requires authorized deferral');
+  if(!allowDeferral)return conflict('closed payment period requires authorized deferral','period_locked');
   const day=await deferralDay(ctx,original),action=await ctx.db.prepare('SELECT id FROM period_lock_actions WHERE period=?1 ORDER BY version DESC LIMIT 1').bind(period).first<{id:string}>();
   const j=await stageMappedLegacy(ctx,d,day,expectedLines),id=ulid(),at=ctx.now.toISOString(),reason='closed_period_late_receipt';
   ctx.tx.run('INSERT INTO payment_posting_deferrals(id,payment_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',
     [id,d.source_id,j.journal_id,original,day,reason,action?.id??null,at,ctx.tx.actor],{entity:'payment_posting_deferrals',entityId:id,action:'create',after:{payment_id:d.source_id,journal_id:j.journal_id,original_date:original,posting_date:day,reason_code:reason,period_lock_action_id:action?.id??null}});
   return j;
 }
-export async function stageNewPaymentLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;paid_at:string}){
+export async function stageNewPaymentLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;paid_at:string;account_id?:string}){
   const d:LegacyDocument={source_type:'payment',source_id:id,posting_kind:'record',currency:v.currency,instant:v.paid_at,amount:v.amount,gross:v.amount,discount:0,valid:1};
   const l=(role_code:string,debit:number,credit:number):ExpectedLine=>({role_code,is_category:0,currency:v.currency,debit,credit});
-  return stagePaymentLedger(ctx,d,[l('cash',v.amount,0),l('receivable',0,v.amount)],true);
+  return stagePaymentLedger(ctx,d,[{...l('cash',v.amount,0),...(v.account_id!==undefined?{account_id:v.account_id}:{})},l('receivable',0,v.amount)],true);
 }
 
 /** R2-06: new unlinked refunds post on their actual recorded Cairo day; only authorized backfill may defer historical ones. */
@@ -141,8 +145,10 @@ async function stageRefundLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLin
     [id,d.source_id,j.journal_id,original,day,reason,action?.id??null,at,ctx.tx.actor],{entity:'refund_posting_deferrals',entityId:id,action:'create',after:{refund_id:d.source_id,journal_id:j.journal_id,original_date:original,posting_date:day,reason_code:reason,period_lock_action_id:action?.id??null}});
   return j;
 }
-export async function stageNewRefundLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number}){
+export async function stageNewRefundLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;amount:number;payment_id?:string}){
+  // M7: the refund leaves the account the original payment went into (default cash when none was chosen).
+  const acct=v.payment_id===undefined?null:(await ctx.db.prepare('SELECT account_id FROM payments WHERE id=?1').bind(v.payment_id).first<{account_id:string|null}>())?.account_id??null;
   const d:LegacyDocument={source_type:'refund',source_id:id,posting_kind:'refund',currency:v.currency,instant:ctx.now.toISOString(),amount:v.amount,gross:v.amount,discount:0,valid:1};
   const l=(role_code:string,is_category:number,debit:number,credit:number):ExpectedLine=>({role_code,is_category,currency:v.currency,debit,credit});
-  return stageRefundLedger(ctx,d,[l('returns',1,v.amount,0),l('cash',0,0,v.amount)],false);
+  return stageRefundLedger(ctx,d,[l('returns',1,v.amount,0),{...l('cash',0,0,v.amount),...(acct!==null?{account_id:acct}:{})}],false);
 }

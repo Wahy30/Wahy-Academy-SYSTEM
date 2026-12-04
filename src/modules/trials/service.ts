@@ -105,12 +105,14 @@ function localSide(startIso: string, endIso: string, tz: string) {
 
 const endOf = (t: Pick<TrialRow, 'starts_at' | 'duration_min'>) => new Date(Date.parse(t.starts_at) + t.duration_min * 60_000).toISOString();
 
-function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePlan: boolean, hideReport: boolean) {
+function trialView(t: TrialRow, rule: GroupRule, clientTz: string | null, hidePlan: boolean, hideReport: boolean, childName: string | null) {
   const ends = endOf(t);
   const waiting = isWaitingGroupLink(t);
   return {
     id: t.id,
     child_id: t.child_id,
+    // اسم الطفل لجدول مراجعة الحجوزات (أحمد 1:11 ص) — المعرّف الداخلي مكانه ممنوع.
+    child_name: childName,
     family_id: t.family_id,
     teacher_id: t.teacher_id,
     status: t.status,
@@ -147,7 +149,20 @@ async function views(db: D1Database, rows: TrialRow[], auth: Authorization) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Anonymization marks the entire merged lineage in its own batch. Mask until the trials-owned cleanup completes, including absent family rows.
   const visible = new Set(ids.length ? (await db.prepare('SELECT id FROM families WHERE anonymized_at IS NULL AND id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(ids)])).all<{id:string}>()).results.map(r => r.id) : []);
-  return rows.map(r => trialView(r, rule, tz.get(r.family_id) ?? null, p.kind === 'user' && (p.role === 'marketing' || p.role === 'sales' && !assigned?.has(r.family_id)), !visible.has(r.family_id)));
+  const names = await childNamesById(db, rows.filter(r => visible.has(r.family_id)).map(r => r.child_id));
+  return rows.map(r => trialView(r, rule, tz.get(r.family_id) ?? null, p.kind === 'user' && (p.role === 'marketing' || p.role === 'sales' && !assigned?.has(r.family_id)), !visible.has(r.family_id), p.kind === 'user' && p.role === 'marketing' ? null : names.get(r.child_id) ?? null));
+}
+
+/** أسماء الأطفال لصفوف التجارب (مدرس/مبيعات/إدارة) — أسرة مخفية الهوية أو طفل متمسوح ← مفيش اسم. */
+async function childNamesById(db: D1Database, childIds: string[]) {
+  const out = new Map<string, string>(), ids = [...new Set(childIds)];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    if (!part.length) continue;
+    const res = await db.prepare(`SELECT id, name FROM children WHERE deleted_at IS NULL AND id IN (${part.map((_, k) => '?' + (k + 1)).join(',')})`).bind(...part).all<{ id: string; name: string }>();
+    for (const r of res.results) out.set(r.id, r.name);
+  }
+  return out;
 }
 
 /** التجربة لو موجودة وجوه النطاق — وإلا not_found (منفرقش بين «مش موجودة» و«مش بتاعتك»). */

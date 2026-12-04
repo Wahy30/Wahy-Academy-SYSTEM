@@ -20,11 +20,11 @@ const header='date,account,campaign_id,adset_id,ad_id,spend,spend_charged,curren
 const line=(day='01',spend='10000',campaign='',adset='',ad='')=>['2026-01-'+day,'egp',campaign,adset,ad,spend,11700,'EGP','50.1200',20,3,1].join(',');
 const usdLine='2026-01-01,usd,,,,99,,USD,,0,0,0';
 const csv=(...rows:string[])=>[header,...rows].join('\n');
-const manual=(body:unknown)=>call(frt,'POST',path,{role:'marketing',body});
+const manual=(body:unknown)=>call(frt,'POST',path,{role:'owner',body});
 const list=(q=range)=>call(frt,'GET',path+q,{role:'marketing'});
 async function raw(body:BodyInit|null, options:{url?:string; media?:string; length?:string; db?:D1Database}={}) {
   const app=createApp(frt,{resolvePrincipal:fakeResolver}),ctx=createExecutionContext();
-  const request=new Request(ORIGIN+(options.url??path+'/import'),{method:'POST',headers:{'content-type':options.media??'text/csv','x-test-role':'marketing',origin:ORIGIN},body});
+  const request=new Request(ORIGIN+(options.url??path+'/import'),{method:'POST',headers:{'content-type':options.media??'text/csv','x-test-role':'owner',origin:ORIGIN},body});
   if(options.length!==undefined) request.headers.set('content-length',options.length);
   const result=await app.fetch(request,{...env,DB:options.db??env.DB},ctx);
   await waitOnExecutionContext(ctx);return result;
@@ -35,7 +35,7 @@ const records=async()=>(await env.DB.prepare('SELECT * FROM ad_spend_daily ORDER
 const snapshot=async()=>({rows:await records(),audits:await auditCount()});
 async function reject(run:()=>Promise<Response>,status:number,code:string,message:string) {
   const before=await snapshot(),r=await run();
-  expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});
+  expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});
   expect(await snapshot()).toEqual(before);
 }
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
@@ -103,7 +103,7 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     };
     const r=await raw(csv(line(),line('02')),{db:proxy});
     expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({error:{code:'conflict',message:'conflicting rows: 2'}});
+    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'conflicting rows: 2'}});
     const after=await records();expect(after).toHaveLength(1);expect(after[0]).toMatchObject({date:'2026-01-01',spend:10001});
     expect(await auditCount()).toBe(before);
   });
@@ -118,7 +118,7 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     };
     const r=await raw(csv(line(),line('02'),line('03'),line('02')),{db:proxy});
     expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({error:{code:'conflict',message:'concurrent import; retry rows: 3, 4, 5'}});
+    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'concurrent import; retry rows: 3, 4, 5'}});
     const after=await records();expect(after).toHaveLength(2);expect(after.map(r=>r.date).sort()).toEqual(['2026-01-01','2026-01-02']);
     expect(await createAudits()-before).toBe(1);
   });
@@ -224,7 +224,7 @@ describe('meta CSV grammar and headers',()=>{
     [csv(line(),line('02').split(',').slice(0,-1).join(',')),'row 3: wrong column count'],
   ])('rejects malformed CSV %j precisely and atomically',async(text,message)=>bad(()=>raw(text),message));
   it('accepts a quoted field with ordinary numeric content and CRLF',async()=>{
-    const r=await raw(csv(line('01','"10000"','"123"')).replace('\n','\r\n'));
+    const r=await raw(csv(line('01','"10000"','"123"')).replace(/\n/g,'\r\n'));
     expect(r.status).toBe(200);expect(await r.json()).toEqual({inserted:1,skipped:0});
     expect((await records())[0]).toMatchObject({spend:10000,campaign_id:'123'});
   });

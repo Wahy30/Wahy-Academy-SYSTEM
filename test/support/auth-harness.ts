@@ -23,16 +23,16 @@ export async function resetAuth() {
   await env.DB.prepare(`DELETE FROM settings WHERE key LIKE 'labels.%'`).run();
 }
 
-export async function seedUser(role: Role, opts: { username?: string; totp?: boolean; active?: boolean } = {}) {
+export async function seedUser(role: Role, opts: { username?: string; totp?: boolean; active?: boolean; email?: string | null } = {}) {
   const id = ulid();
   const username = opts.username ?? `test_${role}_${id.slice(-6).toLowerCase()}`;
   const secret = opts.totp ? randomBytes(20) : null;
   const at = new Date().toISOString();
   await env.DB.prepare(
-    `INSERT INTO users (id, name, username, password_hash, role, totp_secret_enc, active, created_at, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`,
+    `INSERT INTO users (id, name, username, email, password_hash, role, totp_secret_enc, active, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)`,
   )
-    .bind(id, `Test ${role}`, username, await hashPassword(PW), role, secret ? await encryptSecret(secret, env.TOTP_ENC_KEY, id) : null, opts.active === false ? 0 : 1, at)
+    .bind(id, `Test ${role}`, username, opts.email === null ? null : (opts.email ?? `${username}@example.test`), await hashPassword(PW), role, secret ? await encryptSecret(secret, env.TOTP_ENC_KEY, id) : null, opts.active === false ? 0 : 1, at)
     .run();
   return { id, username, secret };
 }

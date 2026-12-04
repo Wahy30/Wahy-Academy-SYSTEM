@@ -91,14 +91,24 @@ afterEach(async()=>{
 // Fault injection only at the COUNT(*) result boundary; every other query uses real D1.
 // No mutation of persisted data, views, SQL predicates or production functions.
 function countFault(overrides:ReadonlyMap<string,unknown>){
-  const hits=new Set<string>(),db=env.DB;
+  // الأداء خلّى العدّادات تمر في db.batch: الحقن بقى بيغطي المسارين (first و batch) بنفس الحراسة.
+  const hits=new Set<string>(),db=env.DB,sqlOf=new WeakMap<object,string>();
   const wrapped=new Proxy(db,{get(target,key){
     if(key==='prepare')return (sql:string)=>{
-      const stmt=target.prepare(sql);if(!overrides.has(sql))return stmt;
-      return new Proxy(stmt,{get(s,k){
+      const stmt=target.prepare(sql);
+      const out=!overrides.has(sql)?stmt:new Proxy(stmt,{get(s,k){
         if(k==='first')return async()=>{hits.add(sql);return overrides.get(sql);};
         const v=Reflect.get(s,k,s);return typeof v==='function'?v.bind(s):v;
       }});
+      sqlOf.set(out as object,sql);return out;
+    };
+    if(key==='batch')return async(stmts:D1PreparedStatement[])=>{
+      const res=await target.batch(stmts);
+      return res.map((r,i)=>{
+        const sql=sqlOf.get(stmts[i] as object);
+        if(sql===undefined||!overrides.has(sql))return r;
+        hits.add(sql);return {...r,results:[overrides.get(sql)]};
+      });
     };
     const v=Reflect.get(target,key,target);return typeof v==='function'?v.bind(target):v;
   }});
@@ -121,7 +131,8 @@ describe('Phase H report hardening',()=>{
       for(let version=start;version<=Math.min(start+19,499);version++)batch.push(env.DB.prepare("INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,created_at,created_by) VALUES(?1,?2,?3,'draft','software','USD',100,?4,'software_provider',?5,?6,'user:u_owner')").bind(ulid(),e.expense_id,version,day,version%2===0?'hosting_service':'software_subscription',at));
       await env.DB.batch(batch);
     }
-    const c=await confirmExpense(ctx(),{expense_id:e.expense_id,expected_version:499,deferral_reason:null});
+    const adminP:Principal={kind:'user',userId:'u_admin',role:'admin'},adminCtx:Ctx={db:env.DB,now,auth:authorize(adminP,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};
+    const c=await confirmExpense(adminCtx,{expense_id:e.expense_id,expected_version:499,deferral_reason:null}); // maker/checker: owner created and edited
     const confirmedJournal=c.journal_id;if(confirmedJournal===null)throw Error('confirmed expense has no journal');
     const before=await detail(confirmedJournal);expect(before.source.history).toHaveLength(500);expect(before.source.history[499]).toMatchObject({version:500,status:'confirmed'});expect(before.source.related).toEqual([]);
     const v=await voidExpense(ctx(),{expense_id:e.expense_id,expected_version:500,reason_code:'correction'});

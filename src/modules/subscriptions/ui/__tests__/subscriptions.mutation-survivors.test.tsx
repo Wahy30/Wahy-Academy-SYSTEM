@@ -46,7 +46,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   });
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
   const click=async(label:string)=>{
-    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
+    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>(b.textContent===label||b.dataset.id===label));
     expect(button).toBeDefined();await act(async()=>button!.click());
   };
   const submit=async()=>{
@@ -67,7 +67,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const f=backend();await render(<Subscriptions me={me()}/>);
     const requests=f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requests).toHaveLength(1);expect(requestQuery(requests[0]![0]).get('limit')).toBe('100');
-    expect(host.textContent).toContain(sub.id);
+    expect(host.innerHTML).toContain(sub.id);
   });
 
   it('null_client_side_survives_real_client_parser_and_renders_unknown',async()=>{
@@ -78,7 +78,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{lessons:[row]})));
     await render(<Lessons me={me()}/>);
     const cells=Array.from(host.querySelectorAll('tbody tr td'));
-    expect(cells[0]?.textContent).toBe(lesson.id);expect(cells[4]?.textContent).toBe('غير محدد');
+    expect(cells[0]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id);expect(cells[4]?.textContent).toBe('غير محدد');
     expect(host.querySelector('[role=alert]')).toBeNull();
   });
 
@@ -93,11 +93,11 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await changeStatus('active');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('active');
-    await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.textContent).toContain(sub.id);
+    await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.innerHTML).toContain(sub.id);
     current=newRow;f.mockClear();
     await render(<Subscriptions me={next}/>);
-    expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.textContent).not.toContain(sub.id);
-    expect(host.textContent).toContain(newRow.id);
+    expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.innerHTML).not.toContain(sub.id);
+    expect(host.innerHTML).toContain(newRow.id);
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('form select')?.value).toBe('');
   });
@@ -110,10 +110,10 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await render(<Lessons me={me()}/>);
     await changeStatus('scheduled');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons');
-    expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('scheduled');expect(host.textContent).toContain(lesson.id);
+    expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('scheduled');expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
     current=newRow;f.mockClear();
     await render(<Lessons me={next}/>);
-    expect(host.textContent).not.toContain(lesson.id);expect(host.textContent).toContain(newRow.id);
+    expect(host.querySelector('[data-id="'+lesson.id+'"]')).toBeNull();expect(host.querySelector('[data-id="'+newRow.id+'"]')).not.toBeNull();
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('form select')?.value).toBe('');
   });
@@ -122,7 +122,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   const pauseSnapshot={...sub,paused_at:stamp,pause_reservation_state:'released' as const,pause_return_date:'2026-12-31',pause_hold_until:'2026-12-25',pause_warning_on:'2026-12-18',pause_released_on:'2026-12-25'};
   it.each(['active','stopped'] as const)('pause_only_fields_hidden_for_%s_even_if_payload_contains_pause_snapshot',async status=>{
     await render(<SubscriptionDetail me={me()} subscription={{...pauseSnapshot,status}} labels={subLabels} family={null}/>);
-    expect(host.textContent).toContain(sub.id);
+    expect(host.innerHTML).toContain(sub.id);
     const terms=Array.from(host.querySelectorAll('dt')).map(x=>x.textContent);
     for(const label of pauseFields)expect(terms).not.toContain(label);
   });
@@ -137,7 +137,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     expect(host.textContent).toContain('باقة تجريبية مخصصة');
     expect(host.textContent).not.toContain('الأسعار الحالية للقراءة فقط');
     expect(host.textContent).not.toContain('مش عرض سعر لاشتراك مستقبلي');
-    expect(host.textContent).not.toContain('غير مؤكد، المالك يأكد');
+    expect(host.textContent).not.toContain('افتراض غير مؤكد');
   });
   it('packages_money_hint_present_with_billing_read_positive_control',async()=>{
     backend();await render(<Packages me={me()} labels={subLabels.packages}/>);
@@ -165,17 +165,17 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     await act(async()=>slow.resolve(response({teacher:own,availability:[]})));
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(actor,expect.objectContaining({limit:100}),own,expect.any(AbortSignal));
-    expect(host.textContent).toContain(lesson.id);
+    expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 
   it('lessons_component_own_teacher_gate_never_calls_profile_loader_for_all_scope',async()=>{
     const spy=vi.spyOn(client,'ownLessonTeacher'),f=backend();
     await render(<Lessons me={me()}/>);
-    expect(host.textContent).toContain(lesson.id);expect(spy).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();expect(spy).not.toHaveBeenCalled();
     expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/teachers/me')).toHaveLength(0);
     await render(null);const actor=me('teacher');await render(<Lessons me={actor}/>);
     expect(spy).toHaveBeenCalledTimes(1);expect(spy).toHaveBeenCalledWith(actor,expect.any(AbortSignal));
-    expect(host.textContent).toContain(lesson.id);
+    expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 
   it('subscription_detail_family_component_gate_prevents_client_call_without_family_read',async()=>{

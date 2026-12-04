@@ -50,7 +50,7 @@ export async function createPrice(ctx: Ctx, input: unknown) {
   if (pkg.active !== 1) return conflict('package is not active');
   const dup = 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM price_list WHERE package_id=?1 AND currency=?2 AND effective_from=?3 AND deleted_at IS NULL)';
   const args = [v.package_id, v.currency, v.effective_from];
-  if (!await ctx.db.prepare(dup).bind(...args).first()) return conflict('a price for this package, currency and date already exists');
+  if (!await ctx.db.prepare(dup).bind(...args).first()) return conflict('a price for this package, currency and date already exists','duplicate_record');
   guardActor(ctx, actor);
   ctx.tx.assert(dup, args);
   ctx.tx.assert("SELECT 1 FROM packages WHERE id=?1 AND active=1 AND deleted_at IS NULL", [v.package_id]);

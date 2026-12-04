@@ -8,7 +8,7 @@ repo: Wahy30/wahy-academy-system
 base_branch: pilot/impl-int-29-1
 base_commit: f342d06372a43bb25966a3697ab774bd5034090d
 merged_to_main: false
-deployed_to_staging: false
+deployed_to_staging: false  # snapshot بتاريخ ١ ديسمبر ٢٠٢٦ — staging بقى متنشر من فرع instinct/staging-2026-12-01 (آخر build 633503d7b071، ٤ ديسمبر ٢٠٢٦ ١٢:٥٧ ص)
 progress_estimate: {phase_1: "~70%", whole_plan: "~45%"}   # تقدير مش قياس
 ---
 
@@ -66,7 +66,7 @@ progress_estimate: {phase_1: "~70%", whole_plan: "~45%"}   # تقدير مش ق�
 
 **تحقق بس (`VERIFY`):** تشغيل وتقرير بالنتيجة الحقيقية لـ: أحداث المراحل على D1، أمان تغيير اسم المرحلة، تخصيص الدفعة والدفع الجزئي، الإيراد الشهري بتوقيت القاهرة، المبيعات ميشوفوش الإيراد، التسويق ميشوفش الإيراد التفصيلي، ضغط المدرس.
 
-**BLOCKED لموافقة أحمد (ممنوع تزويره):** النشر على staging · الـ API على D1 حقيقي على staging · اختبار استرجاع D1 Time Travel الحقيقي · قياس CPU الدخول (PBKDF2) الحقيقي · قياس CPU توليد الحصص الحقيقي · استيراد الملف الحقيقي على staging · export لـ Google Drive · ربط Insights API الحقيقي · تصنيف AI الحقيقي · قائمة الأسعار الحقيقية · تأكيدات المالك (القسم ٤-ب).
+**BLOCKED لموافقة أحمد (ممنوع تزويره) — snapshot بتاريخه؛ النشر على staging اتعمل بعد كده (٣–٤ ديسمبر ٢٠٢٦):** النشر على staging · الـ API على D1 حقيقي على staging · اختبار استرجاع D1 Time Travel الحقيقي · قياس CPU الدخول (PBKDF2) الحقيقي · قياس CPU توليد الحصص الحقيقي · استيراد الملف الحقيقي على staging · export لـ Google Drive · ربط Insights API الحقيقي · تصنيف AI الحقيقي · قائمة الأسعار الحقيقية · تأكيدات المالك (القسم ٤-ب).
 
 **غير مخطط في الدفعات:** P1-T10-01 (أساس «أول محادثة» للفانل) لسه بيتنفذ. P1-T09-12 اتنفذ كجزء آمن بس.
 
@@ -81,7 +81,7 @@ progress_estimate: {phase_1: "~70%", whole_plan: "~45%"}   # تقدير مش ق�
 - (f) مفيش SQL في ملفات الـ routes، ومفيش شاشة one-off جديدة.
 - (g) قواعد الفلوس: integer بأصغر وحدة + عملة صريحة، مفيش جمع عملات مختلفة، append-only بعكس، القيمة الناقصة «unavailable» أو null مش 0.
 - (h) ملاحظة قصيرة إزاي البند متوصل بالوحدات الموجودة.
-- Migrations: أعلى رقم على الـ base هو 0067. اسأل المهندس عن الرقم الفاضي قبل أي migration.
+- Migrations: أعلى رقم على الـ base كان 0067 (snapshot بتاريخه). الفرع دلوقتي فيه migrations لحد `0140` (اتطبقت على staging ٣ ديسمبر ٢٠٢٦). اسأل المهندس/المنسق عن الرقم الفاضي قبل أي migration جديدة.
 
 ## ٤ · المرحلة ١ — ديسمبر ٢٠٢٦ (السيستم شغال لوحده) · `PARTIAL` (~70%)
 
@@ -90,8 +90,8 @@ progress_estimate: {phase_1: "~70%", whole_plan: "~45%"}   # تقدير مش ق�
 
 | ID | status | البند | next | ملاحظة | evidence |
 |---|---|---|---|---|---|
-| P1-T00-01 | `NOT_DONE` | النشر على staging | BLOCKED (نشر staging) | الـ D1 IDs لسه placeholder، ومفيش دليل على نشر | |
-| P1-T00-02 | `UNVERIFIED` | الـ API بيقرا ويكتب في D1 على staging | BLOCKED (D1 حقيقي على staging) |  | |
+| P1-T00-01 | `NOT_DONE` | النشر على staging | BLOCKED (نشر staging) | **تاريخي:** الـ D1 IDs متسجلة في `wrangler.toml`، والنشر على staging اتعمل (آخر build 633503d7b071 بتاريخ ٤ ديسمبر ٢٠٢٦ ١٢:٥٧ ص) — الصف محتاج تحديث حالة | |
+| P1-T00-02 | `UNVERIFIED` | الـ API بيقرا ويكتب في D1 على staging | BLOCKED (D1 حقيقي على staging) | **تاريخي:** اتحقق حيًا على staging (فواتير وإشعارات دائنة حقيقية على D1 الـ staging) — الصف محتاج تحديث حالة | |
 | P1-T00-03 | `DONE` | npm test و npm run typecheck شغالين | — | عدّوا في مراجعة النهارده (محليًا) | |
 
 ### P1-T01 · ١. الأساس: العقود والأحداث والصلاحيات · `DONE` (تم)

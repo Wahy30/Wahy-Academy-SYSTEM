@@ -5,12 +5,13 @@ import { scopeFor, type Permission } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
 import { addDays, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { getLabels } from '../core/labels';
-import { childNames, countByStage, searchFamiliesForAssistant } from '../families/queries';
+import { scopeWhere, childNames, countByStage, searchFamiliesForAssistant } from '../families/queries';
 import { trialCountsForAssistant } from '../trials/queries';
 import { subscriptionCountsForAssistant } from '../subscriptions/queries';
 import { monthlyRevenueRows, overdueSummaryForAssistant } from '../billing/queries';
 import { listTaskRows } from '../tasks/queries';
 import { awaitingCount } from '../conversations/queries';
+import { overdueInvoicesText } from '../../shared/arabic';
 
 export const TOOL_LIST = [
   'find_family {"name": "جزء من اسم ولي الأمر"} — حالة أسرة: المرحلة، الأولوية، الخطوة الجاية، الأطفال',
@@ -42,12 +43,13 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
       const name = typeof args.name === 'string' ? args.name.trim().slice(0, 60) : '';
       if (name.length < 2) return 'محتاج جزء من الاسم (حرفين على الأقل).';
       const rows = await searchFamiliesForAssistant(db, a, name, 5);
-      if (!rows.length) return `مفيش كارت باسم «${name}» في الكروت اللي تقدر تشوفها.`;
+      if (!rows.length) return 'مفيش كارت بالاسم ده في الكروت اللي تقدر تشوفها.'; // تدقيق ٣١ High 1: ممنوع صدى مصطلح البحث — ممكن يكون اسم مش مسجل
       const stages = await getLabels(db, 'stages');
       const out: string[] = [];
+      const firstOnly = (n: string | null) => (n ?? '').trim().split(/\s+/)[0] ?? ''; // تدقيق ٣١ High 2: مفيش قص قبل الترميز — الاسم الكامل بيتحول لرمز [اسم…] في طبقة الستر
       for (const f of rows) {
-        const kids = await childNames(db, f.id);
-        out.push(`- ${f.parent_name ?? 'بدون اسم'} | المرحلة: ${stages.find((l) => l.key === f.stage_key)?.label ?? f.stage_key} | الأولوية: ${f.priority ?? '—'} | الخطوة الجاية: ${f.next_step ?? '—'} (${f.next_step_at ? f.next_step_at.slice(0, 16).replace('T', ' ') + ' UTC' : 'من غير ميعاد'}) | الأطفال: ${kids.join('، ') || '—'} | المسؤول: ${f.assignee_id === user.id ? 'أنت' : 'حد تاني'}${f.contact_opt_out ? ' | طالبة عدم التواصل' : ''}`);
+        const kids = (await childNames(db, f.id)).map(firstOnly).filter(Boolean);
+        out.push(`- ${firstOnly(f.parent_name) || 'بدون اسم'} | المرحلة: ${stages.find((l) => l.key === f.stage_key)?.label ?? f.stage_key} | الأولوية: ${f.priority ?? 'غير محدد'} | الخطوة الجاية: ${f.next_step ?? 'غير محدد'} (${f.next_step_at ? f.next_step_at.slice(0, 16).replace('T', ' ') + ' UTC' : 'من غير ميعاد'}) | الأطفال: ${kids.join('، ') || 'غير محدد'} | المسؤول: ${f.assignee_id === user.id ? 'أنت' : 'حد تاني'}${f.contact_opt_out ? ' | طالبة عدم التواصل' : ''}`);
       }
       return out.join('\n');
     }
@@ -77,7 +79,7 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
     case 'overdue': {
       if (scopeFor(user.role, 'billing.read') !== 'all') return DENIED;
       const rows = await overdueSummaryForAssistant(db, today);
-      return rows.length ? rows.map((r) => `${r.n} فاتورة متأخرة بإجمالي ${(Number(r.total) / 100).toFixed(2)} ${r.currency}`).join('، ') : 'مفيش فواتير متأخرة.';
+      return rows.length ? rows.map((r) => `${overdueInvoicesText(r.n)} بإجمالي ${(Number(r.total) / 100).toFixed(2)} ${r.currency}`).join('، ') : 'مفيش فواتير متأخرة.';
     }
     case 'my_tasks': {
       const a = auth(user.id, user.role, 'tasks.read'); if (!a) return DENIED;
@@ -85,8 +87,8 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
       return rows.length ? `${rows.length}${rows.length === 10 ? '+' : ''} مهمة مفتوحة عليك:\n` + rows.map((t) => `- ${t.type_key} — ميعادها ${t.due_at.slice(0, 16).replace('T', ' ')} UTC`).join('\n') : 'مفيش مهام مفتوحة عليك.';
     }
     case 'waiting': {
-      if (!auth(user.id, user.role, 'families.read')) return DENIED;
-      return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db)}`;
+      const a = auth(user.id, user.role, 'families.read'); if (!a) return DENIED;
+      return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db, scopeWhere(a, 'f.assignee_id'))}`; // بنطاق صلاحية المستخدم (عملاؤه بس لو نطاقه own)
     }
     default: return '';
   }

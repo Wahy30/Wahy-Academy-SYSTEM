@@ -15,7 +15,7 @@ describe('credit notes and linked refund', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     fetch = vi.fn(async (u: string) => {
       const url = String(u);
-      if (url.includes('/billing/invoices/' + INV + '/credit')) return json({ invoice: { id: INV, family_id: FAM, currency: 'USD', total: 12000, status: 'paid', settled: 12000, managed: true }, credited: 0, creditable: 12000, notes: [note(NOTE_MINE, 'user:fictional-owner'), note(NOTE_OTHER, 'user:fictional-admin')], reasons: ['correction', 'service_cancelled', 'other'] });
+      if (url.includes('/billing/invoices/' + INV + '/credit')) return json({ invoice: { id: INV, reference: 'INV/2026/00161', family_id: FAM, currency: 'USD', total: 12000, status: 'paid', settled: 12000, managed: true }, credited: 0, creditable: 12000, notes: [note(NOTE_MINE, 'user:fictional-owner'), note(NOTE_OTHER, 'user:fictional-admin')], reasons: ['correction', 'service_cancelled', 'other'] });
       if (url.includes('/billing/credit-notes')) return json({ credit_note_id: NOTE_MINE });
       if (url.includes('/allocations')) return json({ payment: { id: PAY, family_id: FAM, amount: 12000, currency: 'USD', paid_at: '2026-11-30T10:00:00.000Z', kind: 'payment', reversed: false, refunded: 0 }, allocations: [{ id: ALLOC, invoice_id: INV, amount: 12000 }] });
       if (url.includes('/billing/families/' + FAM + '/credit')) return json({ family_id: FAM, currency: 'USD', balance: 3000, lots: [{ id: LOT, source_type: 'credit_note', source_id: NOTE_OTHER, currency: 'USD', original_amount: 3000, balance: 3000, invoice_id: INV }] });
@@ -33,9 +33,12 @@ describe('credit notes and linked refund', () => {
   it('loads an invoice, drafts a note, and only another person can confirm a draft', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const sec = host.querySelector('[aria-labelledby="credit-h"]')!;
-    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="01J..."]')!, INV));
+    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="INV/2026/00161"]')!, INV));
     await act(async () => buttons(sec, 'هات بيانات الفاتورة')[0]!.click());
     expect(sec.textContent).toContain('مسودة (مستني تأكيد)');
+    // 0140 (أحمد 12:48 ص): بعد الجلب الخانة بتعرض رقم الفاتورة، والمعرّف الداخلي مبيظهرش في الشاشة.
+    expect(sec.querySelector<HTMLInputElement>('input[placeholder="INV/2026/00161"]')!.value).toBe('INV/2026/00161');
+    expect(sec.textContent).not.toContain(INV);
     const [mine, other] = buttons(sec, 'أكّد');
     expect(mine!.disabled).toBe(true); expect(other!.disabled).toBe(false);
     await act(async () => other!.click());
@@ -48,8 +51,11 @@ describe('credit notes and linked refund', () => {
   it('a refund approval from a credit lot sends the lot and the one allocation on that invoice', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const sec = host.querySelector('[aria-labelledby="refund-h"]')!;
-    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="01J..."]')!, PAY));
+    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="PAY/2026/00001"]')!, PAY));
     await act(async () => buttons(sec, 'هات بيانات الدفعة')[0]!.click());
+    // زر «موافقة جديدة» هو اللي بيولّد مفتاح الثبات صراحة (دوت round70 ثانيًا) — من غيره مفيش زر اعتماد، والضغط عليه بيفضي الحقول فبيتحصل قبل تعبئتها.
+    expect(buttons(sec, 'وافق على المرتجع')).toHaveLength(0);
+    await act(async () => buttons(sec, 'موافقة جديدة')[0]!.click());
     const selects = sec.querySelectorAll<HTMLSelectElement>('select');
     await act(async () => setValue(selects[0]!, LOT));
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '40'));
@@ -57,6 +63,11 @@ describe('credit notes and linked refund', () => {
     expect(buttons(sec, 'وافق على المرتجع')[0]!.disabled).toBe(true); // 40 > lot balance 30
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '30'));
     await act(async () => buttons(sec, 'وافق على المرتجع')[0]!.click());
-    expect(posted('/billing/refund-approvals')[0]!.body).toMatchObject({ payment_id: PAY, amount: 3000, credit_lot_id: LOT, allocations: [{ allocation_id: ALLOC, amount: 3000 }], requester_user_id: 'fictional-admin' });
+    const sent = posted('/billing/refund-approvals')[0]!.body;
+    expect(sent).toMatchObject({ payment_id: PAY, amount: 3000, credit_lot_id: LOT, allocations: [{ allocation_id: ALLOC, amount: 3000 }], requester_user_id: 'fictional-admin' });
+    expect(sent.idempotency_key).toBeTruthy();
+    // بعد النجاح الكود ظاهر والإرسال مقفول، وموافقة تانية محتاجة «موافقة جديدة».
+    expect(buttons(sec, 'وافق على المرتجع')).toHaveLength(0);
+    expect(buttons(sec, 'موافقة جديدة')).toHaveLength(1);
   });
 });

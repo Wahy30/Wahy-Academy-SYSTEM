@@ -79,7 +79,10 @@ export const runDriveBackup: JobRunner = async (job: JobRecord, ctx: HandlerCtx)
     const c = JSON.parse(job.cursor) as Cursor, names = await tables(db), out: Record<string, { offset: number; rows: unknown[] }> = {};
     let budget = ROW_BUDGET, t = c.t, off = c.off, visited = 0, taken = 0;
     while (t < names.length && budget > 0 && visited < TABLES_PER_BATCH) {
-      const name = names[t]!, rows = (await db.prepare(`SELECT * FROM ${quote(name)} ORDER BY rowid LIMIT ?1 OFFSET ?2`).bind(budget, off).all()).results;
+      const name = names[t]!;
+      let rows = (await db.prepare(`SELECT * FROM ${quote(name)} ORDER BY rowid LIMIT ?1 OFFSET ?2`).bind(budget, off).all()).results as Record<string, unknown>[];
+      // الـ BLOB (لوجو الأكاديمية) مبينج JSON.stringify — بيتخزن base64 بعلامة واضحة وبيرجع X'..' في الـ restore.
+      if (name === 'academy_assets') rows = rows.map((r) => { const b = r.bytes; const u8 = b instanceof ArrayBuffer ? new Uint8Array(b) : b instanceof Uint8Array ? b : Array.isArray(b) ? Uint8Array.from(b as number[]) : null; let b64: string | null = null; if (u8) { let bin = ''; for (let o = 0; o < u8.byteLength; o += 8192) bin += String.fromCharCode(...u8.subarray(o, o + 8192)); b64 = btoa(bin); } return { ...r, bytes: b64 ? { __blob_b64: b64 } : null }; });
       out[name] = { offset: off, rows }; budget -= rows.length; taken += rows.length; visited++;
       if (rows.length < ROW_BUDGET && budget > 0) { t++; off = 0; } else off += rows.length;
     }

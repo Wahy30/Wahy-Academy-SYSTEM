@@ -53,7 +53,7 @@ async function paid(f:string,i:string,n:number,instant=at){const input=paymentIn
 const backfill=(p:string)=>backfillLedgerSource(ctx(),{source_type:'payment',source_id:p});
 it('AUD-004 preserves exact receipt replay even after a prohibited snapshot edit attempt',async()=>{
     await resetFamilies();await enable('invoice','payment');const f=await fixture(),i=await invoice(f),p=await paid(f.f,i.id,100);await backfill(p.payment_id);
-    const expected={payment_id:p.payment_id,amount:p.amount,currency:p.currency,allocations:p.allocations},before=await allocationSnapshot(p.payment_id);
+    const expected={payment_id:p.payment_id,reference:p.reference,amount:p.amount,currency:p.currency,allocations:p.allocations},before=await allocationSnapshot(p.payment_id);
     expect(before,'AUD-004 initial snapshot').toMatchObject({invoice_id:i.id,amount:100,invoice_status_after:'partial'});
     expect(await record(ctx(),p.input),'AUD-004 unmodified replay control').toEqual(expected);
     const err=await capture(()=>run("UPDATE payment_allocations SET invoice_status_after='paid' WHERE id=?1",before.id));
@@ -70,5 +70,5 @@ it('AUD-004 preserves exact receipt replay even after a prohibited snapshot edit
     const downgrade=await capture(()=>run("UPDATE payment_allocations SET invoice_status_after='partial' WHERE id=?1",settled.id));
     assertAllocationRefusal(downgrade,'AUD-004 paid snapshot downgrade');
     expect(await allocationSnapshot(final.payment_id)).toEqual(settled);
-    expect(await record(ctx(),final.input)).toEqual({payment_id:final.payment_id,amount:final.amount,currency:final.currency,allocations:final.allocations});
+    expect(await record(ctx(),final.input)).toEqual({payment_id:final.payment_id,reference:expect.stringMatching(/^PAY\/\d{4}\/\d{5}$/),amount:final.amount,currency:final.currency,allocations:final.allocations});
   },timeout);

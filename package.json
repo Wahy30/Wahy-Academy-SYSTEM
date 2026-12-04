@@ -11,8 +11,8 @@
     "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
     "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production",
     "db:seed:staging": "wrangler d1 execute DB --remote --env staging --file seeds/staging-prices.sql",
-    "deploy:api:staging": "wrangler deploy --env staging",
-    "deploy:api:production": "wrangler deploy --env production",
+    "deploy:api:staging": "wrangler deploy --env staging --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
+    "deploy:api:production": "wrangler deploy --env production --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
     "test": "vitest run && npm run test:web",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
     "test:web": "vitest run --config vitest.web.config.ts"

@@ -33,7 +33,7 @@ export function preview(input:DraftInput,policy:Policy):Preview{
   if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم غير متاحة.');
   const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(!validId(input.family_id))return fail('راجع الأسرة.');
   if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('لا يمكن جمع اشتراكات بعملات مختلفة في فاتورة واحدة.');
-  if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختر من اشتراك واحد إلى ٢٠ اشتراكًا وراجع الخصم.');
+  if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختر من اشتراك واحد إلى 20 اشتراكًا وراجع الخصم.');
   const seen=new Set<string>();let subtotal=0,lineTotal=0;
   const lines:Facts['lines']=[];
   for(const l of input.lines){if(!validId(l.subscription_id)||seen.has(l.subscription_id)||!minor(l.amount,1)||!discountOk(l.discount))return fail('راجع مبالغ البنود والخصومات.');
@@ -44,7 +44,8 @@ export function preview(input:DraftInput,policy:Policy):Preview{
   lines.sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
   const invoice_discount=discountAmount(input.discount,subtotal-lineTotal);if(invoice_discount>subtotal-lineTotal)return fail('خصم الفاتورة أكبر من صافي البنود.');
   const discount_total=lineTotal+invoice_discount,total=subtotal-discount_total;if(total<=0)return fail('صافي الفاتورة يجب أن يكون أكبر من صفر.');
-  if(BigInt(discount_total)*10000n>BigInt(subtotal)*BigInt(policy.cap_bps))return fail('إجمالي الخصم يتجاوز الحد المسموح من الخادم.');
+  if(BigInt(discount_total)*10000n>BigInt(subtotal)*BigInt(policy.cap_bps))return fail('إجمالي الخصم يتجاوز الحد المسموح من النظام.');
+  // قاعدة توزيع خصم الفاتورة الحالية: بالترتيب (ترتيب البنود في الفاتورة)، كل بند بياخد لحد قيمته بعد خصم البند، والباقي بيروح للي بعده. مش بالنسبة؛ لو حد عايز توزيع نسبي ده قرار منتج.
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
   return {ok:true,facts:{family_id:input.family_id,period_start:input.period_start,period_end:input.period_end,due_date:input.due_date,currency:input.currency,subtotal,discount_mode:input.discount.mode,discount_value:input.discount.value,invoice_discount,discount_total,total,cap_bps:policy.cap_bps,lines}};
 }

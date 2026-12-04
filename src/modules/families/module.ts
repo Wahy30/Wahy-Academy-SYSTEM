@@ -26,9 +26,11 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/families', handler: 'list', permission: 'families.read' },
     { method: 'GET', path: '/families/lost', handler: 'lost', permission: 'families.read' },
     { method: 'GET', path: '/families/lookup', handler: 'lookup', permission: 'families.phones.read' },
+    { method: 'GET', path: '/families/names', handler: 'names', permission: 'families.read' },
     { method: 'GET', path: '/families/:id', handler: 'get', permission: 'families.read' },
     { method: 'POST', path: '/families', handler: 'create', permission: 'families.write' },
     { method: 'PATCH', path: '/families/:id', handler: 'update', permission: 'families.write' },
+    { method: 'POST', path: '/families/backfill-opt-out-suppression', handler: 'backfillOptOutSuppression', permission: 'families.write' },
     { method: 'POST', path: '/families/:id/opt-out', handler: 'optOut', permission: 'families.write' },
     { method: 'POST', path: '/families/:id/contacts', handler: 'addContact', permission: 'families.write' },
     { method: 'PATCH', path: '/families/:id/contacts/:contactId', handler: 'updateContact', permission: 'families.write' },
@@ -57,10 +59,10 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/families/:id/anonymize', handler: 'anonymize', permission: 'families.anonymize' },
   ],
   tables: [
-    'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
-    'ads_attribution', 'preapproved_map', 'referrals', 'referral_asks', 'testimonial_consents', 'import_family_rows', 'import_child_rows', 'old_chat_batches', 'old_chats',
+    'families', 'family_contacts', 'family_stage_events', 'children', 'qualification_answers', 'family_objections',
+    'ads_attribution', 'preapproved_map', 'referrals', 'referral_asks', 'testimonial_consents', 'import_family_rows', 'import_child_rows', 'old_chat_batches', 'old_chats', 'opt_out_suppression',
   ],
-  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'whatsapp.familyResolved', 'consent.testimonialGiven', 'consent.testimonialWithdrawn'],
+  emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'whatsapp.familyResolved', 'consent.testimonialGiven', 'consent.testimonialWithdrawn', 'families.optOutSuppressionBackfilled'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
   handles: { 'family.stageChanged': 'onStageChanged', 'whatsapp.messageReceived': 'onWhatsappMessage', 'family.prioritySuggested': 'onPrioritySuggested', 'referral.askSuggested': 'onReferralAskSuggested', 'family.optOutRequested': 'onOptOutRequested' },
 };

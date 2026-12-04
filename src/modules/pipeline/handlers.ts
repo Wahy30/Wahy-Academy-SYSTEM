@@ -55,7 +55,7 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
     [id, final, tgt.stage_key, win, at, tx.actor, tgt.last_history_id],
     { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: final, from_stage_key: tgt.stage_key, to_stage_key: win, merged_from_family_id: S, prev_id: tgt.last_history_id } },
   );
-  tx.emit('family.stageChanged', { familyId: final, from: tgt.stage_key, to: win, at });
+  tx.emit('family.stageChanged', { familyId: final, from: tgt.stage_key, to: win, at, source: 'event' });
 };
 
 /** المرحلة الأبعد بين الاتنين: المفتوحة تكسب على المقفولة، وبين المفتوحتين الأبعد في FUNNEL_ORDER. */
@@ -121,7 +121,7 @@ async function advanceTo(target: StageKey, familyId: string, eventAt: string, { 
     [id, fam, cur.stage_key, target, at, tx.actor, cur.last_history_id],
     { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: fam, from_stage_key: cur.stage_key, to_stage_key: target, prev_id: cur.last_history_id } },
   );
-  tx.emit('family.stageChanged', { familyId: fam, from: cur.stage_key, to: target, at });
+  tx.emit('family.stageChanged', { familyId: fam, from: cur.stage_key, to: target, at, source: 'event' });
 }
 
 export const onTrialBooked: EventHandler<'trial.booked'> = async (event, ctx) => advanceTo('trial_booked', event.payload.familyId, event.at, ctx);
@@ -178,5 +178,5 @@ export const onPaymentRecorded: EventHandler<'payment.recorded'> = async (event,
     [id, fam, cur.stage_key, at, tx.actor, cur.last_history_id],
     { entity: 'stage_history', entityId: id, action: 'create', after: { family_id: fam, from_stage_key: cur.stage_key, to_stage_key: 'paid', prev_id: cur.last_history_id } },
   );
-  tx.emit('family.stageChanged', { familyId: fam, from: cur.stage_key, to: 'paid', at });
+  tx.emit('family.stageChanged', { familyId: fam, from: cur.stage_key, to: 'paid', at, source: 'event' });
 };

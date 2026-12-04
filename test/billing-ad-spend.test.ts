@@ -11,7 +11,7 @@ import { createAdSpendAccount,configureAdSpendAccount,readAdSpendAccount,ingestA
 import { backfillAdSpend,postDeferredAdSpend,readAdSpendDay,AD_SPEND_CATEGORY_KEY } from '../src/modules/billing/ad-spend-ledger';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
-import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
+import { reconcileLedger,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
 import { resetFamilies } from './support/families-harness';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14',early='2026-01-15T09:00:00.000Z',later='2026-01-15T10:00:00.000Z',latest='2026-01-15T11:00:00.000Z';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
@@ -121,6 +121,21 @@ describe('Phase G2 accounting adapter',()=>{
     expect(await readDay(a)).toMatchObject({ledger_total:1000,unposted_difference:0,pending_entries:0});
     expect(await reconcile()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
   });
+  it('QA-I28 ad spend: owner posts the missing journal of spend recorded while the source was off; audited with reason, replay-safe',async()=>{
+    const a=await account(),id=await entry(a,1000);
+    const input={source_type:'ad_spend',source_id:id,reason:'الإعلان اتسجل والمصدر مقفول'};
+    await expect(postMissingJournal(ctx(owner),input)).rejects.toMatchObject({code:'conflict'});// source still off
+    await enableSpend();
+    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
+    await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
+    await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
+    const r=await postMissingJournal(ctx(admin),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
+    expect((await reconcile()).filter(i=>i.source_id===id)).toEqual([]);
+    const audit=(await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='ad_spend_postings' AND entity_id=?1").bind(id).all<{after_json:string}>()).results;
+    expect(audit).toHaveLength(1);expect(audit[0]!.after_json).toContain('الإعلان اتسجل');expect(audit[0]!.after_json).toContain('backfill_reason');
+    const stable=await snapshot();await postMissingJournal(ctx(owner),input);expect(await snapshot()).toEqual(stable);
+    expect(await readDay(a)).toMatchObject({ledger_total:1000,unposted_difference:0,pending_entries:0});
+  });
   it('positive and negative restatements post exact signed expense and payable movements; manual source is separately visible',async()=>{
     const a=await account();await enableSpend();
     const base=await entry(a,1000),up=await entry(a,1200,later),down=await entry(a,900,latest),m=await enterManualAdSpend(ctx(),manual(a,80,'adjustment','correction'));
@@ -219,7 +234,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,0,'adjustment','correction')),'nonzero adjustment and reason required','validation');
     await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,10,'adjustment','correction')),'adjustment requires existing base');
     await enterManualAdSpend(ctx(),v);
-    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100)),'manual base not permitted');
+    await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100)),'manual base already recorded for this day: use an adjustment');
     await rejectedMessage(()=>enterManualAdSpend(ctx(),manual(a,100,'base',null,day,'account')),'account and campaign totals cannot mix');
     const adj=manual(a,20,'adjustment','correction'),r=await enterManualAdSpend(ctx(),adj);
     await rejectedMessage(()=>enterManualAdSpend(ctx(),{...adj,reason_code:'other'}),'manual spend replay differs');
@@ -243,7 +258,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
   });
   it('zero is read-only even with source enabled; disabled source and open-period deferral reject specifically',async()=>{
     const a=await account(),z=await entry(a,0),id=await entry(await account(),100);
-    await rejectedMessage(()=>backfillAdSpend(ctx(),id),'correction ledger source disabled');
+    await rejectedMessage(()=>backfillAdSpend(ctx(),id),'ad_spend ledger source disabled');
     await rejectedMessage(()=>defer(z,now),'zero spend needs no deferral');
     await enableSpend();await rejectedMessage(()=>defer(id,feb),'original ad spend period is open');
     const stable=await snapshot();expect(await backfillAdSpend(ctx(),z)).toEqual({journal_id:null,inserted:false});expect(await snapshot()).toEqual(stable);

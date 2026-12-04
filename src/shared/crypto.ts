@@ -25,6 +25,14 @@ export async function sha256Hex(s: string): Promise<string> {
   return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** HMAC-SHA256 hex بمفتاح base64 (pepper). المفتاح بيتقرأ من secret، مش من الريبو. */
+export async function hmacSha256Hex(keyB64: string, msg: string): Promise<string> {
+  const raw = Uint8Array.from(atob(keyB64), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const d = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
+  return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** مقارنة بوقت ثابت (مش بتقف عند أول فرق). */
 export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -88,4 +96,20 @@ export async function decryptSecret(sealed: string, keyB64: string | undefined, 
   if (v !== 'v1' || !iv || !ct) throw new Error('bad sealed secret');
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64url(iv), additionalData: enc.encode(aad) }, await aesKey(keyB64), fromB64url(ct));
   return new Uint8Array(pt);
+}
+
+/** Unbiased random string from an alphabet (max 256 symbols): rejection sampling, so no symbol is likelier than another (a plain `byte % n` favours the first symbols when n does not divide 256). `source` is injectable for tests only. */
+export function randomFromAlphabet(alphabet: string, length: number, source: (n: number) => Uint8Array = randomBytes): string {
+  const n = alphabet.length;
+  if (n < 2 || n > 256 || !Number.isInteger(length) || length < 0) throw new Error('invalid alphabet or length');
+  const limit = 256 - (256 % n); // bytes at or above this are rejected
+  let out = '';
+  while (out.length < length) {
+    for (const b of source(Math.max(16, (length - out.length) * 2))) {
+      if (b >= limit) continue;
+      out += alphabet[b % n];
+      if (out.length === length) break;
+    }
+  }
+  return out;
 }

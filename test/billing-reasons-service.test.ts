@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // 3B: catalog-backed rejections through HTTP, real D1 guards and fictional data only.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -28,7 +29,7 @@ async function fixture(){
   return {f,i,id:r.request_id};
 }
 const reject=(id:string,body:unknown,db=env.DB)=>call(frt,'POST',path+'/'+id+'/reject',{role:'admin',body,envOverride:{DB:db}});
-async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});}
+async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message);}
 async function unchanged(fn:()=>Promise<Response>,status=409,code='conflict',message=reasonConflict){
   const before=await snapshot();await error(await fn(),status,code,message);expect(await snapshot()).toEqual(before);
 }

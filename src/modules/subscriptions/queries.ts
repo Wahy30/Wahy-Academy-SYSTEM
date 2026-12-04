@@ -128,8 +128,18 @@ export const IMPORT_PACKAGE_SQL = 'SELECT 1 FROM packages WHERE id=?1 AND active
 
 // ---------- النطاق ----------
 
+/** المبيعات: الاشتراكات والحصص وتقارير التقدم للأسر المسندة للحساب ده بس (الإسناد من families.assignee_id)، بغض النظر عن نطاق الصلاحية. غير المبيعات: null. */
+export function salesFamilyScope(auth: Authorization, alias: string, index?: number): { sql: string; params: unknown[] } | null {
+  const p = auth.principal;
+  if (p.kind !== 'user' || p.role !== 'sales') return null;
+  // Only narrows a read scope the role really has ('all' or 'own'); it never widens a denied or narrower scope.
+  if (auth.scope !== 'all' && auth.scope !== 'own') return null;
+  return { sql: `${alias}.family_id IN (SELECT id FROM families WHERE assignee_id = ${index ? '?' + index : '?'} AND deleted_at IS NULL)`, params: [p.userId] };
+}
 /** نطاق الاشتراكات: all ← الكل · own + مدرس ← اشتراكات ملفه · غير كده ← ولا صف. */
 export function subscriptionScopeWhere(auth: Authorization, alias = 'subscriptions'): { sql: string; params: unknown[] } {
+  const own = salesFamilyScope(auth, alias);
+  if (own) return own;
   if (auth.scope === 'all') return { sql: '1 = 1', params: [] };
   const p = auth.principal;
   if (auth.scope === 'own' && p.kind === 'user' && p.role === 'teacher') return { sql: `${alias}.teacher_id IN (${TEACHER_IDS_OF_USER_SQL})`, params: [p.userId] };
@@ -378,7 +388,7 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
     db
       .prepare(
         `SELECT s.id, s.child_id, s.start_date, s.end_date, s.stop_reason_key, s.replaces_subscription_id, s.pause_released_on, p.lesson_minutes, p.lessons_per_week,
-                op.lesson_minutes AS old_minutes, op.lessons_per_week AS old_per_week
+                op.lesson_minutes AS old_minutes, op.lessons_per_week AS old_per_week, o.start_date AS old_start
          FROM subscriptions s JOIN packages p ON p.id = s.package_id
          LEFT JOIN subscriptions o ON o.id = s.replaces_subscription_id LEFT JOIN packages op ON op.id = o.package_id
          WHERE s.deleted_at IS NULL AND s.start_date < ?2 AND (s.end_date IS NULL OR s.end_date >= ?1) LIMIT ?3`,
@@ -390,11 +400,11 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
       )
       .bind(from, to, limit),
   ]);
-  const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; pause_released_on: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null }[];
+  const rows = subs!.results as { id: string; child_id: string; start_date: string; end_date: string | null; stop_reason_key: string | null; replaces_subscription_id: string | null; pause_released_on: string | null; lesson_minutes: number; lessons_per_week: number; old_minutes: number | null; old_per_week: number | null; old_start: string | null }[];
   if (maxRows !== undefined && (rows.length > maxRows || (taught!.results[0] as { count: number }).count > maxRows)) throw new HoursReportLimitError('hours report source limit exceeded');
   const openDay = addDays(ms, -1);
   const closeDay = addDays(next, -1);
-  let open = 0, close = 0, reservedClose = 0, fresh = 0, upgrades = 0, lost = 0, reductions = 0, erased = 0;
+  let open = 0, close = 0, reservedClose = 0, fresh = 0, upgrades = 0, lost = 0, lostFromOpen = 0, reductions = 0, reductionsFromOpen = 0, erased = 0;
   let changesCount = 0;
   const openKids = new Set<string>();
   const closeKids = new Set<string>();
@@ -412,7 +422,7 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
       if (r.replaces_subscription_id && r.old_minutes !== null) {
         const delta = h - monthlyHours(r.old_minutes, r.old_per_week!);
         if (delta > 0) upgrades += delta;
-        else reductions += -delta;
+        else { reductions += -delta; if (r.old_start !== null && r.old_start <= openDay) reductionsFromOpen += -delta; } // churn counts a reduction only when the replaced subscription was in the opening base
       } else fresh += h;
     }
     const endsHere = !!r.end_date && r.end_date >= ms && r.end_date < next;
@@ -422,6 +432,7 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
     if (endsHere && r.stop_reason_key === ERASED_STOP_REASON) erased += h;
     else if (endsHere && r.stop_reason_key !== SYSTEM_STOP_REASON) {
       lost += h;
+      if (activeOn(openDay)) lostFromOpen += h; // churn counts only hours that were in the opening base
       lostKids.add(r.child_id);
       const k = r.stop_reason_key ?? 'other';
       const b = byReason.get(k) ?? { count: 0, hours: 0 };
@@ -442,10 +453,13 @@ export async function hoursReport(db: D1Database, month: string, maxRows?: numbe
     upgrade_hours: round2(upgrades),
     stopped_hours: round2(stopped),
     lost_hours: round2(lost),
+    lost_from_opening_hours: round2(lostFromOpen),
+    lost_in_month_hours: round2(lost - lostFromOpen),
+    reduction_from_opening_hours: round2(reductionsFromOpen),
     reduction_hours: round2(reductions),
     erased_hours: round2(erased),
     changes_count: changesCount,
-    hours_churn_percent: open ? round2((stopped * 100) / open) : null,
+    hours_churn_percent: open ? round2(((lostFromOpen + reductionsFromOpen) * 100) / open) : null, // opening-base hours that stopped or were reduced ÷ opening hours; stopped_hours stays the raw total
     students_active_start: openKids.size,
     students_stopped: studentsStopped,
     student_churn_percent: openKids.size ? round2((studentsStopped * 100) / openKids.size) : null,
@@ -564,7 +578,7 @@ export async function progressReportMessage(db: D1Database, reportId: string): P
   const first = (r.child_name ?? '').trim().split(/\s+/)[0] || '';
   const lines = [
     `تقرير شهر ${r.month}${first ? ' — ' + first : ''}`,
-    r.memorized_from || r.memorized_to ? `الحفظ: من ${r.memorized_from ?? '—'} إلى ${r.memorized_to ?? '—'}` : null,
+    r.memorized_from || r.memorized_to ? `الحفظ:${r.memorized_from ? ' من ' + r.memorized_from : ''}${r.memorized_to ? ' إلى ' + r.memorized_to : ''}` : null,
     `التقييم: ${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}`,
     r.surah_completed ? 'ما شاء الله، ختم سورة هذا الشهر.' : null,
     r.teacher_notes && r.teacher_notes !== '[REDACTED]' ? `ملاحظات المعلم: ${r.teacher_notes}` : null,

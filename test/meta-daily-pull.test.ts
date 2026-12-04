@@ -39,12 +39,17 @@ describe('fake daily Meta spend, existing manual/CSV store',()=>{
     await runDaily(local,runtime(),now);await runDaily({...local,APP_ENV:'staging'},runtime(client),now);await runDaily({...local,APP_ENV:'production'},runtime(client),now);
     expect(log).toHaveBeenCalledWith('meta daily spend: not configured');expect(client.calls).toEqual([]);expect((await jobs()).results).toEqual([]);expect((await spend()).results).toEqual([]);
   });
+  it('manual ad spend is owner-only: marketing and admin get 403 and nothing is written',async()=>{
+    const rt=runtime(new FakeMetaInsightsClient(sample));
+    for(const role of ['marketing','admin'] as const){const res=await call(rt,'POST','/api/meta/spend',{role,body:manual});expect(res.status).toBe(403);}
+    expect((await spend()).results).toEqual([]);
+  });
   it('Cairo yesterday, repeat daily and job tick are idempotent; manual re-entry uses same row',async()=>{
     const client=new FakeMetaInsightsClient(sample),rt=runtime(client),before=await audits(),ledgerBefore=await billing(),id=await queue(rt);
     expect(await queue(rt)).toBe(id);expect(await runJobBatch(local,rt,id,now)).toBe('done');expect(await runJobBatch(local,rt,id,now)).toBe('skipped');expect(await queue(rt)).toBe(id);
     expect(client.calls).toEqual([['usd',date]]);expect((await jobs()).results[0]).toMatchObject({status:'done',cursor:'observed',progress:1});
     expect((await spend()).results).toEqual([manual]);expect(await audits()-before).toBe(1);expect(await billing()).toBe(ledgerBefore);
-    const res=await call(rt,'POST','/api/meta/spend',{role:'marketing',body:manual});expect(res.status).toBe(200);expect(await res.json()).toEqual({inserted:0,skipped:1});
+    const res=await call(rt,'POST','/api/meta/spend',{role:'owner',body:manual});expect(res.status).toBe(200);expect(await res.json()).toEqual({inserted:0,skipped:1});
   });
   it('queues and stores spend under the completed Meta account date', async () => {
     const client = Object.assign(new FakeMetaInsightsClient(sample), {
@@ -59,7 +64,7 @@ describe('fake daily Meta spend, existing manual/CSV store',()=>{
     expect((await spend()).results).toEqual([{...manual, date: '2026-01-13'}]);
   });
   it('manual existing row is reused, not reinserted',async()=>{
-    const rt=runtime(new FakeMetaInsightsClient(sample)),res=await call(rt,'POST','/api/meta/spend',{role:'marketing',body:manual});expect(res.status).toBe(200);
+    const rt=runtime(new FakeMetaInsightsClient(sample)),res=await call(rt,'POST','/api/meta/spend',{role:'owner',body:manual});expect(res.status).toBe(200);
     const before=await audits(),id=await queue(rt);expect(await runJobBatch(local,rt,id,now)).toBe('done');
     expect((await jobs()).results[0]).toMatchObject({cursor:'observed',progress:0});expect((await spend()).results).toEqual([manual]);expect(await audits()).toBe(before);
   });
@@ -75,7 +80,7 @@ describe('fake daily Meta spend, existing manual/CSV store',()=>{
     expect(await count('SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?1','job_failed:'+id)).toBe(1);
   });
   it('conflicting manual amount is never overwritten',async()=>{
-    const rt=runtime(new FakeMetaInsightsClient(sample)),res=await call(rt,'POST','/api/meta/spend',{role:'marketing',body:{...manual,spend:999}});expect(res.status).toBe(200);
+    const rt=runtime(new FakeMetaInsightsClient(sample)),res=await call(rt,'POST','/api/meta/spend',{role:'owner',body:{...manual,spend:999}});expect(res.status).toBe(200);
     const before=await audits(),id=await queue(rt);await exhaust(rt,id);expect((await spend()).results).toEqual([{...manual,spend:999}]);expect(await audits()).toBe(before);
   });
   it('blocks the fake pull when a normalized Meta account already exists',async()=>{

@@ -12,6 +12,7 @@ export const EVENT_NAMES = [
   'family.merged', // مهمة ٣: كل وحدة فيها family_id تنقل صفوفها من source لـ target
   'family.mergeAuditRedaction', // post-commit erasure cleanup for a delayed merge
   'family.anonymized', // مهمة ٣: كل وحدة تمسح البيانات الشخصية عندها للأسرة دي
+  'families.optOutSuppressionBackfilled', // م112/P1: تشغيلة الملء الرجعي لسجل الكبت (أرقام فقط)
   'trial.booked',
   'trial.rescheduled',
   'trial.attended',
@@ -45,6 +46,9 @@ export const EVENT_NAMES = [
   'payment.refunded',
   'task.created',
   'task.escalated',
+  // بند الاستعادة ١: كود استعادة اتصدر أو اتسترد مُعلَّم ← tasks بترفع تنبيه نظام.
+  'auth.resetCodeIssued',
+  'auth.resetCodeFlagged',
   'whatsapp.messageReceived', // مرحلة ٢
   'whatsapp.windowExpiring', // مرحلة ٢
   // المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦): families ربطت رسالة برقم جديد بكارت (اتعمل أو اتلقى) ← conversations تربط سجل الرسايل.
@@ -76,13 +80,14 @@ export function isEventName(x: string): x is EventName {
 export interface EventPayloads {
   'family.created': { familyId: Ulid };
   'family.updated': { familyId: Ulid; fields: string[] };
-  'family.stageChanged': { familyId: Ulid; from: StageKey | null; to: StageKey; at: IsoDateTime };
+  'family.stageChanged': { familyId: Ulid; from: StageKey | null; to: StageKey; at: IsoDateTime; source?: 'event' | 'direct' };
   'family.qualified': { familyId: Ulid };
   'family.lost': { familyId: Ulid; reasonKey: string };
   'family.disqualified': { familyId: Ulid; reasonKey: string };
   'family.prioritySuggested': { familyId: Ulid; priority: 'hot' | 'warm' | 'cold'; /** مفتاح من PRIORITY_REASON_KEYS (مفيش نص حر في الأحداث). */ reason: string };
   'family.merged': { targetFamilyId: Ulid; sourceFamilyId: Ulid };
   'family.anonymized': { familyId: Ulid };
+  'families.optOutSuppressionBackfilled': { at: IsoDateTime; families: number; rows: number; skipped: number; unrecoverableAnonymized: number; unhashable: number };
   'family.mergeAuditRedaction': { familyId: Ulid; unit: 'subscriptions' | 'pipeline' | 'trials' };
   'trial.booked': { trialId: Ulid; familyId: Ulid; childId: Ulid; teacherId: Ulid; startsAt: IsoDateTime };
   'trial.rescheduled': { trialId: Ulid; familyId: Ulid; newTrialId: Ulid };
@@ -124,6 +129,9 @@ export interface EventPayloads {
   'payment.refunded': { paymentId: Ulid; familyId: Ulid; amountMinor: number; currency: string };
   'task.created': { taskId: Ulid; typeKey: string };
   'task.escalated': { taskId: Ulid };
+  /** بند الاستعادة ١: ids بس — مفيش كود ولا نص حر في الحدث. issuedBy = مُصدر الكود (للمطابقة في التنبيه المُعلَّم). */
+  'auth.resetCodeIssued': { codeId: Ulid; userId: Ulid; issuedBy: Ulid };
+  'auth.resetCodeFlagged': { codeId: Ulid; userId: Ulid; issuedBy: Ulid };
   'whatsapp.messageReceived': { messageId: Ulid; familyId: Ulid | null };
   'whatsapp.windowExpiring': { familyId: Ulid; windowUntil: IsoDateTime };
   'whatsapp.familyResolved': { messageId: Ulid; familyId: Ulid; created: boolean };

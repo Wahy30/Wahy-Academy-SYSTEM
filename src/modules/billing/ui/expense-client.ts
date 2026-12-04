@@ -26,7 +26,7 @@ export function parseSpendMinor(input:string,kind:'base'|'adjustment'):number|nu
  const n=parseMinor(s.startsWith('-')?s.slice(1):s);return n===null?null:s.startsWith('-')?-n:n;
 }
 export const minorInput=(n:number)=>{const x=BigInt(n);return String(x/100n)+'.'+String(x%100n).padStart(2,'0');};
-export interface Category{code:string;label:string}
+export interface Category{code:string;label:string;number?:string|null}
 export interface Account{id:string;label:string;currency:Currency;sync_start_date:string|null}
 export interface ExpenseFacts{category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string;receipt_ref:'internal_receipt'|null}
 export interface ManualSpend{account_id:string;day:string;campaign_key:'account';currency:Currency;amount:number;kind:'base'|'adjustment';reason_code:string|null;idempotency_key:string}
@@ -37,18 +37,31 @@ export type WriteResult={kind:'expense';ack:ExpenseAck;terminal:boolean}|{kind:'
 export type Loaded<T>={kind:'ready';value:T}|{kind:'unavailable'|'error';message:string};
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),malformed=()=>new HttpError(500,'internal');
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw malformed();return v as Record<string,unknown>;}
-export const EXPENSE_CONFLICTS:Readonly<Record<string,string>>={"expense replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","expense draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","expense period locked; explicit deferral required":"الفترة المحاسبية مغلقة. لا يمكن ترحيل المصروف؛ لا يوجد تأجيل تلقائي.","ad spend period locked":"الفترة المحاسبية مغلقة. لا يمكن تسجيل الصرف الإعلاني لهذا اليوم.","manual spend replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع سجل الصرف الإعلاني.","manual base not permitted":"لا يُسمح بتسجيل إجمالي أساسي يدوي لهذا اليوم. راجع السجل.","adjustment requires existing base":"التسوية تحتاج سجل صرف أساسيًا مؤهلًا. راجع السجل.","correction ledger source disabled":"الترحيل لدفتر الحسابات مقفول لنوع العملية دي، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات»."};
+export const EXPENSE_CONFLICTS:Readonly<Record<string,string>>={"expense replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","expense draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","expense period locked; explicit deferral required":"الفترة المحاسبية مغلقة. لا يمكن ترحيل المصروف؛ لا يوجد تأجيل تلقائي.","ad spend period locked":"الفترة المحاسبية مغلقة. لا يمكن تسجيل الصرف الإعلاني لهذا اليوم.","manual spend replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع سجل الصرف الإعلاني.","manual base not permitted":"اليوم ده داخل فترة المزامنة التلقائية من ميتا للحساب، فالصرف بييجي منها بس ومينفعش يتسجّل يدوي.","manual base already recorded for this day: use an adjustment":"في صرف أساسي متسجل قبل كده لنفس الحساب واليوم والحملة، والأساسي بيتسجل مرة واحدة بس. لو الرقم محتاج تعديل سجّل «تسوية» بالفرق مع السبب.","ad spend changed; retry exact request":"سجل الصرف اتغيّر أثناء الحفظ. حدّث الصفحة وراجع الأرقام الأول؛ لو في صرف أساسي اتسجل خلاص سجّل «تسوية» بالفرق بدل ما تعيد الأساسي.","adjustment requires existing base":"التسوية تحتاج سجل صرف أساسيًا مؤهلًا. راجع السجل.","correction ledger source disabled":"الترحيل لدفتر الحسابات مقفول لنوع العملية دي، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","expense ledger source disabled":"مصدر «المصروفات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","expense_payment ledger source disabled":"مصدر «دفع المصروفات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","journal_reversal ledger source disabled":"مصدر «عكس القيود» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات»."};
 export const EXPENSE_RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.';
 async function call(method:string,path:string,body:unknown,signal:AbortSignal):Promise<unknown>{
  try{return await api<unknown>(method,path,body,signal,EXPENSE_CONFLICTS);}catch(e){if(e instanceof HttpError){if(e.status===403)throw new HttpError(403,'forbidden');if(e.status===404)throw new HttpError(404,'not_found');if(e.status===400)throw invalid();if(e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??EXPENSE_RECORD_CONFLICT);}throw e;}
 }
-export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة غير متاحة حاليًا. لم تصل بيانات مؤكدة من السيرفر.'}:{kind:'error',message:errorText(e)};}}
+export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة غير متاحة حاليًا. مفيش بيانات مؤكدة وصلت من النظام لسه.'}:{kind:'error',message:errorText(e)};}}
 function rows<T>(raw:unknown,decode:(v:unknown)=>T,key:(v:T)=>string):T[]{if(!Array.isArray(raw)||raw.length>500)throw malformed();const all=raw.map(decode);if(new Set(all.map(key)).size!==all.length)throw malformed();return all;}
 export async function categories(me:Me,s:AbortSignal){if(!expenseGrant(me))throw denied();const p=object(await call('GET','/billing/expense-categories',undefined,s));if(p.can_manage!==true)throw denied();
- return rows<Category>(p.rows,v=>{const x=object(v);if(!code(x.code)||!label(x.label))throw malformed();return {code:x.code,label:x.label};},v=>v.code);
+ return rows<Category>(p.rows,v=>{const x=object(v);if(!code(x.code)||!label(x.label))throw malformed();return {code:x.code,label:x.label,number:typeof x.number==='string'?x.number:null};},v=>v.code);
 }
 export async function accounts(me:Me,s:AbortSignal){if(!adGrant(me))throw denied();const p=object(await call('GET','/billing/ad-spend/accounts',undefined,s));if(p.can_enter_manual!==true)throw denied();
  return rows<Account>(p.rows,v=>{const x=object(v);if(!validId(x.id)||!label(x.label)||!validCurrency(x.currency)||!(x.sync_start_date===null||isIsoDate(x.sync_start_date)))throw malformed();return {id:x.id,label:x.label,currency:x.currency,sync_start_date:x.sync_start_date};},v=>v.id);
+}
+export interface DraftRow{expense_id:string;version:number;category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string}
+const draftKeys=['expense_id','version','category_code','currency','amount','expense_date','payee_label','description'] as const;
+/** 02n: قائمة المسودات المحفوظة (مسودات بس، حد 100). كل صف بيتفك بشكل صارم، وأي شكل غريب = رد معطوب. */
+export async function drafts(me:Me,s:AbortSignal){
+ if(!expenseGrant(me))throw denied();
+ const p=object(await call('GET','/billing/expenses',undefined,s));
+ if(typeof p.truncated!=='boolean'||!Array.isArray(p.rows)||p.rows.length>100)throw malformed();
+ const list=p.rows.map((v):DraftRow=>{const x=object(v);
+  if(!exactKeys(x,draftKeys)||!validId(x.expense_id)||!version(x.version)||!code(x.category_code)||!validCurrency(x.currency)||!validAmount(x.amount)||!isIsoDate(x.expense_date)||!has(payees,x.payee_label)||!has(descriptions,x.description))throw malformed();
+  return {expense_id:x.expense_id,version:x.version,category_code:x.category_code,currency:x.currency,amount:x.amount,expense_date:x.expense_date,payee_label:x.payee_label,description:x.description};});
+ if(new Set(list.map(r=>r.expense_id)).size!==list.length)throw malformed();
+ return {rows:list,truncated:p.truncated};
 }
 const exactKeys=(v:unknown,keys:readonly string[])=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const factKeys=['category_code','currency','amount','expense_date','payee_label','description','receipt_ref'] as const;

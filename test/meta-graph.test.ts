@@ -4,7 +4,8 @@ import { env } from 'cloudflare:test';
 import { afterEach,expect,it,vi } from 'vitest';
 import { graphMetaClient,metaLiveReadReady,metaLivePullReady,metaMappingFingerprint } from '../src/integrations/meta-graph';
 import type { Env } from '../src/worker/env';
-const fixture:Env={...env,APP_ENV:'staging',META_LIVE_READ_ENABLED:'true',META_GRAPH_VERSION:'v99.0',META_CONVERSATION_ACTION:'fictional.conversation',META_LEAD_ACTION:'fictional.lead',META_ACTION_ATTRIBUTION_WINDOWS:'7d_click',META_ACTION_REPORT_TIME:'conversion'};
+// منطق القراءة الحية بيتجرب كإنتاج (Meta بقى إنتاج-بس بعد Dot 14 — الحارس في staging-outbound-guard)
+const fixture:Env={...env,APP_ENV:'production',META_LIVE_READ_ENABLED:'true',META_GRAPH_VERSION:'v99.0',META_CONVERSATION_ACTION:'fictional.conversation',META_LEAD_ACTION:'fictional.lead',META_ACTION_ATTRIBUTION_WINDOWS:'7d_click',META_ACTION_REPORT_TIME:'conversion'};
 const credential={account_id:'1234567890',access_token:'fictional-read-only-token'},day='2026-01-14';
 const account={account_id:credential.account_id,currency:'USD',timezone_name:'Africa/Cairo'};
 const daily={account_id:credential.account_id,account_currency:'USD',date_start:day,date_stop:day,spend:'12.34',impressions:'42',actions:[{action_type:'fictional.conversation',value:'2'},{action_type:'fictional.lead',value:'1'}]};

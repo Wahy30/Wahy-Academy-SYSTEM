@@ -74,7 +74,8 @@ export async function listStaffMembers(ctx:Ctx,departmentCode:unknown){
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // P03 remains unconfirmed. Directory pseudonymization only; no user/teacher or financial erasure.
 // 0067: confirmed posting is fenced and staff settlement does not yet exist, so all confirmed rows block.
-const STAFF_ERASE_OPEN="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND status IN ('draft','confirmed')";
+// بند 10 (رِلي المنسق 3:21:01 م): منع الإخفاء = رصيد مفتوح (معتمد غير معكوس)، مش أي مسودة. المسودة متمنعش الإخفاء وبتتعلق قابلة للإلغاء بس بعده.
+const STAFF_ERASE_OPEN="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND status='confirmed'";
 const STAFF_ERASE_REASONS=['erasure_request','legal_request','test_data'] as const;
 type StaffEraseReason=typeof STAFF_ERASE_REASONS[number];
 const staffEraseReason=(v:unknown):v is StaffEraseReason=>typeof v==='string'&&(STAFF_ERASE_REASONS as readonly string[]).includes(v);

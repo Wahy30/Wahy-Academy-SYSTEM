@@ -55,7 +55,7 @@ describe('cron visibility through the registered health route',()=>{
         const res=await call(rt,'POST',path,{role});expect(res.status).toBe(200);const raw=await res.text(),body=JSON.parse(raw);
         expect(body.cron).toMatchObject({every5m:{at:fresh.toISOString(),last_success_at:fresh.toISOString()},daily:{at:daily.toISOString(),last_success_at:daily.toISOString()}});
         // Ahmed 29 Nov 2026: core now registers its Drive backup job. Was: only the three probe names.
-        expect(body.failed_jobs_by_name).toEqual({'core.driveBackup':null,'core.driveLink':null,'healthProbe.failed':2,'healthProbe.clean':0,'healthProbe.unseen':null});
+        expect(body.failed_jobs_by_name).toEqual({'auth.passwordResetEmail':null,'core.driveBackup':null,'core.driveLink':null,'healthProbe.failed':2,'healthProbe.clean':0,'healthProbe.unseen':null});
         expect(body.unregistered_failed_job_count).toBe(1);
         expect(raw).not.toContain(secret);expect(raw).not.toContain(unknown);expect(raw).not.toContain('payload_json');expect(raw).not.toContain('"cursor"');
       }
@@ -67,7 +67,7 @@ describe('cron visibility through the registered health route',()=>{
       expect(body.db.read).toBe(body.db.wrote);
       expect(body).not.toHaveProperty('failed_jobs_by_name');expect(body).not.toHaveProperty('unregistered_failed_job_count');
       expect(raw).not.toContain(secret);expect(raw).not.toContain(unknown);
-      const publicHealth=await call(rt,'GET','/api/health',{});expect(publicHealth.status).toBe(200);expect(await publicHealth.json()).toEqual({ok:true});
+      const publicHealth=await call(rt,'GET','/api/health',{});expect(publicHealth.status).toBe(200);expect(await publicHealth.json()).toEqual({ok:true,build:'unknown'});
     }finally{for(const id of ids)await env.DB.prepare('DELETE FROM jobs WHERE id=?1').bind(id).run();}
   });
   it('owner and admin read fresh attempt, result and duration; an old daily run does not create a two-hour alert',async()=>{

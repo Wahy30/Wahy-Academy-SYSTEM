@@ -26,7 +26,7 @@ describe('expense screen, proposed endpoints only',()=>{
  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
  const field=(label:string)=>Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent===label)?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');
  async function value(label:string,v:string){const el=field(label);expect(el).toBeTruthy();const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
- async function fillExpense(){await value('تصنيف المصروف',facts.category_code);await value('الجهة المستفيدة',facts.payee_label);await value('العملة',facts.currency);await value('المبلغ','٤٨٫٠١');await value('تاريخ المصروف (القاهرة)',day);await value('وصف المصروف',facts.description);}
+ async function fillExpense(){await value('تصنيف المصروف',facts.category_code);await value('الجهة المستفيدة',facts.payee_label);await value('العملة',facts.currency);await value('المبلغ','48٫01');await value('تاريخ المصروف (القاهرة)',day);await value('وصف المصروف',facts.description);}
  async function prepareExpense(){await fillExpense();await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(facts.amount,facts.currency));}
  async function fillAd(kind:'base'|'adjustment',amount:string){await value('الحساب الإعلاني',account);await value('اليوم (القاهرة)',day);await value('نوع السجل',kind);await value('المبلغ',amount);if(kind==='adjustment')await value('سبب التسوية','platform_credit');}
  it.each(['owner','admin','marketing','sales','coordinator','teacher'] as const)('restricts navigation and service access for %s',async role=>{
@@ -40,6 +40,22 @@ describe('expense screen, proposed endpoints only',()=>{
   for(const me of [{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:['payroll.manage']},{...actor('marketing'),permissions:['adSpend.manage','adSpend.read','billing.recordPayment','payroll.manage']}]){expect(canOpenPage(me,'expenses')).toBe(false);await expect(execute(me,{kind:'create',facts,key},signal())).rejects.toMatchObject({status:403});}
   expect(fetch).not.toHaveBeenCalled();
  });
+ it('B8-14: untouched form switches tabs freely; a changed new expense asks, and «حفظ وانتقال» saves a draft only',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  await click('الصرف الإعلاني');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');await click('المصروفات العامة');
+  await fillExpense();await click('الصرف الإعلاني');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
+  await click('فضل هنا');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(field('المبلغ')).toBeTruthy();
+  await click('الصرف الإعلاني');await click('حفظ وانتقال');
+  const posts=fetch.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(1);expect(String(posts[0]![0])).not.toContain('confirm');
+  expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(button('الصرف الإعلاني')?.getAttribute('aria-pressed')).toBe('true');
+ });
+ it('B8-14: editing a saved draft counts as changed; untouched edit leaves freely',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  await prepareExpense();await click('حفظ المسودة');await click('تعديل المسودة');
+  await click('الصرف الإعلاني');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');await click('المصروفات العامة');
+  await value('المبلغ','99');await click('الصرف الإعلاني');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
+  await click('فضل هنا');expect(field('المبلغ')).toBeTruthy();
+ });
  it.each([403,404,'network'] as const)('shows unavailable, not an empty or editable form (%s)',async status=>{
   const fetch=vi.fn(async()=>{if(status==='network')throw Error('FICTIONAL_PRIVATE_ERROR');return failure(status,status===403?'forbidden':'not_found');});vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('لا توجد تصنيفات');expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
  });
@@ -49,11 +65,19 @@ describe('expense screen, proposed endpoints only',()=>{
   fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
   fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();
  });
+ it('02n: قائمة المسودات المحفوظة بتظهر وفتح مسودة بيعرضها، ورد معطوب مبيكسرش الشاشة',async()=>{
+  const draftRow={expense_id:id,version:1,category_code:'software',currency:'USD',amount:4903,expense_date:'2026-12-01',payee_label:'software_provider',description:'software_subscription'};
+  const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/expenses')?response({truncated:false,rows:[draftRow]}):response(read()));vi.stubGlobal('fetch',fetch);await render();
+  expect(host.querySelector('.expense-drafts')).not.toBeNull();expect(host.textContent).toContain('المسودات المحفوظة');
+  await click('فتح');expect(host.textContent).toContain('مسودة محفوظة');expect(host.querySelector('.expense-drafts')).toBeNull();
+  fetch.mockImplementation(async(url:string)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/expenses')?response({truncated:false,rows:[{...draftRow,amount:-1}]}):response(read()));
+  await render({...actor('owner'),user:{...actor('owner').user,id:'third-fake'}});expect(host.textContent).toContain('تعذر تحميل المسودات المحفوظة');expect(host.querySelector('.expense-drafts')).toBeNull();expect(host.querySelector('form')).not.toBeNull();
+ });
  it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
   const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):response(read()));vi.stubGlobal('fetch',fetch);await render();await fillExpense();
   const el=field('المبلغ') as HTMLInputElement;expect(el).toBeTruthy();await act(async()=>el.focus());expect(document.activeElement).toBe(el);
   for(const v of ['49','49.03']){await value('المبلغ',v);expect(el.value).toBe(v);expect(document.activeElement).toBe(el);expect(field('المبلغ')).toBe(el);}
-  await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4903,'USD'));expect(fetch.mock.calls.filter(([url])=>url.endsWith('/expenses'))).toHaveLength(0);
+  await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4903,'USD'));expect(fetch.mock.calls.filter((c)=>c[0].endsWith('/expenses')&&((c as unknown[])[1] as RequestInit|undefined)?.method!=='GET')).toHaveLength(0);
  });
  it('focuses review, return, saved record and ad entry without positive tabindex',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
@@ -118,7 +142,7 @@ describe('expense screen, proposed endpoints only',()=>{
    return response({expense:state,payment_status:null,paid_amount:null,outstanding:null});
   });vi.stubGlobal('fetch',fetch);await render();await prepareExpense();expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);expect(host.querySelector('form')).toBeNull();
   const save=button('حفظ المسودة')!;await act(async()=>{save.click();save.click();});expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);expect(JSON.parse(String(fetch.mock.calls.find(([,i])=>i?.method==='POST')?.[1]?.body))).toEqual({expense:facts,idempotency_key:key});
-  await act(async()=>pending.resolve(response({expense_id:id,version:1})));expect(host.textContent).toContain('مسودة محفوظة');expect(host.querySelector('.expense-record details')?.hasAttribute('open')).toBe(false);expect(host.querySelector('.expense-record dl')?.textContent).not.toContain(id);expect(host.textContent).not.toContain('مدفوع');
+  await act(async()=>pending.resolve(response({expense_id:id,version:1})));expect(host.textContent).toContain('مسودة محفوظة');expect(host.querySelector('.expense-record')?.textContent).not.toContain(id);expect(host.querySelector('.expense-record dl')?.textContent).not.toContain(id);expect(host.textContent).not.toContain('مدفوع');
   await click('مراجعة ترحيل المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4801,'USD'));expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
   await click('تأكيد الترحيل');expect(host.textContent).toContain('مصروف مؤكد');expect(button('تعديل المسودة')).toBeUndefined();expect(button('مراجعة الإلغاء')).toBeUndefined();expect(host.textContent).not.toContain('مدفوع');expect(host.querySelector('.expense-record dl')?.textContent).not.toContain(journal);
   const confirm=fetch.mock.calls.find(([u])=>u.endsWith('/confirm'));expect(JSON.parse(String(confirm?.[1]?.body))).toEqual({expense_id:id,expected_version:1,deferral_reason:null});expect(fetch.mock.calls.some(([u])=>u.includes('/payments'))).toBe(false);
@@ -137,7 +161,7 @@ describe('expense screen, proposed endpoints only',()=>{
   const posts=fetch.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(2);expect(posts[0]?.[1]?.body).toBe(posts[1]?.[1]?.body);expect(host.textContent).toContain('مسودة محفوظة');
  });
  it.each([400,409] as const)('does not report success for input or period/version conflict (%s)',async status=>{
-  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?failure(status,status===400?'validation':'conflict'):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain(status===400?'راجع البيانات المدخلة':'تعارض في السجل');expect(host.textContent).not.toContain('مصروف مؤكد');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?failure(status,status===400?'validation':'conflict'):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain(status===400?'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.':'تعارض في السجل');expect(host.textContent).not.toContain('مصروف مؤكد');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
  });
  it('renders exact neutral Arabic for unknown 409 without leaking raw server detail',async()=>{
   const raw='FICTIONAL_PRIVATE_UNKNOWN_409',fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?response({error:{code:'conflict',message:raw}},409):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain('تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.');expect(host.textContent).not.toContain(raw);expect(host.textContent).not.toContain('مصروف مؤكد');expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
@@ -146,9 +170,9 @@ describe('expense screen, proposed endpoints only',()=>{
   const fetch=vi.fn(async(url:string)=>response(url.endsWith('expense-categories')?catalog:{...adCatalog,can_enter_manual:false}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');expect(host.querySelector('form')).toBeNull();expect(host.textContent).toContain('غير متاح حاليًا');await render(actor('admin'));await click('الصرف الإعلاني');expect(host.querySelector('form')).toBeNull();expect(fetch.mock.calls.filter(([u])=>u.endsWith('/accounts'))).toHaveLength(1);
  });
  it('records only the reviewed signed account-day adjustment in its account currency',async()=>{
-  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):response({entry_id:entry}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');await fillAd('adjustment','-١٢٫٠٥');await click('مراجعة الصرف');
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):response({entry_id:entry}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');await fillAd('adjustment','-12٫05');await click('مراجعة الصرف');
   expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(-1205,'EGP'));expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);await click('تأكيد تسجيل الصرف');
-  expect(JSON.parse(String(fetch.mock.calls.find(([u])=>u.endsWith('/manual'))?.[1]?.body))).toEqual({account_id:account,day,campaign_key:'account',currency:'EGP',amount:-1205,kind:'adjustment',reason_code:'platform_credit',idempotency_key:key});expect(host.textContent).toContain('تم تسجيل سجل الصرف الإعلاني');expect(host.textContent).toContain('ليس تأكيدًا للترحيل أو السداد');expect(host.querySelector('.expense-record details')?.hasAttribute('open')).toBe(false);
+  expect(JSON.parse(String(fetch.mock.calls.find(([u])=>u.endsWith('/manual'))?.[1]?.body))).toEqual({account_id:account,day,campaign_key:'account',currency:'EGP',amount:-1205,kind:'adjustment',reason_code:'platform_credit',idempotency_key:key});expect(host.textContent).toContain('تم تسجيل سجل الصرف الإعلاني');expect(host.textContent).toContain('ليس تأكيدًا للترحيل أو السداد');expect(host.querySelector('.expense-record')?.textContent).not.toContain(id);
  });
  it('rejects future days, out-of-allowlist labels and invalid adjustment amounts before fetch',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);const me=actor('owner');

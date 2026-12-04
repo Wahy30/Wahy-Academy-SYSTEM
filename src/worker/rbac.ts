@@ -8,9 +8,10 @@ export function authorize(principal: Principal | null, permission: RoutePermissi
   if (!principal) throw new ApiError('unauthorized', 'login required');
   if (principal.kind === 'user') {
     const scope = scopeFor(principal.role, permission);
-    if (!scope) throw new ApiError('forbidden', `role "${principal.role}" lacks "${permission}"`);
+    if (!scope) throw new ApiError('forbidden', `role "${principal.role}" lacks "${permission}"`, 'not_permitted');
     return { principal, permission, scope };
   }
+  if (permission === 'users.manage') throw new ApiError('forbidden', 'service token cannot administer user accounts'); // حسابات المستخدمين بجلسة بشرية بس
   if (!principal.scopes.includes(permission)) throw new ApiError('forbidden', `token lacks "${permission}"`);
   return { principal, permission, scope: 'all' };
 }

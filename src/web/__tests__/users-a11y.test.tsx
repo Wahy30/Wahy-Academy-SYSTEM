@@ -14,14 +14,16 @@ it('users: creation fields and each row role selector have explicit Arabic names
   vi.stubGlobal('fetch',vi.fn(async()=>response({users:[user,{...user,id:'fictional-owner',name:'مالك تجريبي',username:'fake_owner',role:'owner'}]})));
   try{
     await act(async()=>root.render(<Users meId="fictional-owner"/>));
-    expect(host.querySelectorAll('tbody select')).toHaveLength(2);
-    expect(host.querySelectorAll('form input,form select')).toHaveLength(4);
-    expectArabicControlNames(host,6);
-    expect(Array.from(host.querySelectorAll('tbody select'),el=>el.getAttribute('aria-label'))).toEqual(['دور المستخدم: موظف تجريبي','دور المستخدم: مالك تجريبي']);
-    expect(Array.from(host.querySelectorAll('form input,form select'),el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','دور المستخدم الجديد','كلمة سر مؤقتة']);
+    expect(host.querySelectorAll('tbody select')).toHaveLength(0); // الدور نص، والقايمة بتظهر بس بعد «تغيير»
+    expect(host.querySelectorAll('form input,form select')).toHaveLength(5);
+    expectArabicControlNames(host,5);
+    expect(Array.from(host.querySelectorAll('form input,form select'),el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','الإيميل','دور المستخدم الجديد','كلمة سر مؤقتة']);
+    const change=Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find(b=>b.textContent==='تغيير')!;
+    await act(async()=>change.click());
+    expect(Array.from(host.querySelectorAll('tbody select'),el=>el.getAttribute('aria-label'))).toEqual(['دور المستخدم: موظف تجريبي']); // مفيش «تغيير» لصف المالك نفسه
     // Native required validation exists; jsdom does not implement the browser's invalid-field focusing algorithm.
     const form=host.querySelector('form')!;expect(form.checkValidity()).toBe(false);
-    expect(Array.from(form.querySelectorAll(':invalid')).filter(el=>el instanceof HTMLInputElement).map(el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','كلمة سر مؤقتة']);
+    expect(Array.from(form.querySelectorAll(':invalid')).filter(el=>el instanceof HTMLInputElement).map(el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','الإيميل','كلمة سر مؤقتة']);
   }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
 });
 

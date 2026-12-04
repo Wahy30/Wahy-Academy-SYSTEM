@@ -17,7 +17,7 @@ const self='fictional-staff', other='fictional-other-staff', id='fictional-famil
 const me=(role:Role):Me=>({user:{id:self,name:'موظف تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
 const label=(key:string,label:string):Label=>({key,label,default_label:'افتراضي',customized:true});
 const labels:FamilyLabels={stages:[label('new_conversation','مرحلة مخصصة تجريبية')],sources:[label('website','مصدر مخصص تجريبي')],qualification_questions:[label('email','سؤال تجريبي')],objections:[label('price','اعتراض تجريبي')],child_levels:[label('beginner','مستوى تجريبي')],child_goals:[label('tajweed','هدف تجريبي')]};
-const family=(patch:Partial<Family>={}):Family=>({id,parent_name:'أسرة تجريبية',email:hidden,country:'US',state_city:hidden,language:hidden,notes:hidden,timezone:'America/New_York',timezone_source:'auto',source_key:'website',stage_key:'new_conversation',priority:null,next_step:hidden,next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,updated_at:stamp,primary_phone:phone,anonymized_at:null,merged_into_id:null,deleted_at:null,...patch});
+const family=(patch:Partial<Family>={}):Family=>({id,parent_name:'أسرة تجريبية',email:hidden,country:'US',state_city:hidden,language:hidden,notes:hidden,timezone:'America/New_York',timezone_source:'auto',source_key:'website',stage_key:'new_conversation',priority:null,next_step:hidden,next_step_at:stamp,assignee_id:self,out_of_market:false,contact_opt_out:false,ads_opt_out:false,updated_at:stamp,primary_phone:phone,anonymized_at:null,merged_into_id:null,deleted_at:null,...patch});
 const contact:Contact={id:'fictional-contact',phone_e164:phone,relation:'father',is_primary:true,has_whatsapp:null,updated_at:stamp};
 const card=(patch:Partial<Family>={}):FamilyCard=>({family:family(patch),contacts:[contact],children:[{id:'fictional-child',name:'طفل تجريبي',birth_year:2015,age_at:9,age_recorded_at:stamp,level_key:'beginner',goal_key:'tajweed',teacher_gender_pref:null,notes:hidden,updated_at:stamp}],qualification_answers:[{id:'fictional-answer',question_key:'email',answer:hidden,updated_at:stamp}],objections:[{id:'fictional-objection',objection_key:'price',note:hidden,at:stamp}]});
 const staff:Staff[]=[{id:other,name:'موظف تجريبي آخر',role:'sales',active:true},{id:'fictional-inactive',name:'غير فعال',role:'sales',active:false},{id:'fictional-teacher',name:'مدرس تجريبي',role:'teacher',active:true}];
@@ -38,7 +38,7 @@ describe('families sales guards',()=>{
       if(u.pathname==='/api/users')return response({users:staff});
       if(u.pathname==='/api/families/lookup')return response(duplicate);
       if(u.pathname==='/api/families/lost')return response({families:[{...current.family,lost_reason:'assignee_inactive'},{...family({id:'fictional-outside',parent_name:'أسرة خارج النطاق',assignee_id:other}),lost_reason:'next_step_overdue'}]});
-      if(u.pathname==='/api/families'&&init?.method==='GET')return u.searchParams.has('cursor')?response({families:[family({id:'fictional-next',parent_name:'أسرة ثانية'})],next_cursor:null}):response({families:[current.family],next_cursor:listCursor});
+      if(u.pathname==='/api/families'&&init?.method==='GET')return u.searchParams.has('cursor')?response({families:[family({id:'fictional-next',parent_name:'أسرة ثانية'})],next_cursor:null,total:2}):response({families:[current.family],next_cursor:listCursor,total:2});
       if(u.pathname==='/api/families/'+id&&init?.method==='GET')return response(current);
       return response({error:{code:'not_found',message:hidden}},404);
     });vi.stubGlobal('fetch',transport);
@@ -68,6 +68,22 @@ describe('families sales guards',()=>{
     await click('تعديل الأسرة');expectArabicControlNames(host,13);
     await click('إضافة رقم');await click('إضافة طفل');
     expectArabicControlNames(host,24);
+  });
+  it('Gemini 130: a family with no priority shows «غير محددة» in the list, not a dash',async()=>{
+    current={...current,family:{...current.family,priority:null}};
+    await render('owner');
+    const cell=host.querySelector('td[data-label="الأولوية"]');
+    expect(cell).not.toBeNull();
+    expect(cell!.textContent).toBe('غير محددة');
+  });
+  it('Gemini 131: the الحالة cell is never empty — no flags says «بدون علامات»',async()=>{
+    current={...current,family:{...current.family,contact_opt_out:false,out_of_market:false}};
+    await render('owner');
+    expect(host.querySelector('td[data-label="الحالة"]')!.textContent).toBe('بدون علامات');
+    current={...current,family:{...current.family,contact_opt_out:true,out_of_market:false}};
+    await act(async()=>root.unmount());root=createRoot(host);await render('owner');
+    const t=host.querySelector('td[data-label="الحالة"]')!.textContent??'';
+    expect(t).toContain('عدم التواصل');expect(t).not.toContain('بدون علامات');
   });
   it('does_not_fetch_families_without_read_permission',async()=>{
     await render('teacher');expect(transport).not.toHaveBeenCalled();expect(button('إضافة أسرة')).toBeUndefined();
@@ -120,6 +136,14 @@ describe('families sales guards',()=>{
     await expect(changeFamily(me('owner'),current.family,{method:'PATCH',suffix:'',body:{}},signal())).rejects.toMatchObject({code:'forbidden'});
     expect(requests('PATCH','/api/families/'+id)).toHaveLength(0);
   });
+  it('family detail hides rows that have no value, and shows them when set',async()=>{
+    current=card({email:null,state_city:null,language:null,notes:null,country:null,priority:null} as Partial<Family>);await render('owner',id);
+    const dts=()=>[...host.querySelectorAll('.sales-details dt')].map(d=>d.textContent);
+    for(const t of ['البريد الإلكتروني','الولاية / المدينة','اللغة','الملاحظات','الدولة','الأولوية'])expect(dts()).not.toContain(t);
+    expect(host.querySelector('.sales-details')?.textContent).not.toContain('—');
+    act(()=>root.unmount());root=createRoot(host);current=card({email:'a@b.co',language:'ar'});await render('owner',id);
+    expect(dts()).toEqual(expect.arrayContaining(['البريد الإلكتروني','اللغة']));
+  });
   it('blocks_family_detail_outside_sales_scope',async()=>{
     current=card({assignee_id:other});await expect(getFamily(me('sales'),id,signal())).rejects.toMatchObject({code:'not_found'});
   });
@@ -143,9 +167,37 @@ describe('families sales guards',()=>{
     expect(answerChange('email','  ',labels.qualification_questions,a)).toBeNull();
   });
   it('loads_next_family_cursor',async()=>{
-    listCursor='fictional-cursor';await render('sales');await click('الصفحة التالية');
+    listCursor='fictional-cursor';await render('sales');await click('التالية');
     expect(requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('cursor'))).toEqual([null,'fictional-cursor']);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
+    expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');
+  });
+  it('finds a family by a child name, shows the child, and opens a single result on its own',async()=>{
+    transport.mockImplementation(async (url:string,init?:RequestInit)=>{
+      const u=new URL(url,'https://example.invalid');
+      if(u.pathname.startsWith('/api/settings/labels/')){const key=u.pathname.split('/').at(-1) as keyof FamilyLabels;return response({labels:labels[key]??[]});}
+      if(u.pathname==='/api/families'&&init?.method==='GET'){
+        const name=u.searchParams.get('name');
+        if(name==='سيف')return response({families:[{...family({id:'fictional-seif',parent_name:'أسرة سيف'}),matched_child:'سيف'}],next_cursor:null,total:1});
+        return response({families:[current.family],next_cursor:null,total:1});
+      }
+      if(u.pathname==='/api/families/fictional-seif'&&init?.method==='GET')return response({...card({id:'fictional-seif',parent_name:'أسرة سيف'}),family:family({id:'fictional-seif',parent_name:'أسرة سيف'})});
+      return response({error:{code:'not_found',message:hidden}},404);
+    });
+    await render('owner');await input('بحث باسم الأسرة أو الطفل','سيف');
+    await act(async()=>{await new Promise(r=>setTimeout(r,450));});
+    const names=requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('name'));
+    expect(names).toContain('سيف');
+    expect(host.textContent).toContain('أسرة سيف');
+    // بعد البحث مفيش صفحة تالية: زرار «التالية» موجود بس معطّل (النص لوحده مش دليل لأن «الخطوة التالية» بتظهر في الصفوف).
+    expect(Array.from(host.querySelectorAll('button')).some(b=>b.textContent==='التالية')).toBe(false);
+  });
+  it('searches family names on the server after a debounce, not inside the loaded page',async()=>{
+    await render('owner');await input('بحث باسم الأسرة أو الطفل','هال');
+    await act(async()=>{await new Promise(r=>setTimeout(r,450));});
+    const names=requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('name'));
+    expect(names).toContain('هال');
+    expect(host.textContent).not.toContain('(الصفحة الحالية)');
   });
   it('lost_list_uses_server_reasons_and_sales_scope',async()=>{
     await render('sales');await click('عملاء يحتاجون متابعة');expect(requests('GET','/api/families/lost')).toHaveLength(1);
@@ -161,7 +213,7 @@ describe('families sales guards',()=>{
     vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(button('عدم التواصل')?.disabled).toBe(true);
     expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
-    await click('مراجعة البيانات من السيرفر');expect(requests('GET','/api/families/'+id)).toHaveLength(2);expect(button('عدم التواصل')?.disabled).toBe(true);
+    await click('مراجعة البيانات من النظام');expect(requests('GET','/api/families/'+id)).toHaveLength(2);expect(button('عدم التواصل')?.disabled).toBe(true);
     await click('راجعت البيانات، السماح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
   });
   it('refreshes_family_after_conflict_without_replay',async()=>{
@@ -169,6 +221,6 @@ describe('families sales guards',()=>{
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'conflict',message:hidden}},409):fallback(url,init));
     vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(requests('GET','/api/families/'+id)).toHaveLength(2);
-    expect(host.textContent).toContain('البيانات اتغيرت');expect(host.textContent).not.toContain('تم الحفظ.');
+    expect(host.textContent).toContain('البيانات اتغيّرت');expect(host.textContent).not.toContain('تم الحفظ.');
   });
 });

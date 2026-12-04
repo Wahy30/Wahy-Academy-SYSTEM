@@ -46,7 +46,7 @@ function parseReport(v:unknown,me:Me):TrialReport|null {
 }
 function parseTrial(v:unknown,me:Me):Trial {
   if(!isRecord(v)||!nonempty(v.id)||!nonempty(v.child_id)||!nonempty(v.family_id)||!nonempty(v.teacher_id)||!isStatus(v.status)||!isMinute(v.starts_at)||!isInstant(v.ends_at)||!validDuration(v.duration_min)||Date.parse(v.ends_at)-Date.parse(v.starts_at)!==v.duration_min*60_000||!validSide(v.cairo)||v.cairo.tz!==CAIRO_TZ||!(v.client===null||validSide(v.client))||!nullableId(v.rescheduled_from_id)||typeof v.waiting_group_link!=='boolean'||!groupStage(v.group_stage)||!nullableTime(v.group_link_deadline_at)||!nullableTime(v.group_link_sent_at)||!nullableTime(v.group_joined_at)||!nullableTime(v.offer_sent_at)||!isInstant(v.created_at)||!isInstant(v.updated_at))throw malformed();
-  return {id:v.id,child_id:v.child_id,family_id:v.family_id,teacher_id:v.teacher_id,status:v.status,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:v.cairo,client:v.client,rescheduled_from_id:v.rescheduled_from_id,waiting_group_link:v.waiting_group_link,group_stage:v.group_stage,group_link_deadline_at:v.group_link_deadline_at,group_link_sent_at:v.group_link_sent_at,group_joined_at:v.group_joined_at,report:parseReport(v.report,me),offer_sent_at:v.offer_sent_at,created_at:v.created_at,updated_at:v.updated_at};
+  return {id:v.id,child_id:v.child_id,family_id:v.family_id,teacher_id:v.teacher_id,status:v.status,starts_at:v.starts_at,ends_at:v.ends_at,duration_min:v.duration_min,cairo:v.cairo,client:v.client,rescheduled_from_id:v.rescheduled_from_id,waiting_group_link:v.waiting_group_link,group_stage:v.group_stage,group_link_deadline_at:v.group_link_deadline_at,group_link_sent_at:v.group_link_sent_at,group_joined_at:v.group_joined_at,report:parseReport(v.report,me),offer_sent_at:v.offer_sent_at,created_at:v.created_at,updated_at:v.updated_at,...(typeof v.child_name==='string'&&v.child_name?{child_name:v.child_name}:{})};
 }
 function parseEnvelope(data:unknown,me:Me):Trial{if(!isRecord(data))throw malformed();return parseTrial(data.trial,me);}
 const path=(id:string)=>'/trials/'+encodeURIComponent(id);
@@ -71,9 +71,9 @@ export async function getTrial(me:Me,id:string,own:Teacher|null,signal:AbortSign
   if(t.id!==id||!inTrialScope(me,t,own))throw notFound();
   return t;
 }
-export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal):Promise<{families:FamilyChoice[];next_cursor:string|null}>{
+export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal,name?:string):Promise<{families:FamilyChoice[];next_cursor:string|null}>{
   if(!canBook(me))throw denied();
-  const data=await listFamilies(me,{stage:'',phone:'',cursor},signal);
+  const data=await listFamilies(me,{stage:'',phone:'',...(name?{name}:{}),cursor},signal);
   if(!Array.isArray(data.families)||!(data.next_cursor===null||nonempty(data.next_cursor)))throw malformed();
   const rows=data.families.map(f=>{if(!isRecord(f)||!nonempty(f.id)||!nonempty(f.assignee_id)||!(f.parent_name===null||typeof f.parent_name==='string'))throw malformed();return {id:f.id,assignee_id:f.assignee_id,parent_name:f.parent_name};});
   if(duplicate(rows))throw malformed();

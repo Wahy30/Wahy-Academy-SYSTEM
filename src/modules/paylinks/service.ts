@@ -5,6 +5,7 @@
 //   ووحدة billing بتعمل «طلب دفعة» مستني تأكيد الإدارة (الخيار A في Q32 — مراجعة بشرية). الوحدة دي مبتكتبش في جداول الفلوس.
 // - فاتورة اتدفعت يدوي أو اتلغت أو المتبقي اتغير ← اللينك بيتلغي عند PayPal تلقائي.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { productionOutboundOnly } from '../../integrations/outbound-guard';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -22,6 +23,8 @@ export const PAYLINK_CREATE_JOB = 'paylinks.create';
 export const PAYLINK_POLL_JOB = 'paylinks.poll';
 export const PAYLINK_CANCEL_JOB = 'paylinks.cancel';
 export const POLL_BATCH = 20;
+/** إلغاء مستني أكتر من كده من غير تأكيد من PayPal بيتقفل «محتاج مراجعة». */
+export const CANCEL_GIVE_UP_HOURS = 24;
 /** اللينك بيفضل مفتوح ٣٠ يوم وبعدها بيتلغي عند PayPal. */
 export const LINK_TTL_DAYS = 30;
 /** مواعيد المتابعة (دقايق) بعد كل فحص — بعدها كل ١٢ ساعة. */
@@ -131,6 +134,7 @@ export async function queueTest(ctx: Ctx, env: Env) {
 export async function client(env: Env, s: Stored | null): Promise<PayPalClient | null> {
   if (!s?.client_id_ciphertext || !s.secret_ciphertext || !integrationKeyAvailable(env)) return null;
   if (env.APP_ENV === 'local' && !injected) return null; // local/tests: مفيش اتصال حقيقي من غير fetch وهمي
+  if (s.mode === 'live' && !productionOutboundOnly(env, !!injected)) return null; // PayPal live إنتاج-بس: staging sandbox بس حتى مع السويتش (Dot 14)
   try {
     const clientId = await openIntegrationValue(env, P, 'client_id:' + s.revision, s.client_id_ciphertext);
     const secret = await openIntegrationValue(env, P, 'secret:' + s.revision, s.secret_ciphertext);
@@ -217,9 +221,39 @@ export async function cancelLink(ctx: Ctx, id: string) {
   const l = await ctx.db.prepare('SELECT * FROM payment_links WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<LinkRow>();
   if (!l) throw new ApiError('not_found', 'link not found');
   await scopedFamily(ctx, (await mergePath(ctx.db, l.family_id)).at(-1)!);
+  if (l.status === 'cancelling') {
+    // DEF-4: إلغاء عالق ← إعادة محاولة صريحة (نفس job الإلغاء) بدل 409. بتتسجل في سجل التغييرات، والـjob نفسه idempotent.
+    ctx.tx.assert("SELECT 1 FROM payment_links WHERE id = ?1 AND status = 'cancelling'", [l.id]);
+    ctx.tx.run("UPDATE payment_links SET next_check_at = NULL WHERE id = ?1 AND status = 'cancelling'", [l.id], // من غير ما نلمس updated_at: مهلة الـ24 ساعة بتتحسب من أول إلغاء، مش من آخر محاولة
+      
+      { entity: 'payment_links', entityId: l.id, action: 'cancel_retry', after: {} });
+    ctx.tx.enqueueJob(PAYLINK_CANCEL_JOB, {});
+    await ctx.tx.commit();
+    return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
+  }
   if (l.status !== 'open') throw new ApiError('conflict', 'only an open link can be cancelled');
   markCancelling(ctx.tx, l, ctx.now, 'cancelled_by_staff');
   ctx.tx.enqueueJob(PAYLINK_CANCEL_JOB, {});
+  await ctx.tx.commit();
+  return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
+}
+
+/** DEF-4: إنهاء يدوي للينك عالق في «بيتلغي». للمالك أو أمين الحسابات، بسبب مكتوب. اللينك بيتحول لـ«محتاج مراجعة» (external)،
+ *  يعني الفاتورة تتفك، بس عندنا مفيش تأكيد إنه اتلغى عند PayPal: المسؤول لازم يتأكد من PayPal نفسه إن اللينك مش شغال. */
+export async function forceCloseLink(ctx: Ctx, id: string, input: Record<string, unknown>) {
+  const p = ctx.auth.principal;
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'not permitted', 'not_permitted');
+  if (Object.keys(input).some((k) => k !== 'reason')) invalid('unexpected fields');
+  const why = input.reason;
+  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'reason required', 'field_invalid_format', 'reason');
+  const l = await ctx.db.prepare('SELECT * FROM payment_links WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<LinkRow>();
+  if (!l) throw new ApiError('not_found', 'link not found');
+  await scopedFamily(ctx, (await mergePath(ctx.db, l.family_id)).at(-1)!);
+  if (l.status !== 'cancelling') throw new ApiError('conflict', 'only a stuck cancelling link can be closed manually', 'invalid_state');
+  const at = ctx.now.toISOString();
+  ctx.tx.assert("SELECT 1 FROM payment_links WHERE id = ?1 AND status = 'cancelling'", [l.id]);
+  ctx.tx.run("UPDATE payment_links SET status = 'external', error = 'closed_manually', closed_at = ?2, next_check_at = NULL, updated_at = ?2 WHERE id = ?1 AND status = 'cancelling'", [l.id, at],
+    { entity: 'payment_links', entityId: l.id, action: 'force_close', after: { reason: why, previous_status: 'cancelling' } });
   await ctx.tx.commit();
   return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
 }
@@ -298,12 +332,28 @@ function applyOutcome(ctx: HandlerCtx, l: LinkRow, o: Outcome, alerts: string[])
   }
 }
 
+/** DEF-4: إلغاء مستني أكتر من CANCEL_GIVE_UP_HOURS من غير ما يتأكد ← «محتاج مراجعة» + تنبيه، فالفاتورة مبتتحبسش للأبد. بيشتغل حتى لو الربط مش متظبط. */
+export async function giveUpStuckCancels(env: Env, tx: HandlerCtx['tx'], now: Date): Promise<number> {
+  const at = now.toISOString();
+  const stuck = (await env.DB.prepare("SELECT id FROM payment_links WHERE deleted_at IS NULL AND status = 'cancelling' AND updated_at <= ?1 ORDER BY id LIMIT ?2")
+    .bind(new Date(now.getTime() - CANCEL_GIVE_UP_HOURS * 3_600_000).toISOString(), POLL_BATCH).all<{ id: string }>()).results;
+  for (const x of stuck) tx.run("UPDATE payment_links SET status = 'external', error = 'cancel_unconfirmed', closed_at = ?2, next_check_at = NULL, updated_at = ?2 WHERE id = ?1 AND status = 'cancelling'", [x.id, at],
+    { entity: 'payment_links', entityId: x.id, action: 'cancel_unconfirmed', after: { after_hours: CANCEL_GIVE_UP_HOURS } });
+  if (stuck.length) await env.DB.batch(systemAlertStatements(env.DB, {
+    dedupeKey: 'paylinks_attention:' + cairoToday(now),
+    title: 'لينكات الدفع: فيه لينك إلغاءه ما اتأكدش عند PayPal فاتقفل «محتاج مراجعة» — تأكد من PayPal إنه مش شغال (افتح صفحة الأسرة)',
+    actor: tx.actor, now,
+  })).catch(() => console.error('paylinks alert failed'));
+  return stuck.length;
+}
+
 /** متابعة اللينكات المفتوحة (دفعة صغيرة كل مرة) + تنفيذ الإلغاء. */
 export async function runPoll(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
   const { env, tx, now } = ctx, at = now.toISOString();
   const s = await readConnection(env.DB);
   const c = await client(env, s);
-  if (!c) return { cursor: 'not_configured', done: true };
+  const stuck = await giveUpStuckCancels(env, tx, now);
+  if (!c) return { cursor: stuck ? 'cancel_unconfirmed' : 'not_configured', done: true };
   const rows = (await env.DB.prepare(
     `SELECT * FROM payment_links WHERE deleted_at IS NULL AND ((status = 'open' AND (next_check_at IS NULL OR next_check_at <= ?1)) OR status = 'cancelling') ORDER BY next_check_at, id LIMIT ?2`,
   ).bind(at, POLL_BATCH).all<LinkRow>()).results;
@@ -354,6 +404,8 @@ export async function runPoll(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
 
 // ===== كل ٥ دقايق: لو فيه لينكات مستنية فحص أو إلغاء ← job (واحد بس في نفس الوقت) =====
 export const paylinkKick: PeriodicHook = async ({ env, tx, now }) => {
+  // DEF-4 أولًا: المهلة لازم تشتغل حتى لو ربط PayPal مش متظبط، وإلا الفاتورة بتتحبس للأبد.
+  await giveUpStuckCancels(env, tx, now);
   const s = await readConnection(env.DB);
   if (!s?.secret_ciphertext) return;
   const due = await env.DB.prepare("SELECT 1 FROM payment_links WHERE deleted_at IS NULL AND ((status = 'open' AND (next_check_at IS NULL OR next_check_at <= ?1)) OR status = 'cancelling') LIMIT 1").bind(now.toISOString()).first();

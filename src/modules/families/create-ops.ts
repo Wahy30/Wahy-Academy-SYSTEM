@@ -8,6 +8,7 @@ import { ulid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
 import { getFamilyScoped } from './queries';
+import { isSuppressed, suppressionIdentities, suppressionMatchIdentities, writeSuppression } from './opt-out';
 type Input = Record<string, unknown>;
 interface WriteCtx { db: D1Database; tx: HandlerTx; auth: Authorization; now: Date }
 export const fail = (m: string): never => {
@@ -165,18 +166,25 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
     if (!preapproved) fail('preapproved_id: unknown or inactive ready message');
   }
 
+  // بند التشديد ٢: رقم/إيميل متسجل في سجل الكبت (منع سابق أو إخفاء هوية) ← الكارت الجديد يبدأ ممنوع (الأشد أمانًا).
+  const supIds = await suppressionMatchIdentities({ email: mail, phones: contacts.map((c) => c.phone_e164) });
+  const supMessages = await isSuppressed(db, 'messages', supIds);
+  const supAds = await isSuppressed(db, 'ads', supIds);
+
   const id = ulid();
   const at = now.toISOString();
   const row = {
     parent_name, email: mail, country, state_city, timezone, timezone_source, language, source_key,
     priority, next_step, next_step_at, assignee_id, out_of_market: auto.outOfMarket, notes,
+    contact_opt_out: supMessages, ads_opt_out: supAds,
   };
   tx.run(
     `INSERT INTO families (id, parent_name, email, country, state_city, timezone, timezone_source, language, source_key,
-       stage_key, priority, next_step, next_step_at, assignee_id, out_of_market, notes, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'new_conversation', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?16)`,
+       stage_key, priority, next_step, next_step_at, assignee_id, out_of_market, notes, contact_opt_out, contact_opt_out_at, ads_opt_out, ads_opt_out_at, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'new_conversation', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?20)`,
     [id, parent_name, mail, country, state_city, timezone, timezone_source, language, source_key,
-      priority, next_step, next_step_at, assignee_id, auto.outOfMarket ? 1 : 0, notes, at, tx.actor],
+      priority, next_step, next_step_at, assignee_id, auto.outOfMarket ? 1 : 0, notes,
+      supMessages ? 1 : 0, supMessages ? at : null, supAds ? 1 : 0, supAds ? at : null, at, tx.actor],
     { entity: 'families', entityId: id, action: 'create', after: row },
   );
   for (const c of contacts) {
@@ -187,6 +195,12 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
       [cid, id, c.phone_e164, c.relation, c.is_primary ? 1 : 0, c.has_whatsapp === null ? null : c.has_whatsapp ? 1 : 0, at, tx.actor],
       { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: id, ...c } },
     );
+  }
+  // الكارت وارث علم كبت ← كل هوياته (الإيميل والأرقام) تتكتب في سجل الكبت، مش اللي طابقت بس.
+  if (supMessages || supAds) {
+    const own = await suppressionIdentities({ email: mail, phones: contacts.map((c) => c.phone_e164) });
+    if (supMessages) writeSuppression(tx, 'messages', own, id, at);
+    if (supAds) writeSuppression(tx, 'ads', own, id, at);
   }
   if (preapproved) {
     const aid = ulid();

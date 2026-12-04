@@ -47,10 +47,10 @@ it('P01 services reject arbitrary metadata, generate a bound receipt, preserve r
  expect(await snap()).toEqual(beforeReplay);
  expect(await createExpense(ctx(),old.input)).toEqual({expense_id:old.id,version:1});expect(await snap()).toEqual(beforeReplay);
  await expect(createExpense(ctx(),{...old.input,expense:{...legacyFacts,amount:101}})).rejects.toMatchObject({code:'conflict'});
- const c=await confirmExpense(ctx(),{expense_id:old.id,expected_version:1,deferral_reason:null});expect(await row(old.id,2)).toMatchObject({amount:100,currency:'USD',expense_date:day,payee_label:'legacy_payee',description:'legacy_description',receipt_ref:null});
+ const c=await confirmExpense(ctx(owner),{expense_id:old.id,expected_version:1,deferral_reason:null});expect(await row(old.id,2)).toMatchObject({amount:100,currency:'USD',expense_date:day,payee_label:'legacy_payee',description:'legacy_description',receipt_ref:null});
  const rev=await voidExpense(ctx(),{expense_id:old.id,expected_version:2,reason_code:'correction'});expect(await row(old.id,3)).toMatchObject({amount:100,currency:'USD',payee_label:'legacy_payee',description:'legacy_description',receipt_ref:null});expect(await row(old.id,1)).toEqual(prior);
  const cancelled=await historical();await cancelExpense(ctx(),{expense_id:cancelled.id,expected_version:1,reason_code:'correction'});expect(await row(cancelled.id,2)).toMatchObject({amount:100,payee_label:'legacy_payee',description:'legacy_description',receipt_ref:null});
- const payable=await historical();await confirmExpense(ctx(),{expense_id:payable.id,expected_version:1,deferral_reason:null});await recordExpensePayment(ctx(),{expense_id:payable.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});
+ const payable=await historical();await confirmExpense(ctx(owner),{expense_id:payable.id,expected_version:1,deferral_reason:null});await recordExpensePayment(ctx(),{expense_id:payable.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});
  expect(c.journal_id).not.toBe(rev.journal_id);
  const readStable=await snap(),detail=await readExpense(ctx(),old.id);expect(detail.expense).toMatchObject({...safe,amount:100,currency:'USD',status:'voided'});expect(detail.history).toHaveLength(3);
  for(const h of detail.history)expect(h).toMatchObject(safe);

@@ -8,7 +8,7 @@ export const ledgerUiGrant = (me: Me): boolean => (me.user.role==='owner'||me.us
 export const expenseUiGrant = ledgerUiGrant;
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [
-  { key: 'home', label: 'الرئيسية' },
+  { key: 'home', label: 'الرئيسية' }, // القسم اسمه «الداشبورد» — العنصر «الرئيسية» عشان مفيش تكرار (QA جيميناي)
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'decisionMetrics', label: 'لوحة القرارات' },
   { key: 'reports', label: 'التقارير' },
@@ -30,6 +30,10 @@ export const PAGES = [
   { key: 'financeSettings', label: 'إعدادات الفلوس' },
   { key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر' },
   { key: 'exchangeRates', label: 'أسعار الصرف' },
+  { key: 'ledgerAccounts', label: 'الحسابات المالية' },
+  { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
+  { key: 'fxSettings', label: 'مصدر سعر الصرف' },
+  { key: 'ledgerAudit', label: 'سجل التغييرات المحاسبية' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
   { key: 'payrollRead', label: 'استحقاقات المدرسين' },
@@ -58,6 +62,10 @@ export function canOpenPage(me: Me, page: Page): boolean {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }
     case 'issueInvoice': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'ledgerAudit':
+    case 'ledgerTreasury':
+    case 'fxSettings':
+    case 'ledgerAccounts': return me.user.role==='owner'&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'exchangeRates':
     case 'ledgerReports': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';

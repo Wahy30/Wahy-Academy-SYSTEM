@@ -1,4 +1,5 @@
 import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
+import { nameSearchClause, phoneSearchClause } from '../../shared/search';
 // منطق وحدة families — الكاتب الوحيد لجداولها.
 // قاعدة الـ race (TASKS.md مهمة ٣): أي UPDATE بيعتمد على قيمة اتقرت قبله ← `WHERE updated_at = ?` في الـ UPDATE نفسه
 // + tx.expect() اللي بيحوّل «الصف اتغير» (changes = 0) لـ conflict ويرفض الـ batch كله (مفيش audit ولا حدث كذابين).
@@ -13,7 +14,8 @@ import { assignee, bool, childFields, contactsInput, email, expected, fail, me, 
 export { NEXT_STEP_PAST_GRACE_MS } from './create-ops';
 import { mergeImportRows, eraseImportRows, invalidateRemovedPhone } from './import-privacy';
 import { isUlid, ulid } from '../../shared/ulid';
-import { redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
+import { maskRedacted, redactAudit, redactRelated, REDACTED, type RedactionTarget } from '../../worker/audit-redaction';
+import { cardSuppressionIdentities, isSuppressed, liftSuppression, suppressionIdentities, suppressionMatchIdentities, writeSuppression, type OptOutChannel } from './opt-out';
 import { getUserRef, settingNumber } from '../core/queries';
 import {
   ANONYMIZE_REASON_KEYS,
@@ -71,9 +73,43 @@ function contactView(c: ContactRow, phones: boolean) {
 function familyView(f: FamilyRow) {
   return {
     ...f,
+    next_step: maskRedacted(f.next_step), // Gemini 134: تفاصيل أسرة مخفية مفيهاش «[REDACTED]» خام
     out_of_market: f.out_of_market === 1,
     contact_opt_out: f.contact_opt_out === 1,
+    ads_opt_out: f.ads_opt_out === 1,
   };
+}
+
+// First name only. Arabic compound first names ("عبد الله", "أبو بكر") keep their second word; everything else keeps the first word.
+const COMPOUND_FIRST = new Set(['عبد', 'عبيد', 'أبو', 'ابو', 'أم', 'ام', 'ابن', 'بن', 'ذو', 'ذي']);
+const firstWord = (v: unknown): string | null => {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  const w = v.trim().split(/\s+/);
+  return COMPOUND_FIRST.has(w[0]!) && w[1] ? w[0] + ' ' + w[1] : w[0]!;
+};
+/** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
+export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
+  if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  const ids = [...new Set((rawIds ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
+  if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  // Null-prototype maps: ids like "__proto__" are plain keys, never the object prototype.
+  const names = new Map<string, { parent_name: string | null; children: Map<string, string> }>();
+  const render = () => ({ names: Object.fromEntries([...names].map(([id, v]) => [id, { parent_name: v.parent_name, children: Object.fromEntries(v.children) }])) });
+  if (ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing') return render();
+  const sc = scopeWhere(ctx.auth, 'f.assignee_id');
+  // One JSON parameter for the ids (D1 allows 100 bound variables per statement), same visibility as the family card: not deleted/merged, not anonymized, inside scope.
+  const idsJson = JSON.stringify(ids);
+  // استعلامين مستقلين ← batch واحد (رحلة واحدة لـ D1 بدل اتنين ورا بعض)؛ الأطفال بيتفلتروا بنفس شروط الأسرة فمفيش اعتماد على النتيجة الأولى.
+  const [famRes, kidRes] = await ctx.db.batch<any>([
+    ctx.db.prepare(`SELECT f.id, f.parent_name FROM families f WHERE f.id IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND ${sc.sql}`).bind(idsJson, ...sc.params),
+    ctx.db.prepare(`SELECT c.id, c.family_id, c.name FROM children c JOIN families f ON f.id = c.family_id WHERE c.family_id IN (SELECT value FROM json_each(?)) AND c.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND ${sc.sql}`).bind(idsJson, ...sc.params),
+  ]);
+  const fams = famRes!.results as { id: string; parent_name: string | null }[];
+  if (fams.length === 0) return render();
+  const kids = kidRes!.results as { id: string; family_id: string; name: string | null }[];
+  for (const f of fams) names.set(f.id, { parent_name: firstWord(f.parent_name), children: new Map() });
+  for (const k of kids) { const n = firstWord(k.name); const e = names.get(k.family_id); if (n && e) e.children.set(k.id, n); }
+  return render();
 }
 
 export async function getCard(ctx: Ctx, id: string) {
@@ -103,7 +139,7 @@ export async function getCard(ctx: Ctx, id: string) {
   };
 }
 
-export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string }) {
+export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string; name?: string }) {
   const s = scopeWhere(ctx.auth, 'f.assignee_id');
   const where = ['f.deleted_at IS NULL', s.sql];
   const params: unknown[] = [...s.params];
@@ -111,11 +147,33 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push('f.stage_key = ?');
     params.push(q.stage);
   }
+  // بحث الاسم والرقم من الطبقة المشتركة (src/shared/search.ts) — نفس السلوك في كل الشاشات.
+  // بحث واحد للاسم أو اسم الطفل (قرار ٤/٤): نفس تطبيع الأسماء، والأسر المخفية ما بترجعش من مطابقة الطفل.
+  const nameClause = q.name ? nameSearchClause('f.parent_name', q.name) : null;
+  const childClause = q.name ? nameSearchClause('c.name', q.name) : null;
+  // طلب المالك ٤/١٢ (ب): نفس الخانة تدوّر كمان بآخر أرقام الموبايل — بنفس الـscope وبنفس صلاحية الأرقام.
+  const phoneInName = q.name && canSeePhones(ctx.auth) ? phoneSearchClause('phone_e164', q.name) : null;
+  if (nameClause || phoneInName) {
+    const ors: string[] = [];
+    if (nameClause) {
+      ors.push(nameClause.sql, `(f.anonymized_at IS NULL AND f.id IN (SELECT c.family_id FROM children c WHERE c.deleted_at IS NULL AND ${childClause!.sql}))`);
+      params.push(...nameClause.params, ...childClause!.params);
+    }
+    if (phoneInName) {
+      ors.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneInName.sql})`);
+      params.push(...phoneInName.params);
+    }
+    where.push(`(${ors.join(' OR ')})`);
+  }
   if (q.phone) {
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
-    where.push('f.id IN (SELECT family_id FROM family_contacts WHERE phone_e164 = ?)');
-    params.push(phone(q.phone));
+    const phoneClause = phoneSearchClause('phone_e164', q.phone);
+    if (!phoneClause) fail('رقم البحث قصير');
+    where.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql})`);
+    params.push(...phoneClause!.params);
   }
+  // بند 5 من دفعة الأرقام (رِلي المنسق): إجمالي حقيقي بنفس الفلاتر من غير مؤشر الصفحة، زي المهام.
+  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (q.cursor !== undefined) {
     if (!isUlid(q.cursor)) fail('مؤشر الصفحة غير صالح');
@@ -133,9 +191,20 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     )
     .bind(...params, limit)
     .all<{ id: string; out_of_market: number; contact_opt_out: number }>();
+  // اسم الطفل المطابق (لو المطابقة جت من الطفل) — استعلام واحد للصفحة كلها، مش استعلام لكل صف.
+  const matchedChild = new Map<string, string>();
+  if (childClause && results.length > 0) {
+    const rows = await ctx.db
+      .prepare(`SELECT c.family_id, c.name FROM children c WHERE c.deleted_at IS NULL AND c.family_id IN (${results.map(() => '?').join(',')}) AND ${childClause.sql} ORDER BY c.name`)
+      .bind(...results.map((r) => r.id), ...childClause.params)
+      .all<{ family_id: string; name: string }>();
+    for (const row of rows.results) if (!matchedChild.has(row.family_id)) matchedChild.set(row.family_id, row.name);
+  }
   return {
-    families: results.map((r) => ({ ...r, out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1 })),
+    // Gemini 134: أسرة مخفية الهوية بتفضل في القائمة، و next_step المخزن «[REDACTED]» ممنوع يخرج خام — نفس تسمية الستر المعتمدة.
+    families: results.map((r) => ({ ...r, next_step: maskRedacted((r as { next_step?: string | null }).next_step), out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1, matched_child: matchedChild.get(r.id) ?? null })),
     next_cursor: results.length === limit ? results[results.length - 1]!.id : null,
+    total,
   };
 }
 
@@ -207,8 +276,11 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
 
   const fields = Object.keys(set).filter((k) => set[k] !== (before as unknown as Input)[k]);
   if (fields.length === 0) return getCard(ctx, id);
+  // تغيير إيميل دخول البوابة بيلغي كل لينكات وجلسات الإيميل القديم (portal_auth_version بتترفع مع التغيير).
+  const normMail = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const emailChanged = fields.includes('email') && normMail(set.email) !== normMail(before.email);
   const at = now.toISOString();
-  const cols = fields.map((k, i) => `${k} = ?${i + 3}`).join(', ');
+  const cols = fields.map((k, i) => `${k} = ?${i + 3}`).join(', ') + (emailChanged ? ', portal_auth_version = portal_auth_version + 1' : '');
   tx.expect('families', id, exp);
   tx.run(
     `UPDATE families SET ${cols}, updated_at = ?2 WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
@@ -219,29 +291,138 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
       after: Object.fromEntries(fields.map((k) => [k, set[k]])),
     },
   );
+  // بند التشديد ٢ (S7): تعديل الإيميل بيتعامل زي إضافة رقم — الاتجاهين.
+  if (emailChanged) {
+    const mailIds = await suppressionIdentities({ email: set.email as string | null });
+    const mailMatch = await suppressionMatchIdentities({ email: set.email as string | null });
+    if (mailIds.length) {
+      if (before.contact_opt_out === 1) writeSuppression(tx, 'messages', mailIds, id, at);
+      if (before.ads_opt_out === 1) writeSuppression(tx, 'ads', mailIds, id, at);
+      if (before.contact_opt_out !== 1 && (await isSuppressed(db, 'messages', mailMatch))) {
+        tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [id, at], {
+          entity: 'families', entityId: id, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
+        });
+        writeSuppression(tx, 'messages', await cardSuppressionIdentities(db, [id], { email: set.email as string | null }), id, at);
+      }
+      if (before.ads_opt_out !== 1 && (await isSuppressed(db, 'ads', mailMatch))) {
+        tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [id, at], {
+          entity: 'families', entityId: id, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
+        });
+        writeSuppression(tx, 'ads', await cardSuppressionIdentities(db, [id], { email: set.email as string | null }), id, at);
+      }
+    }
+  }
   tx.emit('family.updated', { familyId: id, fields });
   await commit(tx);
   return getCard(ctx, id);
 }
 
-/** «ماتتواصلوش معايا». مبيمسحش حاجة — بيوقف المتابعة والرسايل (tasks/conversations بيقروا isOptedOut). */
+/** «ماتتواصلوش معايا». مبيمسحش حاجة — بيوقف المتابعة والرسايل (tasks/conversations بيقروا isOptedOut).
+ * بند التشديد ٢: قناة الإعلانات (channel:'ads') منفصلة عن قناة الرسايل؛ المنع بيتسجل في سجل كبت بالـ hash
+ * (بيعيش بعد إخفاء الهوية وبيخلي أي كارت جديد بنفس الرقم/الإيميل يبدأ ممنوع)، ورجوع الموافقة محتاج دليل
+ * بيتسجل في الـ audit وبيترفع الكبت المطابق. */
 export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
+  if (input.channel !== undefined && input.channel !== 'ads' && input.channel !== 'messages') throw new ApiError('validation', 'unknown channel');
+  const channel: OptOutChannel = input.channel === 'ads' ? 'ads' : 'messages';
+  const flag = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
+  const flagAt = channel === 'ads' ? 'ads_opt_out_at' : 'contact_opt_out_at';
   const before = await getFamilyScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
   const optOut = bool(input.opt_out, 'opt_out');
   if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized');
-  if ((before.contact_opt_out === 1) === optOut) return getCard(ctx, id);
+  if ((before[flag] === 1) === optOut) return getCard(ctx, id);
+  // رجوع الموافقة بدليل (الافتراضي الأأمن لحد قرار المالك): الدليل إجباري ومقروء في الـ audit.
+  // رجوع الموافقة (الأشد أمانًا لحد قرار المالك): مالك/إدارة بس، ودليل بطول معقول (مرجع رسالة/لقطة مش كلمة).
+  if (!optOut && (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role))) throw new ApiError('forbidden', 'role cannot lift an opt-out');
+  const evidence = optOut ? null : text(input.evidence, 'evidence', 500, true);
+  if (evidence !== null && evidence.length < 10) throw new ApiError('validation', 'evidence too short');
   const at = now.toISOString();
   tx.expect('families', id, exp);
   tx.run(
-    `UPDATE families SET contact_opt_out = ?2, contact_opt_out_at = ?3, updated_at = ?4 WHERE id = ?1 AND updated_at = ?5`,
+    `UPDATE families SET ${flag} = ?2, ${flagAt} = ?3, updated_at = ?4 WHERE id = ?1 AND updated_at = ?5`,
     [id, optOut ? 1 : 0, optOut ? at : null, at, exp],
-    { entity: 'families', entityId: id, action: optOut ? 'opt_out' : 'opt_in', before: { contact_opt_out: !optOut }, after: { contact_opt_out: optOut } },
+    { entity: 'families', entityId: id, action: `${channel === 'ads' ? 'ads_' : ''}opt_${optOut ? 'out' : 'in'}`, before: { [flag]: !optOut }, after: optOut ? { [flag]: true } : { [flag]: false, evidence } },
   );
-  tx.emit('family.updated', { familyId: id, fields: ['contact_opt_out'] });
+  const phones = (
+    await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND deleted_at IS NULL AND phone_e164 IS NOT NULL').bind(id).all<{ phone_e164: string }>()
+  ).results.map((r) => r.phone_e164);
+  const ids = await suppressionIdentities({ email: before.email, phones });
+  if (optOut) writeSuppression(tx, channel, ids, id, at);
+  else {
+    // رفع الكبت بيشمل كمان الصفوف اللي الكارت ده نفسه كتبها (مثلًا هويات كارت اندمج فيه) عشان متفضلش يتيمة.
+    const own = (await db.prepare(`SELECT identity_kind AS kind, identity_hash AS hash FROM opt_out_suppression WHERE family_id IN (SELECT ?1 UNION SELECT id FROM families WHERE merged_into_id = ?1) AND channel = ?2 AND lifted_at IS NULL AND reason <> 'erasure'`).bind(id, channel).all<{ kind: 'email' | 'phone'; hash: string }>()).results;
+    // كارت تاني لسه ممنوع على نفس القناة وبيشارك نفس الرقم/الإيميل ← الـ hash ده بيفضل مكبوت (مراجعة Gemini N1 على جزء ٣٩).
+    const flagCol = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
+    // الحماية بالهاش القانوني: كل كارت تاني لسه ممنوع على القناة (حي، مش مندمج) هوياته (وهويات الكروت المندمجة فيه) كلها بتفضل مكبوتة،
+    // من غير مطابقة إيميل/رقم بـ SQL (lower/trim مش هو المُطبّع القانوني).
+    const others = (await db.prepare(
+      `SELECT id FROM families WHERE ${flagCol} = 1 AND id <> ?1 AND deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL`,
+    ).bind(id).all<{ id: string }>()).results;
+    const keep = new Set<string>();
+    for (const o of others) {
+      for (const i of await cardSuppressionIdentities(db, [o.id])) keep.add(i.kind + ':' + i.hash);
+      // الكارت الناتج من دمج: هويات الكروت المندمجة فيه (وصفوف الكبت اللي كتبها) لسه مطلوبة.
+      const merged = (await db.prepare(MERGED_CHAIN_SQL).bind(o.id).all<{ id: string }>()).results.map((r) => r.id);
+      if (merged.length) for (const i of await cardSuppressionIdentities(db, merged)) keep.add(i.kind + ':' + i.hash);
+    }
+    const liftIds = [...(await suppressionMatchIdentities({ email: before.email, phones })), ...own].filter((i) => !keep.has(i.kind + ':' + i.hash));
+    await liftSuppression(db, tx, channel, liftIds, evidence!, at);
+  }
+  tx.emit('family.updated', { familyId: id, fields: [flag] });
   await commit(tx);
   return getCard(ctx, id);
+}
+
+/** م1112/P1: ملء رجعي لسجل الكبت للكروت اللي اتمنعت قبل وجود السجل (ترحيل 0118).
+ * Job وليس SQL لأن الهاش محتاج sha256. بيكتب لكل كارت ممنوع (غير مخفي) كل هوياته الحية،
+ * وبيعدّ الكروت المخفية الممنوعة اللي ميقدرش يسترجع هوياتها (رقمها/إيميلها اتمسحوا). */
+export async function backfillOptOutSuppression(ctx: Ctx) {
+  const { db, tx, auth, now } = ctx;
+  // الافتراضي الأأمن لحد قرار المالك: تشغيلة الملء لمالك/إدارة بس.
+  if (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role)) throw new ApiError('forbidden', 'role cannot run the backfill');
+  const at = now.toISOString();
+  const flagged = (
+    await db
+      .prepare(`SELECT id, contact_opt_out, ads_opt_out, email FROM families WHERE (contact_opt_out = 1 OR ads_opt_out = 1) AND anonymized_at IS NULL AND deleted_at IS NULL`)
+      .all<{ id: string; contact_opt_out: number; ads_opt_out: number; email: string | null }>()
+  ).results;
+  let rows = 0, skipped = 0, unhashable = 0;
+  // العدّ الحقيقي مش بيشوف كتابة الـ tx: هوية مشتركة بين كارتين في نفس التشغيلة كانت بتتعدّ جديدة مرتين.
+  // Set في الذاكرة للي اتكتب خلال التشغيلة + عدّ قاعدة البيانات للباقي.
+  const written = new Set<string>();
+  for (const f of flagged) {
+    const phones = (
+      await db.prepare('SELECT phone_e164 FROM family_contacts WHERE family_id = ?1 AND phone_e164 IS NOT NULL').bind(f.id).all<{ phone_e164: string }>()
+    ).results.map((r) => r.phone_e164);
+    const rawIds = await suppressionIdentities({ email: f.email, phones });
+    // هوية مكررة جوه نفس الكارت (رقم متسجل مرتين مثلًا) بتضلل العدّ — إزالة تكرار لكل كارت.
+    const seenIds = new Set<string>();
+    const ids = rawIds.filter((i) => (seenIds.has(i.hash) ? false : (seenIds.add(i.hash), true)));
+    if (!ids.length) unhashable++; // كارت ممنوع بلا هوية قابلة للتجزئة — يتراجع بشريًا قبل الإطلاق (G-OPS)
+    for (const channel of ['messages', 'ads'] as const) {
+      if ((channel === 'messages' ? f.contact_opt_out : f.ads_opt_out) !== 1) continue;
+      // العدّ حقيقي: الصف الموجود أصلًا (حتى لو مرفوع) بيتحدث مش بيتكتب من جديد.
+      const freshIds = ids.filter((i) => !written.has(`${channel}:${i.hash}`));
+      const existingDb = freshIds.length
+        ? (await db.prepare(`SELECT COUNT(*) AS n FROM opt_out_suppression WHERE channel = ?1 AND identity_hash IN (SELECT value FROM json_each(?2))`).bind(channel, JSON.stringify(freshIds.map((i) => i.hash))).first<{ n: number }>())!.n
+        : 0;
+      const existing = ids.length - freshIds.length + existingDb;
+      writeSuppression(tx, channel, ids, f.id, at);
+      for (const i of ids) written.add(`${channel}:${i.hash}`);
+      rows += ids.length - existing;
+      skipped += existing;
+    }
+  }
+  const unrecoverable = (
+    await db
+      .prepare(`SELECT COUNT(*) AS n FROM families WHERE (contact_opt_out = 1 OR ads_opt_out = 1) AND anonymized_at IS NOT NULL`)
+      .first<{ n: number }>()
+  )!.n;
+  // تسجيل التشغيل كحدث (جدول settings ملك موديول core — الحارس بيمنع الكتابة فيه من هنا).
+  tx.emit('families.optOutSuppressionBackfilled', { at, families: flagged.length, rows, skipped, unrecoverableAnonymized: unrecoverable, unhashable });
+  await commit(tx);
+  return { families: flagged.length, rows, skipped, unrecoverable_anonymized: unrecoverable, unhashable };
 }
 
 // ---------- الأرقام ----------
@@ -281,6 +462,27 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
       { entity: 'family_contacts', entityId: cid, action: 'create', after: { family_id: familyId, ...c } },
     );
   }
+  // بند التشديد ٢: رقم متسجل في سجل الكبت بيفرض opt-out على الكارت (الأشد أمانًا) — القناتين.
+  const supNew = await suppressionIdentities({ phones: [c!.phone_e164] });
+  const supNewMatch = await suppressionMatchIdentities({ phones: [c!.phone_e164] });
+  if (await isSuppressed(db, 'messages', supNewMatch)) {
+    tx.run(`UPDATE families SET contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND contact_opt_out = 0`, [familyId, at], {
+      entity: 'families', entityId: familyId, action: 'opt_out', after: { contact_opt_out: true, source: 'suppression' },
+    });
+    tx.emit('family.updated', { familyId, fields: ['contact_opt_out'] });
+    writeSuppression(tx, 'messages', await cardSuppressionIdentities(db, [familyId], { phones: [c!.phone_e164] }), familyId, at);
+  }
+  if (await isSuppressed(db, 'ads', supNewMatch)) {
+    tx.run(`UPDATE families SET ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2), updated_at = ?2 WHERE id = ?1 AND ads_opt_out = 0`, [familyId, at], {
+      entity: 'families', entityId: familyId, action: 'ads_opt_out', after: { ads_opt_out: true, source: 'suppression' },
+    });
+    tx.emit('family.updated', { familyId, fields: ['ads_opt_out'] });
+    writeSuppression(tx, 'ads', await cardSuppressionIdentities(db, [familyId], { phones: [c!.phone_e164] }), familyId, at);
+  }
+  // والعكس: كارت ممنوع واتضافله رقم جديد ← الرقم الجديد ينكتب في سجل الكبت للقناة الممنوعة.
+  const famFlags = await db.prepare('SELECT contact_opt_out, ads_opt_out FROM families WHERE id = ?1').bind(familyId).first<{ contact_opt_out: number; ads_opt_out: number }>();
+  if (famFlags?.contact_opt_out === 1) writeSuppression(tx, 'messages', supNew, familyId, at);
+  if (famFlags?.ads_opt_out === 1) writeSuppression(tx, 'ads', supNew, familyId, at);
   tx.emit('family.updated', { familyId, fields: ['contacts'] });
   await commit(tx);
   return getCard(ctx, familyId);
@@ -660,8 +862,11 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
        notes = CASE WHEN (SELECT notes FROM families WHERE id = ?2) IS NULL THEN notes
                     WHEN notes IS NULL THEN (SELECT notes FROM families WHERE id = ?2)
                     ELSE notes || char(10) || (SELECT notes FROM families WHERE id = ?2) END,
+       portal_auth_version = portal_auth_version + CASE WHEN lower(trim(COALESCE(COALESCE(email, (SELECT email FROM families WHERE id = ?2)), ''))) IS NOT lower(trim(COALESCE(email, ''))) THEN 1 ELSE 0 END,
        contact_opt_out = MAX(contact_opt_out, (SELECT contact_opt_out FROM families WHERE id = ?2)),
        contact_opt_out_at = COALESCE(contact_opt_out_at, (SELECT contact_opt_out_at FROM families WHERE id = ?2)),
+       ads_opt_out = MAX(ads_opt_out, (SELECT ads_opt_out FROM families WHERE id = ?2)),
+       ads_opt_out_at = COALESCE(ads_opt_out_at, (SELECT ads_opt_out_at FROM families WHERE id = ?2)),
        updated_at = ?3
      WHERE id = ?1 AND updated_at = ?4`,
     [T, S, at, tExp],
@@ -715,6 +920,10 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   tx.run(`UPDATE referrals SET referred_family_id = ?2, updated_at = ?3 WHERE referred_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referred'));
   tx.run(`UPDATE referrals SET referrer_family_id = ?2, updated_at = ?3 WHERE referrer_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referrer', { ids: moved.referrals }));
   mergeImportRows(tx, S, T, at);
+  // الكارت الناتج بيورّث علم الكبت من أي الكارتين ← هويات الكارتين كلها تتكتب للقناة الممنوعة.
+  const mergeIds = await cardSuppressionIdentities(db, [T, S]);
+  if (target.contact_opt_out === 1 || source.contact_opt_out === 1) writeSuppression(tx, 'messages', mergeIds, T, at);
+  if (target.ads_opt_out === 1 || source.ads_opt_out === 1) writeSuppression(tx, 'ads', mergeIds, T, at);
   tx.emit('family.merged', { targetFamilyId: T, sourceFamilyId: S });
   tx.emit('family.updated', { familyId: T, fields: ['merge'] });
   await commit(tx);
@@ -750,6 +959,12 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   const phones = (
     await db.prepare(`SELECT phone_e164 FROM family_contacts WHERE family_id IN ${family} AND phone_e164 IS NOT NULL`).bind(id).all<{ phone_e164: string }>()
   ).results.map((r) => r.phone_e164);
+  // بند التشديد ٢: الكبت بيتسجل بالـ hash قبل المسح عشان يعيش بعد إخفاء الهوية (القناتين: رسايل وإعلانات، وكل إيميلات السلسلة).
+  const chainEmails = (
+    await db.prepare(`SELECT email FROM families WHERE id IN ${family} AND email IS NOT NULL`).bind(id).all<{ email: string }>()
+  ).results.map((r) => r.email);
+  const suppressionIds = await suppressionIdentities({ phones });
+  for (const em of chainEmails) suppressionIds.push(...(await suppressionIdentities({ email: em })));
 
   const userId = me(auth);
   // ١) قبل مسح الأرقام.
@@ -771,13 +986,18 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     if (first) tx.expect('families', id, exp);
     // من غير قيم في الـ audit (عشان منكتبش البيانات الشخصية تاني).
     tx.run(
-      `UPDATE families SET parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = ?3,
+      `UPDATE families SET parent_name = NULL, email = NULL, state_city = NULL, notes = NULL, next_step = ?3, portal_auth_version = portal_auth_version + 1,
          priority_suggested_reason = NULL, contact_opt_out = 1, contact_opt_out_at = COALESCE(contact_opt_out_at, ?2),
+         ads_opt_out = 1, ads_opt_out_at = COALESCE(ads_opt_out_at, ?2),
          anonymized_at = COALESCE(anonymized_at, ?2), updated_at = ?2
        WHERE id IN ${family} AND (id <> ?1 OR updated_at = ?4 OR anonymized_at IS NOT NULL)`,
       [id, at, REDACTED, exp],
       { entity: 'families', entityId: id, action: first ? 'anonymize' : 'anonymize_again', after: { reason, cleared: ['parent_name', 'email', 'state_city', 'notes', 'next_step'], merged_cards: familyIds.length - 1 } },
     );
+    writeSuppression(tx, 'messages', suppressionIds, id, at, 'erasure');
+    writeSuppression(tx, 'ads', suppressionIds, id, at, 'erasure');
+    // evidence is free text and may name the person: erase it, keep the hash rows (the suppression itself must survive erasure).
+    tx.run(`UPDATE opt_out_suppression SET evidence = NULL, updated_at = ?2, updated_by = ?3 WHERE family_id IN ${family} AND evidence IS NOT NULL`, [id, at, tx.actor], { entity: 'opt_out_suppression', entityId: id, action: 'anonymize', after: { cleared: ['evidence'] } });
     eraseImportRows(tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,

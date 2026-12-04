@@ -8,6 +8,7 @@ import { STAGE_KEYS, type StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { getLabels } from '../core/labels';
 import { boardCardsStatement, countByStage, getFamilyScoped, nonAnonymizedFamilyIds, stageCachePage, type BoardCardRow } from '../families/queries';
+import { maskRedacted } from '../../worker/audit-redaction';
 import { EVENT_ONLY_STAGES, REASONS_BY_STAGE } from './keys';
 import { computeStage, computeStages, hasReached, historyOf } from './queries';
 
@@ -52,7 +53,7 @@ function cardView(f: BoardCardRow, version: { stage_key: StageKey; last_history_
     // ولحظات بعد النقل ممكن يختلفوا لحد ما الحدث يتنفذ ← cache_pending، والواجهة تحط الكارت في stage_key.
     stage_key: version.stage_key,
     cache_pending: version.stage_key !== f.stage_key,
-    next_step: f.next_step,
+    next_step: maskRedacted(f.next_step), // Gemini 134: «[REDACTED]» ممنوع يطلع خام على البورد
     next_step_at: f.next_step_at,
     assignee_id: f.assignee_id,
     out_of_market: f.out_of_market === 1,
@@ -107,6 +108,9 @@ export async function getHistory(ctx: Ctx, familyId: string) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // who moved the card, by name (never an id): a user's name, or «النظام» for a job/service move
+  const uids = [...new Set(rows.map(r => r.by_user_id).filter((x): x is string => !!x))];
+  const names = new Map<string, string>(uids.length ? (await ctx.db.prepare('SELECT id, name FROM users WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(uids)).all<{ id: string; name: string }>()).results.map(u => [u.id, u.name] as [string, string]) : []);
   const visible = !marketing && (await nonAnonymizedFamilyIds(ctx.db, rows.map(r => r.family_id))).has(familyId);
   return {
     family_id: familyId,
@@ -119,6 +123,7 @@ export async function getHistory(ctx: Ctx, familyId: string) {
       at: r.at,
       by_user_id: r.by_user_id,
       actor: r.actor,
+      by_name: r.by_user_id ? names.get(r.by_user_id) ?? null : 'النظام',
       note: visible ? r.note : null,
       merged_from_family_id: r.merged_from_family_id,
     })),
@@ -191,14 +196,15 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
     { entity: 'stage_history', entityId: id, action: 'create', after: row },
   );
   // الحمولة معرفات ومفاتيح بس (مفيش note).
-  tx.emit('family.stageChanged', { familyId, from: current.stage_key, to: toStage, at });
+  tx.emit('family.stageChanged', { familyId, from: current.stage_key, to: toStage, at, source: 'direct' });
   if (toStage === 'lost') tx.emit('family.lost', { familyId, reasonKey: reason! });
   if (toStage === 'disqualified') tx.emit('family.disqualified', { familyId, reasonKey: reason! });
   if (firstQualified) tx.emit('family.qualified', { familyId });
   try {
     await tx.commit();
   } catch (e) {
-    if (/UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))) {
+    // UNIQUE index or migration 0102 core_stage_history_no_replace: same optimistic-concurrency loss, same 409.
+    if (/UNIQUE constraint failed|core_stage_history_immutable/i.test(String((e as Error)?.message ?? e))) {
       throw new ApiError('conflict', 'card moved since you loaded the board; reload');
     }
     // migration 0011: الكارت اتدمج أو اتخفى بين القراية والـ commit.

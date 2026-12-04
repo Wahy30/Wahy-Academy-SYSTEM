@@ -41,23 +41,23 @@ export function BackupSettings({ me }: { me: Me }) {
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
   return <section className="billing-panel" aria-labelledby="backup-h">
     <header className="billing-panel-heading"><div><h3 id="backup-h">النسخ الاحتياطي</h3>
-      <p className="hint">النسخ الأساسي تلقائي عند Cloudflare (D1 Time Travel): تقدر ترجّع القاعدة لأي لحظة في آخر ٣٠ يوم. وفوقه نسخة مشفرة بتتبعت لـ Google Drive بتاعك.</p></div>
+      <p className="hint">النسخ الأساسي تلقائي عند Cloudflare (D1 Time Travel): تقدر ترجّع القاعدة لأي لحظة في آخر 30 يوم. وفوقه نسخة مشفرة بتتبعت لـ Google Drive بتاعك.</p></div>
       {d && <button type="button" className="billing-secondary" disabled={busy || !d.configured} onClick={() => void run()}>اعمل نسخة دلوقتي</button>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <dl className="backup-status">
       <dt>ربط Google Drive</dt><dd>{link.linked ? `مربوط${link.linked_at ? ' من ' + formatInstant(link.linked_at) : ''} · الملفات في فولدر «Wahy Academy Backups»` : link.linking ? 'بنكمل الربط…' : 'لسه مش مربوط'}</dd>
-      <dt>آخر نسخة</dt><dd>{d.last ? `${STATE[d.last.status] ?? d.last.status}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</dd>
+      <dt>آخر نسخة</dt><dd>{d.last ? `${STATE[d.last.status] ?? 'غير معروف'}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</dd>
       {d.last?.error && <><dt>سبب الفشل</dt><dd>{d.last.error}</dd></>}
     </dl>}
     {d && d.can_link && link.source !== 'secrets' && <div className="drive-link">
       {link.error && <p role="alert" className="billing-notice">{link.error}</p>}
       {(!link.client_saved || editClient) && <>
-        <h4>إعداد مرة واحدة (مجاني، حوالي ٥ دقايق)</h4>
+        <h4>إعداد مرة واحدة (مجاني، حوالي 5 دقايق)</h4>
         <p className="hint">جوجل بيشترط إن كل نظام يطلب إذن Drive يكون ليه «مفتاح تطبيق» من حساب جوجل بتاعك. ده اللي هتعمله مرة واحدة بس:</p>
         <ol className="drive-steps">
           <li>افتح <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> بنفس حساب جوجل اللي عايز النسخ تتحفظ فيه، واعمل مشروع جديد (مثلًا Wahy Backup).</li>
           <li>فعّل <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer">Google Drive API</a> للمشروع (زرار Enable).</li>
-          <li>افتح <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noreferrer">شاشة الموافقة (OAuth consent)</a>: اختار External، اكتب اسم التطبيق وإيميلك، وبعدين من Audience دوس <b>Publish app</b>. لو سبتها Testing الربط هيقف بعد ٧ أيام.</li>
+          <li>افتح <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noreferrer">شاشة الموافقة (OAuth consent)</a>: اختار External، اكتب اسم التطبيق وإيميلك، وبعدين من Audience دوس <b>Publish app</b>. لو سبتها Testing الربط هيقف بعد 7 أيام.</li>
           <li>افتح <a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noreferrer">Create OAuth client</a>: النوع Web application، وفي Authorized redirect URIs حط العنوان ده بالظبط:
             <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="billing-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
           <li>انسخ Client ID و Client secret وحطهم هنا:</li>

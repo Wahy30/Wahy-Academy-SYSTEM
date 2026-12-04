@@ -4,6 +4,7 @@ import { scopeFor } from '../../contracts/permissions';
 import { parseLimit } from '../../shared/limit';
 import { b64url, fromB64url } from '../../shared/crypto';
 import { ACTIVE_USER_IDS_SQL } from '../core/queries';
+import { likeContains, searchNameKey, searchNameSql } from '../../shared/text';
 
 export interface FamilyRow {
   id: string;
@@ -29,6 +30,8 @@ export interface FamilyRow {
   out_of_market: number;
   contact_opt_out: number;
   contact_opt_out_at: string | null;
+  ads_opt_out: number;
+  ads_opt_out_at: string | null;
   notes: string | null;
   merged_into_id: string | null;
   anonymized_at: string | null;
@@ -107,16 +110,26 @@ export async function familyTimezones(db: D1Database, ids: string[]): Promise<Ma
   return out;
 }
 
-/** Display names for screens that list many families' records (billing). Anonymized or deleted cards give null. */
-export async function familyNames(db: D1Database, ids: readonly string[]): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
+export type FamilyNameState = 'named' | 'unnamed' | 'erased';
+/** Name + state for billing screens and the invoice image: anonymized or deleted → erased («مخفي بطلب صاحبه»), blank parent_name → unnamed («أسرة بدون اسم»). An id not found gives no entry (unknown → «غير متاح»). */
+export async function familyNameStates(db: D1Database, ids: readonly string[]): Promise<Map<string, { name: string | null; state: FamilyNameState }>> {
+  const out = new Map<string, { name: string | null; state: FamilyNameState }>();
   if (!ids.length) return out;
   const { results } = await db
-    .prepare('SELECT id, CASE WHEN anonymized_at IS NULL AND deleted_at IS NULL THEN parent_name END AS name FROM families WHERE id IN (SELECT value FROM json_each(?1))')
+    .prepare('SELECT id, parent_name, anonymized_at, deleted_at FROM families WHERE id IN (SELECT value FROM json_each(?1))')
     .bind(JSON.stringify([...new Set(ids)]))
-    .all<{ id: string; name: string | null }>();
-  for (const r of results) out.set(r.id, r.name?.trim() || null);
+    .all<{ id: string; parent_name: string | null; anonymized_at: string | null; deleted_at: string | null }>();
+  for (const r of results) {
+    if (r.anonymized_at !== null || r.deleted_at !== null) out.set(r.id, { name: null, state: 'erased' });
+    else { const name = r.parent_name?.trim() || null; out.set(r.id, { name, state: name ? 'named' : 'unnamed' }); }
+  }
   return out;
+}
+
+/** Display names for screens that list many families' records (billing). Anonymized or deleted cards give null. */
+export async function familyNames(db: D1Database, ids: readonly string[]): Promise<Map<string, string | null>> {
+  const states = await familyNameStates(db, ids);
+  return new Map([...states].map(([id, s]) => [id, s.name]));
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -369,9 +382,9 @@ export async function newFamiliesCount(db: D1Database, fromIso: string, toIso: s
 /** للمساعد: بحث بالاسم في الكروت اللي الدور يشوفها (من غير تليفونات ولا إيميلات). */
 export async function searchFamiliesForAssistant(db: D1Database, auth: Authorization, q: string, limit = 5) {
   const s = scopeWhere(auth);
-  const like = '%' + q.replace(/[%_\\]/g, (m) => '\\' + m) + '%';
+  const like = likeContains(searchNameKey(q));
   const { results } = await db.prepare(`SELECT id, parent_name, stage_key, priority, next_step, next_step_at, assignee_id, contact_opt_out, country, timezone
-    FROM families WHERE deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL AND parent_name LIKE ? ESCAPE '\\' AND ${s.sql} ORDER BY updated_at DESC LIMIT ?`)
+    FROM families WHERE deleted_at IS NULL AND merged_into_id IS NULL AND anonymized_at IS NULL AND ${searchNameSql('parent_name')} LIKE ? ESCAPE '\\' AND ${s.sql} ORDER BY updated_at DESC LIMIT ?`)
     .bind(like, ...s.params, limit).all<{ id: string; parent_name: string | null; stage_key: string; priority: string | null; next_step: string | null; next_step_at: string | null; assignee_id: string | null; contact_opt_out: number; country: string | null; timezone: string | null }>();
   return results;
 }

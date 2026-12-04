@@ -1,16 +1,21 @@
 # DEPLOY — النشر (مهمة ٠)
 
-## الحالة الحالية (١ ديسمبر ٢٠٢٦)
+## الحالة كما كانت موثّقة في ١ ديسمبر ٢٠٢٦
+> القسم ده وصف بتاريخه، مش وصف للحالة دلوقتي. أي جملة عن حالة البيئة أو رقم migration هنا لازم تتقرأ بتاريخها؛ الحالة الحالية تتأكد من `wrangler d1 migrations list` و`/api/health` (بترجع `build` بالـ SHA المنشور).
 **الإنتاج شغال**، كله على الخطة المجانية:
 - الواجهة: Cloudflare Pages اسمه `wahy-ui` على الدومين المخصص **https://system.wahyacademy.online** (بيفتح صفحة الدخول). **مش مربوط بـ git**: بيتنشر بـ `npm run build:web` ثم `npx wrangler pages deploy dist --project-name wahy-ui --branch main` (آخر نشر ١ ديسمبر ٢٠٢٦ من `b1c6376`).
 - الـ API: Worker اسمه `wahy-api-production` (آخر نشر ١ ديسمبر ٢٠٢٦ من `main` عند `b1c6376`)، same-origin على `/api/*`. `GET /api/health` بيرجع `ok`.
 - قاعدة البيانات: D1 اسمها `wahy-production`، وفيها بيانات حقيقية. **ممنوع أي تجربة عليها**. أي migration جديدة على staging الأول، وبعدين production بموافقة أحمد.
 
-**بنود كانت مكتوبة «قبل أي نشر» ولسه مش متسجل إنها خلصت:** قياس CPU طلب الدخول (PBKDF2) بالأرقام الفعلية، وأول تشغيل لـ `scripts/verify-restore-staging.sh` (TASKS.md مهمة ٢). 
+**بنود كانت مكتوبة «قبل أي نشر» (بتاريخ ١ ديسمبر ٢٠٢٦) ولسه مش متسجل إنها خلصت:** قياس CPU طلب الدخول (PBKDF2) بالأرقام الفعلية، وأول تشغيل لـ `scripts/verify-restore-staging.sh` (TASKS.md مهمة ٢). 
 
-**آخر migration مطبقة:** `0092_teacher_default_join_url.sql` على **staging و production الاتنين** (اتطبقت ١ ديسمبر ٢٠٢٦ بالترتيب: staging الأول، اتأكدنا من العمودين `lessons.join_url` و`teachers.default_join_url`، وبعدين production). `wrangler d1 migrations list` على الاتنين: مفيش حاجة معلقة.
+**آخر تطبيق موثّق (١ ديسمبر ٢٠٢٦):** `0092_teacher_default_join_url.sql` على **staging و production الاتنين** (staging الأول، اتأكدنا من العمودين `lessons.join_url` و`teachers.default_join_url`، وبعدين production). `wrangler d1 migrations list` ساعتها كان مفيش حاجة معلقة. **مش وصف للحالة الحالية:** الفرع فيه migrations أحدث من 0092 (آخرها `0140_invoice_journal_numbering.sql`، اتطبقت على staging ٣ ديسمبر ٢٠٢٦ ١١:٣٥ م، ولسه متطبقتش على production).
 **نُشر في ١ ديسمبر ٢٠٢٦ (فوق اللي قبله):** لينك الحصة (`ابدأ الدرس`، migrations 0091 و0092 وقرارات اللينك)، لوحة المالك الكثيفة، ألوان Stitch، تبويبات الإعدادات حسب الدور. تحقق بعد النشر: `/`، `/login`، `/api/health` بيرجعوا 200 والـ bundle المنشور هو نفس بناء `main`. دخول فعلي على production ولوحة التحكم **متفحصوش** في الجولة دي.
-**النشر بالـ CLI:** `npm run db:migrate:staging` ← تحقق ← `npm run db:migrate:production` ← `npm run deploy:api:production` ← بناء ونشر Pages (فوق). محتاج `CLOUDFLARE_API_TOKEN`.
+**ترتيب النشر (محدّث ٣ ديسمبر ٢٠٢٦ بعد حادثة 0140):** الترتيب مش واحد لكل الدفعات — بيتبع نوع الدفعة:
+- **دفعة متوافقة (dual-compat):** الكود الجديد شغال مع قاعدة البيانات القديمة والجديدة. الترتيب: واجهة ← Worker ← migration، وكلهم من نفس الـ SHA.
+- **كود معتمد على عمود/جدول جديد (مش متوافق مع الشكل القديم):** **migration الأول** ← Worker ← الواجهة اللي بتستخدمه. مثال حقيقي: 0140 (أعمدة `invoices.reference/journal` و`credit_notes.reference`) — الـ Worker نشر ١١:٣٤ م قبل ما الـ migration تتطبق ١١:٣٥:٢٣ م؛ مفيش كتابة حصلت في الفترة دي (اتأكدنا من `audit_log` و`credit_note_history`)، لكن أي كتابة كانت هتفشل.
+- **القاعدة:** ممنوع Worker جديد يقرأ/يكتب عمود مش موجود في البيئة اللي هو رايح لها. لو مش متأكد إن الكود متوافق مع الشكل القديم، الـ migration تسبقه.
+- أوامر الـ CLI: `npm run db:migrate:staging` ← تحقق ← `npm run db:migrate:production` ← `npm run deploy:api:production` ← بناء ونشر Pages. محتاج `CLOUDFLARE_API_TOKEN`.
 
 الخطوات اللي تحت مرجع لإعادة الإعداد أو لـ staging. أي migration على production بعد تحقق staging وبموافقة المالك.
 
@@ -74,7 +79,7 @@ npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 `wrangler.toml` فيه الاتنين بس لكل بيئة: `*/5 * * * *` (outbox + jobs) و `0 3 * * *` (اليومي). بيشتغلوا تلقائي بعد `deploy` — مجانًا.
 
 ## بنود مفتوحة (TODO)
-- ~~ربط Worker route `/api/*` على دومين الـ Pages~~ **اتعمل على production** (`system.wahyacademy.online/api/health` بيرد).
+- ~~ربط Worker route `/api/*` على دومين الـ Pages~~ **اتعمل على production** (اتأكد ١ ديسمبر ٢٠٢٦: `system.wahyacademy.online/api/health` بيرد).
 - export النسخة الاحتياطية لـ Google Drive (بعدين).
 - أول تشغيل لـ `scripts/verify-restore-staging.sh` وتسجيل النتيجة في docs/BACKUP.md (staging متنشر دلوقتي، فالتشغيل ممكن).
 - قياس CPU الفعلي لطلب الدخول (PBKDF2) من Analytics (فوق في §٨).

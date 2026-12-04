@@ -110,11 +110,11 @@ it('R3-17f 0052 receipt-backed invoice money and identity operands are independe
 });
 function deferral():Fixture{
   return {candidate:rel({id:'d',payment_id:'p',journal_id:'j',original_date:original,posting_date:posting,reason_code:'closed_period_late_receipt',period_lock_action_id:'lock',created_at:at,created_by:'user:u'}),
-    payments:rel({id:'p',kind:'payment',deleted_at:null,paid_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100}),
+    payments:rel({id:'p',kind:'payment',deleted_at:null,paid_at:'2026-01-15T12:00:00.000Z',currency:'USD',amount:100,account_id:'cash'}),
     journal_entries:rel({id:'j',source_type:'payment',source_id:'p',posting_kind:'record',status:'posted',currency:'USD',reversal_of:null,posting_date:posting,created_at:at,created_by:'user:u'}),
     users:rel({id:'u',active:1,deleted_at:null,role:'admin'}),ledger_cairo_utc_offsets_v1:calendar(),
     period_lock_actions:rel({id:'lock',period:'2026-01',version:1}),ledger_effective_period_locks:rel({period:'2026-01'},{period:'2026-02'}),
-    ledger_accounts:rel({id:'cash',code:'cash',account_type:'asset'},{id:'recv',code:'receivable',account_type:'asset'}),
+    ledger_accounts:rel({id:'cash',code:'cash',account_type:'asset',is_cash_type:1},{id:'recv',code:'receivable',account_type:'asset',is_cash_type:0}),
     journal_lines:rel({entry_id:'j',currency:'USD',account_id:'cash',category_version_id:null,reverses_line_id:null,debit:100,credit:0},{entry_id:'j',currency:'USD',account_id:'recv',category_version_id:null,reverses_line_id:null,debit:0,credit:100})};
 }
 it('R3-17g 0053 deferral source validates each receipt and journal fact',async()=>{
@@ -138,7 +138,7 @@ it('R3-17h 0053/0084 deferral period uses the month after the last closed month 
 it('R3-17i 0053 deferral lines require exact integer amount, currency and unreversed accounts',async()=>{
   const f=deferral(),name='billing_payment_deferral_lines',tests:Case[]=[['valid',f,false],['one line', {...f,journal_lines:rel(f.journal_lines!.rows[0]!)},true],['extra line',append(f,'journal_lines',{...f.journal_lines!.rows[0]!,account_id:'other'}),true]];
   for(const [n,changes] of [[0,[{debit:99},{credit:1},{currency:'EGP'},{category_version_id:'other'},{reverses_line_id:'old'},{account_id:'recv'},{entry_id:'other'}]],[1,[{credit:99},{debit:1},{currency:'EGP'},{category_version_id:'other'},{reverses_line_id:'old'},{account_id:'cash'},{entry_id:'other'}]]] as [number,Row[]][])for(const x of changes)tests.push(['line '+n+' '+JSON.stringify(x),edit(f,'journal_lines',x,n),true]);
-  tests.push(['cash role',edit(f,'ledger_accounts',{code:'other'}),true],['receivable role',edit(f,'ledger_accounts',{code:'other'},1),true],['cash account type',edit(f,'ledger_accounts',{account_type:'liability'}),true],['receivable account type',edit(f,'ledger_accounts',{account_type:'liability'},1),true]);
+  tests.push(['cash role',edit(f,'ledger_accounts',{is_cash_type:0}),true],['receivable role',edit(f,'ledger_accounts',{code:'other'},1),true],['cash account type',edit(f,'ledger_accounts',{account_type:'liability'}),true],['receivable account type',edit(f,'ledger_accounts',{account_type:'liability'},1),true]);
   await cases(name,tests);
   await variant(name,edit(f,'journal_lines',{debit:99}),' AND l.debit=p.amount','');
   await variant(name,edit(f,'journal_lines',{credit:99},1),' AND l.credit=p.amount','');

@@ -64,7 +64,7 @@ it('erasure event clears staging-only family before job runs and terminal rows c
 });
 it('before asynchronous erasure event, job independently refuses an anonymized family and clears staging',async()=>{
   const {cells,family}=await setup(),s=await stage(cells),now=new Date();
-  await env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,now.toISOString()).run();
+  await env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,now.toISOString()).run();
   expect(await runJobBatch(env,frt,s.job_id,now)).toBe('done');expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'family_or_child_invalid',...cleared});
   expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
   await expect(env.DB.prepare("INSERT INTO import_subscription_rows (id,import_id,row_number,family_id,child_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,schedules_json,created_at,updated_at) VALUES ('fake_closed_stage',?1,2,?2,?3,?4,?5,1,'USD','2020-01-01','Africa/Cairo','[{}]',?6,?6)").bind(s.importId,family.id,cells.child_id,cells.teacher_id,cells.package_id,now.toISOString()).run()).rejects.toThrow(/family_closed/);
@@ -75,7 +75,7 @@ it('delayed merge into an erased canonical family scrubs pending data before mov
   await env.DB.batch([
     env.DB.prepare('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1').bind(family.id,target.family.id,at),
     env.DB.prepare('UPDATE children SET family_id=?2 WHERE id=?1').bind(cells.child_id,target.family.id),
-    env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(target.family.id,at),
+    env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(target.family.id,at),
   ]);
   const tx=new TxImpl({db:env.DB,module:subscriptionsDef,actor:'cron:every5m',now:()=>now,runtimeCommitOnly:true});
   await mergeSubscriptionImports({env,tx,now},family.id);

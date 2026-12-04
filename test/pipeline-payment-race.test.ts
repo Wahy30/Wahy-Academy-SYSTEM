@@ -47,7 +47,7 @@ const conversionAudits=async()=>(await env.DB.prepare("SELECT id,entity,entity_i
 async function assertPaid(target:string,baseline:Awaited<ReturnType<typeof conversionAudits>>){
   const h=await paid();expect(h).toHaveLength(1);expect(h[0]).toMatchObject({family_id:target,from_stage_key:'new_conversation',to_stage_key:'paid',prev_id:null,actor,deleted_at:null});
   expect((await cache(target))!.stage_key).toBe('paid');
-  expect((await changed()).map(r=>JSON.parse(r.payload_json))).toEqual([{familyId:target,from:'new_conversation',to:'paid',at:h[0]!.at}]);
+  expect((await changed()).map(r=>JSON.parse(r.payload_json))).toEqual([{familyId:target,from:'new_conversation',to:'paid',at:h[0]!.at,source:'event'}]);
   const audits=await conversionAudits(),prior=new Set(baseline.map(r=>r.id));
   expect(audits.filter(r=>prior.has(r.id))).toEqual(baseline);
   const added=audits.filter(r=>!prior.has(r.id));

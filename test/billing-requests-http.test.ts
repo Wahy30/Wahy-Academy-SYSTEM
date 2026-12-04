@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E2 real HTTP, fictional fixtures.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
@@ -16,7 +17,7 @@ const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const at=new Date(Date.now()-2*86400000).toISOString();
 const adminError='payment request decision requires administration',decisionError='invalid payment request decision',reasonError='invalid payment request reason',decidedError='payment request already decided';
 type Options=NonNullable<Parameters<typeof call>[3]>;
-type View={request_id:string;status:string;confirmed_payment_id?:string|null};
+type View={request_id:string;status:string;confirmed_payment_id?:string|null;confirmed_payment_reference?:string|null};
 type ListRow={id:string;family_id:string;amount:number;currency:string;status:string;allocations:{invoice_id:string;amount:number}[]};
 type Page={rows:ListRow[];next_cursor:string|null};
 async function cleanup(){
@@ -37,8 +38,9 @@ const decide=(id:string,action:'confirm'|'reject',opts:Options={role:'admin'},bo
 async function create(body:unknown,opts:Options={role:'sales'}):Promise<View>{
   const r=await post(body,opts);expect(r.status).toBe(200);return r.json<View>();
 }
-async function fail(run:()=>Promise<Response>,status:number,code:string,message:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message}});expect(await snapshot()).toEqual(before);
+// reason/field إضافة للعقد (دفعة رسائل الخطأ ١): الرسالة والكود زي ما هما، والسبب المنظم بيتأكد لما الاختبار بيحدده.
+async function fail(run:()=>Promise<Response>,status:number,code:string,message:string,reason?:string){
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message,reason);expect(await snapshot()).toEqual(before);
 }
 async function page(query='',opts:Options={role:'admin'}):Promise<Page>{
   const before=await snapshot(),r=await get(query,opts);expect(r.status).toBe(200);const result=await r.json<Page>();expect(await snapshot()).toEqual(before);return result;
@@ -63,15 +65,15 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
     const {f,i,body}=await fixture(),opts={role},write=['owner','admin','sales'].includes(role),manage=['owner','admin'].includes(role);
     const a=await create(body),b=await create(input(f,i,2));
     if(write)expect(await create(input(f,i,3),opts)).toEqual({request_id:expect.any(String),status:'pending'});
-    else await fail(()=>post(input(f,i,3),opts),403,'forbidden',missing(role,'billing.recordPayment'));
+    else await fail(()=>post(input(f,i,3),opts),403,'forbidden',missing(role,'billing.recordPayment'),'not_permitted');
     if(manage){
-      const r=await decide(a.request_id,'confirm',opts,{duplicate_ack:true});expect(r.status).toBe(200);expect(await r.json()).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+      const r=await decide(a.request_id,'confirm',opts,{duplicate_ack:true});expect(r.status).toBe(200);expect(await r.json()).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
       const s=await decide(b.request_id,'reject',opts);expect(s.status).toBe(200);expect(await s.json()).toEqual({request_id:b.request_id,status:'rejected',confirmed_payment_id:null});
       expect((await page('',opts)).rows).toHaveLength(3);
     }else{
       const msg=write?adminError:missing(role,'billing.recordPayment');
       await fail(()=>decide(a.request_id,'confirm',opts),403,'forbidden',msg);await fail(()=>decide(b.request_id,'reject',opts),403,'forbidden',msg);
-      await fail(()=>get('',opts),403,'forbidden',missing(role,'billing.read'));
+      await fail(()=>get('',opts),403,'forbidden',missing(role,'billing.read'),'not_permitted');
     }
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(manage?1:0);
   });
@@ -123,7 +125,7 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
 describe('E2 strict JSON and financial lifecycle',()=>{
   it('create shares payment field validation, integer lexemes, duplicate keys, UTF-8 and byte bound',async()=>{
     const {body}=await fixture(),text=JSON.stringify(body);
-    for(const [b,message] of [[{...body,currency:'EUR'},'explicit supported currency required'],[{...body,amount:0},'amount must be a positive integer in minor units'],[{...body,note:'fake'},'invalid payment fields'],[{...body,amount:101},'allocations must equal payment amount'],[{...body,paid_at:new Date(Date.now()+600000).toISOString()},'paid_at must not be more than 5 minutes in the future']] as const)await fail(()=>post(b),400,'validation',message);
+    for(const [b,message,reason] of [[{...body,currency:'EUR'},'explicit supported currency required','field_invalid_format'],[{...body,amount:0},'amount must be a positive integer in minor units','field_invalid_format'],[{...body,note:'fake'},'invalid payment fields','field_unknown'],[{...body,amount:101},'allocations must equal payment amount','field_invalid_format'],[{...body,paid_at:new Date(Date.now()+600000).toISOString()},'paid_at must not be more than 5 minutes in the future',undefined]] as const)await fail(()=>post(b),400,'validation',message,reason);
     for(const token of ['100.0','1e2','100.000000000000001'])await fail(()=>raw(path,text.replace('"amount":100','"amount":'+token)),400,'validation','amount must be a positive integer in minor units');
     await fail(()=>raw(path,'{"amount" :200,'+text.slice(1)),400,'validation','invalid JSON or UTF-8');
     await fail(()=>raw(path,text.slice(0,-1)),400,'validation','invalid JSON or UTF-8');
@@ -162,7 +164,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(await computeStage(env.DB,f)).toMatchObject({stage_key:'lost'});
     expect(await count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'")).toBe(0);
     const r=await decide(a.request_id,'confirm');expect(r.status).toBe(200);const result=await r.json<View>();
-    expect(result).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(result).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     expect(await rows('payments')).toMatchObject([{id:result.confirmed_payment_id,family_id:f,amount:100,currency:'USD'}]);
     expect(await rows('payment_allocations')).toMatchObject([{payment_id:result.confirmed_payment_id,invoice_id:i,amount:100,invoice_status_after:'partial'}]);
     expect(await revenue()).toEqual([{currency:'USD',amount:100}]);
@@ -186,12 +188,12 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(a).toEqual({request_id:expect.any(String),status:'pending'});
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
     const confirmed=await decide(a.request_id,'confirm');expect(confirmed.status).toBe(200);const result=await confirmed.json<View>();
-    expect(result).toEqual({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    expect(result).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     expect(await revenue()).toEqual([{currency:'USD',amount:100}]);
     const mine=await call(frt,'GET',path+'/mine',{role:'sales'});expect(mine.status).toBe(200);
-    expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,allocations:[{invoice_id:i,amount:100}]}],next_cursor:null});
+    expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,confirmed_payment_reference:result.confirmed_payment_reference,allocations:[{invoice_id:i,amount:100,invoice_reference:null}]}],next_cursor:null});
     const before=await snapshot();
-    for(const url of ['/api/billing/payments','/api/billing/invoices',path,'/api/billing/ledger/health','/api/billing/prices/'+i,'/api/billing/invoice-drafts/'+i,'/api/reports/funnel?from=2026-01-01&to=2026-02-01','/api/reports/acquisition?from=2026-01-01&to=2026-02-01','/api/reports/decision-metrics?month=2026-01','/api/reports/hours?month=2026-01','/api/reports/stop-reasons?month=2026-01']){const r=await call(frt,'GET',url,{role:'sales'});expect(r.status,url).toBe(403);expect(await r.json()).toEqual({error:{code:'forbidden',message:expect.any(String)}});}
+    for(const url of ['/api/billing/payments','/api/billing/invoices',path,'/api/billing/ledger/health','/api/billing/prices/'+i,'/api/billing/invoice-drafts/'+i,'/api/reports/funnel?from=2026-01-01&to=2026-02-01','/api/reports/acquisition?from=2026-01-01&to=2026-02-01','/api/reports/decision-metrics?month=2026-01','/api/reports/hours?month=2026-01','/api/reports/stop-reasons?month=2026-01']){const r=await call(frt,'GET',url,{role:'sales'});expect(r.status,url).toBe(403);expect(await r.json()).toMatchObject({error:{code:'forbidden',message:expect.any(String)}});}
     expect(await snapshot()).toEqual(before);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -212,8 +214,8 @@ describe('E2 financial list, explicit field projection and cursor',()=>{
     const pending=all.rows.find(x=>x.id===a.request_id)!;
     expect(pending).toMatchObject({family_id:f,status:'pending',amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100}],confirmed_payment_id:null,reason_code:null});
     expect(all.rows.find(x=>x.id===c.request_id)).toMatchObject({family_id:g,status:'rejected',currency:'EGP',reason_code:'no_proof',allocations:[{invoice_id:j,amount:100}]});
-    const allowed=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','allocations'].sort();
-    for(const row of all.rows){expect(Object.keys(row).sort()).toEqual(allowed);for(const a of row.allocations)expect(Object.keys(a).sort()).toEqual(['amount','invoice_id']);}
+    const allowed=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','confirmed_payment_reference','allocations'].sort();
+    for(const row of all.rows){const keys=Object.keys(row).sort();expect(keys.filter(k=>k!=='confirmed_payment_reference')).toEqual(allowed.filter(k=>k!=='confirmed_payment_reference'));if('confirmed_payment_reference' in row)expect(row.id).toBe(b.request_id);for(const a of row.allocations)expect(Object.keys(a).sort()).toEqual(['amount','invoice_id','invoice_reference']);}
     expect(JSON.stringify(all)).not.toContain(key(9));expect(JSON.stringify(all)).not.toMatch(/txn_ref|request_hash|idempotency_key_hash/);
     expect((await page('?family_id='+f)).rows.map(x=>x.id)).toEqual([a.request_id,b.request_id].sort());
     expect((await page('?status=confirmed')).rows.map(x=>x.id)).toEqual([b.request_id]);

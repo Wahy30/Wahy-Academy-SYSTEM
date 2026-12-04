@@ -8,6 +8,7 @@ import { def } from '../src/modules/billing/module';
 import { record, type Ctx } from '../src/modules/billing/service';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 const direct='/api/billing/payments',requests='/api/billing/payment-requests',at=new Date(Date.now()-2*86400000).toISOString(),message='direct payment requires administration';
 const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -27,7 +28,8 @@ const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY 
 const financial=async()=>({payments:await rows('payments'),allocations:await rows('payment_allocations'),invoices:await rows('invoices'),lines:await rows('invoice_lines'),events:await rows('events'),markers:await rows('event_handlers_done'),families:await rows('families'),history:await rows('stage_history')});
 const snapshot=async()=>({financial:await financial(),requests:await rows('payment_requests'),requested:await rows('payment_request_allocations'),audit:await rows('audit_log')});
 async function denied(run:()=>Promise<Response>,expected=message,status=403,code='forbidden'){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message:expected}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);// عقد رسائل الخطأ: رفض الدور بيحمل سبب not_permitted؛ رفض توكن الخدمة مالوش سبب (مسار تاني)
+  expect(await r.json()).toEqual({error:{code,message:expected.startsWith('token ')?expected:REASON_TEXT.not_permitted,...(expected.startsWith('token ')?{}:{reason:'not_permitted'})}}); // قرار أحمد: message بيطابق نص السبب العربيexpect(await snapshot()).toEqual(before);
 }
 describe('E4 direct payment is human administration only',()=>{
   it('sales cannot record a valid direct payment or probe validation, but can create and read its pending request',async()=>{
@@ -43,13 +45,14 @@ describe('E4 direct payment is human administration only',()=>{
     const mine=await call(frt,'GET',requests+'/mine',{role:'sales'});expect(mine.status).toBe(200);
     expect(await mine.json()).toMatchObject({rows:[{id:v.request_id,status:'pending'}],next_cursor:null});
     const confirm=await call(frt,'POST',requests+'/'+v.request_id+'/confirm',{role:'admin',body:{}});expect(confirm.status).toBe(200);
+    expect(await confirm.json()).toMatchObject({status:'confirmed',ledger_warning:expect.any(String)}); // audit #7: approval shows the no-journal warning at once
     expect(await rows('payments')).toMatchObject([{family_id:f,amount:100,created_by:'user:u_admin'}]);
     expect(await rows('payment_allocations')).toMatchObject([{invoice_id:i,amount:100}]);
     await denied(()=>call(frt,'POST',direct,{role:'sales',body}));
   });
   it.each(['owner','admin'] as const)('%s can still record directly and replay; sales cannot retrieve the same payment by key',async role=>{
     const {f,i,body}=await fixture(),r=await call(frt,'POST',direct,{role,body});expect(r.status).toBe(200);
-    const result=await r.json<{payment_id:string}>();expect(result).toEqual({payment_id:expect.any(String),amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100,status:'partial'}]});
+    const result=await r.json<{payment_id:string}>();expect(result).toEqual({payment_id:expect.any(String),reference:expect.stringMatching(/^PAY\/\d{4}\/\d{5}$/),amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100,status:'partial'}],ledger_warning:expect.any(String)});
     expect(await rows('payments')).toMatchObject([{id:result.payment_id,family_id:f,amount:100,created_by:'user:u_'+role}]);
     expect(await rows('payment_allocations')).toMatchObject([{payment_id:result.payment_id,invoice_id:i,amount:100}]);
     expect((await rows('events')).filter(e=>e.name==='payment.recorded')).toHaveLength(1);

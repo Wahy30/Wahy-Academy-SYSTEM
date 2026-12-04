@@ -8,9 +8,13 @@ import type { ActorRef } from '../contracts/types';
 import { ulid } from '../shared/ulid';
 import { auditStatement } from './tx';
 import { PERSONAL_FIELDS } from './personal-fields';
+import { auditReason } from './audit-reason';
 
 export { PERSONAL_FIELDS };
 export const REDACTED = '[REDACTED]';
+// تسمية الستر المعتمدة (Gemini 134): أي قيمة مخزنة «[REDACTED]» ممنوع تخرج خام من أي API — بتتعرض «مخفي بطلب صاحبه».
+export const REDACTED_DISPLAY = 'مخفي بطلب صاحبه';
+export const maskRedacted = (v: string | null | undefined): string | null => (v === REDACTED ? REDACTED_DISPLAY : v ?? null);
 /** سطور audit في الـ batch الواحد (حد الـ CPU/الـ batch). أكتر من كده ← كذا تصريح ورا بعض. */
 export const REDACTION_CHUNK = 100;
 
@@ -76,7 +80,7 @@ export async function redactAudit(db: D1Database, r: RedactionRequest): Promise<
   const targetJson = JSON.stringify(targets), fieldJson = JSON.stringify(fields);
   const pairJson = JSON.stringify(r.targets.map(t => [t.entity,t.entityId]));
   type Cursor = { at: string; id: string };
-  type Row = Cursor & { before_json: string | null; after_json: string | null; redaction_id: string | null };
+  type Row = Cursor & { entity: string; action: string; before_json: string | null; after_json: string | null; redaction_id: string | null };
   const from = "FROM audit_log a INDEXED BY idx_audit_entity";
   const scope = "(a.entity,a.entity_id) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?1))";
   // A timestamp alone is not proof of requested-field coverage. Require the linked closed
@@ -113,9 +117,15 @@ export async function redactAudit(db: D1Database, r: RedactionRequest): Promise<
         `INSERT INTO audit_redactions (id, targets_json, fields_json, reason, requested_by, status, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, 'open', ?6, ?6)`,
       ).bind(id, targetJson, fieldJson, r.reason, r.actor, at),
-      ...chunk.map(row => db.prepare(
-        'UPDATE audit_log SET before_json = ?2, after_json = ?3, redaction_id = ?4, redacted_at = ?5 WHERE id = ?1',
-      ).bind(row.id, scrubJsonText(row.before_json, set), scrubJsonText(row.after_json, set), id, at)),
+      ...chunk.map(row => {
+        const before = scrubJsonText(row.before_json, set), after = scrubJsonText(row.after_json, set);
+        // فجوة الإخفاء (دوت على 0136): نسخة السبب في العمود بتتسحب من الـ JSON الممسوح — اللي اتخفى مش بيفضل له نسخة.
+        let reason: string | null = null;
+        try { reason = auditReason(row.entity, row.action, before === null ? null : JSON.parse(before), after === null ? null : JSON.parse(after)); } catch { reason = null; }
+        return db.prepare(
+          'UPDATE audit_log SET before_json = ?2, after_json = ?3, redaction_id = ?4, redacted_at = ?5, reason = ?6 WHERE id = ?1',
+        ).bind(row.id, before, after, id, at, reason);
+      }),
       db.prepare(
         `UPDATE audit_redactions SET status = 'closed', updated_at = ?2,
            rows_redacted = (SELECT COUNT(*) FROM audit_log WHERE redaction_id = ?1)
@@ -135,7 +145,7 @@ export async function redactAudit(db: D1Database, r: RedactionRequest): Promise<
     let cursor = after;
     for (;;) {
       const page: Row[] = (await db.prepare(
-        `SELECT a.at,a.id,a.before_json,a.after_json,a.redaction_id
+        `SELECT a.at,a.id,a.entity,a.action,a.before_json,a.after_json,a.redaction_id
          ${from} WHERE ${scope} AND (?2 IS NULL OR (a.at,a.id)>(?2,?3)) AND NOT ${covered('?4')}
          ORDER BY a.at,a.id LIMIT ${REDACTION_CHUNK}`,
       ).bind(pairJson, cursor?.at ?? null, cursor?.id ?? null, fieldJson).all<Row>()).results;

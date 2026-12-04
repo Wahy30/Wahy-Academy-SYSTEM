@@ -9,7 +9,7 @@ import { loadMonthly, loadWeekly, previousMonth, type PeriodFunnel, type Ratio }
 import { Metric, MonthFilter, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
 
 function RatioMetric({label,r}:{label:string;r:Ratio}){
-  return <Metric label={label} value={r.percent} unit="٪" sample={r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample}}/>;
+  return <Metric label={label} value={r.percent} unit="%" sample={r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample}}/>;
 }
 function FunnelSummary({p}:{p:PeriodFunnel}){
   const f=p.funnel;
@@ -18,14 +18,14 @@ function FunnelSummary({p}:{p:PeriodFunnel}){
       <Metric label="أسر دخلت مرحلة تجربة محجوزة" value={f.entered.trial_booked} unit="أسرة" sample={f.stageSamples.trial_booked}/>
       <Metric label="أسر حضرت التجربة" value={f.entered.trial_attended} unit="أسرة" sample={f.stageSamples.trial_attended}/>
       <Metric label="أسر دخلت مدفوع أو نشط" value={f.converted} unit="أسرة" sample={f.convertedSample} tone="positive"/>
-      <RatioMetric label="المدفوع ÷ الحاضرين" r={p.perAttended}/>
+      <RatioMetric label="اتحوّلوا ÷ حضروا التجربة" r={p.perAttended}/>
       <RatioMetric label="المدفوع ÷ المحادثات الجديدة" r={p.perNewConversation}/>
     </div>
-    <p className="reports-note">نسب حركة الفترة بتاريخ الحدث، مش فوج متطابق؛ ممكن تعدي ١٠٠٪. التجديد ممكن يتحسب في المدفوع.</p></>;
+    <p className="reports-note">نسب حركة الفترة بتاريخ الحدث، مش فوج متطابق؛ ممكن تعدي 100%. التجديد ممكن يتحسب في المدفوع.</p></>;
 }
 export function WeeklyReport({me}:{me:Me}){
   const data=useResource('weekly',s=>loadWeekly(me,s));
-  return <><header className="reports-panel-heading"><h3>التقرير الأسبوعي</h3><p>آخر ٧ أيام كاملة بتوقيت القاهرة.</p></header>
+  return <><header className="reports-panel-heading"><h3>التقرير الأسبوعي</h3><p>آخر 7 أيام كاملة بتوقيت القاهرة.</p></header>
     <button type="button" onClick={data.reload}>تحديث</button>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period from={r.from} to={r.to}/><FunnelSummary p={r.current}/></>}</ReportResult></>;
 }
@@ -42,8 +42,8 @@ export function MonthlyReport({me}:{me:Me}){
           <Metric label="الساعات المضافة" value={r.current.hours.metrics.added_hours} unit="ساعة" tone="positive"/>
           <Metric label="الساعات الواقفة" value={r.current.hours.metrics.stopped_hours} unit="ساعة" tone="warning"/>
           <Metric label="الساعات آخر الشهر" value={r.current.hours.metrics.closing_hours} unit="ساعة"/>
-          <Metric label="نسبة التوقف بالساعات" value={r.current.hours.metrics.hours_churn_percent} unit="٪" tone="warning"/>
-          <Metric label="نسبة التوقف بعدد الطلاب" value={r.current.hours.metrics.student_churn_percent} unit="٪"/>
+          <Metric label="نسبة التوقف بالساعات" value={r.current.hours.metrics.hours_churn_percent} unit="%" tone="warning"/>
+          <Metric label="نسبة التوقف بعدد الطلاب" value={r.current.hours.metrics.student_churn_percent} unit="%"/>
           <Metric label="عدد التغييرات" value={r.current.hours.changes}/>
           <Metric label="الساعات الواقفة الشهر اللي فات" value={r.previous.hours?.metrics.stopped_hours??null} unit="ساعة"/>
         </div>}</section>

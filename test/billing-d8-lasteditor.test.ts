@@ -75,12 +75,20 @@ async function exception(entity:string,id:string){
  expect(h).not.toBeNull();const audits=(await rows('audit_log')).filter(a=>a.entity===entity&&a.entity_id===h!.id&&a.action==='confirmed');
  expect(audits).toHaveLength(1);expect(JSON.parse(String(audits[0]!.after_json))).toMatchObject({confirmation_exception:'sole owner exception'});
 }
-it.sequential('D8 sole active owner exception remains for credit note and payroll last editor; audit records exception',async()=>{
+// قرار المنسق 4:17:01 م (بتفويض أحمد): استثناء المالك الوحيد في اعتماد المرتبات بس — إشعار الدائن فلوس راجعة لولي أمر ولازم maker-checker.
+it.sequential('D8 credit note: sole active owner cannot self-confirm; independent admin confirms',async()=>{
  expect(await owners()).toEqual({n:1});
- const id=await splitNote('+12025550162',admin,owner),p=await revisedPayroll(admin,owner);
- await confirmCreditNote(c(owner),id);await confirmPayroll(c(owner),p);
- await exception('credit_note_history',id);await exception('payroll_history',p.payroll_id);
- expect(await posted('credit_note',id)).toEqual({n:1});expect(await posted('payroll_accrual',p.payroll_id)).toEqual({n:1});
+ const b=await person('admin'),id=await splitNote('+12025550162',admin,owner);
+ await refused(()=>confirmCreditNote(c(owner),id));
+ expect(await confirmCreditNote(c(b),id)).toMatchObject({credit_note_id:id,journal_id:expect.any(String)});
+ expect(await posted('credit_note',id)).toEqual({n:1});
+},timeout);
+it.sequential('D8 payroll: sole active owner exception works; audit records exception',async()=>{
+ expect(await owners()).toEqual({n:1});
+ const p=await revisedPayroll(admin,owner);
+ await confirmPayroll(c(owner),p);
+ await exception('payroll_history',p.payroll_id);
+ expect(await posted('payroll_accrual',p.payroll_id)).toEqual({n:1});
 },timeout);
 it.sequential('D8 credit note: two active owners, creator and draft author cannot self-confirm',async()=>{
  const b=await person('owner');expect(await owners()).toEqual({n:2});

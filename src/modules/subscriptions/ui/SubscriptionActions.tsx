@@ -35,6 +35,7 @@ export function useBookingMutation(me:Me){
     }catch(e){
       if(!mounted.current||controller.current!==abort)return null;
       if(before===null){transition('idle');setMessage(errorText(e));return null;}
+      if(e instanceof HttpError&&e.status===409&&e.safeConflictMessage){transition('idle');setMessage(errorText(e));return null;} // رفض معروف السبب: مفيش كتابة حصلت، الزرار يفضل شغال
       const next=e instanceof HttpError&&e.status>=400&&e.status<500?'rejected':'uncertain';
       block.current={plan,before,phase:next};transition(next);setMessage(next==='rejected'?errorText(e):uncertain);return null;
     }finally{if(controller.current===abort)controller.current=null;}
@@ -59,7 +60,7 @@ export function useBookingMutation(me:Me){
 }
 
 type LifecycleBlock={row:Subscription;intent:LifecycleIntent;phase:'uncertain'|'rejected'};
-const lifecycleUncertain='نتيجة العملية غير مؤكدة. راجع الاشتراك من السيرفر قبل أي محاولة تانية.';
+const lifecycleUncertain='نتيجة العملية غير مؤكدة. افتح الاشتراك تاني وراجع حالته قبل ما تحاول تاني.';
 export function useLifecycleMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<LifecycleBlock|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);
@@ -114,5 +115,5 @@ export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{
   return <section className="card"><h3>{lifecycleOptions.find(([k])=>k===kind)?.[1]}</h3>
     {kind==='pause'?<PauseForm {...props}/>:kind==='stop'?<StopForm {...props} labels={labels}/>:<ResumeForm {...props} me={me} subscription={subscription} labels={labels}/>}
     {mutation.message&&<ErrorState message={mutation.message}/>} {mutation.busy&&<LoadingState/>}
-    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة الاشتراك من السيرفر</button>}</section>;
+    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة الاشتراك من النظام</button>}</section>;
 }

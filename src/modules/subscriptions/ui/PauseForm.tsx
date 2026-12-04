@@ -9,7 +9,7 @@ export function LifecycleNote({value,disabled,onChange}:{value:string;disabled:b
 export function PauseForm({locked,onSubmit,onCancel}:{locked:boolean;onSubmit:(a:LifecycleAction)=>void;onCancel:()=>void}){
   const [date,setDate]=useState(''),[hold,setHold]=useState(''),[note,setNote]=useState('');
   const today=localDate(new Date(),CAIRO_TZ),holdOk=hold===''||validHoldUntil(hold),valid=validReturnDate(date)&&validNote(note)&&holdOk;
-  return <form className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!valid)return;onSubmit({kind:'pause',return_date:date,note,...(hold?{hold_until:hold}:{})});setNote('');}}>
+  return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!valid)return;onSubmit({kind:'pause',return_date:date,note,...(hold?{hold_until:hold}:{})});setNote('');}}>
     <p className="hint">تاريخ الرجوع إجباري. مدة حجز المكان حسب الاتفاق مع الأسرة: لو سبتها فاضية بتمشي على المدة الافتراضية من الإعدادات. بعد تحرير المكان لازم حجز جديد.</p>
     <label>تاريخ الرجوع (القاهرة)<input type="date" min={addDays(today,1)} max={addDays(today,366)} value={date} disabled={locked} onChange={e=>setDate(e.target.value)} required/></label>
     <label>المكان محجوز لحد (حسب الاتفاق، اختياري)<input type="date" min={addDays(today,2)} max={addDays(today,366)} value={hold} disabled={locked} onChange={e=>setHold(e.target.value)} aria-invalid={!holdOk}/><span className="hint">هيطلع تنبيه للمسؤول قبل الرجوع بكام يوم عشان يفكّر الأسرة.</span></label>

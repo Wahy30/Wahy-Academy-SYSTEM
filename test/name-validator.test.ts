@@ -40,7 +40,7 @@ it('validates create and patch names/notes for families, children and teachers a
   const tr=await req('POST','/teachers','admin',teacherInput);expect(tr.status).toBe(201);const t=tr.json.teacher;expect(t.name).toBe(clean);
   await denied(req('PATCH','/teachers/'+t.id,'admin',{expected_updated_at:t.updated_at,name:'\u200b\u202e'}));
   expect(await req('PATCH','/teachers/'+t.id,'admin',{expected_updated_at:t.updated_at,name:'Cafe\u0301'})).toMatchObject({status:200,json:{teacher:{name:'Café'}}});
-  const user={username:'fake_name_test',role:'sales',password:'Fake-password-123'};
+  const user={username:'fake_name_test',email:'fake_name_test@example.test',role:'sales',password:'Fake-password-123'};
   await denied(req('POST','/users','owner',{...user,name:'Fake\u007fUser'}));
   expect(await req('POST','/users','owner',{...user,name:dirty})).toMatchObject({status:201,json:{user:{name:clean}}});
 });
@@ -108,7 +108,7 @@ it('rejects unpaired surrogates without rejecting valid pairs, preserves multili
 });
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 it('real name and note routes reject lone surrogates; GET and audit use the cleaned value',async()=>{
-  const bad='Fake\uD800Name',phone='+12125550123',user={username:'fake_clean_name',role:'sales',password:'Fake-password-123'};
+  const bad='Fake\uD800Name',phone='+12125550123',user={username:'fake_clean_name',email:'fake_clean_name@example.test',role:'sales',password:'Fake-password-123'};
   const audit=async(entity:string,id:string,key:string,expected:unknown)=>{
     const row=await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity=?1 AND entity_id=?2 AND action='create'").bind(entity,id).first<{after_json:string}>();
     expect(row).not.toBeNull();expect(JSON.parse(row!.after_json)[key]).toBe(expected);

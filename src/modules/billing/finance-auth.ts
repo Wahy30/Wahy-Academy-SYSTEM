@@ -1,7 +1,7 @@
 // Finance screens integration authorization (docs/CLAUDE-CODE-API-REQUESTS.md AC-G01/AC-G02). Pilot only, owner unconfirmed.
 // The route key alone is never enough: every administrative handler re-checks the full grant set of the real principal,
 // builds a billing.recordPayment/all service context only after that check, and then runs ledgerAuth (live users row).
-import { ApiError, type Authorization } from '../../contracts/api';
+import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import type { RouteHandler, Tx } from '../../contracts/module';
 import { scopeFor, type Permission } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
@@ -18,15 +18,19 @@ export const GATES = {
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
   C: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** QA-I31 (ruling relayed by the parent): admin may READ the manual ad-spend accounts; every write stays gate A (owner only). */
+  AR: { route: ['adSpend.read'], grants: ['adSpend.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** V: void / return-to-draft of an issued invoice (Ahmed option A, 1:06 ص) — explicit permission, owner + admin. */
+  V: { route: ['billing.voidInvoice'], grants: ['billing.read', 'billing.recordPayment', 'billing.voidInvoice'], roles: ['owner', 'admin'], ownerOnly: false },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;
 const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required'); };
-export const notFound = (message: string): never => { throw new ApiError('not_found', message); };
+export const notFound = (message: string, reason?: ApiErrorReason): never => { throw new ApiError('not_found', message, reason); };
 
 function routeAuth(c: C): Authorization {
   const auth = c.var.auth;
@@ -52,6 +56,12 @@ export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permiss
   return ctx;
 }
 export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);
+// م229 (رِلي المنسق 3:21:01 م، بند 4): سياق مرتبات العاملين بصلاحية payroll.* — gate زي المدرسين بس الـ ctx نفسه payroll مش billing.
+export async function staffPayrollCtx(c: C, write: boolean): Promise<Ctx> {
+  const p = assertGate(write ? GATES.PW : GATES.PR, routeAuth(c));
+  return { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv: c.env.APP_ENV, auth: { principal: p, permission: write ? 'payroll.manage' : 'payroll.read', scope: 'all' } };
+}
+
 /** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
 export function readShim(ctx: Ctx): Ctx {
   const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };

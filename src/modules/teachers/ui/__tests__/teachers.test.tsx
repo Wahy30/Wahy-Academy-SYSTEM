@@ -32,18 +32,18 @@ describe('teachers screen',()=>{
   async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
   async function render(role:Role){await act(async()=>root.render(<Teachers me={me(role)}/>));}
   it('renders_configured_teacher_subject_labels',async()=>{await render('sales');expect(host.textContent).toContain('مادة مخصصة تجريبية');expect(host.textContent).not.toContain('tajweed');});
-  it('renders_configured_suspend_reason_labels',async()=>{await render('owner');await click('عرض الملف');await click('تعليق الطوارئ');expect(host.textContent).toContain('سبب مخصص تجريبي');});
-  it('does_not_fetch_payroll_from_teacher_screens',async()=>{await render('owner');await click('عرض الملف');expect(transport.mock.calls.some(c=>c[0].includes('/rates'))).toBe(false);expect(host.textContent).toContain(teacher.name);});
+  it('renders_configured_suspend_reason_labels',async()=>{await render('owner');await click('فتح الملف');await click('تعليق الطوارئ');expect(host.textContent).toContain('سبب مخصص تجريبي');});
+  it('does_not_fetch_payroll_from_teacher_screens',async()=>{await render('owner');await click('فتح الملف');expect(transport.mock.calls.some(c=>c[0].includes('/rates'))).toBe(false);expect(host.textContent).toContain(teacher.name);});
   it('renders_no_teacher_loaders_for_marketing',async()=>{await render('marketing');expect(transport).not.toHaveBeenCalled();expect(host.textContent).toContain('الصفحة مش متاحة');});
   it('renders_own_profile_without_teacher_directory',async()=>{await render('teacher');expect(transport.mock.calls.some(c=>c[0]==='/api/teachers/me')).toBe(true);expect(transport.mock.calls.some(c=>c[0]==='/api/teachers')).toBe(false);expect(button('تعديل الملف')).toBeUndefined();expect(button('إضافة فترة')).toBeDefined();});
-  it('coordinator_can_edit_availability_but_not_profile',async()=>{await render('coordinator');await click('عرض الملف');expect(button('إضافة فترة')).toBeDefined();expect(button('تعديل الملف')).toBeUndefined();expect(button('تعليق الطوارئ')).toBeUndefined();});
-  it('does_not_load_users_for_admin_profile_editor',async()=>{await render('admin');await click('عرض الملف');await click('تعديل الملف');expect(transport.mock.calls.some(c=>c[0]==='/api/users')).toBe(false);});
-  it('does_not_render_raw_teacher_conflict_message',async()=>{conflict=true;await render('owner');await click('عرض الملف');await click('تعليق الطوارئ');const select=host.querySelector<HTMLSelectElement>('dialog select')!,note=host.querySelector<HTMLTextAreaElement>('dialog textarea')!;
+  it('coordinator_can_edit_availability_but_not_profile',async()=>{await render('coordinator');await click('فتح الملف');expect(button('إضافة فترة')).toBeDefined();expect(button('تعديل الملف')).toBeUndefined();expect(button('تعليق الطوارئ')).toBeUndefined();});
+  it('does_not_load_users_for_admin_profile_editor',async()=>{await render('admin');await click('فتح الملف');await click('تعديل الملف');expect(transport.mock.calls.some(c=>c[0]==='/api/users')).toBe(false);});
+  it('does_not_render_raw_teacher_conflict_message',async()=>{conflict=true;await render('owner');await click('فتح الملف');await click('تعليق الطوارئ');const select=host.querySelector<HTMLSelectElement>('dialog select')!,note=host.querySelector<HTMLTextAreaElement>('dialog textarea')!;
     await act(async()=>{select.value='other';select.dispatchEvent(new Event('change',{bubbles:true}));});
     await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(note,'سبب تجريبي');note.dispatchEvent(new Event('input',{bubbles:true}));});
-    await click('تأكيد تعليق الطوارئ');expect(transport.mock.calls.some(c=>c[0].endsWith('/suspend'))).toBe(true);expect(host.textContent).not.toContain('fictional-private-conflict');expect(host.textContent).toContain('البيانات اتغيرت أو العملية متعارضة');
+    await click('تأكيد تعليق الطوارئ');expect(transport.mock.calls.some(c=>c[0].endsWith('/suspend'))).toBe(true);expect(host.textContent).not.toContain('fictional-private-conflict');expect(host.textContent).toContain('البيانات اتغيّرت من وقت ما فتحت الصفحة');
   });
-  it('does_not_log_or_persist_teacher_form_data',async()=>{const log=vi.spyOn(console,'log'),storage=vi.spyOn(Storage.prototype,'setItem');await render('owner');await click('عرض الملف');await click('تعديل الملف');expect(log).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(host.textContent).toContain(teacher.name);});
+  it('does_not_log_or_persist_teacher_form_data',async()=>{const log=vi.spyOn(console,'log'),storage=vi.spyOn(Storage.prototype,'setItem');await render('owner');await click('فتح الملف');await click('تعديل الملف');expect(log).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(host.textContent).toContain(teacher.name);});
 });
 describe('teacher occurrence display contract',()=>{
   afterEach(()=>vi.unstubAllGlobals());

@@ -1,4 +1,4 @@
-// على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة ٢).
+// على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة 2).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
@@ -42,15 +42,15 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
     <p className="hint">الرأي ممنوع يتعلم «متاح» لنطاق من غير موافقة سارية عليه. السحب بيوقف الاستخدام من تاريخه. صور أو صوت الطفل محتاجين موافقة صريحة لوحدهم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message="مفيش موافقات مسجلة." /> :
-      <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? c.scope}</b> · {METHOD[c.method] ?? c.method} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge>اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge>سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
+      <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? 'غير معروف'}</b> · {METHOD[c.method] ?? 'غير معروف'} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge>اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge>سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
         {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
         {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('تسجيل سحب الموافقة؟')) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
-    {recorder && <form className="convo-send" onSubmit={add}>
+    {recorder && <form noValidate className="convo-send" onSubmit={add}>
       <label>النطاق<select value={scope} disabled={busy} onChange={e => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>تاريخ الموافقة (القاهرة)<input type="datetime-local" value={given} required disabled={busy} onChange={e => setGiven(e.target.value)} /></label>
-      <label>الدليل (لينك الرسالة أو ملاحظة)<input value={evidence} maxLength={500} required disabled={busy} onChange={e => setEvidence(e.target.value)} /></label>
-      <label>الرأي نفسه (نص أو لينك)<textarea rows={2} maxLength={2000} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
+      <label>الدليل (رابط الرسالة أو ملاحظة)<input value={evidence} maxLength={500} required disabled={busy} onChange={e => setEvidence(e.target.value)} /></label>
+      <label>الرأي نفسه (نص أو رابط)<textarea rows={2} maxLength={2000} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
       <label className="check"><input type="checkbox" checked={media} disabled={busy} onChange={e => setMedia(e.target.checked)} /> ولي الأمر وافق صراحةً على صور/صوت الطفل</label>
       <button type="submit" disabled={busy}>تسجيل موافقة</button>
     </form>}
@@ -67,7 +67,7 @@ function ReferralAsks({ me, familyId, closed }: { me: Me; familyId: string; clos
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && <>
       {items(resource.data).length === 0 ? <EmptyState message="ماطلبناش ترشيح من الأسرة دي." /> :
-        <ul className="convo-list">{items(resource.data).map(a => <li key={a.id}>{formatInstant(a.asked_at)} · {TRIGGER[a.trigger] ?? a.trigger} · <StatusBadge>{OUTCOME[a.outcome]}</StatusBadge>
+        <ul className="convo-list">{items(resource.data).map(a => <li key={a.id}>{formatInstant(a.asked_at)} · {TRIGGER[a.trigger] ?? 'غير معروف'} · <StatusBadge>{OUTCOME[a.outcome]}</StatusBadge>
           {writable && a.outcome === 'pending' && <><button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'referred', expected_updated_at: a.updated_at }, 'اتسجل.')}>رشّح</button>
             <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'declined', expected_updated_at: a.updated_at }, 'اتسجل.')}>رفض</button></>}</li>)}</ul>}
       {writable && (resource.data.allowed_now

@@ -1,5 +1,6 @@
 // تنفيذ Tx (src/contracts/module.ts): كل الكتابات + audit + outbox في db.batch() واحد.
 import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
+import { auditReason } from './audit-reason';
 import { MAX_EVENT_ATTEMPTS, type EventName, type EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
 import { isUlid, ulid } from '../shared/ulid';
@@ -98,6 +99,13 @@ export class TxImpl implements Tx {
     return this;
   }
 
+  audit(entry: AuditEntry): Tx {
+    this.guard();
+    if (!entry || !entry.entity || !entry.entityId || !entry.action) throw new TxError('every audit entry needs entity, entityId and action');
+    this.pushAudit(entry);
+    return this;
+  }
+
   /**
    * شرط قراءة بس جوه نفس الـ batch (مراجعة ChatGPT ب): لو الـ SELECT مرجعش ولا صف وقت الـ commit ← الـ batch كله يترفض.
    * لأي جدول (القراءة مسموحة بين الوحدات) — مثلًا «الكارت النهائي لسه مش مدموج» قبل ما وحدة تنقل صفوفها ليه.
@@ -109,6 +117,15 @@ export class TxImpl implements Tx {
       throw new TxError('tx.assert accepts a single read-only SELECT');
     }
     this.guards.push(this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params));
+    return this;
+  }
+
+  assertAfter(selectSql: string, params: readonly unknown[]): Tx {
+    this.guard();
+    if (!/^\s*SELECT\b/i.test(selectSql) || selectSql.includes(';') || /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|PRAGMA)\b/i.test(selectSql)) {
+      throw new TxError('tx.assertAfter accepts a single read-only SELECT');
+    }
+    this.stmts.push(this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params));
     return this;
   }
 
@@ -213,6 +230,17 @@ export class TxImpl implements Tx {
     return this.commitByRuntime();
   }
 
+  /**
+   * بعد ما الـ batch كله يفشل (مفيش أي كتابة ولا audit ولا حدث) — تصفير يسمح بمحاولة تانية في نفس الطلب.
+   * 0140 (دوت 11:43 م، نقطة ٣): إعادة المحاولة عند تعارض رقم عابر محتاجة tx جديد، والطلب عنده tx واحد.
+   */
+  resetAfterFailedCommit(): void {
+    if (!this.done) return;
+    this.done = false;
+    this.stmts.length = 0; this.guards.length = 0; this.eventIds.length = 0; this.jobIds.length = 0;
+    this.writes = 0; this.audits = 0;
+  }
+
   /** للـ dispatcher والـ jobs runner والـ Cron بس. */
   async commitByRuntime(): Promise<{ eventIds: Ulid[] }> {
     if (this.done) throw new TxError('tx already committed');
@@ -221,7 +249,7 @@ export class TxImpl implements Tx {
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {
-      if (isGuardViolation(e)) throw new ApiError('conflict', 'record changed since you loaded it; reload');
+      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', 'record changed since you loaded it; reload'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
       throw e;
@@ -256,8 +284,8 @@ export interface AuditRow extends AuditEntry {
 export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO audit_log (id, user_id, actor, entity, entity_id, action, before_json, after_json, request_id, at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      `INSERT INTO audit_log (id, user_id, actor, entity, entity_id, action, before_json, after_json, request_id, at, reason)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
     )
     .bind(
       ulid(),
@@ -270,5 +298,6 @@ export function auditStatement(db: D1Database, r: AuditRow): D1PreparedStatement
       r.after == null ? null : JSON.stringify(r.after),
       r.requestId,
       r.at,
+      r.reason ?? auditReason(r.entity, r.action, r.before, r.after),
     );
 }

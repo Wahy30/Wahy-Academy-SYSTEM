@@ -24,13 +24,13 @@ describe('Trials navigation and session isolation',()=>{
       return response({error:{code:'not_found'}},404);
     });vi.stubGlobal('fetch',fetchMock);
   });
-  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const nav=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='التجارب');
   async function open(){const b=nav();expect(b).toBeDefined();await act(async()=>b!.click());}
   async function focus(){await act(async()=>{window.dispatchEvent(new Event('focus'));});}
   it('hides_trials_menu_without_read_permission',async()=>{current.permissions=current.permissions.filter(p=>p!=='trials.read');await render();expect(nav()).toBeUndefined();expect(fetchMock.mock.calls.some(c=>c[0].startsWith('/api/trials'))).toBe(false);});
-  it('blocks_trials_page_after_permission_revocation',async()=>{await render();await open();expect(host.textContent).toContain(trial.id);fetchMock.mockClear();current={...current,permissions:current.permissions.filter(p=>p!=='trials.read')};await focus();expect(host.querySelector<HTMLElement>('main')?.textContent).toContain('الصفحة مش متاحة لحسابك');expect(host.textContent).not.toContain(trial.id);expect(fetchMock.mock.calls.some(c=>c[0].startsWith('/api/trials'))).toBe(false);});
-  it('clears_trial_data_when_session_user_changes',async()=>{await render();await open();expect(host.textContent).toContain(trial.id);current=makeMe('marketing','fictional-other-user');await focus();expect(host.textContent).not.toContain(trial.id);expect(host.querySelector<HTMLElement>('main')?.textContent).toContain('أهلًا');});
+  it('blocks_trials_page_after_permission_revocation',async()=>{await render();await open();expect(host.querySelector('[data-id="'+trial.id+'"]')).not.toBeNull();fetchMock.mockClear();current={...current,permissions:current.permissions.filter(p=>p!=='trials.read')};await focus();expect(host.querySelector<HTMLElement>('main')?.textContent).toContain('الصفحة مش متاحة لحسابك');expect(host.textContent).not.toContain(trial.id);expect(fetchMock.mock.calls.some(c=>c[0].startsWith('/api/trials'))).toBe(false);});
+  it('clears_trial_data_when_session_user_changes',async()=>{await render();await open();expect(host.querySelector('[data-id="'+trial.id+'"]')).not.toBeNull();current=makeMe('marketing','fictional-other-user');await focus();expect(host.textContent).not.toContain(trial.id);expect(host.querySelector<HTMLElement>('main')?.textContent).toContain('أهلًا');});
   it('ignores_pending_trial_response_after_logout',async()=>{const slow=deferred<Response>();delayed=slow.promise;await render();await open();const request=fetchMock.mock.calls.find(c=>c[0].startsWith('/api/trials?'));expect(request).toBeDefined();const logout=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent==='خروج');expect(logout).toBeDefined();await act(async()=>logout!.click());expect(request?.[1]?.signal?.aborted).toBe(true);await act(async()=>slow.resolve(response({trials:[trial]})));expect(host.textContent).not.toContain(trial.id);expect(nav()).toBeUndefined();});
 });

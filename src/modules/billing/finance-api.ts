@@ -1,32 +1,56 @@
 // HTTP adapters for the finance screens (docs/CLAUDE-CODE-API-REQUESTS.md). No business logic: gate → strict input → service.
 import type { RouteHandler } from '../../contracts/module';
 import { readJson, invalid } from './validation';
-import { financeCtx, ownTeacher, pathId, noQuery, body } from './finance-auth';
+import { financeCtx, staffPayrollCtx, ownTeacher, pathId, noQuery, body } from './finance-auth';
 import { readPriceConfirmation,confirmPrice } from './price-confirmation';
 import { listPrices, createPrice, withdrawPrice } from './prices';
 import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
+import * as sp from './staff-payroll';
+import { listStaffMembers } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
 import { code as ledgerCode } from './ledger-common';
+import { isInvoiceNumberRace } from './correction-common';
+import { ApiError } from '../../contracts/api';
 
 // ── Invoice (gate I) ──
 export const invoiceDiscountPolicy: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.invoicePolicy(ctx)); };
 export const createInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.createDraftIdempotent(ctx, await readJson(c.req.raw))); };
+export const listInvoiceDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.listOpenDrafts(ctx)); };
 export const readInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.readDraftView(ctx, pathId(c))); };
 export const reviseInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.reviseDraft(ctx, id, await readJson(c.req.raw))); };
 export const cancelInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.cancelDraft(ctx, id, await readJson(c.req.raw))); };
-export const confirmInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.confirmDraft(ctx, id, await readJson(c.req.raw))); };
+export const voidInvoiceRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  return c.json(await inv.voidInvoice(ctx, id, payload));
+};
+export const returnToDraftRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  return c.json(await inv.returnToDraft(ctx, id, payload));
+};
+// 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.
+// 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.
+export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
+  noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  for (let attempt = 0; ; attempt++) {
+    const ctx = await financeCtx(c, 'I');
+    try { return c.json(await inv.confirmDraft(ctx, id, payload)); }
+    catch (e) { if (!isInvoiceNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'invoice issuance conflicts with existing records'); }
+  }
+};
 
 // ── General expense (gate E; addendum: route key billing.recordPayment) ──
 export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
 export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
+export const listExpenseDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.listExpenseDrafts(ctx)); };
 export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
 export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.confirmExpenseRoute(ctx, id, await readJson(c.req.raw))); };
+export const voidExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.voidExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 // ── Manual ad spend (gate A: owner only; ledgerAuth is NOT widened to marketing/admin) ──
-export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
+export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'AR'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
 export const createManualAdSpendAccountRoute: RouteHandler = async c => {
   const ctx = await financeCtx(c, 'A');
   noQuery(c);
@@ -44,6 +68,23 @@ export const revisePayrollRoute: RouteHandler = async (c) => { const ctx = await
 export const confirmPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.confirmPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const cancelPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.cancelPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const payPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.payPayrollRoute(ctx, id, await readJson(c.req.raw))); };
+// م229/مراجعة جيميناي (رِلي المنسق 3:28:57 م): إسقاط الأعمدة على مستوى المسار — الواجهة تشوف الحقول دي بس،
+// وcreated_by/journal_id/نسخ الربط الداخلية مبتخرجش. قرار مثبت (بند 4): الأدمن بيشوف مرتبات كل الأقسام بما فيها الملاك والإدارة، قراءة بس — متعمد مش ثغرة.
+// قرار مثبت (بند 5): staff_member_id بيفضل ظاهر — إخفاء هوية (pseudonymization) مش إخفاء كامل، وربط استحقاقات الشخص المخفي ببعضها مقبول.
+const staffPayrollOut = (r: Record<string, unknown>) => ({
+  payroll_id: r.payroll_id, version: r.version, status: r.status, staff_member_id: r.staff_member_id, pay_type: r.pay_type,
+  member_label: r.member_label ?? null, department_code: r.department_code, category_code: r.category_code,
+  currency: r.currency, amount: r.amount, period_start: r.period_start, period_end: r.period_end,
+  reason_code: r.reason_code, created_at: r.created_at,
+});
+// ── Staff payroll (م229: مسار المسودات بس — الاعتماد/العكس/الصرف للمالك والمحاسب في م230؛ scope payroll.* بند 4 من رِلي المنسق 3:21:01 م) ──
+export const listStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); const r = await sp.listStaffPayroll(ctx, noQuery(c, ['limit', 'cursor', 'month', 'department'])); return c.json({ payrolls: r.payrolls.map((p) => staffPayrollOut(p as unknown as Record<string, unknown>)), next_cursor: r.next_cursor }); };
+export const readStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); noQuery(c); return c.json(staffPayrollOut((await sp.readStaffPayrollDraft(ctx, pathId(c))) as unknown as Record<string, unknown>)); };
+export const createStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.createStaffPayroll(ctx, await readJson(c.req.raw)), 201); };
+export const reviseStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.reviseStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
+export const cancelStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.cancelStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
+// قائمة الأعضاء خدمة أقسام أصلية (ledgerAuth/billing) — ctx مثل باقي مسارات القراءة؛ صلاحية المسار payroll.read.
+export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); const q = noQuery(c, ['department']); return c.json({ members: await listStaffMembers(ctx, q.department?.[0]) }); };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
 export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};
@@ -57,6 +98,8 @@ export const ledgerSourcesRoute: RouteHandler = async (c) => { const ctx = await
 export const setLedgerSourceRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const source_type = ledgerCode(c.req.param('code')), b = body(await readJson(c.req.raw));
-  if (Object.keys(b).some((k) => k !== 'active' && k !== 'expected_updated_at') || typeof b.expected_updated_at !== 'string') return invalid('invalid ledger fields');
+  const badKey = Object.keys(b).find((k) => k !== 'active' && k !== 'expected_updated_at');
+  if (badKey) return invalid(`invalid ledger fields: unknown field ${badKey}`);
+  if (typeof b.expected_updated_at !== 'string') return invalid('invalid ledger fields: missing field expected_updated_at');
   return c.json(await setFinancialSourceActive(ctx, { source_type, active: b.active, expected_updated_at: b.expected_updated_at }));
 };

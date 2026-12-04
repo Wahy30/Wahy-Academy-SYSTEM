@@ -27,11 +27,35 @@ describe('exchange rate screen', () => {
     expect(host.textContent).toContain('1 USD = 51.25 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<ExchangeRates me={me('owner')} />));
-    const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;
+    const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, refInput = host.querySelector('input[placeholder="مثال: نشرة البنك المركزي"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '51.5'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    const setVal = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    await act(async () => { setVal(input, '51.5'); });
+    expect(btn.disabled).toBe(true); // t21: the reference is required too
+    await act(async () => { setVal(refInput, 'نشرة البنك المركزي 2 ديسمبر'); });
     await act(async () => btn.click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!, body = JSON.parse(String(post[1]!.body));
-    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000 }); expect(typeof body.idempotency_key).toBe('string');
+    expect(post[0]).toBe('/api/billing/exchange-rates'); expect(body).toMatchObject({ from_currency: 'USD', to_currency: 'EGP', rate_scaled: 51_500_000, source: 'manual_cbe', reference: 'نشرة البنك المركزي 2 ديسمبر', confirm_large_change: false }); expect(typeof body.idempotency_key).toBe('string');
+  });
+  it('تدقيق 30 M1: قفزة فوق 3% بتطلب تأكيد صريح من المالك قبل إعادة التسجيل', async () => {
+    const conflict = new Response(JSON.stringify({ error: { code: 'conflict', message: 'rate differs from the last rate by more than 3%: explicit confirmation required' } }), { status: 409, headers: { 'content-type': 'application/json' } });
+    let calls = 0;
+    const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? (calls++ === 0 ? conflict : json({ ...rate })) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<ExchangeRates me={me('owner')} />));
+    const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, refInput = host.querySelector('input[placeholder="مثال: نشرة البنك المركزي"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;
+    const setVal = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    await act(async () => { setVal(input, '55'); setVal(refInput, 'نشرة البنك المركزي'); });
+    expect(host.querySelector('input[type="checkbox"]')).toBeNull(); // مفيش خانة تأكيد قبل الرفض
+    await act(async () => btn.click());
+    expect(host.textContent).toContain('أكتر من 3%');
+    const box = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(box).not.toBeNull();
+    await act(async () => { box.click(); });
+    await act(async () => btn.click());
+    const posts = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(String(posts[0]![1]!.body)).confirm_large_change).toBe(false);
+    expect(JSON.parse(String(posts[1]![1]!.body)).confirm_large_change).toBe(true);
+    expect(host.textContent).toContain('السعر اتسجل.');
   });
 });

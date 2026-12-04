@@ -552,7 +552,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .cp-trailing { grid-area: pager; justify-self: stretch; margin-inline-start: 0; min-width: 0; }
   .cp-pager { width: 100%; }
   .cp-range-note { flex: 1 1 auto; text-align: start; }
-  .cp-pager button { min-width: 30px; width: 30px; min-height: 26px; height: 26px; }
+  .cp-pager button { min-width: 44px; width: 44px; min-height: 44px; height: 44px; } /* هدف لمس 44px (بند QA) */
   .cp-range { padding: 0 .2rem; font-size: .78rem; }
   .cp-views { display: none; }
   .control-panel .cp-reasons { display: none; } /* على الموبايل أسباب تعطيل الأسهم بتطول الشريط؛ الندّافة بتفضل واضحة */

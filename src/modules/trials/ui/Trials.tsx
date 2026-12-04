@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
-import { useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { NameText, DataTable, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { labelFor } from '../../../web/labels';
@@ -21,7 +21,7 @@ export function Trials({me}:{me:Me}){
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain;
   const ownRead=useResource(allowed&&ownScope?'trial-own-teacher':null,s=>getMyTeacher(me,s));
   const own=ownRead.resource.status==='ready'?ownRead.resource.data.teacher:null,scopeReady=allowed&&(!ownScope||!!own);
-  const labels=useResource(allowed?'trial-labels':null,trialLabels),catalogs=labels.resource.status==='ready'?labels.resource.data:null;
+  const labels=useResource(allowed?'trial-labels':null,trialLabels,LABELS_STALE_MS),catalogs=labels.resource.status==='ready'?labels.resource.data:null;
   const teacherRead=useResource(scopeReady&&!ownScope&&readTeachers(me)?'trial-teachers':null,s=>listTeachers(me,'',s)),teachers=teacherRead.resource.status==='ready'?teacherRead.resource.data:own?[own]:[];
   const familyChoices=useResource(scopeReady&&bookable&&view.kind==='list'?'trial-family-filter':null,s=>bookingFamilies(me,undefined,s));
   const list=useResource(scopeReady&&validList(query)?'trial-list:'+JSON.stringify(query):null,s=>listTrials(me,query,own,s)),rows=list.resource.status==='ready'?list.resource.data:[];

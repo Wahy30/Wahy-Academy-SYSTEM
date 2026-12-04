@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { UnsavedPrompt } from '../../../web/unsaved-prompt';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
-import { useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
 import { ErrorState, LoadingState, PageHeader } from '../../../web/components';
 import { readConflicts, canBookSubscription, familyNames, getSubscription, listSubscriptions, readFamilyNames, readSubscriptions, subscriptionLabels } from './client';
 import { defaultSubscriptions } from './validation';
@@ -26,7 +26,7 @@ function SubscriptionScreen({me,initialStatus}:{me:Me;initialStatus?:string}){
   const [form,setForm]=useState<{old?:Subscription;kind?:LifecycleKind}|null>(null),[savedCapacity,setSavedCapacity]=useState<BookingCapacity|null>(null),[resumeSummary,setResumeSummary]=useState<LifecycleResult['resumeSummary']>(undefined);
   function clearSummary(){setSavedCapacity(null);setResumeSummary(undefined);}
   const tabsLocked=(!!form&&!!form.kind)||conflictDetailOpen;
-  const labels=useResource('subscription-labels',s=>subscriptionLabels(me,s));
+  const labels=useResource('subscription-labels',s=>subscriptionLabels(me,s),LABELS_STALE_MS);
   const list=useResource(view==='list'&&!id&&!form?JSON.stringify(query):null,s=>listSubscriptions(me,query,s));
   return <section dir="rtl" className="coordination-subscriptions"><PageHeader title="الاشتراكات" action={<div className="screen-actions"><button type="button" disabled={tabsLocked} aria-pressed={view==='list'} onClick={()=>go('list')}>الاشتراكات</button><button type="button" disabled={tabsLocked} aria-pressed={view==='packages'} onClick={()=>go('packages')}>الباقات</button>{readConflicts(me)&&<button type="button" disabled={tabsLocked} aria-pressed={view==='conflicts'} onClick={()=>go('conflicts')}>تضاربات الحصص</button>}{canBookSubscription(me)&&!form&&view==='list'&&!id&&<button type="button" className="primary-action" onClick={()=>setForm({})}>إنشاء اشتراك</button>}</div>}/>
     {pendingNav&&<UnsavedPrompt onSave={()=>{const nav=pendingNav;void saveRef.current?.().then(ok=>{if(ok)nav();else setPendingNav(null);});}} onDiscard={()=>pendingNav()} onStay={()=>setPendingNav(null)}/>}

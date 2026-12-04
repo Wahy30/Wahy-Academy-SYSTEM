@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
-import { useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
 import { NameText, DataTable, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { labelFor, nextStepLabel } from '../../../web/labels';
@@ -49,7 +49,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
 }
 export function Families({me,initialId}:{me:Me;initialId?:string}){
   const [view,setView]=useState<{kind:'list'|'create'|'lost'}|{kind:'detail';id:string}>(initialId?{kind:'detail',id:initialId}:{kind:'list'});
-  const labels=useResource(readFamilies(me)?'families-labels':null,familyLabels);
+  const labels=useResource(readFamilies(me)?'families-labels':null,familyLabels,LABELS_STALE_MS);
   const allowed=writeFamilies(me)&&seePhones(me);
   const open=(id:string)=>setView({kind:'detail',id}),back=()=>setView({kind:'list'});
   return <section><PageHeader title="الأسر والعملاء" action={view.kind==='list'&&allowed?<button className="primary-action" type="button" onClick={()=>setView({kind:'create'})}>إضافة أسرة</button>:undefined}><p className="hint">إدارة بيانات العملاء والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>

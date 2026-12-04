@@ -3,6 +3,8 @@ import { errorText, HttpError } from './api';
 import type { ApiErrorCode } from '../contracts/api';
 import { dropFresh, readFresh, writeFresh } from './resource-cache';
 
+/** كاش للقوايم الثابتة (لابلز وقوائم مرجعية) جوّ الجلسة: بتتغير نادرًا، وأي تغيير بيتمسح مع تغيير الجلسة أو reload(). */
+export const LABELS_STALE_MS = 60_000;
 export type Resource<T> = { status: 'idle' | 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string; code: ApiErrorCode };
 /** key must change when the request's identity or filters change. Data lives only in this mounted screen. */
 export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, staleMs = 0): { resource: Resource<T>; reload: () => void } {

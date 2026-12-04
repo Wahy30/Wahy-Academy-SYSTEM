@@ -4,7 +4,7 @@ import { permissionScope } from '../../../web/access';
 import type { Me } from '../../../web/api';
 import { NameText, DataTable, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { useMutation } from '../../../web/useMutation';
-import { useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
 import { labelFor } from '../../../web/labels';
 import { deleteAvailability, getMyTeacher, getTeacherProfile, listTeachers, readTeachers, saveAvailability, saveTeacher, suspendTeacher, teacherLabels, writeAvailability, writeTeachers, type Profile, type Staff, type Slot } from './client';
 import { TeacherProfile } from './TeacherProfile';
@@ -15,7 +15,7 @@ export function Teachers({me}:{me:Me}){
   const own=permissionScope(me,'teachers.read')==='own',allowed=readTeachers(me),writer=writeTeachers(me);
   const [view,setView]=useState<View>(()=>({kind:own?'mine':'list'})),[active,setActive]=useState(''),[nameInput,setNameInput]=useState(''),[reviewing,setReviewing]=useState(false),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain;
-  const labels=useResource(allowed?'teacher-labels':null,teacherLabels);
+  const labels=useResource(allowed?'teacher-labels':null,teacherLabels,LABELS_STALE_MS);
   // بحث الاسم بالكومبوننت المشترك — على السيرفر على كل المدرسين.
   const search=useDebouncedValue(nameInput.trim());
   const list=useResource(allowed&&(view.kind==='list'||(view.kind==='create'&&reviewing))?JSON.stringify(['teachers',active,search]):null,s=>listTeachers(me,active,s,search));

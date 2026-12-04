@@ -52,7 +52,7 @@ describe('teacher submit boundary',()=>{
     await open();const retained=probe.profile!;await act(async()=>action(retained));
     expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
     await act(async()=>action(retained));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
-    await click('مراجعة البيانات من السيرفر');expect(reads).toBe(2);expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();
+    await click('مراجعة البيانات من النظام');expect(reads).toBe(2);expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();
     await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(1);
     await click('راجعت البيانات، السماح بالتعديل');await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
   }
@@ -65,7 +65,7 @@ describe('teacher submit boundary',()=>{
     await act(async()=>submit(draft,[]));expect(writes).toBe(1);await act(async()=>submit(draft,[]));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   });
   it('does_not_unlock_teacher_mutation_after_failed_review',async()=>{
-    await open();const retained=probe.profile!;await act(async()=>retained.onSlotSave(range));reviewFails=true;await click('مراجعة البيانات من السيرفر');
+    await open();const retained=probe.profile!;await act(async()=>retained.onSlotSave(range));reviewFails=true;await click('مراجعة البيانات من النظام');
     expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();await act(async()=>retained.onSlotSave(range));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   });
   it('does_not_forward_second_teacher_write_while_first_is_pending',async()=>{

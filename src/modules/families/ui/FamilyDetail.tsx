@@ -29,7 +29,7 @@ export function FamilyDetail({me,id,labels,onBack}:{me:Me;id:string;labels:Famil
   return <section><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
     {notice&&<p className="note" role="status">{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية غير مؤكدة.'}/>}
-    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من السيرفر</button>}
+    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
     {resource.status==='idle'&&<EmptyState message="الصفحة غير متاحة."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;

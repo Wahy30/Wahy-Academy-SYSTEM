@@ -43,7 +43,7 @@ export function MetaCapi() {
     <header className="meta-connection-header"><div><h3 id="capi-title">ميتا — إرسال التحويلات (CAPI) والجماهير</h3><p className="hint">بيتبعت لميتا: عميل مؤهل، تجربة محجوزة، تجربة حضرت، ودفع بقيمته. رقم وإيميل ولي الأمر بس ومشفرين — مفيش أي بيانات عن الطفل.</p></div>{d && <StatusBadge>{d.capi_enabled ? 'الإرسال شغال' : d.configured ? 'محفوظ (الإرسال مقفول)' : 'غير مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>
-      {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على السيرفر لسه. الحفظ مقفول لحد وقتها.</p>}
+      {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على النظام لسه. الحفظ مقفول لحد وقتها.</p>}
       <dl className="meta-connection-status">
         <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? 'مشكلة غير معروفة'}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
         <div><dt>الأحداث</dt><dd>اتبعت {d.events.sent} · مستني {d.events.queued} · اتخطى {d.events.skipped} · فشل {d.events.failed}{d.events.last_sent_at && ` — آخر إرسال ${formatInstant(d.events.last_sent_at)}`}</dd></div>

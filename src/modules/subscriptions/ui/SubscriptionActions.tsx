@@ -60,7 +60,7 @@ export function useBookingMutation(me:Me){
 }
 
 type LifecycleBlock={row:Subscription;intent:LifecycleIntent;phase:'uncertain'|'rejected'};
-const lifecycleUncertain='نتيجة العملية غير مؤكدة. راجع الاشتراك من السيرفر قبل أي محاولة تانية.';
+const lifecycleUncertain='نتيجة العملية غير مؤكدة. راجع الاشتراك من النظام قبل أي محاولة تانية.';
 export function useLifecycleMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<LifecycleBlock|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);
@@ -115,5 +115,5 @@ export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{
   return <section className="card"><h3>{lifecycleOptions.find(([k])=>k===kind)?.[1]}</h3>
     {kind==='pause'?<PauseForm {...props}/>:kind==='stop'?<StopForm {...props} labels={labels}/>:<ResumeForm {...props} me={me} subscription={subscription} labels={labels}/>}
     {mutation.message&&<ErrorState message={mutation.message}/>} {mutation.busy&&<LoadingState/>}
-    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة الاشتراك من السيرفر</button>}</section>;
+    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة الاشتراك من النظام</button>}</section>;
 }

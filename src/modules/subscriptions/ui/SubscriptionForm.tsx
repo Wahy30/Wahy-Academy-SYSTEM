@@ -62,5 +62,5 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     {invalid&&<ErrorState message="راجع بيانات الاشتراك والجدول."/>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>
-    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة اشتراكات الطفل من السيرفر</button>}</section>;
+    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة اشتراكات الطفل من النظام</button>}</section>;
 }

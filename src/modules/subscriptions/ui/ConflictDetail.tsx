@@ -11,7 +11,7 @@ import { ConflictResolutionForm, resolutionActions, type ResolutionKind } from '
 import { TimeSide } from './TimeSide';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
-const uncertain='نتيجة الحل غير مؤكدة. راجع التضارب من السيرفر قبل أي محاولة تانية.';
+const uncertain='نتيجة الحل غير مؤكدة. راجع التضارب من النظام قبل أي محاولة تانية.';
 export function useConflictMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<{row:LessonConflict;intent:ConflictIntent;rejected:boolean}|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);
@@ -62,5 +62,5 @@ export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:Le
     {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.locked} onClick={()=>setKind(k)}>{label}</button>)}</div>}
     {allowed&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>setKind(null)}/>}
     {mutation.message&&<ErrorState message={mutation.message}/>} {mutation.busy&&<LoadingState/>}
-    {mutation.phase==='uncertain'&&<button type="button" onClick={()=>void review()}>مراجعة التضارب من السيرفر</button>}</section>;
+    {mutation.phase==='uncertain'&&<button type="button" onClick={()=>void review()}>مراجعة التضارب من النظام</button>}</section>;
 }

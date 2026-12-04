@@ -186,7 +186,7 @@ describe('families sales guards',()=>{
     vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(button('عدم التواصل')?.disabled).toBe(true);
     expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
-    await click('مراجعة البيانات من السيرفر');expect(requests('GET','/api/families/'+id)).toHaveLength(2);expect(button('عدم التواصل')?.disabled).toBe(true);
+    await click('مراجعة البيانات من النظام');expect(requests('GET','/api/families/'+id)).toHaveLength(2);expect(button('عدم التواصل')?.disabled).toBe(true);
     await click('راجعت البيانات، السماح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
   });
   it('refreshes_family_after_conflict_without_replay',async()=>{

@@ -16,7 +16,7 @@ const when = (v: unknown) => { const s = str(v); return s ? formatInstant(s) : n
 export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   respondio: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيرفر' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
     if (!d.configured) return { tone: 'off', label: 'غير مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'تعذر الاتصال', detail: when(d.tested_at) ?? undefined };
     if (d.test_status === 'testing') return { tone: 'warn', label: 'جاري الاختبار' };
@@ -29,13 +29,13 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (!has(d, 'connection_status')) return unknown();
     const s = d.connection_status;
     if (s === 'connected') return { tone: 'ok', label: 'تم اختبار الاتصال', detail: d.pull_status === 'failed' ? 'آخر سحب للصرف فشل' : undefined };
-    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'تعذر الاتصال' : 'مفتاح التشفير مش متاح على السيرفر' };
+    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'تعذر الاتصال' : 'مفتاح التشفير مش متاح على النظام' };
     if (s === 'not_configured') return { tone: 'off', label: 'غير مربوط' };
     return { tone: 'warn', label: s === 'testing' ? 'جاري الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه متختبرش' };
   },
   metaCapi: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيرفر' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
     if (!d.configured) return { tone: 'off', label: 'غير مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'تعذر الاتصال' };
     if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جاري الاختبار' : 'محفوظ، لسه متختبرش' };
@@ -47,7 +47,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   },
   paypal: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيرفر' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
     if (!d.configured) return { tone: 'off', label: 'غير مربوط' };
     const mode = d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)';
     if (d.test_status === 'failed') return { tone: 'error', label: 'تعذر الاتصال', detail: mode };
@@ -56,7 +56,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   },
   gmail: (d) => {
     if (!has(d, 'linked')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيرفر' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
     if (str(d.error)) return { tone: 'error', label: 'الربط محتاج يتعمل تاني' };
     if (d.linking) return { tone: 'warn', label: 'بنكمل الربط…' };
     if (!d.linked) return { tone: 'off', label: d.client_saved ? 'مفتاح التطبيق محفوظ · لسه مش مربوط' : 'غير مربوط' };

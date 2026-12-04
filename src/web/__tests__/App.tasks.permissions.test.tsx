@@ -293,7 +293,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إتمام المهمة')?.disabled).toBe(true);
     expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
-    await click('مراجعة البيانات من السيرفر');
+    await click('مراجعة البيانات من النظام');
     await click('راجعت البيانات، السماح بالتعديل');
     expect(button('إتمام المهمة')?.disabled).toBe(false);
     expect(writes()).toHaveLength(1);

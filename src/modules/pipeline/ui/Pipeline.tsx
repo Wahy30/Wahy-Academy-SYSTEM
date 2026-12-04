@@ -36,7 +36,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
   return <>
     <div className="screen-actions"><button type="button" className="link" disabled={mutation.pending||mutation.uncertain} onClick={()=>onRefresh()}>تحديث اللوحة</button></div>
     {mutation.message&&<ErrorState message={mutation.message}/>}
-    {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من السيرفر</button>}
+    {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من النظام</button>}
     {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>setSelected(null)} onMove={body=>void submit(body)}/>}
     {historyCard&&<HistoryPanel key={historyCard.id} me={me} card={historyCard} columns={state.columns} onClose={()=>setHistory(null)}/>}
     {more.resource.status==='error'&&<ErrorState message={more.resource.message} retry={more.reload}/>}

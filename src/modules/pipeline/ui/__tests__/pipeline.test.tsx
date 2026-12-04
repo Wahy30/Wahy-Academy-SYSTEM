@@ -119,7 +119,7 @@ describe('pipeline sales guards',()=>{
     serverFailure=true;await render('sales');await click('نقل بطاقة الأسرة');await choose('qualified');await click('تأكيد النقل');
     expect(posts()).toHaveLength(1);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(true);expect(button('تحديث اللوحة')?.disabled).toBe(true);
     expect(requests('GET','/api/pipeline/board')).toHaveLength(1);
-    await click('مراجعة اللوحة من السيرفر');expect(requests('GET','/api/pipeline/board')).toHaveLength(2);
+    await click('مراجعة اللوحة من النظام');expect(requests('GET','/api/pipeline/board')).toHaveLength(2);
     expect(posts()).toHaveLength(1);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(false);
   });
   it('refreshes_after_conflict_without_replay',async()=>{

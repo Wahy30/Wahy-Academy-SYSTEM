@@ -40,7 +40,7 @@ export function RespondioConnection() {
     <header className="meta-connection-header"><div><h3 id="respondio-title">ربط respond.io</h3><p className="hint">الرسايل الداخلة بتعمل كروت تلقائي، والإرسال بيحترم قواعد التواصل وعدم التواصل.</p></div>{d && <StatusBadge>{d.configured ? 'محفوظ' : 'غير مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>
-      {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على السيرفر لسه (بيتحط مرة واحدة وقت النشر). الحفظ مقفول لحد وقتها.</p>}
+      {!d.key_available && <p role="alert" className="error">مفتاح التشفير مش متظبط على النظام لسه (بيتحط مرة واحدة وقت النشر). الحفظ مقفول لحد وقتها.</p>}
       <dl className="meta-connection-status">
         <div><dt>اختبار الاتصال</dt><dd>{TEST[d.test_status]}{d.test_error && ` — ${ERR[d.test_error] ?? 'مشكلة غير معروفة'}`}{d.tested_at && ` (${formatInstant(d.tested_at)})`}</dd></div>
         <div><dt>آخر رسالة وصلت</dt><dd>{d.last_webhook_at ? formatInstant(d.last_webhook_at) : 'لسه مفيش'}</dd></div>

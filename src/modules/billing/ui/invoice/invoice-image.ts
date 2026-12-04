@@ -1,5 +1,5 @@
 import { moneyText } from '../money';
-import { noInvoiceReference, statusLabels } from '../parts';
+import { noInvoiceReference, settlementLabels } from '../parts';
 import type { Facts, FamilyData } from './types';
 
 export type InvoiceLang = 'en' | 'ar';
@@ -23,7 +23,7 @@ export interface InvoiceImageModel {
 }
 const TEXT = {
   ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'رصيد من الأسرة', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من الرصيد', creditNote: 'اتخصم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
   en: { na: 'N/A', fam: 'Unnamed family', hidden: 'مخفي بطلب صاحبه', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
     subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
 } as const;
@@ -53,8 +53,8 @@ export function splitIsolate(t: string, base: 'ltr' | 'rtl'): { text: string; di
   return { text: t, dir: base };
 }
 const isolateLtr = (t: string) => '\u2066' + t + '\u2069';
-/** م219: نصوص حالة الفاتورة العربية في الصورة من نفس مصدر القوايم (statusLabels في parts.tsx) — ممنوع نص حالة مكتوب يدوي في الصورة. الإنجليزي من TEXT.en لأن القوايم عربية بس. */
-const pillText = (kind: 'unpaid' | 'partial' | 'paid' | 'void', lang: InvoiceLang) => lang === 'ar' ? statusLabels[kind === 'unpaid' ? 'open' : kind] : kind === 'paid' ? TEXT.en.paidFull : kind === 'partial' ? TEXT.en.partly : kind === 'unpaid' ? TEXT.en.unpaid : TEXT.en.voided;
+/** م219: نصوص حالة السداد العربية في الصورة من نفس مصدر القوايم (settlementLabels في parts.tsx) — ممنوع نص حالة مكتوب يدوي في الصورة. الإنجليزي من TEXT.en لأن القوايم عربية بس. */
+const pillText = (kind: 'unpaid' | 'partial' | 'paid' | 'void', lang: InvoiceLang) => lang === 'ar' ? settlementLabels[kind === 'unpaid' ? 'open' : kind] : kind === 'paid' ? TEXT.en.paidFull : kind === 'partial' ? TEXT.en.partly : kind === 'unpaid' ? TEXT.en.unpaid : TEXT.en.voided;
 /** أسفل الفاتورة كله من إعدادات الأكاديمية؛ أي حقل فاضي مش بيظهر. */
 export function buildFooter(a: AcademyInfo, lang: InvoiceLang): InvoiceFooterRow[] {
   const T = TEXT[lang], name = (lang === 'en' ? a.name_en || a.name : a.name || a.name_en).trim(), rows: InvoiceFooterRow[] = [{ text: T.notReceipt }];

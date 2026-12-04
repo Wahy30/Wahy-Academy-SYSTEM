@@ -24,6 +24,7 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/overdue', handler:'overdueList', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/overdue/emit', handler:'overdueEmit', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/payment-allocations', handler:'paymentAllocationsByReference', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-reversals', handler:'reversePaymentRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/refund-setup', handler:'refundSetup', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/refund-approvals', handler:'createRefundApprovalRoute', permission:'billing.recordPayment' },

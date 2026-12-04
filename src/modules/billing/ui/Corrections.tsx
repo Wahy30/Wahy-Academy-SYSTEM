@@ -9,7 +9,7 @@ import { useDirectory } from '../../../web/directory';
 import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
-import { canRecord, validId, validInvoiceReference } from './client';
+import { canRecord, validId, validInvoiceReference, validPaymentReference } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number }[] };
@@ -79,15 +79,18 @@ function usePaymentLookup() {
   const [id, setId] = useState(''), [facts, setFacts] = useState<PaymentFacts | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const load = async () => {
     setError(null); setFacts(null);
-    if (!validId(id.trim())) { setError('رقم الدفعة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
+    const v = id.trim();
+    if (!validId(v) && !validPaymentReference(v)) { setError('رقم الدفعة مش صحيح. اكتبه زي PAY/2026/00001 أو انسخه من «الفواتير والمدفوعات».'); return; }
     setBusy(true);
-    try { setFacts(await api<PaymentFacts>('GET', '/billing/payments/' + id.trim() + '/allocations')); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    // بند 9: رقم الدفعة المقروء PAY/YYYY/NNNNN فيه «/» فمينفعش يبقى جزء من المسار — بيتبعت كـ query على مسار مستقل.
+    const path = validId(v) ? '/billing/payments/' + v + '/allocations' : '/billing/payment-allocations?reference=' + encodeURIComponent(v);
+    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return { id, setId, facts, setFacts, error, busy, load };
 }
 function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
   const f = lookup.facts?.payment;
-  return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="01J..." /></label>
+  return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()}>هات بيانات الدفعة</button></div></div>
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}

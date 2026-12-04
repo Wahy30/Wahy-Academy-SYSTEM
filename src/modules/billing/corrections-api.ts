@@ -39,17 +39,35 @@ export const overdueEmit: RouteHandler = async (c) => {
   return c.json(await emitOverdueInvoices(ctx, currencyOf(v.currency)));
 };
 /** Live allocations of one payment, so the screens can build an exact refund split. */
-export const paymentAllocations: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c);
+async function allocationsPayload(ctx: Awaited<ReturnType<typeof financeCtx>>, id: string) {
   const p = await ctx.db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.paid_at,p.kind,
       EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed,
       COALESCE((SELECT SUM(amount) FROM refunds WHERE payment_id=p.id AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts c WHERE c.refund_id=refunds.id) OR (refunds.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=refunds.id)))),0) AS refunded
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
     .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
-  if (!p) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
+  if (!p) return null;
   const { results } = await ctx.db.prepare(`SELECT a.id,a.invoice_id,a.amount,i.reference AS invoice_reference,i.status AS invoice_status,i.total-(${ALLOCATED}) AS invoice_balance FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=?1 AND a.deleted_at IS NULL ORDER BY a.id LIMIT 50`).bind(id).all<{ id: string; invoice_id: string; amount: number; invoice_reference: string | null; invoice_status: string; invoice_balance: number }>();
   for (const r of results) if (r.invoice_reference === null) console.error('posted invoice without stored reference', JSON.stringify({ invoice_id: r.invoice_id }));
-  return c.json({ payment: { ...p, reversed: p.reversed === 1 }, allocations: results });
+  return { payment: { ...p, reversed: p.reversed === 1 }, allocations: results };
+}
+export const paymentAllocations: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'C'); noQuery(c);
+  const payload = await allocationsPayload(ctx, pathId(c));
+  if (!payload) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
+  return c.json(payload);
+};
+// بند 9 (قرار أحمد 4 Dec 2026): خانة عكس الدفعة تقبل رقم الدفعة المقروء PAY/YYYY/NNNNN — الرقم فيه «/» فمينفعش
+// يبقى جزء من المسار، فبنقراه من query على مسار مستقل بنفس الصلاحية ونفس الشكل.
+export const paymentAllocationsByReference: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'C');
+  const q = noQuery(c, ['reference']);
+  const ref = q['reference']?.[0] ?? '';
+  if (!/^(PAY|RPAY)\/\d{4}\/\d{5}$/.test(ref)) return invalid('invalid payment reference');
+  const hit = await ctx.db.prepare('SELECT id FROM payments WHERE reference=?1 AND deleted_at IS NULL').bind(ref).first<{ id: string }>();
+  if (!hit) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
+  const payload = await allocationsPayload(ctx, hit.id);
+  if (!payload) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
+  return c.json(payload);
 };
 export const reversePaymentRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await reversePayment(ctx, await readJson(c.req.raw))); };
 /** Refunds need two people: an owner/admin approves exact facts for another owner/admin, who then records it with the same one-time code. */

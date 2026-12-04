@@ -15,7 +15,7 @@ describe('payment reversal form', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     fetch = vi.fn(async (u: string, init?: RequestInit) => {
       const url = String(u);
-      if (url.includes('/allocations')) return json(facts(url.includes(PAY2) ? PAY2 : PAY, reversed));
+      if (url.includes('allocations')) return json(facts(url.includes(PAY2) ? PAY2 : PAY, reversed));
       if (url.includes('/billing/payment-reversals')) { if (init?.method === 'POST') reversed = true; return json({ reversal_id: '01J00000000000000000000006' }); }
       if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [] });
       if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });
@@ -28,11 +28,18 @@ describe('payment reversal form', () => {
   const typeInto = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => { Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
   const button = (text: string) => Array.from(section().querySelectorAll('button')).find((b) => b.textContent === text)!;
   async function load(id: string) {
-    const input = section().querySelector<HTMLInputElement>('input[placeholder="01J..."]')!;
+    const input = section().querySelector<HTMLInputElement>('input[placeholder="PAY/2026/00001"]')!;
     await act(async () => typeInto(input, id));
     await act(async () => button('هات بيانات الدفعة').click());
     return input;
   }
+  it('بند 9: خانة عكس الدفعة تقبل رقم الدفعة المقروء PAY/YYYY/NNNNN زي المعرّف الداخلي', async () => {
+    await act(async () => root.render(<Corrections me={me} />));
+    const input = await load('PAY/2026/00001');
+    expect(input.value).toBe('PAY/2026/00001');
+    expect(fetch.mock.calls.some(([u]) => String(u).includes('/billing/payment-allocations?reference=PAY%2F2026%2F00001'))).toBe(true);
+    expect(section().textContent).toContain('متخصصة على فاتورة واحدة');
+  });
   it('enables «اعكس الدفعة» after load + confirm, keeps the typed number, and posts the reversal', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const input = await load(PAY);
@@ -70,7 +77,7 @@ describe('payment reversal form', () => {
   it('Dot 13: the recorder cannot reverse their own payment — the notice names that, not the generic permission text', async () => {
     fetch.mockImplementation(async (u: string, init?: RequestInit) => {
       const url = String(u);
-      if (url.includes('/allocations')) return json(facts(PAY));
+      if (url.includes('allocations')) return json(facts(PAY));
       if (url.includes('/billing/payment-reversals')) return json({ error: { code: 'forbidden', message: 'مسجل السداد لا يعكسه بنفسه' } }, 403);
       if (url.includes('/billing/overdue')) return json({ currency: 'USD', grace_days: 3, cutoff: '2026-11-27', invoices: [] });
       if (url.includes('/billing/refund-setup')) return json({ enabled: false, requesters: [], pending: [] });

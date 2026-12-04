@@ -60,6 +60,30 @@ describe('finance correction routes', () => {
     expect(r.status).toBe(200);
     expect(r.json.allocations).toEqual([expect.objectContaining({ id: alloc, invoice_id: id, amount: 300, invoice_status: 'partial', invoice_balance: 700, invoice_reference: ref })]);
   });
+  it('بند 9: خانة عكس الدفعة تقبل رقم الدفعة المقروء PAY/YYYY/NNNNN وترجع نفس بيانات المعرّف الداخلي', async () => {
+    const { id, f } = await invoice((await createCard('+12025550143')).family.id);
+    const pay = ulid(), alloc = ulid(), at = '2026-03-11T12:00:00.000Z', ref = 'PAY/2026/00999';
+    await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,reference,created_at,created_by,updated_at) VALUES(?1,?2,'payment',300,'USD',?3,?4,?5,NULL,?6,?3,'user:u_admin',?3)", pay, f, at, 'c'.repeat(63) + '1', 'd'.repeat(63) + '2', ref);
+    await run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at) VALUES(?1,?2,?3,'USD',300,'partial',?4,?4)", alloc, pay, id, at);
+    await run("UPDATE invoices SET status='partial' WHERE id=?1", id);
+    const byRef = await req('GET', '/billing/payment-allocations?reference=' + encodeURIComponent(ref), 'admin');
+    const byId = await req('GET', '/billing/payments/' + pay + '/allocations', 'admin');
+    expect(byRef.status).toBe(200);
+    expect(byRef.json).toEqual(byId.json);
+    expect(byRef.json.payment).toMatchObject({ id: pay, family_id: f });
+    expect((await req('GET', '/billing/payment-allocations?reference=PAY%2F2026%2F09999', 'admin')).status).toBe(404);
+    expect((await req('GET', '/billing/payment-allocations?reference=nope', 'admin')).status).toBe(400);
+    expect((await req('GET', '/billing/payment-allocations?reference=' + encodeURIComponent(ref), 'sales')).status).toBe(403);
+  });
+  it('QA 3 Dec: قراءة إشعار دائن على فاتورة بترجع رقم الفاتورة المخزّن نفسه، مش «غير متاح»', async () => {
+    const { id } = await invoice((await createCard('+12025550144')).family.id);
+    const ref = (await env.DB.prepare('SELECT reference FROM invoices WHERE id=?1').bind(id).first<{ reference: string }>())!.reference;
+    const r = await req('GET', '/billing/invoices/' + id + '/credit', 'admin');
+    expect(r.status).toBe(200);
+    expect(r.json.invoice).toMatchObject({ id, reference: ref });
+    expect(typeof r.json.invoice.reference).toBe('string');
+    expect(r.json.invoice.reference).not.toBe('غير متاح');
+  });
   it('refund setup lists the other owner/admin and whether refunds are switched on', async () => {
     const off = await req('GET', '/billing/refund-setup', 'admin');
     expect(off.status).toBe(200);

@@ -51,7 +51,7 @@ describe('credit notes and linked refund', () => {
   it('a refund approval from a credit lot sends the lot and the one allocation on that invoice', async () => {
     await act(async () => root.render(<Corrections me={me} />));
     const sec = host.querySelector('[aria-labelledby="refund-h"]')!;
-    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="01J..."]')!, PAY));
+    await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[placeholder="PAY/2026/00001"]')!, PAY));
     await act(async () => buttons(sec, 'هات بيانات الدفعة')[0]!.click());
     // زر «موافقة جديدة» هو اللي بيولّد مفتاح الثبات صراحة (دوت round70 ثانيًا) — من غيره مفيش زر اعتماد، والضغط عليه بيفضي الحقول فبيتحصل قبل تعبئتها.
     expect(buttons(sec, 'وافق على المرتجع')).toHaveLength(0);

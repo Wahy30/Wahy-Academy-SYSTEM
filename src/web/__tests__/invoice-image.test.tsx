@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { buildStoredInvoiceModel, splitIsolate, renderInvoicePng, buildFooter, buildInvoiceImageModel, invoiceFileName, packageLabel, type AcademyInfo } from '../../modules/billing/ui/invoice/invoice-image';
-import { statusLabels } from '../../modules/billing/ui/parts';
+import { settlementLabels } from '../../modules/billing/ui/parts';
 import type { Facts, FamilyData } from '../../modules/billing/ui/invoice/types';
 
 const facts = { family_id: 'FAM01ABCDEFGHJKMNPQRSTVWXYZ', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-12-09', currency: 'USD', subtotal: 10000, discount_mode: 'bps', discount_value: 1000, invoice_discount: 1000, discount_total: 1000, total: 9000, cap_bps: 1000,
@@ -97,7 +97,7 @@ it('م219: a void invoice draws a «ملغاة»/Void chip in the header and wra
   expect(ar.some(d => d.t === '\u206616\u2069 أكتوبر \u20662024\u2069')).toBe(true);
   expect(ar.some(d => d.t === '16 أكتوبر 2024' || d.t === '\u206616 أكتوبر 2024\u2069')).toBe(false);
   // شيب الحالة بكلمة القوايم، وأسرة بلا اسم بتتكتب «أسرة بدون اسم» مش «غير متاح»
-  expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar')).some(d => d.t === 'مدفوعة')).toBe(true);
+  expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar')).some(d => d.t === 'مسددة بالكامل')).toBe(true);
   const noFam = await render({ status: 'open', paid_amount: 0, remaining: 6000, family_name: null }, 'ar');
   expect(noFam.some(d => d.t === 'أسرة بدون اسم')).toBe(true);
   expect(noFam.some(d => d.t === 'غير متاح')).toBe(false);
@@ -140,11 +140,11 @@ it('balance card: status is backed by the record, overdue is extra, void replace
   expect(v.balance).toMatchObject({ kind: 'void', pill: 'Void', voidNotice: expect.stringContaining('void') });
   expect(v.totals.map(t => t.label)).toEqual(['Invoice total']);
   expect(() => b({ status: 'open', paid_amount: 0, remaining: null })).toThrow('balance unavailable');
-  // م219: كل نصوص الحالة العربية في الصورة من نفس مصدر القوايم (statusLabels) — مفيش نص حالة مكتوب يدوي
-  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe(statusLabels.open);
-  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar').balance?.pill).toBe(statusLabels.paid);
-  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }, 'ar').balance?.pill).toBe(statusLabels.partial);
-  expect(b({ status: 'void' }, 'ar').balance?.pill).toBe(statusLabels.void);
+  // بند 2 (رِلي المنسق 2:43 ص): شارات السداد في الصورة من settlementLabels — «مفتوحة/مدفوعة» للفلاتر والسجل بس.
+  expect(b({ status: 'open', paid_amount: 0, remaining: 6000 }, 'ar').balance?.pill).toBe(settlementLabels.open);
+  expect(b({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar').balance?.pill).toBe(settlementLabels.paid);
+  expect(b({ status: 'partial', paid_amount: 2000, remaining: 4000, due_date: '2027-03-01' }, 'ar').balance?.pill).toBe(settlementLabels.partial);
+  expect(b({ status: 'void' }, 'ar').balance?.pill).toBe(settlementLabels.void);
   expect(buildStoredInvoiceModel(stored({}) as never, {}, { lang: 'en', now: NOW }).balance).toBeUndefined(); // no settlement info: no card
 });
 
@@ -162,8 +162,9 @@ it('FIN-47: the settlement rows come from explicit server parts and always foot 
   expect(labels(fullCredit, 'ar')).toContain('مسدد من الرصيد');
   const noteOnly = { status: 'paid', paid_amount: 0, credit_applied: 0, credit_note_reduction: 6000, remaining: 0 };
   expect(labels(noteOnly)).toEqual(['Invoice total', 'Reduced by credit note', 'Amount due']);
-  // رِلي المنسق 8:19 م: الرصيد المطبق يتسمى «رصيد من الأسرة» في الصورة زي رسالة الشاشة.
-  expect(labels(noteOnly, 'ar')).toContain('رصيد من الأسرة');
+  // بند 10 (رِلي المنسق 2:43 ص): خصم الإشعار الدائن في الصورة «اتخصم بإشعار دائن»، مش «رصيد من الأسرة».
+  expect(labels(noteOnly, 'ar')).toContain('اتخصم بإشعار دائن');
+  expect(labels(noteOnly, 'ar')).not.toContain('رصيد من الأسرة');
   const cashOnly = { status: 'paid', paid_amount: 6000, credit_applied: 0, credit_note_reduction: 0, remaining: 0 };
   expect(labels(cashOnly)).toEqual(['Invoice total', 'Paid', 'Amount due']);
   expect(labels(cashOnly, 'ar')).toEqual(['إجمالي الفاتورة', 'المدفوع', 'المبلغ المستحق']); // م214: مفيش «مدفوع نقدًا» ولا «من الرصيد»

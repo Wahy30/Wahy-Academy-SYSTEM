@@ -18,10 +18,10 @@ const empty = async (c: Parameters<RouteHandler>[0]) => { const v = await readJs
 /** One invoice's credit position: is it confirmed (managed), what is already credited, its notes, and the allowed reasons. */
 export const invoiceCredit: RouteHandler = async (c) => {
   const ctx = readShim(await financeCtx(c, 'C')); noQuery(c); const id = pathId(c);
-  const i = await ctx.db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,${SETTLED} AS settled,
+  const i = await ctx.db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${SETTLED} AS settled,
       EXISTS(SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=i.id AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)) AS managed
     FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')})`).bind(id)
-    .first<{ id: string; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: number }>();
+    .first<{ id: string; family_id: string; currency: Currency; total: number; status: string; reference: string | null; settled: number; managed: number }>();
   if (!i) return notFound('invoice unavailable');
   const notes = (await ctx.db.prepare(NOTES).bind(id).all<{ id: string; amount: number; status: string }>()).results;
   const credited = notes.filter((n) => n.status === 'confirmed').reduce((a, n) => a + n.amount, 0);

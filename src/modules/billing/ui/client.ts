@@ -29,7 +29,8 @@ export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-
 /** 0140 (بند حاجز، رِلي المنسق 11:07 م): الواجهة بتقبل الشكلين — القديم INV-XXXXXXXX (الفواتير 135-157) والجديد INV/YYYY/NNNNN — عشان مفيش لحظة كسر وقت الانتقال. */
 export const validInvoiceReference=(v:unknown):v is string=>typeof v==='string'&&/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
 /** رقم الدفعة المقروء PAY/YYYY/NNNNN — زي أرقام الفواتير بالظبط. */
-export const validPaymentReference=(v:unknown):v is string=>typeof v==='string'&&/^PAY\/\d{4}\/\d{5}$/.test(v);
+// PAY للمدفوعات وRPAY لسجلات المرتجع (التعبئة الرجعية بتنتج الاتنين) — الشاشة بتقبل الصيغتين.
+export const validPaymentReference=(v:unknown):v is string=>typeof v==='string'&&/^(PAY|RPAY)\/\d{4}\/\d{5}$/.test(v);
 export const validCurrency=(v:unknown):v is Currency=>CURRENCIES.includes(v as Currency);
 export const validAmount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const denied=()=>new HttpError(403,'forbidden');
@@ -127,7 +128,7 @@ export const canReturn=(me:Me)=>(me?.user?.role==='owner'||me?.user?.role==='adm
 /** إلغاء فاتورة صادرة (للمالك فقط). لو عليها دفعات السيرفر بيعكسها الأول لرصيد للأسرة (to_credit) ويحتاج سبب مكتوب. */
 export async function voidInvoice(me:Me,id:string,reason:string,reversalReason?:string):Promise<void>{
   if(!canVoid(me)||!validId(id)||!VOID_REASONS.some(r=>r[0]===reason))throw denied();
-  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason,...(reversalReason?{reversal_reason:reversalReason.trim()}:{})},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة اتغيرت أو مش متاحة للإلغاء. حدّث وجرّب تاني.','a payment on this invoice also covers another invoice':'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من شاشة التصحيحات الأول.','مسجل السداد لا يعكسه بنفسه':'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.','payment must reconcile before reversal':'الدفعة محتاجة مطابقة محاسبية قبل العكس.','payment allocation requires reviewed correction':'الدفعة أو الفاتورة دي مينفعش تتعكس أو تتلغي من هنا: يا مرتبطة برصيد أو إشعار دائن، يا فيها مشكلة مطابقة في الدفاتر، يا الفاتورة مش مُدارة من النظام. راجع شاشة المتأخرات والتصحيحات.','invoice has credit applied or a credit note':'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.'});
+  await api('POST','/billing/invoices/'+id+'/void',{reason_code:reason,...(reversalReason?{reversal_reason:reversalReason.trim()}:{})},undefined,{'invoice has a linked payment or is unavailable':'الفاتورة اتغيرت أو مش متاحة للإلغاء. حدّث وجرّب تاني.','a payment on this invoice also covers another invoice':'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من «المتأخرات والتصحيحات» ← «عكس دفعة» الأول.','مسجل السداد لا يعكسه بنفسه':'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.','payment must reconcile before reversal':'الدفعة محتاجة مطابقة محاسبية قبل العكس.','payment allocation requires reviewed correction':'الدفعة أو الفاتورة دي مينفعش تتعكس أو تتلغي من هنا: يا مرتبطة برصيد أو إشعار دائن، يا فيها مشكلة مطابقة في الدفاتر، يا الفاتورة مش مُدارة من النظام. راجع «المتأخرات والتصحيحات» ← «عكس دفعة».','invoice has credit applied or a credit note':'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.'});
 }
 /** إرجاع فاتورة صادرة لمسودة (للمالك أو أمين الحسابات) بسبب عربي مكتوب بيظهر في سجل التغييرات. بيرجع المسودة البديلة — ولو نفس الطلب اتبعت تاني بيرجع نفس المسودة. */
 export async function returnToDraft(me:Me,id:string,reason:string):Promise<{invoice_id:string;draft_id:string;replay:boolean}>{

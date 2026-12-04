@@ -1,5 +1,5 @@
-// قرار أحمد 3 Dec 2026 (رِلي المنسق 1:02 ص): «إلغاء الفاتورة» و«إرجاع لمسودة» اتنقلوا من نافذة الصورة لصف الفاتورة.
-// النافذة دي (InvoiceLifecycle) هي المسار الجديد، والتستات دي هي نفس الحماية اللي كانت على النافذة القديمة.
+// قرار أحمد 4 Dec 2026 (رِلي المنسق 2:43 ص، بند 7): مسار «إلغاء الفاتورة» المباشر اتشال من الواجهة نهائيًا؛
+// النافذة دي بقت «إرجاع لمسودة» بس، والدفعات بتتعكس من «المتأخرات والتصحيحات» الأول.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -21,61 +21,8 @@ async function open(o: Over = {}) {
   await act(async () => { root.render(<InvoiceLifecycle me={{ user: { role: o.role ?? 'owner' }, permissions: o.permissions ?? ['billing.recordPayment'] } as never} id={base.id} onClose={() => {}} onChanged={o.onChanged} onEditDraft={o.onEditDraft} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
 }
-const voidBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إلغاء الفاتورة') as HTMLButtonElement | undefined;
 const retBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'إرجاع لمسودة') as HTMLButtonElement | undefined;
-const pick = async (sel: HTMLSelectElement) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, sel.options[1]!.value); sel.dispatchEvent(new Event('change', { bubbles: true })); }); };
 const type = async (el: HTMLInputElement, v: string) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }); };
-it('void: a destructive link, and the confirm needs a reason (Gemini 125)', { timeout: 20000 }, async () => {
-  await open();
-  const entry = voidBtn()!;
-  expect(entry.className).toContain('billing-danger-link');
-  await act(async () => entry.click());
-  const group = host.querySelector('[role="group"][aria-label="إلغاء الفاتورة"]')!;
-  expect(group).not.toBeNull();
-  const confirm = [...group.querySelectorAll('button')].find(b => b.textContent === 'تأكيد إلغاء الفاتورة') as HTMLButtonElement;
-  expect(confirm.className).toContain('billing-danger');
-  expect(confirm.disabled).toBe(true);
-  await pick(group.querySelector('select')!);
-  expect(confirm.disabled).toBe(false);
-});
-it('void button: shown to an owner, hidden for a non-owner, hidden on a void invoice', { timeout: 20000 }, async () => {
-  await open({ role: 'owner' }); expect(voidBtn()).toBeDefined();
-  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
-  await open({ role: 'sales' }); expect(voidBtn()).toBeUndefined();
-  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
-  await open({ doc: { ...docWith('void', 0), remaining: 0 } }); expect(voidBtn()).toBeUndefined();
-});
-it('void button: shown with payments too (they are reversed first)', { timeout: 20000 }, async () => { await open({ doc: docWith('partial', 1000) }); expect(voidBtn()).toBeDefined(); });
-it('void: an invoice settled from credit or a credit note cannot be voided here (Gemini 35), with the agreed wording', { timeout: 20000 }, async () => {
-  await open({ doc: docWith('partial', 0, { credit_applied: 400 }) });
-  expect(voidBtn()).toBeUndefined();
-  expect(host.textContent).toContain('مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.');
-  await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
-  await open({ doc: docWith('partial', 0, { credit_note_reduction: 400 }) });
-  expect(voidBtn()).toBeUndefined();
-});
-async function tryVoid(err: unknown, paid = 0) {
-  await open({ doc: docWith(paid ? 'partial' : 'open', paid), voidImpl: async () => { throw err; } });
-  await act(async () => voidBtn()!.click());
-  const group = host.querySelector('[role="group"][aria-label="إلغاء الفاتورة"]')!;
-  await pick(group.querySelector('select')!);
-  if (paid) await type(group.querySelector('input') as HTMLInputElement, 'سبب مكتوب كفاية');
-  const confirm = [...group.querySelectorAll('button')].find(b => b.textContent === 'تأكيد إلغاء الفاتورة') as HTMLButtonElement;
-  await act(async () => confirm.click());
-}
-it('Dot 13: void refused because the owner recorded the payment shows the specific Arabic reason', { timeout: 20000 }, async () => {
-  const { HttpError } = await import('../api');
-  const msg = 'مينفعش تلغي الفاتورة دي بنفسك لأنك أنت اللي سجلت دفعتها. لازم مالك تاني يلغيها.';
-  await tryVoid(new HttpError(403, 'forbidden', undefined, msg), 1000);
-  expect(host.textContent).toContain(msg);
-  expect(host.textContent).not.toContain('مش مسموحلك');
-});
-it('Dot 13: void refused because a payment covers another invoice shows that reason', { timeout: 20000 }, async () => {
-  const { HttpError } = await import('../api');
-  const msg = 'فيه دفعة بتغطي الفاتورة دي وفاتورة تانية. اعكس الدفعة من شاشة التصحيحات الأول.';
-  await tryVoid(new HttpError(409, 'conflict', undefined, msg), 1000);
-  expect(host.textContent).toContain(msg);
-});
 it('return-to-draft matches the server permission: owner and admin see it, sales and the permissionless do not', { timeout: 20000 }, async () => {
   await open({ role: 'owner' }); expect(retBtn()).toBeDefined();
   await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
@@ -103,5 +50,16 @@ it('paid, void or credit-settled invoice: no return-to-draft button', { timeout:
   await open({ doc: docWith('void', 0) }); expect(retBtn()).toBeUndefined();
   await act(async () => { root.unmount(); }); host.remove(); vi.resetModules();
   await open({ doc: docWith('open', 0, { credit_applied: 100 }) }); expect(retBtn()).toBeUndefined();
-  expect(host.textContent).not.toContain('شاشة المتأخرات والتصحيحات');
+});
+
+it('بند 7: مسار الإلغاء المباشر القديم مش موجود في الواجهة — مفيش زرار إلغاء ولا وعد بعكس الدفعات تلقائيًا', { timeout: 20000 }, async () => {
+  await open({ doc: docWith('open', 0) });
+  expect([...host.querySelectorAll('button')].some(b => (b.textContent ?? '').includes('إلغاء الفاتورة'))).toBe(false);
+  expect(host.textContent).not.toContain('هتتعكس الدفعات الأول');
+  expect(host.textContent).not.toContain('سبب الإلغاء');
+});
+it('فاتورة عليها دفعات: الإرجاع متاح بس النص بيوجّه لعكس الدفعة من المتأخرات والتصحيحات', { timeout: 20000 }, async () => {
+  await open({ doc: docWith('partial', 1000) });
+  expect(retBtn()).toBeUndefined();
+  expect(host.textContent).toContain('اعكس الدفعة الأول من «المتأخرات والتصحيحات» ← «عكس دفعة»');
 });

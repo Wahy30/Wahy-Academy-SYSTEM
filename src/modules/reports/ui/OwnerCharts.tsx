@@ -9,6 +9,17 @@ const monthLabel = (m: string) => m.slice(5) + '/' + m.slice(2, 4);
 const CURRENCIES = ['USD', 'EGP'] as const;
 const cell = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency) ?? null;
 const net = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency)?.net ?? null;
+// قرار أحمد (رِلي المنسق 5:06 ص): رقم الكارت = مجموع آخر 12 شهر، مش آخر شهر. نفس الجمع اللي في جدول «عرض البيانات».
+// لو أي شهر غير متاح (مفيش قيد، أو مردود بصيغة قديمة) المجموع بيبقى «غير متاح» بدل رقم ناقص يبان كأنه كامل.
+const total12 = (series: RevenueSeries, currency: 'USD' | 'EGP'): number | null => {
+  let sum = 0;
+  for (const m of series.months) {
+    const v = net(series, m.month, currency);
+    if (!m.recorded || v === null || m.unsupported) return null;
+    sum += v;
+  }
+  return series.months.length ? sum : null;
+};
 
 export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
   const partial = series.current_month_partial ? series.to_month : null;
@@ -18,9 +29,10 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
       {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'cr' + c}>{!m.recorded || x === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>}</td>; })}
       {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'rc' + c}>{!m.recorded || x === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(x.refunded_from_credit, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
   return <ChartFrame id="revenue-series" table={table}>
-    {CURRENCIES.map(c => <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
+    {CURRENCIES.map(c => { const t = total12(series, c); return <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
+      <p className="chart-total">إجمالي آخر 12 شهر: <strong data-total={c} data-value={t ?? ''}>{t === null ? 'غير متاح' : <bdi dir="ltr">{formatMetric(t, 'minor', c)}</bdi>}</strong></p>
       <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
-        points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>)}
+        points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>; })}
     {series.months.some(m => m.unsupported) && <p className="chart-note" role="status">شهر أو أكتر ({series.months.filter(m => m.unsupported).map(m => m.month).join('، ')}) فيه مردودات قديمة بصيغة غير مدعومة، فرقمه غير متاح والباقي حقيقي.</p>}
     <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده، والمرتجع النقدي من الرصيد ده بيتعرض لوحده ومبيتحسمش من الإيراد تاني. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
   </ChartFrame>;

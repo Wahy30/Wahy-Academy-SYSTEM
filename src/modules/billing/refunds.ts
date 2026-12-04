@@ -115,7 +115,8 @@ async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
   const reversalLot=v.credit_lot_id!==null&&!!await ctx.db.prepare("SELECT 1 FROM credit_ledger WHERE id=?1 AND source_type='payment_reversal'").bind(v.credit_lot_id).first();
   for(const [sql,message] of BLOCKERS)if(!(reversalLot&&message==='refund blocked: payment already reversed')&&await ctx.db.prepare(sql).bind(v.payment_id).first())return conflict(message);
   // Policy (ACCOUNTING-RUNBOOK credit note line): a confirmed (ledger-managed) invoice is refunded only from its credit-note credit lot.
-  if(await ctx.db.prepare(CREDIT_ALLOC).bind(v.allocations_json).first())return conflict(REFUND_CREDIT_BLOCK);
+  // الردّ من رصيد الإشعار الدائن نفسه هو المسار المعتمد (الحسابات بتقفل الإشعار بالرصيد)، فالحارس على الردّ النقدي بس.
+  if(v.credit_lot_id===null&&await ctx.db.prepare(CREDIT_ALLOC).bind(v.allocations_json).first())return conflict(REFUND_CREDIT_BLOCK);
   if(v.credit_lot_id===null&&await ctx.db.prepare(MANAGED).bind(v.allocations_json).first())return conflict('refund blocked: confirmed invoice needs a credit note first');
 }
 /** Approver authorizes exact refund facts for a distinct, mandatory requester. Approval never reserves a balance.

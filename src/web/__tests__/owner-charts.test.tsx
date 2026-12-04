@@ -43,7 +43,30 @@ describe('ChartFrame / LineChart / ProgressBar', () => {
   });
 });
 
+// قرار أحمد (رِلي المنسق 5:06 ص): رقم الكارت = مجموع آخر 12 شهر = مجموع صفوف جدول «عرض البيانات»، مش آخر شهر.
+const twoMonths: RevenueSeries = { to_month: '2026-12', current_month_partial: false, months: ['2026-11', '2026-12'].map((month, i) => ({ month, recorded: true, currencies: [{ currency: 'USD' as const, gross_received: i === 0 ? 200 : 486278, refunded: 0, refunded_from_credit: 0, reversed_cash: 0, reversed_to_credit: 0, net: i === 0 ? 200 : 486278 }, { currency: 'EGP' as const, gross_received: 0, refunded: 0, refunded_from_credit: 0, reversed_cash: 0, reversed_to_credit: 0, net: 0 }] })) };
+const tableSum = (c: 'USD' | 'EGP') => [...host.querySelectorAll('tbody tr')].reduce((sum, row) => {
+  const cells = [...row.querySelectorAll('td')];
+  const usd = cells[1]!.textContent ?? '', egp = cells[2]!.textContent ?? '', raw = c === 'USD' ? usd : egp;
+  if (raw.includes('غير متاح')) return NaN;
+  return sum + Math.round(Number(raw.replace(/[^0-9.-]/g, '')) * 100);
+}, 0);
+
 describe('revenue series chart', () => {
+  it('الكارت بيجمع آخر 12 شهر: رقمه = مجموع صفوف الجدول لما يبقى فيه إيراد في شهرين', async () => {
+    await render(<RevenueSeriesChart series={twoMonths} />);
+    const card = Number(host.querySelector('[data-total=USD]')!.getAttribute('data-value'));
+    expect(card).toBe(200 + 486278);
+    await toggle();
+    expect(tableSum('USD')).toBe(200 + 486278);
+    expect(card).toBe(tableSum('USD'));
+  });
+  it('شهر غير متاح بيخلي المجموع غير متاح بدل رقم ناقص', async () => {
+    const missing = { ...twoMonths, months: [{ month: '2026-11', recorded: false, currencies: null }, ...twoMonths.months.slice(1)] } as RevenueSeries;
+    await render(<RevenueSeriesChart series={missing} />);
+    expect(host.querySelector('[data-total=USD]')!.getAttribute('data-value')).toBe('');
+    expect(host.querySelector('[data-total=USD]')!.textContent).toContain('غير متاح');
+  });
   it('one line chart per currency, table matches, unrecorded months غير متاح', async () => {
     await render(<RevenueSeriesChart series={series} />);
     expect(host.querySelectorAll('[data-currency]')).toHaveLength(2); expect(host.querySelectorAll('svg')).toHaveLength(2);

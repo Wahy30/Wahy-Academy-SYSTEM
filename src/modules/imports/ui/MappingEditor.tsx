@@ -21,6 +21,7 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
 }
 
 import { useEffect, useRef } from 'react';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { readWorkbook } from './excel-adapter';
 import { buildPreview, type Preview } from './normalize';
 import { ImportPreview } from './ImportPreview';
@@ -37,6 +38,12 @@ export default function Wizard({userId}:{userId:string}){
   const revision=useRef(0),confirmedRevision=useRef(-1),controller=useRef<AbortController|null>(null),gate=useRef(new RunGate());
   const invalidate=()=>{revision.current++;confirmedRevision.current=-1;setPreview(null);setConfirmed(false);setAllowRejected(false);};
   const clearInput=()=>{invalidate();setSheets([]);setSelections({});};
+  // B8-12: سبب واحد وخطوة واحدة لزرار فتح التقرير.
+  const reportReason = session ? null
+    : !lookup.trim() ? 'اكتب رقم الاستيراد.'
+    : !validImportId(lookup.trim()) ? 'رقم الاستيراد مش صحيح. راجع الرقم من قايمة الاستيراد.'
+    : preview ? 'فيه معاينة مفتوحة. اقفلها الأول عشان تفتح تقرير استيراد تاني.'
+    : null;
   const clearAll=()=>{clearInput();setSession('');setReport(null);setLookup('');setLocked(false);setUncertainCreate(false);setError('');};
   useEffect(()=>()=>{controller.current?.abort();controller.current=null;},[]);
   async function operation(fn:(signal:AbortSignal)=>Promise<void>){
@@ -84,7 +91,9 @@ export default function Wizard({userId}:{userId:string}){
     <button type="button" disabled={busy||!confirmed||uncertainCreate} onClick={start}>{session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'}</button></>}
     <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ بمعرّف الجلسة في مكان آمن. إعادة فتح التقرير لا تستكمل إرسال ملف مغلق أو ملغى.</p>
     {session?<p>Import ID: <code dir="ltr">{session}</code></p>:<><label>Import ID<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>{setLookup(e.target.value);setLookupError('');}} maxLength={80}/></label>{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
-    <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
+    {/* B8-12: أول شرط ناقص بس. */}
+    {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
+    <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()} {...reasonAttrs(reportReason, 'import-report-reason')}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}
   </div>;
 }

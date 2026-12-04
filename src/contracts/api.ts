@@ -51,10 +51,12 @@ export const API_ERROR_REASONS = [
   // 409 — تعارض
   'period_locked', 'period_changed', 'period_needs_reconciliation', 'period_has_draft_journals',
   'record_changed', 'duplicate_record', 'insufficient_balance', 'invalid_state',
-  // 403 — صلاحية
-  'not_permitted',
+  // 403 — صلاحية واعتماد مزدوج
+  'not_permitted', 'maker_checker', 'recorder_cannot_reverse',
   // 400 — تحقق
-  'field_required', 'field_too_long', 'field_invalid_format', 'field_unknown',
+  'field_required', 'field_too_long', 'field_invalid_format', 'field_unknown', 'too_many_matches',
+  // 500 — خطأ غير متوقع
+  'unexpected',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 
@@ -84,5 +86,7 @@ export class ApiError extends Error {
     readonly field?: string,
   ) {
     super(message);
+    // كل خطأ داخلي بيحمل سبب «غير متوقع» تلقائيًا، فالواجهة تعرض النص الخامس بدل الرسالة العامة.
+    this.reasonCode = reasonCode ?? (code === 'internal' ? 'unexpected' : undefined);
   }
 }

@@ -42,9 +42,9 @@ export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string,lastEditor
   if(createdBy!==ctx.tx.actor&&lastEditor!==ctx.tx.actor)return false;
   // كودكس (رِلي المنسق 3:59:22 م): الاستثناء يتقرأ جوه الدالة نفسها مش عند المتصلين.
   // قرار المنسق 4:17:01 م (بتفويض أحمد): استثناء المالك الوحيد شغال في نطاق المرتبات بس — المرتبة دورة شهرية متكررة وصاحب الأكاديمية لازم يقدر يقفلها لوحده. إشعارات الدائن فلوس بترجع لولي أمر ولازم maker-checker؛ المصروفات وعكس الدفعات عندهم الفحص عند المتصل وبتريجرات القاعدة. الفلاج العام يفضل false.
-  if(scope!=='payroll'&&!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
+  if(scope!=='payroll'&&!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
+  if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
   ctx.tx.assert(SOLE_OWNER,[p.userId]);return true;
 }
 export async function commitCatalog(ctx:Ctx){

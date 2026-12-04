@@ -43,12 +43,15 @@ describe('لينك مباشر في الهاش', () => {
     expect(title()).toBe('الحسابات المالية');
   });
 
-  it('صفحة مش مسموحة للدور بترجع للرئيسية زي قبل كده', async () => {
+  it('صفحة مش مسموحة للدور بتطلّع رسالة ومين صاحب القرار بدل الرجوع الصامت', async () => {
     window.history.replaceState(null, '', '/#/users');
     boot('teacher');
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
-    expect(window.location.hash).toBe('#/');
+    const alert = host.querySelector('main [role=alert]')?.textContent ?? '';
+    expect(alert).toContain('الصفحة مش متاحة لحسابك');
+    expect(alert).toContain('كلّم المالك');
+    // الرابط بيفضل زي ما المستخدم فتحه، مفيش إعادة توجيه صامتة
+    expect(window.location.hash).toBe('#/users');
   });
 
   it('هاش لصفحة مش معروفة بيرجع للرئيسية', async () => {

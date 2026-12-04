@@ -45,7 +45,7 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
   if(!editor||!creator)return conflict('expense draft changed');
   let soleOwner=false;
   if(creator.created_by===ctx.tx.actor||editor.created_by===ctx.tx.actor){
-    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه');
+    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
     soleOwner=await guardDistinctConfirmer(ctx,creator.created_by,editor.created_by);
   }
   ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='draft' AND created_by=?3",[id,version,editor.created_by]);

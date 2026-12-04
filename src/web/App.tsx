@@ -89,10 +89,9 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
   const [logoUrl, setLogoUrl] = useState('/logo.png');
   useEffect(() => { const ac = new AbortController(); api<{ logo_url?: unknown }>('GET', '/settings/academy', undefined, ac.signal).then((v) => { if (!ac.signal.aborted && typeof v.logo_url === 'string' && v.logo_url.startsWith('/') && !v.logo_url.startsWith('//')) setLogoUrl(v.logo_url); }, () => { /* الافتراضي الشعار الشفاف */ }); return () => ac.abort(); }, []);
-  const guarded = (r: RouteState | null): RouteState => { // H1: صفحة ممنوعة على الدور في الهاش ← الرئيسية (وحارس الريندر تحت دفاع إضافي)
-    if (r && !canOpenPage(me, r.page)) { window.history.replaceState(window.history.state, '', '#/'); return { page: 'home', args: {} }; }
-    return r ?? { page: 'home', args: {} };
-  };
+  // H1 + قرار أحمد 4 Dec 2026: صفحة ممنوعة على الدور مابتترميش للرئيسية بصمت — بنسيب المسار زي ما هو
+  // والريندر بيطلّع رسالة ثابتة تقول إيه اللي حصل ومين صاحب القرار. الرابط بيفضل زي ما المستخدم فتحه.
+  const guarded = (r: RouteState | null): RouteState => r ?? { page: 'home', args: {} };
   const [route, setRoute] = useState<RouteState>(() => {
     if ((isDriveReturn() || isGmailReturn()) && canOpenPage(me, 'settings')) return { page: 'settings', args: {} }; // رجوع OAuth له أولوية
     return guarded(parseHash(window.location.hash)); // الريفرش بيرجع لنفس الشاشة
@@ -137,7 +136,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
         <div className="user-chip"><span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span><span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span></div>
         <button type="button" className="logout" onClick={logout}>خروج</button>
       </header>
-      <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك.</p>}</main>
+      <main>{canOpenPage(me, page) ? <PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
     </div>
     <AssistantChat page={pageLabel(page)} />
   </div>;

@@ -46,7 +46,7 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   if(typeof p.created_by!=='string'||!p.created_by.trim())return conflict('payment recorder unknown');
   // t21: the recorder cannot reverse their own payment. Sole-owner exception is OFF (see above).
   if(ctx.tx.actor===p.created_by){
-    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','مسجل السداد لا يعكسه بنفسه');
+    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','مسجل السداد لا يعكسه بنفسه','recorder_cannot_reverse');
     await guardDistinctConfirmer(ctx,p.created_by,p.created_by);
   }else ctx.tx.assert("SELECT 1 FROM payments WHERE id=?1 AND created_by<>?2",[id,ctx.tx.actor]);
   if(!await ctx.db.prepare(NO_REFUNDS).bind(id).first())return conflict('refunded payment cannot be reversed');

@@ -62,7 +62,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
     else console.error('unhandled', err);
-    return c.json(errorBody('internal', 'internal error'), 500);
+    return c.json(errorBody('internal', 'internal error', 'unexpected'), 500);
   });
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 

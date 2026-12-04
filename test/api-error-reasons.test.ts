@@ -2,7 +2,7 @@
 // إيه اللي حصل وخطوة الإصلاح بالعربي. البيانات وهمية.
 import { env } from 'cloudflare:test';
 import { expect, it } from 'vitest';
-import type { ApiError } from '../src/contracts/api';
+import { ApiError } from '../src/contracts/api';
 import { normalizedText } from '../src/shared/text';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { call, testRuntime } from './support/harness';
@@ -35,6 +35,11 @@ it('التحقق المشترك بيرجع كود سبب واسم الحقل م�
   expect(long).toMatchObject({ code: 'validation', reasonCode: 'field_too_long', field: 'name' });
   const bad = await caught(() => normalizedText('abc\u0000', 'name', 120, true));
   expect(bad).toMatchObject({ code: 'validation', reasonCode: 'field_invalid_format', field: 'name' });
+});
+
+it('أي خطأ داخلي بياخد سبب unexpected من غير ما نعدّل كل موضع', () => {
+  expect(new ApiError('internal', 'boom').reasonCode).toBe('unexpected');
+  expect(new ApiError('conflict', 'x').reasonCode).toBeUndefined();
 });
 
 it('رد الخطأ العادي من غير سبب بيفضل زي ما هو (توافق خلفي)', async () => {

@@ -2,7 +2,7 @@ import { normalizedText } from '../../../shared/text';
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { LabelSelect, ErrorState, LoadingState } from '../../../web/components';
-import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
+import { cairoDateTimeInput, cairoInputToUtc, zoneText } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { phoneDefaults } from '../../../shared/phone';
 import { assignmentAllowed, canLoadStaff, normalizedPhone, PRIORITIES, PRIORITY_LABELS, RELATIONS, RELATION_LABELS, staffList, versioned, type Family, type FamilyLabels, type Staff } from './client';
@@ -91,7 +91,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       <label>موعد المتابعة (القاهرة)<input id="family-next_step_at" type="datetime-local" required aria-invalid={messageFor('next_step_at')?true:undefined} value={draft.next_step_at} onChange={e=>change('next_step_at',e.target.value)}/>{messageFor('next_step_at')&&<span className="field-error">{messageFor('next_step_at')}</span>}</label>
       <label>المسؤول<select id="family-assignee_id" required aria-invalid={messageFor('assignee_id')?true:undefined} value={draft.assignee_id} onChange={e=>change('assignee_id',e.target.value)}><option value={me.user.id}>حسابي</option>{original&&original.assignee_id!==me.user.id&&!people.some(u=>u.id===original.assignee_id)&&<option value={original.assignee_id}>المسؤول الحالي</option>}{people.filter(u=>u.id!==me.user.id).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>{messageFor('assignee_id')&&<span className="field-error">{messageFor('assignee_id')}</span>}</label>
       <label>المنطقة الزمنية<select value={draft.timezone_mode} onChange={e=>change('timezone_mode',e.target.value==='manual'?'manual':'auto')}><option value="auto">تلقائي من الرقم الأساسي</option><option value="manual">تحديد يدوي</option></select></label>
-      {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'التوقيت المتوقع: '+autoZone:'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}
+      {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'التوقيت المتوقع: '+zoneText(autoZone):'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}
       {draft.timezone_mode==='manual'&&<label>المنطقة الزمنية<input id="family-timezone" required dir="ltr" placeholder="America/New_York" aria-invalid={messageFor('timezone')?true:undefined} value={draft.timezone} onChange={e=>change('timezone',e.target.value)}/>{messageFor('timezone')&&<span className="field-error">{messageFor('timezone')}</span>}</label>}
       {original&&<label className="sales-check"><input type="checkbox" checked={draft.out_of_market} onChange={e=>change('out_of_market',e.target.checked)}/>خارج السوق</label>}
       <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>

@@ -145,7 +145,7 @@ export function Users({ meId }: { meId: string }) {
                   </select>
                 ) : (
                   <>
-                    {ROLE_LABELS[u.role]}
+                    {ROLE_LABELS[u.role]}{' '}
                     {u.id !== meId && <button type="button" className="link" disabled={patching || needsReload} onClick={() => setRoleEdit(u.id)}>تغيير</button>}
                   </>
                 )}

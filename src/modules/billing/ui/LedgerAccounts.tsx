@@ -11,7 +11,7 @@ import { canChangePeriodLock } from './ledger-reports-client';
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 
 export interface AccountRow { account_id: string; code: string; number?: string | null; label: string; account_type: string; active: boolean; is_cash_type?: boolean; updated_at: string }
-export const TYPES: Record<string, string> = { asset: 'أصل (كاش، بنك، محفظة)', liability: 'التزام', equity: 'حقوق ملكية', revenue: 'إيراد', contra_revenue: 'خصم من الإيراد', expense: 'مصروف' };
+export const TYPES: Record<string, string> = { asset: 'أصل (نقدي، بنك، محفظة)', liability: 'التزام', equity: 'حقوق ملكية', revenue: 'إيراد', contra_revenue: 'خصم من الإيراد', expense: 'مصروف' };
 export const validCode = (v: string) => /^[a-z0-9_]{1,64}$/.test(v);
 
 export function LedgerAccounts({ me }: { me: Me }) {

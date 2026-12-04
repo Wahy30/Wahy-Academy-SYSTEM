@@ -27,6 +27,9 @@ export function cairoInputToUtc(value: string): string | null {
   catch { return null; }
 }
 
+/** اسم المنطقة الزمنية بالعربي (قرار الأب ٥:٣٦ م): القاهرة باسمها، وأي منطقة تانية «توقيت الأسرة» — مفيش معرف إنجليزي على الشاشة. */
+export const zoneText = (tz: string | null | undefined): string => !tz ? 'غير محدد' : tz === CAIRO_TZ ? 'توقيت القاهرة' : 'توقيت الأسرة';
+
 /** نص ساعة «HH:MM» (24 ساعة) بيتعرض 12 ساعة بـ ص/م — تحليل نصي بس، مفيش تحويل لحظة ولا توقيت متصفح (رِلي المنسق 2:32 م: التجارب والحصص 12 ساعة). نص مش مفهوم بيرجع زي ما هو. */
 export function clock12Text(hhmm: string): string {
   const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(hhmm.trim());

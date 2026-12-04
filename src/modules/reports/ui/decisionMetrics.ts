@@ -13,9 +13,9 @@ export type DecisionMetricsDto = { as_of: string; period: { from: string; to: st
 // Fixed presentation labels; never expose arbitrary reason/basis text from the server.
 export const METRICS: Record<DecisionMetricKey, { label: string; unit: DecisionUnit }> = {
   cost_per_paid_conversion_ad_only: { label: 'تكلفة التحويل المدفوع (إعلانات فقط)', unit: 'minor' },
-  cac_full: { label: 'تكلفة اكتساب الأسرة الكاملة (CAC)', unit: 'minor' },
-  ltv_cash: { label: 'قيمة الأسرة المحققة نقديًا (LTV)', unit: 'minor' },
-  ltv_revenue: { label: 'قيمة الأسرة حسب الإيراد المحقق (LTV)', unit: 'minor' },
+  cac_full: { label: 'تكلفة اكتساب الأسرة الكاملة', unit: 'minor' },
+  ltv_cash: { label: 'قيمة الأسرة المحققة نقديًا', unit: 'minor' },
+  ltv_revenue: { label: 'قيمة الأسرة حسب الإيراد المحقق', unit: 'minor' },
   roas: { label: 'العائد على الإنفاق الإعلاني (ROAS)', unit: 'x10000' },
   roi: { label: 'العائد على الاستثمار (ROI)', unit: 'bp' },
   payback_months: { label: 'فترة استرداد التكلفة', unit: 'months' },

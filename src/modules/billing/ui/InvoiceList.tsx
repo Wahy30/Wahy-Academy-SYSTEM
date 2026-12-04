@@ -106,7 +106,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       const rem = billingGaps.remaining(r.inv);
       return rem === null ? <UnavailableInline/> : <Money amount={rem} currency={r.inv.currency}/>;
     } },
-    { key: 'actions', label: 'إجراء', align: 'end', render: r => <div className="billing-cell-actions">
+    { key: 'actions', label: 'إجراء', align: 'end', render: r => <details className="row-menu"><summary aria-label="أوامر الفاتورة">⋮</summary><div className="row-menu-body billing-cell-actions">
       {r.kind === 'draft' ? <>
         <button type="button" className="billing-secondary" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>تعديل المسودة</button>
         {r.draft.origin_invoice_id && <button type="button" className="billing-secondary" onClick={() => onOpenInvoice(r.draft.origin_invoice_id!)}>الأصلية الملغاة</button>}
@@ -116,7 +116,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         {canRecord(me) && ['open', 'partial'].includes(r.inv.status) && <button type="button" className="billing-secondary" onClick={() => onRecordPayment(r.inv)}>تسجيل دفعة</button>}
         {canReturn(me) && r.inv.status !== 'void' && <button type="button" className="billing-secondary" onClick={() => onReturnToDraft(r.inv.id)}>إرجاع لمسودة</button>}
       </>}
-    </div> },
+    </div></details> },
   ];
 
   const total = page?.total;
@@ -128,7 +128,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>+ تسجيل دفعة</button>}
       {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل</button>}
     </> : undefined,
-    search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-… أو INV/YYYY/NNNNN' },
+    search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-…' },
     filters: <>
       {QUICK.filter(q => q.key !== 'draft' || canRecord(me)).map(q => <button type="button" key={q.key} className="cp-chip" aria-pressed={status === q.key} onClick={() => { setStatus(q.key); setCursors([]); setSelected([]); }}>{q.label}</button>)}
       <button type="button" className="link" onClick={invoicePage.reload}>تحديث</button>

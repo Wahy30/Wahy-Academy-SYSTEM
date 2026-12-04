@@ -448,6 +448,10 @@ th.cell-actions { background: var(--surface-2); }
 .families-table thead tr::before, .families-table tbody tr::before { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--surface-2); }
 .families-table th:first-child, .families-table td:first-child { position: sticky; inset-inline-start: 3rem; z-index: 2; background: var(--surface); }
 .families-table thead th:first-child { background: var(--surface-2); }
+/* تحت 1100px الجدول أضيق من محتواه: نرجّع أرضية عرض عشان الأعمدة ما تتكسرش حرف حرف، والسكرول الأفقي مع الأعمدة الثابتة */
+@media (max-width: 1100px) {
+  .families-table table { min-width: 60rem; }
+}
 @media (max-width: 640px) {
   .families-table table { min-width: 0; }
   .families-table th:first-child, .families-table td:first-child { position: static; width: auto; min-width: 0; max-width: none; }

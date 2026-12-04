@@ -263,7 +263,7 @@ export const portalVerifyGuard: RouteGuard = async (c) => {
     .first<{ fail_count: number; locked_until: string | null }>();
   if (row?.locked_until && Date.parse(row.locked_until) > now.getTime()) {
     const retryAfter = Math.max(1, Math.ceil((Date.parse(row.locked_until) - now.getTime()) / 1000));
-    throw new ApiError('rate_limited', `too many attempts, try again in ${retryAfter}s`);
+    throw new ApiError('rate_limited', `too many attempts, try again in ${retryAfter}s`, 'too_many_attempts');
   }
   await signedLinkGuard(c); // التوقيع بعد ما المحاولة اتعدّت
 };
@@ -272,8 +272,10 @@ export const verifyLogin: RouteHandler = async (c) => {
   await requireEnabled(c);
   const b = await readJsonObject(c.req.raw);
   if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', 'unexpected fields');
+  // تشخيص 4 Dec 2026: كل محاولة فتح بتتسجل (توكن مختصر، IP، UA، النتيجة) عشان نعرف مين استهلك اللينك.
+  const trace = (result: string) => console.log(JSON.stringify({ evt: 'portal.verify', tok: typeof b.t === 'string' ? b.t.slice(0, 8) : null, ip: c.req.header('CF-Connecting-IP') ?? 'unknown', ua: (c.req.header('User-Agent') ?? '').slice(0, 120), result, at: new Date().toISOString() }));
   const loginId = await verifyLink(c.env, 'portal_login', b.t);
-  if (!loginId) throw new ApiError('unauthorized', 'this link is not valid');
+  if (!loginId) { trace('bad_signature'); throw new ApiError('unauthorized', 'this link is not valid', 'link_invalid'); }
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
   // مراجعة 4 Dec 2026 (3/3 NO GO على سماحية إعادة الفتح): الرابط المستعمل مبيعمّلش جلسة جديدة لمجرد إن معاه الرابط.
   // المتصفح اللي معاه كوكي سارية بيكمّل من غير verify أصلًا (الكلاينت بيجرّب /portal/me الأول).
@@ -287,8 +289,14 @@ export const verifyLogin: RouteHandler = async (c) => {
     // مراجعة 4 Dec 2026 (نقطة ١): «كوكي سارية من نفس الرابط» بتتحقق هنا على السيرفر — لازم الجلسة تكون
     // اتعملت من نفس الرابط ده بالظبط (login_id)، مش أي جلسة شغالة. جلسة أسرة تانية مع رابط أسرة تانية = رفض.
     const s = await currentSession(c, now);
-    if (s && s.login_id === loginId) return c.json({ ok: true });
-    throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
+    if (s && s.login_id === loginId) { trace('same_link_session'); return c.json({ ok: true }); }
+    // QA 4 Dec 2026 (أحمد: كل فشل بيطلع «الرابط منتهي»): السبب بيتقال صريح — مستعمل / منتهي / مش موجود.
+    const raw = await db.prepare(`SELECT status, expires_at, deleted_at FROM portal_logins WHERE id = ?1`).bind(loginId)
+      .first<{ status: string; expires_at: string; deleted_at: string | null }>();
+    if (!raw || raw.deleted_at) { trace('not_found'); throw new ApiError('unauthorized', 'this link is not valid', 'link_invalid'); }
+    if (raw.status !== 'sent') { trace('used'); throw new ApiError('unauthorized', 'this link was already used — ask for a new one', 'link_used'); }
+    trace('expired');
+    throw new ApiError('unauthorized', 'this link has expired — ask for a new one', 'link_expired');
   }
   const token = randomToken(), sid = ulid();
   // مرة واحدة بس: لو لينك اتفتح مرتين في نفس اللحظة، واحد بس بيعدي (optimistic check).
@@ -308,6 +316,7 @@ export const verifyLogin: RouteHandler = async (c) => {
     [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor, l.portal_auth_version, l.id],
     { entity: 'portal_sessions', entityId: sid, action: 'create', after: { family_id: l.family_id } });
   await tx.commit();
+  trace('consumed');
   c.header('Set-Cookie', cookie(token, SESSION_TTL_MS));
   return c.json({ ok: true });
 };

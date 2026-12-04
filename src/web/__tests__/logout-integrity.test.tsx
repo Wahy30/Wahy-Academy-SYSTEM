@@ -162,6 +162,40 @@ describe('family portal (PublicPages)', () => {
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/logout')).toBe(false);
   });
 
+  // QA 4 Dec 2026 (أحمد): 429/5xx مش «الرابط منتهي» — مشكلة مؤقتة وزرار «جرّب تاني» بيكمّل بنفس التوكن.
+  it('a 429 on open is a temporary problem and retry keeps the same link', async () => {
+    window.history.replaceState(null, '', '/portal#t=temp-token');
+    vi.stubGlobal('fetch', fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/portal/verify') return response({ error: { code: 'rate_limited', reason: 'too_many_attempts' } }, 429);
+      if (url === '/api/portal/me') return response({ error: { code: 'unauthorized' } }, 401);
+      return response({ error: { code: 'not_found' } }, 404);
+    }));
+    await render(<Portal />);
+    await click('افتح صفحة الأسرة');
+    expect(host.textContent).toContain('محاولات كتير');
+    expect(host.textContent).not.toContain('خلصت مدته');
+    await click('جرّب تاني');
+    const calls = fetchMock.mock.calls.filter((c) => c[0] === '/api/portal/verify');
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(String(calls[1]![1]!.body)).t).toBe('temp-token'); // نفس التوكن، مش رابط ضاع
+  });
+
+  // QA 4 Dec 2026: التوكن بيتخزن في sessionStorage لحد ما الفتح ينجح، و?t= بيتنقل لـ#t= والعنوان بيتنضّف.
+  it('a reload keeps the link until it is opened, and ?t= moves out of the query string', async () => {
+    window.history.replaceState(null, '', '/portal?t=kept-token');
+    meStatus = 401;
+    await render(<Portal />);
+    expect(window.location.search).toBe(''); // ?t= اتشال من العنوان
+    expect(sessionStorage.getItem('wahy_portal_token')).toBe('kept-token');
+    await act(async () => root.unmount());
+    window.history.replaceState(null, '', '/portal'); // إعادة تحميل: العنوان بقى نضيف
+    root = createRoot(host);
+    await render(<Portal />);
+    await click('افتح صفحة الأسرة');
+    const calls = fetchMock.mock.calls.filter((c) => c[0] === '/api/portal/verify');
+    expect(JSON.parse(String(calls.at(-1)![1]!.body)).t).toBe('kept-token');
+  });
+
   // ومع جلسة سارية، الصفحة بتفتح على بيانات صاحب الجلسة من غير ما تلمس الرابط خالص.
   it('a live session opens straight away and never consumes the link', async () => {
     window.history.replaceState(null, '', '/portal#t=fake-link-token');

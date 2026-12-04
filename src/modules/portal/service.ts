@@ -11,14 +11,14 @@ import { randomToken, sha256Hex } from '../../shared/crypto';
 import { ulid } from '../../shared/ulid';
 import { auditStatement } from '../../worker/tx';
 import { EMAIL_RE, GmailError } from '../../integrations/gmail';
-import { signLink, verifyLink } from '../../worker/signed-links';
+import { signLink, signedLinkGuard, verifyLink } from '../../worker/signed-links';
 import { systemAlertStatements } from '../../worker/alerts';
 import { cairoToday } from '../../shared/time';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import { invoiceRows } from '../billing/queries';
 import { gmailSender, readTemplate, render, siteOrigin } from '../email/queries';
 import { readAcademyProfile } from '../core/academy-profile';
-import { assertNotLocked, portalVerifyIpKey, recordFailure } from '../core/auth';
+import { RATE_LIMIT, portalVerifyIpKey } from '../core/auth';
 
 export const PORTAL_SEND_JOB = 'portal.sendLogin';
 export const LOGIN_TTL_MS = 30 * 60_000;
@@ -242,29 +242,38 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
 
 // ===== فتح اللينك ← جلسة =====
 /**
- * حد محاولات منفصل لمسار الفتح (مراجعة 4 Dec 2026، نقطة ٥): ٥ محاولات بايظة من نفس العنوان في ٥ دقايق بتقفل
- * المسار ده بس — مسار طلب الرابط والدخول للإدارة ليهم مفاتيحهم. العدّاد نفسه في login_attempts،
- * والفحص هنا في أول الهاندلر عشان مفيش اسم guard جديد يتسجل في العقد.
+ * guard مسار فتح الرابط (مراجعة 4 Dec 2026، نقطة ٣): الحد قبل فحص التوقيع، وعدّ ذري في جملة واحدة.
+ * كل محاولة (سليمة أو بايظة) بتزيد العدّاد بمفتاح لوحده `portal-verify-ip:` — فمحاولات التوكنات العشوائية
+ * بتتحسب، والطلبات المتوازية مش بتتخطى الحد (upsert واحد بيرجّع العدّاد الجديد).
+ * الحد أعلى من حد الدخول (٤×) لأن فتح رابط عادي مش محاولة تخمين.
  */
-async function assertVerifyNotLocked(c: C) {
-  await assertNotLocked(c.env.DB, [await portalVerifyIpKey(c.req.raw)], new Date());
-}
-
-/** بتتسجل مباشرة (مش جوه tx) لأن الرفض بيطلع استثناء والـ runtime مش بيكمّل كتابات الطلب الفاشل. */
-async function recordVerifyFailure(c: C) {
-  const stmts: D1PreparedStatement[] = [];
-  const sink = { actor: 'portal', run: (sql: string, params: unknown[]) => { stmts.push(c.env.DB.prepare(sql).bind(...params)); } } as unknown as Parameters<typeof recordFailure>[0];
-  recordFailure(sink, [await portalVerifyIpKey(c.req.raw)], new Date(), 'portal_link_rejected');
-  try { await c.env.DB.batch(stmts); } catch { /* فشل تسجيل المحاولة مش بيمنع الرفض */ }
-}
+const VERIFY_MAX_ATTEMPTS = RATE_LIMIT.maxFails * 4;
+export const portalVerifyGuard: RouteGuard = async (c) => {
+  const now = new Date(), at = now.toISOString();
+  const row = await c.env.DB.prepare(
+    `INSERT INTO login_attempts (id, key_hash, fail_count, first_fail_at, locked_until, created_at, created_by, updated_at)
+     VALUES (?1, ?2, 1, ?3, NULL, ?3, 'portal', ?3)
+     ON CONFLICT (key_hash) DO UPDATE SET
+       fail_count   = CASE WHEN first_fail_at <= ?4 THEN 1 ELSE fail_count + 1 END,
+       first_fail_at = CASE WHEN first_fail_at <= ?4 THEN ?3 ELSE first_fail_at END,
+       locked_until = CASE WHEN first_fail_at > ?4 AND fail_count + 1 > ?5 THEN ?6 ELSE locked_until END,
+       updated_at   = ?3
+     RETURNING fail_count, locked_until`,
+  ).bind(ulid(), await portalVerifyIpKey(c.req.raw), at, new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString(), VERIFY_MAX_ATTEMPTS, new Date(now.getTime() + RATE_LIMIT.lockMs).toISOString())
+    .first<{ fail_count: number; locked_until: string | null }>();
+  if (row?.locked_until && Date.parse(row.locked_until) > now.getTime()) {
+    const retryAfter = Math.max(1, Math.ceil((Date.parse(row.locked_until) - now.getTime()) / 1000));
+    throw new ApiError('rate_limited', `too many attempts, try again in ${retryAfter}s`);
+  }
+  await signedLinkGuard(c); // التوقيع بعد ما المحاولة اتعدّت
+};
 
 export const verifyLogin: RouteHandler = async (c) => {
   await requireEnabled(c);
-  await assertVerifyNotLocked(c);
   const b = await readJsonObject(c.req.raw);
   if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', 'unexpected fields');
   const loginId = await verifyLink(c.env, 'portal_login', b.t);
-  if (!loginId) { await recordVerifyFailure(c); throw new ApiError('unauthorized', 'this link is not valid'); }
+  if (!loginId) throw new ApiError('unauthorized', 'this link is not valid');
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
   // مراجعة 4 Dec 2026 (3/3 NO GO على سماحية إعادة الفتح): الرابط المستعمل مبيعمّلش جلسة جديدة لمجرد إن معاه الرابط.
   // المتصفح اللي معاه كوكي سارية بيكمّل من غير verify أصلًا (الكلاينت بيجرّب /portal/me الأول).
@@ -279,7 +288,6 @@ export const verifyLogin: RouteHandler = async (c) => {
     // اتعملت من نفس الرابط ده بالظبط (login_id)، مش أي جلسة شغالة. جلسة أسرة تانية مع رابط أسرة تانية = رفض.
     const s = await currentSession(c, now);
     if (s && s.login_id === loginId) return c.json({ ok: true });
-    await recordVerifyFailure(c);
     throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
   }
   const token = randomToken(), sid = ulid();

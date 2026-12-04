@@ -240,21 +240,17 @@ describe('بوابة ولي الأمر', () => {
     expect((await portal('POST', '/portal/verify', { t })).status).toBe(401);
   });
 
-  it('مسار فتح الرابط عنده حد محاولات لوحده (٥ محاولات بايظة من نفس العنوان ← 429)', async () => {
+  it('حد محاولات الفتح: التوكنات العشوائية بتعد في العدّاد، والعدّ ذري (٢٠ محاولة من نفس العنوان ← 429)', async () => {
     await enable(true);
-    const c = await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'limit@example.test' });
-    // رابط موقّع صح لكن مستعمل: ده اللي بيوصل للهاندلر (التوكن المجهول بيترفض في guard التوقيع قبل كده).
-    const usedId = ulid();
-    const at = new Date().toISOString();
-    const ver = (await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(c.family.id).first<{ portal_auth_version: number }>())!.portal_auth_version;
-    await env.DB.prepare("INSERT INTO portal_logins(id,family_id,portal_auth_version,status,expires_at,used_at,created_at,created_by,updated_at) VALUES(?1,?2,?3,'used',?4,?5,?5,'portal',?5)").bind(usedId, c.family.id, ver, new Date(Date.now() + 600_000).toISOString(), at).run();
-    const t = (await signLink(local, 'portal_login', usedId))!;
     const ip = { 'CF-Connecting-IP': '198.51.100.7' };
-    const bad = async (headers: Record<string, string>) => (await call(frt, 'POST', '/api/portal/verify', { body: { t }, envOverride: local, headers })).status;
-    for (let i = 0; i < 5; i++) expect(await bad(ip)).toBe(401);
+    const bad = async (headers: Record<string, string>) => (await call(frt, 'POST', '/api/portal/verify', { body: { t: 'random-token-not-signed' }, envOverride: local, headers })).status;
+    // توقيع غلط بيترفض في الـguard نفسه، لكن المحاولة بتتحسب.
+    for (let i = 0; i < 20; i++) expect(await bad(ip)).toBe(401);
     expect(await bad(ip)).toBe(429);
-    // عنوان تاني مش متأثر.
+    // عنوان تاني مش متأثر، ومسار طلب الرابط مش متأثر كمان.
     expect(await bad({ 'CF-Connecting-IP': '198.51.100.8' })).toBe(401);
+    const other = await call(frt, 'POST', '/api/portal/login', { body: { email: 'nobody@example.test' }, envOverride: local, headers: { 'CF-Connecting-IP': '198.51.100.7' } });
+    expect(other.status).toBe(200); // مسار الطلب ليه عدّاده
   });
 
   it('الخروج بيلغي الجلسة', async () => {

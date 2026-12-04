@@ -12,8 +12,8 @@ import type { RoutePermission } from './permissions';
  */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // logout_session permits only session revocation, with same-origin CSRF still required.
-// المرحلة ٤: signed_link = لينك موقّع HMAC (إلغاء اشتراك الإيميل ولينك دخول بوابة ولي الأمر) · portal_session = كوكي جلسة ولي الأمر (منفصلة عن جلسات الموظفين).
-export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature', 'logout_session', 'signed_link', 'portal_session'] as const;
+// المرحلة ٤: signed_link = لينك موقّع HMAC (إلغاء اشتراك الإيميل) · portal_verify = فتح لينك البوابة: حد محاولات ذري قبل فحص التوقيع · portal_session = كوكي جلسة ولي الأمر (منفصلة عن جلسات الموظفين).
+export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature', 'logout_session', 'signed_link', 'portal_session', 'portal_verify'] as const;
 export type GuardName = (typeof GUARD_NAMES)[number];
 /** guards بتعدي الـ CSRF لأنها بتتحقق من الطلب بطريقة تانية (توقيع). */
 export const CSRF_EXEMPT_GUARDS: readonly GuardName[] = ['webhook_signature'];

@@ -28,7 +28,7 @@ function Screen({me}:{me:Me}){
         <article className="reports-metric"><h4>الأحداث</h4><Status s={r.events.status}/><p>فشلت نهائيًا: <NumberValue value={r.events.failed}/> · مستنية إعادة: <NumberValue value={r.events.retryable}/></p></article>
         <article className="reports-metric"><h4>المهام المجدولة</h4><Status s={r.jobs.status}/><p>في الطابور: <NumberValue value={r.jobs.queued}/> · قيد التشغيل: <NumberValue value={r.jobs.running}/> · فشلت: <NumberValue value={r.jobs.failed}/></p></article>
         <article className="reports-metric"><h4>الأرقام اليومية</h4><Status s={r.dailyStats.status}/><p>مؤشرات مش محدثة: <NumberValue value={r.dailyStats.stale}/> من <NumberValue value={r.dailyStats.total}/></p></article>
-        <article className="reports-metric"><h4>تنبيهات النظام المفتوحة</h4><Status s={r.alerts.status}/><p><NumberValue value={r.alerts.open}/> مهمة في صفحة المهام</p></article>
+        <article className="reports-metric"><h4>تنبيهات النظام المفتوحة</h4><Status s={r.alerts.status}/><p data-alerts>{r.alerts.status==='ok'?'سليم':'يحتاج انتباه'} · مستحق النهارده: <NumberValue value={r.alerts.dueToday}/> · متأخر: <NumberValue value={r.alerts.overdue}/> · مخطط: <NumberValue value={r.alerts.planned}/></p></article>
       </div></>}</ReportResult>
   </section>;
 }

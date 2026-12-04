@@ -1,13 +1,13 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
-import { CAIRO_TZ,cairoToday } from '../../shared/time';
+import { addDays,CAIRO_TZ,cairoToday,zonedToUtc } from '../../shared/time';
 import { MAX_EVENT_ATTEMPTS } from '../../contracts/events';
 import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
 import { getUserRef } from '../core/queries';
 import { countDeadEvents } from '../core/dead-events';
 import { countRetryableFailedEvents,readCronHealth,readJobHealthCounts } from '../core/health-queries';
-import { countOpenSystemAlerts } from '../tasks/queries';
+import { countOpenSystemAlertBuckets, countOpenSystemAlerts } from '../tasks/queries';
 import { readCurrentFunnelFreshness } from './daily-stats';
 import type { Ctx } from './service';
 
@@ -45,8 +45,11 @@ export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date())
   await requireHealthAccess(ctx);
   if(q.toString()!=='')throw new ApiError('validation','invalid system health query');
   const {db}=ctx,today=cairoToday(now);
-  const [heartbeat,failed_count,retryable_failed_count,jobs,stats,open_count]=await Promise.all([
-    readCronHealth(db,now),countDeadEvents(db),countRetryableFailedEvents(db),readJobHealthCounts(db),readCurrentFunnelFreshness(db,today),countOpenSystemAlerts(db)
+  // قرار 4 Dec 2026 (Odoo): «غير معروف» اتشالت من التنبيهات المفتوحة — الحالة بتتحسب من تاريخ الاستحقاق
+  // بتوقيت القاهرة: المتأخر + المستحق النهارده = «يحتاج انتباه»، والمخطط بيتعرض لوحده.
+  const dayStart=zonedToUtc(today,'00:00',CAIRO_TZ).toISOString(),nextDayStart=zonedToUtc(addDays(today,1),'00:00',CAIRO_TZ).toISOString();
+  const [heartbeat,failed_count,retryable_failed_count,jobs,stats,open_count,buckets]=await Promise.all([
+    readCronHealth(db,now),countDeadEvents(db),countRetryableFailedEvents(db),readJobHealthCounts(db),readCurrentFunnelFreshness(db,today),countOpenSystemAlerts(db),countOpenSystemAlertBuckets(db,dayStart,nextDayStart)
   ]);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const eventStatus:HealthStatus=failed_count>0?'failed':retryable_failed_count>0?'unknown':'ok';
@@ -62,16 +65,16 @@ export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date())
     return {...m,status};
   });
   const statsStatus:HealthStatus=metrics.some(m=>m.status==='stale')?'stale':metrics.length===0||metrics.some(m=>m.status==='unknown')?'unknown':'ok';
-  // قرار 4 Dec 2026 (بعد QA): «غير معروف» على شاشة صحة النظام بتتقرأ كمشكلة، فالتنبيهات المفتوحة بقت عتبة:
-  // لحد ALERT_WARN_COUNT سليم، فوقها تحذير (stale) — مفيش «غير معروف» هنا.
-  const alertStatus:HealthStatus=open_count===0?'ok':open_count>ALERT_WARN_COUNT?'stale':'ok';
+  // مستحق النهارده أو متأخر ← «يحتاج انتباه»؛ المخطط لوحده مش مشكلة.
+  const due_total=buckets.overdue+buckets.due_today;
+  const alertStatus:HealthStatus=due_total===0?'ok':'stale';
   return {
     source:'system' as const,timezone:CAIRO_TZ,as_of:now.toISOString(),today,
     cron:{every5m:cronSignal('every5m',heartbeat.every5m,now),daily:cronSignal('daily',heartbeat.daily,now)},
     events:{status:eventStatus,failed_count,retryable_failed_count,max_attempts:MAX_EVENT_ATTEMPTS},
     jobs:{status:jobStatus,...jobs,backlog_status,failed_status},
     daily_stats:{status:statsStatus,window:'current_month_to_date' as const,window_days:stats.window_days,metrics},
-    system_alerts:{status:alertStatus,open_count}
+    system_alerts:{status:alertStatus,open_count,due_today:buckets.due_today,overdue:buckets.overdue,planned:buckets.planned,undated:buckets.undated,due_total}
   };
 }
 

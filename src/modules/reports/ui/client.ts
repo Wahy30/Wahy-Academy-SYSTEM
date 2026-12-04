@@ -6,7 +6,7 @@ export const canReadReports=(me:Me)=>permissionScope(me,'reports.read')==='all';
 export type Sample={count:number;small_sample:boolean};
 export type Measure=number|null;
 export type FunnelBasis='event_date'|'first_conversation';
-export type Funnel={from:string;to:string;basis:FunnelBasis;available:boolean;entered:Record<StageKey,Measure>;converted:Measure;stageSamples:Record<StageKey,Sample|null>;convertedSample:Sample|null;cohortSize:Measure;conversionPercent:Measure;cohortSample:Sample|null};
+export type Funnel={from:string;to:string;basis:FunnelBasis;available:boolean;entered:Record<StageKey,Measure>;converted:Measure;stageSamples:Record<StageKey,Sample|null>;convertedSample:Sample|null;cohortSize:Measure;conversionPercent:Measure;cohortSample:Sample|null;undocumentedPath:Measure};
 export const HOUR_KEYS=['opening_hours','closing_hours','added_hours','new_hours','upgrade_hours','stopped_hours','lost_hours','lost_from_opening_hours','lost_in_month_hours','reduction_hours','reduction_from_opening_hours','erased_hours','reserved_hours','taught_hours','hours_churn_percent','students_active_start','students_stopped','student_churn_percent'] as const;
 export type HourKey=typeof HOUR_KEYS[number];
 export type Hours={month:string;metrics:Record<HourKey,Measure>;samples:{opening:Sample|null;stopped:Sample|null;hoursChurn:Sample|null;studentChurn:Sample|null};volumeSamples:Record<string,Sample|null>};
@@ -41,7 +41,7 @@ export function parseFunnel(r:Record<string,unknown>,from:string,to:string,basis
   // Without that explicit zero, absent/invalid values stay null. Never default a missing response field to zero.
   const counts=Object.fromEntries(STAGE_KEYS.map(k=>[k,!available?null:Object.hasOwn(entered,k)?value(entered[k],false,true):stages[k]?.count===0?0:null])) as Funnel['entered'];
   return {from,to,basis,available,entered:counts,converted:available?value(r.converted,false,true):null,stageSamples:stages,convertedSample:sample(samples?.converted),
-    cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort)};
+    cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'&&available?value(r.undocumented_path_families,false,true):null};
 }
 export async function loadHours(me:Me,month:string,signal:AbortSignal):Promise<Hours>{
   if(!canReadReports(me))throw new HttpError(403,'forbidden');if(!validMonth(month))throw new HttpError(400,'validation');

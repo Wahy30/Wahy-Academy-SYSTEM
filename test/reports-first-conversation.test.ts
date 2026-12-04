@@ -96,7 +96,7 @@ describe('first-conversation funnel',()=>{
     const values=order.map(k=>entered[k]??0);
     expect(values).toEqual([3,2,2,1,1,0,0]);
     for(let i=1;i<values.length;i++)expect(values[i]!).toBeLessThanOrEqual(values[i-1]!);
-    expect(r.json).toMatchObject({cohort_size:3,converted:0});
+    expect(r.json).toMatchObject({cohort_size:3,converted:0,undocumented_path_families:1});
     void b;
   });
   it('invalidates on a later stage entry and fences a new family during publication',async()=>{

@@ -50,3 +50,15 @@ export async function firstConversationCounts(db:D1Database,fromIso:string,toIso
   for(const v of deepest.values())if(v>=paidIndex)converted++;
   return {entered,converted};
 }
+// عدّاد الأمانة (قرار المالك 2026-12-04): أسر الكوهورت اللي مرحلتها الحالية متقدمة (من trial_booked وطالع)
+// من غير أي transition مسجّل للتجربة أو العرض — يعني مسارها غير موثق أو اشتركت مباشرة من غير تجربة.
+const UNDOCUMENTED_SQL=COHORT_CTE+`,
+  roots AS (SELECT c.family_id AS family_id, r.id AS root_id FROM cohort c JOIN family_roots r ON r.family_id=c.family_id)
+  SELECT COUNT(DISTINCT roots.family_id) AS n
+    FROM roots JOIN families f ON f.id=roots.root_id AND f.deleted_at IS NULL
+    WHERE f.stage_key IN ('trial_booked','trial_attended','offer_sent','subscribed_unpaid','paid','active')
+      AND NOT EXISTS (SELECT 1 FROM stage_history h WHERE h.family_id=roots.root_id AND h.deleted_at IS NULL AND h.actor<>?3
+        AND h.to_stage_key IN ('trial_booked','trial_attended','offer_sent'))`;
+export async function undocumentedPathFamilies(db:D1Database,fromIso:string,toIso:string):Promise<number>{
+  return (await db.prepare(UNDOCUMENTED_SQL).bind(fromIso,toIso,MERGE_ACTOR).first<{n:number}>())?.n??0;
+}

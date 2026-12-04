@@ -7,6 +7,7 @@ import { EmptyState, StatusBadge } from '../../../web/components';
 import { Money, Result } from './parts';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 
 const STATE_LABEL = { current: 'ساري', scheduled: 'هيبدأ', past: 'قديم' } as const;
@@ -59,6 +60,8 @@ function AddPrice({ data, busy, onSave }: { data: PricesData; busy: boolean; onS
   const active = data.packages.filter((p) => p.active);
   const [pkg, setPkg] = useState(''), [currency, setCurrency] = useState<Currency>('USD'), [amount, setAmount] = useState(''), [from, setFrom] = useState(data.today);
   const minor = parseMinor(amount), valid = !!pkg && minor !== null && from >= data.today;
+  // B8-08: أول شرط ناقص بس.
+  const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.' : from < data.today ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : null;
   return <form className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); if (valid) onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
       <label>الباقة<select value={pkg} required onChange={(e) => setPkg(e.target.value)}><option value="">اختار</option>{active.map((p) => <option key={p.id} value={p.id}>{packageName(p)}</option>)}</select></label>
@@ -66,6 +69,7 @@ function AddPrice({ data, busy, onSave }: { data: PricesData; busy: boolean; onS
       <label>السعر الشهري<input inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" aria-invalid={amount !== '' && minor === null} /></label>
       <label>يبدأ من (القاهرة)<input type="date" min={data.today} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
     </div>
-    <div className="billing-form-footer"><button type="submit" disabled={busy || !valid}>حفظ السعر</button></div></fieldset>
+    {reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
+    <div className="billing-form-footer"><button type="submit" disabled={busy || !valid} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
   </form>;
 }

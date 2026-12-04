@@ -404,3 +404,7 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 button.ref-link.id-label { font-size: 0 !important; max-width: none !important; overflow: visible !important; }
 button.ref-link.id-label::after { font-size: .9rem; font-family: inherit; }
 .id-label[data-label=""]::after { content: none; }
+
+/* B8: سطر سبب تعطيل الزرار — نص مقروء في الواجهة، ولون تحذيري للحالات الخطيرة. */
+.disabled-reason { margin: 4px 0; color: var(--warning, #9a6700); font-size: .92em; }
+.disabled-reason.warn { background: var(--warning-soft, #fff5d6); padding: 4px 8px; border-radius: 6px; }

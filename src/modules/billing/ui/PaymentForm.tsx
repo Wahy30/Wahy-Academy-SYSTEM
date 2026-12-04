@@ -2,6 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { ConfirmDialog, ErrorState } from '../../../web/components';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+/** B8-04: سبب تعطيل حذف التخصيص الوحيد. */
+const ALLOC_MIN_REASON='لازم تفضل جهة واحدة على الأقل للدفعة. ضيف تخصيص تاني لو عايز تحذف ده.';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/ui/client';
@@ -59,8 +62,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<p className="hint">مفيش فواتير مفتوحة أو جزئية بالعملة دي في الصفحة الحالية.</p>}</>}</Result>}
       {lines.map((line,i)=><div className="billing-allocation-edit" key={line.id}>
         <label>الفاتورة {(i+1).toLocaleString('ar-EG-u-nu-latn')}{privileged||salesChoices?<select required value={line.invoice} disabled={!family||!currency} onChange={e=>changeLine(line.id,{invoice:e.target.value})}><option value="">اختار الفاتورة</option>{line.invoice&&!selectable.some(a=>a.id===line.invoice)&&!salesChoices?.some(a=>a.id===line.invoice)&&<option value={line.invoice}>{line.invoice}</option>}{privileged?selectable.map(a=><option key={a.id} value={a.id} title={a.id}>فاتورة {a.reference ?? noInvoiceReference} · {a.due_date}</option>):salesChoices?.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select>:<input required dir="ltr" value={line.invoice} onChange={e=>changeLine(line.id,{invoice:e.target.value})} maxLength={26}/>}</label>
-        <label>مبلغ التخصيص {currency||''}<input required dir="ltr" inputMode="decimal" value={line.amount} onChange={e=>changeLine(line.id,{amount:e.target.value})}/></label><button type="button" className="billing-secondary" disabled={lines.length===1} aria-label={'حذف تخصيص '+(i+1)} onClick={()=>setLines(old=>old.filter(l=>l.id!==line.id))}>حذف</button>
+        <label>مبلغ التخصيص {currency||''}<input required dir="ltr" inputMode="decimal" value={line.amount} onChange={e=>changeLine(line.id,{amount:e.target.value})}/></label><button type="button" className="billing-secondary" disabled={lines.length===1} aria-label={'حذف تخصيص '+(i+1)} {...reasonAttrs(lines.length===1 ? ALLOC_MIN_REASON : null, 'alloc-min-reason')} onClick={()=>setLines(old=>old.filter(l=>l.id!==line.id))}>حذف</button>
       </div>)}
+      {lines.length===1 && <DisabledReason id="alloc-min-reason">{ALLOC_MIN_REASON}</DisabledReason>}
       <button type="button" className="billing-secondary" disabled={lines.length>=50} onClick={()=>setLines(old=>[...old,{id:String(sequence.current++),invoice:'',amount:''}])}>+ إضافة تخصيص</button>
     </fieldset><div className="billing-form-footer"><div><span className="hint">المبلغ المراد تسجيله</span><div><Money amount={parseMinor(amount)} currency={currency}/></div></div><button type="submit" className="primary-action" disabled={busy}>مراجعة {mode==='record'?'الدفعة':'الطلب'}</button></div></form>
     {review&&<ConfirmDialog title={mode==='record'?'تأكيد تسجيل الدفعة':'تأكيد إرسال الطلب'} busy={mutation.pending} onCancel={()=>setReview(null)} onConfirm={()=>void send(review)} confirmLabel={mode==='record'?'تسجيل الدفعة':'إرسال الطلب'}><div className="billing-dialog"><p>تأكد من المبلغ والتخصيصات قبل المتابعة.</p><Money amount={review.amount} currency={review.currency}/><p>الأسرة: {familyName?<bdi>{familyName}</bdi>:<UnavailableInline/>}</p><AllocationList items={review.allocations} currency={review.currency}/></div></ConfirmDialog>}

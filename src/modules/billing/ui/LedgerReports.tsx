@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'قائمة الدخل', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
@@ -93,6 +94,12 @@ function JournalView({ me, id, onClose, acct }: { me: Me; id: string; onClose: (
     <button type="button" className="billing-secondary" onClick={onClose}>إغلاق</button>
   </section>;
 }
+/** B8-10: أول شرط ناقص بس، بسبب واحد وخطوة واحدة. */
+export const closeReason = (c: Checklist): string | null => c.can_close ? null
+  : c.draft_journal_count > 0 ? 'فيه قيود مسودة. اعتمدها أو احذفها قبل الإقفال.'
+  : c.issue_count > 0 ? 'فيه فروق في الحسابات. راجع تقرير الفروق قبل الإقفال، ولو الفرق مش واضح كلّم المالك.'
+  : 'الشهر مش جاهز للإقفال. راجع تقرير الفروق قبل الإقفال، ولو مش واضح كلّم المالك.';
+
 function PeriodClose({ me }: { me: Me }) {
   const [period, setPeriod] = useState(prevMonth()), [reason, setReason] = useState(''), [confirm, setConfirm] = useState<'close' | 'reopen' | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const ok = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), owner = canChangePeriodLock(me);
@@ -111,11 +118,18 @@ function PeriodClose({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
       <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · مشاكل مطابقة: <strong>{c.issue_count}</strong> · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
-      {!owner && <p className="hint">الإقفال والفتح للمالك بس.</p>}
-      {owner && !c.locked && <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')}>إقفال الشهر</button>}
-      {owner && c.locked && <label>سبب الفتح<input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>}
-      {owner && c.locked && <button type="button" disabled={busy || reason.trim().length < 3} onClick={() => setConfirm('reopen')}>فتح الشهر</button>}
-      {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> <button type="button" className="primary-action" disabled={busy} onClick={() => void apply(c, confirm)}>أيوه</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
+      {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
+      {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس.' : 'إقفال الشهر للمالك بس.'}</p>}
+      {owner && !c.locked && <>
+        <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c), 'close-reason')}>إقفال الشهر</button>
+        {closeReason(c) && <DisabledReason id="close-reason">{closeReason(c)}</DisabledReason>}
+      </>}
+      {owner && c.locked && <>
+        <label>سبب الفتح<input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>
+        {reason.trim().length < 3 && <DisabledReason id="reopen-reason" tone="warn">اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.</DisabledReason>}
+        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || reason.trim().length < 3} onClick={() => setConfirm('reopen')} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
+      </>}
+      {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <button type="button" className="primary-action" disabled={busy} onClick={() => void apply(c, confirm)}>أيوه</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
     </>}</Result>}
   </section>;
 }

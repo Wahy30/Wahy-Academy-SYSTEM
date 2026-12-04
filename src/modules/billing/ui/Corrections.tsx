@@ -3,6 +3,7 @@
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
@@ -94,7 +95,8 @@ function usePaymentLookup() {
 function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
   const f = lookup.facts?.payment;
   return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
-    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()}>هات بيانات الدفعة</button></div></div>
+    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()} {...reasonAttrs(lookup.id.trim() ? null : 'paylookup-reason', 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
+    {!lookup.id.trim() && <DisabledReason id="paylookup-reason">اكتب رقم الدفعة.</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
     {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
@@ -109,6 +111,14 @@ function ReversalSection() {
   // الزر بيتعطّل لو أي فاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق — نفس حارس الخادم (قرار 4:56 ص).
   const creditBlocked = !!lookup.facts?.allocations.some((a) => !!a.credit_blocked);
   const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && !creditBlocked && sure && written.trim().length >= 8;
+  // B8-07: أول شرط ناقص بس، بسبب واحد وخطوة واحدة، والمحال إليه اسم المسؤول.
+  const revReason = !p ? 'هات بيانات الدفعة الأول.'
+    : p.reversed ? 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.'
+    : p.kind !== 'payment' ? 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.'
+    : creditBlocked ? 'الدفعة دي محجوبة ومش ممكن تتعكس. كلّم المالك.'
+    : !sure ? 'علّم على خانة التأكيد.'
+    : written.trim().length < 8 ? 'اكتب سبب العكس، 8 حروف على الأقل.'
+    : null;
   const submit = async () => {
     if (!p) return; setBusy(true); setNotice(null);
     try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, reversal_reason: written.trim(), idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: mode === 'to_credit' ? 'اتعكست الدفعة: المبلغ بقى رصيد للأسرة، مش مرتجع نقدي. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' : 'اتعكست الدفعة كتصحيح نقدي مسجل في الدفاتر. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' }); setSure(false); setWritten(''); await lookup.load(); }
@@ -125,7 +135,8 @@ function ReversalSection() {
       <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
       {creditBlocked && <p role="alert" className="billing-notice">{REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK]}</p>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-      <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || !ready}>اعكس الدفعة</button></div>
+      {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
+      <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || !ready} {...reasonAttrs(revReason, 'reverse-reason')}>اعكس الدفعة</button></div>
     </fieldset></form></section>;
 }
 

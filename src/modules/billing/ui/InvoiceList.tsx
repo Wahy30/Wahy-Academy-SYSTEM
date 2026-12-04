@@ -54,7 +54,10 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   // المسودات بتظهر في أول صفحة بس، ومع فلتر «مسودات» أو «الكل»
   const draftRows = cursors.length === 0 && (!status || status === 'draft') && draftsRes.resource.status === 'ready' ? draftsRes.resource.data : [];
   const partial = typed && !reference ? (r: Row) => (r.kind === 'invoice' ? (r.inv.reference ?? '') : (r.draft.reference ?? '')).includes(typed) : null;
-  const rows: Row[] = [...draftRows.map(draft => ({ kind: 'draft' as const, draft })), ...invoicesRows.map(inv => ({ kind: 'invoice' as const, inv }))].filter(r => !partial || partial(r));
+  // قرار المنسق 5 ديسمبر: المسودات بلوك لوحدها فوق جدول الفواتير بعدّادها، والجدول فيه الفواتير بس
+  // عشان عدّاد الصفحة (1-80/159) يطابق عدد الصفوف الظاهرة.
+  const draftList: Row[] = draftRows.map(draft => ({ kind: 'draft' as const, draft })).filter(r => !partial || partial(r));
+  const rows: Row[] = invoicesRows.map(inv => ({ kind: 'invoice' as const, inv })).filter(r => !partial || partial(r));
 
   const value = (r: Row) => r.kind === 'invoice' ? {
     family: name(r.inv.family_id, r.inv.family_name, r.inv.family_name_state),
@@ -132,7 +135,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
     pager: {
       from, to, total,
-      note: draftRows.length ? draftRows.length.toLocaleString('ar-EG-u-nu-latn') + ' مسودة فوق القايمة' : undefined,
+      note: draftList.length ? draftList.length.toLocaleString('ar-EG-u-nu-latn') + ' مسودة في بلوك المسودات فوق' : undefined,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,
       prevReason: cursors.length ? null : 'دي أول صفحة.',
       nextReason: page?.next_cursor ? null : 'مفيش صفحة تالية.',
@@ -148,7 +151,20 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   return <>
     {invoicePage.resource.status === 'loading' && !page && <LoadingState/>}
     {invoicePage.resource.status === 'error' && <ErrorState message={invoicePage.resource.message} retry={invoicePage.reload}/>}
-    {draftRows.length > 0 && <p className="hint">فيه {draftRows.length.toLocaleString('ar-EG-u-nu-latn')} مسودة فوق القايمة، مش محسوبة في الإجمالي.</p>}
+    {draftList.length > 0 && <section className="billing-drafts-block" aria-label="مسودات">
+      <h3>مسودات <span className="billing-drafts-count">{draftList.length.toLocaleString('ar-EG-u-nu-latn')} مسودة</span></h3>
+      <ListView
+        label="مسودات"
+        rows={draftList}
+        rowKey={rowId}
+        columns={columns}
+        onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
+        onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
+        view={view}
+        empty={<EmptyState message="لا توجد مسودات."/>}
+      />
+      <p className="hint">المسودات مش محسوبة في إجمالي الفواتير تحت.</p>
+    </section>}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
     {page && <ListView
       label="الفواتير"

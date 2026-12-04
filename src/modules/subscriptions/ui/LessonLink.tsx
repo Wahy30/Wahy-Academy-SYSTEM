@@ -6,6 +6,7 @@ import { canAttendLesson } from './client';
 import type { Teacher } from '../../teachers/ui/client';
 import { parseLesson } from './validation';
 import type { Lesson } from './types';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 
 /** زرار بيفتح الرابط في تاب جديدة. بيظهر بس لحصة لسه scheduled وعليها رابط صحيح. */
 export function StartLessonButton({ lesson }: { lesson: Lesson }) {
@@ -18,6 +19,8 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
   const [value, setValue] = useState(ownLink ?? ''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!canAttendLesson(me, lesson, own) || lesson.status !== 'scheduled' || !('join_url' in lesson)) return null;
   const trimmed = value.trim(), valid = trimmed === '' || validJoinUrl(trimmed), changed = trimmed !== (ownLink ?? '');
+  // B8-05: سبب واحد وخطوة واحدة.
+  const reason = !valid ? 'اكتب الرابط كامل وبيبدأ بـ https://' : !changed ? 'ده نفس الرابط المحفوظ. غيّره عشان تحفظ.' : null;
   const save = async (url: string | null) => {
     setBusy(true); setMsg(null);
     try {
@@ -33,10 +36,10 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
     <p className="hint">رابط الاجتماع (Zoom أو Google Meet مثلًا). لازم يبدأ بـ https://. المدرس صاحب الحصة والتنسيق والإدارة بس اللي بيشوفوه.{lesson.join_url_source === 'teacher' && ' الحصة دي بتستخدم رابط المدرس الافتراضي لحد ما تحط رابط خاص بيها.'}</p>
     <form className="screen-filters" onSubmit={submit}>
       <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
-      <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
+      <button type="submit" disabled={busy || locked || !valid || !changed} {...reasonAttrs(reason, 'link-reason')}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
       {ownLink && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
     </form>
-    {!valid && <p role="alert" className="hint">الرابط لازم يبدأ بـ https:// ومن غير مسافات.</p>}
+    {reason && <DisabledReason id="link-reason">{reason}</DisabledReason>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
   </section>;
 }

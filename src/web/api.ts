@@ -18,10 +18,20 @@ export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بن�
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string) {
     const safe = safeCode(code);
-    super(MESSAGES[safe]); this.code = safe;
+    super(businessText ?? MESSAGES[safe]); this.code = safe;
   }
+}
+// قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي اللي السيرفر بيرجعه (400/409) بيتعرض زي ما هو؛
+// الرسالة العامة بتفضل للحالات اللي السيرفر مش بيرجع فيها سبب. أي نص مش عربي (كود داخلي إنجليزي) ميظهرش.
+export const BUSINESS_MESSAGE_STATUSES = [400, 409] as const;
+export function businessMessage(status: number, detail: unknown): string | undefined {
+  if (!(BUSINESS_MESSAGE_STATUSES as readonly number[]).includes(status)) return undefined;
+  if (typeof detail !== 'string') return undefined;
+  const text = detail.trim();
+  if (!text || text.length > 300 || !/[\u0600-\u06FF]/.test(text)) return undefined;
+  return text;
 }
 export class RequestError extends Error {
   constructor() { super('حصلت مشكلة في الاتصال. جرّب تاني.'); }
@@ -51,7 +61,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
     const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON)))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
-    throw new HttpError(res.status, code, undefined, mapped);
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : businessMessage(res.status, detail));
   }
   if (data === null) throw new RequestError();
   return data as T;
@@ -67,7 +77,8 @@ export interface Me {
 }
 /** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {
-  if (e instanceof HttpError) return ((e.status===409&&e.code==='conflict')||(e.status===403&&e.code==='forbidden'))&&e.safeConflictMessage?e.safeConflictMessage:MESSAGES[safeCode(e.code)];
+  // نص قاعدة العمل العربي (أو الترجمة المعتمدة للرسالة) بيتعرض قبل الرسالة العامة.
+  if (e instanceof HttpError) return (((e.status===409&&e.code==='conflict')||(e.status===403&&e.code==='forbidden'))&&e.safeConflictMessage)||e.businessText||MESSAGES[safeCode(e.code)];
   if (e instanceof RequestError) return 'حصلت مشكلة في الاتصال. جرّب تاني.';
   return MESSAGES.internal;
 }

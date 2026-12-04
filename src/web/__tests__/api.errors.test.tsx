@@ -77,3 +77,25 @@ describe('fixed API errors', () => {
     await expect(loadLabels('stages')).rejects.toMatchObject({ code: 'internal' });
   });
 });
+
+describe('قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي من السيرفر بيتعرض زي ما هو', () => {
+  const arabic = 'الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة.';
+  it('409 برسالة عربية → نفس النص، مش الرسالة العامة', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict', message: arabic } }, 409)));
+    const err = await api('POST', '/billing/invoices/01ARZ3NDEKTSV4RRFFQ69G5FAV/void', {}).then(() => null, (e: Error) => e);
+    expect(errorText(err)).toBe(arabic);
+  });
+  it('400 برسالة عربية → نفس النص', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: 'المبلغ أكبر من المتبقي على الفاتورة.' } }, 400)));
+    const err = await api('POST', '/billing/credit-notes', {}).then(() => null, (e: Error) => e);
+    expect(errorText(err)).toBe('المبلغ أكبر من المتبقي على الفاتورة.');
+  });
+  it('409 من غير رسالة أو بكود إنجليزي داخلي → الرسالة العامة، والنص الخام ميظهرش', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict', message: 'payment must reconcile before reversal' } }, 409)));
+    expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict' } }, 409)));
+    expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'internal', message: 'internal detail FICTIONAL' } }, 500)));
+    expect(errorText(await api('GET', '/billing/payments').then(() => null, (e: Error) => e))).toBe('حصلت مشكلة. جرّب تاني.');
+  });
+});

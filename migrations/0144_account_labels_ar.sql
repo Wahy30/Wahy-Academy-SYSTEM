@@ -27,7 +27,7 @@ UPDATE ledger_accounts SET label = CASE code
   WHEN 'discount' THEN 'خصم مسموح به'
   WHEN 'registration' THEN 'إيرادات رسوم التسجيل'
   WHEN 'courses' THEN 'إيرادات الدورات'
-  WHEN 'training' THEN 'إيرادات التدريب'
+  WHEN 'training' THEN 'التدريب' -- التدريب مصروف في النظام (5130)، مش إيراد — قرار أحمد 6:46 ص
   WHEN 'materials' THEN 'إيرادات المواد التعليمية'
   WHEN 'other_income' THEN 'إيرادات أخرى'
   WHEN 'teacher_pay' THEN 'مرتبات المدرسين'

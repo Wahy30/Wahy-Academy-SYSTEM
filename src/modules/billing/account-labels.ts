@@ -7,7 +7,7 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   tax_payable: 'ضرائب مستحقة', tuition_revenue: 'إيراد الاشتراكات', tuition_returns: 'مردودات وخصومات الاشتراكات', discounts: 'الخصومات',
   // الأكواد الحقيقية في البذور (0031/0097) بأسمائها العربية (دفعة التعريب، بند ٢؛ وتسمية 4020 من مراجعة جيميناي 5:44 ص).
   gateway: 'مبالغ تحت التحصيل لدى بوابات الدفع', tuition: 'إيرادات الرسوم الدراسية', returns: 'مرتجعات ومسموحات الرسوم الدراسية',
-  discount: 'خصم مسموح به', registration: 'إيرادات رسوم التسجيل', courses: 'إيرادات الدورات', training: 'إيرادات التدريب', materials: 'إيرادات المواد التعليمية', other_income: 'إيرادات أخرى',
+  discount: 'خصم مسموح به', registration: 'إيرادات رسوم التسجيل', courses: 'إيرادات الدورات', training: 'التدريب', materials: 'إيرادات المواد التعليمية', other_income: 'إيرادات أخرى',
   marketing: 'مصروفات تسويق أخرى', ads: 'مصروفات الإعلان والدعاية', bonuses: 'مكافآت وحوافز', charity: 'تبرعات', software: 'اشتراكات برامج وتقنية', tax: 'ضرائب ورسوم', commissions: 'عمولات المبيعات والإحالة',
 };
 
@@ -22,7 +22,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   teacher_pay: 'مرتبات المدرسين', admin_pay: 'مرتبات الإدارة', ads: 'مصروفات الإعلان والدعاية', marketing: 'مصروفات تسويق أخرى',
   commissions: 'عمولات المبيعات والإحالة', bonuses: 'مكافآت وحوافز', charity: 'تبرعات', software: 'اشتراكات برامج وتقنية',
   tax: 'ضرائب ورسوم', other_expense: 'مصروفات أخرى', gateway_fees: 'رسوم بوابات الدفع', fx_difference: 'أرباح وخسائر فروق العملة',
-  courses: 'إيرادات الدورات', materials: 'إيرادات المواد التعليمية', training: 'إيرادات التدريب', other_income: 'إيرادات أخرى',
+  courses: 'إيرادات الدورات', materials: 'إيرادات المواد التعليمية', training: 'التدريب', other_income: 'إيرادات أخرى',
   discount: 'خصم مسموح به', registration: 'إيرادات رسوم التسجيل', tuition: 'إيرادات الرسوم الدراسية', returns: 'مرتجعات ومسموحات الرسوم الدراسية',
 };
 

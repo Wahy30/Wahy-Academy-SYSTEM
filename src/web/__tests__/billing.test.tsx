@@ -45,6 +45,8 @@ describe('billing screen pilot',()=>{
     await act(async()=>root.render(<Billing me={owner}/>));
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-'+draftId.slice(-8));expect(host.textContent).toContain('لسه ما اتحسبش');expect(host.textContent).not.toContain('مسودة، لسه ما اتحسبش');expect(host.textContent).not.toContain(draftId);
     expect(host.querySelector('.billing-summary')?.textContent).toContain('فواتير الصفحة1');
+    // طلب QA: العدّاد لازم يوضّح المسودات اللي فوق الجدول، مش يقول رقم أقل من الصفوف الظاهرة.
+    expect(host.querySelector('.billing-summary')?.textContent).toContain('+ 1 مسودة');
     const opt=[...host.querySelectorAll('option')].map(o=>o.textContent);expect(opt).toContain('مسودة');
     const sel=host.querySelector('select') as HTMLSelectElement;await act(async()=>{sel.value='draft';sel.dispatchEvent(new Event('change',{bubbles:true}));});
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).not.toContain('فتح الفاتورة / صورة');

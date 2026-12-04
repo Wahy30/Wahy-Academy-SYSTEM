@@ -25,9 +25,11 @@ describe('billing screen pilot',()=>{
     // قرار أحمد 3 Dec 2026 (رِلي المنسق 1:02 ص): النافذة للعرض بس، والإجراءين على صف الفاتورة لحد ما صفحة الفاتورة تتشال.
     const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Billing me={owner}/>));
+    // قرار أحمد 4 ديسمبر (فويس 10:29 م): مفيش عمود إجراء في الليست — الأوامر جوّه صفحة الفاتورة
     const labels=()=>Array.from(host.querySelectorAll('button')).map(b=>b.textContent);
-    expect(labels()).toContain('إرجاع لمسودة');
-    expect(labels()).toContain('فتح الفاتورة / صورة');
+    expect(labels()).not.toContain('إرجاع لمسودة');
+    expect(labels()).not.toContain('فتح الفاتورة / صورة');
+    expect(host.querySelectorAll('.lv-table thead th').length).toBe(6);
   });
   it('provides desktop tables and mobile row cards with labelled values, actions and one gap note',async()=>{
     const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',status:'pending',created_by:'user:fictional-other',reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};
@@ -102,7 +104,6 @@ describe('billing screen pilot',()=>{
     const headings=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button.billing-heading-link'));
     const draftLink=headings().find(b=>b.textContent==='أسرة مسودة');expect(draftLink).toBeDefined();
     await act(async()=>draftLink!.click());expect(spy).toHaveBeenCalledWith(family,draftId);
-    const draftEdit=[...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='تعديل المسودة');expect(draftEdit).toBeDefined();
     const issuedLink=headings().find(b=>b.textContent==='غير متاح');expect(issuedLink).toBeDefined();
     HTMLDialogElement.prototype.showModal||=function(this:HTMLDialogElement){this.setAttribute('open','');};HTMLDialogElement.prototype.close||=function(this:HTMLDialogElement){this.removeAttribute('open');};
     await act(async()=>issuedLink!.click());

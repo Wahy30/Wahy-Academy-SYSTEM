@@ -34,7 +34,7 @@ export default function AppLauncher({ sections = DEFAULT_SECTIONS, onNavigate }:
     <div className="launcher-page" dir="rtl" lang="ar">
       <div className="launcher-content">
         <header className="launcher-heading">
-          <h1 className="launcher-title">وحي أكاديمي</h1>
+          <h1 className="launcher-title">أكاديمية وحي</h1>
           <p className="launcher-hint">اختر القسم</p>
         </header>
         <nav className="launcher-grid" aria-label="الأقسام الرئيسية">

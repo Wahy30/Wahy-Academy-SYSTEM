@@ -508,6 +508,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 
 /* صفحة الأقسام: شريط رفيع بلون البراند، البروفايل بس على اليمين (لقطة أحمد 4 ديسمبر) */
 .launcher-bar { height: 34px; padding: 0 12px; gap: 0; }
+.launcher-bar { justify-content: flex-end; }
 .launcher-bar .shell-trailing { margin-inline-start: 0; }
 .launcher-bar .shell-user-btn { background: transparent; border: 0; box-shadow: none; padding: 0; gap: .4rem; min-height: 0; border-radius: 8px; }
 .launcher-bar .shell-user-btn:hover:not(:disabled) { background: transparent; color: #fff; }

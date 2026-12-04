@@ -198,13 +198,13 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     window.history.replaceState(null, '', '/#/not-a-page');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(host.querySelector('.launcher-title')?.textContent).toBe('وحي أكاديمي');
+    expect(host.querySelector('.launcher-title')?.textContent).toBe('أكاديمية وحي');
   });
   it('navigation writes the hash and popstate restores the previous page (Back never reaches login)', async () => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(host.querySelector('.launcher-title')?.textContent).toBe('وحي أكاديمي');
+    expect(host.querySelector('.launcher-title')?.textContent).toBe('أكاديمية وحي');
     await click('المستخدمين');
     expect(title()).toBe('المستخدمين');
     expect(window.location.hash).toBe('#/users');

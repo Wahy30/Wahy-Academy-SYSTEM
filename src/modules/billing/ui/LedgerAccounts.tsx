@@ -6,7 +6,14 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 
-export interface AccountRow { account_id: string; code: string; label: string; account_type: string; active: boolean; is_cash_type?: boolean; updated_at: string }
+/** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
+export const ACCOUNT_LABELS: Record<string, string> = {
+  bank: 'البنك', cash: 'النقدية', family_receivables: 'مديونية الأسر', receivable: 'مديونية الأسر', fx_clearing: 'تسوية تحويل العملة', payment_gateway_clearing: 'تسوية بوابة الدفع',
+  opening_equity: 'حقوق الملكية الافتتاحية', owner_current: 'حساب المالك الجاري', admin_pay: 'مستحقات الإدارة', fx_difference: 'فروق العملة', gateway_fees: 'رسوم بوابة الدفع',
+  other_expense: 'مصروفات أخرى', teacher_pay: 'مستحقات المدرسين', expense_payable: 'مصروفات مستحقة', family_credit: 'رصيد الأسر الدائن', salary_payable: 'مرتبات مستحقة',
+  tax_payable: 'ضرايب مستحقة', tuition_revenue: 'إيراد الاشتراكات', tuition_returns: 'مردودات وخصومات الاشتراكات', discounts: 'الخصومات',
+};
+export interface AccountRow { account_id: string; code: string; number?: string | null; label: string; account_type: string; active: boolean; is_cash_type?: boolean; updated_at: string }
 export const TYPES: Record<string, string> = { asset: 'أصل (كاش، بنك، محفظة)', liability: 'التزام', equity: 'حقوق ملكية', revenue: 'إيراد', contra_revenue: 'خصم من الإيراد', expense: 'مصروف' };
 export const validCode = (v: string) => /^[a-z0-9_]{1,64}$/.test(v);
 
@@ -27,7 +34,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
     <section className="billing-panel" aria-label="الحسابات">
       <Result resource={resource} reload={reload}>{(r) => <Table label="الحسابات المالية">
         <thead><tr><th scope="col">الكود</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.code}</td><td>{a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
+        <tbody>{r.accounts.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{ACCOUNT_LABELS[a.code] ?? a.label}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
       </Table>}</Result>
     </section>
     <section className="billing-panel" aria-label="إضافة حساب">

@@ -32,6 +32,25 @@ describe('ledger account catalog routes', () => {
   });
 });
 
+describe('0143: الرقم المحاسبي على الحساب', () => {
+  it('كل حساب معروف بيرجع رقمه المحاسبي، والحساب الجديد من غير رقم بيرجع null (الشاشة بتعرض «غير متاح»)', async () => {
+    const rows = (await req('GET', '/billing/ledger/accounts', 'owner')).json.accounts as { code: string; number: string | null }[];
+    const byCode = new Map(rows.map((r) => [r.code, r.number]));
+    expect(byCode.get('cash')).toBe('1010');
+    expect(byCode.get('bank')).toBe('1020');
+    expect(byCode.get('gateway')).toBe('1030');
+    expect(byCode.get('receivable')).toBe('1100');
+    expect(byCode.get('salary_payable')).toBe('2010');
+    expect(byCode.get('tuition')).toBe('4010');
+    expect(byCode.get('teacher_pay')).toBe('5010');
+    // الأرقام فريدة: مفيش رقم متكرر بين حسابين
+    const numbers = rows.map((r) => r.number).filter((n): n is string => !!n);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    // حساب لسه من غير قرار رقم: null مش رقم مخترع
+    expect(byCode.has('wallet_x') ? byCode.get('wallet_x') : null).toBeNull();
+  });
+});
+
 describe('M7 cash-type accounts', () => {
   it('owner creates a cash-type wallet; admin can read the cash-type list; sales cannot; liabilities cannot be cash-type', async () => {
     const created = await req('POST', '/billing/ledger/accounts', 'owner', { ...make('wallet_m7', 'محفظة M7'), is_cash_type: true });

@@ -106,7 +106,8 @@ function LedgerSources({ me }: { me: Me }) {
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
-      <span>{SOURCE_LABELS[src.code] ? <>{SOURCE_LABELS[src.code]} <bdi dir="ltr">({src.code})</bdi></> : <bdi dir="ltr">{src.code}</bdi>}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}
+      {/* الاسم العربي بس؛ الكود الإنجليزي معرّف داخلي وممنوع يظهر (دفعة التعريب، بند ٣). */}
+      <span>{SOURCE_LABELS[src.code] ?? 'مصدر غير معروف'}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}
       {pending?.code === src.code
         ? <><button type="button" className="primary-action" disabled={busy} onClick={() => void apply(src)}>{src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'}</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
         : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}

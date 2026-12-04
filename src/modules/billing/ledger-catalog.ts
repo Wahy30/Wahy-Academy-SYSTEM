@@ -8,10 +8,11 @@ const TYPES=['asset','liability','equity','revenue','expense','contra_revenue'] 
 const CATEGORY_TYPES=['revenue','expense','contra_revenue'] as const;
 type AccountType=(typeof TYPES)[number];
 type CategoryType=(typeof CATEGORY_TYPES)[number];
-interface Account{id:string;code:string;label:string;account_type:AccountType;active:number;updated_at:string;is_cash_type?:number}
+interface Account{
+  number?:string|null;id:string;code:string;label:string;account_type:AccountType;active:number;updated_at:string;is_cash_type?:number}
 interface Category{id:string;category_type:CategoryType}
 interface Version{id:string;category_id:string;version:number;label:string;account_id:string;active:number}
-const account=(db:D1Database,id:string)=>db.prepare('SELECT id,code,label,account_type,active,updated_at FROM ledger_accounts WHERE id=?1').bind(id).first<Account>();
+const account=(db:D1Database,id:string)=>db.prepare('SELECT id,code,number,label,account_type,active,updated_at FROM ledger_accounts WHERE id=?1').bind(id).first<Account>();
 const current=(db:D1Database,id:string)=>db.prepare('SELECT id,category_id,version,label,account_id,active FROM financial_category_history WHERE category_id=?1 ORDER BY version DESC LIMIT 1').bind(id).first<Version>();
 const category=(db:D1Database,id:string)=>db.prepare('SELECT id,category_type FROM financial_categories WHERE id=?1').bind(id).first<Category>();
 function type(v:unknown):AccountType{if(!TYPES.includes(v as AccountType))return invalid('invalid account type');return v as AccountType;}
@@ -92,6 +93,6 @@ export async function listCashAccounts(ctx:Ctx){
 /** M6: owner-only read of the account catalog, with the version stamp the update needs. */
 export async function listLedgerAccounts(ctx:Ctx){
   await ledgerAuth(ctx,true);
-  const r=await ctx.db.prepare('SELECT id,code,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY account_type,code LIMIT 500').all<Account>();
-  return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,label:a.label,account_type:a.account_type,active:a.active===1,is_cash_type:a.is_cash_type===1,updated_at:a.updated_at}))};
+  const r=await ctx.db.prepare('SELECT id,code,number,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY account_type,code LIMIT 500').all<Account>();
+  return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,number:a.number??null,label:a.label,account_type:a.account_type,active:a.active===1,is_cash_type:a.is_cash_type===1,updated_at:a.updated_at}))};
 }

@@ -88,7 +88,7 @@ type MeView = { parent_first_name: string; timezone: string | null; children: { 
 const TXT = {
   en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
     badlink: 'This link is not valid or has expired. Request a new one.', linkUsed: 'This link was already used. Ask for a new one below and it will open here.', linkExpired: 'This link has expired. Ask for a new one below.', tooMany: 'Too many attempts from this connection. Wait a few minutes, then ask for a new link.', invalidEmail: 'Enter a valid email address, like name@example.com.', enter: 'Open my family page', enterHint: 'Tap the button to sign in. This link works once.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
-    sent: 'A sign-in link has been sent to your email. It works once and lasts 30 minutes.',
+    sent: 'We received your request. Check your inbox and the spam folder. The link works once and is valid for 30 minutes.',
     unregistered: 'This email is not registered with us. Check that you typed it correctly, or contact the academy to register the right email.',
     limited: 'Too many attempts. Please wait a while and try again.',
     cooldown: 'We just sent a link. You can ask for another one in a moment.',
@@ -97,7 +97,7 @@ const TXT = {
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
   ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني بعد شوية، ولو اتكررت كلّم الأكاديمية.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
     badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', linkUsed: 'الرابط ده اتفتح قبل كده. اطلب رابط جديد من تحت وهيفتح هنا.', linkExpired: 'الرابط ده خلصت مدته. اطلب رابط جديد من تحت.', tooMany: 'محاولات كتير من نفس الاتصال. استنى شوية وبعدين اطلب رابط جديد.', invalidEmail: 'اكتب إيميل صح، زي name@example.com.', enter: 'افتح صفحة الأسرة', enterHint: 'دوس على الزرار عشان تدخل. الرابط ده بيشتغل مرة واحدة.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
-    sent: 'تم إرسال رابط الدخول إلى بريدك. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.',
+    sent: 'تم استلام طلب رابط الدخول. تحقق من بريدك ومجلد الرسائل غير المرغوب فيها. الرابط لمرة واحدة وصالح 30 دقيقة.',
     unregistered: 'هذا البريد غير مسجل لدينا. تأكد من كتابته صح، أو تواصل مع الأكاديمية لتسجيل البريد الصحيح.',
     limited: 'عدد المحاولات كتير. استنى شوية وجرّب تاني.',
     cooldown: 'لسه بعتنالك رابط. تقدر تطلب واحد تاني بعد لحظات.',

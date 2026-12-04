@@ -177,7 +177,7 @@ async function askWith(reply: unknown, status = 200) {
 }
 it('sign-in page says exactly what happened, in English by default, inline under the field and never on a dead screen', async () => {
   const sent = await askWith({ status: 'sent' });
-  expect(sent.el.textContent).toContain('A sign-in link has been sent to your email');
+  expect(sent.el.textContent).toContain('We received your request. Check your inbox and the spam folder.');
   expect(sent.el.textContent).not.toContain('If this email is registered');
   const resend = Array.from(sent.el.querySelectorAll('button')).find((b) => (b.textContent ?? '').startsWith('Send the link again')) as HTMLButtonElement;
   expect(resend.disabled).toBe(true); // انتظار قبل إعادة الإرسال

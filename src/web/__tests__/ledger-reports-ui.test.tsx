@@ -25,6 +25,8 @@ describe('ledger reports screen', () => {
     await act(async () => root.render(<LedgerReports me={me('admin')} />));
     const url = String(fetch.mock.calls.find(([u]) => String(u).includes('/reports'))![0]);
     expect(url).toContain('currency=USD'); expect(url).toContain('kind=trial_balance');
+    // صياغة أحمد (4 Dec 2026): «15 حسابًا محاسبيًا · 748 سطر قيد» بدل «15 صف من 748 سطر».
+    expect(host.textContent).toContain('1 حسابًا محاسبيًا · 2 سطر قيد');
     await act(async () => { (host.querySelector('button[aria-expanded]') as HTMLButtonElement).click(); });
     expect(host.textContent).toContain('معروض أول 1 سطر بس');
   });

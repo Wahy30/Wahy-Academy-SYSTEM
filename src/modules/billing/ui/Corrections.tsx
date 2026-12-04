@@ -25,7 +25,7 @@ export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   'payment must reconcile before reversal': 'الدفعة دي ملهاش قيد مرحّل في دفتر الحسابات (غالبًا اتسجلت والمصدر مقفول). المالك يرحّل القيد الناقص من «الأرصدة والتحويلات»، وبعدها يعكسها.',
   'refunded payment cannot be reversed': 'الدفعة دي عليها مرتجع، فمينفعش تتعكس.',
   [REVERSAL_CREDIT_BLOCK]: 'مش هينفع نعكس الدفعة لأن الفاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق. عكسها بيرجّع التخفيض ويسيب الرصيد، فالأسرة تاخد نفس المنفعة مرتين. المسار البديل: تسوية بالتصحيحات المحاسبية المعتمدة.',
-  'original payment period locked or unavailable': 'شهر الدفعة الأصلي مقفول أو القيد الأصلي مش متاح. افتح الشهر الأول أو راجع المالك.',
+  'original payment period locked or unavailable': 'شهر الدفعة الأصلي مقفول أو القيد الأصلي مش متاح. افتح الشهر الأول (المالك بس بيقدر يفتحه).',
 };
 // QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
 export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
@@ -95,7 +95,7 @@ function usePaymentLookup() {
 function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
   const f = lookup.facts?.payment;
   return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
-    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()} {...reasonAttrs(lookup.id.trim() ? null : 'paylookup-reason', 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
+    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()} {...reasonAttrs(lookup.id.trim() ? null : 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.', 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
     {!lookup.id.trim() && <DisabledReason id="paylookup-reason">اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
@@ -204,7 +204,7 @@ function CreditNoteSection({ me }: { me: Me }) {
   return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
       <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161" /></label>
-        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'invoice-lookup-reason', 'invoice-lookup-reason')}>هات بيانات الفاتورة</button></div></div>
+        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'اكتب رقم الفاتورة.', 'invoice-lookup-reason')}>هات بيانات الفاتورة</button></div></div>
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}

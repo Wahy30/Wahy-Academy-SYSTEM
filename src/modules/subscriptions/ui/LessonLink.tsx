@@ -20,7 +20,7 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
   if (!canAttendLesson(me, lesson, own) || lesson.status !== 'scheduled' || !('join_url' in lesson)) return null;
   const trimmed = value.trim(), valid = trimmed === '' || validJoinUrl(trimmed), changed = trimmed !== (ownLink ?? '');
   // B8-05: سبب واحد وخطوة واحدة.
-  const reason = !valid ? 'اكتب الرابط كامل وبيبدأ بـ https://' : !changed ? 'ده نفس الرابط المحفوظ. غيّره عشان تحفظ.' : null;
+  const reason = !valid ? 'اكتب الرابط كامل وبيبدأ بـ https://' : !changed ? (trimmed === '' ? 'اكتب رابط الحصة.' : 'ده نفس الرابط المحفوظ. غيّره عشان تحفظ.') : null;
   const save = async (url: string | null) => {
     setBusy(true); setMsg(null);
     try {

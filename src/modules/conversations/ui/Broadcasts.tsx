@@ -77,7 +77,7 @@ export function Broadcasts({ me }: { me: Me }) {
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}
         <div className="screen-actions"><button type="button" disabled={busy || !segment || !msgReady} onClick={() => void doPreview()} {...reasonAttrs(sendReason, 'send-reason')}>معاينة</button>
-          <button type="button" className="primary-action" disabled={busy || !segment || !msgReady || !preview} onClick={() => void createBroadcast()} {...reasonAttrs(draftReason, 'draft-reason')}>حفظ كمسودة</button></div>
+          <button type="button" className="primary-action" disabled={busy || !segment || !msgReady || !preview} onClick={() => void createBroadcast()} {...reasonAttrs(draftReason, draftReason === sendReason ? 'send-reason' : 'draft-reason')}>حفظ كمسودة</button></div>
       </div>
       {preview && <PreviewBox p={preview} />}
     </section>

@@ -6,7 +6,7 @@ const encoder = new TextEncoder();
 
 /** CSV بفاصلة، مع BOM في الأول عشان Excel يقرا العربي صح. أي خانة فيها فاصلة/سطر/اقتباس بتتقفل بين علامات اقتباس. */
 export function toCsv(header: readonly string[], rows: readonly (readonly Cell[])[]): Uint8Array {
-  const line = (cells: readonly Cell[]) => cells.map(cellText).map(escapeCsv).join(',');
+  const line = (cells: readonly Cell[]) => cells.map((v) => (typeof v === 'string' ? neutraliseFormula(v) : cellText(v))).map(escapeCsv).join(',');
   const text = [line(header), ...rows.map(line)].join('\r\n') + '\r\n';
   return encoder.encode('\uFEFF' + text);
 }
@@ -14,6 +14,12 @@ export function toCsv(header: readonly string[], rows: readonly (readonly Cell[]
 function cellText(v: Cell): string {
   if (v === null || v === undefined) return '';
   return String(v);
+}
+
+// حماية من CSV injection: أي خلية نصية تبدأ بـ = + - @ (أو tab/CR) بتتسبق بعلامة اقتباس عشان Excel مينفذهاش كصيغة.
+// الأرقام السالبة مش بتتلمس لأنها أرقام مش نصوص.
+function neutraliseFormula(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 }
 
 function escapeCsv(s: string): string {

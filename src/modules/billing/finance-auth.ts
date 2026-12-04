@@ -27,6 +27,8 @@ export const GATES = {
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** X: تصدير دفتر الحركات — مفتاح صلاحية لوحده `export.full` (قرار أحمد)، بنفس بوابة قراءة الدفتر. */
+  X: { route: ['export.full'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;
 const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required'); };

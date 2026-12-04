@@ -47,3 +47,12 @@ describe('export formats', () => {
     expect(text).not.toContain('x\u0000y');
   });
 });
+
+it('neutralises CSV formula injection in text cells but leaves numbers alone', () => {
+  const csv = new TextDecoder('utf-8', { ignoreBOM: true, fatal: false }).decode(toCsv(['a', 'b', 'c', 'd'], [['=1+1', '+SUM(A1)', '@user', -500]]));
+  expect(csv).toContain("'=1+1");
+  expect(csv).toContain("'+SUM(A1)");
+  expect(csv).toContain("'@user");
+  expect(csv).toContain('-500');
+  expect(csv).not.toContain("'-500");
+});

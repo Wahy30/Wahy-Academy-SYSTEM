@@ -2,7 +2,8 @@
 // Gate I (owner/admin) for reads, gate L (owner only) to close or reopen. The services re-check ledgerAuth themselves.
 import type { RouteHandler } from '../../contracts/module';
 import { financeCtx, noQuery, body, pathId } from './finance-auth';
-import { readLedgerReport, readLedgerJournal } from './ledger-reports';
+import { readLedgerReport, readLedgerJournal, readLedgerExportLines } from './ledger-reports';
+import { toCsv, toXlsx } from '../../shared/export-format';
 import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
@@ -20,6 +21,26 @@ export const ledgerReportRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['kind', 'currency', 'period_start', 'period_end', 'limit', 'after']);
   return c.json(await readLedgerReport(ctx, { kind: one(q, 'kind'), currency: one(q, 'currency'), period_start: one(q, 'period_start'), period_end: one(q, 'period_end'), limit: page(q, 50), after: one(q, 'after') }));
 };
+/** GET /billing/ledger/reports/export?kind&currency&period_start&period_end&format=csv|xlsx — كل الحركات المطابقة للفلاتر، مش المعروض بس. */
+export const ledgerExportRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'X'), q = noQuery(c, ['kind', 'currency', 'period_start', 'period_end', 'format']);
+  const format = one(q, 'format') ?? 'csv';
+  if (format !== 'csv' && format !== 'xlsx') return invalid('invalid export format');
+  const data = await readLedgerExportLines(ctx, { kind: one(q, 'kind'), currency: one(q, 'currency'), period_start: one(q, 'period_start'), period_end: one(q, 'period_end') });
+  if ('error' in data || !('rows' in data)) return c.json(data);
+  const header = ['التاريخ', 'رقم القيد', 'كود الحساب', 'اسم الحساب', 'البيان', 'المرجع', 'مدين', 'دائن', 'العملة'];
+  const rows = data.rows.map((r) => [r.posting_date, r.journal_id, r.account_number ?? r.account_code, r.account_label ?? '', r.source_type + ' / ' + r.posting_kind, r.source_id, r.debit, r.credit, r.currency]);
+  rows.push(['الإجماليات', '', '', '', '', '', data.debit, data.credit, data.currency]);
+  const period = data.period_start ? data.period_start + '_' + data.period_end : 'حتى_' + data.period_end;
+  const filename = 'دفتر_' + data.kind + '_' + data.currency + '_' + period + '.' + format;
+  const body = format === 'csv' ? toCsv(header, rows) : toXlsx(header, rows, 'دفتر');
+  return new Response(body, { headers: {
+    'Content-Type': format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': 'attachment; filename*=UTF-8\'\'' + encodeURIComponent(filename),
+    'Cache-Control': 'no-store',
+  } });
+};
+
 export const ledgerJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readLedgerJournal(ctx, c.req.param('id'))); };
 /** تبويب «القيود» في صفحة الفاتورة (تصميم #18): نفس بوابة billing.readLedger. */
 export const invoiceLedgerRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readInvoiceLedger(ctx, pathId(c))); };

@@ -148,8 +148,13 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     params.push(q.stage);
   }
   // بحث الاسم والرقم من الطبقة المشتركة (src/shared/search.ts) — نفس السلوك في كل الشاشات.
+  // بحث واحد للاسم أو اسم الطفل (قرار ٤/٤): نفس تطبيع الأسماء، والأسر المخفية ما بترجعش من مطابقة الطفل.
   const nameClause = q.name ? nameSearchClause('f.parent_name', q.name) : null;
-  if (nameClause) { where.push(nameClause.sql); params.push(...nameClause.params); }
+  const childClause = q.name ? nameSearchClause('c.name', q.name) : null;
+  if (nameClause) {
+    where.push(`(${nameClause.sql} OR (f.anonymized_at IS NULL AND f.id IN (SELECT c.family_id FROM children c WHERE c.deleted_at IS NULL AND ${childClause!.sql})))`);
+    params.push(...nameClause.params, ...childClause!.params);
+  }
   if (q.phone) {
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
     const phoneClause = phoneSearchClause('phone_e164', q.phone);
@@ -176,9 +181,18 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     )
     .bind(...params, limit)
     .all<{ id: string; out_of_market: number; contact_opt_out: number }>();
+  // اسم الطفل المطابق (لو المطابقة جت من الطفل) — استعلام واحد للصفحة كلها، مش استعلام لكل صف.
+  const matchedChild = new Map<string, string>();
+  if (childClause && results.length > 0) {
+    const rows = await ctx.db
+      .prepare(`SELECT c.family_id, c.name FROM children c WHERE c.deleted_at IS NULL AND c.family_id IN (${results.map(() => '?').join(',')}) AND ${childClause.sql} ORDER BY c.name`)
+      .bind(...results.map((r) => r.id), ...childClause.params)
+      .all<{ family_id: string; name: string }>();
+    for (const row of rows.results) if (!matchedChild.has(row.family_id)) matchedChild.set(row.family_id, row.name);
+  }
   return {
     // Gemini 134: أسرة مخفية الهوية بتفضل في القائمة، و next_step المخزن «[REDACTED]» ممنوع يخرج خام — نفس تسمية الستر المعتمدة.
-    families: results.map((r) => ({ ...r, next_step: maskRedacted((r as { next_step?: string | null }).next_step), out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1 })),
+    families: results.map((r) => ({ ...r, next_step: maskRedacted((r as { next_step?: string | null }).next_step), out_of_market: r.out_of_market === 1, contact_opt_out: r.contact_opt_out === 1, matched_child: matchedChild.get(r.id) ?? null })),
     next_cursor: results.length === limit ? results[results.length - 1]!.id : null,
     total,
   };

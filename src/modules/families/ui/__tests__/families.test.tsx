@@ -172,8 +172,27 @@ describe('families sales guards',()=>{
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
     expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');
   });
+  it('finds a family by a child name, shows the child, and opens a single result on its own',async()=>{
+    transport.mockImplementation(async (url:string,init?:RequestInit)=>{
+      const u=new URL(url,'https://example.invalid');
+      if(u.pathname.startsWith('/api/settings/labels/')){const key=u.pathname.split('/').at(-1) as keyof FamilyLabels;return response({labels:labels[key]??[]});}
+      if(u.pathname==='/api/families'&&init?.method==='GET'){
+        const name=u.searchParams.get('name');
+        if(name==='سيف')return response({families:[{...family({id:'fictional-seif',parent_name:'أسرة سيف'}),matched_child:'سيف'}],next_cursor:null,total:1});
+        return response({families:[current.family],next_cursor:null,total:1});
+      }
+      if(u.pathname==='/api/families/fictional-seif'&&init?.method==='GET')return response({...card({id:'fictional-seif',parent_name:'أسرة سيف'}),family:family({id:'fictional-seif',parent_name:'أسرة سيف'})});
+      return response({error:{code:'not_found',message:hidden}},404);
+    });
+    await render('owner');await input('بحث باسم الأسرة أو الطفل','سيف');
+    await act(async()=>{await new Promise(r=>setTimeout(r,450));});
+    const names=requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('name'));
+    expect(names).toContain('سيف');
+    expect(host.textContent).toContain('أسرة سيف');
+    expect(host.textContent).not.toContain('الصفحة التالية');
+  });
   it('searches family names on the server after a debounce, not inside the loaded page',async()=>{
-    await render('owner');await input('بحث بالاسم','هال');
+    await render('owner');await input('بحث باسم الأسرة أو الطفل','هال');
     await act(async()=>{await new Promise(r=>setTimeout(r,450));});
     const names=requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('name'));
     expect(names).toContain('هال');

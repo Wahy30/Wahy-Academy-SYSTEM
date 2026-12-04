@@ -46,17 +46,17 @@ export interface FamilyIssue { field: string; label: string; message: string }
 export function familyIssues(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: readonly Staff[],original?: Family,now = Date.now()): FamilyIssue[] {
   const out: FamilyIssue[] = [];
   if(!original||d.parent_name!==(original.parent_name??'')){try{normalizedText(d.parent_name,'parent_name',120,true);}catch{out.push({field:'parent_name',label:'اسم ولي الأمر',message:'اكتب اسم ولي الأمر، 120 حرف كحد أقصى.'});}}
-  if (!d.next_step.trim()) out.push({field:'next_step',label:'الخطوة الجاية',message:'اكتب الخطوة الجاية.'});
-  if (!labels.sources.some(s=>s.key===d.source_key)) out.push({field:'source_key',label:'مصدر الأسرة',message:'اختار مصدر الأسرة.'});
+  if (!d.next_step.trim()) out.push({field:'next_step',label:'الخطوة التالية',message:'اكتب الخطوة التالية.'});
+  if (!labels.sources.some(s=>s.key===d.source_key)) out.push({field:'source_key',label:'المصدر',message:'اختار المصدر.'});
   if (!assignmentAllowed(me,d.assignee_id,staff,original?.assignee_id)) out.push({field:'assignee_id',label:'المسؤول',message:'اختار المسؤول.'});
   if (d.priority && !(PRIORITIES as readonly string[]).includes(d.priority)) out.push({field:'priority',label:'الأولوية',message:'اختار أولوية من القائمة.'});
   const dateChanged = !original || d.next_step_at !== cairoDateTimeInput(original.next_step_at);
   const next = dateChanged ? cairoInputToUtc(d.next_step_at) : original?.next_step_at;
-  if (!next || (dateChanged && Date.parse(next) < now-3600000)) out.push({field:'next_step_at',label:'موعد الخطوة الجاية',message:'حدد موعد متابعة بعد دلوقتي.'});
-  if (d.timezone_mode==='manual') { let ok=true; if (!d.timezone.trim()) ok=false; else try { new Intl.DateTimeFormat('en',{timeZone:d.timezone.trim()}); } catch { ok=false; } if(!ok) out.push({field:'timezone',label:'المنطقة الزمنية',message:'اكتب منطقة IANA صحيحة، مثال: Africa/Cairo.'}); }
+  if (!next || (dateChanged && Date.parse(next) < now-3600000)) out.push({field:'next_step_at',label:'موعد المتابعة',message:'حدد موعد متابعة بعد دلوقتي.'});
+  if (d.timezone_mode==='manual') { let ok=true; if (!d.timezone.trim()) ok=false; else try { new Intl.DateTimeFormat('en',{timeZone:d.timezone.trim()}); } catch { ok=false; } if(!ok) out.push({field:'timezone',label:'المنطقة الزمنية',message:'اكتب المنطقة الزمنية بالشكل ده: Africa/Cairo.'}); }
   if (!original) {
     if (!d.contacts.length || d.contacts.length>5 || d.primary<0 || d.primary>=d.contacts.length) out.push({field:'contacts',label:'أرقام التواصل',message:'خلي رقم تواصل واحد على الأقل، وحدد الرقم الأساسي.'});
-    else { try { const ph=d.contacts.map(c=>normalizedPhone(c.phone)); if (new Set(ph).size!==ph.length) out.push({field:'contacts',label:'أرقام التواصل (رقم متكرر)',message:'الرقم مكرر؛ خلي كل رقم مرة واحدة.'}); } catch { out.push({field:'contacts',label:'رقم الهاتف',message:'اكتب رقم تواصل صحيح.'}); } }
+    else { try { const ph=d.contacts.map(c=>normalizedPhone(c.phone)); if (new Set(ph).size!==ph.length) out.push({field:'contacts',label:'رقم تواصل متكرر',message:'الرقم متكرر. خلي كل رقم مرة واحدة.'}); } catch { out.push({field:'contacts',label:'رقم الهاتف',message:'اكتب رقم تواصل صحيح.'}); } }
   }
   return out;
 }
@@ -78,7 +78,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
   return <form className="card sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
-    {invalid&&<ErrorState message={issues.length?'في خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'راجع الحقول المطلوبة والأرقام والموعد والمسؤول.'}/>}
+    {invalid&&<ErrorState message={issues.length?'في خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'في بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <fieldset disabled={busy}><div className="sales-fields">
       <label>اسم ولي الأمر<input id="family-parent_name" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} aria-invalid={messageFor('parent_name')?true:undefined} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/>{messageFor('parent_name')&&<span className="field-error">{messageFor('parent_name')}</span>}</label>
       <label>البريد الإلكتروني<input type="email" dir="ltr" maxLength={200} value={draft.email} onChange={e=>change('email',e.target.value)}/></label>
@@ -92,7 +92,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       <label>المسؤول<select id="family-assignee_id" required aria-invalid={messageFor('assignee_id')?true:undefined} value={draft.assignee_id} onChange={e=>change('assignee_id',e.target.value)}><option value={me.user.id}>حسابي</option>{original&&original.assignee_id!==me.user.id&&!people.some(u=>u.id===original.assignee_id)&&<option value={original.assignee_id}>المسؤول الحالي</option>}{people.filter(u=>u.id!==me.user.id).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>{messageFor('assignee_id')&&<span className="field-error">{messageFor('assignee_id')}</span>}</label>
       <label>المنطقة الزمنية<select value={draft.timezone_mode} onChange={e=>change('timezone_mode',e.target.value==='manual'?'manual':'auto')}><option value="auto">تلقائي من الرقم الأساسي</option><option value="manual">تحديد يدوي</option></select></label>
       {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'المنطقة المتوقعة: '+autoZone:'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}
-      {draft.timezone_mode==='manual'&&<label>منطقة IANA<input id="family-timezone" required dir="ltr" placeholder="America/New_York" aria-invalid={messageFor('timezone')?true:undefined} value={draft.timezone} onChange={e=>change('timezone',e.target.value)}/>{messageFor('timezone')&&<span className="field-error">{messageFor('timezone')}</span>}</label>}
+      {draft.timezone_mode==='manual'&&<label>المنطقة الزمنية<input id="family-timezone" required dir="ltr" placeholder="America/New_York" aria-invalid={messageFor('timezone')?true:undefined} value={draft.timezone} onChange={e=>change('timezone',e.target.value)}/>{messageFor('timezone')&&<span className="field-error">{messageFor('timezone')}</span>}</label>}
       {original&&<label className="sales-check"><input type="checkbox" checked={draft.out_of_market} onChange={e=>change('out_of_market',e.target.checked)}/>خارج السوق</label>}
       <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
     </div>

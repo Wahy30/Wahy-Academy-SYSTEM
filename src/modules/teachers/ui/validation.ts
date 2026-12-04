@@ -18,7 +18,7 @@ export const orderedSlots=(rows:readonly Slot[])=>[...rows].sort((a,b)=>a.weekda
 /** B8-16: الخانات الإلزامية اللي ناقصة فعلًا، بالترتيب اللي بيتقال بيه الرسالة. */
 export type TeacherFieldKey='name'|'gender'|'max_weekly_minutes';
 export const TEACHER_FIELD_LABELS:Record<TeacherFieldKey,string>={name:'اسم المدرس',gender:'النوع',max_weekly_minutes:'الحد الأسبوعي بالدقائق'};
-export const TEACHER_FIELD_MESSAGES:Record<TeacherFieldKey,string>={name:'اكتب اسم المدرس.',gender:'اختار النوع.',max_weekly_minutes:'اكتب الحد الأسبوعي كرقم من 1 إلى 10080.'};
+export const TEACHER_FIELD_MESSAGES:Record<TeacherFieldKey,string>={name:'اكتب اسم المدرس، 120 حرف كحد أقصى.',gender:'اختار النوع.',max_weekly_minutes:'اكتب الحد الأسبوعي بالدقائق، من 1 إلى 10080.'};
 export function teacherMissing(d:TeacherDraft):TeacherFieldKey[]{
   const name=d.name.trim(),minutes=Number(d.max_weekly_minutes),out:TeacherFieldKey[]=[];
   if(!name||name.length>120)out.push('name');

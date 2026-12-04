@@ -3,6 +3,7 @@ import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
+import { REASON_TEXT } from '../shared/reason-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -26,7 +27,10 @@ export interface AppOptions {
 }
 
 function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string): ApiErrorBody {
-  return { error: reason === undefined ? { code, message } : { code, message, reason, ...(field === undefined ? {} : { field }) } };
+  // قرار أحمد 4 Dec 2026: أي عميل API بيقرا message لازم يلاقي عربي مفهوم، مش رسالة إنجليزية داخلية.
+  // الرسالة الأصلية تفضل للسجلات بس (logRejected)، والجسم بياخد نص السبب العربي من المصدر الواحد.
+  const shown = reason === undefined ? message : REASON_TEXT[reason];
+  return { error: reason === undefined ? { code, message: shown } : { code, message: shown, reason, ...(field === undefined ? {} : { field }) } };
 }
 
 function actorOf(p: Principal | null): ActorRef {

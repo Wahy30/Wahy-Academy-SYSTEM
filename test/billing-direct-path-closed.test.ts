@@ -8,6 +8,7 @@ import { def } from '../src/modules/billing/module';
 import { record, type Ctx } from '../src/modules/billing/service';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 const direct='/api/billing/payments',requests='/api/billing/payment-requests',at=new Date(Date.now()-2*86400000).toISOString(),message='direct payment requires administration';
 const key=(n=1)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -28,7 +29,7 @@ const financial=async()=>({payments:await rows('payments'),allocations:await row
 const snapshot=async()=>({financial:await financial(),requests:await rows('payment_requests'),requested:await rows('payment_request_allocations'),audit:await rows('audit_log')});
 async function denied(run:()=>Promise<Response>,expected=message,status=403,code='forbidden'){
   const before=await snapshot(),r=await run();expect(r.status).toBe(status);// عقد رسائل الخطأ: رفض الدور بيحمل سبب not_permitted؛ رفض توكن الخدمة مالوش سبب (مسار تاني)
-  expect(await r.json()).toEqual({error:{code,message:expected,...(expected.startsWith('token ')?{}:{reason:'not_permitted'})}});expect(await snapshot()).toEqual(before);
+  expect(await r.json()).toEqual({error:{code,message:expected.startsWith('token ')?expected:REASON_TEXT.not_permitted,...(expected.startsWith('token ')?{}:{reason:'not_permitted'})}}); // قرار أحمد: message بيطابق نص السبب العربيexpect(await snapshot()).toEqual(before);
 }
 describe('E4 direct payment is human administration only',()=>{
   it('sales cannot record a valid direct payment or probe validation, but can create and read its pending request',async()=>{

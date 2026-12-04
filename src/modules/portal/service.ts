@@ -140,24 +140,34 @@ export const requestLogin: RouteHandler = async (c) => {
   const configured = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind(LOGIN_MAX_SETTING).first<{ value_json: string }>();
   const configuredMax = Number(configured?.value_json);
   const maxPerHour = Number.isInteger(configuredMax) && configuredMax > 0 ? configuredMax : LOGIN_MAX_PER_HOUR;
-  const perEmail = (await db.prepare('SELECT COUNT(*) AS n FROM portal_login_attempts WHERE email_hash = ?1 AND at > ?2').bind(emailHash, windowStart).first<{ n: number }>())?.n ?? 0;
-  const perIp = (await db.prepare('SELECT COUNT(*) AS n FROM portal_login_attempts WHERE ip = ?1 AND at > ?2').bind(ip, windowStart).first<{ n: number }>())?.n ?? 0;
+  // QA 4 Dec 2026: المحاولة المحجوبة كانت بتتسجل في نفس الجدول، فكل ضغطة على الزرار بتزوّد العدّاد
+  // وبتخلّي الحجب يستمر للأبد. العدّاد بقى بيستثني outcome='limited'، فالمحاولة المحجوبة بتتسجل للمراجعة بس ومبتطوّلش الحجب.
+  const COUNTED = "outcome <> 'limited'";
+  const perEmail = (await db.prepare(`SELECT COUNT(*) AS n, MIN(at) AS oldest FROM portal_login_attempts WHERE email_hash = ?1 AND at > ?2 AND ${COUNTED}`).bind(emailHash, windowStart).first<{ n: number; oldest: string | null }>()) ?? { n: 0, oldest: null };
+  // حد الـIP أعلى من حد الإيميل عشان أسرة واحدة تحاول متقفلش كل الناس اللي ورا نفس عنوان الشبكة (موبايل/مكتب).
+  const ipLimit = maxPerHour * 3;
+  const perIp = (await db.prepare(`SELECT COUNT(*) AS n, MIN(at) AS oldest FROM portal_login_attempts WHERE ip = ?1 AND at > ?2 AND ${COUNTED}`).bind(ip, windowStart).first<{ n: number; oldest: string | null }>()) ?? { n: 0, oldest: null };
   const infra = tx as unknown as { addInfra: (...stmts: D1PreparedStatement[]) => void };
   const record = (outcome: 'sent' | 'unregistered' | 'cooldown' | 'limited') => {
     infra.addInfra(db.prepare('INSERT INTO portal_login_attempts (id, email_hash, ip, outcome, at, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(ulid(), emailHash, ip, outcome, at, at, 'portal'));
   };
-  if (perEmail >= maxPerHour || (ip !== 'unknown' && perIp >= maxPerHour)) {
+  // تنبيه الإغراق بيتحسب على حد الإيميل الأصلي (مش الحد الأعلى للحجب) عشان يفضل يمسك عنوان بيجرّب إيميلات كتير،
+  // وبيتسجل مرة واحدة في اليوم. مش مربوط بإن الطلب ده اتحجب، عشان رفع حد الحجب على الـIP ميسكّتش التنبيه.
+  if (ip !== 'unknown' && perIp.n >= maxPerHour) {
+    infra.addInfra(...systemAlertStatements(db, {
+      dedupeKey: 'portal_login_flood:' + cairoToday(now),
+      title: 'بوابة الأهل: محاولات طلب رابط دخول كتيرة من عنوان واحد (الحد لكل IP اتعدّى).',
+      now, actor: 'service:portal.login',
+    }));
+  }
+  if (perEmail.n >= maxPerHour || (ip !== 'unknown' && perIp.n >= ipLimit)) {
     record('limited');
-    if (ip !== 'unknown' && perIp >= maxPerHour) {
-      // عنوان واحد بيجرّب إيميلات كتير ← سطر واحد في اليوم لسجل المراجعة (مفيش إيميل خام).
-      infra.addInfra(...systemAlertStatements(db, {
-        dedupeKey: 'portal_login_flood:' + cairoToday(now),
-        title: 'بوابة الأهل: محاولات طلب رابط دخول كتيرة من عنوان واحد (الحد لكل IP اتعدّى).',
-        now, actor: 'service:portal.login',
-      }));
-    }
+    // retry_after حقيقي: من أقدم محاولة محسوبة جوه النافذة، مش رقم ثابت.
+    const oldest = [perEmail.n >= maxPerHour ? perEmail.oldest : null, ip !== 'unknown' && perIp.n >= ipLimit ? perIp.oldest : null]
+      .filter((x): x is string => typeof x === 'string').sort()[0];
+    const retryAfter = oldest ? Math.max(1, Math.ceil((Date.parse(oldest) + 3_600_000 - now.getTime()) / 1000)) : Math.ceil(3_600_000 / 1000);
     await tx.commit();
-    return c.json({ status: 'limited', retry_after_seconds: 900 }, 429);
+    return c.json({ status: 'limited', retry_after_seconds: retryAfter }, 429);
   }
   // كارت واحد بس (لو الإيميل على أكتر من كارت شغال ← مبنبعتش، والإدارة تدمج الأول).
   const fams = (await db.prepare('SELECT id, portal_auth_version FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL LIMIT 2').bind(email).all<{ id: string; portal_auth_version: number }>()).results;

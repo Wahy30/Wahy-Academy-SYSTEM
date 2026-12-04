@@ -4,7 +4,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runOutbox } from '../src/worker/outbox';
 import { runJobs } from '../src/worker/jobs';
-import { b64url } from '../src/shared/crypto';
+import { b64url, sha256Hex } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { setGmailFetcher } from '../src/modules/email/connection';
 import { PORTAL_COOKIE } from '../src/modules/portal/service';
@@ -117,7 +117,11 @@ describe('بوابة ولي الأمر', () => {
     for (let i = 0; i < 10; i++) expect([200, 429]).toContain((await portal('POST', '/portal/login', { email: 'limit@example.test' })).status);
     const blocked = await portal('POST', '/portal/login', { email: 'limit@example.test' });
     expect(blocked.status).toBe(429);
-    expect(blocked.json).toEqual({ status: 'limited', retry_after_seconds: 900 });
+    // QA 4 Dec 2026: retry_after بقى محسوب من أقدم محاولة جوه النافذة (ساعة) مش ٩٠٠ ثابتة.
+    expect((blocked.json as { status: string }).status).toBe('limited');
+    const retryAfter = Number((blocked.json as { retry_after_seconds: number }).retry_after_seconds);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(3600);
     // مفيش بيانات أسرة في الرد، ومفيش روابط جديدة اتجهزت بعد الحد.
     expect(JSON.stringify(blocked.json)).not.toContain(c.family.id);
     expect(await n('SELECT COUNT(*) AS n FROM portal_logins WHERE family_id = ?1', c.family.id)).toBe(1);
@@ -137,6 +141,40 @@ describe('بوابة ولي الأمر', () => {
     const capped = await portal('POST', '/portal/login', { email: 'fresh@example.test' });
     expect(capped.status).toBe(429);
     expect(fresh.family.id).toBeTruthy();
+  });
+
+  it('المحاولة المحجوبة مبتطوّلش الحجب، والحجب بينتهي بعد الساعة، وretry_after بيقل مع الوقت', async () => {
+    await enable(true); await linkGmail();
+    await createCard('+1212555' + String(++seq).padStart(4, '0'), { email: 'stuck@example.test' });
+    // عدّادات الملف ده مشتركة بين التستات، فبنبدأ من صفر عشان الأرقام تبقى محسوبة (وحد الإعداد الافتراضي ١٠).
+    await env.DB.prepare('DELETE FROM portal_login_attempts').run();
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'portal.login_max_per_hour'").run();
+    for (let i = 0; i < 10; i++) await portal('POST', '/portal/login', { email: 'stuck@example.test' });
+    // (أ) ٥ محاولات محجوبة كمان: بتتسجل للمراجعة، لكن العدّاد المحسوب بيفضل ١٠.
+    for (let i = 0; i < 5; i++) expect((await portal('POST', '/portal/login', { email: 'stuck@example.test' })).status).toBe(429);
+    const counted = await n("SELECT COUNT(*) AS n FROM portal_login_attempts WHERE outcome <> 'limited'");
+    expect(counted).toBe(10);
+    const limitedRows = await n("SELECT COUNT(*) AS n FROM portal_login_attempts WHERE outcome = 'limited'");
+    expect(limitedRows).toBeGreaterThanOrEqual(5);
+    // (ب) retry_after حقيقي: المحاولات المحسوبة بقت من ٣٠ دقيقة ← الباقي ~١٨٠٠ ثانية.
+    // الجدول append-only (مفيش UPDATE)، فبنعيد بناء المحاولات بإدخال صفوف بتاريخ قديم.
+    const emailHash = await sha256Hex('stuck@example.test');
+    const seed = async (at: string) => {
+      await env.DB.prepare('DELETE FROM portal_login_attempts').run();
+      const stmts: D1PreparedStatement[] = [];
+      for (let i = 0; i < 10; i++) stmts.push(env.DB.prepare('INSERT INTO portal_login_attempts (id,email_hash,ip,outcome,at,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?5,?6)').bind(ulid(), emailHash, 'unknown', 'sent', at, 'portal'));
+      await env.DB.batch(stmts);
+    };
+    await seed(new Date(Date.now() - 30 * 60_000).toISOString());
+    const mid = await portal('POST', '/portal/login', { email: 'stuck@example.test' });
+    expect(mid.status).toBe(429);
+    const midRetry = Number((mid.json as { retry_after_seconds: number }).retry_after_seconds);
+    expect(midRetry).toBeGreaterThan(1500);
+    expect(midRetry).toBeLessThanOrEqual(1800);
+    // (ج) بعد ما النافذة تخلص، الطلب بيرجع يشتغل عادي مش محجوب.
+    await seed(new Date(Date.now() - 61 * 60_000).toISOString());
+    const after = await portal('POST', '/portal/login', { email: 'stuck@example.test' });
+    expect(after.status).toBe(200);
   });
 
   it('الخروج بيلغي الجلسة', async () => {

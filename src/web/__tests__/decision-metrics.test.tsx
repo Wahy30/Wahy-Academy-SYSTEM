@@ -11,6 +11,7 @@ import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
 import { formatMetric, reasonLabel } from '../../modules/reports/ui/decisionMetrics';
 import { me, without, response, deferred } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { decisionFixture } from './decision-metrics.fixture';
+import { openPage } from './shell-nav';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -18,7 +19,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const render = async () => { await act(async () => root.render(<DecisionMetrics />)); };
 const card = (currency: string, key: string) => host.querySelector('[data-currency="' + currency + '"] [data-metric="' + key + '"]')!;
 const value = (currency: string, key: string) => card(currency, key).querySelector('.decision-value')?.textContent;
-const click = async (label: string) => { const b = [...host.querySelectorAll('button')].find(x => x.textContent === label); expect(b).toBeDefined(); await act(async () => b!.click()); };
+const click = async (label: string) => { const b = [...host.querySelectorAll('button')].find(x => x.textContent === label) ?? await openPage(host, label, act); expect(b).toBeDefined(); await act(async () => b!.click()); };
 
 it('loads the exact GET, then renders two independent currency sections and eight metrics each', async () => {
   const d = deferred<Response>(), fetcher = vi.fn(() => d.promise); vi.stubGlobal('fetch', fetcher);

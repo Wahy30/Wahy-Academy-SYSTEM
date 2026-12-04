@@ -5,6 +5,7 @@ import { App } from '../App';
 import { me, own, family, stamp, start, side, response, deferred, urlPath } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import type { FamilySummary } from '../../modules/families/ui/client';
 import type { Trial } from '../../modules/trials/ui/validation';
+import { menuItem } from './shell-nav';
 
 const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conversation',priority:null,next_step:'متابعة تجريبية',next_step_at:stamp,timezone:null,updated_at:stamp,primary_phone:'+12025550101',out_of_market:false,contact_opt_out:false,ads_opt_out:false};
 const end=new Date(Date.parse(start)+30*60_000).toISOString();
@@ -54,7 +55,7 @@ async function open(nav:string){
   pageOpened=false;
   await act(async()=>root.render(<App/>));
   pageOpened=true;
-  await click(Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===nav));
+  await click(await menuItem(host, nav, act));
 }
 const ordinary=(p:string)=>{
   if(p==='/api/auth/me')return response(me('owner'));
@@ -85,7 +86,7 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   expect(reads).toBe(1);expect(status(loadingText)).toBeDefined();
   expect(status(emptyText)).toBeUndefined();expect(alert()).toBeNull();expect(table(label)).toBeUndefined();
   await act(async()=>initial.resolve(response(empty)));checkEmpty(label);
-  await click(Array.from(main().querySelectorAll('button')).find(b=>b.textContent===refresh));
+  await click(Array.from(host.querySelectorAll('button')).find(b=>b.textContent===refresh)); // «تحديث» بقت في شريط التحكم في الكور، مش جوه main
   expect(reads).toBe(2);expect(status(loadingText)).toBeDefined();expect(status(emptyText)).toBeUndefined();
   await act(async()=>failure.resolve(response({error:{code:'forbidden',message:RAW}},403)));
   await click(checkError('مش مسموحلك بتنفيذ الإجراء ده.',label));

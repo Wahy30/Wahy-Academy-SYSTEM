@@ -8,6 +8,7 @@ import type { Me } from '../api';
 import { me, response, deferred, without, own, stamp, family } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { expectArabicControlNames } from './arabic-control-names';
 import type { TaskView } from '../../modules/tasks/ui/client';
+import { menuItem, openPage } from './shell-nav';
 
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',second='01ARZ3NDEKTSV4RRFFQ69G5FAW',familyId='01ARZ3NDEKTSV4RRFFQ69G5FAX',teacherId='01ARZ3NDEKTSV4RRFFQ69G5FAY';
 const due='2027-01-15T12:00:00.000Z',cursor=due+'|'+id;
@@ -20,10 +21,10 @@ describe('task workspace permissions, requests and session fences',()=>{
   let detailDelay:Promise<Response>|null,writeDelay:Promise<Response>|null,writeError:number|null,badAck:boolean;
   let transport:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>;
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
-  const nav=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='المهام');
+  const nav=()=>menuItem(host,'المهام',act);
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const focus=async()=>{await act(async()=>window.dispatchEvent(new Event('focus')));};
-  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
+  const click=async(label:string)=>{const b=button(label)??await openPage(host,label,act);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
   const reads=()=>transport.mock.calls.filter(([url,init])=>url.startsWith('/api/tasks')&&init?.method==='GET');
   const writes=()=>transport.mock.calls.filter(([url,init])=>url.startsWith('/api/tasks')&&init?.method==='POST');
   const bodyAt=(index:number)=>JSON.parse(String(writes()[index]![1]?.body));
@@ -84,7 +85,7 @@ describe('task workspace permissions, requests and session fences',()=>{
       current=me(role);
       if(role==='marketing'||role==='teacher')current.permissions.push('tasks.read');
       const before=reads().length;
-      await focus();expect(Boolean(nav())).toBe(!['marketing','teacher'].includes(role));
+      await focus();expect(Boolean(await nav())).toBe(!['marketing','teacher'].includes(role));
       // Only the home dashboard counter may read tasks, and only for roles that can open the task page.
       if(role==='marketing'||role==='teacher')expect(reads().length).toBe(before);
       for(const c of reads().slice(before))expect(String(c[0])).toMatch(/\/api\/tasks\?status=open&limit=30$/);
@@ -318,7 +319,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openList();const slow=deferred<Response>();detailDelay=slow.promise;
     await click('متابعة');const request=reads().at(-1)!;
     current=without(current,'tasks.read');await focus();
-    expect(request[1]?.signal?.aborted).toBe(true);expect(nav()).toBeUndefined();
+    expect(request[1]?.signal?.aborted).toBe(true);expect(await menuItem(host,'المهام',act)).toBeUndefined();
     await act(async()=>slow.resolve(response({task})));
     expect(host.textContent).not.toContain('تفاصيل المهمة');
   });

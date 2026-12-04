@@ -1,0 +1,87 @@
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Page } from '../access';
+import type { PageArgs } from '../hash-route';
+import { pageLabel } from '../Navigation';
+import { Icon } from '../icons';
+import { DisabledReason, reasonAttrs } from '../disabled-reason';
+import { sectionForRoute } from './sections';
+
+// «شريط التحكم» — مكوّن واحد في الكور: المسار + صف الأزرار + البحث + فلاتر/تجميع حسب/المفضلة + الندّافة.
+// كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
+export type Crumb = { label: string; page?: Page; args?: PageArgs };
+export type PagerInfo = { from: number; to: number; total?: number; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
+export type ViewMode = 'rows' | 'cards';
+export type PanelConfig = {
+  record?: Crumb;
+  actions?: ReactNode;
+  search?: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; numeric?: boolean };
+  filters?: ReactNode;
+  grouping?: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void };
+  favorites?: { reason: string; onSave?: () => void };
+  pager?: PagerInfo;
+  view?: { mode: ViewMode; onChange: (m: ViewMode) => void };
+};
+
+type Store = { set: (c: PanelConfig | null) => void };
+const PanelCtx = createContext<Store | null>(null);
+
+/** الصفحة بتعلن شريط التحكم بتاعها من غير ما ترسمه. المفتاح بيوصف الحالة اللي الشريط بيعرضها. */
+export function useToolbar(cfg: PanelConfig, key: string) {
+  const store = useContext(PanelCtx);
+  const ref = useRef(cfg);
+  ref.current = cfg;
+  useEffect(() => { store?.set(ref.current); return () => store?.set(null); }, [store, key]);
+}
+
+export function PanelHost({ page, args, onNavigate, children }: { page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; children: ReactNode }) {
+  const [cfg, setCfg] = useState<PanelConfig | null>(null);
+  const [store] = useState<Store>(() => ({ set: setCfg })); // مرجع ثابت: لو اتغير كل رندر هيحصل حلقة تحديث
+  const route = page + ':' + JSON.stringify(args);
+  useEffect(() => { setCfg(null); }, [route]); // صفحة جديدة = شريط جديد (مفيش شريط صفحة قديمة)
+  return <PanelCtx.Provider value={store}>
+    <ControlPanel page={page} args={args} cfg={cfg} onNavigate={onNavigate} />
+    {children}
+  </PanelCtx.Provider>;
+}
+
+const range = (p: PagerInfo) => `${p.from}-${p.to} / ${p.total === undefined ? '؟' : p.total}`;
+
+export function ControlPanel({ page, args, cfg, onNavigate }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void }) {
+  const section = sectionForRoute(page, args);
+  const crumbs: Crumb[] = [{ label: section.label, page: section.home }, { label: pageLabel(page), page, args }, ...(cfg?.record ? [cfg.record] : [])];
+  const favReason = cfg?.favorites?.reason ?? null;
+  return <section className="control-panel" aria-label="شريط التحكم">
+    <div className="cp-top">
+      <nav className="cp-crumbs" aria-label="مسار التنقل">
+        {crumbs.map((c, i) => i === crumbs.length - 1
+          ? <span className="topbar-title" key={'c' + i} aria-current="page"><strong>{c.label}</strong></span>
+          : <Fragment key={'c' + i}><button type="button" className="cp-crumb" onClick={() => c.page && onNavigate(c.page, c.args)}>{c.label}</button><span className="cp-sep" aria-hidden="true">›</span></Fragment>)}
+      </nav>
+      {cfg?.search
+        ? <label className="cp-search"><span className="cp-search-label">{cfg.search.label}</span><input type="search" value={cfg.search.value} placeholder={cfg.search.placeholder} inputMode={cfg.search.numeric ? 'numeric' : undefined} onChange={e => cfg.search!.onChange(e.target.value)} /></label>
+        : <span className="cp-search-empty" aria-hidden="true" />}
+    </div>
+    <div className="cp-bottom">
+      {cfg?.actions && <div className="cp-actions">{cfg.actions}</div>}
+      <div className="cp-controls">
+        {cfg?.filters && <details className="cp-pop"><summary>فلاتر</summary><div className="cp-pop-body">{cfg.filters}</div></details>}
+        {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><select value={cfg.grouping.value} onChange={e => cfg.grouping!.onChange(e.target.value)}>{cfg.grouping.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
+        <button type="button" className="cp-btn" disabled={!cfg?.favorites?.onSave || !!favReason} {...reasonAttrs(favReason, 'cp-fav-reason')} onClick={() => cfg?.favorites?.onSave?.()}><Icon name="tag" size={16} />المفضلة</button>
+        {favReason && <DisabledReason id="cp-fav-reason">{favReason}</DisabledReason>}
+      </div>
+      <div className="cp-trailing">
+        {cfg?.view && <div className="cp-views" role="group" aria-label="طريقة العرض">
+          <button type="button" aria-pressed={cfg.view.mode === 'rows'} onClick={() => cfg.view!.onChange('rows')}>صفوف</button>
+          <button type="button" aria-pressed={cfg.view.mode === 'cards'} onClick={() => cfg.view!.onChange('cards')}>كروت</button>
+        </div>}
+        {cfg?.pager && <div className="cp-pager">
+          <button type="button" aria-label="الصفحة السابقة" disabled={!cfg.pager.canPrev} {...reasonAttrs(cfg.pager.prevReason ?? null, 'cp-prev-reason')} onClick={cfg.pager.onPrev}>‹</button>
+          <span className="cp-range" dir="ltr">{range(cfg.pager)}</span>
+          <button type="button" aria-label="الصفحة التالية" disabled={!cfg.pager.canNext} {...reasonAttrs(cfg.pager.nextReason ?? null, 'cp-next-reason')} onClick={cfg.pager.onNext}>›</button>
+          {cfg.pager.prevReason && <DisabledReason id="cp-prev-reason">{cfg.pager.prevReason}</DisabledReason>}
+          {cfg.pager.nextReason && <DisabledReason id="cp-next-reason">{cfg.pager.nextReason}</DisabledReason>}
+        </div>}
+      </div>
+    </div>
+  </section>;
+}

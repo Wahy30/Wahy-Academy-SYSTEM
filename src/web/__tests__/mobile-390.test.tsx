@@ -9,6 +9,7 @@ import entry from '../../../index.html?raw';
 import { me, own, family, stamp, start, side, response } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import type { FamilySummary } from '../../modules/families/ui/client';
 import type { Trial } from '../../modules/trials/ui/validation';
+import { menuItem } from './shell-nav';
 
 // Vitest 4.1.12 disables CSS imports by default, including .css?raw. Read the real file in this Node-backed test.
 const css=readFileSync(new NodeURL('../styles.css',import.meta.url),'utf8');
@@ -63,7 +64,7 @@ it.each([
   }));
   try{
     await act(async()=>root.render(<App/>));
-    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===nav);
+    const button=await menuItem(host, nav, act);
     expect(button).toBeDefined();await act(async()=>button!.click());
     const table=Array.from(host.querySelectorAll('table')).find(t=>t.getAttribute('aria-label')===label);
     expect(table).toBeDefined();expect(table!.closest('[dir="rtl"]')).toBe(document.documentElement);

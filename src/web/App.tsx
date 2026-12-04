@@ -4,9 +4,10 @@ import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logou
 import { accessKey, can, canOpenPage, type Page } from './access';
 import { parseHash, toHash, type PageArgs, type RouteState } from './hash-route';
 import { dropAllLocalDrafts } from './local-drafts';
-import { Navigation, pageGroup, pageLabel } from './Navigation';
+import { pageLabel } from './Navigation';
+import { ShellBar } from './shell/ShellBar';
+import { PanelHost } from './shell/ControlPanel';
 import { Home } from './Home';
-import { Icon } from './icons';
 import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
@@ -87,8 +88,6 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
-  const [logoUrl, setLogoUrl] = useState('/logo.png');
-  useEffect(() => { const ac = new AbortController(); api<{ logo_url?: unknown }>('GET', '/settings/academy', undefined, ac.signal).then((v) => { if (!ac.signal.aborted && typeof v.logo_url === 'string' && v.logo_url.startsWith('/') && !v.logo_url.startsWith('//')) setLogoUrl(v.logo_url); }, () => { /* الافتراضي الشعار الشفاف */ }); return () => ac.abort(); }, []);
   // H1 + قرار أحمد 4 Dec 2026: صفحة ممنوعة على الدور مابتترميش للرئيسية بصمت — بنسيب المسار زي ما هو
   // والريندر بيطلّع رسالة ثابتة تقول إيه اللي حصل ومين صاحب القرار. الرابط بيفضل زي ما المستخدم فتحه.
   const guarded = (r: RouteState | null): RouteState => r ?? { page: 'home', args: {} };
@@ -122,24 +121,13 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
   }, [me]);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const go = (next: Page, nextArgs?: PageArgs) => { setMenuOpen(false); navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
-  const group = pageGroup(page);
-  return <div className={menuOpen ? 'shell menu-open' : 'shell'}>
-    <aside className="sidebar" id="app-sidebar">
-      <div className="sidebar-brand"><img src={logoUrl} alt="" /><div><strong>أكاديمية وحي</strong><span>نظام الإدارة</span></div></div>
-      <Navigation me={me} page={page} onNavigate={go} />
-      <div className="sidebar-foot">قرآن · تجويد · دراسات إسلامية</div>
-    </aside>
-    <div className="scrim" onClick={() => setMenuOpen(false)} />
+  const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
+  return <div className="shell app-shell">
+    <ShellBar me={me} page={page} args={args} onNavigate={go} onLogout={logout} />
     <div className="content">
-      <header className="topbar">
-        <button type="button" className="menu-toggle" aria-label="فتح القائمة" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={() => setMenuOpen(o => !o)}><Icon name="menu" /></button>
-        <div className="topbar-title">{group && <span className="crumb">{group}</span>}<strong>{pageLabel(page)}</strong></div>
-        <div className="user-chip"><span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span><span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span></div>
-        <button type="button" className="logout" onClick={logout}>خروج</button>
-      </header>
-      <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
+      <PanelHost page={page} args={args} onNavigate={go}>
+        <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
+      </PanelHost>
     </div>
     <AssistantChat page={pageLabel(page)} />
   </div>;

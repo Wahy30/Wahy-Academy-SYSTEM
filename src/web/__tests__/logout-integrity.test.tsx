@@ -37,8 +37,8 @@ describe('staff logout (App)', () => {
   });
   it('failed logout keeps the session on screen and marks it pending', async () => {
     await render(<App />);
-    expect(button('خروج')).toBeDefined();
-    await click('خروج');
+    expect(button('تسجيل الخروج')).toBeDefined();
+    await click('تسجيل الخروج');
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي'); // لسه جوه، مش «اتسجل خروجك»
     expect(host.querySelector('[role="alert"]')).not.toBeNull(); // رسالة إن الخروج فشل
     expect(localStorage.getItem('wahy.logoutPending.staff')).not.toBeNull();
@@ -52,11 +52,11 @@ describe('staff logout (App)', () => {
     await click('البقاء مسجلًا');
     expect(localStorage.getItem('wahy.logoutPending.staff')).toBeNull(); // النية اتلغت
     expect(fetchMock.mock.calls.some((c) => c[0] === '/api/auth/me')).toBe(true); // الجلسة اتحمّلت من الأول
-    expect(button('خروج')).toBeDefined(); // رجع لشاشة السيستم
+    expect(button('تسجيل الخروج')).toBeDefined(); // رجع لشاشة السيستم
   });
   it('double click sends one logout request', async () => {
     await render(<App />);
-    const b = button('خروج')!;
+    const b = button('تسجيل الخروج')!;
     await act(async () => { b.click(); b.click(); });
     expect(logouts).toBe(1);
   });

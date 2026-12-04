@@ -7,6 +7,7 @@ import type { Me,Role } from '../api';
 import { Reports } from '../../modules/reports/ui/Reports';
 import { loadFunnel,loadHours,loadStopReasons,validRange,validMonth } from '../../modules/reports/ui/client';
 import { numberText } from '../../modules/reports/ui/ReportComponents';
+import { menuItem } from './shell-nav';
 const me=(role:Role,permissions=['reports.read','account.self']):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions});
 const meta={source:'system',timezone:'Africa/Cairo',status:'Partial Task 10 — UNREVIEWED'};
 const sample={count:7,small_sample:true};
@@ -26,14 +27,14 @@ describe('reports dashboard pilot',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   it.each(['sales','coordinator','teacher'] as const)('denies %s nav, component and adapter, even with supplied permission',async role=>{
     const actor=me(role),fetch=vi.fn(async(url:string)=>url==='/api/auth/me'?response(actor):backend(url));vi.stubGlobal('fetch',fetch);
-    expect(canOpenPage(actor,'reports')).toBe(false);await act(async()=>root.render(<App/>));expect(Array.from(host.querySelectorAll('nav button')).some(b=>b.textContent==='التقارير')).toBe(false);
+    expect(canOpenPage(actor,'reports')).toBe(false);await act(async()=>root.render(<App/>));expect(await menuItem(host,'التقارير',act,'reports')).toBeUndefined();
     await act(async()=>root.render(<Reports me={actor}/>));expect(host.textContent).toContain('الصفحة مش متاحة');const signal=new AbortController().signal;await expect(loadFunnel(actor,'2026-11-01','2026-12-01',signal)).rejects.toMatchObject({status:403});await expect(loadHours(actor,'2026-11',signal)).rejects.toMatchObject({status:403});await expect(loadStopReasons(actor,'2026-11',signal)).rejects.toMatchObject({status:403});expect(reportCalls(fetch)).toHaveLength(0);
   });
   it.each(['owner','admin','marketing'] as const)('allows %s only with reports.read',role=>{expect(canOpenPage(me(role),'reports')).toBe(true);expect(canOpenPage(me(role,[]),'reports')).toBe(false);});
   it('marketing navigation uses only aggregate report endpoints and ignores extra financial/private fields',async()=>{
     const actor=me('marketing'),fetch=vi.fn(async(url:string)=>url==='/api/auth/me'?response(actor):backend(url));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<App/>));
-    const click=async(label:string)=>{const b=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};
-    await click('التقارير');expect(host.textContent).toContain('مؤهل تجريبي');expect(host.textContent).toContain('عينة صغيرة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');
+    const click=async(label:string)=>{const b=await menuItem(host,label,act);expect(b).toBeDefined();await act(async()=>b!.click());};
+    await menuItem(host,'التقارير',act,'reports').then(async b=>{expect(b).toBeDefined();await act(async()=>b!.click());});expect(host.textContent).toContain('مؤهل تجريبي');expect(host.textContent).toContain('عينة صغيرة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');
     await click('الساعات والنمو');expect(host.textContent).toContain('غير متاح');expect(host.textContent).not.toContain(numberText(9999999));
     await click('أسباب التوقف');expect(host.querySelector('.reports-desktop-reasons table')).not.toBeNull();expect(host.querySelector('.reports-mobile-reasons .reports-reason-card')?.textContent).toContain('سبب تجريبي');
     expect(reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname)).toEqual(['/api/reports/funnel','/api/reports/hours','/api/reports/stop-reasons']);
@@ -85,10 +86,10 @@ describe('reports dashboard pilot',()=>{
   });
   it('shows empty reason report without making a synthetic row',async()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>{if(!url.startsWith('/api/reports/stop-reasons'))return backend(url);const month=new URL(url,'https://fictional.invalid').searchParams.get('month')!,[y,m]=month.split('-').map(Number);return response({...meta,month,previous_month:m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0'),reasons:[],samples:{current:{count:0,small_sample:true},previous:{count:0,small_sample:true}}});}));
-    await act(async()=>root.render(<Reports me={me('owner')}/>));const b=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='أسباب التوقف')!;await act(async()=>b.click());expect(host.textContent).toContain('لا توجد أسباب توقف مسجلة');expect(host.querySelector('.reports-reason-card')).toBeNull();
+    await act(async()=>root.render(<Reports me={me('owner')}/>));const b=(await menuItem(host,'أسباب التوقف',act))!;await act(async()=>b.click());expect(host.textContent).toContain('لا توجد أسباب توقف مسجلة');expect(host.querySelector('.reports-reason-card')).toBeNull();
   });
   it('revoking marketing scope hides page and drops pending data',async()=>{
     let actor=me('marketing'),finish:(r:Response)=>void=()=>{};const pending=new Promise<Response>(r=>{finish=r;});const fetch=vi.fn(async(url:string,init?:RequestInit)=>url==='/api/auth/me'?response(actor):url.startsWith('/api/reports/')?pending:backend(url));vi.stubGlobal('fetch',fetch);
-    await act(async()=>root.render(<App/>));const b=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='التقارير')!;await act(async()=>b.click());const req=fetch.mock.calls.find(c=>c[0].startsWith('/api/reports/'));expect(req).toBeDefined();actor={...me('sales'),user:{...me('sales').user,id:actor.user.id}};await act(async()=>window.dispatchEvent(new Event('focus')));expect(req?.[1]?.signal?.aborted).toBe(true);await act(async()=>finish(response({...meta,entered:{qualified:987654},converted:987654})));expect(host.textContent).not.toContain(numberText(987654));expect(host.textContent).toContain('الصفحة مش متاحة');
+    await act(async()=>root.render(<App/>));const b=(await menuItem(host,'التقارير',act,'reports'))!;await act(async()=>b.click());const req=fetch.mock.calls.find(c=>c[0].startsWith('/api/reports/'));expect(req).toBeDefined();actor={...me('sales'),user:{...me('sales').user,id:actor.user.id}};await act(async()=>window.dispatchEvent(new Event('focus')));expect(req?.[1]?.signal?.aborted).toBe(true);await act(async()=>finish(response({...meta,entered:{qualified:987654},converted:987654})));expect(host.textContent).not.toContain(numberText(987654));expect(host.textContent).toContain('الصفحة مش متاحة');
   });
 });

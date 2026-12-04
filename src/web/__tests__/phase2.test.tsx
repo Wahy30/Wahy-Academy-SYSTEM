@@ -7,6 +7,7 @@ import { RespondioConnection } from '../../modules/conversations/ui/RespondioCon
 import { Conversations } from '../../modules/conversations/ui/Conversations';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me, Role } from '../api';
+import { menuItem, openPage } from './shell-nav';
 
 const response = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 const me = (role: Role): Me => ({ user: { id: 'fictional-user', name: 'اسم تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
@@ -14,7 +15,7 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === label);
-const click = async (label: string) => { const b = button(label); expect(b).toBeDefined(); await act(async () => b!.click()); };
+const click = async (label: string) => { const b = button(label) ?? await openPage(host, label, act); expect(b).toBeDefined(); await act(async () => b!.click()); };
 
 it('pages follow the role grants', async () => {
   let actor = me('owner');
@@ -23,7 +24,7 @@ it('pages follow the role grants', async () => {
   const expected: Record<Role, [boolean, boolean, boolean]> = { owner: [true, true, true], admin: [true, true, true], marketing: [true, true, false], sales: [true, true, true], coordinator: [true, false, true], teacher: [false, false, true] };
   for (const role of Object.keys(expected) as Role[]) {
     actor = me(role); await act(async () => window.dispatchEvent(new Event('focus')));
-    expect([Boolean(button('المحادثات')), Boolean(button('الإرسال لشريحة')), Boolean(button('تقارير التقدم'))]).toEqual(expected[role]);
+    expect([Boolean(await menuItem(host,'المحادثات',act)), Boolean(await menuItem(host,'الإرسال لشريحة',act)), Boolean(await menuItem(host,'تقارير التقدم',act))]).toEqual(expected[role]);
   }
 });
 

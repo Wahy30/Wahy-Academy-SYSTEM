@@ -7,6 +7,7 @@ import type { Me, Role } from '../../../../web/api';
 import { cairoDateTimeInput } from '../../../../web/format';
 import type { Label } from '../../../../web/labels';
 import { Families } from '../Families';
+import { PanelHost } from '../../../../web/shell/ControlPanel';
 import { buildFamilyBody, familyDraft } from '../FamilyForm';
 import { childChange, childDraft } from '../FamilyChildren';
 import { contactChange, contactDraft, removeContactChange } from '../FamilyContacts';
@@ -44,7 +45,8 @@ describe('families sales guards',()=>{
     });vi.stubGlobal('fetch',transport);
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
-  const render=async(role:Role,initialId?:string)=>{await act(async()=>root.render(<Families me={me(role)} initialId={initialId}/>));};
+  // شريط التحكم بقى في الكور: البحث والفلاتر والندّافة بتترندر من PanelHost، فالصفحة لوحدها مش كفاية.
+  const render=async(role:Role,initialId?:string)=>{await act(async()=>root.render(<PanelHost page="families" args={{}} onNavigate={()=>{}}><Families me={me(role)} initialId={initialId}/></PanelHost>));};
   const button=(name:string)=>[...host.querySelectorAll('button')].find(b=>b.textContent===name);
   const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());};
   const requests=(method:string,path:string)=>transport.mock.calls.filter(c=>c[1]?.method===method&&new URL(String(c[0]),'https://example.invalid').pathname===path);
@@ -167,7 +169,9 @@ describe('families sales guards',()=>{
     expect(answerChange('email','  ',labels.qualification_questions,a)).toBeNull();
   });
   it('loads_next_family_cursor',async()=>{
-    listCursor='fictional-cursor';await render('sales');await click('التالية');
+    listCursor='fictional-cursor';await render('sales');
+    // الندّافة انتقلت لشريط التحكم في الكور: زر السهم «الصفحة التالية».
+    await act(async()=>{host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة التالية"]')!.click();});
     expect(requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('cursor'))).toEqual([null,'fictional-cursor']);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
     expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');

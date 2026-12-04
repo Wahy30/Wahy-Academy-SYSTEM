@@ -3,7 +3,8 @@ import { addDays, cairoToday } from '../shared/time';
 import { api, ROLE_LABELS, type Me } from './api';
 import { canOpenPage, permissionScope, type Page } from './access';
 import { Icon } from './icons';
-import { groupIconSrc, NAV_GROUPS, PAGE_ICONS, pageLabel } from './Navigation';
+import { groupIconSrc, PAGE_ICONS, pageLabel } from './Navigation';
+import { SECTIONS, visibleItems } from './shell/sections';
 import { OwnerDashboard, canSeeOwnerDashboard } from './OwnerDashboard';
 import type { PageArgs } from './App';
 
@@ -35,9 +36,10 @@ const QUICK: Page[] = ['families', 'trials', 'subscriptions', 'lessons', 'tasks'
 
 // كروت الأقسام الستة: أيقونة فاتحة 32px جنب اسم القسم، والكارت بيفتح أول صفحة متاحة في القسم.
 function SectionCards({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => void }) {
-  const sections = NAV_GROUPS.map(g => ({ title: g.title!, pages: g.pages.filter(p => canOpenPage(me, p)) })).filter(g => g.pages.length > 0);
+  // كروت الأقسام من تعريف الشل نفسه: الكارت بيفتح لوحة القسم (أول عنصر متاح) مش أول صفحة في قائمة قديمة.
+  const sections = SECTIONS.map(s => ({ title: s.label, home: (visibleItems(me, s)[0]?.page ?? s.home) })).filter(s => visibleItems(me, SECTIONS.find(x => x.label === s.title)!).length > 0);
   if (!sections.length) return null;
-  return <section className="section-cards" aria-label="أقسام النظام">{sections.map(g => <button type="button" key={g.title} className="section-card" onClick={() => onNavigate(g.pages[0]!)}>
+  return <section className="section-cards" aria-label="أقسام النظام">{sections.map(g => <button type="button" key={g.title} className="section-card" onClick={() => onNavigate(g.home)}>
     <img src={groupIconSrc(g.title, 'light')} alt="" width={32} height={32} aria-hidden="true" />
     <span>{g.title}</span>
   </button>)}</section>;

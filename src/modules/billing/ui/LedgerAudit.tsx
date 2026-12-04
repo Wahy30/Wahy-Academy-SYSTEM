@@ -61,6 +61,19 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'credit_application') return `${head}: اتطبّق عليها رصيد دائن.${statusTransition(e)}`;
     return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
   }
+  if (e.entity === 'invoice_drafts') {
+    // P10: حفظ المسودة كان مش ظاهر في السجل خالص (الكيان ماكانش في قايمة المسموح).
+    if (e.action === 'create') return 'مسودة فاتورة: اتحفظت.';
+    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.';
+  }
+  if (e.entity === 'invoice_draft_history') {
+    if (e.action === 'cancelled') return 'مسودة فاتورة: اتلغت.';
+    if (e.action === 'superseded') return 'مسودة فاتورة: اتبدلت بنسخة أحدث.';
+    if (e.action === 'returned') return 'مسودة فاتورة: رجعت مسودة بعد المراجعة.';
+    if (e.action === 'confirmed') return 'مسودة فاتورة: اتأكدت واتصدرت.';
+    if (e.action === 'voided') return 'مسودة فاتورة: اتلغت بعد الإصدار.';
+    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.';
+  }
   if (e.entity === 'financial_source_types') {
     const head = `مصدر ${entityName(e, e.source_code, SOURCE_LABELS)}`;
     if (e.action === 'create') return `${head}: اتسجّل كمصدر ${on(e.after?.active)}.`;

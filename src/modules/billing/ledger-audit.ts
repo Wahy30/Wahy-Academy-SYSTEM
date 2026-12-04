@@ -6,7 +6,8 @@ import { fields,ledgerAuth } from './ledger-common';
 import { invalid } from './validation';
 // أحداث الفاتورة (رِلي المنسق 7:13 م): void/return_to_draft/reissue — بتتبع رؤية الفاتورة نفسها مش بوابة المالك (قرار المنسق، أحمد يقدر يعكسه).
 // invoice_drafts اتشالت من السجل خالص (رِلي المنسق 7:23 م): سطر reissue بيقول إن المسودة البديلة اتعملت وبأي مرجع، وسطر إنشاء المسودة مكرر. وأحداث update/merge على الفواتير محاسبة داخلية بتتخفى من الشاشة دي (مش بتمسح من الجدول).
-const ENTITIES=['financial_source_types','period_lock_actions','ledger_accounts','invoices','invoice_notes'] as const;
+// P10 (QA 5 ديسمبر): أحداث المسودات (حفظ/إلغاء/استبدال) بقت جزء من السجل، مش مخفية.
+const ENTITIES=['financial_source_types','period_lock_actions','ledger_accounts','invoices','invoice_notes','invoice_drafts','invoice_draft_history'] as const;
 const ENTITY_SET=new Set<string>(ENTITIES);
 interface Row{id:string;at:string;actor:string;actor_name:string|null;entity:string;action:string;source_code:string|null;account_code:string|null;invoice_ref:string|null;before_json:string|null;after_json:string|null;reason:string|null}
 const parse=(t:string|null)=>{if(t===null)return null;try{const v=JSON.parse(t);return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;}catch{return null;}};
@@ -41,6 +42,7 @@ async function auditPage(ctx:Ctx,limit:unknown,after:unknown,filter:Filter|null,
    LEFT JOIN invoices i ON a.entity='invoices' AND i.id=a.entity_id
    WHERE a.entity IN (${ENTITIES.map((_,i)=>'?'+(i+4)).join(',')}) AND (?1 IS NULL OR a.at<?1 OR (a.at=?1 AND a.id<?2))${extra}
    AND NOT (a.entity='invoices' AND a.action IN ('update','merge'))
+   AND NOT (a.entity='invoice_draft_history' AND a.action='draft')
    ORDER BY a.at DESC,a.id DESC LIMIT ?3`).bind(...binds).all<Row>();
   return {events:r.results.slice(0,limit).map(x=>({id:x.id,at:x.at,actor:x.actor,actor_name:x.actor_name,entity:x.entity,action:x.action,source_code:x.source_code,account_code:x.account_code,reference:x.invoice_ref,before:(restrict?safeValues(parse(x.before_json)):parse(x.before_json)),after:(restrict?safeValues(parse(x.after_json)):parse(x.after_json)),reason:x.reason})),next_cursor:r.results.length>limit?r.results[limit-1]!.at+'|'+r.results[limit-1]!.id:null};
 }

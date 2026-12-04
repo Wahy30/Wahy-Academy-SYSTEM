@@ -51,3 +51,10 @@ describe('ledger audit screen', () => {
     expect(host.textContent).toContain('مالك تجريبي'); expect(host.textContent).toContain('الحالة اتغيّرت من مقفول إلى نشط');
   });
 });
+
+// P10 (QA 5 ديسمبر): أحداث المسودة (حفظ/إلغاء) لازم تظهر في سجل التغييرات بوصف عربي.
+it('سجل التغييرات بيوصف أحداث المسودات', () => {
+  expect(describeEvent(ev({ entity: 'invoice_drafts', action: 'create', source_code: null }))).toBe('مسودة فاتورة: اتحفظت.');
+  expect(describeEvent(ev({ entity: 'invoice_draft_history', action: 'cancelled', source_code: null }))).toBe('مسودة فاتورة: اتلغت.');
+  expect(describeEvent(ev({ entity: 'invoice_draft_history', action: 'superseded', source_code: null }))).toBe('مسودة فاتورة: اتبدلت بنسخة أحدث.');
+});
